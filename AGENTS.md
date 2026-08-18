@@ -1,0 +1,91 @@
+# Agent operating contract
+
+This file applies to the entire repository. A more deeply nested `AGENTS.md` may add or override instructions only for its own subtree.
+
+## Mission
+
+Build the ESP32 Indoor Air Quality Station described by `docs/SRS.md` through small, reviewable, requirement-linked steps. The workflow must remain usable by cloud agents and open local coding models; do not depend on hidden conversation context.
+
+## Read before acting
+
+Read these files in order:
+
+1. `AGENTS.md` — working rules and document precedence.
+2. `STATUS.md` — current stage, active item, and blockers.
+3. `MEMORY.md` — durable project facts and accepted constraints.
+4. `PLAN.md` — phase order, gates, and task-packet format.
+5. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints and open tooling selections.
+6. `docs/README.md` and the relevant sections of `docs/SRS.md`.
+7. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
+
+Read `docs/ROADMAP.md` only when a task explicitly evaluates or promotes post-PoC scope.
+
+Read only the SRS sections needed for the active task after the initial orientation. Do not treat chat history as the only source of a requirement or decision.
+
+## Document authority
+
+When documents disagree, use this order:
+
+1. `docs/SRS.md` — the sole normative product requirements specification for the current PoC.
+2. Accepted user answers already incorporated into `docs/SRS.md`.
+3. `docs/DECISIONS.md` — rationale and decision traceability.
+4. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints; it must not redefine product behavior.
+5. `MEMORY.md` — concise working context; it must agree with the documents above.
+6. `PLAN.md` and `STATUS.md` — execution state, not product requirements.
+7. `docs/ROADMAP.md`, explanatory notes, and chat history — non-normative until selected work is promoted into the SRS.
+
+`docs/OPEN_QUESTIONS.md` is not normative. An unanswered question is not permission to choose an answer. If a missing answer can materially change interfaces, hardware, stored data, security, or acceptance criteria, stop that task and surface the relevant `Q-*` item.
+
+## Current project stage
+
+The repository is in requirements-baselining stage. Production firmware, build configuration, automated tests, and pinned build commands do not yet exist. Do not invent commands or claim implementation validation until the project scaffold is present.
+
+## Execution workflow
+
+Work on one bounded item from `PLAN.md` at a time.
+
+1. Identify the task, applicable SRS requirement IDs, dependencies, and open `Q-*` blockers.
+2. Put the item in progress in `STATUS.md` before a substantive implementation change.
+3. Define observable acceptance checks before or together with implementation.
+4. Implement the smallest coherent vertical slice. Do not mix unrelated cleanup or speculative framework work into it.
+5. Run the narrowest relevant checks, then the broader required checks once they exist.
+6. Update requirements traceability and affected documentation in the same change.
+7. Record the outcome, checks run, remaining risks, and exact next action in `STATUS.md`.
+
+For work delegated to a local model, give it one task packet using the template in `PLAN.md`. The model must return changed files, checks run, unresolved assumptions, and a short handoff. Review its output against the SRS before starting the next packet.
+
+## Implementation guardrails
+
+- Do not silently resolve a `TBD` or an open `Q-*` item.
+- Link implementation and tests to stable SRS IDs; do not use section prose alone as the contract.
+- Preserve the architecture boundaries in SRS section 4: drivers acquire data, the aggregator selects canonical sources, evaluators add derived results, and the UI consumes contracts.
+- Keep buffers, queues, registries, histories, retry loops, and allocations explicitly bounded.
+- Use ESP-IDF v6.0.2 facilities and component boundaries where practical. The reference module is ESP32-S3-WROOM-1-N16R8; remaining GPIO selections belong in the board profile and `docs/HARDWARE_POC.md`.
+- The canonical build frontend remains unresolved in `Q-TOOL-001`. Do not create parallel native/PlatformIO dependency graphs or silently use a different ESP-IDF version.
+- Use C++20 for project-owned application/domain code with exceptions and RTTI disabled. Use explicit status/result handling for expected failures.
+- Keep hardware-dependent behavior behind interfaces that can be exercised with host-side tests or fakes. Public core contracts must not expose FreeRTOS handles or ESP-IDF peripheral types.
+- Use monotonic time for ordering, freshness, timeout, retry, and hysteresis. Keep optional wall-clock metadata separate.
+- Pin runtime dependencies reproducibly. Do not edit or commit generated dependency directories.
+- Use established display/UI facilities behind project boundaries; do not introduce a custom widget/event framework. Lopaka output, if used, is reviewed checked-in code and is never a required build tool or owner of product logic.
+- Do not add runtime plugins, downloaded executable modules, non-I2C environmental sensor buses, or unbounded local history to PoC iteration 1.
+- Code, identifiers, schemas, commit-ready documentation, and logs should be in English. Requirements clarification with the project owner may be in Russian.
+- Do not commit, push, rewrite history, or discard unrelated working-tree changes unless the user explicitly requests it.
+
+## Required document upkeep
+
+Update these files as part of the change that makes them stale:
+
+| Trigger | Required update |
+|---|---|
+| User accepts or changes a product decision | `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`, and `MEMORY.md` |
+| Phase/task starts, finishes, or becomes blocked | `PLAN.md` and `STATUS.md` |
+| Build/test command becomes real or changes | `AGENTS.md` and `STATUS.md` |
+| Requirement is implemented or verified | traceability section/file, `PLAN.md`, and `STATUS.md` |
+| Architecture or public contract changes | SRS/decision log first, then implementation and memory |
+| Accepted implementation/tooling decision changes | `docs/ENGINEERING_BASELINE.md`, `docs/DECISIONS.md`, `PLAN.md`, `STATUS.md`, and `MEMORY.md` |
+
+Keep `MEMORY.md` short and durable. Do not paste transcripts, temporary debugging logs, or the full SRS into it. Keep `STATUS.md` disposable and current; replace stale handoff information instead of accumulating a diary.
+
+## Validation commands
+
+No build or test commands are defined yet. When Phase 1 creates the ESP-IDF scaffold, replace this paragraph with the exact pinned setup, build, test, formatting, and static-analysis commands that were actually verified.
