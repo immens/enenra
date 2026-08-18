@@ -4,6 +4,7 @@ See `SRS.md` for current requirements.
 
 Sources:
 
+- [AI-S3 carrier pinout and schematic](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board)
 - [Open-Meteo official forecast API documentation](https://open-meteo.com/en/docs)
 
 Keep unresolved proposals with the open questions.
@@ -47,12 +48,14 @@ Keep unresolved proposals with the open questions.
 | DEC-033 | The proposed project simplification is accepted: keep the normative SRS PoC-only, preserve post-PoC work in a separate roadmap, and implement through early hardware and SCD41 walking skeletons with a host-testable core. | Post-PoC requirements/questions no longer inflate the active baseline, and the delivery plan brings display/touch and a real sensor into the feedback loop before horizontal framework expansion. |
 | DEC-034 | The accepted engineering direction is C++20 without exceptions/RTTI, monotonic internal time, a bounded diagnostic event ring, bounded steady-state structures, host fakes/tests, and reproducibly pinned dependencies. | These constraints live in `ENGINEERING_BASELINE.md`; metric freshness does not depend on wall-clock synchronization and dependency/tool commands must be proven by the scaffold. |
 | DEC-035 | The UI shall use an established embedded GUI/runtime stack rather than a custom widget framework; visual code generation may assist authoring but shall not own product logic or become a build dependency. | ESP-IDF `esp_lcd` plus LVGL v9 is the leading runtime candidate. Lopaka may be used as optional reviewed code generation. PlatformIO versus native `idf.py` remains an explicit tooling decision. |
+| DEC-036 | Native ESP-IDF `idf.py` pinned to v6.0.2 is the sole canonical build/test frontend for the first scaffold. | The repository has one CMake/component-manager configuration and dependency graph. PlatformIO is not added unless a later explicit decision replaces or proves equivalence with the canonical workflow. |
+| DEC-037 | The PoC carrier is the board marked AI-S3, identified by the owner as an ESP32-S3-DevKitC-1-compatible design with matching header pinout. | The single reference profile may use the AI-S3/DevKitC-1 header layout, but AI-S3-specific schematic connections and conflicting published pin labels must be verified before assigning affected GPIOs. |
 
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:
 
-- the exact development-carrier revision/GPIO map, later preferred display, and XPT2046 calibration/orientation details;
+- the final AI-S3 GPIO/wiring map, later preferred display, and XPT2046 calibration/orientation details;
 - exact sensor polling, warm-up, stale, retry, calibration, or accuracy requirements;
 - a capability/metric catalog and air-quality/AQI formulas;
 - MQTT topics, payload encoding, QoS, retain, and command contract;
@@ -60,4 +63,4 @@ The discussions have not yet established:
 - web/MQTT authentication and the production security profile;
 - battery hardware and backup-power behavior;
 - numeric performance/resource budgets and release acceptance thresholds.
-- the canonical build/test frontend (`idf.py` or a proven equivalent PlatformIO configuration) and final pinned UI component versions.
+- final pinned UI component versions.

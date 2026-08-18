@@ -1,0 +1,10 @@
+menu "AQI station"
+
+    config AQI_BOARD_PROFILE_NAME
+        string "Reference board profile name"
+        default "ai-s3-devkitc1-n16r8"
+        help
+            Stable identifier reported by the scaffold. Proposed GPIO assignments remain
+            non-normative until the breadboard wiring is accepted and verified.
+
+endmenu

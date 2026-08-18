@@ -38,7 +38,7 @@ When documents disagree, use this order:
 
 ## Current project stage
 
-The repository is in requirements-baselining stage. Production firmware, build configuration, automated tests, and pinned build commands do not yet exist. Do not invent commands or claim implementation validation until the project scaffold is present.
+The repository has a verified native ESP-IDF v6.0.2 scaffold and has returned to requirements refinement before hardware bring-up. The target build, host smoke test, formatting check, and project-owned static-analysis path are real; display, touch, and sensor behavior are not implemented yet. Do not claim real-hardware validation until the corresponding acceptance evidence exists.
 
 ## Execution workflow
 
@@ -60,8 +60,8 @@ For work delegated to a local model, give it one task packet using the template 
 - Link implementation and tests to stable SRS IDs; do not use section prose alone as the contract.
 - Preserve the architecture boundaries in SRS section 4: drivers acquire data, the aggregator selects canonical sources, evaluators add derived results, and the UI consumes contracts.
 - Keep buffers, queues, registries, histories, retry loops, and allocations explicitly bounded.
-- Use ESP-IDF v6.0.2 facilities and component boundaries where practical. The reference module is ESP32-S3-WROOM-1-N16R8; remaining GPIO selections belong in the board profile and `docs/HARDWARE_POC.md`.
-- The canonical build frontend remains unresolved in `Q-TOOL-001`. Do not create parallel native/PlatformIO dependency graphs or silently use a different ESP-IDF version.
+- Use ESP-IDF v6.0.2 facilities and component boundaries where practical. The reference hardware is the ESP32-S3-WROOM-1-N16R8 AI-S3 carrier with an ESP32-S3-DevKitC-1-compatible header; unverified GPIO/wiring selections belong in the board profile and `docs/HARDWARE_POC.md`.
+- Native `idf.py` v6.0.2 is the sole canonical build frontend. Do not create parallel native/PlatformIO dependency graphs or silently use a different ESP-IDF version.
 - Use C++20 for project-owned application/domain code with exceptions and RTTI disabled. Use explicit status/result handling for expected failures.
 - Keep hardware-dependent behavior behind interfaces that can be exercised with host-side tests or fakes. Public core contracts must not expose FreeRTOS handles or ESP-IDF peripheral types.
 - Use monotonic time for ordering, freshness, timeout, retry, and hysteresis. Keep optional wall-clock metadata separate.
@@ -88,4 +88,40 @@ Keep `MEMORY.md` short and durable. Do not paste transcripts, temporary debuggin
 
 ## Validation commands
 
-No build or test commands are defined yet. When Phase 1 creates the ESP-IDF scaffold, replace this paragraph with the exact pinned setup, build, test, formatting, and static-analysis commands that were actually verified.
+The supported macOS bootstrap uses the official Espressif Installation Manager:
+
+```sh
+brew tap espressif/eim
+brew trust espressif/eim
+brew install eim
+brew install cmake
+eim install -i v6.0.2 -t esp32s3 -n true --do-not-track true --cleanup true
+```
+
+The checked-in wrapper activates the default EIM installation when necessary and rejects other ESP-IDF versions:
+
+```sh
+./tools/idf.sh --version
+./tools/idf.sh set-target esp32s3
+./tools/idf.sh build
+```
+
+Run the hardware-independent host test with the activated EIM CMake/Ninja environment:
+
+```sh
+source "$HOME/.espressif/tools/activate_idf_v6.0.2.sh"
+cmake --fresh -S tests/host -B build-host -G Ninja
+cmake --build build-host
+ctest --test-dir build-host --output-on-failure
+```
+
+Run repository-owned quality checks with:
+
+```sh
+./tools/check-format.sh
+./tools/check-static.sh
+bash -n tools/idf.sh tools/check-format.sh tools/check-static.sh
+git diff --check
+```
+
+`check-static.sh` uses a separate Clang build tree because ESP-IDF's Clang toolchain is experimental. It fails on diagnostics in project-owned target C++ and suppresses SDK-only header diagnostics. No on-device test or flash command is part of the scaffold acceptance check.

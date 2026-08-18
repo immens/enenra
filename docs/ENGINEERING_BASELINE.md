@@ -1,6 +1,6 @@
 # PoC engineering baseline
 
-Status: accepted direction with explicitly open tooling selections
+Status: accepted implementation baseline
 
 Last updated: 2026-08-18
 
@@ -31,7 +31,8 @@ These constraints apply when implementation starts. The SRS defines product beha
 - Host tests use fake clocks, fake buses/sensors, deterministic ordered input sequences, and table-driven expected outputs.
 - Hardware tests cover peripheral adapters and behavior that cannot be represented faithfully on the host.
 
-ESP-IDF supports host applications and pytest-driven target/host test flows; the exact checked-in commands will be recorded only after the scaffold is verified.
+Run core host tests with CMake and CTest. See `AGENTS.md` and `README.md` for commands.
+Add pytest device tests once the hardware checks have defined inputs and expected results.
 
 ## Time model
 
@@ -60,17 +61,21 @@ ESP-IDF supports host applications and pytest-driven target/host test flows; the
 - Prefer a sensor manufacturer's maintained protocol driver or reference implementation when it fits ESP-IDF. A convenience wrapper is accepted only after reviewing its protocol coverage, blocking behavior, allocation model, error reporting, license, maintenance state, and testability.
 - Third-party sensor/display types shall not leak into core data or driver contracts. Project adapters own identification, lifecycle, capability mapping, quality semantics, and diagnostics even when a library performs wire-level transactions.
 - Generated dependency directories are not edited and are not committed; lock files are committed when they contain no machine-local paths.
-- The repository shall eventually provide one verified bootstrap/doctor path and exact build, host-test, target-test, formatting, and static-analysis commands.
+- The repository provides one verified EIM bootstrap path and exact target-build, host-test,
+  formatting, and static-analysis commands. Add hardware test commands when the first hardware test
+  is defined.
 
-## Open build-frontend evaluation
+## Canonical build frontend
 
-The canonical build frontend is not yet accepted (`Q-TOOL-001`). Evidence checked on 2026-08-18:
+Native ESP-IDF `idf.py` v6.0.2 is the sole canonical build/test frontend (`DEC-036`). PlatformIO is intentionally absent from the first scaffold.
+
+The decision used evidence checked on 2026-08-18:
 
 - native `idf.py` directly supports the pinned ESP-IDF v6.0.2 toolchain and component manager;
 - PlatformIO is a viable ESP-IDF frontend, but the current stable `platform-espressif32` v7.0.0 release declares ESP-IDF v6.0.0 rather than v6.0.2;
 - overriding PlatformIO framework/tool packages would add a second compatibility surface that must demonstrate identical configuration, component resolution, host tests, target builds, flashing, monitoring, and CI results.
 
-Working recommendation: use native ESP-IDF as the single source of truth for the first scaffold. Add PlatformIO only if a bounded equivalence spike proves that it consumes the same pinned project without a second configuration or dependency graph.
+A later proposal to add PlatformIO must be a separate decision and demonstrate that it consumes the same pinned project without introducing a second configuration or dependency graph.
 
 ## Evaluation references
 

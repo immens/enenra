@@ -2,19 +2,19 @@
 
 Last updated: 2026-08-18
 
-Stage: requirements baseline
+Stage: requirements refinement after verified repository scaffold
 
 Active item: `REQ-ROUND-03`
 
 ## Current focus
 
-Confirm sensor outputs and lifecycle behavior, capability/quality contracts, canonical-source handling, and the first testable attention/comfort model. Resolve the canonical build frontend before Phase 1.
+Obtain explicit acceptance or revision of the documented AI-S3 display/touch wiring, then continue the minimum metric/quality/timing contract needed for the SCD41 walking skeleton.
 
 ## Completed
 
 - Consolidated the original 105-file draft into `docs/SRS.md` v0.3 with stable requirement IDs.
-- Initially separated 125 unresolved decisions into `docs/OPEN_QUESTIONS.md`; after limiting the normative baseline to PoC, 58 remain active, 17 are recorded as closed, and post-PoC questions are preserved in `docs/ROADMAP.md`.
-- Recovered and recorded 35 accepted decisions in `docs/DECISIONS.md`.
+- Initially separated 125 unresolved decisions into `docs/OPEN_QUESTIONS.md`; after limiting the normative baseline to PoC, 57 remain active, 18 are recorded as closed, and post-PoC questions are preserved in `docs/ROADMAP.md`.
+- Recovered and recorded 36 accepted decisions in `docs/DECISIONS.md`.
 - Added the repository-level agent contract, durable memory, phase plan, and handoff status.
 - Confirmed an open-source personal/DIY project for home enthusiasts with no commercial, serial-production, certification, or medical/regulatory goal.
 - Limited SRS v0.7 to high-quality standalone drivers, algorithms, local display, settings, diagnostics, and USB recovery; external integrations and optional features are non-normative roadmap candidates.
@@ -26,26 +26,40 @@ Confirm sensor outputs and lifecycle behavior, capability/quality contracts, can
 - Accepted walking-skeleton delivery: first an ILI9488/XPT2046 hardware-confidence spike, then an SCD41 end-to-end slice before broad horizontal framework expansion.
 - Accepted a host-testable C++20 core without exceptions/RTTI, monotonic internal time, bounded diagnostic events/runtime structures, reproducibly pinned dependencies, and an established GUI stack instead of a custom one.
 - Recorded `esp_lcd` plus LVGL v9 as the leading UI runtime and Lopaka as optional reviewed authoring/code generation only.
+- Selected native ESP-IDF `idf.py` v6.0.2 as the sole canonical build/test frontend; PlatformIO is excluded from the first scaffold.
+- Installed and verified the official ESP-IDF v6.0.2 toolchain for `esp32s3` through Espressif Installation Manager; the repository wrapper rejects mismatched IDF versions.
+- Added the minimal native project, N16R8 flash/PSRAM defaults, board-profile seam, project-owned `aqi_core` C++20 component, host smoke test, formatting/static checks, and ignored generated state.
+- Added `main/idf_component.yml` and checked-in `dependencies.lock`; dependencies are resolved by ESP-IDF Component Manager and `managed_components/` stays generated.
+- Completed an ESP32-S3 target build after selecting the AI-S3 profile. `esp32_aqi_station.bin` is 0x29730 bytes and the default 1 MiB application partition has 84% free in this scaffold state.
+- Identified the reference carrier as the owner-confirmed AI-S3 board with ESP32-S3-DevKitC-1-compatible headers; recorded its native-USB/UART constraints and a conflict between the published RGB pinout and schematic.
+- Documented a review-only PoC GPIO proposal that preserves USB, UART0, strapping, octal-PSRAM, debug, and ambiguous RGB pins; no wiring choice was silently accepted or claimed as bench-verified.
+- Added a literal 14-pin display-module-to-AI-S3 wiring table covering VCC, GND, backlight, ILI9488, XPT2046, explicit LCD `SDO` no-connect, shared clock/MOSI wiring, and unused microSD connections.
+- Added the literal AI-S3 contact markings printed beside the headers (`10`, `14`, `9`, `11`, `12`, `8`, `13`, `7`, and power labels) to the display wiring table; positional header numbering is intentionally excluded.
 
 ## Blocked or not yet available
 
 - The SRS is not baselined; implementation-critical P0 questions remain open.
-- Carrier GPIO map, I2C electrical/timing parameters, XPT2046 pin/calibration details, and USB connector/path are not yet recorded.
+- The proposed carrier GPIO map is not yet owner-approved or bench-verified; I2C electrical/timing parameters, XPT2046 calibration, RGB pin, and physical USB connector/recovery behavior remain open.
 - The fitted Bosch die on the BME280/BMP280-family breakout has not yet been read by chip ID.
-- The canonical build frontend is unresolved (`Q-TOOL-001`). Native `idf.py` is recommended for the first scaffold because it directly matches the accepted ESP-IDF v6.0.2 pin; the stable PlatformIO platform evaluated on 2026-08-18 mapped to ESP-IDF v6.0.0.
 - Capability/metric catalog, sampling and quality semantics, and AQI/comfort model are incomplete.
-- No firmware scaffold, build/test commands, CI, or real-hardware acceptance matrix exists yet.
+- No firmware has been flashed by this task; real display, touch, sensor, USB-recovery, and acceptance behavior remains unverified.
+- CI and a real-hardware acceptance matrix do not exist yet.
 
 ## Next actions
 
-1. Resolve `Q-TOOL-001`: accept native ESP-IDF `idf.py` as canonical or define the exact equivalence evidence required before PlatformIO can replace it.
-2. Collect the project owner's sensor/data answers for `REQ-ROUND-03`.
-3. Build the versioned capability table and per-driver timing/quality profiles from datasheets and accepted product choices.
-4. Define testable attention states without inventing an unsupported universal indoor AQI or health claims.
-5. After sufficient P0 closure, baseline the PoC subset and decompose Phase 1 into local-model task packets.
+1. Accept or revise the literal ILI9488/XPT2046 wiring table and CH343P developer-path default.
+2. Continue `REQ-ROUND-03` with the minimum metric/quality/timing contract needed for the SCD41 walking skeleton.
+3. After the affected questions close, convert the display/input confidence spike into one bounded local-model task packet.
 
 ## Validation record
 
-- Documentation-only repository state inspected on 2026-08-18.
-- No build or automated test command is available yet.
-- Documentation consistency checks for this change: active/closed question counts, requirement/decision ID uniqueness, SRS question references, Markdown links/paths, `git diff --check`, and working-tree diff review.
+- `./tools/idf.sh --version` — passed, exactly `ESP-IDF v6.0.2`.
+- Clean `./tools/idf.sh set-target esp32s3` followed by `./tools/idf.sh build` — passed with the native Xtensa GCC toolchain.
+- `cmake --fresh -S tests/host -B build-host -G Ninja`, build, and CTest — passed, 1/1 test.
+- `./tools/check-format.sh` — passed with the EIM-provided Clang formatter.
+- `./tools/check-static.sh` — passed with no project-owned diagnostics; ESP-IDF-only header diagnostics are suppressed.
+- `bash -n tools/idf.sh tools/check-format.sh tools/check-static.sh` — passed.
+- Documentation/consistency checks — passed: 57 active and 18 closed questions, unique decision/requirement IDs, valid local Markdown paths, `git diff --check`, and working-tree diff review.
+- AI-S3 source review — reference pinout and schematic inspected; fixed USB/UART connections recorded, RGB GPIO47/GPIO48 conflict left open, and no real-hardware behavior claimed.
+- Display-interface review — matching LCDWiki 14-pin definition checked; the wiring uses a 5 V module supply, 3.3 V backlight input, and leaves ILI9488 `SDO` disconnected to avoid sharing two slave outputs on MISO.
+- AI-S3 contact-label review — every display wire is mapped to the label visible on the owner-provided board pinout, separately from the firmware GPIO name.

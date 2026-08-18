@@ -8,7 +8,7 @@
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — standalone local operation |
-| Platform | ESP32-S3-WROOM-1-N16R8 / ESP-IDF v6.0.2 |
+| Platform | AI-S3 (ESP32-S3-DevKitC-1 header compatible) / ESP32-S3-WROOM-1-N16R8 / ESP-IDF v6.0.2 |
 | Hardware record | `HARDWARE_POC.md` |
 | Normative language | English |
 
@@ -124,7 +124,7 @@ physical sensor
 
 | ID | Requirement |
 |---|---|
-| HW-001 | The PoC reference profile shall use an ESP32-S3-WROOM-1-N16R8 module on the available development carrier. |
+| HW-001 | The PoC reference profile shall use an ESP32-S3-WROOM-1-N16R8 module on the owner-identified AI-S3 development carrier, whose header pinout is compatible with ESP32-S3-DevKitC-1. AI-S3-specific fixed connections and verified GPIO availability shall be recorded in the board profile and `HARDWARE_POC.md`. |
 | HW-002 | The firmware shall pin ESP-IDF v6.0.2 and the tool versions installed by that ESP-IDF release. |
 | HW-003 | The board profile shall centrally define pin assignments, bus instances, peripheral controllers, memory sizes, and hardware revision. |
 | HW-004 | The firmware shall expose a stable device identifier and board/firmware version information. |

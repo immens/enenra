@@ -10,15 +10,15 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 
 - The original fragmented 105-document requirements draft has been consolidated into one normative PoC-only SRS; future candidates are preserved separately in `docs/ROADMAP.md`.
 - Requirements clarification is in progress. Questions are being closed in short thematic rounds rather than as one questionnaire.
-- No production firmware scaffold, pinned ESP-IDF environment, build commands, tests, or hardware acceptance setup exists in the repository yet.
-- The accepted implementation direction is recorded in `docs/ENGINEERING_BASELINE.md`; detailed coding packets must not assume answers to blocking P0 questions.
+- A minimal native ESP-IDF v6.0.2 scaffold now builds for `esp32s3`. It includes a project-owned C++20 core seam, a host smoke test, dependency manifest/lock, formatting and static-analysis scripts, and exact commands in `AGENTS.md` and `README.md`.
+- Display, touch, sensor drivers, and real-hardware acceptance are not implemented. Detailed coding packets must not assume answers to blocking P0 questions or unrecorded GPIO wiring.
 
 ## Stable product facts
 
 - Product: an autonomous indoor air-quality station for controlled indoor spaces, plus a reusable firmware platform for compile-time product profiles.
 - Audience and project model: open-source personal/DIY use by home enthusiasts. Commercialization, serial production, certification, and medical/regulatory claims are not planned.
 - Current milestone: standalone PoC iteration 1, focused on conforming drivers, acquisition/assessment algorithms, the local display, and settings. External integrations are post-PoC.
-- PoC controller: ESP32-S3-WROOM-1-N16R8 with 16 MiB flash and 8 MiB PSRAM, using ESP-IDF v6.0.2. The exact generic carrier revision and GPIO map remain bring-up selections.
+- PoC controller: ESP32-S3-WROOM-1-N16R8 with 16 MiB flash and 8 MiB PSRAM, using ESP-IDF v6.0.2 on the owner-identified AI-S3 carrier with an ESP32-S3-DevKitC-1-compatible header pinout. The final breadboard GPIO map remains a bring-up selection.
 - The station must remain locally useful without Internet, MQTT, Home Assistant, or weather data.
 - Initial environmental sensors use I2C only.
 - Available driver/test set: SCD41, SCD30, SPS30, SGP30, and one breakout marked/sold as BME280/BMP280. The Bosch variant must be identified by chip ID and humidity is exposed only for BME280. All available devices may be used for bring-up and tests; build profiles may later disable older/inferior alternatives. There is no production BOM.
@@ -44,13 +44,14 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - Project-owned application/domain code uses C++20 without exceptions or RTTI. Core contracts remain host-testable through fake clocks, buses, sensors, and deterministic inputs.
 - Freshness, age, ordering, retry, timeout, and hysteresis use monotonic time. Significant diagnostics use a bounded event ring with observable overwrite count.
 - The leading UI runtime is ESP-IDF `esp_lcd` plus LVGL v9; Lopaka is permitted only as optional reviewed code generation and cannot own product logic or be required for the build.
-- Runtime dependencies and build inputs must be reproducibly pinned. The canonical frontend remains open: native `idf.py` is recommended because the accepted ESP-IDF version is 6.0.2, while the stable PlatformIO platform evaluated on 2026-08-18 mapped to ESP-IDF 6.0.0.
+- Runtime dependencies and build inputs must be reproducibly pinned. Native ESP-IDF `idf.py` v6.0.2 is the sole canonical frontend for the first scaffold; PlatformIO is intentionally absent.
+- Component dependencies belong in the owning `idf_component.yml`; resolved versions belong in the checked-in `dependencies.lock`, while `managed_components/` remains generated and ignored.
 
 ## Highest-impact unresolved decisions
 
-- Exact development-carrier revision/GPIO map, XPT2046 calibration/orientation, bus electrical parameters, and later display.
+- Final AI-S3 GPIO/wiring map, XPT2046 calibration/orientation, bus electrical parameters, on-board RGB pin discrepancy, and later display.
 - Positive chip-ID result for the available BME280/BMP280-family breakout.
-- Canonical build/test frontend (`idf.py` or a proven equivalent PlatformIO setup) and exact UI component versions.
+- Exact UI component versions.
 - Minimum user-visible status/action model and the distinction between measurements, attention states, and recommendations.
 - Capability catalog, quality states, sampling/freshness rules, canonical tie-breaking, and AQI/comfort model.
 - PoC non-functional budgets, hardware test matrix, and release acceptance evidence.
@@ -65,6 +66,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - Consolidation findings: `docs/SRS_AUDIT.md`
 - Phase order and task-packet template: `PLAN.md`
 - Immediate handoff state: `STATUS.md`
+- Scaffold setup, build, test, and dependency workflow: `README.md`
 
 ## Maintenance rule
 

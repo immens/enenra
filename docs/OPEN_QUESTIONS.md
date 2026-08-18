@@ -11,7 +11,7 @@
 
 - это автономная станция мониторинга качества воздуха в помещении, а не просто библиотека драйверов;
 - основная ценность PoC — локально измерять параметры среды и объяснять состояние воздуха человеку; внешняя автоматизация находится в `ROADMAP.md`;
-- PoC reference — ESP32-S3-WROOM-1-N16R8, ESP-IDF v6.0.2, временный SPI ILI9488 3.5 inch 480 × 320 с XPT2046 resistive touch и USB-питание;
+- PoC reference — AI-S3 carrier с ESP32-S3-DevKitC-1-compatible header pinout, ESP32-S3-WROOM-1-N16R8, ESP-IDF v6.0.2, временный SPI ILI9488 3.5 inch 480 × 320 с XPT2046 resistive touch и USB-питание;
 - SCD41, SCD30, SPS30, SGP30 и один положительно определяемый BME280/BMP280-family breakout образуют широкий набор для разработки и тестов, а не production BOM;
 - текущий PoC должен самостоятельно измерять, обрабатывать и отображать данные; Wi-Fi-сервисы, MQTT, Home Assistant, weather, OTA distribution, батарея и trends отложены.
 
@@ -52,54 +52,50 @@
 23. **Q-AQI-005.** Какие hysteresis и минимальная длительность превышения нужны, чтобы UI/LED не мигали между категориями?
 24. **Q-AQI-006.** Какие рекомендации допустимы и при каких сочетаниях условий; можно ли советовать проветривание без достоверных наружных данных?
 
-## P0 — build frontend
-
-25. **Q-TOOL-001.** Что является единственным каноническим build/test frontend: native ESP-IDF `idf.py` v6.0.2 или PlatformIO? PlatformIO допускается только если использует тот же pinned ESP-IDF 6.0.2, component graph, sdkconfig defaults и даёт эквивалентные native build/test/flash results без второго источника конфигурации.
-
 ## P1 — аппаратные параметры реализации
 
-26. **Q-HW-002.** Какую часть framebuffer/UI buffers и других данных допускается размещать в 8 MiB PSRAM, а что обязано оставаться во внутренней RAM?
-27. **Q-HW-005.** Для подтверждённой одной I2C-шины нужно выбрать GPIO, clock, timeout, pull-up ownership и допустимую длину/ёмкость breadboard-линии.
-28. **Q-HW-008.** Какую software bus-recovery sequence реализовать; аппаратный reset/power-cycle отдельных сенсоров текущим стендом не предусмотрен.
-29. **Q-HW-014.** Для подтверждённого XPT2046 нужно выбрать CS/IRQ wiring, raw-coordinate transform для ориентации дисплея, процедуру калибровки и место хранения calibration matrix. Допустим ли factory/board-profile default или пользовательская калибровка обязательна?
-30. **Q-HW-011.** Какой USB connector/path на конкретном carrier используется для USB-Serial/JTAG или USB-to-UART flashing/monitoring и ROM recovery; custom DFU/application USB не требуется для PoC.
-31. **Q-HW-013.** Подтвердить тип on-board RGB LED и решить, остаётся ли он debug-only или не используется.
+25. **Q-HW-002.** Какую часть framebuffer/UI buffers и других данных допускается размещать в 8 MiB PSRAM, а что обязано оставаться во внутренней RAM?
+26. **Q-HW-005.** Для одной I2C-шины предложены SDA=GPIO5 и SCL=GPIO6. Нужно принять/изменить GPIO, затем выбрать clock, timeout, pull-up ownership и допустимую длину/ёмкость breadboard-линии.
+27. **Q-HW-008.** Какую software bus-recovery sequence реализовать; аппаратный reset/power-cycle отдельных сенсоров текущим стендом не предусмотрен.
+28. **Q-HW-014.** Для XPT2046 предложены shared SPI2 SCK=GPIO12 (контакт платы `12`) и MOSI=GPIO11 (контакт `11`), отдельный touch MISO `T_DO`=GPIO13 (контакт `13`), CS=GPIO8 (контакт `8`) и IRQ=GPIO7 (контакт `7`); ILI9488 `SDO` остаётся NC. Полное module-pin-to-AI-S3 mapping записано в `HARDWARE_POC.md`. Нужно принять/изменить wiring, выбрать raw-coordinate transform для ориентации дисплея, процедуру калибровки и место хранения calibration matrix. Допустим ли board-profile default или пользовательская калибровка обязательна?
+29. **Q-HW-011.** Предложено использовать AI-S3 CH343P USB-to-UART connector как основной flashing/monitoring/ROM-recovery path, сохранив native USB на GPIO19/20 как дополнительный путь. Нужно подтвердить физические разъёмы и поведение на реальной плате; custom DFU/application USB для PoC не требуется.
+30. **Q-HW-013.** Published AI-S3 pinout указывает on-board RGB на GPIO47, а schematic — WS2812B на GPIO48. Нужно проверить реальную плату и решить, остаётся ли LED debug-only или не используется.
 
 ## P1 — локальный UI
 
-32. **Q-UI-001.** Какие экраны обязательны и что именно находится на main screen при полном и неполном наборе сенсоров?
-33. **Q-UI-002.** Какова навигация: tap/swipe/buttons, timeout возврата, блокировка опасных действий?
-34. **Q-UI-003.** Какие цвета, icons, категории и текст соответствуют каждому quality/attention state?
-35. **Q-UI-004.** Что показывать во время warm-up, stale data, sensor replacement и local recovery mode?
-36. **Q-UI-006.** Нужны ли настройка brightness, auto-dim, screen-off и night mode; есть ли датчик освещённости?
-37. **Q-UI-007.** Требования к читаемости: viewing distance, minimum font size, contrast, color-blind-safe states, touch target size?
-38. **Q-UI-008.** Частота UI refresh и максимальная допустимая latency после нового измерения/ошибки?
-39. **Q-UI-009.** Какие значения кодирует RGB LED и каков приоритет device fault против air-quality warning?
+31. **Q-UI-001.** Какие экраны обязательны и что именно находится на main screen при полном и неполном наборе сенсоров?
+32. **Q-UI-002.** Какова навигация: tap/swipe/buttons, timeout возврата, блокировка опасных действий?
+33. **Q-UI-003.** Какие цвета, icons, категории и текст соответствуют каждому quality/attention state?
+34. **Q-UI-004.** Что показывать во время warm-up, stale data, sensor replacement и local recovery mode?
+35. **Q-UI-006.** Нужны ли настройка brightness, auto-dim, screen-off и night mode; есть ли датчик освещённости?
+36. **Q-UI-007.** Требования к читаемости: viewing distance, minimum font size, contrast, color-blind-safe states, touch target size?
+37. **Q-UI-008.** Частота UI refresh и максимальная допустимая latency после нового измерения/ошибки?
+38. **Q-UI-009.** Какие значения кодирует RGB LED и каков приоритет device fault против air-quality warning?
 
 ## P1 — конфигурация и хранение
 
-40. **Q-CFG-001.** Что удаляет factory reset, как запускается и какие identity/calibration данные сохраняются?
-41. **Q-CFG-002.** Полный реестр runtime settings: defaults, range, mutability, restart requirement и access level?
-42. **Q-CFG-003.** Как применяются изменения: сразу, транзакцией, после restart; как откатывается неудачная конфигурация?
-43. **Q-STORE-001.** Общий ring buffer уже исключён. Каким конкретным evaluators нужны previous values/sliding windows, каковы их depth/sampling и должны ли они переживать reboot?
-44. **Q-CFG-005.** Нужна ли пользовательская настройка приоритета сенсоров и порогов или они доступны только инженеру?
+39. **Q-CFG-001.** Что удаляет factory reset, как запускается и какие identity/calibration данные сохраняются?
+40. **Q-CFG-002.** Полный реестр runtime settings: defaults, range, mutability, restart requirement и access level?
+41. **Q-CFG-003.** Как применяются изменения: сразу, транзакцией, после restart; как откатывается неудачная конфигурация?
+42. **Q-STORE-001.** Общий ring buffer уже исключён. Каким конкретным evaluators нужны previous values/sliding windows, каковы их depth/sampling и должны ли они переживать reboot?
+43. **Q-CFG-005.** Нужна ли пользовательская настройка приоритета сенсоров и порогов или они доступны только инженеру?
 
 ## P1 — надёжность и приёмка
 
-45. **Q-NFR-001.** Максимальное время от power-on до локального UI и первого валидного измерения каждого сенсора?
-46. **Q-NFR-002.** Допустимые scheduling jitter и пропуск измерений?
-47. **Q-NFR-003.** Максимальная задержка sensor-ready -> canonical metric -> evaluator -> local UI?
-48. **Q-NFR-004.** Freshness/stale limits для каждого capability?
-49. **Q-NFR-005.** Бюджеты flash, steady/peak RAM, PSRAM, CPU, task stack и queue sizes?
-50. **Q-NFR-006.** Максимальное время блокировки I2C/UI/storage операций и watchdog deadlines?
-51. **Q-NFR-008.** Требуемое непрерывное время работы и допустимая частота автоматических reboot/recovery?
-52. **Q-NFR-009.** Допустимое окно потери configuration/calibration и diagnostic-event state при внезапном питании?
-53. **Q-NFR-010.** Какие fault-injection сценарии и критерии успешного восстановления обязательны?
-54. **Q-TEST-001.** Какие конкретные board revisions и sensor revisions образуют acceptance matrix?
-55. **Q-TEST-002.** Какие тесты обязаны выполняться на real hardware, а какие допускают mock/simulator?
-56. **Q-TEST-003.** Какие эталонные приборы/камеры и допуски используются для проверки assembled-product accuracy?
-57. **Q-TEST-004.** Какие CI gates обязательны: build profiles, unit/integration, static analysis, formatting, security scan?
-58. **Q-TEST-005.** Кто принимает релиз и какой набор evidence/traceability обязателен для sign-off?
+44. **Q-NFR-001.** Максимальное время от power-on до локального UI и первого валидного измерения каждого сенсора?
+45. **Q-NFR-002.** Допустимые scheduling jitter и пропуск измерений?
+46. **Q-NFR-003.** Максимальная задержка sensor-ready -> canonical metric -> evaluator -> local UI?
+47. **Q-NFR-004.** Freshness/stale limits для каждого capability?
+48. **Q-NFR-005.** Бюджеты flash, steady/peak RAM, PSRAM, CPU, task stack и queue sizes?
+49. **Q-NFR-006.** Максимальное время блокировки I2C/UI/storage операций и watchdog deadlines?
+50. **Q-NFR-008.** Требуемое непрерывное время работы и допустимая частота автоматических reboot/recovery?
+51. **Q-NFR-009.** Допустимое окно потери configuration/calibration и diagnostic-event state при внезапном питании?
+52. **Q-NFR-010.** Какие fault-injection сценарии и критерии успешного восстановления обязательны?
+53. **Q-TEST-001.** Какие конкретные board revisions и sensor revisions образуют acceptance matrix?
+54. **Q-TEST-002.** Какие тесты обязаны выполняться на real hardware, а какие допускают mock/simulator?
+55. **Q-TEST-003.** Какие эталонные приборы/камеры и допуски используются для проверки assembled-product accuracy?
+56. **Q-TEST-004.** Какие CI gates обязательны: build profiles, unit/integration, static analysis, formatting, security scan?
+57. **Q-TEST-005.** Кто принимает релиз и какой набор evidence/traceability обязателен для sign-off?
 
 
 ## Закрыто в ходе уточнений
@@ -116,10 +112,11 @@
 | Q-PROD-004 | Главный экран показывает общую оценку, её причину и карточки отдельных групп показателей. Диагностика вынесена отдельно. Рекомендацию формирует алгоритм оценки (`DEC-026`). |
 | Q-HW-001 | Эталонный модуль — ESP32-S3-WROOM-1-N16R8, среда — ESP-IDF v6.0.2 (`DEC-027`). |
 | Q-HW-003 | Собственной платы и схемы нет. PoC собирается на макетной плате с распиновкой профиля платы (`DEC-030`). |
-| Q-HW-004 | У прототипа один профиль эталонной платы. ESP32-S3 Super Mini можно использовать для экспериментов (`DEC-030`). |
+| Q-HW-004 | Для PoC нужен один эталонный профиль платы, совместимой с AI-S3/ESP32-S3-DevKitC-1. ESP32-S3 Super Mini остаётся необязательной экспериментальной платой (`DEC-030`, `DEC-037`). |
 | Q-HW-006 | Горячее подключение во время работы не требуется. Состав меняется при выключенном питании или контролируемом повторном сканировании (`DEC-029`). |
 | Q-HW-007 | Несколько экземпляров одной модели сенсора и мультиплексор I2C для PoC не требуются (`DEC-029`). |
 | Q-HW-009 | Временный PoC display — SPI ILI9488, 3.5 inch, 480 × 320, с integrated touch (`DEC-028`). |
 | Q-HW-012 | PoC — открытая макетная плата в обычных комнатных условиях разработки, без заявленного класса условий эксплуатации изделия (`DEC-030`). |
 | Q-HW-010 | Touch-контроллер положительно идентифицирован владельцем как XPT2046; calibration/orientation вынесены в `Q-HW-014` (`DEC-031`). |
 | Q-DATA-006 | Срок актуальности, возраст, порядок, тайм-ауты и гистерезис определяются по монотонным часам. Календарные метки необязательны и хранятся отдельно (`DEC-034`). |
+| Q-TOOL-001 | Для сборки используется только штатный `idf.py` из ESP-IDF v6.0.2. Первая версия не поддерживает PlatformIO (`DEC-036`). |

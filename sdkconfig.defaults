@@ -1,0 +1,10 @@
+# Reference target: ESP32-S3-WROOM-1-N16R8 (16 MiB Quad flash, 8 MiB Octal PSRAM).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+
+# Project-owned C++ uses explicit status handling rather than exceptions or RTTI.
+CONFIG_COMPILER_CXX_EXCEPTIONS=n
+CONFIG_COMPILER_CXX_RTTI=n
+
