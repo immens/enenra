@@ -6,6 +6,10 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#include "system_diagnostics.h"
+#endif
+
 #if CONFIG_AQI_SENSOR_STATION
 #include "sensor_station.h"
 #endif
@@ -23,6 +27,10 @@ extern "C" void app_main() {
   ESP_LOGI(kLogTag, "%.*s %s initialized (ESP-IDF %s, board profile %s)",
            static_cast<int>(project_name.size()), project_name.data(), app->version,
            esp_get_idf_version(), CONFIG_AQI_BOARD_PROFILE_NAME);
+
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+  aqi::diagnostics::log_system_startup();
+#endif
 
 #if CONFIG_AQI_SENSOR_STATION
   aqi::station::run_sensor_station();

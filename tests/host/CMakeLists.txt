@@ -62,6 +62,13 @@ add_library(aqi_core_host STATIC ${aqi_core_sources})
 target_include_directories(aqi_core_host PUBLIC
     ../../components/aqi_core/include
 )
+target_compile_definitions(aqi_core_host PUBLIC
+    AQI_PROFILE_SENSOR_PROVIDER_COUNT=5
+    AQI_PROFILE_SENSOR_DRIVER_COUNT=5
+    AQI_PROFILE_SENSOR_ENDPOINT_COUNT=6
+    AQI_PROFILE_SENSOR_SOURCE_COUNT=21
+    AQI_PROFILE_DRIVER_INPUT_COUNT=3
+)
 aqi_configure_host_target(aqi_core_host)
 
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS

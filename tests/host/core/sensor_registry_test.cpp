@@ -225,12 +225,12 @@ TEST_CASE("sensor provider registry seals deterministic registration order") {
 
 TEST_CASE("sensor provider registry enforces fixed capacity") {
   SensorProviderRegistry registry;
-  std::array<FakeProvider, aqi::core::kMaximumSensorDriverProviders + 1> providers{};
-  for (std::size_t index = 0; index < aqi::core::kMaximumSensorDriverProviders; ++index) {
+  std::array<FakeProvider, aqi::core::kSensorProviderCapacity + 1> providers{};
+  for (std::size_t index = 0; index < aqi::core::kSensorProviderCapacity; ++index) {
     CAPTURE(index);
     CHECK_EQ(registry.register_provider(providers[index]), ProviderRegistryStatus::ok);
   }
-  CHECK_EQ(registry.providers().size(), aqi::core::kMaximumSensorDriverProviders);
+  CHECK_EQ(registry.providers().size(), aqi::core::kSensorProviderCapacity);
   CHECK_EQ(registry.register_provider(providers.back()), ProviderRegistryStatus::capacity_exceeded);
 }
 

@@ -8,11 +8,10 @@
 #include <span>
 
 #include "aqi/core/metric.h"
+#include "aqi/core/profile_capacity.h"
 #include "aqi/core/sensor_driver.h"
 
 namespace aqi::core {
-
-inline constexpr std::size_t kMaximumSensorDriverProviders = 8;
 
 enum class ProviderRegistryStatus : std::uint8_t {
   ok,
@@ -26,8 +25,8 @@ struct ProviderProbeResult {
   // Non-owning and non-null only after a positive match. The registered
   // provider must outlive the registry and the complete probe/create sequence.
   ISensorDriverProvider* matched_provider{};
-  std::uint8_t attempted_provider_count{};
-  std::uint8_t failed_provider_count{};
+  std::size_t attempted_provider_count{};
+  std::size_t failed_provider_count{};
 };
 
 /// Stores statically owned providers and serializes one bounded match operation.
@@ -62,7 +61,7 @@ class SensorProviderRegistry {
   void accept_provider_result(ISensorDriverProvider& provider, const ProbeResult& probe) noexcept;
   void record_failed_provider(OperationStatus status) noexcept;
 
-  BoundedVector<ISensorDriverProvider*, kMaximumSensorDriverProviders> providers_{};
+  BoundedVector<ISensorDriverProvider*, kSensorProviderCapacity> providers_{};
   ProbeEndpoint endpoint_{};
   std::size_t next_provider_index_{};
   ISensorDriverProvider* active_provider_{};

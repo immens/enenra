@@ -8,13 +8,10 @@
 #include <cstdint>
 #include <span>
 
+#include "aqi/core/profile_capacity.h"
 #include "aqi/core/sensor_driver.h"
 
 namespace aqi::core {
-
-inline constexpr std::size_t kMaximumInputGraphDrivers = 8;
-inline constexpr std::size_t kMaximumDriverInputBindings = 16;
-inline constexpr std::size_t kMaximumExternalInputProducers = 8;
 
 enum class DriverInputGraphStatus : std::uint8_t {
   ok,
@@ -83,10 +80,9 @@ class DriverInputGraph final {
     std::size_t matching_count{};
   };
 
-  using EdgeMatrix =
-      std::array<std::array<bool, kMaximumInputGraphDrivers>, kMaximumInputGraphDrivers>;
-  using DriverCounts = std::array<std::uint8_t, kMaximumInputGraphDrivers>;
-  using DriverFlags = std::array<bool, kMaximumInputGraphDrivers>;
+  using EdgeMatrix = std::array<std::array<bool, kSensorDriverCapacity>, kSensorDriverCapacity>;
+  using DriverCounts = std::array<std::size_t, kSensorDriverCapacity>;
+  using DriverFlags = std::array<bool, kSensorDriverCapacity>;
 
   [[nodiscard]] DriverInputGraphResult validate_driver(std::size_t driver_index) const noexcept;
   [[nodiscard]] bool has_producer(CapabilityId capability) const noexcept;
@@ -109,10 +105,10 @@ class DriverInputGraph final {
   void emit_driver(std::size_t driver_index, const EdgeMatrix& edges, DriverCounts& indegree,
                    DriverFlags& emitted) noexcept;
 
-  std::array<ISensorDriver*, kMaximumInputGraphDrivers> drivers_{};
-  std::array<ISensorDriver*, kMaximumInputGraphDrivers> ordered_drivers_{};
-  std::array<Binding, kMaximumDriverInputBindings> bindings_{};
-  std::array<CapabilityId, kMaximumExternalInputProducers> external_producers_{};
+  std::array<ISensorDriver*, kSensorDriverCapacity> drivers_{};
+  std::array<ISensorDriver*, kSensorDriverCapacity> ordered_drivers_{};
+  std::array<Binding, kDriverInputCapacity> bindings_{};
+  std::array<CapabilityId, kExternalInputProducerCapacity> external_producers_{};
   std::size_t driver_count_{};
   std::size_t ordered_driver_count_{};
   std::size_t binding_count_{};

@@ -98,6 +98,14 @@ reproducible measurement; a readability claim must make the contract or flow mat
   UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
   generated configuration. Native USB Serial/JTAG remains the preferred secondary path and is
   independent of this UART rate.
+- The target-side `system` diagnostic owner is compiled only by focused/all DEBUG profiles. It uses one
+  statically owned, rate-limited sampler and direct ESP-IDF resource queries; it does not enter sensor or
+  evaluator contracts and does not create a task or allocate. Internal heap, PSRAM, current station-task
+  stack high-water mark, scheduler lateness, and station-cycle wall elapsed time provide bring-up
+  evidence. Direct byte counts are accompanied by rounded current/peak utilization percentages, and the
+  cycle wall total by its rounded observation-window share. Wall elapsed time includes bounded waits and
+  diagnostic work and is never reported as global dual-core CPU utilization; enabling FreeRTOS run-time
+  tracing requires a separate measured decision.
 
 ## Host-testable core
 
@@ -105,6 +113,9 @@ reproducible measurement; a readability claim must make the contract or flow mat
 - Time, sensor acquisition, storage, and event delivery are injected through narrow interfaces or test seams.
 - Host tests use fake clocks, fake buses/sensors, deterministic ordered input sequences, and table-driven expected outputs.
 - Hardware tests cover peripheral adapters and behavior that cannot be represented faithfully on the host.
+- The current station view owns one complete fixed-capacity generation so presentation cannot observe
+  fields mutating independently during the next aggregation pass. Assembly is serialized by the current
+  station loop; a later concurrent renderer requires an explicit publication/synchronization decision.
 
 Run core host tests with CMake and CTest. See `AGENTS.md` and `README.md` for commands.
 Add pytest device tests once the hardware checks have defined inputs and expected results.
@@ -119,7 +130,7 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the eleven current CTest executables; both normal and ASan/UBSan profiles use the same
+once and linked into the fourteen current CTest executables; both normal and ASan/UBSan profiles use the same
 registrations and compile with exceptions and RTTI disabled.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
@@ -183,11 +194,24 @@ measured decision, hash/license review, and the full repository gate.
   endpoints, provider discovery, graph construction, independent deadline scheduling, aggregation,
   input delivery, evaluation, and bounded diagnostic output. This keeps model-specific code below the
   component boundary while avoiding a second framework or heap-owned service locator.
-- The implemented input graph is bounded to eight drivers, sixteen producer-to-input bindings, and eight
-  externally supplied producers. These are profile capacities rather than an extensible runtime graph;
-  exhaustion and invalid/cyclic topology are explicit startup outcomes.
-- Provider/driver ownership, descriptor/view lifetime, registry capacity, and batch capacity are explicit compile-time/profile choices. Repeated service calls do not depend on recurring heap allocation.
-- The common provider registry stores at most eight non-owning provider references in registration order. It rejects duplicate/full registration, filters candidates by their declared endpoint, permits one serialized bounded probe operation, continues after an isolated provider failure or negative match, and permits creation only from the positively matched provider. Provider and returned-driver lifetime remain the responsibility of the statically composed driver component.
+- Each driver component declares its provider, possible-instance, board-endpoint, source-descriptor, and
+  input-descriptor contributions as hidden Kconfig metadata. The configured target sums those values into
+  one compile-time profile used by the provider registry, runtime slots, input graph, aggregator, and
+  station view. Independent product-wide sensor/source/input maxima are not maintained; metadata drift is
+  rejected by driver-local assertions and the linear integration check.
+- Provider/driver ownership, descriptor/view lifetime, and batch capacity remain explicit fixed-storage
+  choices. Capacity exhaustion and invalid/cyclic topology are explicit startup outcomes, and repeated
+  service calls do not depend on recurring heap allocation.
+- The common provider registry stores the configured number of non-owning provider references in
+  registration order. It rejects duplicate/full registration, filters candidates by their declared
+  endpoint, permits one serialized bounded probe operation, continues after an isolated provider failure
+  or negative match, and permits creation only from the positively matched provider. Provider and
+  returned-driver lifetime remain the responsibility of the statically composed driver component.
+- Until accepted-inventory persistence exists, every provider compiled into the product profile is
+  available to startup discovery. The persistence/reconciliation slice under `Q-SENS-015` must make
+  normal startup activate only providers required by the trusted inventory while a controlled
+  rescan/replacement operation temporarily exposes the complete compiled set; the remaining decision is
+  the mechanism and failure behavior, not whether to retain unused providers.
 - The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate from source-specific range/freshness/performance evidence, and compares priorities only within one capability. `0` and `65535` are invalid sentinels; maintained-profile values come from SRS section 7.4 and are not compacted when a driver is disabled.
 - The first concrete interface implementation shall include a reusable conformance fixture. A driver is not conforming merely because it builds or returns measurements from real hardware.
 - The Bosch BME280/BMP280 component keeps the project driver/provider boundary and adapts the
@@ -230,6 +254,10 @@ measured decision, hash/license review, and the full repository gate.
 ## Display and UI
 
 - Do not implement a custom widget/event/rendering framework.
+- The core current-view boundary is one statically owned, fixed-capacity station model: live identified
+  device identity/health records, unique canonical metrics, and the evaluator-owned attention snapshot.
+  Its assembly is allocation-free and publishes only complete generations. It does not own layout,
+  formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
 - No display, input controller, GUI runtime, orientation, or buffer policy is selected for the active sensor-first profile.
 - USB/UART diagnostics are a temporary hardware-development surface, not the final local UI and not a substitute for presentation contracts.
 - A future UI shall keep display, input, and screen-model boundaries replaceable and shall select an established embedded GUI/runtime stack only after the target hardware is known.
@@ -238,6 +266,14 @@ measured decision, hash/license review, and the full repository gate.
 ## Dependencies and reproducibility
 
 - ESP-IDF remains pinned to v6.0.2 unless a later explicit decision changes it.
+- `THIRD_PARTY_NOTICES.md` is the repository-wide attribution register. Adding, removing, or updating
+  incorporated third-party material updates that file in the same change and retains every required
+  license/notice text plus a reproducible version or source pin. Research-only references are not listed
+  as incorporated dependencies unless their material is copied or distributed.
+- Keep the standard GPLv3 text in [LICENSE](../LICENSE). The [project notice](../README.md#license)
+  specifies `GPL-3.0-only` for Enenra's original materials. Preserve the [disclaimer](../DISCLAIMER.md)
+  and follow the [contribution terms](../CONTRIBUTING.md#distribution-status-and-third-party-material).
+  Decide terms for future PCB and enclosure design files separately.
 - Every third-party runtime dependency is pinned through an ESP-IDF component manifest and resolved lock file or by an equally reproducible reviewed source pin.
 - Prefer a sensor manufacturer's maintained protocol driver or reference implementation when it fits ESP-IDF. A convenience wrapper is accepted only after reviewing its protocol coverage, blocking behavior, allocation model, error reporting, license, maintenance state, and testability.
 - Third-party sensor/display types shall not leak into core data or driver contracts. Project adapters own identification, lifecycle, capability mapping, quality semantics, and diagnostics even when a library performs wire-level transactions.
@@ -248,6 +284,15 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Developer and agent workflow
 
+- The root `.editorconfig` is the shared editor contract for VS Code, CLion, and other
+  EditorConfig-aware tools: UTF-8, LF, final newline, trimmed trailing whitespace, a 160-column editor
+  limit, and language-specific indentation. The existing `.clang-format` remains authoritative for
+  C/C++ layout and deliberately keeps its stricter 100-column limit. Vendored test-framework sources
+  retain upstream formatting.
+- The root `.gitignore` excludes machine-local IDE/OS state, ESP-IDF/CMake/compiler output, caches,
+  temporary files, logs, coverage, and local secrets without excluding maintained defaults, manifests,
+  lock files, or source. A tracked path that later matches these rules must be reported explicitly and
+  removed in a reviewable change rather than hidden by the ignore rule.
 - Ease of performing the correct operation is a P0 engineering concern for human contributors, cloud
   agents, and open local coding models. A required workflow shall be discoverable from the repository and
   shall work without prior conversation history or model-specific integrations.

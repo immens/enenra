@@ -10,6 +10,8 @@
 - [ARCHITECTURE.md](ARCHITECTURE.md) — implemented startup/runtime data flow, driver-input feedback, class hierarchy, and ownership map.
 - [DRIVER_INTEGRATION.md](DRIVER_INTEGRATION.md) — complete optional sensor-driver registration checklist and scalable validation strategy.
 - [ROADMAP.md](ROADMAP.md) — non-normative post-PoC candidates and deferred questions.
+- [../DISCLAIMER.md](../DISCLAIMER.md) — prominent non-certified-use, non-reliance, warranty, and liability warning.
+- [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) — repository-wide third-party dependency and attribution register.
 
 Repository-level files control work by coding agents and local models:
 

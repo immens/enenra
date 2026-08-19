@@ -31,6 +31,10 @@ if(AQI_DIAGNOSTIC_LOG_TAGS)
         AQI_DIAGNOSTIC_LOG_TAGS="${AQI_DIAGNOSTIC_LOG_TAGS}"
         LOG_LOCAL_LEVEL=ESP_LOG_DEBUG
     )
+    if(AQI_DIAGNOSTIC_LOG_TAGS STREQUAL "all" OR
+       AQI_DIAGNOSTIC_LOG_TAGS MATCHES "(^|,)system(,|$)")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE AQI_SYSTEM_DIAGNOSTICS_ENABLED=1)
+    endif()
 endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE

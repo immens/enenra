@@ -1,5 +1,9 @@
 #include "scd41_driver.h"
 
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -88,6 +92,14 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
         .evidence_id = "sensirion_scd4x_datasheet_d1",
     },
 });
+
+#if defined(ESP_PLATFORM)
+static_assert(CONFIG_AQI_CAPACITY_SCD41_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD41_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD41_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD41_SOURCES == kCapabilities.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD41_INPUTS == kInputDescriptors.size());
+#endif
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,

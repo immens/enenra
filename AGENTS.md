@@ -56,8 +56,14 @@ UART and monitor defaults are fixed at 576000, while the ordinary firmware remai
 runtime tag-level machinery. Numeric metric diagnostics resolve canonical units from the shared
 versioned capability catalog for raw, canonical, and derived values without duplicating units in runtime
 `Metric` storage. `docs/ARCHITECTURE.md` maps this implemented flow, its interface hierarchy, and its
-static/non-owning ownership boundaries. The host suite contains thirteen CTest executables. No task is
-active.
+static/non-owning ownership boundaries. The target now rebuilds one transactional fixed-capacity
+multi-device `StationSnapshot` after each successful evaluator cycle; this composition is host-tested,
+target-built, and observed in the ordinary INFO profile on the reference hardware. `DIAG-SYSTEM-01` adds an isolated build-time `system`
+diagnostic owner for bounded MCU platform/resource evidence; it remains outside sensor/evaluator
+contracts and the ordinary INFO image, and the all-DEBUG profile has been flashed and observed on the
+reference hardware. Sensor-path fixed storage is now derived from enabled-driver provider, instance,
+endpoint, source, and input metadata, with default/no-sensors target-profile evidence. No new task is
+active. The host suite contains fourteen CTest executables.
 `REQ-I2C-01` remains blocked until the final populated-bus timing/electrical/recovery contract is
 accepted; the working per-endpoint bench profiles are evidence, not that final contract. `Q-SENS-015` is
 deferred to its P1 persistence/inventory slice, and display/input selection remains deferred. Do not
@@ -101,11 +107,15 @@ For work delegated to a local model, give it one task packet using the template 
   input into a persistent calibration write.
 - Use monotonic time for ordering, freshness, timeout, retry, and hysteresis. Keep optional wall-clock metadata separate.
 - Pin runtime dependencies reproducibly. Do not edit or commit generated dependency directories.
+- Keep `THIRD_PARTY_NOTICES.md` synchronized with incorporated or pinned third-party material and retain
+  its required license/notice text.
 - Use established display/UI facilities behind project boundaries; do not introduce a custom widget/event framework. Lopaka output, if used, is reviewed checked-in code and is never a required build tool or owner of product logic.
 - Do not add runtime plugins, downloaded executable modules, non-I2C environmental sensor buses, or unbounded local history to PoC iteration 1.
 - Code, identifiers, schemas, commit-ready documentation, and logs should be in English. Requirements clarification with the project owner may be in Russian.
 - Use `.h` for project headers. Keep public cross-component API under `include/`; keep private driver headers beside their `.cpp` files under `drivers/`.
 - Optional drivers/evaluators/services use positive Kconfig flags and must be absent from the target source graph when disabled. Do not add empty placeholder flags.
+- Every optional sensor driver owns hidden provider/instance/endpoint/source/input capacity metadata;
+  common sensor-path storage is derived from those values rather than an unrelated global maximum.
 - Do not commit, push, rewrite history, or discard unrelated working-tree changes unless the user explicitly requests it.
 
 ## Required document upkeep
@@ -150,6 +160,7 @@ ESP-IDF subsystem DEBUG, or changing the ordinary INFO profile:
 ```sh
 ./tools/idf-debug.sh scd41 build
 ./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh scd41 -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```

@@ -5,7 +5,7 @@ Last updated: 2026-08-19
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
-The primary requirement anchors are `ARCH-001` through `ARCH-017`, `DISC-001` through `DISC-014`,
+The primary requirement anchors are `ARCH-001` through `ARCH-018`, `DISC-001` through `DISC-014`,
 `DRV-001` through `DRV-035`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
 `EVAL-001` through `EVAL-013`.
 
@@ -25,8 +25,10 @@ The components divide the work as follows.
 - evaluators consume canonical or previously derived metrics and append derived product results;
 - a driver may receive a canonical or derived value for compensation only if the value meets
   its declared input contract;
-- diagnostics and future presentation consume common contracts and do not access concrete drivers or
-  sensor registers.
+- `StationModel` transactionally assembles one bounded current device/canonical/attention view after a
+  successful evaluator cycle;
+- diagnostics and future presentation adapters consume common contracts and do not access concrete
+  drivers or sensor registers.
 
 ## Component and dependency direction
 
@@ -35,6 +37,7 @@ flowchart LR
     subgraph platform[ESP-IDF target]
         idf[ESP-IDF I2C and monotonic time]
         main[main<br/>StationRuntime composition root]
+        system[system diagnostics<br/>focused DEBUG only]
     end
 
     subgraph core[aqi_core mandatory component]
@@ -43,6 +46,7 @@ flowchart LR
         input[DriverInputGraph]
         aggregator[Aggregator]
         pipeline[EvaluatorPipeline]
+        model[StationModel]
     end
 
     subgraph optional[build-time optional components]
@@ -58,6 +62,8 @@ flowchart LR
     end
 
     idf --> main
+    idf --> system
+    main --> system
     main --> core
     main --> optional
     optional --> contracts
@@ -145,9 +151,10 @@ flowchart LR
     attention --> diagnostics
     inputGraph --> diagnostics
 
-    canonical --> presentation[Future presentation-neutral snapshot / adapter]
-    attention --> presentation
-    diagnostics --> presentation
+    canonical --> stationView[StationModel current view]
+    attention --> stationView
+    stationView --> diagnostics
+    stationView --> presentation[Future display adapter]
 ```
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
@@ -183,7 +190,8 @@ sequenceDiagram
     participant A as Aggregator
     participant E as EvaluatorPipeline
     participant I as DriverInputGraph
-    participant O as Diagnostics / future presentation
+    participant M as StationModel
+    participant O as Diagnostics / future display adapter
 
     S->>D: service(now_ms) for each due driver
     D-->>S: raw metrics, lifecycle state, events, next_action_ms
@@ -195,15 +203,38 @@ sequenceDiagram
     S->>I: dispatch(canonical pressure + derived absolute humidity)
     I->>D: update_input only for eligible bindings
     D-->>I: applied, pending, rejected, or failed result
+    S->>M: begin + live devices + available canonical metrics + attention + finish
+    M-->>S: complete current StationSnapshot or no published generation
     S->>O: bounded raw/canonical/derived/input/lifecycle records
     opt accepted sample and periodic snapshot deadline
-        S->>O: canonical and complete attention summary
+        S->>O: records read from current StationSnapshot
     end
 ```
 
-`next_deadline()` takes the earliest driver action, pending input action, and periodic snapshot deadline.
-Drivers therefore expose bounded state-machine steps instead of creating private recurring tasks or
-blocking the common loop until a sensor becomes ready.
+`next_deadline()` takes the earliest driver or pending-input action. Periodic snapshot logging is
+rate-limited opportunistically when a driver sample is accepted. Drivers expose bounded state-machine
+steps instead of creating private recurring tasks or blocking the common loop until a sensor becomes
+ready.
+
+## System diagnostics boundary
+
+MCU platform/resource observation is deliberately parallel to the environmental pipeline. The private
+target module under `main/` does not implement `ISensorDriver` or `IEvaluator`, is not registered with
+discovery, and cannot become a canonical environmental source or driver input.
+
+The ordinary INFO profile excludes its sampling calls and event strings. A focused `system` build, or
+the existing `all` DEBUG build, adds one statically owned sampler. It reports platform/reset identity at
+startup and, no more than once per 30 seconds, internal-heap and PSRAM current/minimum/largest-block
+values, current station-task stack high-water mark, maximum scheduler lateness, and bounded station-cycle
+wall elapsed totals/maxima. Heap/PSRAM and stack records include rounded current/peak utilization
+percentages; scheduler records include the rounded share of the observation window spent inside station
+passes. Sampling runs at the end of the existing station pass and creates no task, queue, or recurring
+timer.
+
+Station-cycle wall elapsed time includes synchronous peripheral waits and diagnostic output as well as
+executing code. It is useful latency/load evidence for the composition root, but it is not global or
+per-core CPU utilization. Accurate dual-core utilization would require an explicitly selected and
+measured run-time accounting profile; it is not inferred from these values.
 
 ## Data contracts and ownership
 
@@ -288,6 +319,10 @@ classDiagram
     }
     class AbsoluteHumidityEvaluator
     class AttentionEvaluator
+    class StationModel {
+        owned_current_snapshot
+        transactional_assembly
+    }
     IEvaluator <|.. AbsoluteHumidityEvaluator
     IEvaluator <|.. AttentionEvaluator
 ```
@@ -335,6 +370,7 @@ classDiagram
     StationRuntime *-- EvaluatorPipeline
     StationRuntime *-- AbsoluteHumidityEvaluator
     StationRuntime *-- AttentionEvaluator
+    StationRuntime *-- StationModel
 
     SensorProviderRegistry o-- ISensorDriverProvider : non-owning registration
     DriverInputGraph o-- ISensorDriver : non-owning registration
@@ -366,19 +402,35 @@ because the current product has no accepted runtime substitution need at those s
 | Evaluator interface and DAG | [`components/aqi_core/include/aqi/core/evaluator.h`](../components/aqi_core/include/aqi/core/evaluator.h) |
 | Absolute-humidity derivation | [`components/aqi_core/include/aqi/core/absolute_humidity.h`](../components/aqi_core/include/aqi/core/absolute_humidity.h) |
 | Indoor attention evaluation | [`components/aqi_core/include/aqi/core/attention.h`](../components/aqi_core/include/aqi/core/attention.h) |
+| Current multi-device station view | [`components/aqi_core/include/aqi/core/station_model.h`](../components/aqi_core/include/aqi/core/station_model.h) |
 | ESP-IDF adapter, static composition, scheduler, diagnostics | [`main/sensor_station.cpp`](../main/sensor_station.cpp) |
+| Focused MCU platform/resource diagnostics | [`main/system_diagnostics.h`](../main/system_diagnostics.h), [`main/system_diagnostics.cpp`](../main/system_diagnostics.cpp) |
 | Concrete sensor providers/drivers | [`drivers/scd4x`](../drivers/scd4x), [`drivers/scd30`](../drivers/scd30), [`drivers/bosch_env`](../drivers/bosch_env), [`drivers/sgp30`](../drivers/sgp30), [`drivers/sps30`](../drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
 
-The implemented target endpoint is a headless development composition. It emits bounded structured
-UART/USB diagnostics and retains `AttentionEvaluator::last_snapshot()`. A complete multi-device,
-multi-metric presentation snapshot is not yet assembled as one public object.
+The implemented target endpoint is a headless development composition. After every successful evaluator
+cycle it rebuilds a fixed-capacity `StationSnapshot` containing every positively identified live-device
+identity/health record, one canonical metric for every capability in the discovered topology, and the
+evaluator-owned `AttentionSnapshot`. Capability units remain catalog metadata; metric timestamp,
+quality, reason, and provenance are copied unchanged. The same current object supplies the periodic
+structured snapshot log and is the future display adapter's input boundary.
 
-`StationSnapshot` exists in `station_model.h`, but the current target does not construct it and its fields
-cover only one sensor-health record plus CO2, temperature, and RH. It shall not be treated as the final
-five-device UI contract. Phase 7 must define or revise the presentation-neutral snapshot before a display
-adapter is implemented, while preserving the sensor/aggregation/evaluator boundaries above.
+Assembly is serialized in the station loop. `begin()` withdraws the old generation, rejected input or a
+device/metric-count mismatch leaves no current generation, and `finish()` publishes only the complete
+replacement. The model's device storage uses the possible-instance count derived from the enabled driver
+components; canonical-metric storage remains bounded by the finite capability catalog. It intentionally
+excludes competing raw samples, formatting/layout policy, and accepted-inventory records for devices
+absent at startup; those remain diagnostics or future owning contracts. No renderer, input runtime, or
+concurrent publication mechanism is implied yet.
+
+The same generated profile supplies provider-registry, board-endpoint, runtime-driver, source,
+driver-input, external-producer, and station-device extents. Driver-owned Kconfig metadata is summed at
+configuration time and checked against local descriptor tables, so enabling another conforming driver
+expands the required fixed storage without editing a common numeric maximum. Until persistence provides a
+trusted accepted inventory, startup exposes all compiled providers. Once it does, normal startup shall
+register/activate only inventory-relevant providers, while `Q-SENS-015` defines how explicit rescan or
+replacement temporarily exposes the full compiled set.
 
 The following paths remain outside this implemented flow:
 

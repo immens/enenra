@@ -15,6 +15,10 @@ behavior remains governed by `SRS.md`; numeric release budgets remain open under
   containers, strings, smart pointers, or type-erased callbacks.
 - Storage has a compile-time or build-profile capacity. Capacity exhaustion returns an explicit status,
   counter, or degraded state; it must not silently truncate data that affects product behavior.
+- Sensor-path capacities are derived from the enabled drivers' provider, possible-instance, endpoint,
+  source, and input metadata. Do not add an independent common-code maximum when the configured component
+  set can provide the bound; metadata and the descriptors or composition objects it describes must be
+  checked together at compile time and by the integration analyzer.
 - Long-lived and large bounded objects have one explicit owner and static lifetime or another reviewed
   fixed-storage lifetime. They are not placed on a small task stack for convenience.
 - Production compilation rejects variable-length arrays and stack frames larger than 1024 bytes. This is
@@ -110,8 +114,10 @@ needed; review template/static-polymorphism use for duplicated code size.
 - Optional production features are positive Kconfig booleans. Names use `AQI_DRIVER_*`, `AQI_EVALUATOR_*`,
   `AQI_SERVICE_*`, or another reviewed subsystem prefix.
 - Every `AQI_DRIVER_*` sensor component selects the hidden `AQI_SENSOR_STATION` composition symbol and
-  satisfies every integration point in `DRIVER_INTEGRATION.md`. The project-owned analyzer enforces the
-  mechanical portion; do not replace it with an exponential matrix of arbitrary flag combinations.
+  declares all five hidden `AQI_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
+  profile. It satisfies every integration point in `DRIVER_INTEGRATION.md`. The project-owned analyzer
+  enforces the mechanical portion; do not replace it with an exponential matrix of arbitrary flag
+  combinations.
 - Disabling an option excludes its implementation source directories, registrations, and product
   composition calls from the target image. ESP-IDF v1 discovers `REQUIRES` before Kconfig is loaded, so a
   disabled component may still make SDK dependency libraries part of the build graph; unreferenced code
@@ -140,6 +146,9 @@ needed; review template/static-polymorphism use for duplicated code size.
   orchestration uses subsystem tags such as `station`, `aggregator`, `evaluator`, and `driver_input`.
   Sensor-owned records use the statically stored `DriverIdentity::driver_type`; common code does not branch
   on a concrete sensor model merely to choose a tag.
+- Target platform/resource records use the `system` owner and remain outside sensor discovery,
+  aggregation, and evaluator metrics. Station-cycle wall elapsed time includes bounded waits and logging;
+  it may not be renamed or interpreted as global or per-core CPU utilization.
 - INFO is reserved for bounded lifecycle, source-selection, input-application, and current summary records
   needed during ordinary headless bring-up. WARN/ERROR report actionable faults. Raw competing
   measurements and high-rate implementation detail use DEBUG and shall not be promoted to INFO to make a

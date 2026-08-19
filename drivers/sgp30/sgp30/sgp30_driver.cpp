@@ -1,5 +1,9 @@
 #include "sgp30_driver.h"
 
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -76,6 +80,14 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
     .minimum_value = kMinimumAbsoluteHumidity,
     .maximum_value = kMaximumAbsoluteHumidity,
 }});
+
+#if defined(ESP_PLATFORM)
+static_assert(CONFIG_AQI_CAPACITY_SGP30_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_SGP30_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_SGP30_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_SGP30_SOURCES == kCapabilities.size());
+static_assert(CONFIG_AQI_CAPACITY_SGP30_INPUTS == kInputDescriptors.size());
+#endif
 
 [[nodiscard]] bool feature_set_matches(const std::uint16_t feature_set) noexcept {
   return (feature_set & kProductTypeMask) == 0U &&

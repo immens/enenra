@@ -1,4 +1,11 @@
+# Operating-system metadata
 .DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+.directory
+Thumbs.db
+Desktop.ini
 
 # ESP-IDF generated state
 /build/
@@ -6,12 +13,101 @@
 /managed_components/
 /sdkconfig
 /sdkconfig.old
+/sdkconfig.old.*
 
-# Host-test generated state
-/build-host/
-
-# Local editor and analysis state
-/.idea/
-/.vscode/
+# CMake, Ninja, and compiler output (also protects against accidental in-source builds)
+/cmake-build-*/
+/out/
+CMakeCache.txt
+CMakeFiles/
+CTestTestfile.cmake
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
 compile_commands.json
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.elf
+*.bin
+*.hex
+*.map
+*.d
+*.su
+
+# Test, analysis, and coverage output
+/.quality-spike/
+/.cache/
+/.clangd/
+/.ccls-cache/
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+/.coverage
+/.coverage.*
+/coverage/
+/htmlcov/
+*.gcda
+*.gcno
+*.profraw
+*.profdata
 /warnings.txt
+
+# Python and JavaScript local environments/caches used by auxiliary tooling
+__pycache__/
+*.py[cod]
+/.venv/
+/venv/
+/node_modules/
+
+# IDE and editor-local state
+/.idea/
+*.iml
+*.ipr
+*.iws
+/.vscode/
+/.vscode-test/
+*.code-workspace
+/.vs/
+/.fleet/
+/.zed/
+/.history/
+/.settings/
+.project
+.classpath
+*.swp
+*.swo
+*.swn
+*~
+.#*
+
+# Temporary files, logs, crash dumps, and local scratch directories
+*.log
+*.log.*
+*.trace
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.dmp
+*.stackdump
+core.[0-9]*
+/.tmp/
+/tmp/
+/.temp/
+/temp/
+/logs/
+
+# Local secrets and environment overrides; examples remain committable
+/.env
+/.env.*
+!/.env.example
+!/.env.*.example
+/.secrets/
+/secrets/

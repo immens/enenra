@@ -1,5 +1,9 @@
 #include "sps30_driver.h"
 
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +71,14 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::typical_particle_size, "sps30.typical_particle_size",
      core::ValueType::float32, 0.0F, 10.0F, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
 });
+
+#if defined(ESP_PLATFORM)
+static_assert(CONFIG_AQI_CAPACITY_SPS30_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_SPS30_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_SPS30_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_SPS30_SOURCES == kCapabilities.size());
+static_assert(CONFIG_AQI_CAPACITY_SPS30_INPUTS == 0);
+#endif
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,

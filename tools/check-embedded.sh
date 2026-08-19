@@ -24,7 +24,15 @@ if find "${project_root}/components" "${project_root}/drivers" "${project_root}/
     exit 1
 fi
 
-readonly forbidden_pattern='\b(new|delete)\b|\b(malloc|calloc|realloc|free)\s*\(|\bheap_caps_(malloc|calloc|realloc|free)\s*\(|std::(basic_string|string|wstring|u8string|u16string|u32string|vector|deque|list|forward_list|map|multimap|set|multiset|unordered_map|unordered_set|function|shared_ptr|unique_ptr|make_shared|make_unique)\b|\bxTaskCreate(PinnedToCore)?\s*\(|\bx(Queue|Semaphore|Timer|EventGroup|StreamBuffer|MessageBuffer)Create(?![A-Za-z0-9_]*Static)[A-Za-z0-9_]*\s*\('
+readonly forbidden_allocation_pattern='\b(new|delete)\b|\b(malloc|calloc|realloc|free)\s*\(|\bheap_caps_(malloc|calloc|realloc|free)\s*\('
+readonly forbidden_stl_sequence_pattern='std::(basic_string|string|wstring|u8string|u16string|u32string|vector|deque|list|forward_list)\b'
+readonly forbidden_stl_associative_pattern='std::(map|multimap|set|multiset|unordered_map|unordered_set)\b'
+readonly forbidden_stl_owner_pattern='std::(function|shared_ptr|unique_ptr|make_shared|make_unique)\b'
+readonly forbidden_task_pattern='\bxTaskCreate(PinnedToCore)?\s*\('
+readonly forbidden_rtos_pattern='\bx(Queue|Semaphore|Timer|EventGroup|StreamBuffer|MessageBuffer)Create(?![A-Za-z0-9_]*Static)[A-Za-z0-9_]*\s*\('
+readonly forbidden_stl_pattern="${forbidden_stl_sequence_pattern}|${forbidden_stl_associative_pattern}|${forbidden_stl_owner_pattern}"
+readonly forbidden_language_pattern="${forbidden_allocation_pattern}|${forbidden_stl_pattern}"
+readonly forbidden_pattern="${forbidden_language_pattern}|${forbidden_task_pattern}|${forbidden_rtos_pattern}"
 readonly forbidden_runtime_type_pattern='\bdynamic_cast\s*<|\btypeid\s*\('
 
 if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}"; then

@@ -42,9 +42,14 @@ if [[ ${#source_files[@]} -eq 0 ]]; then
     exit 0
 fi
 
+readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'
+readonly clang_tidy_checks_cppcore=',cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor'
+readonly clang_tidy_checks_quality=',misc-no-recursion,modernize-use-override,performance-*,readability-*'
+readonly clang_tidy_checks_exclusions=',-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers'
+
 clang-tidy \
     -p "${build_directory}" \
     --warnings-as-errors='*' \
     --header-filter="${project_header_filter}" \
-    --checks='-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor,misc-no-recursion,modernize-use-override,performance-*,readability-*,-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers' \
+    --checks="${clang_tidy_checks_analyzers}${clang_tidy_checks_cppcore}${clang_tidy_checks_quality}${clang_tidy_checks_exclusions}" \
     "${source_files[@]}"

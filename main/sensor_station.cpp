@@ -14,8 +14,14 @@
 #include "aqi/core/attention.h"
 #include "aqi/core/driver_input.h"
 #include "aqi/core/evaluator.h"
+#include "aqi/core/profile_capacity.h"
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
+#include "aqi/core/station_model.h"
+#include "diagnostic_log.h"
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#include "system_diagnostics.h"
+#endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
 #include "aqi/sensors/bosch_env_registration.h"
 #endif
@@ -43,8 +49,6 @@
 namespace aqi::station {
 namespace {
 
-#define AQI_CYCLE_LOG_PREFIX "cycle=%010" PRIu64 " | phase=%-10s | "
-
 constexpr char kStationLogTag[] = "station";
 constexpr char kAggregatorLogTag[] = "aggregator";
 constexpr char kEvaluatorLogTag[] = "evaluator";
@@ -62,6 +66,13 @@ constexpr std::uint32_t kScd30ClockHz = 50'000;
 constexpr std::uint32_t kScd30SclWaitUs = 200'000;
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
+
+struct I2cEndpointProfile {
+  std::uint8_t address{};
+  std::uint32_t scl_speed_hz{CONFIG_AQI_SENSOR_I2C_CLOCK_HZ};
+  std::uint32_t scl_wait_us{};
+  int transaction_timeout_ms{kTransactionTimeoutMs};
+};
 
 struct CycleId {
   std::uint64_t value{};
@@ -91,6 +102,29 @@ constexpr core::ProbeEndpoint kSgp30Endpoint{0, 0x58};
 #if CONFIG_AQI_DRIVER_SPS30
 constexpr core::ProbeEndpoint kSps30Endpoint{0, 0x69};
 #endif
+constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
+#if CONFIG_AQI_DRIVER_SGP30
+    {.address = 0x58},
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+    {.address = 0x61,
+     .scl_speed_hz = kScd30ClockHz,
+     .scl_wait_us = kScd30SclWaitUs,
+     .transaction_timeout_ms = kScd30TransactionTimeoutMs},
+#endif
+#if CONFIG_AQI_DRIVER_SCD41
+    {.address = 0x62},
+#endif
+#if CONFIG_AQI_DRIVER_SPS30
+    {.address = 0x69},
+#endif
+#if CONFIG_AQI_DRIVER_BOSCH_ENV
+    {.address = 0x76},
+    {.address = 0x77},
+#endif
+});
+static_assert(kI2cEndpointProfiles.size() == core::kSensorEndpointCapacity);
+
 constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({
     core::CapabilityId::pm_mass_concentration_1_0,
     core::CapabilityId::pm_mass_concentration_2_5,
@@ -141,6 +175,10 @@ constexpr bool kEvaluatorDebugEnabled =
   return static_cast<core::MonotonicTimeMs>(esp_timer_get_time() / 1'000);
 }
 
+[[nodiscard]] std::uint64_t monotonic_us() noexcept {
+  return static_cast<std::uint64_t>(esp_timer_get_time());
+}
+
 void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
   const core::MonotonicTimeMs now_ms = monotonic_ms();
   if (deadline_ms <= now_ms) {
@@ -167,6 +205,18 @@ void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
 
 class EspI2cBus final : public core::II2cBus {
  public:
+  EspI2cBus() noexcept {
+    for (std::size_t index = 0; index < kI2cEndpointProfiles.size(); ++index) {
+      const I2cEndpointProfile& profile = kI2cEndpointProfiles[index];
+      devices_[index] = {
+          .address = profile.address,
+          .scl_speed_hz = profile.scl_speed_hz,
+          .scl_wait_us = profile.scl_wait_us,
+          .transaction_timeout_ms = profile.transaction_timeout_ms,
+      };
+    }
+  }
+
   // ESP-IDF logging macros expand to nested control flow that inflates this metric.
   // NOLINTNEXTLINE(readability-function-cognitive-complexity)
   [[nodiscard]] bool initialize() noexcept {
@@ -274,17 +324,7 @@ class EspI2cBus final : public core::II2cBus {
   }
 
   i2c_master_bus_handle_t bus_{};
-  std::array<DeviceSlot, 6> devices_{{
-      {.address = 0x58},
-      {.address = 0x61,
-       .scl_speed_hz = kScd30ClockHz,
-       .scl_wait_us = kScd30SclWaitUs,
-       .transaction_timeout_ms = kScd30TransactionTimeoutMs},
-      {.address = 0x62},
-      {.address = 0x69},
-      {.address = 0x76},
-      {.address = 0x77},
-  }};
+  std::array<DeviceSlot, core::kSensorEndpointCapacity> devices_{};
 };
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -695,6 +735,12 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     return false;
   }
 #endif
+  if (registry.providers().size() != core::kSensorProviderCapacity) {
+    ESP_LOGE(kStationLogTag, "event=sensor.registry_profile_mismatch registered=%u configured=%u",
+             static_cast<unsigned>(registry.providers().size()),
+             static_cast<unsigned>(core::kSensorProviderCapacity));
+    return false;
+  }
   return true;
 }
 
@@ -707,15 +753,19 @@ struct DriverSlot {
 // The ESP-IDF main task has a deliberately small stack. Keep the bounded
 // orchestration state in static storage rather than on that task stack.
 struct StationRuntime {
-  EspI2cBus bus{};
+  EspI2cBus bus;
   core::SensorProviderRegistry sensor_providers{};
   core::DriverInputGraph input_graph{};
   core::Aggregator aggregator{};
   core::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
+  core::StationModel station_model{};
   core::ProviderProbeResult probe{};
-  std::array<DriverSlot, 5> drivers{};
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+  diagnostics::SystemDiagnostics system_diagnostics{};
+#endif
+  std::array<DriverSlot, core::kSensorDriverCapacity> drivers{};
   std::size_t driver_count{};
   core::CapabilityMask available_capabilities{};
   core::CanonicalResult co2{};
@@ -726,7 +776,7 @@ struct StationRuntime {
   core::CanonicalResult pressure{};
   std::array<core::CanonicalResult, kParticulateCapabilities.size()> particulate{};
   std::array<core::Metric, 6> evaluator_inputs{};
-  std::array<core::Metric, 2> driver_inputs{};
+  core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
 #endif
@@ -846,20 +896,21 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void log_periodic_snapshot(const StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
-                           const CycleId cycle_id) noexcept {
+void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId cycle_id) noexcept {
   ESP_LOGI(kStationLogTag,
            AQI_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
                                 " devices=%u canonical_metrics=%u",
-           cycle_id.value, kPhaseSnapshot, now_ms, static_cast<unsigned>(runtime.driver_count),
-           static_cast<unsigned>(6U + kParticulateCapabilities.size()));
-  for (std::size_t index = 0; index < runtime.driver_count; ++index) {
-    const DriverSlot& slot = runtime.drivers[index];
-    const core::DriverIdentity& identity = slot.driver->identity();
-    const core::DriverDiagnosticSnapshot health = slot.driver->diagnostics();
+           cycle_id.value, kPhaseSnapshot, snapshot.created_at_ms,
+           static_cast<unsigned>(snapshot.devices.size()),
+           static_cast<unsigned>(snapshot.canonical_metrics.size()));
+  for (const core::StationDeviceSnapshot& device : snapshot.devices.values()) {
+    const core::DriverIdentity& identity = device.identity;
+    const core::DriverDiagnosticSnapshot& health = device.health;
     const std::string_view state = core::to_string(health.state);
     const core::MonotonicTimeMs success_age =
-        health.last_success_ms == 0U ? 0U : core::monotonic_elapsed(now_ms, health.last_success_ms);
+        health.last_success_ms == 0U
+            ? 0U
+            : core::monotonic_elapsed(snapshot.created_at_ms, health.last_success_ms);
     ESP_LOGI(identity.driver_type,
              AQI_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
                                   " address=0x%02X state=%.*s last_success_ms=%" PRIu64
@@ -871,16 +922,10 @@ void log_periodic_snapshot(const StationRuntime& runtime, const core::MonotonicT
              static_cast<unsigned>(health.last_error), health.consecutive_errors,
              static_cast<unsigned>(health.recovery_cycle));
   }
-  log_canonical_metric(runtime.co2.metric, now_ms, cycle_id);
-  log_canonical_metric(runtime.tvoc.metric, now_ms, cycle_id);
-  log_canonical_metric(runtime.equivalent_co2.metric, now_ms, cycle_id);
-  log_canonical_metric(runtime.temperature.metric, now_ms, cycle_id);
-  log_canonical_metric(runtime.humidity.metric, now_ms, cycle_id);
-  log_canonical_metric(runtime.pressure.metric, now_ms, cycle_id);
-  for (const core::CanonicalResult& particulate : runtime.particulate) {
-    log_canonical_metric(particulate.metric, now_ms, cycle_id);
+  for (const core::Metric& metric : snapshot.canonical_metrics.values()) {
+    log_canonical_metric(metric, snapshot.created_at_ms, cycle_id);
   }
-  log_attention_snapshot(runtime.attention_evaluator.last_snapshot(), cycle_id);
+  log_attention_snapshot(snapshot.attention, cycle_id);
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -947,6 +992,78 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   }
 }
 
+[[nodiscard]] core::StationModelStatus add_station_canonical(StationRuntime& runtime,
+                                                             const core::CanonicalResult& result,
+                                                             std::size_t& added_count) noexcept {
+  if (!capability_available(runtime.available_capabilities, result.metric.capability)) {
+    return core::StationModelStatus::ok;
+  }
+  const core::StationModelStatus status = runtime.station_model.add_canonical(result.metric);
+  if (status == core::StationModelStatus::ok) {
+    ++added_count;
+  }
+  return status;
+}
+
+[[nodiscard]] std::size_t count_available_capabilities(core::CapabilityMask capabilities) noexcept {
+  std::size_t count = 0;
+  while (capabilities != 0U) {
+    count += capabilities & 1U;
+    capabilities >>= 1U;
+  }
+  return count;
+}
+
+[[nodiscard]] core::StationModelStatus rebuild_station_model(
+    StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  runtime.station_model.begin(now_ms, runtime.attention_evaluator.last_snapshot());
+  for (std::size_t index = 0; index < runtime.driver_count; ++index) {
+    const core::ISensorDriver& driver = *runtime.drivers[index].driver;
+    const core::StationModelStatus status =
+        runtime.station_model.add_device(driver.identity(), driver.diagnostics());
+    if (status != core::StationModelStatus::ok) {
+      return status;
+    }
+  }
+
+  std::size_t added_metric_count = 0;
+  const auto add_metric = [&runtime,
+                           &added_metric_count](const core::CanonicalResult& result) noexcept {
+    return add_station_canonical(runtime, result, added_metric_count);
+  };
+  core::StationModelStatus status = add_metric(runtime.co2);
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.tvoc);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.equivalent_co2);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.temperature);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.humidity);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.pressure);
+  }
+  for (const core::CanonicalResult& particulate : runtime.particulate) {
+    if (status != core::StationModelStatus::ok) {
+      break;
+    }
+    status = add_metric(particulate);
+  }
+  if (status != core::StationModelStatus::ok) {
+    return status;
+  }
+
+  if (added_metric_count != count_available_capabilities(runtime.available_capabilities)) {
+    runtime.station_model.invalidate();
+    return core::StationModelStatus::incomplete_snapshot;
+  }
+  return runtime.station_model.finish(runtime.driver_count, added_metric_count);
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_applied_driver_inputs(const StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
@@ -957,7 +1074,8 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
       if (!diagnostic.has_last_applied || diagnostic.last_applied_ms != now_ms) {
         continue;
       }
-      const core::Metric* const metric = find_metric(runtime.driver_inputs, diagnostic.capability);
+      const core::Metric* const metric =
+          find_metric(runtime.driver_inputs.values(), diagnostic.capability);
       if (metric == nullptr || !metric->has_value) {
         continue;
       }
@@ -981,12 +1099,14 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+#if CONFIG_AQI_DRIVER_SGP30
 void log_missing_absolute_humidity(const CycleId cycle_id) noexcept {
   ESP_LOGE(kDriverInputLogTag,
            AQI_CYCLE_LOG_PREFIX
            "event=driver_input.derived_metric_missing capability=absolute_humidity",
            cycle_id.value, kPhaseInput);
 }
+#endif
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -1002,18 +1122,33 @@ void log_driver_input_dispatch_failures(const core::DriverInputDispatchResult& r
            static_cast<unsigned>(result.pending_count));
 }
 
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                             const CycleId cycle_id) noexcept {
-  runtime.driver_inputs[0] = runtime.pressure.metric;
+  runtime.driver_inputs.clear();
+#if CONFIG_AQI_DRIVER_SCD41 || CONFIG_AQI_DRIVER_SCD30
+  if (!runtime.driver_inputs.push_back(runtime.pressure.metric)) {
+    ESP_LOGE(kDriverInputLogTag,
+             AQI_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
+             kPhaseInput);
+    return;
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SGP30
   const core::Metric* const absolute_humidity = find_metric(
       runtime.evaluator_pipeline.derived_outputs(), core::CapabilityId::absolute_humidity);
   if (absolute_humidity == nullptr) {
     log_missing_absolute_humidity(cycle_id);
+  } else if (!runtime.driver_inputs.push_back(*absolute_humidity)) {
+    ESP_LOGE(kDriverInputLogTag,
+             AQI_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
+             kPhaseInput);
     return;
   }
-  runtime.driver_inputs[1] = *absolute_humidity;
+#endif
   const core::DriverInputDispatchResult input =
-      runtime.input_graph.dispatch(runtime.driver_inputs, now_ms);
+      runtime.input_graph.dispatch(runtime.driver_inputs.values(), now_ms);
   runtime.has_input_next_action = input.has_next_action;
   runtime.input_next_action_ms = input.next_action_ms;
   log_applied_driver_inputs(runtime, now_ms, cycle_id);
@@ -1181,15 +1316,16 @@ void run_sensor_station() noexcept {
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", AQI_DIAGNOSTIC_LOG_TAGS);
 #endif
-
   if (!initialize_station(runtime)) {
     runtime.bus.shutdown();
     return;
   }
 
   while (true) {
-    wait_until(next_deadline(runtime));
-    const core::MonotonicTimeMs now_ms = monotonic_ms();
+    const core::MonotonicTimeMs scheduled_deadline_ms = next_deadline(runtime);
+    wait_until(scheduled_deadline_ms);
+    const std::uint64_t cycle_started_us = monotonic_us();
+    const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     update_canonical(runtime, now_ms, runtime.cycle_id);
@@ -1203,8 +1339,13 @@ void run_sensor_station() noexcept {
     const core::PipelineStatus pipeline_status =
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
+      runtime.station_model.invalidate();
       ESP_LOGE(kEvaluatorLogTag, AQI_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+      runtime.system_diagnostics.observe_cycle(runtime.cycle_id.value, scheduled_deadline_ms,
+                                               cycle_started_us, monotonic_us());
+#endif
       continue;
     }
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
@@ -1219,6 +1360,11 @@ void run_sensor_station() noexcept {
     }
 #endif
     dispatch_driver_inputs(runtime, now_ms, runtime.cycle_id);
+    const core::StationModelStatus station_model_status = rebuild_station_model(runtime, now_ms);
+    if (station_model_status != core::StationModelStatus::ok) {
+      ESP_LOGE(kStationLogTag, AQI_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
+               runtime.cycle_id.value, kPhaseSnapshot, static_cast<unsigned>(station_model_status));
+    }
 
     if (accepted_measurement) {
       log_debug_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);
@@ -1235,12 +1381,17 @@ void run_sensor_station() noexcept {
     if (accepted_measurement &&
         (runtime.last_snapshot_log_ms == 0 ||
          core::monotonic_elapsed(now_ms, runtime.last_snapshot_log_ms) >= kSnapshotLogIntervalMs)) {
-      log_periodic_snapshot(runtime, now_ms, runtime.cycle_id);
-      runtime.last_snapshot_log_ms = now_ms;
+      const core::StationSnapshot* const snapshot = runtime.station_model.current();
+      if (snapshot != nullptr) {
+        log_periodic_snapshot(*snapshot, runtime.cycle_id);
+        runtime.last_snapshot_log_ms = now_ms;
+      }
     }
+#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+    runtime.system_diagnostics.observe_cycle(runtime.cycle_id.value, scheduled_deadline_ms,
+                                             cycle_started_us, monotonic_us());
+#endif
   }
 }
 
 }  // namespace aqi::station
-
-#undef AQI_CYCLE_LOG_PREFIX

@@ -12,6 +12,7 @@ one or more project tags, or every project diagnostic call site. Examples:
   ./tools/idf-debug.sh scd41 build
   ./tools/idf-debug.sh scd41,aggregator build
   ./tools/idf-debug.sh bosch_env -p <serial-port> flash monitor
+  ./tools/idf-debug.sh system -p <serial-port> flash monitor
   ./tools/idf-debug.sh all -p <serial-port> flash monitor
 
 The ordinary ./tools/idf.sh build remains the resource-minimized INFO profile.

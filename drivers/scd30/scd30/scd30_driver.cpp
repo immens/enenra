@@ -1,5 +1,9 @@
 #include "scd30_driver.h"
 
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -63,6 +67,14 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
     .minimum_value = 700.0F,
     .maximum_value = 1'400.0F,
 }});
+
+#if defined(ESP_PLATFORM)
+static_assert(CONFIG_AQI_CAPACITY_SCD30_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD30_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD30_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD30_SOURCES == kCapabilities.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD30_INPUTS == kInputDescriptors.size());
+#endif
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,

@@ -19,6 +19,16 @@ APP_MAIN = (ROOT / "main/app_main.cpp").read_text(encoding="utf-8")
 MAIN_KCONFIG = (ROOT / "main/Kconfig.projbuild").read_text(encoding="utf-8")
 
 CONFIG_RE = re.compile(r"(?m)^\s*config\s+(AQI_DRIVER_[A-Z0-9_]+)\s*$")
+CAPACITY_FIELDS = {
+    "PROVIDERS": "AQI_PROFILE_SENSOR_PROVIDER_COUNT",
+    "INSTANCES": "AQI_PROFILE_SENSOR_DRIVER_COUNT",
+    "ENDPOINTS": "AQI_PROFILE_SENSOR_ENDPOINT_COUNT",
+    "SOURCES": "AQI_PROFILE_SENSOR_SOURCE_COUNT",
+    "INPUTS": "AQI_PROFILE_DRIVER_INPUT_COUNT",
+}
+CAPACITY_RE = re.compile(
+    rf"(?m)^\s*config\s+(AQI_CAPACITY_[A-Z0-9_]+_(?:{'|'.join(CAPACITY_FIELDS)}))\s*$"
+)
 REGISTER_RE = re.compile(r"\b(register_[a-z0-9_]+_provider)\s*\(")
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
 
@@ -52,10 +62,17 @@ def config_block(text: str, match: re.Match[str]) -> str:
     return text[match.start() : match.end() + next_match.start()]
 
 
+def configured_integer(text: str, symbol: str) -> int | None:
+    match = re.search(rf"(?m)^CONFIG_{re.escape(symbol)}=(\d+)$", text)
+    return int(match.group(1)) if match is not None else None
+
+
 def main() -> int:
     args = parse_args()
     failures: list[str] = []
     drivers: list[tuple[Path, str]] = []
+    expected_capacity_symbols: set[str] = set()
+    declared_capacity_symbols: set[str] = set()
 
     if not re.search(r"(?m)^\s*config\s+AQI_SENSOR_STATION\s*$", MAIN_KCONFIG):
         fail("main/Kconfig.projbuild must define hidden AQI_SENSOR_STATION", failures)
@@ -77,9 +94,36 @@ def main() -> int:
 
         config = matches[0].group(1)
         drivers.append((directory, config))
+        family = config.removeprefix("AQI_DRIVER_")
         config_token = f"CONFIG_{config}"
         block = config_block(kconfig, matches[0])
         cmake = cmake_path.read_text(encoding="utf-8")
+        production_text = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in directory.rglob("*")
+            if path.is_file() and path.suffix in SOURCE_SUFFIXES
+        )
+
+        component_capacity_symbols = {
+            f"AQI_CAPACITY_{family}_{field}" for field in CAPACITY_FIELDS
+        }
+        expected_capacity_symbols.update(component_capacity_symbols)
+        declared_capacity_symbols.update(CAPACITY_RE.findall(kconfig))
+        for capacity_symbol in sorted(component_capacity_symbols):
+            declarations = re.findall(
+                rf"(?m)^\s*config\s+{re.escape(capacity_symbol)}\s*$", kconfig
+            )
+            if len(declarations) != 1:
+                fail(
+                    f"{kconfig_path.relative_to(ROOT)} must declare {capacity_symbol} exactly once",
+                    failures,
+                )
+            if f"CONFIG_{capacity_symbol}" not in production_text:
+                fail(
+                    f"{directory.relative_to(ROOT)} production sources must assert "
+                    f"CONFIG_{capacity_symbol}",
+                    failures,
+                )
 
         if not re.search(r"(?m)^\s*select\s+AQI_SENSOR_STATION\s*$", block):
             fail(f"{kconfig_path.relative_to(ROOT)}: {config} must select AQI_SENSOR_STATION", failures)
@@ -128,12 +172,20 @@ def main() -> int:
 
     if not drivers:
         fail("No optional sensor driver components were discovered", failures)
+    orphan_capacity_symbols = declared_capacity_symbols - expected_capacity_symbols
+    if orphan_capacity_symbols:
+        fail(
+            "orphan driver capacity metadata: " + ", ".join(sorted(orphan_capacity_symbols)),
+            failures,
+        )
 
     if args.default_config is not None:
         default_config = args.default_config.read_text(encoding="utf-8")
         no_sensors_config = args.no_sensors_config.read_text(encoding="utf-8")
         default_graph = args.default_build_ninja.read_text(encoding="utf-8")
         no_sensors_graph = args.no_sensors_build_ninja.read_text(encoding="utf-8")
+        default_capacity_totals = {field: 0 for field in CAPACITY_FIELDS}
+        no_sensors_capacity_totals = {field: 0 for field in CAPACITY_FIELDS}
 
         for directory, config in drivers:
             config_token = f"CONFIG_{config}"
@@ -141,6 +193,22 @@ def main() -> int:
                 fail(f"default target config must enable {config_token}", failures)
             if re.search(rf"(?m)^{re.escape(config_token)}=y$", no_sensors_config):
                 fail(f"no-sensors target config unexpectedly enables {config_token}", failures)
+
+            family = config.removeprefix("AQI_DRIVER_")
+            for field in CAPACITY_FIELDS:
+                symbol = f"AQI_CAPACITY_{family}_{field}"
+                default_value = configured_integer(default_config, symbol)
+                no_sensors_value = configured_integer(no_sensors_config, symbol)
+                if default_value is None:
+                    fail(f"default target config must define CONFIG_{symbol}", failures)
+                else:
+                    default_capacity_totals[field] += default_value
+                if no_sensors_value is None:
+                    fail(f"no-sensors target config must define CONFIG_{symbol}", failures)
+                else:
+                    no_sensors_capacity_totals[field] += no_sensors_value
+                    if no_sensors_value != 0:
+                        fail(f"no-sensors target config must set CONFIG_{symbol}=0", failures)
 
             sources = sorted(
                 path.resolve().as_posix()
@@ -162,6 +230,14 @@ def main() -> int:
         if station_source in no_sensors_graph:
             fail("no-sensors target graph still compiles main/sensor_station.cpp", failures)
 
+        for field, compile_definition in CAPACITY_FIELDS.items():
+            default_definition = f"-D{compile_definition}={default_capacity_totals[field]}"
+            no_sensors_definition = f"-D{compile_definition}={no_sensors_capacity_totals[field]}"
+            if default_definition not in default_graph:
+                fail(f"default target graph must contain {default_definition}", failures)
+            if no_sensors_definition not in no_sensors_graph:
+                fail(f"no-sensors target graph must contain {no_sensors_definition}", failures)
+
     if failures:
         print("Sensor-driver integration contract failed:", file=sys.stderr)
         for failure in failures:
@@ -170,6 +246,11 @@ def main() -> int:
 
     suffix = " with target graphs" if args.default_config is not None else ""
     print(f"Sensor-driver integration contract passed for {len(drivers)} components{suffix}.")
+    if args.default_config is not None:
+        rendered = ", ".join(
+            f"{field.lower()}={default_capacity_totals[field]}" for field in CAPACITY_FIELDS
+        )
+        print(f"Derived default sensor capacity profile: {rendered}.")
     return 0
 
 

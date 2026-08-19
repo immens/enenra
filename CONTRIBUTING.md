@@ -3,6 +3,18 @@
 Changes should be small, requirement-linked, reproducible, and suitable for review by both human
 contributors and local coding models.
 
+## Distribution status and third-party material
+
+Submit original contributions under the same [GNU GPL version 3 only](LICENSE) terms as
+[Enenra](README.md#license). Only contribute material you have the right to submit.
+Use `SPDX-License-Identifier: GPL-3.0-only` for project license headers. Preserve existing
+copyright notices, third-party terms and the [safety and use disclaimer](DISCLAIMER.md).
+
+Before incorporating third-party code, verify that its terms are compatible with the intended use, pin
+its exact source/version, retain every required license and notice, and update
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) in the same change. List research sources as
+third-party material only if you copy or distribute their content.
+
 ## Before changing code
 
 Read `AGENTS.md`, `STATUS.md`, `MEMORY.md`, the active packet in `PLAN.md`,
@@ -75,12 +87,18 @@ DEBUG:
 ```sh
 ./tools/idf-debug.sh scd41 build
 ./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
 This isolated profile is diagnostic evidence, not a replacement for `./tools/check.sh full`. Keep raw or
 high-rate records at DEBUG so they remain absent from the ordinary INFO firmware; do not golden-test log
 prose when the underlying typed event/state contract is testable instead.
+
+Use the root `.editorconfig` in VS Code, CLion, or another EditorConfig-aware editor. It owns common
+UTF-8/LF, final-newline, trailing-whitespace, 160-column editor, and indentation defaults; `.clang-format`
+remains authoritative for C/C++ and keeps its stricter 100-column limit. Do not commit IDE metadata,
+generated build trees, logs, caches, temporary files, or local secrets covered by `.gitignore`.
 
 Hardware-dependent work additionally records the exact board/profile, firmware build, observed identity,
 test duration, and acceptance boundary in `STATUS.md`. Do not commit, push, rewrite history, or discard

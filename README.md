@@ -2,12 +2,32 @@
 
 Native ESP-IDF firmware for the standalone indoor air-quality station specified in
 [`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes hardware-verified SCD41,
-SCD30, BME280, SGP30, and SPS30 drivers, fixed-capacity
+SCD30, BME280, SGP30, and SPS30 drivers, profile-derived fixed-capacity
 provider/input/lifecycle contracts, priority aggregation,
 canonical pressure compensation for SCD41 and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
-CO2/PM/TVOC/comfort attention, and a bounded diagnostic profile with console UART and serial monitor
-fixed at 576000 baud. Native USB Serial/JTAG remains independent of that UART rate. Display/input
-selection remains deferred.
+CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, and a bounded diagnostic
+profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
+independent of that UART rate. Display/input selection remains deferred.
+
+> [!WARNING]
+> This is an experimental DIY monitor, not a certified safety, medical, occupational, regulatory, or
+> control instrument. Measurements and suggested actions can be wrong, delayed, stale, or unavailable;
+> do not rely on them as the sole basis for decisions affecting health, safety, people, or property. Read
+> the full [safety and use disclaimer](DISCLAIMER.md).
+
+## License
+
+Copyright 2026 Enenra contributors
+
+Enenra's original firmware, Web app, tools, tests, artwork and documentation are licensed under
+the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Commercial use and
+modification are welcome. If you distribute a modified version, keep the covered work under
+GPLv3. If you distribute binaries, provide the corresponding source as described in section 6.
+[Third-party materials](THIRD_PARTY_NOTICES.md) retain their own licenses.
+
+Enenra is provided **AS IS, without warranty**. You use it at your own risk. Warranty exclusions
+and limitations of liability apply to the extent permitted by law. See sections 15–17 of the
+[license](LICENSE) and the [safety and use disclaimer](DISCLAIMER.md).
 
 ## Toolchain
 
@@ -65,8 +85,14 @@ the maintained pre-handoff check:
 The quick gate composes normal host tests, formatting, embedded policy, shell syntax, and patch-whitespace
 checks. The full gate adds ASan/UBSan, project-owned Clang-Tidy analysis, and clean default and no-sensors
 target profiles with resource attribution. A static driver-integration contract checks every optional
-component without building all flag combinations. Focused `tools/check-*.sh` scripts remain
+component and its capacity metadata without building all flag combinations. Focused `tools/check-*.sh` scripts remain
 available for diagnosis; the staged entry point keeps people and coding agents on the same command graph.
+
+The root [`.editorconfig`](.editorconfig) supplies UTF-8/LF, final-newline, trailing-whitespace,
+160-column editor, and language-specific indentation defaults to EditorConfig-aware IDEs such as CLion
+and VS Code. C/C++ auto-formatting still follows the stricter 100-column [`.clang-format`](.clang-format).
+Generated builds, local IDE state, logs, caches, and temporary files are covered by the root
+[`.gitignore`](.gitignore); do not force-add them as project inputs.
 
 See [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md) for resource, stack, documentation, source-layout,
 and build-option rules, and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the complete local gate.
@@ -80,11 +106,15 @@ directory with one stable tag or a comma-separated tag set:
 ```sh
 ./tools/idf-debug.sh scd41 build
 ./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
-Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd41`, `scd30`,
-`bosch_env`, `sgp30`, and `sps30`.
+Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `system`, `scd41`, `scd30`,
+`bosch_env`, `sgp30`, and `sps30`. The `system` owner adds startup platform/reset data and a bounded
+30-second heap/PSRAM/station-stack/scheduler snapshot with byte counts and rounded utilization
+percentages. Its station-cycle wall timing and window share include waits and logging and are not
+presented as global CPU utilization.
 Only tags with DEBUG call sites produce additional records; selecting a set does not raise unrelated
 owners above their ordinary level. The special `all` selector cannot be combined with other tags and
 enables every project-owned DEBUG call site, but intentionally does not enable noisy ESP-IDF subsystem
@@ -101,6 +131,11 @@ commit `managed_components/`.
 
 Host-test-only dependencies are vendored separately below `tests/host/third_party/` with their license,
 source pin, integrity hashes, and update procedure. They never enter the ESP-IDF component graph.
+
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the repository-wide attribution register. It
+currently covers the external ESP-IDF 6.0.2 dependency, the vendored host-only doctest header, and the
+Bosch SensorAPI-derived compensation formulas. Update that register and retain the applicable license
+text whenever third-party material is added, removed, or changed.
 
 Adding a registry component does not require maintaining a second package file. Run the command
 from the repository root to add it to `main/idf_component.yml`, then review the manifest and lock:
@@ -162,13 +197,9 @@ and SCL GPIO6. Product composition in `main` positively identifies all five thro
 schedules them with the bounded dependency graph, selects canonical sources by fixed priority, applies
 paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical BME280 temperature/RH
 and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presentation-neutral metrics,
-attention, and device-health diagnostics over USB/UART. Hardware runs confirmed all five devices, their
-expected warm-up paths, and SCD30 priority selection after its 120-second gate.
+attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
+diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
+paths, and SCD30 priority selection after its 120-second gate. The station-view composition is host-tested,
+target-built, and observed in the ordinary INFO profile on the reference hardware.
 See `STATUS.md` for exact evidence and limits; final I2C discovery/recovery, inventory persistence,
 and display/input remain later work.
-
-## License
-
-Copyright 2026 Enenra contributors
-
-Licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only).

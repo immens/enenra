@@ -6,12 +6,22 @@
 
 #include "aqi/core/build_identity.h"
 #include "aqi/core/metric.h"
+#include "aqi/core/profile_capacity.h"
 
 TEST_CASE("host scaffold exposes the project identity") {
   static_assert(__cplusplus >= 202002L, "Project-owned host code requires C++20");
 
   constexpr std::string_view expected_name = "esp32-aqi-station";
   CHECK_EQ(aqi::core::project_name(), expected_name);
+}
+
+TEST_CASE("host composition exposes one complete sensor capacity profile") {
+  CHECK_EQ(aqi::core::kSensorProviderCapacity, 5);
+  CHECK_EQ(aqi::core::kSensorDriverCapacity, 5);
+  CHECK_EQ(aqi::core::kSensorEndpointCapacity, 6);
+  CHECK_EQ(aqi::core::kSensorSourceCapacity, 21);
+  CHECK_EQ(aqi::core::kDriverInputCapacity, 3);
+  CHECK_EQ(aqi::core::kExternalInputProducerCapacity, 3);
 }
 
 TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {

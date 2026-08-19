@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-SRS baseline: draft v0.26, PoC-only, not approved
+SRS baseline: draft v0.30, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
@@ -11,13 +11,20 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
+- Sensor-path fixed storage is derived from five hidden metadata contributions owned by every enabled
+  driver family: providers, possible instances, board endpoints, sources, and inputs. The maintained
+  five-driver profile resolves to 5/5/6/21/3 respectively; the no-sensors profile resolves to zero. This
+  profile sizes registry, endpoint/runtime composition, input graph, aggregator, and station devices
+  without an unrelated global maximum. The ordinary image is 215,552 bytes and target-composition static
+  RAM is 22,872 bytes after the change.
 - `docs/ARCHITECTURE.md` is the descriptive source map for startup discovery, recurring raw/canonical/
-  derived flow, driver-input feedback, interface inheritance, and static/non-owning ownership. The target
-  does not yet construct a complete multi-device presentation snapshot; the existing narrow
-  `StationSnapshot` is unused and must not be treated as the final UI contract.
+  derived flow, driver-input feedback, interface inheritance, static/non-owning ownership, and current
+  station-view assembly. The target rebuilds the complete bounded `StationSnapshot` after each successful
+  evaluator cycle; periodic snapshot diagnostics consume that same object.
 - `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `SPS30-01`, `SCD30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and
-  `DATA-UNIT-01` are complete. The current
-  target has been flashed on the reference AI-S3 and positively identified SCD41 serial
+  `DATA-UNIT-01`, and `CORE-STATION-VIEW-01` are complete. The current
+  ordinary INFO target, including the transactional five-device/16-capability station view, has been
+  flashed on the reference AI-S3 and positively identified SCD41 serial
   `<sensor-serial>` at `0x62`, BME280 chip ID `0x60` at `0x76`, and SGP30 serial `<sensor-serial>` at
   `0x58`, SPS30 product `00080000` and serial `<sensor-serial>` at `0x69`, and SCD30 text serial
   `<sensor-serial>`, firmware `3.66`, and instance `<sensor-instance>` at `0x61`. It schedules
@@ -52,7 +59,11 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - An I2C response at an address is not identification. A provider performs a safe positive probe before a physical device instance is created or admitted to the runtime inventory.
 - Manufacturer serial identity is allocation-free but lossless: the common self-contained discriminated value preserves complete numeric or up-to-32-byte text serials. A deterministic 64-bit `instance_id` may hash that value for runtime correlation but cannot replace it as persistent identity evidence.
 - Sensor support uses a statically registered `ISensorDriverProvider` for safe matching/creation and one project-owned `ISensorDriver` runtime interface for identity, lifecycle, capabilities, scheduling, bounded acquisition, health, diagnostics, maintenance, and shutdown. Dependencies are injected through common interfaces; upper layers contain no model-specific branches and every driver passes a reusable conformance suite.
-- The common sensor-provider registry is allocation-free, keeps at most eight non-owning provider references in registration order, rejects duplicate/full registration, filters by declared endpoint, continues after a provider failure or negative match, and creates a driver only after a positive match. Provider and returned-driver storage remain statically owned by the enabled driver component.
+- The common sensor-provider registry is allocation-free, keeps the configured profile's non-owning
+  provider references in registration order, rejects duplicate/full registration, filters by declared
+  endpoint, continues after a provider failure or negative match, and creates a driver only after a
+  positive match. Provider and returned-driver storage remain statically owned by the enabled driver
+  component.
 - The implemented SCD41/Bosch/SGP30/SPS30 slice includes fixed-capacity metric, source-aggregation, input-dependency,
   evaluator-DAG, and station-snapshot contracts. Long-lived runtime state and graph/evaluator construction
   scratch space use fixed static storage so the ESP-IDF main-task stack is not consumed by large bounded
@@ -111,6 +122,11 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   read-only data, and static RAM. ESP-IDF's custom UART0 profile retains GPIO43/GPIO44 and fixes console
   plus monitor at 576000; native USB Serial/JTAG remains the independent secondary path. Numeric product
   budgets remain open.
+- MCU platform/resource observation is a separate target-side `system` diagnostic owner, not a sensor,
+  canonical source, or evaluator metric. Focused/all DEBUG builds add bounded reset/platform plus
+  30-second heap/PSRAM/station-stack/scheduler/cycle-wall snapshots with bounded utilization percentages;
+  the ordinary profile excludes the sampler. Cycle wall time and its window share include waits and
+  logging and are not global dual-core CPU utilization.
 - There is no general local environmental history. An evaluator may hold only bounded algorithm-specific state.
 - Sensor work advances through bounded vertical slices with host and selected-hardware evidence; display/input work resumes only after its hardware and acceptance contract are selected.
 - Project-owned application/domain code uses C++20 without exceptions or RTTI. Core contracts remain host-testable through fakes and deterministic inputs.
@@ -127,7 +143,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   `tests/host/drivers/<family>/`; nested CMake files list test executables explicitly while the host root
   owns shared production libraries and compile policy.
 - Host assertions use the pinned offline doctest v2.5.3 single header under `tests/host/third_party/`.
-  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the thirteen CTest host executables,
+  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the fourteen CTest host executables,
   and absent from the ESP-IDF target graph.
 - Freshness, age, ordering, retry, timeout, and hysteresis use unsigned 64-bit monotonic milliseconds.
   Deadline addition saturates at the representation maximum, backward elapsed comparisons become invalid
@@ -135,12 +151,28 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   reach its limit only after roughly 292 thousand years and restarts at boot/deep-sleep initialization.
   Significant diagnostics use a bounded event ring.
 - A future UI uses an established runtime behind project boundaries; Lopaka is optional reviewed code generation and cannot own product logic or become a build dependency.
+- The presentation-neutral current station view is fixed-capacity and allocation-free: its live-device
+  extent follows the configured possible driver-instance count, with unique canonical metrics for known
+  capabilities and the existing
+  evaluator-owned attention/action snapshot. Assembly publishes only a complete generation after
+  expected device/metric counts match. The former eight-device/4,112-byte measurement is superseded by
+  the current profile-derived layout; current resource evidence belongs in `STATUS.md`. Layout, formatting,
+  raw competing metrics, accepted-inventory persistence, settings, maintenance, and concurrent renderer
+  publication remain outside this contract.
 - Runtime dependencies and build inputs are reproducibly pinned. Native ESP-IDF `idf.py` v6.0.2 is the sole canonical frontend; PlatformIO is intentionally absent.
+- The project is personal/DIY. `DISCLAIMER.md` is the
+  non-certified-use/non-reliance warning, and `THIRD_PARTY_NOTICES.md` is the maintained attribution
+  register for ESP-IDF, vendored doctest, Bosch-derived formulas, and future incorporated dependencies.
 - Development usability is P0 for people and coding agents. Maintained checks use one repository-owned
   quick/full entry point and normal/sanitized host profiles; focused scripts remain available for
   diagnosis. `docs/DRIVER_INTEGRATION.md` lists every required driver touchpoint, and the quick gate checks
   them mechanically. New tools require distinct actionable value or meaningful simplification at low
   ownership cost, and CI must call the same checked-in workflow rather than duplicate it.
+- Root EditorConfig semantics are UTF-8/LF, final newline, trimmed trailing whitespace, a 160-column
+  editor limit, and language-specific indentation for VS Code/CLion-compatible tooling. C/C++ remains
+  formatted by the stricter 100-column `.clang-format`; vendored test-framework files keep upstream
+  formatting. Root ignore rules cover generated, IDE/OS, cache, log, temporary, coverage, and local-secret
+  state without hiding maintained build inputs.
 - Component dependencies belong in the owning `idf_component.yml`; resolved versions belong in `dependencies.lock`; `managed_components/` is generated and ignored.
 - Initial SCD41 behavior is fixed: standard periodic mode, one-second readiness checks, five-second updates, first valid frame followed by 120 seconds of `degraded/warming_up`, stale after 15 seconds, recovery after three consecutive errors using 1/5/30-second delays, `failed` after three unsuccessful recovery cycles, and a safe five-minute re-probe. It leaves calibration/ASC and sensor-persistent state unchanged; the later accepted pressure input is an ephemeral runtime command.
 - Metric quality uses `valid`, `degraded`, `stale`, `invalid`, and `unavailable` plus a reason; PoC has no numeric confidence. A failed acquisition does not overwrite the last accepted metric, which ages to stale normally.
@@ -154,7 +186,10 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 
 `Q-SENS-015` remains unresolved but is P1 persistence/configuration work. It is revisited with the
 accepted-inventory persistence/reconciliation slice and does not block unrelated core or sensor-driver
-tasks.
+tasks. That slice must distinguish the complete compiled provider set from the persisted expected/active
+set: normal startup registers/activates only inventory-relevant providers, while controlled
+rescan/replacement still needs a defined way to expose the full compiled set. Corrupt or unavailable
+inventory behavior remains part of that decision.
 
 ## Where to look
 

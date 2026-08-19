@@ -9,4 +9,29 @@ menu "AQI sensor drivers"
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
+    config AQI_CAPACITY_SCD41_PROVIDERS
+        int
+        default 1 if AQI_DRIVER_SCD41
+        default 0
+
+    config AQI_CAPACITY_SCD41_INSTANCES
+        int
+        default 1 if AQI_DRIVER_SCD41
+        default 0
+
+    config AQI_CAPACITY_SCD41_ENDPOINTS
+        int
+        default 1 if AQI_DRIVER_SCD41
+        default 0
+
+    config AQI_CAPACITY_SCD41_SOURCES
+        int
+        default 3 if AQI_DRIVER_SCD41
+        default 0
+
+    config AQI_CAPACITY_SCD41_INPUTS
+        int
+        default 1 if AQI_DRIVER_SCD41
+        default 0
+
 endmenu

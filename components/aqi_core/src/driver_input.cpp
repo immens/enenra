@@ -310,7 +310,7 @@ DriverInputGraphResult DriverInputGraph::validate_driver(
     const std::size_t driver_index) const noexcept {
   const ISensorDriver& driver = *drivers_[driver_index];
   const auto descriptors = driver.input_descriptors();
-  if (descriptors.size() > kMaximumDriverInputBindings) {
+  if (descriptors.size() > kDriverInputCapacity) {
     return {.status = DriverInputGraphStatus::capacity_exceeded,
             .driver_instance_id = driver.identity().instance_id};
   }

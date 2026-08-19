@@ -1,5 +1,9 @@
 #include "bosch_driver.h"
 
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -49,6 +53,15 @@ constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor
     {core::CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure",
      core::ValueType::float32, 300.0F, 1'100.0F, kFreshnessMs, 40'000, "bosch_bmp280_datasheet"},
 });
+
+#if defined(ESP_PLATFORM)
+static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_SOURCES == kBmeCapabilities.size());
+static_assert(kBmpCapabilities.size() <= CONFIG_AQI_CAPACITY_BOSCH_ENV_SOURCES);
+static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
+#endif
 
 [[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
                                           const core::DiagnosticEventId id,

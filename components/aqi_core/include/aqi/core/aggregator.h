@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "aqi/core/metric.h"
+#include "aqi/core/profile_capacity.h"
 
 namespace aqi::core {
 
@@ -33,8 +34,6 @@ struct CanonicalResult {
 
 class Aggregator {
  public:
-  static constexpr std::size_t kMaximumSources = 32;
-
   [[nodiscard]] AggregatorStatus add_source(const SourceCapabilityDescriptor& descriptor,
                                             std::uint64_t source_instance_id) noexcept;
   [[nodiscard]] AggregatorStatus ingest(const Metric& raw_metric) noexcept;
@@ -58,7 +57,7 @@ class Aggregator {
   [[nodiscard]] const SourceSlot* select(CapabilityId capability,
                                          MonotonicTimeMs now_ms) const noexcept;
 
-  std::array<SourceSlot, kMaximumSources> sources_{};
+  std::array<SourceSlot, kSensorSourceCapacity> sources_{};
   std::array<std::uint64_t, static_cast<std::size_t>(CapabilityId::count)> selected_sources_{};
   std::array<std::uint64_t, static_cast<std::size_t>(CapabilityId::count)> last_selected_sources_{};
   std::size_t source_count_{};

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.26 |
+| Version | 0.30 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -37,10 +37,17 @@ a requirement explicitly references them. Post-PoC candidates are preserved sepa
 | PROD-007 | The product shall report unavailable, stale, degraded, and invalid data without presenting it as a valid current measurement. |
 | PROD-008 | The local UI shall highlight the most important status. A list of equally prominent readings alone is insufficient. Recommendation and action text shall come from the versioned evaluator profile in section 7.6. The presentation layer shall not generate it. |
 | PROD-009 | Loss or failure of a previously accepted sensor shall remain a user-visible device-health fault even when a lower-priority sensor can continue supplying the affected environmental quantity. |
+| PROD-010 | Project documentation distributed with source or firmware shall state prominently that the station is an experimental, non-certified DIY informational monitor and shall not be relied upon as a safety, medical, occupational, emergency, regulatory-compliance, or automatic-control instrument. Any product information/about surface implemented for the PoC shall expose a concise equivalent notice or a direct reference to the complete notice. |
 
 ### 2.2 Users and operating context
 
-The reference station is an open-source personal/DIY project for technically capable home users and enthusiasts. Commercialization, serial production, certification, and regulatory or medical claims are not planned. It is not a safety instrument, certified reference instrument, occupational exposure monitor, or control system.
+The reference station is a personal/DIY project for technically capable home users and enthusiasts,
+intended for eventual open-source publication. Commercialization, serial production, certification, and
+regulatory or medical claims are not planned. It is not a safety instrument, certified reference
+instrument, occupational exposure monitor, emergency-warning system, or control system. Its measurements,
+assessments, and actions are informational and shall not be the sole basis for decisions affecting health,
+safety, people, or property. The [project license](../README.md#license) permits commercial use.
+The [safety and use disclaimer](../DISCLAIMER.md) applies to the experimental station.
 
 The codebase shall nevertheless be structured as maintainable, reusable product-quality firmware rather than a throwaway demonstration. It shall support build-time product and hardware profiles without becoming a runtime plugin platform.
 
@@ -132,6 +139,8 @@ canonical or derived metric
 | ARCH-015 | Fixed-capacity intermediate storage shall have one explicit owner. A processing stage may expose a bounded non-owning view with a documented lifetime when that avoids duplicating the same maximum-capacity data without changing observable behavior. |
 | ARCH-016 | Project-owned subsystem boundaries shall apply the SOLID principles in an embedded-appropriate form: types shall have cohesive responsibilities; consumers shall depend on narrow project-owned abstractions at replaceable or hardware-dependent seams; implementations of one contract shall preserve the same ownership, lifetime, status, and timing semantics; and adding a conforming implementation shall not require model-specific branches in common consumers. Composition is preferred. Inheritance shall be limited to substitutable interfaces or documented shared invariants; concrete polymorphic implementations shall be `final` unless further inheritance has an accepted need. These rules shall not introduce RTTI, dynamic ownership, or speculative abstraction. |
 | ARCH-017 | Engineering decisions shall optimize, in order, for: correct conformance to accepted behavior and contracts; clear, cohesive, maintainable design with minimal accidental complexity; and bounded, evidence-backed embedded resource efficiency. Named principles and patterns, including SOLID, are review tools rather than independent deliverables. A refactor or abstraction shall not be accepted solely to satisfy a principle, and any added indirection, code size, memory, or runtime cost shall have a concrete current need and evidence proportional to that cost. Resource optimization shall not weaken behavior, contracts, diagnostics, or testability. |
+| ARCH-018 | The core shall expose one current, presentation-neutral, fixed-capacity station view containing its monotonic creation time, positively identified live-device identity and health records, at most one canonical metric for each included capability, and evaluator-produced attention/action output. Assembly shall preserve metric quality, reason, timestamp, provenance, and catalog-resolved units; shall keep device health separate from environmental attention; and shall reject invalid, duplicate, or over-capacity input without publishing a partial view. Display layout, navigation, formatting policy, raw competing measurements, settings, maintenance actions, and persisted accepted-inventory reconciliation shall remain outside this current-view contract. |
+| ARCH-019 | Each configured firmware build shall derive the compile-time capacities of its statically composed sensor path from machine-checked metadata owned by the enabled driver components. The derived profile shall cover provider references, possible runtime driver instances, registered source descriptors, driver-input bindings and external producers, and live-device records; it shall not reserve an unrelated product-wide maximum. The build shall reject missing or inconsistent driver metadata, and compilation/linking shall remain the final guard that the resulting fixed-storage image fits the selected target. A runtime topology exceeding the configured profile shall still produce an explicit capacity error rather than an out-of-bounds write or silent omission. Before trusted accepted inventory exists, startup may use the complete compiled provider set. After accepted-inventory persistence is implemented, ordinary startup shall register or activate only providers needed by that inventory; the explicit rescan/replacement workflow shall provide controlled access to the complete compiled set as defined under `Q-SENS-015`. |
 
 ## 5. Hardware and platform requirements
 
@@ -694,6 +703,7 @@ The PoC has no network-facing interface. These local input and development safeg
 | DIAG-012 | Diagnostics shall expose each declared driver input's current application state and bounded last-result context, including the capability, failure/rejection reason, last successfully applied monotonic time, and source provenance where applicable. |
 | DIAG-013 | Repeated diagnostic records emitted by one orchestration cycle shall carry one bounded cycle-correlation value and a fixed-width stage field so raw acquisition, canonical selection, input application, evaluation, and periodic snapshot records can be grouped visually without separator-only log records. Startup and asynchronous fault records may remain outside a measurement cycle. |
 | DIAG-014 | A development diagnostic build shall accept either `all` project-owned DEBUG call sites or a comma-separated set of stable project owner tags. The enabled set shall be fixed at build time, shall not enable unrelated ESP-IDF subsystem DEBUG output, and shall not require a runtime tag registry or dynamic allocation. |
+| DIAG-015 | MCU platform/resource diagnostics shall remain outside physical-sensor discovery, canonical environmental aggregation, and evaluator-derived metric contracts. A focused development profile shall expose bounded startup platform/reset information and rate-limited internal-heap, PSRAM, station-task stack, scheduler-lateness, and station-cycle wall-time evidence under a stable system owner. Memory and stack evidence shall include directly understandable bounded utilization percentages alongside the underlying byte counts. The ordinary profile shall not perform that periodic sampling. Station-cycle wall time or its share of the observation window shall not be labeled as whole-device or per-core CPU utilization. |
 
 ## 13. Non-functional requirements
 

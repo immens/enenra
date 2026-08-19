@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-Plan status: phase 6 / no active task
+Plan status: phase 6 complete — all available sensor drivers and profile-derived sensor-path capacities
 
 Break a phase into tasks only after resolving blocking `Q-*` questions and meeting its entry criteria.
 
@@ -24,7 +24,7 @@ Break a phase into tasks only after resolving blocking `Q-*` questions and meeti
 | 3. SCD41 walking skeleton | `complete` | Positive probe through acquisition, raw/canonical contracts, minimal evaluator result, diagnostics, and presentation-neutral model | Required SCD41 timing/quality, data/source contracts, and minimal evaluator contract approved; host and target checks pass |
 | 4. Core-contract consolidation | `complete` | Reusable capability, metric, quality, registry, aggregator, evaluator, driver-input dependency, configuration, and event contracts extracted from the working slice | Data/quality/source-selection/input contracts approved; deterministic host tests pass |
 | 5. I2C discovery and recovery | `blocked` | Serialized I2C HAL, safe probing, inventory, mismatch reporting, and bounded recovery paths | Bus electrical/timing and discovery/acceptance behavior approved; fake-bus and hardware tests pass |
-| 6. Remaining sensor drivers | `in_progress` | SCD30, SPS30, SGP30, and positively identified BME280/BMP280 support | Per-device contracts approved; conformance and selected hardware tests pass |
+| 6. Remaining sensor drivers | `complete` | SCD30, SPS30, SGP30, positively identified BME280/BMP280 support, one current multi-device station view, and exact configured sensor-path capacities | Per-device contracts approved; conformance, selected hardware, station-model, and target-profile checks pass |
 | 7. Evaluators, settings, and local presentation | `blocked` | Baselined assessment rules, device/data states, settings, screen model, and the later selected display/input adapter | Metric/AQI/UI rules and presentation hardware approved; deterministic and target interaction tests pass |
 | 8. PoC system verification | `blocked` | Requirement traceability, hardware acceptance evidence, recovery checks, and reproducible PoC artifacts/documentation | All PoC-scoped requirements verified or explicitly waived; sign-off recorded |
 
@@ -66,6 +66,165 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | DIAG-UART-01 | `complete` | Raise the bounded diagnostic UART/monitor profile for the four-driver all-DEBUG stream | Fixed 576000 defaults, generated-profile enforcement, build/flash/monitor evidence, and synchronized contracts |
 | SCD30-01 | `complete` | Add SCD30 true-CO2, temperature, humidity, and optional pressure-compensation support | Positive identity, lossless text serial, endpoint-specific clock-stretch transport, bounded lifecycle/input behavior, host/profile checks, and selected-hardware evidence |
 | ARCH-DOC-01 | `complete` | Document the implemented sensor/data flow and class hierarchy | Reviewable startup/runtime/feedback diagrams, ownership and polymorphism map, source links, and documentation index/handoff updates |
+| DIAG-SYSTEM-01 | `complete` | Add isolated MCU platform/resource diagnostics without polluting sensor or evaluator contracts | Build-time `system` owner, bounded heap/PSRAM/stack/cycle timing snapshots, ordinary-profile exclusion, target observation, and synchronized contracts |
+| ENG-REPO-HYGIENE-01 | `complete` | Establish cross-IDE text-file and generated-state hygiene | Root EditorConfig, comprehensive scoped ignore rules, normalized project-owned text files, tracked-artifact audit, and passing repository gates |
+| DOC-DISTRIBUTION-01 | `complete` | Add visible non-reliance guidance and complete third-party attribution | Root disclaimer, dependency notices and synchronized product/workflow records |
+| CORE-STATION-VIEW-01 | `complete` | Replace the obsolete single-sensor snapshot with one bounded current multi-device station view | Fixed-capacity device/canonical/attention model, target assembly, host tests, and presentation-boundary documentation |
+| CORE-PROFILE-CAPACITY-01 | `complete` | Derive all sensor-path fixed-storage capacities from the enabled driver profile | Driver-owned Kconfig metadata, one generated compile-time contract, exact core/runtime arrays, linear integration checks, and default/no-sensors resource evidence |
+
+### Completed task packet: `CORE-PROFILE-CAPACITY-01`
+
+Status: complete
+
+Requirements: ARCH-003, ARCH-004, ARCH-006, ARCH-007, ARCH-010, ARCH-014, ARCH-019; NFR-001,
+NFR-004; TEST-002, TEST-011
+
+Depends on: CORE-REGISTRY-01, CORE-INPUT-01, ENG-DRIVER-INTEGRATION-01, CORE-STATION-VIEW-01
+
+Blocked by: none. Accepted-inventory-driven provider activation remains part of the future
+`Q-SENS-015` persistence/reconciliation slice.
+
+Scope: make each enabled driver component declare build metadata for providers, possible runtime
+instances, board endpoints, source descriptors, and driver-input descriptors; sum it during ESP-IDF
+configuration; expose one public compile-time capacity contract; and use it for provider registration,
+endpoint composition, runtime driver storage, canonical source registration, input graph storage, and
+station live-device storage. Add compile-time descriptor consistency checks and extend the existing
+linear driver-integration analyzer. Do not add dynamic allocation, persistence, hot-plug, a new runtime
+registry, or an exponential feature matrix.
+
+Acceptance: the default five-driver profile generates exact counts for five providers, five instances,
+six endpoints, 21 source descriptors, and three driver inputs; the no-sensors profile generates zero for
+each; no independent numeric sensor-driver/source/input/device maximum remains in production composition;
+inconsistent metadata fails a maintained check; host boundary tests use the explicit host composition
+profile; and quick/full gates plus before/after target resource attribution pass. Future
+accepted-inventory-driven provider activation remains recorded under `Q-SENS-015`, not implemented by
+this profile-capacity task.
+
+Completion evidence: all five drivers declare and compile-time-check the five required metadata fields.
+The default target graph derives `5/5/6/21/3` providers/instances/endpoints/sources/inputs; no-sensors
+derives zero. Common provider, endpoint, runtime-driver, source, input/external-producer, and station-device
+storage uses the generated contract. The integration analyzer checks metadata presence, local assertions,
+generated configuration/definitions, and enabled/excluded source graphs without enumerating feature
+combinations. Normal and sanitized host suites pass 14/14; quick/full gates, Clang-Tidy, and clean target
+profiles pass. The ordinary image is 215,552 bytes versus 215,120 before the task, while target-composition
+static RAM falls from 28,336 to 22,872 bytes. A focused `debug=system` image was flashed and observed with
+all five devices identified and a complete 30-second system window. Persisted-inventory provider
+activation remains explicitly deferred to `Q-SENS-015`.
+
+### Completed task packet: `CORE-STATION-VIEW-01`
+
+Status: complete
+
+Requirements: PROD-003, PROD-007 through PROD-009; ARCH-001, ARCH-002, ARCH-006, ARCH-015,
+ARCH-018; DATA-001, DATA-004, DATA-005, DATA-011, DATA-017; AQI-009; UI-001, UI-002, UI-004,
+UI-005, UI-011, UI-013 through UI-017; TEST-002, TEST-011
+
+Depends on: SCD30-01, ARCH-DOC-01, ENG-DESIGN-02
+
+Blocked by: none; display hardware/layout/input, accepted-inventory persistence, and settings/maintenance
+surfaces remain separate blocked work
+
+Scope: replace the unused SCD41-shaped `StationSnapshot` with one project-owned fixed-capacity current
+view containing all positively identified live-device identities/health, unique canonical metrics for the
+current enabled topology, and evaluator-owned attention/action output. Assemble it in the target after
+aggregation/evaluation and make the existing periodic structured log consume that same object. Preserve
+units in the capability catalog, provenance in metrics, and environmental attention separately from
+device health. Do not add UI layout, colors, navigation, a renderer, inventory persistence, raw competing
+metrics, settings, maintenance actions, dynamic allocation, or a second task.
+
+Acceptance: the model supports the then-current eight-driver architectural bound and one canonical metric per
+known capability; rejects invalid kinds, duplicate identities/capabilities, and capacity overflow without
+publishing a partial view; preserves metric quality/reason/provenance and complete live identity/health;
+the five-driver target constructs it each successful evaluator cycle; host tests cover normal, reset,
+duplicate, invalid, and capacity paths; architecture/requirements/handoff agree; and quick/full gates
+plus resource attribution pass.
+
+Completion evidence: `StationModel` initially owned one allocation-free current generation for up to eight devices
+and one canonical metric per known capability. Assembly validates identity, kind/type/value state,
+uniqueness, capacity, and expected device/metric counts before publication. The target rebuilds it after
+every successful evaluator cycle, invalidates it on evaluator/assembly failure, and the periodic snapshot
+log reads that same object. The new host executable covers publication, lookup, replacement,
+invalidation, incomplete generations, duplicates, invalid kinds, and capacity; normal and sanitized
+suites pass 14/14. `./tools/check.sh quick` and `./tools/check.sh full` pass, including Clang-Tidy and
+clean default/no-sensors ESP-IDF profiles. The ordinary image is 215,120 bytes versus 213,872 bytes before
+this task; the target `StationModel` occupies 4,112 bytes of static RAM and its direct object code is 590
+bytes. The initial acceptance closed without a hardware run because this slice changes the consumer
+model/log source rather than sensor, bus, or evaluator behavior. A subsequent follow-up flashed the
+ordinary INFO image and observed the complete five-device/16-capability model on the reference hardware.
+The independent eight-device extent was subsequently superseded by the enabled-profile-derived contract
+in `CORE-PROFILE-CAPACITY-01`; the transactional station-view behavior remains unchanged.
+
+### Completed task packet: `DOC-DISTRIBUTION-01`
+
+Status: complete
+
+Requirements: PROD-010; AQI-002, AQI-003, AQI-007, AQI-018
+
+Depends on: REQ-ROUND-03, ENG-REPO-HYGIENE-01
+
+Blocked by: none
+
+Scope: add one prominent plain-language disclaimer covering non-certified informational use,
+non-reliance, as-is/as-available status, and bounded liability language; add one factual register for
+incorporated or pinned third-party software; and synchronize repository indexes, product scope,
+decisions, contributor/agent rules, engineering guidance, memory, plan, and status.
+
+Acceptance: the README links the complete disclaimer and attribution register prominently; notices match
+the actual ESP-IDF, doctest, and Bosch provenance in the repository; research-only references are not
+misrepresented as copied dependencies. The repository quick gate and whitespace check pass without firmware behavior changes.
+
+Completion evidence: `DISCLAIMER.md` supplies the complete non-certified-use, non-reliance,
+as-is/as-available, and liability warning; `THIRD_PARTY_NOTICES.md` records the pinned external ESP-IDF
+SDK, vendored host-only doctest, and Bosch SensorAPI-derived formulas with retained terms and source
+evidence. README and contributor/agent guidance expose both documents, SRS v0.28 adds `PROD-010`, and
+`DEC-077` records the disclaimer and attribution policy. `./tools/check.sh quick` passes all 13
+host executables and maintained repository checks; `git diff --check` passes. Firmware behavior and dependencies are unchanged.
+
+### Completed task packet: `ENG-REPO-HYGIENE-01`
+
+Status: complete
+
+Requirements: ARCH-017; NFR-004, NFR-005; TEST-003
+
+Depends on: SCAFFOLD-01, ENG-CONTRACT-01, ENG-QUALITY-01
+
+Blocked by: none
+
+Scope: add one root EditorConfig understood by VS Code, CLion, and other EditorConfig-aware tools; use
+UTF-8/LF, final newlines, trailing-whitespace removal, a 160-column editor limit, and language-specific
+indentation that agrees with the existing formatters. Expand `.gitignore` for ESP-IDF/CMake output,
+host-test artifacts, IDE state, OS metadata, caches, temporary files, logs, coverage, and local secrets
+without hiding maintained source/configuration inputs. Normalize project-owned text files without
+rewriting vendored sources, and audit already tracked paths against the resulting rules.
+
+Acceptance: the new EditorConfig and ignore rules are syntactically reviewable; project-owned text files
+are valid UTF-8/LF with no trailing whitespace and a final newline; generated/local state is ignored;
+tracked ignored paths are listed explicitly rather than silently removed; repository quick checks and
+patch-whitespace checks pass.
+
+### Completed task packet: `DIAG-SYSTEM-01`
+
+Status: complete
+
+Requirements: ARCH-001, ARCH-002, ARCH-014, ARCH-017; DIAG-001, DIAG-004, DIAG-008, DIAG-013,
+DIAG-014; NFR-001, NFR-004, NFR-005; TEST-002, TEST-003
+
+Depends on: DIAG-LOG-02, ENG-DESIGN-02, ARCH-DOC-01
+
+Blocked by: none; numeric release budgets remain open under `Q-NFR-005`
+
+Scope: implement a target-only, fixed-storage system diagnostic owner separate from sensor discovery,
+aggregation, and evaluator metrics. Compile it only for the focused `system` or `all` diagnostic profile.
+Expose bounded startup platform data and a periodic snapshot of internal heap, PSRAM, current station-task
+stack high-water mark, scheduler lateness, and station-cycle elapsed time. Include readable rounded
+current/peak utilization percentages beside the byte counts and the station-cycle wall share of the
+window. Do not claim global dual-core CPU utilization from elapsed station work, add a recurring task, or
+enable FreeRTOS task run-time tracing.
+
+Acceptance: the ordinary INFO image contains neither periodic sampling calls nor system-diagnostic event
+strings; `system` and `all` profiles compile the records; sampling is fixed-cost, allocation-free, and
+rate-limited; cycle timing is named as wall elapsed work rather than CPU load; the full repository gate
+passes; the all-DEBUG image is flashed and the resource records are observed on the reference board.
 
 ### Completed task packet: `ARCH-DOC-01`
 

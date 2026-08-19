@@ -21,3 +21,8 @@ add_executable(sensor_registry_test
 target_link_libraries(sensor_registry_test PRIVATE aqi_core_host aqi_doctest_main)
 aqi_configure_host_target(sensor_registry_test)
 add_test(NAME sensor_registry_test COMMAND sensor_registry_test)
+
+add_executable(station_model_test station_model_test.cpp)
+target_link_libraries(station_model_test PRIVATE aqi_core_host aqi_doctest_main)
+aqi_configure_host_target(station_model_test)
+add_test(NAME station_model_test COMMAND station_model_test)

@@ -9,4 +9,28 @@ menu "AQI sensor drivers"
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
+    config AQI_CAPACITY_SPS30_PROVIDERS
+        int
+        default 1 if AQI_DRIVER_SPS30
+        default 0
+
+    config AQI_CAPACITY_SPS30_INSTANCES
+        int
+        default 1 if AQI_DRIVER_SPS30
+        default 0
+
+    config AQI_CAPACITY_SPS30_ENDPOINTS
+        int
+        default 1 if AQI_DRIVER_SPS30
+        default 0
+
+    config AQI_CAPACITY_SPS30_SOURCES
+        int
+        default 10 if AQI_DRIVER_SPS30
+        default 0
+
+    config AQI_CAPACITY_SPS30_INPUTS
+        int
+        default 0
+
 endmenu
