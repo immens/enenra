@@ -1,5 +1,7 @@
 #include "aqi/core/sensor_registry.h"
 
+#include <doctest/doctest.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -179,40 +181,40 @@ class FakeProvider final : public ISensorDriverProvider {
   bool matched_{};
 };
 
-[[nodiscard]] bool test_registration_contract() {
+TEST_CASE("sensor provider registry seals deterministic registration order") {
   SensorProviderRegistry registry;
   FakeProvider first({0, 0x61});
   FakeProvider second({0, 0x62});
   FakeProvider late({0, 0x63});
-  if (!registry.providers().empty() ||
-      registry.register_provider(first) != ProviderRegistryStatus::ok ||
-      registry.register_provider(second) != ProviderRegistryStatus::ok ||
-      registry.register_provider(first) != ProviderRegistryStatus::duplicate_provider ||
-      registry.providers().size() != 2 || registry.providers()[0] != &first ||
-      registry.providers()[1] != &second) {
-    return false;
+  CHECK(registry.providers().empty());
+  CHECK_EQ(registry.register_provider(first), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(second), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(first), ProviderRegistryStatus::duplicate_provider);
+  CHECK_EQ(registry.providers().size(), 2);
+  if (registry.providers().size() == 2) {
+    CHECK_EQ(registry.providers()[0], &first);
+    CHECK_EQ(registry.providers()[1], &second);
   }
 
   const auto no_candidate = registry.begin_probe({1, 0x62}, 0);
-  return no_candidate.probe.state == ProbeState::no_match &&
-         no_candidate.probe.status == OperationStatus::no_match &&
-         no_candidate.attempted_provider_count == 0 &&
-         registry.register_provider(late) == ProviderRegistryStatus::sealed;
+  CHECK_EQ(no_candidate.probe.state, ProbeState::no_match);
+  CHECK_EQ(no_candidate.probe.status, OperationStatus::no_match);
+  CHECK_EQ(no_candidate.attempted_provider_count, 0);
+  CHECK_EQ(registry.register_provider(late), ProviderRegistryStatus::sealed);
 }
 
-[[nodiscard]] bool test_capacity_contract() {
+TEST_CASE("sensor provider registry enforces fixed capacity") {
   SensorProviderRegistry registry;
   std::array<FakeProvider, aqi::core::kMaximumSensorDriverProviders + 1> providers{};
   for (std::size_t index = 0; index < aqi::core::kMaximumSensorDriverProviders; ++index) {
-    if (registry.register_provider(providers[index]) != ProviderRegistryStatus::ok) {
-      return false;
-    }
+    CAPTURE(index);
+    CHECK_EQ(registry.register_provider(providers[index]), ProviderRegistryStatus::ok);
   }
-  return registry.providers().size() == aqi::core::kMaximumSensorDriverProviders &&
-         registry.register_provider(providers.back()) == ProviderRegistryStatus::capacity_exceeded;
+  CHECK_EQ(registry.providers().size(), aqi::core::kMaximumSensorDriverProviders);
+  CHECK_EQ(registry.register_provider(providers.back()), ProviderRegistryStatus::capacity_exceeded);
 }
 
-[[nodiscard]] bool test_ordered_probe_and_failure_isolation() {
+TEST_CASE("sensor provider probing is ordered and isolates provider failures") {
   constexpr ProbeEndpoint target{0, 0x62};
   FakeBus bus;
   FakeProvider skipped({0, 0x61}, FakeProbeBehavior::immediate_match);
@@ -220,75 +222,69 @@ class FakeProvider final : public ISensorDriverProvider {
   FakeProvider negative(target, FakeProbeBehavior::pending_no_match);
   FakeProvider matched(target, FakeProbeBehavior::pending_match);
   SensorProviderRegistry registry;
-  if (registry.register_provider(skipped) != ProviderRegistryStatus::ok ||
-      registry.register_provider(failed) != ProviderRegistryStatus::ok ||
-      registry.register_provider(negative) != ProviderRegistryStatus::ok ||
-      registry.register_provider(matched) != ProviderRegistryStatus::ok ||
-      registry.create(bus) != nullptr) {
-    return false;
-  }
+  CHECK_EQ(registry.register_provider(skipped), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(failed), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(negative), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(matched), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.create(bus), nullptr);
 
   auto result = registry.begin_probe(target, 10);
-  if (result.probe.state != ProbeState::pending || result.probe.next_action_ms != 15 ||
-      result.attempted_provider_count != 2 || result.failed_provider_count != 1 ||
-      skipped.begin_count() != 0 || failed.begin_count() != 1 || negative.begin_count() != 1 ||
-      matched.begin_count() != 0) {
-    return false;
-  }
+  CHECK_EQ(result.probe.state, ProbeState::pending);
+  CHECK_EQ(result.probe.next_action_ms, 15);
+  CHECK_EQ(result.attempted_provider_count, 2);
+  CHECK_EQ(result.failed_provider_count, 1);
+  CHECK_EQ(skipped.begin_count(), 0);
+  CHECK_EQ(failed.begin_count(), 1);
+  CHECK_EQ(negative.begin_count(), 1);
+  CHECK_EQ(matched.begin_count(), 0);
 
   result = registry.step_probe(bus, 15);
-  if (result.probe.state != ProbeState::pending || result.attempted_provider_count != 3 ||
-      result.failed_provider_count != 1 || negative.step_count() != 1 ||
-      matched.begin_count() != 1 || registry.create(bus) != nullptr) {
-    return false;
-  }
+  CHECK_EQ(result.probe.state, ProbeState::pending);
+  CHECK_EQ(result.attempted_provider_count, 3);
+  CHECK_EQ(result.failed_provider_count, 1);
+  CHECK_EQ(negative.step_count(), 1);
+  CHECK_EQ(matched.begin_count(), 1);
+  CHECK_EQ(registry.create(bus), nullptr);
 
   result = registry.step_probe(bus, 20);
   ISensorDriver* const driver = registry.create(bus);
-  return result.probe.state == ProbeState::matched && result.probe.status == OperationStatus::ok &&
-         result.matched_provider == &matched && result.attempted_provider_count == 3 &&
-         result.failed_provider_count == 1 && matched.step_count() == 1 &&
-         matched.create_count() == 1 && driver != nullptr &&
-         driver->identity().address == target.address;
+  CHECK_EQ(result.probe.state, ProbeState::matched);
+  CHECK_EQ(result.probe.status, OperationStatus::ok);
+  CHECK_EQ(result.matched_provider, &matched);
+  CHECK_EQ(result.attempted_provider_count, 3);
+  CHECK_EQ(result.failed_provider_count, 1);
+  CHECK_EQ(matched.step_count(), 1);
+  CHECK_EQ(matched.create_count(), 1);
+  CHECK_NE(driver, nullptr);
+  if (driver != nullptr) {
+    CHECK_EQ(driver->identity().address, target.address);
+  }
 }
 
-[[nodiscard]] bool test_terminal_failure_and_serialization() {
+TEST_CASE("sensor provider registry serializes probes and reports terminal failure") {
   constexpr ProbeEndpoint target{0, 0x62};
   FakeBus bus;
   FakeProvider failed(target, FakeProbeBehavior::pending_failure);
   SensorProviderRegistry registry;
-  if (registry.register_provider(failed) != ProviderRegistryStatus::ok) {
-    return false;
-  }
+  CHECK_EQ(registry.register_provider(failed), ProviderRegistryStatus::ok);
 
   const auto pending = registry.begin_probe(target, 100);
   const auto overlapping = registry.begin_probe(target, 101);
-  if (pending.probe.state != ProbeState::pending || overlapping.probe.state != ProbeState::failed ||
-      overlapping.probe.status != OperationStatus::invalid_state || failed.begin_count() != 1) {
-    return false;
-  }
+  CHECK_EQ(pending.probe.state, ProbeState::pending);
+  CHECK_EQ(overlapping.probe.state, ProbeState::failed);
+  CHECK_EQ(overlapping.probe.status, OperationStatus::invalid_state);
+  CHECK_EQ(failed.begin_count(), 1);
 
   const auto terminal = registry.step_probe(bus, pending.probe.next_action_ms);
   const auto invalid_step = registry.step_probe(bus, pending.probe.next_action_ms);
-  return terminal.probe.state == ProbeState::failed &&
-         terminal.probe.status == OperationStatus::bus_error &&
-         terminal.attempted_provider_count == 1 && terminal.failed_provider_count == 1 &&
-         terminal.matched_provider == nullptr && registry.create(bus) == nullptr &&
-         invalid_step.probe.state == ProbeState::failed &&
-         invalid_step.probe.status == OperationStatus::invalid_state;
+  CHECK_EQ(terminal.probe.state, ProbeState::failed);
+  CHECK_EQ(terminal.probe.status, OperationStatus::bus_error);
+  CHECK_EQ(terminal.attempted_provider_count, 1);
+  CHECK_EQ(terminal.failed_provider_count, 1);
+  CHECK_EQ(terminal.matched_provider, nullptr);
+  CHECK_EQ(registry.create(bus), nullptr);
+  CHECK_EQ(invalid_step.probe.state, ProbeState::failed);
+  CHECK_EQ(invalid_step.probe.status, OperationStatus::invalid_state);
 }
 
 }  // namespace
-
-int main() {
-  if (!test_registration_contract()) {
-    return 1;
-  }
-  if (!test_capacity_contract()) {
-    return 2;
-  }
-  if (!test_ordered_probe_and_failure_isolation()) {
-    return 3;
-  }
-  return test_terminal_failure_and_serialization() ? 0 : 4;
-}

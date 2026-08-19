@@ -1,12 +1,13 @@
 #include "aqi/core/evaluator.h"
 
+#include <doctest/doctest.h>
+
 #include <array>
 #include <cstdint>
 #include <span>
 #include <string_view>
 
 #include "aqi/core/attention.h"
-#include "pipeline_test.h"
 
 namespace {
 
@@ -91,7 +92,7 @@ class FakeEvaluator final : public IEvaluator {
   std::uint32_t reset_count_{};
 };
 
-[[nodiscard]] bool test_dependency_order_and_reuse() {
+TEST_CASE("evaluator pipeline orders dependencies and supports reuse") {
   BoundedVector<std::uint8_t, 8> execution_log;
   FakeEvaluator first("first", CapabilityId::carbon_dioxide, CapabilityId::co2_condition, 1,
                       execution_log);
@@ -99,42 +100,45 @@ class FakeEvaluator final : public IEvaluator {
                        execution_log);
   EvaluatorPipeline pipeline;
   const std::array<CapabilityId, 1> external{CapabilityId::carbon_dioxide};
-  if (pipeline.add(second) != PipelineStatus::ok || pipeline.add(first) != PipelineStatus::ok ||
-      pipeline.build(external) != PipelineStatus::ok || !pipeline.built() ||
-      pipeline.build(external) != PipelineStatus::already_built) {
-    return false;
-  }
+  CHECK_EQ(pipeline.add(second), PipelineStatus::ok);
+  CHECK_EQ(pipeline.add(first), PipelineStatus::ok);
+  CHECK_EQ(pipeline.build(external), PipelineStatus::ok);
+  CHECK(pipeline.built());
+  CHECK_EQ(pipeline.build(external), PipelineStatus::already_built);
 
   const std::array<Metric, 1> inputs{metric(CapabilityId::carbon_dioxide)};
-  if (pipeline.evaluate(inputs, 42) != PipelineStatus::ok ||
-      pipeline.derived_outputs().size() != 2 || execution_log.size() != 2 ||
-      execution_log[0] != 1 || execution_log[1] != 2 ||
-      pipeline.derived_outputs()[0].capability != CapabilityId::co2_condition ||
-      pipeline.derived_outputs()[1].capability != CapabilityId::overall_attention) {
-    return false;
+  CHECK_EQ(pipeline.evaluate(inputs, 42), PipelineStatus::ok);
+  CHECK_EQ(pipeline.derived_outputs().size(), 2);
+  CHECK_EQ(execution_log.size(), 2);
+  if (pipeline.derived_outputs().size() == 2 && execution_log.size() == 2) {
+    CHECK_EQ(execution_log[0], 1);
+    CHECK_EQ(execution_log[1], 2);
+    CHECK_EQ(pipeline.derived_outputs()[0].capability, CapabilityId::co2_condition);
+    CHECK_EQ(pipeline.derived_outputs()[1].capability, CapabilityId::overall_attention);
   }
 
   execution_log.clear();
-  if (pipeline.evaluate(inputs, 43) != PipelineStatus::ok || execution_log.size() != 2 ||
-      execution_log[0] != 1 || execution_log[1] != 2) {
-    return false;
+  CHECK_EQ(pipeline.evaluate(inputs, 43), PipelineStatus::ok);
+  CHECK_EQ(execution_log.size(), 2);
+  if (execution_log.size() == 2) {
+    CHECK_EQ(execution_log[0], 1);
+    CHECK_EQ(execution_log[1], 2);
   }
   pipeline.reset_evaluators();
-  return first.reset_count() == 1 && second.reset_count() == 1;
+  CHECK_EQ(first.reset_count(), 1);
+  CHECK_EQ(second.reset_count(), 1);
 }
 
-[[nodiscard]] bool test_graph_rejection() {
+TEST_CASE("evaluator pipeline rejects invalid dependency graphs") {
   BoundedVector<std::uint8_t, 8> log;
   FakeEvaluator duplicate_a("a", CapabilityId::carbon_dioxide, CapabilityId::co2_condition, 1, log);
   FakeEvaluator duplicate_b("b", CapabilityId::temperature, CapabilityId::co2_condition, 2, log);
   EvaluatorPipeline duplicate_pipeline;
   const std::array<CapabilityId, 2> duplicate_external{CapabilityId::carbon_dioxide,
                                                        CapabilityId::temperature};
-  if (duplicate_pipeline.add(duplicate_a) != PipelineStatus::ok ||
-      duplicate_pipeline.add(duplicate_b) != PipelineStatus::ok ||
-      duplicate_pipeline.build(duplicate_external) != PipelineStatus::duplicate_output) {
-    return false;
-  }
+  CHECK_EQ(duplicate_pipeline.add(duplicate_a), PipelineStatus::ok);
+  CHECK_EQ(duplicate_pipeline.add(duplicate_b), PipelineStatus::ok);
+  CHECK_EQ(duplicate_pipeline.build(duplicate_external), PipelineStatus::duplicate_output);
 
   FakeEvaluator cycle_a("cycle_a", CapabilityId::comfort_condition, CapabilityId::co2_condition, 1,
                         log);
@@ -142,28 +146,24 @@ class FakeEvaluator final : public IEvaluator {
                         log);
   EvaluatorPipeline cycle_pipeline;
   const std::array<CapabilityId, 0> no_external{};
-  if (cycle_pipeline.add(cycle_a) != PipelineStatus::ok ||
-      cycle_pipeline.add(cycle_b) != PipelineStatus::ok ||
-      cycle_pipeline.build(no_external) != PipelineStatus::cycle) {
-    return false;
-  }
+  CHECK_EQ(cycle_pipeline.add(cycle_a), PipelineStatus::ok);
+  CHECK_EQ(cycle_pipeline.add(cycle_b), PipelineStatus::ok);
+  CHECK_EQ(cycle_pipeline.build(no_external), PipelineStatus::cycle);
 
   FakeEvaluator missing("missing", CapabilityId::temperature, CapabilityId::comfort_condition, 1,
                         log);
   EvaluatorPipeline missing_pipeline;
   const std::array<CapabilityId, 1> wrong_external{CapabilityId::carbon_dioxide};
-  if (missing_pipeline.add(missing) != PipelineStatus::ok ||
-      missing_pipeline.build(wrong_external) != PipelineStatus::missing_input) {
-    return false;
-  }
+  CHECK_EQ(missing_pipeline.add(missing), PipelineStatus::ok);
+  CHECK_EQ(missing_pipeline.build(wrong_external), PipelineStatus::missing_input);
 
   EvaluatorPipeline unbuilt;
   const std::array<Metric, 0> no_metrics{};
-  return unbuilt.evaluate(no_metrics, 0) == PipelineStatus::not_built &&
-         unbuilt.derived_outputs().empty();
+  CHECK_EQ(unbuilt.evaluate(no_metrics, 0), PipelineStatus::not_built);
+  CHECK(unbuilt.derived_outputs().empty());
 }
 
-[[nodiscard]] bool test_attention_registration() {
+TEST_CASE("attention evaluator registers in the evaluator pipeline") {
   aqi::core::AttentionEvaluator attention;
   EvaluatorPipeline pipeline;
   constexpr std::array<CapabilityId, 3> external{
@@ -171,23 +171,16 @@ class FakeEvaluator final : public IEvaluator {
       CapabilityId::temperature,
       CapabilityId::relative_humidity,
   };
-  if (pipeline.add(attention) != PipelineStatus::ok ||
-      pipeline.build(external) != PipelineStatus::ok) {
-    return false;
-  }
+  CHECK_EQ(pipeline.add(attention), PipelineStatus::ok);
+  CHECK_EQ(pipeline.build(external), PipelineStatus::ok);
   const std::array<Metric, 3> inputs{
       metric(CapabilityId::carbon_dioxide, 900.0F),
       metric(CapabilityId::temperature, 21.0F),
       metric(CapabilityId::relative_humidity, 40.0F),
   };
-  return pipeline.evaluate(inputs, 10) == PipelineStatus::ok &&
-         pipeline.derived_outputs().size() == 5 &&
-         attention.last_snapshot().co2.level == ConditionLevel::fair;
+  CHECK_EQ(pipeline.evaluate(inputs, 10), PipelineStatus::ok);
+  CHECK_EQ(pipeline.derived_outputs().size(), 5);
+  CHECK_EQ(attention.last_snapshot().co2.level, ConditionLevel::fair);
 }
 
 }  // namespace
-
-bool run_evaluator_pipeline_tests() {
-  return test_dependency_order_and_reuse() && test_graph_rejection() &&
-         test_attention_registration();
-}

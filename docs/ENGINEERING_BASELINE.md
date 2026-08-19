@@ -29,6 +29,40 @@ The detailed and mechanically checked rules live in `CODING_STANDARD.md`. Numeri
 stack, and latency release budgets remain unresolved under `Q-NFR-005`; the coding standard provides
 safe guardrails without pretending those product budgets have been measured and accepted.
 
+## Engineering outcome priority
+
+Correctness, clarity, and measured efficiency are the outcomes, in that order:
+
+1. **Correct:** satisfy the accepted SRS behavior, ownership/lifetime contracts, failure semantics, and
+   acceptance checks. An optimization or cleanup may not silently weaken them.
+2. **Clear:** keep responsibilities cohesive, ownership and bounds explicit, names consistent, and the
+   control/data flow direct enough to review. Beauty means low accidental complexity and a small honest
+   surface, not the maximum number of patterns, classes, or layers.
+3. **Efficient:** keep flash, RAM, stack, runtime work, and indirect dispatch appropriate for the MCU and
+   measure material trade-offs. When behaviorally equivalent forms differ in resource cost, prefer the
+   lower-cost form unless the alternative has a concrete maintainability benefit worth that measured cost.
+
+SOLID, design patterns, static analysis, and size reports are tools for reaching these outcomes. None is a
+standalone reason to refactor working code or create an abstraction. Evidence depth is proportional to the
+cost and risk of the decision: a new seam needs a current variation point; a resource claim needs a
+reproducible measurement; a readability claim must make the contract or flow materially easier to review.
+
+## Embedded design principles
+
+- Apply SOLID at public subsystem boundaries under the outcome priority above. Responsibility, extension,
+  substitution, interface segregation, and dependency direction are review obligations under SRS
+  `ARCH-016`; they are not a checklist and do not justify speculative framework layers.
+- Prefer composition and value semantics. Use runtime polymorphism only for a stable replaceable contract
+  such as a sensor provider/driver, evaluator, or platform adapter; registrations and objects remain
+  statically owned and fixed-capacity.
+- Use interface inheritance by default. Concrete polymorphic implementations are leaves, and shared
+  implementation inheritance requires a documented invariant and measured benefit. Deep concrete class
+  hierarchies, RTTI-based capability discovery, and heap-owned polymorphism are not accepted.
+- Preserve identical ownership, lifetime, status, capacity, and timing semantics across production
+  implementations and fakes. Hardware-independent behavior is exercised through common conformance tests.
+- Keep test seams behind the same public contracts used by production consumers. Internal helpers are not
+  promoted into public API solely to make a unit test convenient.
+
 ## Source organization and build profiles
 
 - Public cross-component headers remain under a component `include/` tree. Each optional sensor-family
@@ -63,6 +97,39 @@ safe guardrails without pretending those product budgets have been measured and 
 
 Run core host tests with CMake and CTest. See `AGENTS.md` and `README.md` for commands.
 Add pytest device tests once the hardware checks have defined inputs and expected results.
+
+Host tests mirror production ownership: mandatory domain tests live below `tests/host/core/`, optional
+driver tests below `tests/host/drivers/<family>/`, and genuinely reused fakes/helpers may move to a bounded
+`tests/host/support/` seam. Nested CMake files own explicit executable entry points; the host root owns
+shared production-library compilation and common warning/runtime policy.
+
+### Host-test framework
+
+Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
+licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
+have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
+once and linked into the five existing CTest executables; both normal and ASan/UBSan profiles use the same
+registrations and compile with exceptions and RTTI disabled.
+
+The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
+`-fno-exceptions -fno-rtti`, Unix Makefiles, one representative failing value comparison, and one build
+job. Times are wall-clock seconds from clean candidate build directories and are comparison evidence, not
+performance budgets:
+
+| Candidate | License | Configure | Build | Failure run | Representative executable |
+|---|---|---:|---:|---:|---:|
+| doctest v2.5.3 | MIT | 0.84 s | 1.74 s | <0.01 s | 704,880 B |
+| GoogleTest v1.17.0 | BSD-3-Clause | 0.97 s | 4.19 s | 0.01 s | 1,395,120 B |
+| Catch2 v3.15.0 | BSL-1.0 | 0.63 s | 71.33 s | 1.12 s | 3,519,104 B |
+
+All three produced a source location and both compared values. GoogleTest was rejected because its
+separate libraries and roughly doubled representative binary/build cost did not add needed signal.
+Catch2 was rejected because its compiled library and much larger clean cost are disproportionate here.
+doctest is accepted because its assertion diagnostics replace opaque boolean/exit-code failures while
+keeping offline ownership to one 362,930-byte header plus its license. Tests use named `TEST_CASE` entries and
+independent `CHECK` observations; a representative intentional `CHECK_EQ(actual, expected)` failure
+reported the exact source line and `CHECK_EQ(41, 42)` values. Future framework updates require a new
+measured decision, hash/license review, and the full repository gate.
 
 ## Evaluator implementation
 
@@ -117,6 +184,24 @@ Add pytest device tests once the hardware checks have defined inputs and expecte
 - The repository provides one verified EIM bootstrap path and exact target-build, host-test,
   formatting, and static-analysis commands. Add hardware test commands when the first hardware test
   is defined.
+
+## Developer and agent workflow
+
+- Ease of performing the correct operation is a P0 engineering concern for human contributors, cloud
+  agents, and open local coding models. A required workflow shall be discoverable from the repository and
+  shall work without prior conversation history or model-specific integrations.
+- Repository validation has one staged entry point. The quick gate covers inexpensive iteration feedback;
+  the full gate composes all maintained handoff checks. Focused scripts remain directly runnable for
+  diagnosis, and the staged entry point invokes them rather than copying their policies.
+- The host suite has normal and ASan/UBSan profiles over the same production sources and CTest
+  registrations. Sanitizers are development-only compiler instrumentation and do not enter the firmware
+  dependency graph or target image.
+- Prefer a new quality tool only when it contributes distinct actionable signal or materially simplifies
+  the workflow at low setup, execution, suppression, and maintenance cost. Overlapping analyzers and hard
+  metrics are not added merely to increase tool count.
+- CI, when introduced, shall invoke the same checked-in validation entry point instead of maintaining a
+  second hidden command graph. The pinned host-test framework remains subordinate to this workflow and may
+  not create another dependency or command graph.
 
 ## Canonical build frontend
 

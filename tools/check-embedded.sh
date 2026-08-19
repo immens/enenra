@@ -25,10 +25,17 @@ if find "${project_root}/components" "${project_root}/drivers" "${project_root}/
 fi
 
 readonly forbidden_pattern='\b(new|delete)\b|\b(malloc|calloc|realloc|free)\s*\(|\bheap_caps_(malloc|calloc|realloc|free)\s*\(|std::(basic_string|string|wstring|u8string|u16string|u32string|vector|deque|list|forward_list|map|multimap|set|multiset|unordered_map|unordered_set|function|shared_ptr|unique_ptr|make_shared|make_unique)\b|\bxTaskCreate(PinnedToCore)?\s*\(|\bx(Queue|Semaphore|Timer|EventGroup|StreamBuffer|MessageBuffer)Create(?![A-Za-z0-9_]*Static)[A-Za-z0-9_]*\s*\('
+readonly forbidden_runtime_type_pattern='\bdynamic_cast\s*<|\btypeid\s*\('
 
 if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}"; then
     echo "Project production code violates the allocation-free embedded policy." >&2
     echo "Use fixed storage or document and approve a narrow exception before implementation." >&2
+    exit 1
+fi
+
+if rg -n --pcre2 "${forbidden_runtime_type_pattern}" "${production_files[@]}"; then
+    echo "Project production code violates the runtime type-dispatch policy." >&2
+    echo "Use a narrow virtual contract, tagged value, or compile-time dispatch without RTTI." >&2
     exit 1
 fi
 

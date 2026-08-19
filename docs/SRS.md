@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.16 |
+| Version | 0.18 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -124,6 +124,8 @@ physical sensor
 | ARCH-013 | PoC code shall use the same explicit component, driver, data, and test boundaries intended for the continuing platform; hardware-specific bring-up shortcuts shall not bypass those contracts. |
 | ARCH-014 | Project-owned production firmware shall use fixed-capacity ownership and shall not directly use dynamic-allocation APIs, owning dynamic standard-library facilities, recursion, or dynamically created recurring RTOS objects. Any unavoidable allocation inside ESP-IDF or a pinned dependency shall be isolated behind an adapter, bounded where configurable, and included in resource evidence for the affected build profile. |
 | ARCH-015 | Fixed-capacity intermediate storage shall have one explicit owner. A processing stage may expose a bounded non-owning view with a documented lifetime when that avoids duplicating the same maximum-capacity data without changing observable behavior. |
+| ARCH-016 | Project-owned subsystem boundaries shall apply the SOLID principles in an embedded-appropriate form: types shall have cohesive responsibilities; consumers shall depend on narrow project-owned abstractions at replaceable or hardware-dependent seams; implementations of one contract shall preserve the same ownership, lifetime, status, and timing semantics; and adding a conforming implementation shall not require model-specific branches in common consumers. Composition is preferred. Inheritance shall be limited to substitutable interfaces or documented shared invariants; concrete polymorphic implementations shall be `final` unless further inheritance has an accepted need. These rules shall not introduce RTTI, dynamic ownership, or speculative abstraction. |
+| ARCH-017 | Engineering decisions shall optimize, in order, for: correct conformance to accepted behavior and contracts; clear, cohesive, maintainable design with minimal accidental complexity; and bounded, evidence-backed embedded resource efficiency. Named principles and patterns, including SOLID, are review tools rather than independent deliverables. A refactor or abstraction shall not be accepted solely to satisfy a principle, and any added indirection, code size, memory, or runtime cost shall have a concrete current need and evidence proportional to that cost. Resource optimization shall not weaken behavior, contracts, diagnostics, or testability. |
 
 ## 5. Hardware and platform requirements
 

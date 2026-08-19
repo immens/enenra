@@ -4,6 +4,13 @@ project(aqi_host_tests LANGUAGES CXX)
 
 include(CTest)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+option(AQI_HOST_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(AQI_HOST_SANITIZERS AND NOT CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
+    message(FATAL_ERROR
+        "AQI_HOST_SANITIZERS requires a supported Clang or GCC host compiler"
+    )
+endif()
 
 function(aqi_configure_host_target target)
     set_property(TARGET ${target} PROPERTY CXX_STANDARD 20)
@@ -18,11 +25,35 @@ function(aqi_configure_host_target target)
         -fno-exceptions
         -fno-rtti
     )
+
+    if(AQI_HOST_SANITIZERS)
+        target_compile_options(${target} PRIVATE
+            -fsanitize=address,undefined
+            -fno-sanitize-recover=undefined
+            -fno-omit-frame-pointer
+            -g
+        )
+        target_link_options(${target} PRIVATE
+            -fsanitize=address,undefined
+        )
+    endif()
 endfunction()
+
+add_library(aqi_doctest INTERFACE)
+target_include_directories(aqi_doctest SYSTEM INTERFACE
+    third_party/doctest/include
+)
+target_compile_definitions(aqi_doctest INTERFACE
+    DOCTEST_CONFIG_NO_EXCEPTIONS
+)
+
+add_library(aqi_doctest_main STATIC support/doctest_main.cpp)
+target_link_libraries(aqi_doctest_main PUBLIC aqi_doctest)
+aqi_configure_host_target(aqi_doctest_main)
 
 # CONFIGURE_DEPENDS keeps the standalone host graph current without repeating
 # production source names. ESP-IDF target components use SRC_DIRS for the same
-# reason; test executable entry points remain explicit and reviewable below.
+# reason; test executable entry points remain explicit in the subsystem files.
 file(GLOB aqi_core_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/aqi_core/src/*.cpp"
 )
@@ -44,31 +75,5 @@ target_include_directories(scd4x_host PUBLIC
 target_link_libraries(scd4x_host PUBLIC aqi_core_host)
 aqi_configure_host_target(scd4x_host)
 
-add_executable(aqi_core_smoke_test core_smoke_test.cpp)
-target_link_libraries(aqi_core_smoke_test PRIVATE aqi_core_host)
-aqi_configure_host_target(aqi_core_smoke_test)
-add_test(NAME aqi_core_smoke_test COMMAND aqi_core_smoke_test)
-
-add_executable(aqi_pipeline_test
-    aggregator_test.cpp
-    attention_test.cpp
-    evaluator_test.cpp
-)
-target_link_libraries(aqi_pipeline_test PRIVATE aqi_core_host)
-aqi_configure_host_target(aqi_pipeline_test)
-add_test(NAME aqi_pipeline_test COMMAND aqi_pipeline_test)
-
-add_executable(sensor_registry_test sensor_registry_test.cpp)
-target_link_libraries(sensor_registry_test PRIVATE aqi_core_host)
-aqi_configure_host_target(sensor_registry_test)
-add_test(NAME sensor_registry_test COMMAND sensor_registry_test)
-
-add_executable(scd4x_protocol_test scd4x_protocol_test.cpp)
-target_link_libraries(scd4x_protocol_test PRIVATE scd4x_host)
-aqi_configure_host_target(scd4x_protocol_test)
-add_test(NAME scd4x_protocol_test COMMAND scd4x_protocol_test)
-
-add_executable(scd41_driver_test scd41_driver_test.cpp)
-target_link_libraries(scd41_driver_test PRIVATE scd4x_host)
-aqi_configure_host_target(scd41_driver_test)
-add_test(NAME scd41_driver_test COMMAND scd41_driver_test)
+add_subdirectory(core)
+add_subdirectory(drivers/scd4x)

@@ -38,6 +38,55 @@ The fixed virtual dispatch used by `ISensorDriver`, `ISensorDriverProvider`, and
 intentional constant-cost boundary. RTTI and exceptions remain disabled; registrations and instances are
 fixed-capacity and statically owned.
 
+## Engineering outcome order
+
+Apply this order when principles or implementations compete:
+
+1. Preserve required behavior, contracts, failure handling, and testability.
+2. Choose the clearest cohesive design with the least accidental complexity.
+3. Minimize bounded MCU cost using reproducible flash, RAM, stack, or runtime evidence where the choice is
+   material.
+
+Do not refactor merely to demonstrate SOLID, a pattern, a preferred syntax, or a tool metric. Every new
+abstraction or indirection must solve a current requirement or replaceable seam and justify its code,
+memory, dispatch, and cognitive cost. Conversely, do not keep obscure or fragile code for a trivial size
+win. When two implementations are equally correct and reviewable, measure them and keep the simpler,
+lower-cost result. Record a deliberate clarity-versus-resource trade-off when neither dominates.
+
+## Design and polymorphism
+
+Apply SOLID to architecture and public seams under the outcome order above, not as a demand to create a
+class or virtual function for every operation:
+
+- **Single responsibility:** a component/type owns one cohesive reason to change. Drivers acquire and
+  validate device data; the aggregator selects sources; evaluators derive policy; adapters translate
+  platform APIs. A large state machine may remain one class when splitting it would divide one invariant
+  across owners.
+- **Open/closed:** put an abstraction at a variation point required by the SRS or already represented by
+  multiple implementations. Extend drivers, evaluators, and target adapters through their common
+  contracts; do not add model-name branches to common consumers. Do not create speculative interfaces for
+  code with no stable variation point.
+- **Liskov substitution:** production implementations and fakes obey the same preconditions,
+  postconditions, status meanings, ownership/lifetime rules, capacity limits, and monotonic-time semantics.
+  A fake may make behavior deterministic but may not weaken the contract. Reusable conformance tests cover
+  each implementation family where behavior is hardware-independent.
+- **Interface segregation:** public interfaces are narrow and cohesive from the consumer's perspective.
+  Do not expose internal state-machine helpers merely for tests, and do not create a service-locator or
+  catch-all platform interface. Do not split a cohesive interface solely to reduce its method count when
+  doing so would add lookups, RTTI, ownership ambiguity, or inconsistent lifecycle views.
+- **Dependency inversion:** domain and orchestration code depend on project-owned contracts. ESP-IDF,
+  FreeRTOS, vendor-library, and peripheral types stay in adapters at the composition boundary.
+
+Composition is the default reuse mechanism. Public inheritance is used for substitutable contracts;
+implementation inheritance requires a documented shared invariant and shall not form a deep concrete
+hierarchy. Polymorphic base classes have public virtual destructors, overriding functions use `override`,
+and concrete polymorphic leaves use `final` unless an accepted task requires another level.
+
+Runtime polymorphism remains non-owning and statically composed. Production code does not use `dynamic_cast`,
+`typeid`, RTTI-dependent dispatch, heap-owned polymorphic objects, or type-erased owning callbacks. Prefer
+ordinary value types, free functions, templates, or `constexpr` data when runtime substitution is not
+needed; review template/static-polymorphism use for duplicated code size.
+
 ## Source layout
 
 - Public cross-component headers live under `<component>/include/<project namespace>/`.
@@ -87,12 +136,13 @@ fixed-capacity and statically owned.
 | Check | Enforced property |
 |---|---|
 | `./tools/check-format.sh` | Repository C/C++ formatting |
-| `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, and ownership diagnostics |
+| `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, ownership, safe virtual destructors, and explicit override diagnostics |
 | `./tools/check-embedded.sh` | Header extension/docs and prohibited project-owned allocation facilities |
 | `./tools/check-build-profiles.sh` | Clean-default versus sensor-disabled source/image selection and component/object resource attribution |
 | host CMake/CTest commands | Deterministic hardware-independent behavior |
 | `./tools/idf.sh build` | Default ESP32-S3 profile, warnings and frame/VLA guards |
 | `git diff --check` | Patch whitespace integrity |
 
-The scripts are minimum gates, not proof of compliance. Review still checks bounds, object lifetimes,
+The scripts are minimum gates, not proof of SOLID compliance. Review still checks responsibility and
+dependency direction, substitutability, interface size, abstraction cost, bounds, object lifetimes,
 algorithmic cost, task stack placement, and whether comments describe the actual contract.

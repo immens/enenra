@@ -55,8 +55,7 @@ class AttentionEvaluator final : public IEvaluator {
   void reset() noexcept override;
   [[nodiscard]] const AttentionSnapshot& last_snapshot() const noexcept { return last_snapshot_; }
 
-  // Public only so table-driven host fixtures can describe exact observed states;
-  // product consumers use AttentionSnapshot rather than these state-machine details.
+ private:
   struct ClassifiedValue {
     ConditionLevel level{ConditionLevel::good};
     FactorId factor{FactorId::none};
@@ -80,7 +79,9 @@ class AttentionEvaluator final : public IEvaluator {
     bool has_candidate_{};
   };
 
- private:
+  [[nodiscard]] static ConditionResult non_current_result(HysteresisTracker& tracker,
+                                                          const Metric& metric,
+                                                          CapabilityId contributor) noexcept;
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_temperature(const Metric& metric,

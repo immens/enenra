@@ -1,5 +1,7 @@
 #include "scd41_driver.h"
 
+#include <doctest/doctest.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -162,68 +164,78 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   return result;
 }
 
-[[nodiscard]] bool test_provider_contract() {
+TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
-  if (provider.endpoints().size() != 1 || provider.create(bus) != nullptr ||
-      !append_identity(bus)) {
-    return false;
+  CHECK_EQ(provider.endpoints().size(), 1);
+  CHECK_EQ(provider.create(bus), nullptr);
+  CHECK(append_identity(bus));
+  if (!bus.matched()) {
+    return;
   }
   const auto result = run_probe(provider, bus);
   aqi::core::ISensorDriver* const driver = provider.create(bus);
-  if (result.state != aqi::core::ProbeState::matched || driver == nullptr ||
-      result.identity.serial_number != kSerialNumber ||
-      !result.automatic_self_calibration_enabled || driver->capabilities().size() != 3 ||
-      driver->identity().instance_id != kSerialNumber ||
-      driver->state() != aqi::core::DriverState::detected || !bus.consumed() || !bus.matched()) {
-    return false;
+  CHECK_EQ(result.state, aqi::core::ProbeState::matched);
+  CHECK_NE(driver, nullptr);
+  CHECK_EQ(result.identity.serial_number, kSerialNumber);
+  CHECK(result.automatic_self_calibration_enabled);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+  if (driver == nullptr) {
+    return;
   }
-  if (!driver->maintenance_operations().empty() ||
-      driver->maintain(aqi::core::MaintenanceOperation::forced_recalibration, 0) !=
-          aqi::core::OperationStatus::unsupported) {
-    return false;
-  }
+  CHECK_EQ(driver->capabilities().size(), 3);
+  CHECK_EQ(driver->identity().instance_id, kSerialNumber);
+  CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
+  CHECK(driver->maintenance_operations().empty());
+  CHECK_EQ(driver->maintain(aqi::core::MaintenanceOperation::forced_recalibration, 0),
+           aqi::core::OperationStatus::unsupported);
 
   const auto capabilities = driver->capabilities();
-  if (capabilities[0].capability != aqi::core::CapabilityId::carbon_dioxide ||
-      capabilities[0].priority != 30'000 ||
-      capabilities[1].capability != aqi::core::CapabilityId::temperature ||
-      capabilities[1].priority != 10'000 ||
-      capabilities[2].capability != aqi::core::CapabilityId::relative_humidity ||
-      capabilities[2].priority != 10'000) {
-    return false;
+  if (capabilities.size() != 3) {
+    return;
   }
+  CHECK_EQ(capabilities[0].capability, aqi::core::CapabilityId::carbon_dioxide);
+  CHECK_EQ(capabilities[0].priority, 30'000);
+  CHECK_EQ(capabilities[1].capability, aqi::core::CapabilityId::temperature);
+  CHECK_EQ(capabilities[1].priority, 10'000);
+  CHECK_EQ(capabilities[2].capability, aqi::core::CapabilityId::relative_humidity);
+  CHECK_EQ(capabilities[2].priority, 10'000);
   for (const auto& capability : capabilities) {
     const auto& catalog = aqi::core::capability_descriptor(capability.capability);
-    if (capability.value_type != catalog.value_type || capability.freshness_ms != 15'000) {
-      return false;
-    }
+    CHECK_EQ(capability.value_type, catalog.value_type);
+    CHECK_EQ(capability.freshness_ms, 15'000);
   }
   const auto& timing = driver->timing_profile();
-  if (timing.readiness_poll_ms != 1'000 || timing.expected_update_ms != 5'000 ||
-      timing.warmup_ms != 120'000 || timing.recovery_delay_count != 3 ||
-      timing.recovery_delays_ms[0] != 1'000 || timing.recovery_delays_ms[1] != 5'000 ||
-      timing.recovery_delays_ms[2] != 30'000 || timing.consecutive_errors_before_recovery != 3 ||
-      timing.failed_reprobe_ms != 300'000) {
-    return false;
-  }
+  CHECK_EQ(timing.readiness_poll_ms, 1'000);
+  CHECK_EQ(timing.expected_update_ms, 5'000);
+  CHECK_EQ(timing.warmup_ms, 120'000);
+  CHECK_EQ(timing.recovery_delay_count, 3);
+  CHECK_EQ(timing.recovery_delays_ms[0], 1'000);
+  CHECK_EQ(timing.recovery_delays_ms[1], 5'000);
+  CHECK_EQ(timing.recovery_delays_ms[2], 30'000);
+  CHECK_EQ(timing.consecutive_errors_before_recovery, 3);
+  CHECK_EQ(timing.failed_reprobe_ms, 300'000);
 
   aqi::sensors::Scd41Provider mismatch_provider;
   ScriptedI2cBus mismatch_bus;
-  if (!append_identity(mismatch_bus, 0x0000)) {
-    return false;
+  CHECK(append_identity(mismatch_bus, 0x0000));
+  if (!mismatch_bus.matched()) {
+    return;
   }
   const auto mismatch = run_probe(mismatch_provider, mismatch_bus);
-  return mismatch.state == aqi::core::ProbeState::no_match &&
-         mismatch_provider.create(mismatch_bus) == nullptr;
+  CHECK_EQ(mismatch.state, aqi::core::ProbeState::no_match);
+  CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
 }
 
-[[nodiscard]] bool test_static_registry_entry() {
+TEST_CASE("SCD41 provider has a static registry entry") {
   aqi::core::SensorProviderRegistry registry;
   ScriptedI2cBus bus;
-  if (aqi::sensors::register_scd41_provider(registry) != aqi::core::ProviderRegistryStatus::ok ||
-      registry.providers().size() != 1 || !append_identity(bus)) {
-    return false;
+  CHECK_EQ(aqi::sensors::register_scd41_provider(registry), aqi::core::ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.providers().size(), 1);
+  CHECK(append_identity(bus));
+  if (registry.providers().size() != 1 || !bus.matched()) {
+    return;
   }
 
   auto result = registry.begin_probe({0, 0x62}, 0);
@@ -232,77 +244,73 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     result = registry.step_probe(bus, result.probe.next_action_ms);
   }
   aqi::core::ISensorDriver* const driver = registry.create(bus);
-  return result.probe.state == aqi::core::ProbeState::matched &&
-         result.matched_provider == registry.providers()[0] && driver != nullptr &&
-         driver->identity().serial_number == kSerialNumber && bus.consumed() && bus.matched();
+  CHECK_EQ(result.probe.state, aqi::core::ProbeState::matched);
+  CHECK_EQ(result.matched_provider, registry.providers()[0]);
+  CHECK_NE(driver, nullptr);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+  if (driver != nullptr) {
+    CHECK_EQ(driver->identity().serial_number, kSerialNumber);
+  }
 }
 
-[[nodiscard]] bool test_provider_failure_and_transport_mapping() {
-  if (aqi::core::map_io_status(aqi::core::IoStatus::nack) != aqi::core::OperationStatus::nack ||
-      aqi::core::map_io_status(aqi::core::IoStatus::timeout) !=
-          aqi::core::OperationStatus::timeout ||
-      aqi::core::map_io_status(aqi::core::IoStatus::bus_error) !=
-          aqi::core::OperationStatus::bus_error) {
-    return false;
-  }
+TEST_CASE("SCD41 provider maps transport and probe failures") {
+  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::nack), aqi::core::OperationStatus::nack);
+  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::timeout),
+           aqi::core::OperationStatus::timeout);
+  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::bus_error),
+           aqi::core::OperationStatus::bus_error);
 
   aqi::sensors::Scd41Provider wrong_endpoint_provider;
   const auto wrong_endpoint = wrong_endpoint_provider.begin_probe({0, 0x61}, 0);
-  if (wrong_endpoint.state != aqi::core::ProbeState::no_match) {
-    return false;
-  }
+  CHECK_EQ(wrong_endpoint.state, aqi::core::ProbeState::no_match);
 
   aqi::sensors::Scd41Provider timeout_provider;
   ScriptedI2cBus timeout_bus;
-  if (!timeout_bus.expect_write(kWake) || !timeout_bus.expect_write(kStop) ||
-      !timeout_bus.expect_write(kReinit, aqi::core::IoStatus::timeout)) {
-    return false;
-  }
+  CHECK(timeout_bus.expect_write(kWake));
+  CHECK(timeout_bus.expect_write(kStop));
+  CHECK(timeout_bus.expect_write(kReinit, aqi::core::IoStatus::timeout));
   const auto timeout = run_probe(timeout_provider, timeout_bus);
-  return timeout.state == aqi::core::ProbeState::failed &&
-         timeout.status == aqi::core::OperationStatus::timeout && timeout_bus.consumed() &&
-         timeout_bus.matched();
+  CHECK_EQ(timeout.state, aqi::core::ProbeState::failed);
+  CHECK_EQ(timeout.status, aqi::core::OperationStatus::timeout);
+  CHECK(timeout_bus.consumed());
+  CHECK(timeout_bus.matched());
 }
 
-[[nodiscard]] bool test_measurement_warmup_and_shutdown() {
+TEST_CASE("SCD41 measurement quality transitions after warmup and shutdown") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
-  if (driver == nullptr || !bus.expect_write(kStart) ||
-      driver->start(1'000).status != aqi::core::OperationStatus::ok || !append_measurement(bus)) {
-    return false;
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
   }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(1'000).status, aqi::core::OperationStatus::ok);
+  CHECK(append_measurement(bus));
 
   auto result = collect_measurement(*driver, 2'000);
-  if (result.metrics.size() != 3 || driver->state() != aqi::core::DriverState::operational) {
-    return false;
-  }
+  CHECK_EQ(result.metrics.size(), 3);
+  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
   for (const auto& metric : result.metrics.values()) {
-    if (metric.quality != aqi::core::MetricQuality::degraded ||
-        metric.reason != aqi::core::QualityReason::warming_up || !metric.has_value) {
-      return false;
-    }
+    CHECK_EQ(metric.quality, aqi::core::MetricQuality::degraded);
+    CHECK_EQ(metric.reason, aqi::core::QualityReason::warming_up);
+    CHECK(metric.has_value);
   }
 
-  if (!append_measurement(bus, 900)) {
-    return false;
-  }
+  CHECK(append_measurement(bus, 900));
   result = collect_measurement(*driver, result.next_action_ms + 120'000);
-  if (result.metrics.size() != 3) {
-    return false;
-  }
+  CHECK_EQ(result.metrics.size(), 3);
   for (const auto& metric : result.metrics.values()) {
-    if (metric.quality != aqi::core::MetricQuality::valid) {
-      return false;
-    }
+    CHECK_EQ(metric.quality, aqi::core::MetricQuality::valid);
   }
 
-  if (!bus.expect_write(kStop)) {
-    return false;
-  }
+  CHECK(bus.expect_write(kStop));
   const auto shutdown = driver->shutdown(result.next_action_ms);
-  return shutdown.status == aqi::core::OperationStatus::ok &&
-         driver->state() == aqi::core::DriverState::unavailable && bus.consumed() && bus.matched();
+  CHECK_EQ(shutdown.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->state(), aqi::core::DriverState::unavailable);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
 [[nodiscard]] bool append_failed_recovery_cycle(ScriptedI2cBus& bus) {
@@ -310,149 +318,126 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
          bus.expect_write(kReinit, aqi::core::IoStatus::timeout);
 }
 
-[[nodiscard]] bool test_successful_recovery_restarts_warmup() {
+TEST_CASE("SCD41 successful recovery restarts warmup") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
-  if (driver == nullptr || !bus.expect_write(kStart) ||
-      driver->start(0).status != aqi::core::OperationStatus::ok) {
-    return false;
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
   }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
 
   aqi::core::DriverOperationResult result{};
   for (std::size_t error = 0; error < 3; ++error) {
-    if (!bus.expect_write(kReady, aqi::core::IoStatus::timeout)) {
-      return false;
-    }
+    CAPTURE(error);
+    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout));
     result = driver->service(error == 0 ? 1'000 : result.next_action_ms);
   }
-  if (!bus.expect_write(kWake) || !bus.expect_write(kStop) || !bus.expect_write(kReinit) ||
-      !bus.expect_write(kStart)) {
-    return false;
-  }
+  CHECK(bus.expect_write(kWake));
+  CHECK(bus.expect_write(kStop));
+  CHECK(bus.expect_write(kReinit));
+  CHECK(bus.expect_write(kStart));
   for (std::size_t step = 0; step < 4; ++step) {
     result = driver->service(result.next_action_ms);
   }
-  if (driver->state() != aqi::core::DriverState::initializing ||
-      result.status != aqi::core::OperationStatus::ok || !append_measurement(bus, 850)) {
-    return false;
-  }
+  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+  CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
+  CHECK(append_measurement(bus, 850));
   result = collect_measurement(*driver, result.next_action_ms);
-  return driver->state() == aqi::core::DriverState::operational && result.metrics.size() == 3 &&
-         result.metrics[0].quality == aqi::core::MetricQuality::degraded && bus.consumed() &&
-         bus.matched();
+  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
+  CHECK_EQ(result.metrics.size(), 3);
+  if (result.metrics.size() == 3) {
+    CHECK_EQ(result.metrics[0].quality, aqi::core::MetricQuality::degraded);
+  }
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
-[[nodiscard]] bool test_errors_recovery_and_failed_reprobe_rate() {
+TEST_CASE("SCD41 errors trigger bounded recovery and failed reprobe rate") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
-  if (driver == nullptr || !bus.expect_write(kStart) ||
-      driver->start(0).status != aqi::core::OperationStatus::ok) {
-    return false;
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
   }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
 
   aqi::core::DriverOperationResult result{};
   for (std::size_t error = 0; error < 3; ++error) {
-    if (!bus.expect_write(kReady, aqi::core::IoStatus::timeout)) {
-      return false;
-    }
+    CAPTURE(error);
+    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout));
     result = driver->service(error == 0 ? 1'000 : result.next_action_ms);
   }
-  if (driver->state() != aqi::core::DriverState::degraded ||
-      driver->diagnostics().consecutive_errors != 3 || result.next_action_ms != 4'000) {
-    return false;
-  }
+  CHECK_EQ(driver->state(), aqi::core::DriverState::degraded);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 3);
+  CHECK_EQ(result.next_action_ms, 4'000);
 
   constexpr std::array<std::uint64_t, 3> expected_next{9'530, 40'060, 340'590};
   for (std::size_t cycle = 0; cycle < 3; ++cycle) {
-    if (!append_failed_recovery_cycle(bus)) {
-      return false;
-    }
+    CAPTURE(cycle);
+    CHECK(append_failed_recovery_cycle(bus));
     result = driver->service(result.next_action_ms);
     result = driver->service(result.next_action_ms);
     result = driver->service(result.next_action_ms);
-    if (result.next_action_ms != expected_next[cycle]) {
-      return false;
-    }
+    CHECK_EQ(result.next_action_ms, expected_next[cycle]);
   }
-  if (driver->state() != aqi::core::DriverState::failed ||
-      driver->service(result.next_action_ms - 1).status != aqi::core::OperationStatus::pending) {
-    return false;
-  }
-  return bus.consumed() && bus.matched();
+  CHECK_EQ(driver->state(), aqi::core::DriverState::failed);
+  CHECK_EQ(driver->service(result.next_action_ms - 1).status, aqi::core::OperationStatus::pending);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
-[[nodiscard]] bool test_malformed_measurement_is_not_emitted() {
+TEST_CASE("SCD41 malformed measurement is not emitted") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
-  if (driver == nullptr || !bus.expect_write(kStart) ||
-      driver->start(0).status != aqi::core::OperationStatus::ok ||
-      !append_measurement(bus, 800, 26'214, 32'768, true)) {
-    return false;
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
   }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK(append_measurement(bus, 800, 26'214, 32'768, true));
   const auto result = collect_measurement(*driver, 1'000);
-  return result.metrics.empty() && result.status == aqi::core::OperationStatus::invalid_response &&
-         driver->diagnostics().consecutive_errors == 1;
+  CHECK(result.metrics.empty());
+  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_response);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
 }
 
-[[nodiscard]] bool test_not_ready_nack_and_range_rejection() {
+TEST_CASE("SCD41 handles NACK, not-ready, and range rejection") {
   aqi::sensors::Scd41Provider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
-  if (driver == nullptr || !bus.expect_write(kStart) ||
-      driver->start(0).status != aqi::core::OperationStatus::ok ||
-      !bus.expect_write(kReady, aqi::core::IoStatus::nack)) {
-    return false;
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
   }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK(bus.expect_write(kReady, aqi::core::IoStatus::nack));
   auto result = driver->service(1'000);
-  if (result.status != aqi::core::OperationStatus::nack || !result.metrics.empty() ||
-      driver->diagnostics().last_error != aqi::core::OperationStatus::nack) {
-    return false;
-  }
+  CHECK_EQ(result.status, aqi::core::OperationStatus::nack);
+  CHECK(result.metrics.empty());
+  CHECK_EQ(driver->diagnostics().last_error, aqi::core::OperationStatus::nack);
 
   const std::array<std::uint16_t, 1> not_ready_words{0};
-  if (!bus.expect_write(kReady) || !bus.expect_read(not_ready_words)) {
-    return false;
-  }
+  CHECK(bus.expect_write(kReady));
+  CHECK(bus.expect_read(not_ready_words));
   result = driver->service(result.next_action_ms);
   result = driver->service(result.next_action_ms);
-  if (result.status != aqi::core::OperationStatus::not_ready || !result.metrics.empty()) {
-    return false;
-  }
+  CHECK_EQ(result.status, aqi::core::OperationStatus::not_ready);
+  CHECK(result.metrics.empty());
 
-  if (!append_measurement(bus, 40'001)) {
-    return false;
-  }
+  CHECK(append_measurement(bus, 40'001));
   result = collect_measurement(*driver, result.next_action_ms);
-  return result.status == aqi::core::OperationStatus::invalid_response && result.metrics.empty() &&
-         bus.consumed() && bus.matched();
+  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_response);
+  CHECK(result.metrics.empty());
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
 }  // namespace
-
-int main() {
-  if (!test_provider_contract()) {
-    return 1;
-  }
-  if (!test_static_registry_entry()) {
-    return 2;
-  }
-  if (!test_measurement_warmup_and_shutdown()) {
-    return 3;
-  }
-  if (!test_provider_failure_and_transport_mapping()) {
-    return 4;
-  }
-  if (!test_errors_recovery_and_failed_reprobe_rate()) {
-    return 5;
-  }
-  if (!test_successful_recovery_restarts_warmup()) {
-    return 6;
-  }
-  if (!test_malformed_measurement_is_not_emitted()) {
-    return 7;
-  }
-  return test_not_ready_nack_and_range_rejection() ? 0 : 8;
-}

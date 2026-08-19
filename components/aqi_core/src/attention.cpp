@@ -50,7 +50,12 @@ constexpr EvaluatorDescriptor kDescriptor{
   return 8;
 }
 
-[[nodiscard]] AttentionEvaluator::ClassifiedValue classify_co2(const float value) noexcept {
+struct ObservedCondition {
+  ConditionLevel level;
+  FactorId factor;
+};
+
+[[nodiscard]] ObservedCondition classify_co2(const float value) noexcept {
   if (value <= 800.0F) {
     return {ConditionLevel::good, FactorId::carbon_dioxide};
   }
@@ -63,7 +68,7 @@ constexpr EvaluatorDescriptor kDescriptor{
   return {ConditionLevel::very_poor, FactorId::carbon_dioxide};
 }
 
-[[nodiscard]] AttentionEvaluator::ClassifiedValue classify_temperature(const float value) noexcept {
+[[nodiscard]] ObservedCondition classify_temperature(const float value) noexcept {
   if (value < 12.0F) {
     return {ConditionLevel::very_poor, FactorId::temperature_low};
   }
@@ -85,7 +90,7 @@ constexpr EvaluatorDescriptor kDescriptor{
   return {ConditionLevel::very_poor, FactorId::temperature_high};
 }
 
-[[nodiscard]] AttentionEvaluator::ClassifiedValue classify_humidity(const float value) noexcept {
+[[nodiscard]] ObservedCondition classify_humidity(const float value) noexcept {
   if (value < 20.0F) {
     return {ConditionLevel::very_poor, FactorId::humidity_low};
   }
@@ -187,21 +192,6 @@ struct HighRecoveryBoundaries {
   return QualityReason::input_unavailable;
 }
 
-[[nodiscard]] ConditionResult non_current_result(AttentionEvaluator::HysteresisTracker& tracker,
-                                                 const Metric& metric,
-                                                 const CapabilityId contributor) noexcept {
-  tracker.suspend();
-  const bool stale_with_history = metric.quality == MetricQuality::stale && tracker.has_committed();
-  return ConditionResult{
-      .level = stale_with_history ? tracker.committed().level : ConditionLevel::good,
-      .factor = stale_with_history ? tracker.committed().factor : FactorId::none,
-      .quality = metric.quality,
-      .reason = normalized_reason(metric),
-      .contributor_mask = capability_bit(contributor),
-      .has_level = stale_with_history,
-  };
-}
-
 [[nodiscard]] Metric derived_condition_metric(const CapabilityId capability,
                                               const ConditionResult& condition,
                                               const MonotonicTimeMs now_ms) noexcept {
@@ -241,6 +231,21 @@ struct HighRecoveryBoundaries {
 }
 
 }  // namespace
+
+ConditionResult AttentionEvaluator::non_current_result(HysteresisTracker& tracker,
+                                                       const Metric& metric,
+                                                       const CapabilityId contributor) noexcept {
+  tracker.suspend();
+  const bool stale_with_history = metric.quality == MetricQuality::stale && tracker.has_committed();
+  return ConditionResult{
+      .level = stale_with_history ? tracker.committed().level : ConditionLevel::good,
+      .factor = stale_with_history ? tracker.committed().factor : FactorId::none,
+      .quality = metric.quality,
+      .reason = normalized_reason(metric),
+      .contributor_mask = capability_bit(contributor),
+      .has_level = stale_with_history,
+  };
+}
 
 AttentionEvaluator::ClassifiedValue AttentionEvaluator::HysteresisTracker::update(
     const ClassifiedValue observed, const bool recovery_ready,
@@ -475,7 +480,8 @@ ConditionResult AttentionEvaluator::evaluate_co2(const Metric& metric,
     };
   }
 
-  const ClassifiedValue observed = classify_co2(metric.value.float32_value);
+  const ObservedCondition classified = classify_co2(metric.value.float32_value);
+  const ClassifiedValue observed{classified.level, classified.factor};
   const ClassifiedValue committed = co2_tracker_.update(
       observed, co2_recovery_ready(metric.value.float32_value, observed.level), now_ms);
   return ConditionResult{
@@ -513,7 +519,8 @@ ConditionResult AttentionEvaluator::evaluate_temperature(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ClassifiedValue observed = classify_temperature(value);
+  const ObservedCondition classified = classify_temperature(value);
+  const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (temperature_tracker_.has_committed() &&
       is_worse(temperature_tracker_.committed().level, observed.level)) {
@@ -559,7 +566,8 @@ ConditionResult AttentionEvaluator::evaluate_humidity(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ClassifiedValue observed = classify_humidity(value);
+  const ObservedCondition classified = classify_humidity(value);
+  const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (humidity_tracker_.has_committed() &&
       is_worse(humidity_tracker_.committed().level, observed.level)) {

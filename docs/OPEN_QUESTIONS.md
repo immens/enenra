@@ -34,8 +34,6 @@
 8. **Q-SENS-012.** Каковы требования к точности готового устройства по каждой величине, а не только паспортная точность отдельного чипа?
 9. **Q-SENS-013.** Как будут проверяться self-heating, влияние дисплея/ESP32, airflow, enclosure и placement; есть ли эталонная механика и климатическая методика?
 10. **Q-SENS-014.** Нужны ли заводская калибровка, field calibration, период обслуживания и прослеживаемость калибровочных данных?
-11. **Q-SENS-015.** Accepted inventory уже сохраняется, сверяется при startup и не заменяется автоматически; runtime hot-plug отсутствует. Как выглядит explicit-acceptance workflow для нового/заменённого сенсора: где показывается diff, нужна ли физическая confirmation и продолжает ли устройство работать до принятия?
-
 ## P1 — аппаратные параметры реализации
 
 12. **Q-HW-002.** Какую часть будущих UI buffers и других данных допускается размещать в 8 MiB PSRAM, а что обязано оставаться во внутренней RAM?
@@ -56,26 +54,27 @@
 
 ## P1 — конфигурация и хранение
 
-24. **Q-CFG-001.** Что удаляет factory reset, как запускается и какие identity/calibration данные сохраняются?
-25. **Q-CFG-002.** Полный реестр runtime settings: defaults, range, mutability, restart requirement и access level?
-26. **Q-CFG-003.** Как применяются изменения: сразу, транзакцией, после restart; как откатывается неудачная конфигурация?
+24. **Q-SENS-015.** Accepted inventory уже сохраняется, сверяется при startup и не заменяется автоматически; runtime hot-plug отсутствует. Как выглядит explicit-acceptance workflow для нового/заменённого сенсора: где показывается diff, нужна ли физическая confirmation и продолжает ли устройство работать до принятия? Вопрос отложен до bounded persistence/inventory slice (`DEC-058`) и не блокирует независимую core/driver работу.
+25. **Q-CFG-001.** Что удаляет factory reset, как запускается и какие identity/calibration данные сохраняются?
+26. **Q-CFG-002.** Полный реестр runtime settings: defaults, range, mutability, restart requirement и access level?
+27. **Q-CFG-003.** Как применяются изменения: сразу, транзакцией, после restart; как откатывается неудачная конфигурация?
 
 ## P1 — надёжность и приёмка
 
-27. **Q-NFR-001.** Максимальное время от power-on до локального UI и первого валидного измерения каждого сенсора?
-28. **Q-NFR-002.** Допустимые scheduling jitter и пропуск измерений?
-29. **Q-NFR-003.** Максимальная задержка sensor-ready -> canonical metric -> evaluator -> local UI?
-30. **Q-NFR-004.** Freshness/stale limits для каждой пары source/capability и поведение canonical metric при смене источника?
-31. **Q-NFR-005.** Бюджеты flash, steady/peak RAM, PSRAM, CPU, task stack и queue sizes? Общий allocation-free/fixed-capacity контракт и 1024-byte per-frame compile guard уже приняты (`DEC-051`); чистые profile/object measurements и первые безопасные оптимизации закреплены в `DEC-054`, но они не являются численными бюджетами продукта. Бюджеты требуют измерений полной конфигурации и остаются открытыми.
-32. **Q-NFR-006.** Максимальное время блокировки I2C/UI/storage операций и watchdog deadlines?
-33. **Q-NFR-008.** Требуемое непрерывное время работы и допустимая частота автоматических reboot/recovery?
-34. **Q-NFR-009.** Допустимое окно потери configuration/calibration и diagnostic-event state при внезапном питании?
-35. **Q-NFR-010.** Какие fault-injection сценарии и критерии успешного восстановления обязательны?
-36. **Q-TEST-001.** Какие конкретные board revisions и sensor revisions образуют acceptance matrix?
-37. **Q-TEST-002.** Какие тесты обязаны выполняться на real hardware, а какие допускают mock/simulator?
-38. **Q-TEST-003.** Какие эталонные приборы/камеры и допуски используются для проверки assembled-product accuracy?
-39. **Q-TEST-004.** Какие CI gates обязательны: build profiles, unit/integration, static analysis, formatting, security scan?
-40. **Q-TEST-005.** Кто принимает релиз и какой набор evidence/traceability обязателен для sign-off?
+28. **Q-NFR-001.** Максимальное время от power-on до локального UI и первого валидного измерения каждого сенсора?
+29. **Q-NFR-002.** Допустимые scheduling jitter и пропуск измерений?
+30. **Q-NFR-003.** Максимальная задержка sensor-ready -> canonical metric -> evaluator -> local UI?
+31. **Q-NFR-004.** Freshness/stale limits для каждой пары source/capability и поведение canonical metric при смене источника?
+32. **Q-NFR-005.** Бюджеты flash, steady/peak RAM, PSRAM, CPU, task stack и queue sizes? Общий allocation-free/fixed-capacity контракт и 1024-byte per-frame compile guard уже приняты (`DEC-051`); чистые profile/object measurements и первые безопасные оптимизации закреплены в `DEC-054`, но они не являются численными бюджетами продукта. Бюджеты требуют измерений полной конфигурации и остаются открытыми.
+33. **Q-NFR-006.** Максимальное время блокировки I2C/UI/storage операций и watchdog deadlines?
+34. **Q-NFR-008.** Требуемое непрерывное время работы и допустимая частота автоматических reboot/recovery?
+35. **Q-NFR-009.** Допустимое окно потери configuration/calibration и diagnostic-event state при внезапном питании?
+36. **Q-NFR-010.** Какие fault-injection сценарии и критерии успешного восстановления обязательны?
+37. **Q-TEST-001.** Какие конкретные board revisions и sensor revisions образуют acceptance matrix?
+38. **Q-TEST-002.** Какие тесты обязаны выполняться на real hardware, а какие допускают mock/simulator?
+39. **Q-TEST-003.** Какие эталонные приборы/камеры и допуски используются для проверки assembled-product accuracy?
+40. **Q-TEST-004.** Какие CI gates обязательны: build profiles, unit/integration, static analysis, formatting, security scan?
+41. **Q-TEST-005.** Кто принимает релиз и какой набор evidence/traceability обязателен для sign-off?
 
 
 ## Закрыто в ходе уточнений

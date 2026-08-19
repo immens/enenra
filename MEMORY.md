@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-SRS baseline: draft v0.16, PoC-only, not approved
+SRS baseline: draft v0.18, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
@@ -11,7 +11,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
-- `REQ-ROUND-03`, `SCD41-WALK-01`, `ENG-CONTRACT-01`, `ENG-SIZE-01`, and `CORE-REGISTRY-01` are complete. The previously verified target positively identified SCD41 serial `<sensor-serial>` on I2C GPIO5/GPIO6 and carried bounded measurements through the common pipeline. The current build obtains that driver through the common fixed-capacity provider registry; this registry integration has host/build/profile evidence but has not been reflashed. The next work returns to `REQ-ROUND-04`, beginning with accepted-inventory persistence and reconciliation decisions.
+- `REQ-ROUND-03`, `SCD41-WALK-01`, `ENG-CONTRACT-01`, `ENG-SIZE-01`, `CORE-REGISTRY-01`, `ENG-DESIGN-01`, `ENG-DESIGN-02`, `ENG-QUALITY-01`, and `ENG-QUALITY-02` are complete; the next bounded item is not started. The previously verified target positively identified SCD41 serial `<sensor-serial>` on I2C GPIO5/GPIO6 and carried bounded measurements through the common pipeline. The current build obtains that driver through the common fixed-capacity provider registry; the registry and design-contract integrations have host/build/profile evidence but have not been reflashed.
 
 ## Stable product facts
 
@@ -53,9 +53,28 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - There is no general local environmental history. An evaluator may hold only bounded algorithm-specific state.
 - Delivery starts with SCD41 hardware confidence and then an end-to-end sensor walking skeleton; display/input work resumes only after its hardware and acceptance contract are selected.
 - Project-owned application/domain code uses C++20 without exceptions or RTTI. Core contracts remain host-testable through fakes and deterministic inputs.
+- MCU-appropriate SOLID is an explicit architecture contract: cohesive responsibilities, narrow
+  substitutable project interfaces at real variation points, dependency inversion at hardware/vendor
+  seams, composition by default, interface inheritance, and `final` concrete polymorphic leaves. Runtime
+  polymorphism is statically owned/fixed-capacity; deep implementation hierarchies, RTTI-based dispatch,
+  heap-owned polymorphism, and speculative abstractions are rejected.
+- Engineering decisions optimize for correctness, clear/cohesive design, and measured embedded
+  efficiency, in that order. SOLID, patterns, static checks, and size reports support those outcomes; they
+  are not standalone deliverables or reasons for checkbox refactoring. Added abstraction/resource cost
+  needs a concrete current benefit, while optimization may not weaken behavior or testability.
+- Host tests mirror production ownership below `tests/host/core/` and
+  `tests/host/drivers/<family>/`; nested CMake files list test executables explicitly while the host root
+  owns shared production libraries and compile policy.
+- Host assertions use the pinned offline doctest v2.5.3 single header under `tests/host/third_party/`.
+  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the existing five CTest host
+  executables, and absent from the ESP-IDF target graph.
 - Freshness, age, ordering, retry, timeout, and hysteresis use monotonic time. Significant diagnostics use a bounded event ring.
 - A future UI uses an established runtime behind project boundaries; Lopaka is optional reviewed code generation and cannot own product logic or become a build dependency.
 - Runtime dependencies and build inputs are reproducibly pinned. Native ESP-IDF `idf.py` v6.0.2 is the sole canonical frontend; PlatformIO is intentionally absent.
+- Development usability is P0 for people and coding agents. Maintained checks use one repository-owned
+  quick/full entry point and normal/sanitized host profiles; focused scripts remain available for
+  diagnosis. New tools require distinct actionable value or meaningful simplification at low ownership
+  cost, and CI must call the same checked-in workflow rather than duplicate it.
 - Component dependencies belong in the owning `idf_component.yml`; resolved versions belong in `dependencies.lock`; `managed_components/` is generated and ignored.
 - Initial SCD41 behavior is fixed: standard periodic mode, one-second readiness checks, five-second updates, first valid frame followed by 120 seconds of `degraded/warming_up`, stale after 15 seconds, recovery after three consecutive errors using 1/5/30-second delays, `failed` after three unsuccessful recovery cycles, and a safe five-minute re-probe. The first slice does not change calibration/compensation/ASC or sensor-persistent state.
 - Metric quality uses `valid`, `degraded`, `stale`, `invalid`, and `unavailable` plus a reason; PoC has no numeric confidence. A failed acquisition does not overwrite the last accepted metric, which ages to stale normally.
@@ -67,6 +86,10 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - Positive chip-ID result for the available BME280/BMP280-family breakout.
 - Future display/input hardware, UI runtime, interaction rules, and resource budgets.
 - PoC non-functional budgets, hardware test matrix, and release acceptance evidence.
+
+`Q-SENS-015` remains unresolved but is P1 persistence/configuration work. It is revisited with the
+accepted-inventory persistence/reconciliation slice and does not block unrelated core or sensor-driver
+tasks.
 
 ## Where to look
 

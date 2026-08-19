@@ -2,16 +2,15 @@
 
 Last updated: 2026-08-19
 
-Stage: core-contract consolidation; requirements refinement is next
+Stage: engineering quality and workflow consolidation
 
 Active item: none
 
 ## Current focus
 
-`CORE-REGISTRY-01` is complete. Prepare `REQ-ROUND-04`, beginning with the unresolved accepted-inventory
-workflow and the persistence/reliability decisions needed before inventory reconciliation can be
-implemented. Full bus discovery/recovery, new sensors, and a common multi-driver scheduler remain later
-tasks.
+`ENG-QUALITY-02` is complete. The five existing CTest executable boundaries now contain 30 named doctest
+cases with source-line and compared-value diagnostics. doctest is pinned offline as one host-only header
+plus its MIT license and does not enter the ESP-IDF target graph. No new task is active.
 
 ## Completed foundation
 
@@ -39,20 +38,33 @@ tasks.
 - Switched maintained clean target profiles from `-Og` to `-Os`, disabled unused runtime per-tag log-level mutation, bounded the evaluator workspace by the capability catalog, and removed the caller-owned duplicate derived-metric buffer. The clean enabled image is now `0x2a330` (172,848 bytes) versus `0x208a0` (133,280 bytes) without sensors: a 39,568-byte dependency-closure delta, not a driver-size claim.
 - The linked `scd4x` component contributes 7,666 bytes of code, 628 bytes of linked read-only data, and 11,352 bytes of static RAM. Within it, the reusable wire protocol plus runtime driver contribute 4,034 bytes of linked code and at most 704 bytes of pre-link read-only constants; target-only station composition contributes 3,632 bytes of code, at most 1,569 bytes of read-only constants, and owns all 11,352 bytes of that static RAM. Removing duplicate pipeline capacity saved 2,952 bytes of static RAM.
 - Added the fixed-capacity `SensorProviderRegistry`: eight ordered non-owning entries, explicit duplicate/full/sealed statuses, endpoint-filtered serialized matching, failure isolation, and creation only after a positive match. SCD41 is statically owned by its enabled driver component and target startup no longer owns or invokes its concrete provider directly.
+- Structured host tests below `tests/host/core/` and `tests/host/drivers/<family>/`; nested CMake files own explicit test executables while the host root owns shared production libraries and build policy.
+- Formalized MCU-appropriate SOLID rules in the SRS and coding standard. Stable hardware/provider/evaluator seams retain narrow substitutable interfaces and fixed non-owning polymorphism; cohesive state machines remain cohesive, composition is preferred, concrete polymorphic leaves are `final`, and speculative interfaces, deep implementation inheritance, RTTI dispatch, and heap-owned polymorphism are prohibited.
+- Audited the current public seams against that contract. The provider/driver, bus, evaluator, and snapshot boundaries are justified variation points and require no additional hierarchy. Evaluator classification/tracking helpers that were exposed only for testing are now private; tests continue through public behavior. The fixed SCD41 target I2C adapter remains an explicitly incomplete walking-skeleton adapter rather than being misrepresented as the future common multi-device bus service.
+- Established the engineering priority above named principles: correctness and accepted contracts first, clear/cohesive design with minimal accidental complexity second, and bounded measured MCU efficiency third. SOLID, patterns, analyzer output, and size reports are supporting evidence rather than deliverables; neither checkbox abstractions nor behavior-breaking micro-optimizations are accepted.
+- Added normal and ASan/UBSan host-test profiles plus one staged repository validation entry point. The
+  quick gate covers inexpensive iteration feedback; the full gate adds sanitizers, Clang-Tidy, and clean
+  enabled/disabled target profiles without introducing a firmware dependency or parallel command graph.
+- Replaced opaque boolean/exit-code host tests with pinned doctest v2.5.3 named cases and independent
+  source/value assertions. One shared host main serves the existing five CTest executables; the framework
+  remains offline, no-exceptions/no-RTTI, licensed, hash-recorded, and absent from target components.
 
 ## Current blockers and boundaries
 
 - The SRS is not baselined; remaining-sensor timing/maintenance/accuracy `Q-SENS-*` items block their own drivers or release evidence, not the completed SCD41 slice.
 - Accepted-inventory persistence and the new/replaced-device acceptance workflow are not implemented; `Q-SENS-015` must be resolved before that behavior is completed.
 - I2C pull-up ownership/effective resistance, final clock/timeout, and software recovery are not accepted yet (`Q-HW-005`, `Q-HW-008`).
+- The current target `EspI2cBus` adapter is deliberately fixed to the SCD41 walking-skeleton endpoint. General multi-device scheduling, discovery, and recovery have not been implemented and must follow the unresolved I2C decisions instead of being inferred from the present interface.
 - The fitted Bosch die has not been read by chip ID.
 - Future display/input hardware and UI runtime are deliberately unselected.
 - CI and a real-hardware acceptance matrix do not exist yet.
 
 ## Next actions
 
-1. Start `REQ-ROUND-04` by resolving `Q-SENS-015` and the related configuration, persistence, and reliability questions.
-2. Convert the accepted answers into a bounded inventory/reconciliation task packet before implementation.
+1. Select a bounded requirements task to resolve `Q-HW-005` and `Q-HW-008` before implementing the common
+   multi-device I2C service, discovery, and recovery slice.
+2. After the bus contract is accepted, close the timing/maintenance questions for one remaining sensor
+   and implement it through the established provider/driver conformance seam.
 
 ## Validation record
 
@@ -68,3 +80,20 @@ tasks.
 - The new 1024-byte frame gate initially rejected a 1536-byte frame in `run_scd41_station`; replacing a roughly 1 KiB aggregate `StationSnapshot` temporary with in-place writes removed the task-stack cost. No firmware was flashed for this engineering-only task.
 - `ENG-SIZE-01` passes clean paired ESP32-S3 builds with `-Os`: enabled `0x2a330` (84% free) and no-sensors `0x208a0` (87% free). The check reports linked component/object sections, including pre-link read-only-data upper bounds so pooled string sections are not mistaken for driver code. Host CTest passes 4/4; target build, format, static analysis, embedded policy, shell syntax, and patch whitespace checks pass. No firmware was flashed for this engineering-only task.
 - `CORE-REGISTRY-01` passes 5/5 host executables, the ESP-IDF v6.0.2 target build, formatting, static analysis, and embedded-policy checks. Clean profiles are enabled `0x2a6f0` (173,808 bytes, 83% free) and no-sensors `0x208a0` (133,280 bytes, 87% free); the 960-byte enabled-image increase and 160-byte static-RAM increase over `ENG-SIZE-01` are the measured registry/registration cost. The no-sensors target graph contains none of the SCD41 protocol, driver, target adapter, or registration code. No firmware was flashed for this host/architecture task.
+- `ENG-DESIGN-01` passes all 5 host executables, the ESP-IDF v6.0.2 target build, formatting, expanded static analysis, embedded-policy checks including RTTI-dispatch rejection, shell syntax, and patch-whitespace checks. Clean profiles are enabled `0x2a6a0` (173,728 bytes, 83% free) and no-sensors `0x208a0` (133,280 bytes, 87% free); moving evaluator helpers behind the public boundary reduced the enabled image by 80 bytes without changing behavior. The linked `scd4x` component accounts for 7,720 bytes of code, 628 bytes of linked read-only data, and 11,512 bytes of static RAM. No firmware was flashed for this engineering-only task.
+- `ENG-DESIGN-02` changes documentation only. SRS v0.18, the engineering/coding contracts, contributor and agent guidance, decision log, plan, status, and durable memory agree on the same outcome order; `git diff --check` passes. No build, runtime behavior, or firmware image changed in this clarification.
+- `ENG-QUALITY-01` passes the quick and full repository gates. Normal and AppleClang ASan/UBSan profiles
+  each pass the same 5/5 CTest executables; sanitizer instrumentation includes debug line information,
+  frame pointers, and non-recovering undefined-behavior failures. Clang-Tidy and embedded/format/shell
+  policies pass. Clean target profiles remain enabled `0x2a6a0` (173,728 bytes, 83% free) and no-sensors
+  `0x208a0` (133,280 bytes, 87% free), confirming no target-image change. No firmware was flashed.
+- `ENG-QUALITY-02` compared doctest v2.5.3, GoogleTest v1.17.0, and Catch2 v3.15.0 with AppleClang 21,
+  C++20, `-fno-exceptions -fno-rtti`, clean Debug build directories, and one build job. Configure/build/
+  intentional-failure run times were doctest `0.84/1.74/<0.01 s`, GoogleTest `0.97/4.19/0.01 s`, and
+  Catch2 `0.63/71.33/1.12 s`; representative binaries were 704,880 B, 1,395,120 B, and 3,519,104 B.
+  Each showed the source and values; doctest was selected for the lowest ownership cost and its 362,930-byte
+  single header. The migrated suite has 30 named cases across the same 5/5 CTest executables and passes
+  both normal and ASan/UBSan profiles. `./tools/check.sh quick` and `./tools/check.sh full` pass, including
+  formatting, embedded policy, shell syntax, whitespace, Clang-Tidy, and clean target profiles. Target
+  images remain enabled `0x2a6a0` (173,728 bytes, 83% free) and no-sensors `0x208a0` (133,280 bytes, 87%
+  free); target build metadata contains no doctest reference. No firmware was flashed.

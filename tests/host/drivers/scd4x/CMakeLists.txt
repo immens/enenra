@@ -1,0 +1,9 @@
+add_executable(scd4x_protocol_test scd4x_protocol_test.cpp)
+target_link_libraries(scd4x_protocol_test PRIVATE scd4x_host aqi_doctest_main)
+aqi_configure_host_target(scd4x_protocol_test)
+add_test(NAME scd4x_protocol_test COMMAND scd4x_protocol_test)
+
+add_executable(scd41_driver_test scd41_driver_test.cpp)
+target_link_libraries(scd41_driver_test PRIVATE scd4x_host aqi_doctest_main)
+aqi_configure_host_target(scd41_driver_test)
+add_test(NAME scd41_driver_test COMMAND scd41_driver_test)

@@ -46,5 +46,5 @@ clang-tidy \
     -p "${build_directory}" \
     --warnings-as-errors='*' \
     --header-filter="${project_header_filter}" \
-    --checks='-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-no-recursion,performance-*,readability-*,-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers' \
+    --checks='-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor,misc-no-recursion,modernize-use-override,performance-*,readability-*,-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers' \
     "${source_files[@]}"
