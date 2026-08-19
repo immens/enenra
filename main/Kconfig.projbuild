@@ -1,5 +1,13 @@
 menu "AQI station"
 
+    config AQI_SENSOR_STATION
+        bool
+        default n
+        help
+            Internal composition flag selected by every enabled sensor driver.
+            Do not set it directly; driver integration checks enforce the
+            select contract.
+
     config AQI_BOARD_PROFILE_NAME
         string "Reference board profile name"
         default "ai-s3-devkitc1-n16r8"

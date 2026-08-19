@@ -52,4 +52,6 @@ if [[ "${documentation_failed}" == true ]]; then
     exit 1
 fi
 
+python3 "${project_root}/tools/check-driver-integration.py"
+
 echo "Embedded source policy checks passed."

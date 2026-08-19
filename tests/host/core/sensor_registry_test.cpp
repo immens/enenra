@@ -11,6 +11,11 @@ namespace {
 
 using aqi::core::DriverDiagnosticSnapshot;
 using aqi::core::DriverIdentity;
+using aqi::core::DriverInputDescriptor;
+using aqi::core::DriverInputDiagnostic;
+using aqi::core::DriverInputResult;
+using aqi::core::DriverInputState;
+using aqi::core::DriverInputUpdate;
 using aqi::core::DriverOperationResult;
 using aqi::core::DriverState;
 using aqi::core::DriverTimingProfile;
@@ -37,6 +42,10 @@ class FakeBus final : public II2cBus {
   [[nodiscard]] IoStatus read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
     return IoStatus::ok;
   }
+  [[nodiscard]] IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+                                    std::span<std::uint8_t>) noexcept override {
+    return IoStatus::ok;
+  }
 };
 
 class FakeDriver final : public ISensorDriver {
@@ -56,6 +65,16 @@ class FakeDriver final : public ISensorDriver {
   }
   [[nodiscard]] const DriverTimingProfile& timing_profile() const noexcept override {
     return timing_;
+  }
+  [[nodiscard]] std::span<const DriverInputDescriptor> input_descriptors() const noexcept override {
+    return {};
+  }
+  [[nodiscard]] DriverInputResult update_input(const DriverInputUpdate&,
+                                               MonotonicTimeMs) noexcept override {
+    return {.status = OperationStatus::unsupported, .state = DriverInputState::rejected};
+  }
+  [[nodiscard]] std::span<const DriverInputDiagnostic> input_diagnostics() const noexcept override {
+    return {};
   }
   [[nodiscard]] DriverState state() const noexcept override { return DriverState::detected; }
   [[nodiscard]] DriverOperationResult start(MonotonicTimeMs) noexcept override { return {}; }

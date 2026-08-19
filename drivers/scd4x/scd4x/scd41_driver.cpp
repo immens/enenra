@@ -1,6 +1,7 @@
 #include "scd41_driver.h"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -20,6 +21,7 @@ constexpr std::uint16_t kGetAutomaticSelfCalibrationCommand = 0x2313;
 constexpr std::uint16_t kStartPeriodicMeasurementCommand = 0x21B1;
 constexpr std::uint16_t kGetDataReadyStatusCommand = 0xE4B8;
 constexpr std::uint16_t kReadMeasurementCommand = 0xEC05;
+constexpr std::uint16_t kSetAmbientPressureCommand = 0xE000;
 constexpr std::uint16_t kSensorVariantMask = 0xF000;
 constexpr std::uint16_t kScd41Variant = 0x1000;
 constexpr std::uint16_t kDataReadyMask = 0x07FF;
@@ -30,7 +32,6 @@ constexpr core::MonotonicTimeMs kReinitDelayMs = 30;
 constexpr core::MonotonicTimeMs kPollIntervalMs = 1'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 120'000;
 constexpr core::MonotonicTimeMs kFailedReprobeMs = 300'000;
-constexpr std::array<core::MonotonicTimeMs, 3> kRecoveryDelaysMs{1'000, 5'000, 30'000};
 constexpr core::DriverTimingProfile kTimingProfile{
     .readiness_poll_ms = kPollIntervalMs,
     .expected_update_ms = 5'000,
@@ -40,6 +41,18 @@ constexpr core::DriverTimingProfile kTimingProfile{
     .consecutive_errors_before_recovery = 3,
     .failed_reprobe_ms = kFailedReprobeMs,
 };
+constexpr core::MonotonicTimeMs kPressureMaximumAgeMs = 3'000;
+constexpr core::MonotonicTimeMs kPressureApplicationIntervalMs = 60'000;
+constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
+    .capability = core::CapabilityId::atmospheric_pressure,
+    .purpose = core::DriverInputPurpose::runtime_compensation,
+    .requirement = core::DriverInputRequirement::optional,
+    .quality_policy = core::DriverInputQualityPolicy::valid_only,
+    .maximum_age_ms = kPressureMaximumAgeMs,
+    .minimum_application_interval_ms = kPressureApplicationIntervalMs,
+    .minimum_value = 700.0F,
+    .maximum_value = 1'200.0F,
+}});
 
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddress}});
 constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
@@ -130,32 +143,102 @@ const core::DriverTimingProfile& Scd41Driver::timing_profile() const noexcept {
   return kTimingProfile;
 }
 
-core::DriverState Scd41Driver::state() const noexcept { return state_; }
+std::span<const core::DriverInputDescriptor> Scd41Driver::input_descriptors() const noexcept {
+  return kInputDescriptors;
+}
+
+core::DriverInputResult Scd41Driver::update_input(const core::DriverInputUpdate& update,
+                                                  const core::MonotonicTimeMs now_ms) noexcept {
+  pressure_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
+  if (update.contract_version != core::kDriverInputContractVersion ||
+      update.capability != core::CapabilityId::atmospheric_pressure) {
+    pressure_input_.state = core::DriverInputState::rejected;
+    pressure_input_.last_status = core::OperationStatus::unsupported;
+    return {.status = core::OperationStatus::unsupported,
+            .state = core::DriverInputState::rejected};
+  }
+  if (update.state != core::DriverInputState::pending) {
+    pressure_input_.state = update.state;
+    pressure_input_.last_status = core::OperationStatus::ok;
+    return {.status = core::OperationStatus::ok, .state = update.state};
+  }
+
+  const bool valid_metric =
+      update.metric.has_value &&
+      update.metric.capability == core::CapabilityId::atmospheric_pressure &&
+      update.metric.value.type == core::ValueType::float32 &&
+      update.metric.quality == core::MetricQuality::valid &&
+      (update.metric.kind == core::MetricKind::canonical ||
+       update.metric.kind == core::MetricKind::derived) &&
+      update.metric.timestamp_ms <= now_ms &&
+      core::monotonic_elapsed(now_ms, update.metric.timestamp_ms) <= kPressureMaximumAgeMs &&
+      std::isfinite(update.metric.value.float32_value) &&
+      update.metric.value.float32_value >= 700.0F && update.metric.value.float32_value <= 1'200.0F;
+  if (!valid_metric) {
+    pressure_input_.state = core::DriverInputState::rejected;
+    pressure_input_.last_status = core::OperationStatus::invalid_response;
+    return {
+        .status = pressure_input_.last_status,
+        .state = core::DriverInputState::rejected,
+        .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
+  }
+  if (bus_ == nullptr || phase_ == Phase::inactive) {
+    pressure_input_.state = core::DriverInputState::rejected;
+    pressure_input_.last_status = core::OperationStatus::invalid_state;
+    return {.status = core::OperationStatus::invalid_state,
+            .state = core::DriverInputState::rejected};
+  }
+  if (!accepts_runtime_input()) {
+    pressure_input_.state = core::DriverInputState::pending;
+    pressure_input_.last_status = core::OperationStatus::pending;
+    return {.status = core::OperationStatus::pending,
+            .state = core::DriverInputState::pending,
+            .next_action_ms = next_action_ms_};
+  }
+
+  const auto pressure_hpa =
+      static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
+  const core::OperationStatus status = write_ambient_pressure(pressure_hpa);
+  pressure_input_.last_status = status;
+  if (status != core::OperationStatus::ok) {
+    pressure_input_.state = core::DriverInputState::apply_failed;
+    return {
+        .status = status,
+        .state = core::DriverInputState::apply_failed,
+        .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
+  }
+  pressure_input_.state = core::DriverInputState::active;
+  pressure_input_.last_applied_ms = now_ms;
+  pressure_input_.last_applied_provenance = update.metric.provenance;
+  pressure_input_.has_last_applied = true;
+  return {.status = core::OperationStatus::ok, .state = core::DriverInputState::active};
+}
+
+std::span<const core::DriverInputDiagnostic> Scd41Driver::input_diagnostics() const noexcept {
+  return {&pressure_input_, 1};
+}
+
+core::DriverState Scd41Driver::state() const noexcept { return lifecycle_.state(); }
 
 core::DriverOperationResult Scd41Driver::start(const core::MonotonicTimeMs now_ms) noexcept {
-  if (bus_ == nullptr || state_ != core::DriverState::detected) {
+  if (bus_ == nullptr || lifecycle_.state() != core::DriverState::detected) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
   }
   const core::OperationStatus status = write_command(kStartPeriodicMeasurementCommand);
   if (status != core::OperationStatus::ok) {
-    state_ = core::DriverState::degraded;
+    const core::RecoveryDirective recovery = lifecycle_.begin_recovery(status);
     phase_ = Phase::recovery_wait;
-    recovery_cycle_ = 0;
-    next_action_ms_ = now_ms + kRecoveryDelaysMs[0];
-    last_error_ = status;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     core::DriverOperationResult result{.status = status, .next_action_ms = next_action_ms_};
     static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery_cycle_)));
+        event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery.recovery_cycle)));
     return result;
   }
 
-  state_ = core::DriverState::initializing;
+  lifecycle_.initializing();
   phase_ = Phase::normal_poll;
-  next_action_ms_ = now_ms + kPollIntervalMs;
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
   has_warmup_start_ = false;
-  consecutive_errors_ = 0;
-  recovery_cycle_ = 0;
-  last_error_ = core::OperationStatus::ok;
   return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
 }
 
@@ -174,14 +257,7 @@ core::DriverOperationResult Scd41Driver::service(const core::MonotonicTimeMs now
 }
 
 core::DriverDiagnosticSnapshot Scd41Driver::diagnostics() const noexcept {
-  return {
-      .state = state_,
-      .last_success_ms = last_success_ms_,
-      .last_error = last_error_,
-      .consecutive_errors = consecutive_errors_,
-      .recovery_cycle = recovery_cycle_,
-      .automatic_self_calibration_enabled = automatic_self_calibration_enabled_,
-  };
+  return lifecycle_.diagnostics(automatic_self_calibration_enabled_);
 }
 
 std::span<const core::MaintenanceOperation> Scd41Driver::maintenance_operations() const noexcept {
@@ -200,7 +276,7 @@ core::DriverOperationResult Scd41Driver::shutdown(const core::MonotonicTimeMs no
     return {.status = core::OperationStatus::invalid_state};
   }
   const core::OperationStatus status = write_command(kStopPeriodicMeasurementCommand);
-  state_ = core::DriverState::unavailable;
+  lifecycle_.unavailable();
   phase_ = Phase::inactive;
   next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
   core::DriverOperationResult result{.status = status, .next_action_ms = next_action_ms_};
@@ -215,23 +291,20 @@ void Scd41Driver::configure(core::II2cBus& bus, const core::DriverIdentity ident
   bus_ = &bus;
   identity_ = identity;
   automatic_self_calibration_enabled_ = automatic_self_calibration_enabled;
-  state_ = core::DriverState::detected;
+  lifecycle_.detected();
 }
 
 void Scd41Driver::reset_instance() noexcept {
+  lifecycle_.configure(kTimingProfile);
   bus_ = nullptr;
   identity_ = {};
-  state_ = core::DriverState::unavailable;
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
   warmup_started_ms_ = 0;
-  last_success_ms_ = 0;
-  last_error_ = core::OperationStatus::ok;
-  consecutive_errors_ = 0;
-  recovery_cycle_ = 0;
   has_warmup_start_ = false;
   automatic_self_calibration_enabled_ = false;
   reprobe_mode_ = false;
+  pressure_input_ = {.capability = core::CapabilityId::atmospheric_pressure};
 }
 
 core::DriverOperationResult Scd41Driver::service_normal(
@@ -242,7 +315,7 @@ core::DriverOperationResult Scd41Driver::service_normal(
       return acquisition_error(status, now_ms);
     }
     phase_ = Phase::normal_ready_response;
-    next_action_ms_ = now_ms + kCommandDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
 
@@ -257,10 +330,10 @@ core::DriverOperationResult Scd41Driver::service_normal(
     if (decode != core::OperationStatus::ok) {
       return acquisition_error(decode, now_ms);
     }
-    consecutive_errors_ = 0;
+    lifecycle_.communication_succeeded();
     if ((words[0] & kDataReadyMask) == 0U) {
       phase_ = Phase::normal_poll;
-      next_action_ms_ = now_ms + kPollIntervalMs;
+      next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
       return {.status = core::OperationStatus::not_ready, .next_action_ms = next_action_ms_};
     }
 
@@ -269,7 +342,7 @@ core::DriverOperationResult Scd41Driver::service_normal(
       return acquisition_error(status, now_ms);
     }
     phase_ = Phase::normal_measurement_response;
-    next_action_ms_ = now_ms + kCommandDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
 
@@ -287,19 +360,18 @@ core::DriverOperationResult Scd41Driver::service_recovery(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::failed_wait) {
     reprobe_mode_ = true;
-    recovery_cycle_ = 0;
     phase_ = Phase::recovery_wait;
   }
   if (phase_ == Phase::recovery_wait) {
     static_cast<void>(write_command(kWakeUpCommand));
     phase_ = Phase::recovery_stop;
-    next_action_ms_ = now_ms + kWakeUpDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kWakeUpDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_stop) {
     static_cast<void>(write_command(kStopPeriodicMeasurementCommand));
     phase_ = Phase::recovery_reinit;
-    next_action_ms_ = now_ms + kStopDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kStopDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_reinit) {
@@ -308,7 +380,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(status, now_ms);
     }
     phase_ = reprobe_mode_ ? Phase::reprobe_variant_command : Phase::recovery_start;
-    next_action_ms_ = now_ms + kReinitDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kReinitDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_variant_command) {
@@ -317,7 +389,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(status, now_ms);
     }
     phase_ = Phase::reprobe_variant_response;
-    next_action_ms_ = now_ms + kCommandDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_variant_response) {
@@ -341,7 +413,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(status, now_ms);
     }
     phase_ = Phase::reprobe_serial_response;
-    next_action_ms_ = now_ms + kCommandDelayMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_serial_response) {
@@ -368,14 +440,11 @@ core::DriverOperationResult Scd41Driver::service_recovery(
     if (status != core::OperationStatus::ok) {
       return fail_recovery(status, now_ms);
     }
-    state_ = core::DriverState::initializing;
+    lifecycle_.recovery_succeeded();
     phase_ = Phase::normal_poll;
-    next_action_ms_ = now_ms + kPollIntervalMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
     has_warmup_start_ = false;
-    consecutive_errors_ = 0;
-    recovery_cycle_ = 0;
     reprobe_mode_ = false;
-    last_error_ = core::OperationStatus::ok;
     core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                        .next_action_ms = next_action_ms_};
     static_cast<void>(result.events.push_back(
@@ -387,56 +456,46 @@ core::DriverOperationResult Scd41Driver::service_recovery(
 
 core::DriverOperationResult Scd41Driver::acquisition_error(
     const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  ++consecutive_errors_;
-  last_error_ = status;
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(status);
+  const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = status};
   static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::acquisition_error, status, consecutive_errors_)));
-  if (consecutive_errors_ < 3U) {
+      event(now_ms, core::DiagnosticEventId::acquisition_error, status, error_count)));
+  if (recovery.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::normal_poll;
-    next_action_ms_ = now_ms + kPollIntervalMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
     result.next_action_ms = next_action_ms_;
     return result;
   }
 
-  state_ = core::DriverState::degraded;
-  recovery_cycle_ = 0;
   reprobe_mode_ = false;
   phase_ = Phase::recovery_wait;
-  next_action_ms_ = now_ms + kRecoveryDelaysMs[0];
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   result.next_action_ms = next_action_ms_;
   static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery_cycle_)));
+      event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery.recovery_cycle)));
   return result;
 }
 
 core::DriverOperationResult Scd41Driver::fail_recovery(
     const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  last_error_ = status;
+  const core::RecoveryDirective recovery = lifecycle_.recovery_failed(status, reprobe_mode_);
   core::DriverOperationResult result{.status = status};
   static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_failed, status, recovery_cycle_)));
-  if (reprobe_mode_) {
-    state_ = core::DriverState::failed;
+      event(now_ms, core::DiagnosticEventId::recovery_failed, status, recovery.recovery_cycle)));
+  if (recovery.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
-    next_action_ms_ = now_ms + kFailedReprobeMs;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     result.next_action_ms = next_action_ms_;
-    return result;
-  }
-
-  ++recovery_cycle_;
-  if (recovery_cycle_ >= kRecoveryDelaysMs.size()) {
-    state_ = core::DriverState::failed;
-    phase_ = Phase::failed_wait;
-    next_action_ms_ = now_ms + kFailedReprobeMs;
-    result.next_action_ms = next_action_ms_;
-    static_cast<void>(
-        result.events.push_back(event(now_ms, core::DiagnosticEventId::driver_failed, status)));
+    if (!reprobe_mode_) {
+      static_cast<void>(
+          result.events.push_back(event(now_ms, core::DiagnosticEventId::driver_failed, status)));
+    }
     return result;
   }
 
   phase_ = Phase::recovery_wait;
-  next_action_ms_ = now_ms + kRecoveryDelaysMs[recovery_cycle_];
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   result.next_action_ms = next_action_ms_;
   return result;
 }
@@ -462,15 +521,14 @@ core::DriverOperationResult Scd41Driver::accepted_measurement(
     warmup_started_ms_ = now_ms;
     has_warmup_start_ = true;
   }
-  const core::MetricQuality quality = now_ms - warmup_started_ms_ < kWarmupMs
-                                          ? core::MetricQuality::degraded
-                                          : core::MetricQuality::valid;
-  state_ = core::DriverState::operational;
-  last_success_ms_ = now_ms;
-  last_error_ = core::OperationStatus::ok;
-  consecutive_errors_ = 0;
+  const core::MetricQuality quality =
+      (now_ms < warmup_started_ms_ ||
+       core::monotonic_elapsed(now_ms, warmup_started_ms_) < kWarmupMs)
+          ? core::MetricQuality::degraded
+          : core::MetricQuality::valid;
+  lifecycle_.measurement_accepted(now_ms);
   phase_ = Phase::normal_poll;
-  next_action_ms_ = now_ms + kPollIntervalMs;
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
 
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
@@ -493,6 +551,26 @@ core::DriverOperationResult Scd41Driver::accepted_measurement(
 core::OperationStatus Scd41Driver::write_command(const std::uint16_t command) noexcept {
   const auto bytes = command_bytes(command);
   return core::map_io_status(bus_->write(identity_.address, bytes));
+}
+
+core::OperationStatus Scd41Driver::write_ambient_pressure(
+    const std::uint16_t pressure_hpa) noexcept {
+  std::array<std::uint8_t, 5> bytes{
+      static_cast<std::uint8_t>(kSetAmbientPressureCommand >> 8U),
+      static_cast<std::uint8_t>(kSetAmbientPressureCommand & 0xFFU),
+      static_cast<std::uint8_t>(pressure_hpa >> 8U),
+      static_cast<std::uint8_t>(pressure_hpa & 0xFFU),
+      0,
+  };
+  bytes[4] = scd4x::crc8({bytes.data() + 2, 2});
+  return core::map_io_status(bus_->write(identity_.address, bytes));
+}
+
+bool Scd41Driver::accepts_runtime_input() const noexcept {
+  return bus_ != nullptr && phase_ == Phase::normal_poll &&
+         (lifecycle_.state() == core::DriverState::initializing ||
+          lifecycle_.state() == core::DriverState::operational ||
+          lifecycle_.state() == core::DriverState::degraded);
 }
 
 std::span<const core::ProbeEndpoint> Scd41Provider::endpoints() const noexcept {
@@ -520,12 +598,12 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::wake) {
     static_cast<void>(write_command(bus, kWakeUpCommand));
     phase_ = Phase::stop;
-    return result_ = pending(now_ms + kWakeUpDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kWakeUpDelayMs));
   }
   if (phase_ == Phase::stop) {
     static_cast<void>(write_command(bus, kStopPeriodicMeasurementCommand));
     phase_ = Phase::reinit;
-    return result_ = pending(now_ms + kStopDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kStopDelayMs));
   }
   if (phase_ == Phase::reinit) {
     const core::OperationStatus status = write_command(bus, kReinitCommand);
@@ -533,7 +611,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_command;
-    return result_ = pending(now_ms + kReinitDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kReinitDelayMs));
   }
   if (phase_ == Phase::variant_command) {
     const core::OperationStatus status = write_command(bus, kGetSensorVariantCommand);
@@ -541,7 +619,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_response;
-    return result_ = pending(now_ms + kCommandDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::variant_response) {
     std::array<std::uint8_t, 3> frame{};
@@ -566,7 +644,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_ = pending(now_ms + kCommandDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 9> frame{};
@@ -598,7 +676,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, status);
     }
     phase_ = Phase::asc_response;
-    return result_ = pending(now_ms + kCommandDelayMs);
+    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::asc_response) {
     std::array<std::uint8_t, 3> frame{};

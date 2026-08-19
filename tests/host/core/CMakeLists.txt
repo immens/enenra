@@ -12,7 +12,11 @@ target_link_libraries(aqi_pipeline_test PRIVATE aqi_core_host aqi_doctest_main)
 aqi_configure_host_target(aqi_pipeline_test)
 add_test(NAME aqi_pipeline_test COMMAND aqi_pipeline_test)
 
-add_executable(sensor_registry_test sensor_registry_test.cpp)
+add_executable(sensor_registry_test
+    sensor_registry_test.cpp
+    driver_input_test.cpp
+    driver_lifecycle_test.cpp
+)
 target_link_libraries(sensor_registry_test PRIVATE aqi_core_host aqi_doctest_main)
 aqi_configure_host_target(sensor_registry_test)
 add_test(NAME sensor_registry_test COMMAND sensor_registry_test)

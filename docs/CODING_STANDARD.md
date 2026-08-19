@@ -109,6 +109,9 @@ needed; review template/static-polymorphism use for duplicated code size.
 
 - Optional production features are positive Kconfig booleans. Names use `AQI_DRIVER_*`, `AQI_EVALUATOR_*`,
   `AQI_SERVICE_*`, or another reviewed subsystem prefix.
+- Every `AQI_DRIVER_*` sensor component selects the hidden `AQI_SENSOR_STATION` composition symbol and
+  satisfies every integration point in `DRIVER_INTEGRATION.md`. The project-owned analyzer enforces the
+  mechanical portion; do not replace it with an exponential matrix of arbitrary flag combinations.
 - Disabling an option excludes its implementation source directories, registrations, and product
   composition calls from the target image. ESP-IDF v1 discovers `REQUIRES` before Kconfig is loaded, so a
   disabled component may still make SDK dependency libraries part of the build graph; unreferenced code
@@ -130,6 +133,37 @@ needed; review template/static-polymorphism use for duplicated code size.
   behind target adapters.
 - Stable requirement, capability, event, and action identifiers are not renamed casually. Incompatible
   public-contract changes update the SRS/decision record and all implementations/tests in one task.
+
+## Logging
+
+- A log tag names the concise stable owner of the record; an event ID names what happened. Product
+  orchestration uses subsystem tags such as `station`, `aggregator`, `evaluator`, and `driver_input`.
+  Sensor-owned records use the statically stored `DriverIdentity::driver_type`; common code does not branch
+  on a concrete sensor model merely to choose a tag.
+- INFO is reserved for bounded lifecycle, source-selection, input-application, and current summary records
+  needed during ordinary headless bring-up. WARN/ERROR report actionable faults. Raw competing
+  measurements and high-rate implementation detail use DEBUG and shall not be promoted to INFO to make a
+  local investigation easier.
+- The ordinary image keeps ESP-IDF runtime per-tag level mutation disabled and compiles out DEBUG call
+  sites. A diagnostic image is built with `./tools/idf-debug.sh <tag[,tag...]|all> ...`: one stable tag
+  selects one owner, a comma-separated set selects related owners, and `all` compiles every project-owned
+  DEBUG call site. Unselected owners and ESP-IDF subsystems keep their ordinary level. Any future runtime
+  configuration surface requires a separate resource/security decision.
+- Logs emitted during one orchestration pass use the common zero-padded `cycle` prefix and fixed-width
+  `phase` column. Preserve those widths and vocabulary when adding a participating record; never add
+  decorative separator-only log records. Startup work uses cycle zero, while normal cycles wrap
+  explicitly from the unsigned 64-bit maximum to one.
+- Diagnostic text is not a golden-test protocol. Tests cover the typed domain events and state changes
+  that produce it; target observation checks usefulness and source association proportionally without
+  freezing prose or field order.
+
+## Monotonic arithmetic
+
+- Construct deadlines with `monotonic_deadline_after()`; do not add durations directly to a
+  `MonotonicTimeMs`. Evaluate age with `monotonic_elapsed()` when a backward value must become invalid or
+  stale. A deliberately guarded subtraction may remain only when its backward-time behavior is explicit.
+- Treat the saturated maximum deadline as far-future and bound any conversion to a narrower scheduler or
+  peripheral timeout type before conversion. Do not rely on unsigned wrap as a timer technique.
 
 ## Mechanical checks
 

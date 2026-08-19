@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-Plan status: phase 4 / no active task
+Plan status: phase 6 / no active task
 
 Break a phase into tasks only after resolving blocking `Q-*` questions and meeting its entry criteria.
 
@@ -22,9 +22,9 @@ Break a phase into tasks only after resolving blocking `Q-*` questions and meeti
 | 1. Repository and toolchain skeleton | `complete` | Pinned ESP-IDF v6.0.2 project, C++20 policy, component layout, dependency lock, and verified build/test commands | Clean target build, host smoke test, formatting, static analysis, and documented commands verified |
 | 2. Sensor hardware confidence | `complete` | Safe SCD41-family identification, CRC-checked acquisition, bounded UART evidence, and a host-tested wire parser | GPIO5/GPIO6 profile recorded; target proved serial identity and plausible measurements without inventing product timing/quality semantics |
 | 3. SCD41 walking skeleton | `complete` | Positive probe through acquisition, raw/canonical contracts, minimal evaluator result, diagnostics, and presentation-neutral model | Required SCD41 timing/quality, data/source contracts, and minimal evaluator contract approved; host and target checks pass |
-| 4. Core-contract consolidation | `in_progress` | Reusable capability, metric, quality, registry, aggregator, evaluator, configuration, and event contracts extracted from the working slice | Data/quality/source-selection contracts approved; deterministic host tests pass |
+| 4. Core-contract consolidation | `complete` | Reusable capability, metric, quality, registry, aggregator, evaluator, driver-input dependency, configuration, and event contracts extracted from the working slice | Data/quality/source-selection/input contracts approved; deterministic host tests pass |
 | 5. I2C discovery and recovery | `blocked` | Serialized I2C HAL, safe probing, inventory, mismatch reporting, and bounded recovery paths | Bus electrical/timing and discovery/acceptance behavior approved; fake-bus and hardware tests pass |
-| 6. Remaining sensor drivers | `blocked` | SCD30, SPS30, SGP30, and positively identified BME280/BMP280 support | Per-device contracts approved; conformance and selected hardware tests pass |
+| 6. Remaining sensor drivers | `in_progress` | SCD30, SPS30, SGP30, and positively identified BME280/BMP280 support | Per-device contracts approved; conformance and selected hardware tests pass |
 | 7. Evaluators, settings, and local presentation | `blocked` | Baselined assessment rules, device/data states, settings, screen model, and the later selected display/input adapter | Metric/AQI/UI rules and presentation hardware approved; deterministic and target interaction tests pass |
 | 8. PoC system verification | `blocked` | Requirement traceability, hardware acceptance evidence, recovery checks, and reproducible PoC artifacts/documentation | All PoC-scoped requirements verified or explicitly waived; sign-off recorded |
 
@@ -43,6 +43,7 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | HW-CARRIER-01 | `complete` | Baseline the AI-S3/DevKitC-1-compatible controller and safe GPIO/USB constraints | Carrier identity, USB path, reserved GPIOs, and sensor I2C GPIO5/GPIO6 recorded |
 | SCD41-SPIKE-01 | `complete` | Prove SCD41 communication on the connected AI-S3 without defining unresolved product behavior | SCD41 serial `<sensor-serial>`, CRC-checked periodic samples, host parser tests, target build/flash/monitor evidence |
 | REQ-ROUND-03 | `complete` | Confirm sensor behaviors, driver/data contracts, capability catalog, and AQI/comfort semantics | SCD41 timing/quality, generic driver boundary, measured/derived catalogs, spaced fixed priorities, inventory-fault behavior, and `indoor_attention_v1` evaluator rules accepted |
+| REQ-COMP-01 | `complete` | Re-evaluate cross-sensor compensation and define the source-independent driver-input contract | `DEC-062`, SRS v0.19, optional runtime inputs, calibration-reference separation, and bounded graph semantics accepted |
 | REQ-ROUND-04 | `pending` | Confirm local UI, persistence, reliability, and PoC acceptance targets | Remaining PoC release and verification gates |
 | PLAN-DETAIL-01 | `complete` | Convert the next product implementation phase into a reviewed local-model task packet | `SCD41-WALK-01` below is bounded by the accepted phase-specific contracts |
 | SCD41-WALK-01 | `complete` | Replace the SCD41 diagnostic path with one conforming end-to-end vertical slice | Common driver/data seam, SCD41 adapter, generic single-source aggregation, CO2/comfort evaluation, bounded UART model, host tests, and target evidence |
@@ -53,6 +54,192 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | ENG-DESIGN-02 | `complete` | Make outcome-led correctness, clarity, and measured efficiency explicit above design heuristics | Normative priority order and review guidance that prohibit checkbox architecture and unmeasured MCU trade-offs |
 | ENG-QUALITY-01 | `complete` | Add low-cost host runtime diagnostics and one discoverable local validation entry point | Normal and ASan/UBSan host profiles plus documented quick/full gates usable by people and coding agents |
 | ENG-QUALITY-02 | `complete` | Evaluate and adopt a lightweight host-only test framework if it improves diagnostics at acceptable ownership cost | Pinned host-only doctest, named source/value assertions in all five CTest executables, measured candidate cost, and unchanged target profiles |
+| REQ-I2C-01 | `blocked` | Close the populated-bus electrical, timing, timeout, and software-recovery selections | Accepted board-profile contract for `Q-HW-005` and `Q-HW-008`, with physical evidence requested only where it cannot be inferred safely |
+| CORE-INPUT-01 | `complete` | Implement the accepted fixed-capacity driver-input contract and dependency graph before enabling physical compensation | Versioned descriptors/updates, deterministic graph validation/scheduling, driver migration, conformance/fake-driver tests, and no implicit persistent writes |
+| BOSCH-ENV-01 | `complete` | Add positive-ID BME280/BMP280 acquisition and feed canonical pressure to SCD41 through `CORE-INPUT-01` | Allocation-free Bosch driver, common lifecycle, static registration/composition, host/profile checks, and selected-hardware SCD41/BME280/input/pipeline evidence |
+| ENG-DRIVER-INTEGRATION-01 | `complete` | Make every sensor-driver integration point explicit and prevent flag-matrix growth | Hidden composition selector, documented checklist, static per-driver integration analyzer, and retained default/no-sensors target profiles |
+| DIAG-LOG-01 | `complete` | Separate per-device raw diagnostics from canonical aggregation and evaluator output | Explicit lifecycle transitions, unambiguous bounded UART records, stable module tags, focused compile-time DEBUG profile, and refreshed target evidence |
+| DIAG-LOG-02 | `complete` | Correlate and align measurement-cycle logs, support build-time DEBUG tag sets, and harden monotonic boundary arithmetic | Shared `cycle`/`phase` layout, comma-separated module selection, saturation tests, target observation, and updated workflow contracts |
+
+### Completed task packet: `DIAG-LOG-02`
+
+```markdown
+# Task DIAG-LOG-02: correlated diagnostics and safe monotonic boundaries
+
+Status: complete
+Requirements: ARCH-008, ARCH-017; DATA-017, DATA-026; DIAG-004, DIAG-005, DIAG-008,
+DIAG-009, DIAG-013, DIAG-014; TEST-002, TEST-011, TEST-019
+Depends on: DIAG-LOG-01
+Blocked by: none
+
+## Objective
+Make multi-module acquisition logs visually correlatable without decorative separator records, allow a
+compile-time set of DEBUG owners, and ensure deadline arithmetic cannot wrap near the monotonic type
+boundary.
+
+## Acceptance checks
+1. Records produced by one scheduler iteration share a bounded cycle ID and fixed-width phase column;
+   diagnostic prose remains outside golden host tests.
+2. `tools/idf-debug.sh scd41,aggregator ...` selects the union of those project-owned DEBUG sites and
+   rejects malformed sets without enabling SDK DEBUG or runtime level storage.
+3. Host tests prove ordinary and boundary monotonic addition/elapsed behavior, and all existing driver
+   deadlines use the safe helper.
+4. Quick/full gates pass; the selected target profile is flashed and its module selection/grouping is
+   observed on the reference board.
+```
+
+### Completed task packet: `BOSCH-ENV-01`
+
+```markdown
+# Task BOSCH-ENV-01: Bosch environmental driver and SCD41 pressure input
+
+Status: complete
+Requirements: ARCH-003, ARCH-004, ARCH-006, ARCH-007, ARCH-014 through ARCH-017;
+DISC-001 through DISC-008; DRV-001 through DRV-005, DRV-007, DRV-008, DRV-011 through
+DRV-035; SCD41-007; BOSCH-001 through BOSCH-006; DATA-001 through DATA-025; TEST-002,
+TEST-009, TEST-011, TEST-012, TEST-017
+Depends on: CORE-INPUT-01, CORE-REGISTRY-01, DEC-063, DEC-064
+Blocked by: none
+
+## Objective
+Implement an allocation-free BME280/BMP280 family provider/driver using positive chip identification and
+the accepted forced-mode profile, then exercise SCD41's optional pressure input through the common graph
+without introducing direct driver coupling or claiming unresolved multi-device I2C behavior.
+
+## In scope
+- Add the optional `drivers/bosch_env` component, positive provider match, calibration parsing, integer
+  compensation, fixed capabilities/priorities, lifecycle/recovery behavior, and host tests.
+- Reuse the common `DriverLifecycle` policy value while keeping Bosch and SCD41 protocol phases concrete.
+- Implement the SCD41 `atmospheric_pressure` descriptor, ephemeral command encoding/application, bounded
+  diagnostics, and graph tests for Bosch-to-canonical-to-SCD41 delivery.
+- Add a positive Kconfig flag and prove default/disabled target source selection and compilation.
+- Move product orchestration to `main`, register enabled components through their public static seams,
+  and exercise the fixed graph, aggregation, input delivery, evaluator, and diagnostics on the reference
+  SCD41/BME280 bench topology.
+
+## Out of scope
+- Final all-address discovery, accepted-inventory persistence, final bus clock/timeout/recovery,
+  SCD30/SGP30 compensation, calibration UI, or assembled-device accuracy.
+
+## Acceptance checks
+1. Official Bosch vectors/calibration layout and malformed-data cases pass deterministic host tests for
+   BME280 and BMP280; the provider never treats an address ACK or silkscreen as identity.
+2. Driver calls remain bounded/non-blocking, emit only variant-supported capabilities, and pass lifecycle,
+   recovery, diagnostics, maintenance-rejection, and shutdown tests through fake I2C.
+3. SCD41 accepts only eligible pressure through the generic input contract, applies the correct CRC-framed
+   ephemeral command at the accepted pace, retains provenance, and does not block acquisition on failure.
+4. Normal/sanitized host gates, static/format/embedded policy, default target build, and the no-sensors
+   profile pass with resource attribution.
+5. Selected hardware positively identifies both devices, exhibits operational lifecycle and expected
+   canonical-source selection, applies pressure at the accepted pace, and carries values through
+   `indoor_attention_v1` without claiming accuracy or the unresolved general bus-recovery policy.
+
+Completion evidence: all six host executables pass in normal and ASan/UBSan profiles. Clean target
+profiles build at 186,400 bytes for the enabled image and 133,280 bytes without sensor drivers. The
+firmware was flashed through native USB and positively identified SCD41 serial `<sensor-serial>` plus
+BME280 chip ID `0x60` at `0x76`. Both drivers reached `operational`; BME280 won canonical temperature,
+humidity, and pressure while SCD41 won CO2. Canonical pressure was applied to SCD41 at startup and then
+at the bounded 60-second cadence. An uninterrupted run covered the SCD41 warm-up transition and emitted
+valid `temperature_high` attention without acquisition/recovery errors. This proves the selected bench
+path, not final populated-bus recovery, inventory persistence, or assembled accuracy.
+```
+
+### Completed task packet: `CORE-INPUT-01`
+
+```markdown
+# Task CORE-INPUT-01: bounded driver-input contract and dependency graph
+
+Status: complete
+Requirements: ARCH-006, ARCH-007, ARCH-014 through ARCH-017; DRV-011, DRV-015,
+DRV-020, DRV-022, DRV-026 through DRV-034; DATA-024, DATA-025; MEAS-006 through
+MEAS-010; DIAG-012; TEST-002, TEST-009, TEST-011, TEST-012, TEST-017
+Depends on: CORE-REGISTRY-01, ENG-DESIGN-02, REQ-COMP-01
+Blocked by: none
+
+## Objective
+Add the smallest allocation-free input descriptor/update/application seam and fixed dependency graph
+that lets common orchestration connect canonical/derived capabilities to interested drivers without
+model-specific branches or synchronous polling rounds.
+
+## In scope
+- Add versioned fixed-size driver input descriptors, application updates/results, and diagnostics.
+- Migrate the existing SCD41 driver to the revised interface without yet writing compensation commands.
+- Build and validate a fixed-capacity graph from driver outputs and declared runtime inputs; reject
+  cycles/self-dependencies and expose deterministic ready order.
+- Exercise source-independent connection, pacing, stale/range/quality rejection, source changes, and
+  optional-input failure through fake drivers and the existing aggregator.
+
+## Out of scope
+- Bosch protocol/acquisition, real SCD41 pressure commands, absolute-humidity derivation, physical flash,
+  final multi-device I2C timing/recovery, persistence, calibration writes, or remaining sensor drivers.
+
+## Acceptance checks
+1. The interface and graph are fixed-capacity, allocation-free, capability-based, and contain no
+   concrete sensor branches.
+2. Host tests cover valid construction, missing optional producers, cycle/self-dependency rejection,
+   deterministic order, descriptor validation, input eligibility/pacing, and non-blocking failure.
+3. Existing SCD41 behavior remains unchanged through an empty input view; all current host/target and
+   enabled/disabled profile checks pass.
+4. Documents distinguish this common implementation from the later physical compensation slice.
+
+Completion evidence: the versioned descriptor/update/diagnostic interface, maximum-eight-driver/
+16-binding graph, and shared bounded lifecycle helper compile in the ESP-IDF v6.0.2 target. Dedicated
+driver-input and lifecycle tests contribute to the six current CTest executable boundaries. The later
+`BOSCH-ENV-01` integration also exercised this contract on target hardware; no persistent calibration
+write is part of it.
+```
+
+### Blocked task packet: `REQ-I2C-01`
+
+```markdown
+# Task REQ-I2C-01: populated sensor-I2C contract
+
+Status: blocked
+Requirements: HW-010 through HW-015; REC-001, REC-002; DIAG-002, DIAG-004; TEST-004
+Depends on: HW-CARRIER-01, SCD41-SPIKE-01, CORE-REGISTRY-01
+Blocked by: owner acceptance of the proposed timing, electrical-compatibility, and recovery package
+
+## Objective
+Resolve `Q-HW-005` and `Q-HW-008` for the modular AI-S3 breadboard bus without pretending that one
+temporary combination of breakout pull-ups is a stable product BOM. Fix a board-profile clock,
+clock-stretch and transaction bounds, 3.3 V logic/pull-up responsibility, and one bounded ESP-IDF-backed
+recovery sequence before the common multi-device I2C service is implemented.
+
+## In scope
+- Compare the supported sensor interface limits and the ESP32-S3/ESP-IDF v6.0.2 master behavior.
+- Define the shortest/common safe timing profile, including the SCD30 clock-stretch requirement.
+- Define 3.3 V logic and external-versus-internal pull-up responsibility without hard-coding the parallel
+  resistance of interchangeable regulated breakout modules. Require only proportionate electrical and
+  populated-bus evidence.
+- Define which transport failures trigger bus recovery, what the ESP-IDF bus reset already performs,
+  retry limits, diagnostics, and the boundary between bus recovery and driver-owned device recovery.
+- Incorporate an owner-accepted result into the SRS, decision log, hardware profile, open-question log,
+  engineering baseline, plan, status, and durable project memory.
+
+## Out of scope
+- Implementing the common bus adapter, all-address discovery, inventory persistence/reconciliation,
+  another sensor driver, runtime hot-plug, per-sensor reset/power switching, or display/input work.
+- Closing global watchdog/latency budgets or remaining per-driver lifecycle policies.
+- A fixed pull-up resistance, capacitance, or cable-length guarantee for arbitrary DIY module/wiring
+  combinations, or oscilloscope characterization of every breadboard change.
+
+## Acceptance checks
+1. Every selected numeric timing bound is traceable to a supported-device specification or ESP-IDF
+   behavior; temporary breakout pull-up combinations are not promoted to product constants.
+2. The selected profile supports SCD30's documented clock stretching and does not rely on ESP32 internal
+   pull-ups as the normal bus termination. The populated profile demonstrates a 3.3 V idle logic level
+   and successful communication without requiring an exact resistance measurement.
+3. Recovery is finite, uses the maintained ESP-IDF bus-clear implementation, distinguishes NACK from a
+   stuck/timeout bus, emits bounded outcomes, and does not duplicate driver-level reinitialization.
+4. `Q-HW-005` and `Q-HW-008` move to the closed table only after the owner accepts the complete package;
+   no implementation change is made from an unaccepted proposal.
+
+## Expected handoff
+- Recommended contract and rationale
+- Physical measurements/answers still required
+- Accepted document changes or exact blocker
+- Exact next implementation task
+```
 
 ### Completed task packet: `ENG-QUALITY-02`
 
@@ -316,6 +503,11 @@ documented source/header layout, and prove that an optional sensor driver can be
 - Package A is accepted and incorporated as `DEC-042`: SCD41 periodic timing, warm-up, freshness, recovery, read-only initial calibration policy, and the five-state quality model are fixed.
 - The extensibility check is incorporated as `DEC-043`: `ISensorDriverProvider` and `ISensorDriver` form the only sensor-specific boundary visible to common orchestration, with injected services, bounded results, and reusable conformance tests.
 - The source/inventory clarification is incorporated as `DEC-044` and `DEC-045`: fixed per-capability priorities select the highest eligible source without fusion or dynamic scoring; startup inventory reconciliation and device-fault visibility are independent of fallback data availability; runtime hot-plug discovery is absent.
+- The later compensation correction is incorporated as `DEC-062`: common orchestration may feed
+  manufacturer-supported canonical/derived context through declared source-independent driver inputs;
+  priorities remain aggregator-owned, runtime inputs are optional/non-blocking, and calibration remains a
+  separately authorized operation. The corresponding common contract/graph implementation is
+  `CORE-INPUT-01`, not part of the completed SCD41 walking skeleton.
 - The catalog/priority package is incorporated as `DEC-046` and `DEC-047`: the complete initial measured capability set and SGP30/SPS30 semantics are fixed, source-specific evidence is separated from capability semantics, and `uint16` priorities use large stable gaps for future sensor insertion.
 - The evaluator package is incorporated as `DEC-048` through `DEC-050`: `indoor_attention_v1` defines independent domain conditions, worst-domain overall attention, deterministic dominant factor/actions, exact bands, bounded PM state, asymmetric hysteresis, and missing/degraded behavior without a numeric indoor AQI.
 - The phase-specific walking-skeleton gate is closed. Remaining P0 sensor questions apply to later drivers, maintenance, or release evidence and do not block the SCD41 slice below.
@@ -333,7 +525,7 @@ documented source/header layout, and prove that an optional sensor driver can be
 # Task SCD41-WALK-01: conforming SCD41-to-attention vertical slice
 
 Status: complete
-Requirements: ARCH-001, ARCH-002, ARCH-006, ARCH-007, ARCH-013; DISC-001 through DISC-005; DRV-001 through DRV-004, DRV-007 through DRV-011, DRV-013 through DRV-025; SCD41-001 through SCD41-006; DATA-001 through DATA-023; AGG-001 through AGG-012; EVAL-001 through EVAL-013; AQI-001 through AQI-009, AQI-012 through AQI-018; DIAG-002, DIAG-004, DIAG-009; TEST-002, TEST-003, TEST-009 through TEST-013, TEST-015, and the applicable CO2/comfort parts of TEST-016
+Requirements: SRS v0.18 contract before `DEC-062`: ARCH-001, ARCH-002, ARCH-006, ARCH-007, ARCH-013; DISC-001 through DISC-005; DRV-001 through DRV-004, DRV-007 through DRV-011, DRV-013 through DRV-025; SCD41-001 through SCD41-006; DATA-001 through DATA-023; AGG-001 through AGG-012; EVAL-001 through EVAL-013; AQI-001 through AQI-009, AQI-012 through AQI-018; DIAG-002, DIAG-004, DIAG-009; TEST-002, TEST-003, TEST-009 through TEST-013, TEST-015, and the applicable CO2/comfort parts of TEST-016. The v0.19 input-interface migration is pending under `CORE-INPUT-01`.
 Depends on: SCAFFOLD-01, HW-CARRIER-01, SCD41-SPIKE-01, REQ-ROUND-03
 Blocked by: none
 

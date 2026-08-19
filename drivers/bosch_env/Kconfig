@@ -1,0 +1,11 @@
+menu "AQI Bosch environmental driver"
+
+    config AQI_DRIVER_BOSCH_ENV
+        bool "Enable the BME280/BMP280 driver"
+        default y
+        select AQI_SENSOR_STATION
+        help
+            Compile the positive-ID BME280/BMP280 provider, protocol, and
+            runtime driver and its static target registration.
+
+endmenu

@@ -1,0 +1,67 @@
+# Sensor-driver integration contract
+
+Last updated: 2026-08-19
+
+For each optional driver, check registration, builds with and without the driver, tests
+and documentation. See `SRS.md` for the required behavior.
+
+## Verification strategy
+
+Test supported profiles. Exhaustively combining `N` driver flags (`AQI_DRIVER_*`)
+would require `2^N` builds.
+
+Instead, validation remains linear:
+
+1. Every driver has deterministic host protocol/provider/driver tests through the common contracts.
+2. The default target profile builds all currently maintained drivers together, catching integration,
+   priority, registration, symbol, and resource interactions.
+3. The no-sensors target profile disables all optional drivers and proves source/image exclusion.
+4. `tools/check-driver-integration.py` discovers every driver component and rejects a missing Kconfig
+   selection, source gate, registration seam/call, profile entry, host-test owner, or documentation entry.
+   During target-profile validation it also derives every production source from the component tree and
+   verifies that the default graph compiles it while the no-sensors graph does not. There is no
+   model-specific list in the build script.
+5. A separate target profile is added only for a real maintained product/hardware variant, not for an
+   arbitrary flag permutation.
+
+The hidden `AQI_SENSOR_STATION` symbol is the scalable composition gate. Every enabled sensor driver
+selects it in Kconfig. `main/CMakeLists.txt` and `main/app_main.cpp` depend only on that derived symbol, so
+adding a third driver cannot leave station orchestration disabled merely because those files were not
+given another model-specific Boolean expression.
+
+## Required integration points
+
+| Location | Required change | Enforced by |
+|---|---|---|
+| `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, priorities, timing, failure, maintenance, and verification boundary before implementation | Project review |
+| `drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag for the component and `select AQI_SENSOR_STATION` | Driver-integration check |
+| `drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
+| `drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
+| `drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation | Embedded policy, format, static analysis, host tests |
+| `main/sensor_station.cpp` | Under the same `CONFIG_AQI_DRIVER_*`, include the registration header, call its registration function, and add the current board-profile discovery endpoint/path. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery |
+| `sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
+| `profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
+| `tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, lifecycle/conformance, malformed response, recovery, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
+| `drivers/<family>/README.md` and license/attribution files | Record the component boundary, manufacturer-code provenance, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
+| Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
+| `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
+
+The endpoint entry in `main/sensor_station.cpp` is temporary ownership of the current fixed bench
+adapter. When `REQ-I2C-01` produces the general discovery/bus service, this checklist and its analyzer
+shall move that responsibility to the resulting board-profile/catalog contract rather than preserving a
+second manual list.
+
+## Addition procedure
+
+1. Close only the `Q-*` items that affect the new driver and update the normative/decision documents.
+2. Create the component, positive flag, public registration interface, private implementation, README, and
+   any required third-party attribution.
+3. Add the conditional registration/discovery entry in `main/sensor_station.cpp` and explicit default/
+   no-sensors selections.
+4. Add the owned host-test subtree and requirement-linked cases.
+5. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
+6. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
+   duration, observed states, data flow, failures and what remains untested.
+
+Do not add per-driver target profiles solely to demonstrate flag permutations. If the integration check
+cannot express a newly required touchpoint, extend the check and this document in the same driver task.

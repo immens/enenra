@@ -27,6 +27,11 @@ class II2cBus {
                                        std::span<const std::uint8_t> bytes) noexcept = 0;
   [[nodiscard]] virtual IoStatus read(std::uint8_t address,
                                       std::span<std::uint8_t> bytes) noexcept = 0;
+  /// Performs an atomic register/command write followed by a repeated-start
+  /// read. Both caller-owned spans must remain valid for the complete call.
+  [[nodiscard]] virtual IoStatus write_read(std::uint8_t address,
+                                            std::span<const std::uint8_t> write_bytes,
+                                            std::span<std::uint8_t> read_bytes) noexcept = 0;
 };
 
 enum class OperationStatus : std::uint8_t {
@@ -41,6 +46,73 @@ enum class OperationStatus : std::uint8_t {
   invalid_state,
   unsupported,
   capacity_exceeded,
+};
+
+inline constexpr std::uint8_t kDriverInputContractVersion = 1;
+
+enum class DriverInputPurpose : std::uint8_t {
+  runtime_compensation,
+  calibration_reference,
+};
+
+enum class DriverInputRequirement : std::uint8_t {
+  optional,
+  required,
+};
+
+enum class DriverInputQualityPolicy : std::uint8_t {
+  valid_only,
+  valid_or_degraded,
+};
+
+enum class DriverInputState : std::uint8_t {
+  missing,
+  pending,
+  active,
+  stale,
+  rejected,
+  apply_failed,
+};
+
+/// Declares one source-independent input accepted by a driver.
+/// Version 1 supports scalar float capabilities, which covers the accepted PoC
+/// runtime-compensation paths. Descriptor storage remains driver-owned.
+struct DriverInputDescriptor {
+  std::uint8_t contract_version{kDriverInputContractVersion};
+  CapabilityId capability{CapabilityId::carbon_dioxide};
+  DriverInputPurpose purpose{DriverInputPurpose::runtime_compensation};
+  DriverInputRequirement requirement{DriverInputRequirement::optional};
+  DriverInputQualityPolicy quality_policy{DriverInputQualityPolicy::valid_only};
+  MonotonicTimeMs maximum_age_ms{};
+  MonotonicTimeMs minimum_application_interval_ms{};
+  float minimum_value{};
+  float maximum_value{};
+};
+
+/// One bounded observation delivered by common orchestration. The metric is
+/// populated for pending, active-candidate, stale, and rejected observations;
+/// missing observations carry the default metric value with has_value=false.
+struct DriverInputUpdate {
+  std::uint8_t contract_version{kDriverInputContractVersion};
+  CapabilityId capability{CapabilityId::carbon_dioxide};
+  DriverInputState state{DriverInputState::missing};
+  Metric metric{};
+};
+
+struct DriverInputResult {
+  OperationStatus status{OperationStatus::ok};
+  DriverInputState state{DriverInputState::missing};
+  MonotonicTimeMs next_action_ms{};
+};
+
+struct DriverInputDiagnostic {
+  CapabilityId capability{CapabilityId::carbon_dioxide};
+  DriverInputState state{DriverInputState::missing};
+  OperationStatus last_status{OperationStatus::ok};
+  MonotonicTimeMs last_observed_ms{};
+  MonotonicTimeMs last_applied_ms{};
+  MetricProvenance last_applied_provenance{};
+  bool has_last_applied{};
 };
 
 enum class DiagnosticEventId : std::uint8_t {
@@ -94,7 +166,6 @@ enum class MaintenanceOperation : std::uint8_t {
   forced_recalibration,
   set_temperature_offset,
   set_altitude,
-  set_ambient_pressure,
   set_automatic_self_calibration,
 };
 
@@ -127,6 +198,12 @@ class ISensorDriver {
   [[nodiscard]] virtual std::span<const SourceCapabilityDescriptor> capabilities()
       const noexcept = 0;
   [[nodiscard]] virtual const DriverTimingProfile& timing_profile() const noexcept = 0;
+  [[nodiscard]] virtual std::span<const DriverInputDescriptor> input_descriptors()
+      const noexcept = 0;
+  [[nodiscard]] virtual DriverInputResult update_input(const DriverInputUpdate& update,
+                                                       MonotonicTimeMs now_ms) noexcept = 0;
+  [[nodiscard]] virtual std::span<const DriverInputDiagnostic> input_diagnostics()
+      const noexcept = 0;
   [[nodiscard]] virtual DriverState state() const noexcept = 0;
   [[nodiscard]] virtual DriverOperationResult start(MonotonicTimeMs now_ms) noexcept = 0;
   [[nodiscard]] virtual DriverOperationResult service(MonotonicTimeMs now_ms) noexcept = 0;

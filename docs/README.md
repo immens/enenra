@@ -7,6 +7,7 @@
 - [HARDWARE_POC.md](HARDWARE_POC.md) — concrete PoC hardware record and remaining bring-up selections.
 - [ENGINEERING_BASELINE.md](ENGINEERING_BASELINE.md) — accepted implementation constraints, walking-skeleton strategy, and open tooling choices.
 - [CODING_STANDARD.md](CODING_STANDARD.md) — enforceable embedded resource, source-layout, API-documentation, and build-profile contract.
+- [DRIVER_INTEGRATION.md](DRIVER_INTEGRATION.md) — complete optional sensor-driver registration checklist and scalable validation strategy.
 - [ROADMAP.md](ROADMAP.md) — non-normative post-PoC candidates and deferred questions.
 
 Repository-level files control work by coding agents and local models:

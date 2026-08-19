@@ -24,20 +24,20 @@
 
 ## P0 — датчики и измерения
 
-1. **Q-SENS-005.** Для SCD41 initial cadence уже закрыт. Каковы частоты измерения остальных сенсоров и можно ли их менять пользователю?
-2. **Q-SENS-006.** Для SCD41 initial warm-up/readiness уже закрыты. Какие warm-up/conditioning периоды и правила «данные готовы» применяются после cold boot, wake-up и reset остальных сенсоров?
-3. **Q-SENS-007.** Для SCD41 initial stale/error transitions уже закрыты. Через какое время значения остальных сенсоров становятся stale и через какое число ошибок их drivers переходят в degraded/failed/unavailable?
-4. **Q-SENS-008.** Для SCD41 initial recovery уже закрыт. Каковы retry/backoff, reset и повторная инициализация остальных drivers; какие из них могут использовать power-cycle, если будущая hardware profile это позволит?
+1. **Q-SENS-005.** Для SCD41 и Bosch BME280/BMP280 initial cadence уже закрыт. Каковы частоты измерения SCD30, SPS30 и SGP30 и можно ли их менять пользователю?
+2. **Q-SENS-006.** Для SCD41 и Bosch BME280/BMP280 initial warm-up/readiness уже закрыты. Какие warm-up/conditioning периоды и правила «данные готовы» применяются после cold boot, wake-up и reset SCD30, SPS30 и SGP30?
+3. **Q-SENS-007.** Для SCD41 и Bosch BME280/BMP280 initial stale/error transitions уже закрыты. Через какое время значения SCD30, SPS30 и SGP30 становятся stale и через какое число ошибок их drivers переходят в degraded/failed/unavailable?
+4. **Q-SENS-008.** Для SCD41 и Bosch BME280/BMP280 initial recovery уже закрыт. Каковы retry/backoff, reset и повторная инициализация SCD30, SPS30 и SGP30; какие из них могут использовать power-cycle, если будущая hardware profile это позволит?
 5. **Q-SENS-009.** Initial SCD41 slice выполняет только read-only ASC diagnostics. Какие последующие операции обслуживания входят в PoC: SCD forced recalibration/ASC, SPS30 fan cleaning, SGP30 baseline restore/save? Через какие UI они запускаются и кто авторизован?
 6. **Q-SENS-010.** Какие prerequisites и подтверждения нужны перед будущей SCD41 или другой калибровкой, как сообщается длительность/результат и что делать при прерывании питания?
-7. **Q-SENS-011.** Initial SCD41 slice не меняет compensation parameters. Какие конкретные manufacturer-supported internal compensation parameters/operations остальных PoC drivers и последующей SCD41 configuration должны быть доступны? Междрайверная компенсация уже исключена.
+7. **Q-SENS-011.** Архитектура manufacturer-supported cross-sensor compensation закрыта в `DEC-062`: drivers декларативно принимают только canonical/derived inputs через common orchestration; runtime inputs optional/non-blocking, а calibration references отделены от обычного polling. SCD41 pressure range/freshness/pacing/conversion/error behavior закрыты в `DEC-063`. Для будущих SCD30/SGP30 slices остаётся зафиксировать по datasheet точные ranges, freshness/update intervals, conversion/version для `absolute_humidity`, protocol error handling и последующее поведение, а также отдельно выбрать разрешённые calibration/maintenance operations.
 8. **Q-SENS-012.** Каковы требования к точности готового устройства по каждой величине, а не только паспортная точность отдельного чипа?
 9. **Q-SENS-013.** Как будут проверяться self-heating, влияние дисплея/ESP32, airflow, enclosure и placement; есть ли эталонная механика и климатическая методика?
 10. **Q-SENS-014.** Нужны ли заводская калибровка, field calibration, период обслуживания и прослеживаемость калибровочных данных?
 ## P1 — аппаратные параметры реализации
 
 12. **Q-HW-002.** Какую часть будущих UI buffers и других данных допускается размещать в 8 MiB PSRAM, а что обязано оставаться во внутренней RAM?
-13. **Q-HW-005.** Для единственной sensor I2C-шины приняты SDA=GPIO5 и SCL=GPIO6. Остаётся выбрать clock, transaction timeout, pull-up ownership и допустимую длину/ёмкость breadboard-линии.
+13. **Q-HW-005.** Для единственной sensor I2C-шины приняты SDA=GPIO5 и SCL=GPIO6. Остаётся выбрать clock, clock-stretch/transaction timeout и pull-up policy. Текущие модули питаются от 5 V через собственные стабилизаторы и могут иметь разные локальные подтяжки, поэтому точное эквивалентное сопротивление, ёмкость и длина временной breadboard-комбинации не должны становиться product constants; нужны пропорциональные критерии 3.3 V electrical compatibility и populated-bus acceptance.
 14. **Q-HW-008.** Какую software bus-recovery sequence реализовать; аппаратный reset/power-cycle отдельных сенсоров текущим стендом не предусмотрен.
 15. **Q-HW-013.** Published AI-S3 pinout указывает on-board RGB на GPIO47, а schematic — WS2812B на GPIO48. Нужно проверить реальную плату и решить, остаётся ли LED debug-only или не используется.
 
@@ -110,6 +110,6 @@
 | Q-HW-006 | Горячее подключение во время работы не требуется. Состав меняется при выключенном питании или контролируемом повторном сканировании (`DEC-029`). |
 | Q-HW-007 | Несколько экземпляров одной модели сенсора и мультиплексор I2C для PoC не требуются (`DEC-029`). |
 | Q-HW-012 | PoC — открытая макетная плата в обычных комнатных условиях разработки, без заявленного класса условий эксплуатации изделия (`DEC-030`). |
-| Q-DATA-006 | Срок актуальности, возраст, порядок, тайм-ауты и гистерезис определяются по монотонным часам. Календарные метки необязательны и хранятся отдельно (`DEC-034`). |
+| Q-DATA-006 | Свежесть, возраст, порядок, тайм-ауты и гистерезис используют монотонное время. Необязательные календарные метки отделены (`DEC-034`). 64-битное представление в миллисекундах, сложение сроков с насыщением и обработка обратного хода времени закреплены в `DEC-069`. |
 | Q-TOOL-001 | Для сборки используется только штатный `idf.py` из ESP-IDF v6.0.2. Первая версия не поддерживает PlatformIO (`DEC-036`). |
 | Q-HW-011 | Штатный USB-разъём ESP32-S3 проверен для прошивки, мониторинга и восстановления после прерванной записи. Он принят как основной способ работы с PoC, CH343P остаётся необязательным (`DEC-040`). |

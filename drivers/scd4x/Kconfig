@@ -3,6 +3,7 @@ menu "AQI sensor drivers"
     config AQI_DRIVER_SCD41
         bool "Enable the SCD41 driver"
         default y
+        select AQI_SENSOR_STATION
         help
             Compile the SCD41 provider, runtime driver, and current target
             composition path. Disable this option to remove their code and

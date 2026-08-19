@@ -7,8 +7,10 @@
 #include <cstdint>
 #include <span>
 
+#include "aqi/core/driver_lifecycle.h"
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
+#include "aqi/sensors/scd4x_registration.h"
 
 namespace aqi::sensors {
 
@@ -20,6 +22,12 @@ class Scd41Driver final : public core::ISensorDriver {
   [[nodiscard]] std::span<const core::SourceCapabilityDescriptor> capabilities()
       const noexcept override;
   [[nodiscard]] const core::DriverTimingProfile& timing_profile() const noexcept override;
+  [[nodiscard]] std::span<const core::DriverInputDescriptor> input_descriptors()
+      const noexcept override;
+  [[nodiscard]] core::DriverInputResult update_input(
+      const core::DriverInputUpdate& update, core::MonotonicTimeMs now_ms) noexcept override;
+  [[nodiscard]] std::span<const core::DriverInputDiagnostic> input_diagnostics()
+      const noexcept override;
   [[nodiscard]] core::DriverState state() const noexcept override;
   [[nodiscard]] core::DriverOperationResult start(core::MonotonicTimeMs now_ms) noexcept override;
   [[nodiscard]] core::DriverOperationResult service(core::MonotonicTimeMs now_ms) noexcept override;
@@ -62,20 +70,19 @@ class Scd41Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::OperationStatus write_command(std::uint16_t command) noexcept;
+  [[nodiscard]] core::OperationStatus write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
+  [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
-  core::DriverState state_{core::DriverState::unavailable};
+  core::DriverLifecycle lifecycle_{};
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs warmup_started_ms_{};
-  core::MonotonicTimeMs last_success_ms_{};
-  core::OperationStatus last_error_{core::OperationStatus::ok};
-  std::uint32_t consecutive_errors_{};
-  std::uint8_t recovery_cycle_{};
   bool has_warmup_start_{};
   bool automatic_self_calibration_enabled_{};
   bool reprobe_mode_{};
+  core::DriverInputDiagnostic pressure_input_{};
 };
 
 class Scd41Provider final : public core::ISensorDriverProvider {
@@ -115,9 +122,5 @@ class Scd41Provider final : public core::ISensorDriverProvider {
   std::uint16_t variant_{};
   Scd41Driver driver_;
 };
-
-/// Adds the statically owned SCD41 provider to the common startup registry.
-[[nodiscard]] core::ProviderRegistryStatus register_scd41_provider(
-    core::SensorProviderRegistry& registry) noexcept;
 
 }  // namespace aqi::sensors

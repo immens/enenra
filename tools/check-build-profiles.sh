@@ -28,8 +28,8 @@ done
     -D "SDKCONFIG_DEFAULTS=${default_defaults}" \
     reconfigure
 
-if ! rg -q '^CONFIG_AQI_DRIVER_SCD41=y$' "${default_config}"; then
-    echo "The default profile does not enable CONFIG_AQI_DRIVER_SCD41." >&2
+if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
+    echo "The default profile did not derive CONFIG_AQI_SENSOR_STATION." >&2
     exit 1
 fi
 
@@ -40,24 +40,18 @@ fi
     -D "SDKCONFIG_DEFAULTS=${no_sensors_defaults}" \
     reconfigure
 
-if rg -q '^CONFIG_AQI_DRIVER_SCD41=y$' "${no_sensors_config}"; then
-    echo "The no-sensors profile unexpectedly enables CONFIG_AQI_DRIVER_SCD41." >&2
+if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
+    echo "The no-sensors profile unexpectedly enables CONFIG_AQI_SENSOR_STATION." >&2
     exit 1
 fi
 
 "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
 
-if ! rg -q 'scd41_driver\.cpp|scd41_station\.cpp|scd4x_protocol\.cpp' \
-    "${default_build_directory}/build.ninja"; then
-    echo "The default target graph does not contain the enabled SCD41 sources." >&2
-    exit 1
-fi
-
-if rg -q 'scd41_driver\.cpp|scd41_station\.cpp|scd4x_protocol\.cpp' \
-    "${no_sensors_build_directory}/build.ninja"; then
-    echo "SCD41 sources remain in the no-sensors target graph." >&2
-    exit 1
-fi
+python3 "${project_root}/tools/check-driver-integration.py" \
+    --default-config "${default_config}" \
+    --no-sensors-config "${no_sensors_config}" \
+    --default-build-ninja "${default_build_directory}/build.ninja" \
+    --no-sensors-build-ninja "${no_sensors_build_directory}/build.ninja"
 
 "${project_root}/tools/idf.sh" -B "${default_build_directory}" size-components \
     --format json2 \

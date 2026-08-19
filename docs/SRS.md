@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.18 |
+| Version | 0.21 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -85,6 +85,8 @@ Sensor-driver and pipeline work shall not depend on a selected display or touch 
 | Capability | Static contract for a measurable or derived quantity, including canonical identifier, type, and unit. |
 | Source capability descriptor | Immutable contract joining one driver source to one capability, including source-specific validation, freshness, evidence reference, and fixed selection priority. |
 | Source priority | Unsigned fixed build-time preference compared only between sources of the same capability; a larger value is preferred. |
+| Driver input | A canonical or derived metric supplied by common orchestration to a driver for a declared manufacturer-supported compensation or calibration purpose. It is not a direct driver-to-driver connection. |
+| Driver input descriptor | Immutable source-independent declaration of an input capability, its purpose, requiredness, accepted quality/domain, freshness bound, and minimum application interval. |
 | Raw metric | A validated measurement associated with one driver instance before source selection. |
 | Canonical metric | The selected device-level value for one capability. |
 | Derived metric | A value calculated from canonical or other derived metrics. |
@@ -105,6 +107,10 @@ physical sensor
   -> aggregator / canonical metrics
   -> evaluators / derived metrics
   -> presentation adapters
+
+canonical or derived metric
+  -> bounded driver-input orchestration
+  -> manufacturer-supported runtime compensation input
 ```
 
 | ID | Requirement |
@@ -175,16 +181,16 @@ physical sensor
 
 “Supported” means that the firmware distribution contains a conforming driver. It does not mean that every build profile or physical station contains the sensor.
 
-| Sensor | Interface | Required capabilities | Initial status |
-|---|---|---|---|
-| Sensirion SCD41 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Supported driver |
-| Sensirion SCD30 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Supported driver |
-| Sensirion SPS30 | I2C | `pm_mass_concentration_1_0`, `pm_mass_concentration_2_5`, `pm_mass_concentration_4_0`, `pm_mass_concentration_10`, `pm_number_concentration_0_5`, `pm_number_concentration_1_0`, `pm_number_concentration_2_5`, `pm_number_concentration_4_0`, `pm_number_concentration_10`, `typical_particle_size` | Supported driver |
-| Bosch BME280 | I2C | `temperature`, `relative_humidity`, `atmospheric_pressure` | Supported Bosch-family variant |
-| Bosch BMP280 | I2C | `temperature`, `atmospheric_pressure` | Supported Bosch-family variant |
-| Sensirion SGP30 | I2C | `total_volatile_organic_compounds`, `equivalent_carbon_dioxide` | Supported driver |
-| Sensirion SHT45 | I2C | — | Excluded from PoC iteration 1 |
-| Sensirion SVM41 | I2C | — | Excluded from PoC iteration 1 |
+| Sensor | Interface | Required output capabilities | Declared input direction | Initial status |
+|---|---|---|---|---|
+| Sensirion SCD41 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure`; ambient-temperature `calibration_reference` only for a separately authorized offset procedure | Supported driver |
+| Sensirion SCD30 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported driver |
+| Sensirion SPS30 | I2C | `pm_mass_concentration_1_0`, `pm_mass_concentration_2_5`, `pm_mass_concentration_4_0`, `pm_mass_concentration_10`, `pm_number_concentration_0_5`, `pm_number_concentration_1_0`, `pm_number_concentration_2_5`, `pm_number_concentration_4_0`, `pm_number_concentration_10`, `typical_particle_size` | None in the initial profile | Supported driver |
+| Bosch BME280 | I2C | `temperature`, `relative_humidity`, `atmospheric_pressure` | None in the initial profile | Supported Bosch-family variant |
+| Bosch BMP280 | I2C | `temperature`, `atmospheric_pressure` | None in the initial profile | Supported Bosch-family variant |
+| Sensirion SGP30 | I2C | `total_volatile_organic_compounds`, `equivalent_carbon_dioxide` | Optional runtime derived `absolute_humidity` | Supported driver |
+| Sensirion SHT45 | I2C | — | — | Excluded from PoC iteration 1 |
+| Sensirion SVM41 | I2C | — | — | Excluded from PoC iteration 1 |
 
 The available bring-up hardware consists of SCD41, SCD30, SPS30, SGP30, and one breakout sold/marked as BME280/BMP280. The Bosch chip variant shall be established by a positive chip-ID probe rather than the breakout silkscreen or photo. PoC development may use the entire set to exercise discovery, competing sources, and alternative drivers. There is no production BOM. Maintained profiles shall be able to enable accessible sensor alternatives and disable older or lower-quality drivers without removing them from the source tree. SCD30 and SCD41 are alternative true-CO2 implementations, although both may be present on a development/test topology.
 
@@ -216,27 +222,43 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-002 | Driver states shall include at least detected, initializing, operational, degraded, failed, and unavailable, with defined transitions. |
 | DRV-003 | A driver shall validate device responses before emitting a raw metric. |
 | DRV-004 | A raw metric shall identify its driver instance and acquisition time. |
-| DRV-005 | Manufacturer-specific calibration, compensation, cleaning, and reset operations shall be exposed as typed maintenance operations only when supported by that device. |
+| DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
 | DRV-006 | Destructive or disruptive maintenance operations shall require authorization and confirmation appropriate to the interface (`Q-SENS-009`). |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
-| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41 profile is defined in section 6.4; the corresponding behavior for the remaining drivers is unresolved by `Q-SENS-005` through `Q-SENS-008`. |
+| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41 and Bosch BME280/BMP280 profiles are defined in sections 6.4 and 6.5; the corresponding behavior for SCD30, SPS30, and SGP30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
 | DRV-010 | Internal temperature/humidity readings used by a multi-function sensor shall remain normal source-identified raw metrics, but their fixed capability priorities may be lower than those of a dedicated ambient sensor. For example, a build profile may prefer BME280 temperature over SCD41 temperature without changing either raw measurement. |
-| DRV-011 | In PoC iteration 1, a driver shall use only measurements obtained from its own physical device through manufacturer-supported internal compensation behavior. A driver shall not consume raw or canonical measurements from another driver for compensation. |
+| DRV-011 | A driver may consume a manufacturer-supported external compensation or calibration reference only through its immutable declared input contract and common orchestration. It shall not read another driver, consume another source's raw metric directly, select a source, or query the aggregator/evaluator pipeline. |
 | DRV-012 | The Bosch environmental driver shall distinguish BME280 from BMP280 by a positive device identifier and shall not emit `relative_humidity` for a BMP280. |
 | DRV-013 | Every runtime sensor driver shall implement the project-owned, versioned C++ abstract interface `ISensorDriver`. Discovery, scheduling, aggregation, evaluation, diagnostics, maintenance orchestration, and presentation components shall depend only on this interface and the common contracts it references, not on concrete driver types. |
 | DRV-014 | Every supported sensor type shall provide a statically registered `ISensorDriverProvider` implementation that declares its supported endpoint constraints, performs a device-safe positive match, returns common identity evidence, and creates a bounded runtime driver instance only after a positive match. |
-| DRV-015 | `ISensorDriver` shall expose, through common types, immutable driver/instance identity, lifecycle operations, immutable capability descriptors and fixed build-profile priorities, readiness/cadence scheduling information, bounded measurement acquisition, current driver health/state, a diagnostic snapshot, supported maintenance-operation descriptors, maintenance execution, and orderly shutdown. |
+| DRV-015 | `ISensorDriver` shall expose, through common types, immutable driver/instance identity, lifecycle operations, immutable output-capability descriptors and fixed build-profile priorities, immutable input descriptors, readiness/cadence scheduling information, bounded measurement acquisition and input application, current driver health/state, a diagnostic snapshot, supported maintenance-operation descriptors, maintenance execution, and orderly shutdown. |
 | DRV-016 | Driver contracts shall use project-owned transport-independent identifiers, status/result types, monotonic timestamps/deadlines, capability descriptors, metric batches, health data, diagnostic records, and maintenance commands. They shall not expose ESP-IDF, FreeRTOS, third-party-library, or vendor-protocol types to upper layers. |
 | DRV-017 | Bus access, monotonic time, configuration, and persistence required by the driver shall be supplied through explicit project-owned service interfaces. A driver shall not obtain those dependencies through hidden globals. Driver output and events shall leave the driver only through the common bounded result contract. |
 | DRV-018 | A driver shall advance its lifecycle/acquisition/recovery state through bounded non-blocking calls made by the common scheduler. It shall not create an unbounded private task, own the product scheduler, or call the aggregator, evaluators, or presentation components directly. |
 | DRV-019 | Each driver call that can produce data or work shall return a common bounded result containing the operation status and, where applicable, zero or more validated raw metrics, bounded diagnostic/events, and the next monotonic action deadline. A driver-specific failure shall be mapped to a common error category plus bounded typed diagnostic context. |
-| DRV-020 | The contract shall support drivers with one or several immutable measurement capabilities, differing readiness mechanisms, differing cadences, optional maintenance operations, and multi-step initialization/recovery without adding model-specific branches to an upper layer. An individual acquisition call may legitimately return no metric while a device is not ready. |
+| DRV-020 | The contract shall support drivers with one or several immutable output capabilities, zero or more immutable input capabilities, differing readiness mechanisms, differing cadences, optional maintenance operations, and multi-step initialization/recovery without adding model-specific branches to an upper layer. An individual acquisition call may legitimately return no metric while a device is not ready. |
 | DRV-021 | Adding a conforming driver shall require only its provider/driver implementation, capability mappings, static registry/build entries, tests, and documentation. Model-name or model-ID switch statements in discovery orchestration, the scheduler, aggregator, evaluators, or UI are prohibited. |
-| DRV-022 | A reusable driver-contract conformance suite shall verify provider matching, lifecycle transitions, capability stability, bounded acquisition, malformed-response handling, timeout/NACK behavior, recovery, diagnostics, maintenance rejection when unsupported, and shutdown for every supported driver. |
+| DRV-022 | A reusable driver-contract conformance suite shall verify provider matching, lifecycle transitions, output/input descriptor stability, bounded acquisition and input application, malformed-response handling, timeout/NACK behavior, recovery, diagnostics, maintenance rejection when unsupported, and shutdown for every supported driver. |
 | DRV-023 | Driver providers, instances, descriptors, capability views, and returned batches shall have explicit ownership and lifetime rules. Registry and instance capacities shall be finite; the interface shall not require recurring heap allocation or transfer ambiguous ownership. |
 | DRV-024 | Driver lifecycle/health state and metric quality are separate contracts. A lifecycle transition shall not silently rewrite previously accepted metrics, and each newly emitted metric shall carry its own quality and reason according to section 7.2. |
 | DRV-025 | Lifecycle, acquisition, recovery, and maintenance calls for one driver instance shall be serialized by common orchestration. A driver need not be re-entrant; concurrent access to the shared physical bus shall remain the responsibility of the common bus service. |
+| DRV-026 | Every driver input descriptor shall identify a capability, purpose, optional/required status, accepted metric-quality policy, maximum input age, minimum application interval, and device-supported value domain. It shall not identify or prefer a concrete source driver. |
+| DRV-027 | Common orchestration shall resolve an input from the current canonical or derived metric for the declared capability and shall supply its value, monotonic acquisition/evaluation time, quality, and complete provenance through a bounded project-owned update type. Source priority and fallback remain exclusively aggregator behavior. |
+| DRV-028 | Driver input purposes shall distinguish ephemeral `runtime_compensation` from `calibration_reference`. A calibration reference shall not enter the ordinary polling dependency order or cause a calibration/configuration write without an accepted maintenance operation and its required authorization. |
+| DRV-029 | All runtime-compensation inputs in the initial PoC profile shall be optional and non-blocking. A missing, stale, invalid, unavailable, out-of-domain, or otherwise ineligible input shall not prevent the sensor from measuring with its manufacturer-defined default, internal, or last safely applied behavior. |
+| DRV-030 | Runtime compensation shall use only manufacturer-supported commands and value semantics. Applying an input shall not persist it to sensor non-volatile memory unless a separately authorized maintenance contract explicitly requires that write. |
+| DRV-031 | A driver shall expose the current state of each declared input, including whether it is active, missing, stale, rejected, or failed to apply, plus the last successfully applied monotonic time and provenance where applicable. Input failure shall update diagnostics without being mislabeled as an environmental condition. |
+| DRV-032 | The maintained PoC input catalog shall support `atmospheric_pressure` as optional runtime compensation for SCD41 and SCD30, and derived `absolute_humidity` as optional runtime compensation for SGP30. Exact device ranges, update timing, conversion rules, and protocol failure handling shall be fixed from manufacturer evidence before the corresponding implementation slice (`Q-SENS-011`). |
+| DRV-033 | An external ambient-temperature reference used to determine an SCD41 temperature offset is a `calibration_reference`, not a continuously scheduled temperature feed. Calculating or applying an offset remains a separately authorized calibration/configuration operation and is outside the completed walking skeleton. |
+| DRV-034 | Changing, losing, rejecting, or applying a driver input shall not alter source priorities, make a non-selected raw source canonical, or hide an accepted-inventory/device fault. |
+| DRV-035 | Drivers that use the same accepted consecutive-error, bounded-recovery, and failed-reprobe policy shall reuse one project-owned fixed-capacity lifecycle controller. That controller shall not own sensor command phases, wire protocol, metric conversion, driver scheduling, or private recurring work; those cohesive device-specific responsibilities remain in the concrete driver. |
+
+Revision note (2026-08-19): `DRV-005`, `DRV-011`, `DRV-015`, `DRV-020`, and `DRV-022` were revised and
+`DRV-026` through `DRV-034` were added after manufacturer-supported cross-sensor compensation and the
+declarative driver-input graph were accepted in `DEC-062`. Version 0.20 adds the concrete SCD41 pressure
+input, the Bosch BME280/BMP280 profile, and the bounded shared-lifecycle boundary accepted in `DEC-063`
+and `DEC-064`.
 
 ### 6.4 Initial SCD41 operating profile
 
@@ -248,6 +270,21 @@ The common driver boundary consists of a statically registered provider contract
 | SCD41-004 | Three consecutive acquisition errors shall move the driver to `degraded` and start reinitialization. Recovery attempts shall use delays of 1 second, 5 seconds, and 30 seconds. If all three recovery cycles fail, the driver shall enter `failed` and perform a device-safe re-probe no more often than once every 300 seconds. The PoC shall not require or attempt a hardware power-cycle of the sensor. |
 | SCD41-005 | A successful recovery or re-probe shall return the driver through `initializing` and the complete 120-second `warming_up` quality period before subsequent measurements become `valid`. |
 | SCD41-006 | The initial SCD41 walking-skeleton implementation shall not perform forced recalibration, temperature-offset, altitude, ambient-pressure-compensation, ASC changes, or sensor-persistent/EEPROM writes. It shall leave the current ASC setting unchanged and expose its readable state through diagnostics; an explicit ASC setting and its fresh-air assumptions require a later accepted maintenance/configuration contract. |
+| SCD41-007 | The post-walking-skeleton SCD41 driver shall declare optional `atmospheric_pressure` runtime compensation with canonical unit hPa, `valid` quality only, a maximum age of 3 seconds, and an inclusive device domain of 700 through 1200 hPa. Common orchestration shall coalesce newer eligible values and apply the latest value no more often than once every 60 seconds. The driver shall round hPa to the nearest supported whole-hPa command value, use the manufacturer's ephemeral ambient-pressure command during periodic measurement, and shall not persist the input. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block CO2 acquisition; the sensor continues with its manufacturer-defined default or last safely applied behavior. |
+
+`SCD41-007` adds only runtime pressure compensation to the behavior tested under `SCD41-006`.
+It excludes forced recalibration, temperature offset, altitude, ASC changes and persistent writes.
+
+### 6.5 Initial Bosch BME280/BMP280 operating profile
+
+| ID | Requirement |
+|---|---|
+| BOSCH-001 | The Bosch environmental provider shall probe only I2C addresses `0x76` and `0x77` and shall positively identify BME280 chip ID `0x60` or a documented BMP280 chip ID (`0x56`, `0x57`, or `0x58`). Other values are not a match. Because these devices expose no manufacturer serial number, the PoC fallback instance identity shall be derived deterministically from driver type, bus, address, and positive chip ID and shall be reported as fallback identity evidence. |
+| BOSCH-002 | The runtime driver shall use forced mode at a fixed one-second cadence with temperature, pressure, and, for BME280 only, humidity oversampling set to `x1`; the IIR filter shall be disabled. It shall trigger one measurement, return a non-blocking next deadline, and read the result no earlier than 10 ms later. The cadence and oversampling shall not be user-configurable in PoC iteration 1. |
+| BOSCH-003 | Initialization shall read and validate the device calibration coefficients before emitting a metric. A CRC facility is not provided by these devices; malformed chip identity, invalid calibration (including zero `dig_P1`), non-finite compensated values, or values outside the source descriptor domain shall be rejected as `invalid_response`. BME280 shall emit temperature, pressure, and relative humidity; BMP280 shall emit temperature and pressure only. |
+| BOSCH-004 | The Bosch profile has no separate product warm-up interval. The first successfully compensated, range-valid forced measurement shall enter `operational` and may be emitted as `valid`. Each accepted Bosch metric shall be current through an age of 3 seconds and shall become `stale` when its age exceeds 3 seconds. |
+| BOSCH-005 | Three consecutive acquisition errors shall move the driver to `degraded` and begin soft-reset/reinitialization attempts after delays of 1 second, 5 seconds, and 30 seconds. If all three attempts fail, the driver shall enter `failed` and positively re-probe the same address no more often than once every 300 seconds. A successful recovery shall reload calibration and return through `initializing`. The PoC shall not require or attempt a hardware power-cycle. |
+| BOSCH-006 | The initial Bosch driver shall expose no maintenance operation and no driver input. Configuration writes used to establish the fixed measurement profile are runtime initialization, not persisted user settings. |
 
 ## 7. Measurement and data model
 
@@ -286,6 +323,13 @@ The common driver boundary consists of a statically registered provider contract
 
 The catalog's broad validation rules protect semantic compatibility across alternative and future sensors. Each driver shall additionally reject values outside the range supported by its positively identified device and operating mode. Manufacturer accuracy/performance evidence is source-specific and supports the preference table below; assembled-station accuracy remains unresolved by `Q-SENS-012` and `Q-TEST-003`.
 
+The following technical derived capability is part of the PoC data contract even when it is not shown as
+an ordinary user-facing measurement:
+
+| Capability ID | Logical type | Canonical unit | Capability-wide validation rule |
+|---|---|---|---|
+| `absolute_humidity` | `float32` | grams per cubic metre | Finite and non-negative; its versioned derivation rule and the consuming device descriptor supply stricter bounds. |
+
 ### 7.2 Metric contract
 
 | ID | Requirement |
@@ -304,6 +348,9 @@ The catalog's broad validation rules protect semantic compatibility across alter
 | DATA-021 | Numeric confidence is not part of the PoC iteration 1 metric contract. Consumers shall use the quality state, machine-readable reason, source health, and provenance rather than inventing a confidence percentage. |
 | DATA-022 | A producer owns validation and the initial `valid`, `degraded`, or `invalid` classification. The common freshness stage owns transition of an accepted metric to `stale`. Aggregators and evaluators may preserve or worsen input quality according to their contract but shall not improve it without new valid evidence. |
 | DATA-023 | A failed acquisition that yields no validated metric, including an I2C or CRC error, shall not overwrite the last accepted metric. The failure shall update driver health/diagnostics while the last accepted metric continues to age and becomes `stale` normally. |
+| DATA-024 | `absolute_humidity` shall be derived from current canonical temperature and relative humidity, shall retain the complete provenance of both inputs, and shall not be presented as a direct sensor measurement. The exact versioned conversion rule remains part of `Q-SENS-011` until the SGP30 compensation slice is specified. |
+| DATA-025 | Supplying a metric as a driver input shall not mutate the metric, change its canonical source, or create a new environmental measurement. The driver-input application result is diagnostic state rather than a replacement metric. |
+| DATA-026 | The monotonic timestamp representation and deadline arithmetic shall not wrap a future deadline into an earlier value. Duration addition shall saturate or use an equivalently safe bounded operation; an observed backward time discontinuity shall be treated as invalid/stale timing evidence rather than as a young metric. |
 
 ### 7.3 Scheduling and acquisition
 
@@ -314,6 +361,11 @@ The catalog's broad validation rules protect semantic compatibility across alter
 | MEAS-003 | Scheduling and I2C access shall be deterministic for the configured sensor set. |
 | MEAS-004 | Sensor polling, canonical publication, and UI refresh shall be independently scheduled within safe bounds. A cadence shall be user-configurable only when its sensor or product-profile contract explicitly permits it. |
 | MEAS-005 | Deadline, jitter, and end-to-end freshness targets are TBD (`Q-NFR-002` through `Q-NFR-004`). |
+| MEAS-006 | After startup discovery, and again only after an explicit controlled rescan changes the instantiated topology, common orchestration shall build a fixed-capacity dependency graph from driver output capabilities, canonical/derived producers, and declared driver inputs. The graph shall not contain sensor-model-specific branches. |
+| MEAS-007 | Graph construction shall reject a direct or transitive self-dependency and every cycle. A rejected optional input path shall produce a profile/configuration diagnostic and remain disabled without preventing unrelated sensor acquisition. |
+| MEAS-008 | Driver readiness and monotonic deadlines shall remain the primary scheduling constraints. Dependency order shall sequence simultaneously ready producer, derivation, and input-application work, but shall not force all sensors into one synchronous polling round. |
+| MEAS-009 | A new eligible canonical or derived metric shall mark dependent runtime inputs pending. Common orchestration shall coalesce updates, honor each input's minimum application interval and freshness/domain policy, and attempt the update before the next compatible driver step where the device contract permits; it shall not claim same-sample causality unless the device protocol guarantees it. |
+| MEAS-010 | Waiting for, rejecting, or failing to apply an optional driver input shall not delay an otherwise ready acquisition or unrelated driver work. |
 
 ### 7.4 Aggregation and source selection
 
@@ -578,6 +630,9 @@ The PoC has no network-facing interface. These local input and development safeg
 | DIAG-009 | Development/debug builds may expose raw competing measurements through the local serial log; the ordinary user UI shall not become an unbounded raw-data publishing channel. |
 | DIAG-010 | The PoC shall maintain a bounded in-memory ring of significant lifecycle, inventory, source-selection, maintenance, and recovery events. Overflow shall replace the oldest event and increment an observable overwrite counter. |
 | DIAG-011 | Diagnostics shall retain the current accepted-versus-found inventory reconciliation result and shall report source fallback separately from the underlying missing/failed-device fault. |
+| DIAG-012 | Diagnostics shall expose each declared driver input's current application state and bounded last-result context, including the capability, failure/rejection reason, last successfully applied monotonic time, and source provenance where applicable. |
+| DIAG-013 | Repeated diagnostic records emitted by one orchestration cycle shall carry one bounded cycle-correlation value and a fixed-width stage field so raw acquisition, canonical selection, input application, evaluation, and periodic snapshot records can be grouped visually without separator-only log records. Startup and asynchronous fault records may remain outside a measurement cycle. |
+| DIAG-014 | A development diagnostic build shall accept either `all` project-owned DEBUG call sites or a comma-separated set of stable project owner tags. The enabled set shall be fixed at build time, shall not enable unrelated ESP-IDF subsystem DEBUG output, and shall not require a runtime tag registry or dynamic allocation. |
 
 ## 13. Non-functional requirements
 
@@ -602,11 +657,14 @@ The PoC has no network-facing interface. These local input and development safeg
 | TEST-009 | Every driver shall be testable without physical hardware through a mock or simulated I2C service. |
 | TEST-010 | Evaluators shall be deterministic for the same ordered inputs, configuration, time basis, and retained evaluator state. |
 | TEST-011 | Capability, metric, quality, aggregation, evaluator, and policy components shall have host tests that do not require physical hardware or production ESP-IDF peripheral services. |
-| TEST-012 | Every supported sensor driver shall pass the reusable `ISensorDriver`/`ISensorDriverProvider` contract-conformance suite using injected fake services, in addition to its protocol-specific tests and required hardware evidence. |
+| TEST-012 | Every supported sensor driver shall pass the reusable `ISensorDriver`/`ISensorDriverProvider` contract-conformance suite using injected fake services, including the applicable input-descriptor, accepted/rejected input, optional-input absence, pacing, diagnostics, and non-persistence cases, in addition to its protocol-specific tests and required hardware evidence. |
 | TEST-013 | Aggregator host tests shall cover fixed per-capability priority, `valid` and `degraded` eligibility, exclusion of stale/invalid/unavailable/failed sources, immediate fallback and recovery selection, provenance, source-change events, and rejection of duplicate priorities. |
 | TEST-014 | Discovery/storage tests shall cover first accepted inventory persistence, unchanged startup, missing/new/replaced reconciliation, preservation across power loss, fallback without fault suppression, and explicit inventory replacement. |
 | TEST-015 | Catalog/profile tests shall verify every enabled source-to-capability mapping, logical type and canonical unit, the exact maintained-profile priorities in section 7.4, rejection of reserved priority values, and stable priority values when other drivers are disabled. |
 | TEST-016 | `indoor_attention_v1` host tests shall cover every exact condition-band boundary, condition ordering, five-minute PM window warm-up/reset/capacity behavior, 30/120-second transition dwell, every recovery margin, input-quality and partial-domain propagation, dominant-factor tie order, action mapping, and evaluator-state reset after reboot. |
+| TEST-017 | Driver-input orchestration host tests shall cover fixed graph construction, capability-based connections, cycle/self-dependency rejection, deterministic topological ordering, source fallback/failback without graph rebuild, stale/invalid/out-of-domain rejection, update coalescing/pacing, and non-blocking optional-input failure. |
+| TEST-018 | Every implemented compensation path shall have protocol-specific fake-bus tests for the manufacturer command/value semantics and selected hardware evidence that distinguishes successful measurement from successful input application. |
+| TEST-019 | Host tests shall cover monotonic duration addition and elapsed-time behavior at zero, ordinary values, and the representation boundary, including saturation instead of deadline wrap. Diagnostic-profile validation shall reject malformed tag sets, while target observation may verify cycle correlation and module selection without treating log prose or field order as a golden protocol. |
 
 ## 15. Release baseline and traceability
 

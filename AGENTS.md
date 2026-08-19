@@ -15,7 +15,8 @@ Read these files in order:
 3. `MEMORY.md` — durable project facts and accepted constraints.
 4. `PLAN.md` — phase order, gates, and task-packet format.
 5. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints and open tooling selections.
-6. `docs/CODING_STANDARD.md` and `CONTRIBUTING.md` for production code or build changes.
+6. `docs/CODING_STANDARD.md` and `CONTRIBUTING.md` for production code or build changes; also read
+   `docs/DRIVER_INTEGRATION.md` when adding or changing a sensor driver.
 7. `docs/README.md` and the relevant sections of `docs/SRS.md`.
 8. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
 
@@ -39,7 +40,22 @@ When documents disagree, use this order:
 
 ## Current project stage
 
-The repository has a verified native ESP-IDF v6.0.2 scaffold, completed SCD41 walking skeleton, enforced embedded coding/build-profile and outcome-led MCU design contracts, a structured subsystem host-test tree with pinned host-only doctest diagnostics, normal and ASan/UBSan host profiles, one staged quick/full validation entry point, and a host-tested fixed-capacity sensor-provider registry. Current target composition obtains SCD41 through that registry; the earlier physical SCD41/pipeline evidence predates the registry and design-contract integrations, which have host/build/profile evidence and have not been reflashed. No new task is active. `Q-SENS-015` is deferred to its P1 persistence/inventory slice rather than being the next global blocker; display/input selection remains deferred. Do not extend the hardware result into unverified assembled-device accuracy or support for the remaining sensors.
+The repository has a verified native ESP-IDF v6.0.2 scaffold, completed SCD41 and Bosch BME280 vertical
+slices, enforced embedded coding/build-profile and outcome-led MCU design contracts, a structured
+subsystem host-test tree with pinned host-only doctest diagnostics, normal and ASan/UBSan host profiles,
+one staged quick/full validation entry point, and fixed-capacity provider-registry, lifecycle, driver-input,
+aggregation, evaluator, and station-model contracts. The current target composition positively identifies
+SCD41 and BME280, schedules both through the dependency graph, selects BME280 temperature/humidity/
+pressure and SCD41 CO2 by fixed priority, and supplies paced canonical pressure to SCD41. This integrated
+path has been flashed and observed on the reference hardware. UART output now has stable per-owner tags,
+separate device/canonical/evaluator records, correlated fixed-width cycle/stage fields, and isolated
+compile-time tag-set or all-project DEBUG profiles; monotonic deadline arithmetic saturates instead of
+wrapping. The ordinary firmware remains INFO-only without runtime tag-level machinery. No task is active. `REQ-I2C-01` remains
+blocked until the final populated-bus timing/electrical/recovery contract is accepted; the current
+100 kHz/100 ms bench profile is evidence, not that final contract. `Q-SENS-015` is deferred to its P1
+persistence/inventory slice, and display/input selection remains deferred. Do not extend the hardware
+result into unverified assembled-device accuracy, recovery guarantees, or support for the remaining
+sensors.
 
 ## Execution workflow
 
@@ -72,6 +88,10 @@ For work delegated to a local model, give it one task packet using the template 
 - Native `idf.py` v6.0.2 is the sole canonical build frontend. Do not create parallel native/PlatformIO dependency graphs or silently use a different ESP-IDF version.
 - Use C++20 for project-owned application/domain code with exceptions and RTTI disabled. Use explicit status/result handling for expected failures.
 - Keep hardware-dependent behavior behind interfaces that can be exercised with host-side tests or fakes. Public core contracts must not expose FreeRTOS handles or ESP-IDF peripheral types.
+- Manufacturer-supported cross-sensor compensation shall use declared capability-based driver inputs
+  supplied from canonical/derived metrics by common orchestration. Drivers may not call each other,
+  consume another source's raw metric directly, select their input source, or turn an ordinary runtime
+  input into a persistent calibration write.
 - Use monotonic time for ordering, freshness, timeout, retry, and hysteresis. Keep optional wall-clock metadata separate.
 - Pin runtime dependencies reproducibly. Do not edit or commit generated dependency directories.
 - Use established display/UI facilities behind project boundaries; do not introduce a custom widget/event framework. Lopaka output, if used, is reviewed checked-in code and is never a required build tool or owner of product logic.
@@ -116,6 +136,17 @@ The checked-in wrapper activates the default EIM installation when necessary and
 ./tools/idf.sh build
 ```
 
+Compile target DEBUG diagnostics for one stable project tag, a comma-separated set of tags, or all
+project-owned call sites, in a separate build tree without enabling runtime per-tag machinery, noisy
+ESP-IDF subsystem DEBUG, or changing the ordinary INFO profile:
+
+```sh
+./tools/idf-debug.sh scd41 build
+./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh scd41 -p <serial-port> flash monitor
+./tools/idf-debug.sh all -p <serial-port> flash monitor
+```
+
 Run the hardware-independent host suite through its checked-in normal or sanitized profile:
 
 ```sh
@@ -132,5 +163,6 @@ Use the quick gate while iterating and the full gate before handoff:
 
 `check.sh quick` composes normal host tests, formatting, embedded policy, shell syntax, and patch-whitespace
 checks. `check.sh full` additionally runs the ASan/UBSan host profile, Clang-Tidy, and clean default and
-no-sensors target profiles with resource attribution. The focused scripts remain directly runnable when
+no-sensors target profiles with resource attribution. A static integration-contract check covers every
+driver without building the exponential flag matrix. The focused scripts remain directly runnable when
 diagnosing a failure. No on-device test or flash command is implied by either gate.

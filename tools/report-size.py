@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the resource delta of the maintained SCD4x build profile."""
+"""Print the resource delta of the maintained sensor-station build profile."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def raw_object_sections(build_directory: Path, suffix: str) -> tuple[int, int, i
     project_description = load_report(build_directory / "project_description.json")
     compiler = Path(str(project_description.get("c_compiler", "")))
     size_tool = compiler.with_name(compiler.name.removesuffix("gcc") + "size")
-    matches = list((build_directory / "esp-idf" / "scd4x").rglob(suffix))
+    matches = list((build_directory / "esp-idf").rglob(suffix))
     if len(matches) != 1 or not size_tool.is_file():
         raise ValueError(f"Cannot inspect pre-link sections for {suffix}")
 
@@ -140,7 +140,7 @@ def main() -> None:
     component_report = load_report(arguments.components)
     file_report = load_report(arguments.files)
 
-    print("SCD4x resource report:")
+    print("Sensor-station resource report:")
     print(
         f"  image: enabled={enabled_size} B, disabled={disabled_size} B, "
         f"dependency-closure delta={enabled_size - disabled_size} B"
@@ -149,10 +149,14 @@ def main() -> None:
         "linked component libscd4x.a",
         find_entry(component_report, "libscd4x.a"),
     )
+    print_component(
+        "linked component libbosch_env.a",
+        find_entry(component_report, "libbosch_env.a"),
+    )
     for label, suffix in (
         ("wire protocol", "scd4x_protocol.cpp.obj"),
         ("runtime driver", "scd41_driver.cpp.obj"),
-        ("target composition", "scd41_station.cpp.obj"),
+        ("target composition", "sensor_station.cpp.obj"),
     ):
         print_object(
             label,

@@ -63,9 +63,24 @@ Run the complete maintained handoff gate before declaring a task complete:
 ```
 
 The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded-policy checks,
-Clang-Tidy, shell syntax, patch whitespace, and clean enabled/disabled target builds with size
-attribution. Run a focused `tools/check-*.sh` script directly when diagnosing its output; do not replace
+Clang-Tidy, shell syntax, patch whitespace, the static sensor-driver integration contract, and clean
+default/no-sensors target builds with size attribution. Run a focused `tools/check-*.sh` script directly
+when diagnosing its output; do not replace
 the complete handoff gate with an undocumented subset.
+
+For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
+all project-owned call sites at DEBUG without enabling runtime tag-level machinery or ESP-IDF subsystem
+DEBUG:
+
+```sh
+./tools/idf-debug.sh scd41 build
+./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh all -p <serial-port> flash monitor
+```
+
+This isolated profile is diagnostic evidence, not a replacement for `./tools/check.sh full`. Keep raw or
+high-rate records at DEBUG so they remain absent from the ordinary INFO firmware; do not golden-test log
+prose when the underlying typed event/state contract is testable instead.
 
 Hardware-dependent work additionally records the exact board/profile, firmware build, observed identity,
 test duration, and acceptance boundary in `STATUS.md`. Do not commit, push, rewrite history, or discard

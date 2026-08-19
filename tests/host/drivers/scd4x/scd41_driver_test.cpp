@@ -31,13 +31,32 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     Kind kind{Kind::write};
     aqi::core::IoStatus status{aqi::core::IoStatus::ok};
     std::uint16_t command{};
+    std::array<std::uint8_t, 5> request{};
+    std::size_t request_size{};
     std::array<std::uint8_t, 9> response{};
     std::size_t response_size{};
   };
 
   [[nodiscard]] bool expect_write(const std::uint16_t command,
                                   const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
-    return steps_.push_back(Step{.kind = Kind::write, .status = status, .command = command});
+    Step step{.kind = Kind::write, .status = status, .command = command};
+    step.request[0] = static_cast<std::uint8_t>(command >> 8U);
+    step.request[1] = static_cast<std::uint8_t>(command & 0xFFU);
+    step.request_size = 2;
+    return steps_.push_back(step);
+  }
+
+  [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> request,
+                                      const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
+    if (request.size() > 5) {
+      return false;
+    }
+    Step step{.kind = Kind::write, .status = status};
+    step.request_size = request.size();
+    for (std::size_t index = 0; index < request.size(); ++index) {
+      step.request[index] = request[index];
+    }
+    return steps_.push_back(step);
   }
 
   [[nodiscard]] bool expect_read(const std::span<const std::uint16_t> words,
@@ -68,14 +87,15 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
       return aqi::core::IoStatus::bus_error;
     }
     const Step& step = steps_[next_++];
-    if (step.kind != Kind::write || bytes.size() != 2U) {
+    if (step.kind != Kind::write || bytes.size() != step.request_size) {
       matched_ = false;
       return aqi::core::IoStatus::bus_error;
     }
-    const std::uint16_t command = static_cast<std::uint16_t>(bytes[0]) << 8U | bytes[1];
-    if (command != step.command) {
-      matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+      if (bytes[index] != step.request[index]) {
+        matched_ = false;
+        return aqi::core::IoStatus::bus_error;
+      }
     }
     return step.status;
   }
@@ -97,6 +117,12 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
       }
     }
     return step.status;
+  }
+
+  [[nodiscard]] aqi::core::IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+                                               std::span<std::uint8_t>) noexcept override {
+    matched_ = false;
+    return aqi::core::IoStatus::bus_error;
   }
 
   [[nodiscard]] bool consumed() const noexcept { return next_ == steps_.size(); }
@@ -187,6 +213,13 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   CHECK_EQ(driver->capabilities().size(), 3);
   CHECK_EQ(driver->identity().instance_id, kSerialNumber);
   CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
+  CHECK_EQ(driver->input_descriptors().size(), 1);
+  CHECK_EQ(driver->input_diagnostics().size(), 1);
+  const aqi::core::DriverInputUpdate unsupported_input{};
+  const aqi::core::DriverInputResult unsupported_result =
+      driver->update_input(unsupported_input, 0);
+  CHECK_EQ(unsupported_result.status, aqi::core::OperationStatus::unsupported);
+  CHECK_EQ(unsupported_result.state, aqi::core::DriverInputState::rejected);
   CHECK(driver->maintenance_operations().empty());
   CHECK_EQ(driver->maintain(aqi::core::MaintenanceOperation::forced_recalibration, 0),
            aqi::core::OperationStatus::unsupported);
@@ -226,6 +259,118 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   const auto mismatch = run_probe(mismatch_provider, mismatch_bus);
   CHECK_EQ(mismatch.state, aqi::core::ProbeState::no_match);
   CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
+}
+
+TEST_CASE("SCD41 applies optional canonical pressure without coupling it to acquisition health") {
+  aqi::sensors::Scd41Provider provider;
+  ScriptedI2cBus bus;
+  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+
+  std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xF5, 0};
+  command[4] = aqi::sensors::scd4x::crc8({command.data() + 2, 2});
+  CHECK(bus.expect_raw_write(command));
+  const aqi::core::DriverInputUpdate pressure{
+      .capability = aqi::core::CapabilityId::atmospheric_pressure,
+      .state = aqi::core::DriverInputState::pending,
+      .metric =
+          {
+              .capability = aqi::core::CapabilityId::atmospheric_pressure,
+              .value = aqi::core::MetricValue::from_float(1'013.4F),
+              .timestamp_ms = 10,
+              .quality = aqi::core::MetricQuality::valid,
+              .reason = aqi::core::QualityReason::none,
+              .kind = aqi::core::MetricKind::canonical,
+              .provenance = {"bmp280", 0xB07658, 8},
+              .has_value = true,
+          },
+  };
+  const auto applied = driver->update_input(pressure, 10);
+  CHECK_EQ(applied.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(applied.state, aqi::core::DriverInputState::active);
+  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+
+  const auto diagnostics = driver->input_diagnostics();
+  CHECK_EQ(diagnostics.size(), 1);
+  if (diagnostics.empty()) {
+    return;
+  }
+  CHECK_EQ(diagnostics[0].state, aqi::core::DriverInputState::active);
+  CHECK_EQ(diagnostics[0].last_applied_ms, 10);
+  CHECK_EQ(diagnostics[0].last_applied_provenance.source_instance_id, 0xB07658);
+  CHECK(diagnostics[0].has_last_applied);
+
+  const aqi::core::DriverInputUpdate missing{
+      .capability = aqi::core::CapabilityId::atmospheric_pressure,
+      .state = aqi::core::DriverInputState::missing,
+  };
+  const auto unavailable = driver->update_input(missing, 20);
+  CHECK_EQ(unavailable.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(unavailable.state, aqi::core::DriverInputState::missing);
+  CHECK(driver->input_diagnostics()[0].has_last_applied);
+
+  CHECK(bus.expect_raw_write(command, aqi::core::IoStatus::timeout));
+  aqi::core::DriverInputUpdate retry = pressure;
+  retry.metric.timestamp_ms = 60'010;
+  const auto failed = driver->update_input(retry, 60'010);
+  CHECK_EQ(failed.status, aqi::core::OperationStatus::timeout);
+  CHECK_EQ(failed.state, aqi::core::DriverInputState::apply_failed);
+  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SCD41 defers pressure while a measurement command is in flight") {
+  aqi::sensors::Scd41Provider provider;
+  ScriptedI2cBus bus;
+  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK(bus.expect_write(kReady));
+  auto service = driver->service(1'000);
+  CHECK_EQ(service.status, aqi::core::OperationStatus::pending);
+
+  const aqi::core::DriverInputUpdate pressure{
+      .capability = aqi::core::CapabilityId::atmospheric_pressure,
+      .state = aqi::core::DriverInputState::pending,
+      .metric =
+          {
+              .capability = aqi::core::CapabilityId::atmospheric_pressure,
+              .value = aqi::core::MetricValue::from_float(1'000.0F),
+              .timestamp_ms = 1'000,
+              .quality = aqi::core::MetricQuality::valid,
+              .kind = aqi::core::MetricKind::canonical,
+              .provenance = {"bme280", 0xB07660, 8},
+              .has_value = true,
+          },
+  };
+  const auto deferred = driver->update_input(pressure, 1'000);
+  CHECK_EQ(deferred.status, aqi::core::OperationStatus::pending);
+  CHECK_EQ(deferred.state, aqi::core::DriverInputState::pending);
+  CHECK_EQ(deferred.next_action_ms, service.next_action_ms);
+
+  const std::array<std::uint16_t, 1> not_ready{0};
+  CHECK(bus.expect_read(not_ready));
+  service = driver->service(service.next_action_ms);
+  CHECK_EQ(service.status, aqi::core::OperationStatus::not_ready);
+
+  std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xE8, 0};
+  command[4] = aqi::sensors::scd4x::crc8({command.data() + 2, 2});
+  CHECK(bus.expect_raw_write(command));
+  const auto applied = driver->update_input(pressure, 1'001);
+  CHECK_EQ(applied.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(applied.state, aqi::core::DriverInputState::active);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
 TEST_CASE("SCD41 provider has a static registry entry") {

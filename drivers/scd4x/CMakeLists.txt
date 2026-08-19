@@ -1,14 +1,14 @@
 set(scd4x_source_directories)
 
 if(CONFIG_AQI_DRIVER_SCD41)
-    list(APPEND scd4x_source_directories "scd4x" "target/esp32")
+    list(APPEND scd4x_source_directories "scd4x")
 endif()
 
 idf_component_register(
     SRC_DIRS ${scd4x_source_directories}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "scd4x"
-    REQUIRES aqi_core esp_driver_gpio esp_driver_i2c esp_timer freertos log
+    REQUIRES aqi_core
 )
 
 if(CONFIG_AQI_DRIVER_SCD41)

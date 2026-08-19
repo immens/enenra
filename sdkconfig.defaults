@@ -13,8 +13,10 @@ CONFIG_COMPILER_CXX_RTTI=n
 # CONFIG_COMPILER_OPTIMIZATION_DEBUG is not set
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 
-# Runtime per-tag log-level mutation is unused. Compile the selected INFO level statically to avoid
-# the linked-list/cache code and its RAM overhead; individual call sites remain compile-time filtered.
+# Runtime per-tag log-level mutation is unused. The ordinary image compiles the selected INFO level
+# statically to avoid the linked-list/cache code and its RAM overhead. Focused development profiles use
+# tools/idf-debug.sh to compile DEBUG call sites for one selected project tag, a comma-separated tag set,
+# or all project-owned sites in an isolated build tree; ESP-IDF subsystem DEBUG remains disabled.
 # CONFIG_LOG_DYNAMIC_LEVEL_CONTROL is not set
 CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
 # CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST is not set
@@ -22,3 +24,4 @@ CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
 
 # Maintained sensor-first profile.
 CONFIG_AQI_DRIVER_SCD41=y
+CONFIG_AQI_DRIVER_BOSCH_ENV=y

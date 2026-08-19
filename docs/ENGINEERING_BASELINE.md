@@ -79,14 +79,20 @@ reproducible measurement; a readability claim must make the contract or flow mat
 - Disabling a feature removes its implementation directories, composition calls, and inactive
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
-  excluded. The sensor-disabled compile profile is the first mechanical proof of source and image removal.
+  excluded. The hidden `AQI_SENSOR_STATION` composition flag is selected by every enabled driver, while a
+  project-owned analyzer verifies all driver integration points. Default-all and no-sensors target builds
+  cover maintained integration and exclusion without an exponential flag matrix.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
   documentation, default target compilation, and optional-component exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
-- Maintained target profiles compile for size (`-Os`) while retaining ELF debug information. Runtime
-  per-tag log-level mutation stays disabled until a real configuration surface requires it. Paired clean
-  profile builds report the complete image delta separately from component/object code, read-only data,
-  and static RAM; dependency-closure delta is never presented as the size of one driver.
+- Maintained target profiles compile for size (`-Os`) while retaining ELF debug information. The ordinary
+  image compiles project logging at INFO and keeps ESP-IDF runtime per-tag mutation disabled, avoiding its
+  linked-list/cache and RAM cost. An isolated development profile may compile DEBUG diagnostics for one
+  selected stable project tag, a comma-separated set of tags, or all project-owned call sites;
+  unselected owners and ESP-IDF subsystems retain the ordinary level, and raw/high-rate DEBUG call sites
+  and strings do not enter the ordinary image. Paired clean profile builds
+  report the complete image delta separately from component/object code, read-only data, and static RAM;
+  dependency-closure delta is never presented as the size of one driver.
 
 ## Host-testable core
 
@@ -108,7 +114,7 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the five existing CTest executables; both normal and ASan/UBSan profiles use the same
+once and linked into the six current CTest executables; both normal and ASan/UBSan profiles use the same
 registrations and compile with exceptions and RTTI disabled.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
@@ -144,19 +150,54 @@ measured decision, hash/license review, and the full repository gate.
 
 - The implementation shall define a project-owned pure abstract C++ runtime interface named `ISensorDriver` and a statically registered matching/creation contract named `ISensorDriverProvider`, as required by SRS `DRV-013` through `DRV-025`.
 - A provider owns model-specific safe probing and construction. A runtime driver owns only its device lifecycle, protocol state machine, capability mapping, acquisition validation, driver health/diagnostics, and supported maintenance operations.
-- Common orchestration sees immutable descriptors, project-owned status/result values, bounded output batches, monotonic deadlines, health/diagnostic snapshots, and typed maintenance requests. It does not see sensor model classes, vendor structs, ESP-IDF handles, or raw register operations.
+- Common orchestration sees immutable output and input descriptors, project-owned status/result values,
+  bounded output batches and input updates, monotonic deadlines, health/diagnostic snapshots, and typed
+  maintenance requests. It does not see sensor model classes, vendor structs, ESP-IDF handles, or raw
+  register operations.
 - Bus, clock, configuration, and persistence services are constructor-injected or supplied explicitly through project-owned interfaces. Tests substitute fakes without conditionally compiling a second driver implementation; measurements, operation status, and events leave the driver through one bounded result path.
 - Initialization, readiness checks, measurement, maintenance, and recovery are bounded state-machine steps scheduled by the common scheduler. A sensor driver does not create a private recurring task or call an upper pipeline layer.
+- Concrete drivers compose the fixed-storage `DriverLifecycle` value for the common consecutive-error,
+  recovery-delay, and failed-reprobe policy. Device-specific command phases, conversion, warm-up, and
+  deadlines remain in each concrete driver; the shared helper is not an implementation base class or a
+  second scheduler.
 - Common orchestration serializes calls into each driver instance, and the I2C service serializes bus transactions across instances. Drivers need not implement hidden locking or re-entrant lifecycle methods.
+- A driver input names a capability and purpose, never a producer. Common orchestration resolves the
+  current canonical/derived value, retains provenance, validates the descriptor's quality/age/domain
+  policy, and delivers a bounded update; drivers never call each other or query the aggregator.
+- Runtime compensation and calibration references are distinct. Initial runtime inputs are optional and
+  non-blocking; missing or rejected context does not stall acquisition, and input application never
+  implies a persistent sensor write. Calibration references remain outside ordinary polling and require
+  the separately accepted maintenance/configuration contract.
+- Build the input dependency graph once after startup discovery or an explicit controlled rescan using
+  fixed-capacity storage. Reject cycles and self-dependencies, retain independent sensor deadlines, and
+  use topological order only to order ready producer/derivation/application work. Reuse the evaluator DAG's
+  validation concepts where that reduces code, but do not force side-effecting driver operations through
+  `EvaluatorPipeline` merely to share an abstraction.
+- Optional driver components expose one narrow static registration seam and own their provider, concrete
+  driver storage, protocol, and lifecycle phases. Product-level target composition owns platform bus
+  endpoints, provider discovery, graph construction, independent deadline scheduling, aggregation,
+  input delivery, evaluation, and bounded diagnostic output. This keeps model-specific code below the
+  component boundary while avoiding a second framework or heap-owned service locator.
+- The implemented input graph is bounded to eight drivers, sixteen producer-to-input bindings, and eight
+  externally supplied producers. These are profile capacities rather than an extensible runtime graph;
+  exhaustion and invalid/cyclic topology are explicit startup outcomes.
 - Provider/driver ownership, descriptor/view lifetime, registry capacity, and batch capacity are explicit compile-time/profile choices. Repeated service calls do not depend on recurring heap allocation.
 - The common provider registry stores at most eight non-owning provider references in registration order. It rejects duplicate/full registration, filters candidates by their declared endpoint, permits one serialized bounded probe operation, continues after an isolated provider failure or negative match, and permits creation only from the positively matched provider. Provider and returned-driver lifetime remain the responsibility of the statically composed driver component.
 - The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate from source-specific range/freshness/performance evidence, and compares priorities only within one capability. `0` and `65535` are invalid sentinels; maintained-profile values come from SRS section 7.4 and are not compacted when a driver is disabled.
 - The first concrete interface implementation shall include a reusable conformance fixture. A driver is not conforming merely because it builds or returns measurements from real hardware.
+- The Bosch BME280/BMP280 component keeps the project driver/provider boundary and adapts the
+  manufacturer SensorAPI's BSD-3-Clause integer compensation formulas as reviewed project-owned protocol
+  code with attribution. It does not import the vendor transport/global-context layer or expose vendor
+  types, and it remains covered by host vectors plus target profile measurements.
 - The contracts are source-level C++ APIs for statically linked firmware, not a stable binary ABI or runtime plugin boundary. Any incompatible contract change requires an explicit contract-version change, migration of all implementations, and updated conformance tests in the same task.
 
 ## Time model
 
 - Metric acquisition ordering, age, freshness, timeout, retry, and hysteresis use monotonic time.
+- Project monotonic time is unsigned 64-bit milliseconds. Deadline addition uses the common saturating
+  helper rather than unchecked arithmetic, and elapsed-time evaluation maps a backward discontinuity to
+  invalid maximum age. The ESP-IDF adapter converts signed 64-bit microsecond uptime and restarts at
+  boot/deep-sleep initialization; its physical limit is approximately 292 thousand years.
 - Optional wall-clock/UTC metadata is separate and shall not alter monotonic age when time synchronization corrects the clock.
 - A metric may be locally useful before wall-clock synchronization.
 
@@ -165,6 +206,21 @@ measured decision, hash/license review, and the full repository gate.
 - The PoC includes a bounded in-memory event ring for significant lifecycle and recovery events, not measurement history.
 - Event records include monotonic time, event ID, component/source identity, severity, and bounded typed context.
 - The ring has an explicit compile-time/profile capacity, overwrites the oldest record on overflow, and increments an observable dropped/overwritten counter.
+- UART records use concise stable owner tags independently of their stable event IDs. Current orchestration
+  tags are `station`, `aggregator`, `evaluator`, and `driver_input`; sensor-owned records use the driver's
+  stable family identifier such as `scd41` or `bosch_env`. Identity, raw source data, canonical selection,
+  derived evaluation, and state transitions remain separate records rather than one mixed-source line.
+- Records produced by one orchestration pass carry the same zero-padded `cycle` correlation value and a
+  fixed-width `phase` field (`raw`, `canonical`, `input`, `evaluation`, and similar). This is the visual
+  grouping mechanism; do not add separator-only records. Cycle zero is reserved for startup work.
+- `DriverIdentity::driver_type` is a non-owning, statically stored, NUL-terminated family identifier. Its
+  lifetime covers the driver and it is safe to use directly as an ESP-IDF log tag without allocation,
+  copying, or model-specific branching in common orchestration.
+- Raw per-device measurements and other high-rate detail are DEBUG diagnostics. Use
+  `tools/idf-debug.sh <tag[,tag...]|all> ...` to compile one project owner, a related owner set, or all
+  project-owned diagnostics. The `all` selector cannot be combined with other tags and does not raise
+  ESP-IDF subsystem levels. Do not enable runtime tag mutation or move these records into the ordinary
+  INFO profile merely for convenience.
 
 ## Display and UI
 

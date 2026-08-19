@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Validate the linear integration contract for every optional sensor driver."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent.parent
+DRIVERS = ROOT / "drivers"
+DEFAULTS = (ROOT / "sdkconfig.defaults").read_text(encoding="utf-8")
+NO_SENSORS = (ROOT / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
+STATION = (ROOT / "main/sensor_station.cpp").read_text(encoding="utf-8")
+MAIN_CMAKE = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
+APP_MAIN = (ROOT / "main/app_main.cpp").read_text(encoding="utf-8")
+MAIN_KCONFIG = (ROOT / "main/Kconfig.projbuild").read_text(encoding="utf-8")
+
+CONFIG_RE = re.compile(r"(?m)^\s*config\s+(AQI_DRIVER_[A-Z0-9_]+)\s*$")
+REGISTER_RE = re.compile(r"\b(register_[a-z0-9_]+_provider)\s*\(")
+SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--default-config", type=Path)
+    parser.add_argument("--no-sensors-config", type=Path)
+    parser.add_argument("--default-build-ninja", type=Path)
+    parser.add_argument("--no-sensors-build-ninja", type=Path)
+    args = parser.parse_args()
+    build_arguments = (
+        args.default_config,
+        args.no_sensors_config,
+        args.default_build_ninja,
+        args.no_sensors_build_ninja,
+    )
+    if any(build_arguments) and not all(build_arguments):
+        parser.error("all four build-profile paths must be supplied together")
+    return args
+
+
+def fail(message: str, failures: list[str]) -> None:
+    failures.append(message)
+
+
+def config_block(text: str, match: re.Match[str]) -> str:
+    next_match = re.search(r"(?m)^\s*(?:config|menu|endmenu)\b", text[match.end() :])
+    if next_match is None:
+        return text[match.start() :]
+    return text[match.start() : match.end() + next_match.start()]
+
+
+def main() -> int:
+    args = parse_args()
+    failures: list[str] = []
+    drivers: list[tuple[Path, str]] = []
+
+    if not re.search(r"(?m)^\s*config\s+AQI_SENSOR_STATION\s*$", MAIN_KCONFIG):
+        fail("main/Kconfig.projbuild must define hidden AQI_SENSOR_STATION", failures)
+    for path, text in (("main/CMakeLists.txt", MAIN_CMAKE), ("main/app_main.cpp", APP_MAIN)):
+        if "CONFIG_AQI_SENSOR_STATION" not in text:
+            fail(f"{path} must gate station composition with CONFIG_AQI_SENSOR_STATION", failures)
+
+    for directory in sorted(path for path in DRIVERS.iterdir() if path.is_dir()):
+        kconfig_path = directory / "Kconfig"
+        cmake_path = directory / "CMakeLists.txt"
+        if not kconfig_path.is_file() or not cmake_path.is_file():
+            continue
+
+        kconfig = kconfig_path.read_text(encoding="utf-8")
+        matches = list(CONFIG_RE.finditer(kconfig))
+        if len(matches) != 1:
+            fail(f"{directory.relative_to(ROOT)} must declare exactly one AQI_DRIVER_* flag", failures)
+            continue
+
+        config = matches[0].group(1)
+        drivers.append((directory, config))
+        config_token = f"CONFIG_{config}"
+        block = config_block(kconfig, matches[0])
+        cmake = cmake_path.read_text(encoding="utf-8")
+
+        if not re.search(r"(?m)^\s*select\s+AQI_SENSOR_STATION\s*$", block):
+            fail(f"{kconfig_path.relative_to(ROOT)}: {config} must select AQI_SENSOR_STATION", failures)
+        if config_token not in cmake:
+            fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
+        if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
+            fail(f"sdkconfig.defaults must explicitly enable {config_token}", failures)
+        if not re.search(
+            rf"(?m)^\s*#\s*{re.escape(config_token)}\s+is\s+not\s+set\s*$", NO_SENSORS
+        ):
+            fail(f"profiles/no-sensors.sdkconfig.defaults must explicitly disable {config_token}", failures)
+        if config_token not in STATION:
+            fail(f"main/sensor_station.cpp must conditionally register {config_token}", failures)
+
+        registration_headers = sorted(
+            (directory / "include/aqi/sensors").glob("*_registration.h")
+        )
+        if len(registration_headers) != 1:
+            fail(
+                f"{directory.relative_to(ROOT)} must expose exactly one *_registration.h header",
+                failures,
+            )
+        else:
+            header = registration_headers[0]
+            header_text = header.read_text(encoding="utf-8")
+            register_functions = REGISTER_RE.findall(header_text)
+            include_name = header.relative_to(directory / "include").as_posix()
+            if len(register_functions) != 1:
+                fail(f"{header.relative_to(ROOT)} must declare one register_*_provider function", failures)
+            else:
+                if include_name not in STATION:
+                    fail(f"main/sensor_station.cpp must include {include_name}", failures)
+                if register_functions[0] not in STATION:
+                    fail(
+                        f"main/sensor_station.cpp must call {register_functions[0]} for {config_token}",
+                        failures,
+                    )
+
+        host_directory = ROOT / "tests/host/drivers" / directory.name
+        if not (host_directory / "CMakeLists.txt").is_file():
+            fail(f"{host_directory.relative_to(ROOT)} must own a host-test CMakeLists.txt", failures)
+        if not (directory / "README.md").is_file():
+            fail(f"{directory.relative_to(ROOT)} must document its integration and evidence", failures)
+        if f"drivers/{directory.name}/" not in (ROOT / "README.md").read_text(encoding="utf-8"):
+            fail(f"README.md repository layout must list drivers/{directory.name}/", failures)
+
+    if not drivers:
+        fail("No optional sensor driver components were discovered", failures)
+
+    if args.default_config is not None:
+        default_config = args.default_config.read_text(encoding="utf-8")
+        no_sensors_config = args.no_sensors_config.read_text(encoding="utf-8")
+        default_graph = args.default_build_ninja.read_text(encoding="utf-8")
+        no_sensors_graph = args.no_sensors_build_ninja.read_text(encoding="utf-8")
+
+        for directory, config in drivers:
+            config_token = f"CONFIG_{config}"
+            if not re.search(rf"(?m)^{re.escape(config_token)}=y$", default_config):
+                fail(f"default target config must enable {config_token}", failures)
+            if re.search(rf"(?m)^{re.escape(config_token)}=y$", no_sensors_config):
+                fail(f"no-sensors target config unexpectedly enables {config_token}", failures)
+
+            sources = sorted(
+                path.resolve().as_posix()
+                for path in directory.rglob("*")
+                if path.is_file() and path.suffix in SOURCE_SUFFIXES
+            )
+            if not sources:
+                fail(f"{directory.relative_to(ROOT)} has no production source", failures)
+            for source in sources:
+                relative_source = Path(source).relative_to(ROOT).as_posix()
+                if source not in default_graph:
+                    fail(f"default target graph does not compile {relative_source}", failures)
+                if source in no_sensors_graph:
+                    fail(f"no-sensors target graph still compiles {relative_source}", failures)
+
+        station_source = (ROOT / "main/sensor_station.cpp").resolve().as_posix()
+        if station_source not in default_graph:
+            fail("default target graph does not compile main/sensor_station.cpp", failures)
+        if station_source in no_sensors_graph:
+            fail("no-sensors target graph still compiles main/sensor_station.cpp", failures)
+
+    if failures:
+        print("Sensor-driver integration contract failed:", file=sys.stderr)
+        for failure in failures:
+            print(f"  - {failure}", file=sys.stderr)
+        return 1
+
+    suffix = " with target graphs" if args.default_config is not None else ""
+    print(f"Sensor-driver integration contract passed for {len(drivers)} components{suffix}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

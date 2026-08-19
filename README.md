@@ -1,10 +1,10 @@
 # ESP32 Indoor Air Quality Station
 
 Native ESP-IDF firmware for the standalone indoor air-quality station specified in
-[`docs/SRS.md`](docs/SRS.md). The current repository is an intentionally small scaffold: it
-now includes a hardware-verified SCD41 walking skeleton from positive identification through raw and
-canonical metrics to CO2/comfort attention and a bounded UART model. The active reference profile
-remains sensor-first and headless; display/input selection is deferred.
+[`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes hardware-verified SCD41
+and BME280 drivers, fixed-capacity provider/input/lifecycle contracts, priority aggregation, SCD41
+pressure compensation from canonical BME280 pressure, CO2/comfort attention, and a bounded UART model.
+Display/input selection remains deferred.
 
 ## Toolchain
 
@@ -60,12 +60,33 @@ the maintained pre-handoff check:
 ```
 
 The quick gate composes normal host tests, formatting, embedded policy, shell syntax, and patch-whitespace
-checks. The full gate adds ASan/UBSan, project-owned Clang-Tidy analysis, and clean default and
-sensor-disabled target profiles with resource attribution. Focused `tools/check-*.sh` scripts remain
+checks. The full gate adds ASan/UBSan, project-owned Clang-Tidy analysis, and clean default and no-sensors
+target profiles with resource attribution. A static driver-integration contract checks every optional
+component without building all flag combinations. Focused `tools/check-*.sh` scripts remain
 available for diagnosis; the staged entry point keeps people and coding agents on the same command graph.
 
 See [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md) for resource, stack, documentation, source-layout,
 and build-option rules, and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the complete local gate.
+
+## Focused target diagnostics
+
+The ordinary firmware is an INFO profile: ESP-IDF runtime per-tag mutation is disabled and raw DEBUG
+call sites are omitted. To investigate one driver/subsystem or a related set, build in an isolated
+directory with one stable tag or a comma-separated tag set:
+
+```sh
+./tools/idf-debug.sh scd41 build
+./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh all -p <serial-port> flash monitor
+```
+
+Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd41`, and `bosch_env`.
+Only tags with DEBUG call sites produce additional records; selecting a set does not raise unrelated
+owners above their ordinary level. The special `all` selector cannot be combined with other tags and
+enables every project-owned DEBUG call site, but intentionally does not enable noisy ESP-IDF subsystem
+DEBUG output. Repeated records carry a zero-padded `cycle` and fixed-width `phase`, allowing raw,
+canonical, input, evaluation, and snapshot records to line up without decorative separator lines. Use
+the normal `./tools/idf.sh build` or maintained profile scripts for release/resource evidence.
 
 ## Dependencies
 
@@ -100,11 +121,13 @@ or downloaded managed components manually.
 ```text
 main/                 ESP-IDF application entry point and product-level build manifest
 components/aqi_core/  hardware-independent project code
-drivers/scd4x/        optional host-tested SCD4x protocol, SCD41 driver, and target adapter
+drivers/scd4x/        optional host-tested SCD4x protocol and SCD41 driver
+drivers/bosch_env/    optional host-tested BME280/BMP280 protocol and driver
 profiles/             additive Kconfig defaults used to prove maintained build variants
 tests/host/           deterministic host-test root and shared host build policy
   core/               mandatory core, aggregation, and evaluator tests
   drivers/scd4x/      SCD4x protocol and SCD41 provider/driver tests
+  drivers/bosch_env/  Bosch protocol/driver and SCD41-input integration tests
   support/            shared host-test executable support
   third_party/        pinned licensed host-only test dependencies
 tools/                staged and focused build, test, analysis, and size entry points
@@ -117,15 +140,17 @@ Project headers use `.h`. ESP-IDF production source directories are discovered t
 Host-test executable entry points remain explicit in the owning nested CMake file; see
 `tests/host/README.md` for the layout contract.
 
-`SCD41-WALK-01` is verified on the AI-S3 sensor bus using SDA GPIO5 and SCL GPIO6. The target
-positively identifies the SCD41, runs the accepted non-blocking lifecycle, publishes bounded common
-metrics, selects canonical sources by fixed priority, executes the evaluator DAG, and emits a
-presentation-neutral snapshot over USB/UART. An uninterrupted hardware run confirmed the transition
-from `degraded/warming_up` to `valid/none` after the specified 120-second warm-up. See `STATUS.md`
-for the evidence and validation boundary; inventory persistence, other sensor drivers, PM/VOC
-evaluation, and display/input remain later work. Current target composition obtains the enabled SCD41
-implementation through the fixed-capacity common provider registry; that integration is host- and
-build-verified but has not been reflashed.
+See [`docs/DRIVER_INTEGRATION.md`](docs/DRIVER_INTEGRATION.md) for the complete sensor-driver addition
+checklist and the deliberately non-combinatorial profile-test strategy.
+
+`BOSCH-ENV-01` is verified on the AI-S3 sensor bus using SDA GPIO5 and SCL GPIO6. Product composition in
+`main` positively identifies SCD41 and BME280 through their static registration seams, schedules both
+with the bounded dependency graph, selects canonical sources by fixed priority, applies paced canonical
+pressure to SCD41, executes the evaluator DAG, and emits a presentation-neutral snapshot over USB/UART.
+An uninterrupted hardware run confirmed both operational lifecycles, repeated pressure application, and
+the SCD41 `degraded/warming_up` to `valid/none` transition. See `STATUS.md` for exact evidence and limits;
+final I2C discovery/recovery, inventory persistence, remaining sensors, PM/VOC evaluation, and
+display/input remain later work.
 
 ## License
 

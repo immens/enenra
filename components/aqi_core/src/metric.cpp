@@ -74,6 +74,22 @@ std::string_view to_string(const CapabilityId value) noexcept {
   return capability_descriptor(value).stable_id;
 }
 
+std::string_view to_string(const CanonicalUnit value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>({
+      "none",
+      "ppm",
+      "degC",
+      "percent_rh",
+      "hPa",
+      "ug_per_m3",
+      "particles_per_cm3",
+      "um",
+      "ppb",
+  });
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "none";
+}
+
 std::string_view to_string(const MetricQuality value) noexcept {
   constexpr auto names =
       std::to_array<std::string_view>({"valid", "degraded", "stale", "invalid", "unavailable"});

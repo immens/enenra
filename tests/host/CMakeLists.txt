@@ -71,9 +71,23 @@ file(GLOB scd4x_sources CONFIGURE_DEPENDS
 add_library(scd4x_host STATIC ${scd4x_sources})
 target_include_directories(scd4x_host PUBLIC
     ../../drivers/scd4x/scd4x
+    ../../drivers/scd4x/include
 )
 target_link_libraries(scd4x_host PUBLIC aqi_core_host)
 aqi_configure_host_target(scd4x_host)
 
+file(GLOB bosch_env_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/bosch_env/bosch_env/*.cpp"
+)
+
+add_library(bosch_env_host STATIC ${bosch_env_sources})
+target_include_directories(bosch_env_host PUBLIC
+    ../../drivers/bosch_env/bosch_env
+    ../../drivers/bosch_env/include
+)
+target_link_libraries(bosch_env_host PUBLIC aqi_core_host)
+aqi_configure_host_target(bosch_env_host)
+
 add_subdirectory(core)
+add_subdirectory(drivers/bosch_env)
 add_subdirectory(drivers/scd4x)

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 
@@ -13,6 +14,22 @@ namespace aqi::core {
 
 using MonotonicTimeMs = std::uint64_t;
 using CapabilityMask = std::uint64_t;
+
+/// Builds a future monotonic deadline without unsigned wrap.
+///
+/// A result at the representation maximum remains a valid far-future sentinel. This function owns
+/// no storage and is safe in every task context.
+[[nodiscard]] constexpr MonotonicTimeMs monotonic_deadline_after(
+    const MonotonicTimeMs now_ms, const MonotonicTimeMs delay_ms) noexcept {
+  constexpr MonotonicTimeMs maximum = std::numeric_limits<MonotonicTimeMs>::max();
+  return delay_ms > maximum - now_ms ? maximum : now_ms + delay_ms;
+}
+
+/// Returns elapsed monotonic time, or the maximum value for a backward discontinuity.
+[[nodiscard]] constexpr MonotonicTimeMs monotonic_elapsed(const MonotonicTimeMs now_ms,
+                                                          const MonotonicTimeMs since_ms) noexcept {
+  return now_ms >= since_ms ? now_ms - since_ms : std::numeric_limits<MonotonicTimeMs>::max();
+}
 
 enum class CapabilityId : std::uint8_t {
   carbon_dioxide,
@@ -210,7 +227,8 @@ struct SourceCapabilityDescriptor {
 };
 
 struct DriverIdentity {
-  std::string_view driver_type;
+  /// Stable, statically stored, NUL-terminated driver-family identifier.
+  const char* driver_type{"unknown"};
   std::string_view manufacturer;
   std::string_view model;
   std::uint64_t serial_number;
@@ -229,6 +247,7 @@ struct DriverIdentity {
 [[nodiscard]] bool is_current(MetricQuality quality) noexcept;
 [[nodiscard]] bool is_driver_eligible(DriverState state) noexcept;
 [[nodiscard]] std::string_view to_string(CapabilityId value) noexcept;
+[[nodiscard]] std::string_view to_string(CanonicalUnit value) noexcept;
 [[nodiscard]] std::string_view to_string(MetricQuality value) noexcept;
 [[nodiscard]] std::string_view to_string(QualityReason value) noexcept;
 [[nodiscard]] std::string_view to_string(DriverState value) noexcept;

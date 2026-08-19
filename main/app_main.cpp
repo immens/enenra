@@ -6,8 +6,8 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 
-#if CONFIG_AQI_DRIVER_SCD41
-#include "aqi/sensors/scd41_station.h"
+#if CONFIG_AQI_SENSOR_STATION
+#include "sensor_station.h"
 #endif
 
 namespace {
@@ -24,8 +24,8 @@ extern "C" void app_main() {
            static_cast<int>(project_name.size()), project_name.data(), app->version,
            esp_get_idf_version(), CONFIG_AQI_BOARD_PROFILE_NAME);
 
-#if CONFIG_AQI_DRIVER_SCD41
-  aqi::sensors::run_scd41_station();
+#if CONFIG_AQI_SENSOR_STATION
+  aqi::station::run_sensor_station();
 #else
   ESP_LOGW(kLogTag, "No sensor driver is enabled in this build profile");
 #endif

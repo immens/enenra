@@ -1,2 +1,3 @@
 # Compile-only profile proving that optional sensor code can be excluded.
 # CONFIG_AQI_DRIVER_SCD41 is not set
+# CONFIG_AQI_DRIVER_BOSCH_ENV is not set

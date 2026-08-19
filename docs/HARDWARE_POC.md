@@ -42,6 +42,9 @@ The N16R8 memory configuration is confirmed by the [official Espressif module da
 - All sensor modules share this single I2C bus and are connected only while power is off.
 - Runtime hot-plug, an I2C multiplexer, multiple instances of the same model, and per-sensor power switching are outside the current PoC.
 - Supply each breakout according to its own rated input; the `3V3` entry above defines the bus logic reference, not a universal sensor power rail.
+- The owner reports that the currently populated sensor modules are supplied from 5 V and each breakout
+  has its own regulator. This does not permit a 5 V I2C logic level: every connected module must still
+  expose open-drain SDA/SCL compatible with the 3.3 V bus reference.
 - The initial hardware-confidence probe uses 100 kHz and bounded transactions. Final clock, transaction timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy remain open in `Q-HW-005` and `Q-HW-008`.
 
 ## Available sensor test matrix
@@ -54,9 +57,13 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SCD30 | Confirmed | Alternative true-CO2 implementation and overlapping-source test coverage |
 | Sensirion SPS30 | Confirmed | Particulate-matter driver and hardware acceptance coverage |
 | Sensirion SGP30 | Confirmed | TVOC and equivalent-CO2 coverage; equivalent CO2 remains distinct from measured CO2 |
-| Bosch BME280/BMP280-family breakout | Confirmed | Bring-up must read and validate the chip ID; humidity is exposed only for a positively identified BME280 |
+| Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; future Bosch-family modules still require chip-ID matching |
 
-Before accepting the final bus profile, record every breakout's supply and logic assumptions and on-board pull-ups, then measure or calculate the effective parallel pull-up resistance for the populated topology.
+The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
+encode one temporary parallel resistance or require it to be remeasured after every module change. It
+shall require a 3.3 V idle bus level, shall not rely on the ESP32's weak internal pull-ups as normal
+termination, and shall use bounded communication/error evidence for the populated topology. Exact
+pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
 
@@ -69,7 +76,7 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 | `0x61` | ACK | SCD30 candidate only |
 | `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
 | `0x69` | ACK | SPS30 candidate only |
-| `0x76` | ACK | BME280/BMP280-family candidate only; chip ID remains required |
+| `0x76` | ACK | Positively identified BME280, chip ID `0x60`; fallback instance ID `<fallback-instance>` |
 
 The SCD41 variant and serial responses passed CRC validation. Eight consecutive periodic samples were observed without a communication or CRC error: CO2 ranged from 771 to 860 ppm, temperature from 28.710 to 29.741 degrees C, and relative humidity from 49.931 to 53.894% RH. These readings establish communication and plausible conversion only; they do not establish product accuracy, warm-up, sampling, quality, or freshness behavior.
 
@@ -80,11 +87,31 @@ attention quality changed to `valid` at the same point. The run remained operati
 I2C error, or source-identity change. This is lifecycle and pipeline evidence, not assembled-device
 accuracy evidence.
 
+The subsequent `BOSCH-ENV-01` run used the same GPIO5/GPIO6 bus and a fixed 100 kHz/100 ms bench adapter
+for `0x62` and `0x76`. Both SCD41 and BME280 reached `operational` without an acquisition or recovery
+event during an approximately 258-second observation. BME280 was selected for canonical temperature,
+relative humidity, and pressure; SCD41 remained canonical for CO2. Pressure around 982 hPa was applied
+to SCD41 after startup and at approximately 60-second intervals. SCD41 completed its warm-up transition,
+and the evaluator reported a valid `temperature_high` attention result from the selected BME280
+temperature. This proves the selected two-device data path and input pacing, not final bus recovery,
+accuracy, or the identity/support of the other ACK-only devices.
+
+The subsequent `DIAG-LOG-01` focused `scd41` profile was flashed through native USB and observed on the
+same SCD41/BME280 topology. It emitted raw SCD41 measurements at DEBUG while Bosch and the station,
+aggregator, evaluator, and driver-input owners retained their ordinary INFO output. Per-device identity,
+health, and state transitions were separate from canonical values and the complete enabled evaluator
+summary; both drivers remained operational and canonical source selection was unchanged. This is evidence
+for diagnostic association and build-time filtering, not a byte-stable log protocol or additional sensor
+accuracy evidence.
+
 ## Next bring-up sequence
 
-1. Replace the model-specific target composition with a bounded static provider registry and fake-provider tests, without changing bus electrical policy or accepted-inventory persistence.
-2. Add the remaining sensors one at a time, beginning with positive identification and host-testable protocol parsing after each driver's timing/maintenance questions are closed.
-3. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation hardware is selected; an address ACK and family recollection are not controller identification.
+1. Close the common I2C timing/electrical/recovery package before treating the fixed SCD41/BME280 bench
+   adapter as the general populated-bus service, especially before SCD30 clock stretching is enabled.
+2. Add the remaining sensors one at a time, beginning with positive identification and host-testable
+   protocol parsing after each driver's timing/maintenance questions are closed.
+3. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
+   hardware is selected; an address ACK and family recollection are not controller identification.
 
 ## Deferred presentation hardware
 

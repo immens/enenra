@@ -130,9 +130,7 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
     if (previous != nullptr && previous->has_metric) {
       Metric historical = previous->last_metric;
       historical.kind = MetricKind::canonical;
-      const MonotonicTimeMs age = now_ms >= historical.timestamp_ms
-                                      ? now_ms - historical.timestamp_ms
-                                      : std::numeric_limits<MonotonicTimeMs>::max();
+      const MonotonicTimeMs age = monotonic_elapsed(now_ms, historical.timestamp_ms);
       historical.quality = age > previous->descriptor.freshness_ms ? MetricQuality::stale
                                                                    : MetricQuality::unavailable;
       historical.reason = age > previous->descriptor.freshness_ms
@@ -195,9 +193,7 @@ const Aggregator::SourceSlot* Aggregator::select(const CapabilityId capability,
       continue;
     }
 
-    const MonotonicTimeMs age = now_ms >= source.last_metric.timestamp_ms
-                                    ? now_ms - source.last_metric.timestamp_ms
-                                    : std::numeric_limits<MonotonicTimeMs>::max();
+    const MonotonicTimeMs age = monotonic_elapsed(now_ms, source.last_metric.timestamp_ms);
     if (age > source.descriptor.freshness_ms) {
       continue;
     }
