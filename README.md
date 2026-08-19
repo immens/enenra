@@ -2,8 +2,9 @@
 
 Native ESP-IDF firmware for the standalone indoor air-quality station specified in
 [`docs/SRS.md`](docs/SRS.md). The current repository is an intentionally small scaffold: it
-proves the target build, project-owned C++20 component boundary, and host-test path before
-display or sensor dependencies are selected.
+now includes a hardware-verified SCD41 walking skeleton from positive identification through raw and
+canonical metrics to CO2/comfort attention and a bounded UART model. The active reference profile
+remains sensor-first and headless; display/input selection is deferred.
 
 ## Toolchain
 
@@ -35,7 +36,8 @@ environment are managed independently from this project.
 
 ## Host tests
 
-The initial host test compiles the same pure `aqi_core` source used by the target application:
+The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
+aggregator, and evaluator sources used by the target application:
 
 ```sh
 source "$HOME/.espressif/tools/activate_idf_v6.0.2.sh"
@@ -53,15 +55,25 @@ The checked-in scripts load the pinned EIM toolchain when it is not already acti
 ```sh
 ./tools/check-format.sh
 ./tools/check-static.sh
+./tools/check-embedded.sh
+./tools/check-build-profiles.sh
 ```
 
 The static-analysis script configures a separate `build-clang/` tree and treats diagnostics in
-project-owned C++ as errors. Diagnostics originating only in ESP-IDF headers are suppressed.
+project-owned C++ as errors. Diagnostics originating only in ESP-IDF headers are suppressed. The embedded
+policy check rejects `.hpp`, missing header file documentation, direct dynamic allocation, owning dynamic
+STL facilities, and dynamic FreeRTOS object creation in production code. The build-profile check compiles
+clean default and sensor-disabled profiles, verifies that SCD41 sources occur only in the enabled target
+graph, and reports the whole dependency-closure delta separately from SCD4x component/object flash,
+read-only-data, and static-RAM contributions.
+
+See [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md) for resource, stack, documentation, source-layout,
+and build-option rules, and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the complete local gate.
 
 ## Dependencies
 
 Component requirements live in the owning component's `idf_component.yml`. The initial manifest
-pins ESP-IDF itself to exactly 6.0.2 and intentionally contains no display or sensor dependency.
+pins ESP-IDF itself to exactly 6.0.2 and currently contains no third-party display or sensor dependency.
 The resolved versions are checked into `dependencies.lock`; commit lock-file changes, but do not
 commit `managed_components/`.
 
@@ -88,13 +100,25 @@ or downloaded managed components manually.
 ```text
 main/                 ESP-IDF application entry point and product-level build manifest
 components/aqi_core/  hardware-independent project code
+drivers/scd4x/        optional host-tested SCD4x protocol, SCD41 driver, and target adapter
+profiles/             additive Kconfig defaults used to prove maintained build variants
 tests/host/           deterministic host tests for hardware-independent code
 docs/                 normative SRS, decisions, hardware record, and engineering guidance
 ```
 
-The next implementation slice is the display/input confidence spike from `PLAN.md`; the AI-S3
-carrier is identified, while the proposed GPIO map and UI dependencies remain unset until the
-display/touch wiring is accepted and verified.
+Public cross-component API uses `include/`; private driver headers remain beside their `.cpp` files.
+Project headers use `.h`. ESP-IDF production source directories are discovered through `SRC_DIRS`, so run
+`./tools/idf.sh reconfigure` if an existing build tree does not notice a newly added source file.
+
+`SCD41-WALK-01` is verified on the AI-S3 sensor bus using SDA GPIO5 and SCL GPIO6. The target
+positively identifies the SCD41, runs the accepted non-blocking lifecycle, publishes bounded common
+metrics, selects canonical sources by fixed priority, executes the evaluator DAG, and emits a
+presentation-neutral snapshot over USB/UART. An uninterrupted hardware run confirmed the transition
+from `degraded/warming_up` to `valid/none` after the specified 120-second warm-up. See `STATUS.md`
+for the evidence and validation boundary; inventory persistence, other sensor drivers, PM/VOC
+evaluation, and display/input remain later work. Current target composition obtains the enabled SCD41
+implementation through the fixed-capacity common provider registry; that integration is host- and
+build-verified but has not been reflashed.
 
 ## License
 

@@ -19,6 +19,18 @@ The reserved IDs link these proposals to SRS versions 0.3 through 0.6.
 | UI-007 | Define provisioning, update, and other post-PoC lifecycle screens when those features enter scope. |
 | UI-012 | Remove stale external weather information from ordinary presentation instead of showing it as current. |
 
+## Deferred display and input selection
+
+The current reference profile is intentionally headless. Before local UI implementation resumes, promote a bounded hardware-selection milestone into the SRS that:
+
+- selects the actual display and input hardware, supply arrangement, bus, board-profile GPIO map, orientation, and brightness control;
+- selects an established GUI/runtime stack and reproducibly pins its dependencies;
+- defines measurable bring-up evidence for initialization, rendering, input coordinates/events, update latency, and recovery;
+- compares only the buffer strategies applicable to the selected resolution, interface, internal-RAM/PSRAM budgets, and required interaction model;
+- preserves presentation-neutral sensor, metric, evaluator, settings, and screen-model contracts.
+
+Open questions for that milestone include resolution and viewing distance, touch versus physical controls, accessibility/contrast, screen-off and night behavior, buffer/resource budgets, and replaceability expectations.
+
 ## Connectivity and external interfaces
 
 | Reserved ID | Candidate behavior |

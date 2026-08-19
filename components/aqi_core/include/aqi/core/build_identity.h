@@ -1,5 +1,8 @@
 #pragma once
 
+/// @file
+/// @brief Stable project build identity exposed to diagnostics.
+
 #include <string_view>
 
 namespace aqi::core {

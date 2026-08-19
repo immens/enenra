@@ -1,6 +1,6 @@
 #include <string_view>
 
-#include "aqi/core/build_identity.hpp"
+#include "aqi/core/build_identity.h"
 
 int main() {
   static_assert(__cplusplus >= 202002L, "Project-owned host code requires C++20");

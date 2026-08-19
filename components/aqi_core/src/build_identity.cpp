@@ -1,4 +1,4 @@
-#include "aqi/core/build_identity.hpp"
+#include "aqi/core/build_identity.h"
 
 namespace aqi::core {
 

@@ -15,8 +15,9 @@ Read these files in order:
 3. `MEMORY.md` — durable project facts and accepted constraints.
 4. `PLAN.md` — phase order, gates, and task-packet format.
 5. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints and open tooling selections.
-6. `docs/README.md` and the relevant sections of `docs/SRS.md`.
-7. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
+6. `docs/CODING_STANDARD.md` and `CONTRIBUTING.md` for production code or build changes.
+7. `docs/README.md` and the relevant sections of `docs/SRS.md`.
+8. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
 
 Read `docs/ROADMAP.md` only when a task explicitly evaluates or promotes post-PoC scope.
 
@@ -38,7 +39,7 @@ When documents disagree, use this order:
 
 ## Current project stage
 
-The repository has a verified native ESP-IDF v6.0.2 scaffold and has returned to requirements refinement before hardware bring-up. The target build, host smoke test, formatting check, and project-owned static-analysis path are real; display, touch, and sensor behavior are not implemented yet. Do not claim real-hardware validation until the corresponding acceptance evidence exists.
+The repository has a verified native ESP-IDF v6.0.2 scaffold, completed SCD41 walking skeleton, enforced embedded coding/build-profile contract, and a host-tested fixed-capacity sensor-provider registry. Current target composition obtains SCD41 through that registry; the earlier physical SCD41/pipeline evidence predates the registry integration, which has host/build/profile evidence and has not been reflashed. The next work returns to requirements refinement under `REQ-ROUND-04`, beginning with the accepted-inventory workflow and its persistence/reliability gates; display/input selection remains deferred. Do not extend the hardware result into unverified assembled-device accuracy or support for the remaining sensors.
 
 ## Execution workflow
 
@@ -59,7 +60,7 @@ For work delegated to a local model, give it one task packet using the template 
 - Do not silently resolve a `TBD` or an open `Q-*` item.
 - Link implementation and tests to stable SRS IDs; do not use section prose alone as the contract.
 - Preserve the architecture boundaries in SRS section 4: drivers acquire data, the aggregator selects canonical sources, evaluators add derived results, and the UI consumes contracts.
-- Keep buffers, queues, registries, histories, retry loops, and allocations explicitly bounded.
+- Follow `docs/CODING_STANDARD.md`: project-owned production code uses fixed-capacity ownership and no dynamic allocation, owning dynamic STL, recursion, or dynamically created recurring RTOS objects. Keep stack placement and per-step computational cost explicit.
 - Use ESP-IDF v6.0.2 facilities and component boundaries where practical. The reference hardware is the ESP32-S3-WROOM-1-N16R8 AI-S3 carrier with an ESP32-S3-DevKitC-1-compatible header; unverified GPIO/wiring selections belong in the board profile and `docs/HARDWARE_POC.md`.
 - Native `idf.py` v6.0.2 is the sole canonical build frontend. Do not create parallel native/PlatformIO dependency graphs or silently use a different ESP-IDF version.
 - Use C++20 for project-owned application/domain code with exceptions and RTTI disabled. Use explicit status/result handling for expected failures.
@@ -69,6 +70,8 @@ For work delegated to a local model, give it one task packet using the template 
 - Use established display/UI facilities behind project boundaries; do not introduce a custom widget/event framework. Lopaka output, if used, is reviewed checked-in code and is never a required build tool or owner of product logic.
 - Do not add runtime plugins, downloaded executable modules, non-I2C environmental sensor buses, or unbounded local history to PoC iteration 1.
 - Code, identifiers, schemas, commit-ready documentation, and logs should be in English. Requirements clarification with the project owner may be in Russian.
+- Use `.h` for project headers. Keep public cross-component API under `include/`; keep private driver headers beside their `.cpp` files under `drivers/`.
+- Optional drivers/evaluators/services use positive Kconfig flags and must be absent from the target source graph when disabled. Do not add empty placeholder flags.
 - Do not commit, push, rewrite history, or discard unrelated working-tree changes unless the user explicitly requests it.
 
 ## Required document upkeep
@@ -120,8 +123,11 @@ Run repository-owned quality checks with:
 ```sh
 ./tools/check-format.sh
 ./tools/check-static.sh
-bash -n tools/idf.sh tools/check-format.sh tools/check-static.sh
+./tools/check-embedded.sh
+./tools/check-build-profiles.sh
+bash -n tools/idf.sh tools/check-format.sh tools/check-static.sh \
+  tools/check-embedded.sh tools/check-build-profiles.sh
 git diff --check
 ```
 
-`check-static.sh` uses a separate Clang build tree because ESP-IDF's Clang toolchain is experimental. It fails on diagnostics in project-owned target C++ and suppresses SDK-only header diagnostics. No on-device test or flash command is part of the scaffold acceptance check.
+`check-static.sh` uses a separate Clang build tree because ESP-IDF's Clang toolchain is experimental. It fails on diagnostics in project-owned target C++ and suppresses SDK-only header diagnostics. `check-build-profiles.sh` compiles clean default and no-sensors profiles, proves the SCD41 source path is present only when enabled, and reports image/component/object resource attribution; it does not flash hardware. No on-device test or flash command is implied by these checks.

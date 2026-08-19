@@ -28,14 +28,14 @@ fi
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly build_directory="${project_root}/build-clang"
-readonly project_header_filter="^${project_root}/(components|main)/"
+readonly project_header_filter="^${project_root}/(components|drivers|main)/"
 
 "${project_root}/tools/idf.sh" -B "${build_directory}" -D IDF_TOOLCHAIN=clang reconfigure
 
 source_files=()
 while IFS= read -r file; do
     source_files+=("${file}")
-done < <(find "${project_root}/components" "${project_root}/main" -type f \( -name '*.cc' -o -name '*.cpp' \) -print | sort)
+done < <(find "${project_root}/components" "${project_root}/drivers" "${project_root}/main" -type f \( -name '*.cc' -o -name '*.cpp' \) -print | sort)
 
 if [[ ${#source_files[@]} -eq 0 ]]; then
     echo "No project C++ source files found."
@@ -46,5 +46,5 @@ clang-tidy \
     -p "${build_directory}" \
     --warnings-as-errors='*' \
     --header-filter="${project_header_filter}" \
-    --checks='-*,clang-analyzer-*,bugprone-*,performance-*,readability-*,-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers' \
+    --checks='-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-no-recursion,performance-*,readability-*,-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers' \
     "${source_files[@]}"

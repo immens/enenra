@@ -1,0 +1,100 @@
+#pragma once
+
+/// @file
+/// @brief Bounded indoor-attention evaluator contracts.
+
+#include <cstdint>
+
+#include "aqi/core/evaluator.h"
+#include "aqi/core/metric.h"
+
+namespace aqi::core {
+
+struct ConditionResult {
+  ConditionLevel level{ConditionLevel::good};
+  FactorId factor{FactorId::none};
+  MetricQuality quality{MetricQuality::unavailable};
+  QualityReason reason{QualityReason::input_unavailable};
+  CapabilityMask contributor_mask{};
+  bool has_level{};
+};
+
+struct AttentionInputs {
+  Metric carbon_dioxide{};
+  Metric temperature{};
+  Metric relative_humidity{};
+};
+
+struct AttentionProfile {
+  bool co2_enabled{true};
+  bool comfort_enabled{true};
+};
+
+struct AttentionSnapshot {
+  ConditionResult co2{};
+  ConditionResult comfort{};
+  ConditionResult overall{};
+  FactorId dominant_factor{FactorId::none};
+  ActionId primary_action{ActionId::none};
+  MonotonicTimeMs evaluated_at_ms{};
+  BoundedVector<Metric, 7> derived_metrics{};
+};
+
+class AttentionEvaluator final : public IEvaluator {
+ public:
+  static constexpr std::string_view kProfileId = "indoor_attention_v1";
+
+  explicit AttentionEvaluator(AttentionProfile profile = {}) noexcept : profile_(profile) {}
+
+  [[nodiscard]] AttentionSnapshot evaluate(const AttentionInputs& inputs,
+                                           MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] const EvaluatorDescriptor& descriptor() const noexcept override;
+  [[nodiscard]] EvaluationStatus evaluate(
+      std::span<const Metric> inputs, MonotonicTimeMs now_ms,
+      BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept override;
+  void reset() noexcept override;
+  [[nodiscard]] const AttentionSnapshot& last_snapshot() const noexcept { return last_snapshot_; }
+
+  // Public only so table-driven host fixtures can describe exact observed states;
+  // product consumers use AttentionSnapshot rather than these state-machine details.
+  struct ClassifiedValue {
+    ConditionLevel level{ConditionLevel::good};
+    FactorId factor{FactorId::none};
+  };
+
+  class HysteresisTracker {
+   public:
+    [[nodiscard]] ClassifiedValue update(ClassifiedValue observed, bool recovery_ready,
+                                         MonotonicTimeMs now_ms) noexcept;
+    void suspend() noexcept;
+    void reset() noexcept;
+    [[nodiscard]] bool has_committed() const noexcept { return has_committed_; }
+    [[nodiscard]] ClassifiedValue committed() const noexcept { return committed_; }
+
+   private:
+    ClassifiedValue committed_{};
+    ClassifiedValue candidate_{};
+    MonotonicTimeMs candidate_since_ms_{};
+    bool has_committed_{};
+    bool active_{};
+    bool has_candidate_{};
+  };
+
+ private:
+  void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_temperature(const Metric& metric,
+                                                     MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_humidity(const Metric& metric,
+                                                  MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_comfort(const AttentionInputs& inputs,
+                                                 MonotonicTimeMs now_ms) noexcept;
+
+  AttentionProfile profile_;
+  HysteresisTracker co2_tracker_{};
+  HysteresisTracker temperature_tracker_{};
+  HysteresisTracker humidity_tracker_{};
+  AttentionSnapshot last_snapshot_{};
+};
+
+}  // namespace aqi::core

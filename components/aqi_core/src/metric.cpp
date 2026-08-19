@@ -1,0 +1,161 @@
+#include "aqi/core/metric.h"
+
+#include <array>
+
+namespace aqi::core {
+namespace {
+
+constexpr auto kCatalog = std::to_array<CapabilityDescriptor>({
+    {CapabilityId::carbon_dioxide, ValueType::float32, CanonicalUnit::parts_per_million,
+     "carbon_dioxide"},
+    {CapabilityId::temperature, ValueType::float32, CanonicalUnit::degrees_celsius, "temperature"},
+    {CapabilityId::relative_humidity, ValueType::float32, CanonicalUnit::relative_humidity_percent,
+     "relative_humidity"},
+    {CapabilityId::atmospheric_pressure, ValueType::float32, CanonicalUnit::hectopascals,
+     "atmospheric_pressure"},
+    {CapabilityId::pm_mass_concentration_1_0, ValueType::float32,
+     CanonicalUnit::micrograms_per_cubic_metre, "pm_mass_concentration_1_0"},
+    {CapabilityId::pm_mass_concentration_2_5, ValueType::float32,
+     CanonicalUnit::micrograms_per_cubic_metre, "pm_mass_concentration_2_5"},
+    {CapabilityId::pm_mass_concentration_4_0, ValueType::float32,
+     CanonicalUnit::micrograms_per_cubic_metre, "pm_mass_concentration_4_0"},
+    {CapabilityId::pm_mass_concentration_10, ValueType::float32,
+     CanonicalUnit::micrograms_per_cubic_metre, "pm_mass_concentration_10"},
+    {CapabilityId::pm_number_concentration_0_5, ValueType::float32,
+     CanonicalUnit::particles_per_cubic_centimetre, "pm_number_concentration_0_5"},
+    {CapabilityId::pm_number_concentration_1_0, ValueType::float32,
+     CanonicalUnit::particles_per_cubic_centimetre, "pm_number_concentration_1_0"},
+    {CapabilityId::pm_number_concentration_2_5, ValueType::float32,
+     CanonicalUnit::particles_per_cubic_centimetre, "pm_number_concentration_2_5"},
+    {CapabilityId::pm_number_concentration_4_0, ValueType::float32,
+     CanonicalUnit::particles_per_cubic_centimetre, "pm_number_concentration_4_0"},
+    {CapabilityId::pm_number_concentration_10, ValueType::float32,
+     CanonicalUnit::particles_per_cubic_centimetre, "pm_number_concentration_10"},
+    {CapabilityId::typical_particle_size, ValueType::float32, CanonicalUnit::micrometres,
+     "typical_particle_size"},
+    {CapabilityId::total_volatile_organic_compounds, ValueType::uint32,
+     CanonicalUnit::parts_per_billion, "total_volatile_organic_compounds"},
+    {CapabilityId::equivalent_carbon_dioxide, ValueType::uint32, CanonicalUnit::parts_per_million,
+     "equivalent_carbon_dioxide"},
+    {CapabilityId::co2_condition, ValueType::condition_level, CanonicalUnit::none, "co2_condition"},
+    {CapabilityId::particulate_condition, ValueType::condition_level, CanonicalUnit::none,
+     "particulate_condition"},
+    {CapabilityId::voc_condition, ValueType::condition_level, CanonicalUnit::none, "voc_condition"},
+    {CapabilityId::comfort_condition, ValueType::condition_level, CanonicalUnit::none,
+     "comfort_condition"},
+    {CapabilityId::overall_attention, ValueType::condition_level, CanonicalUnit::none,
+     "overall_attention"},
+    {CapabilityId::dominant_factor, ValueType::factor_id, CanonicalUnit::none, "dominant_factor"},
+    {CapabilityId::primary_action, ValueType::action_id, CanonicalUnit::none, "primary_action"},
+});
+
+static_assert(kCatalog.size() == static_cast<std::size_t>(CapabilityId::count));
+
+}  // namespace
+
+const CapabilityDescriptor& capability_descriptor(const CapabilityId id) noexcept {
+  const auto index = static_cast<std::size_t>(id);
+  return index < kCatalog.size() ? kCatalog[index] : kCatalog[0];
+}
+
+bool is_known_capability(const CapabilityId id) noexcept {
+  return static_cast<std::size_t>(id) < kCatalog.size();
+}
+
+bool is_current(const MetricQuality quality) noexcept {
+  return quality == MetricQuality::valid || quality == MetricQuality::degraded;
+}
+
+bool is_driver_eligible(const DriverState state) noexcept {
+  return state == DriverState::operational || state == DriverState::degraded;
+}
+
+std::string_view to_string(const CapabilityId value) noexcept {
+  return capability_descriptor(value).stable_id;
+}
+
+std::string_view to_string(const MetricQuality value) noexcept {
+  constexpr auto names =
+      std::to_array<std::string_view>({"valid", "degraded", "stale", "invalid", "unavailable"});
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "unavailable";
+}
+
+std::string_view to_string(const QualityReason value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>({
+      "none",
+      "warming_up",
+      "partial_inputs",
+      "input_degraded",
+      "input_stale",
+      "input_invalid",
+      "input_unavailable",
+      "no_current_input",
+      "transport_error",
+      "crc_error",
+      "value_out_of_range",
+  });
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "input_unavailable";
+}
+
+std::string_view to_string(const DriverState value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>(
+      {"detected", "initializing", "operational", "degraded", "failed", "unavailable"});
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "unavailable";
+}
+
+std::string_view to_string(const ConditionLevel value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>({"good", "fair", "poor", "very_poor"});
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "very_poor";
+}
+
+std::string_view to_string(const FactorId value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>({
+      "none",
+      "pm2_5",
+      "pm10",
+      "carbon_dioxide",
+      "tvoc",
+      "humidity_high",
+      "humidity_low",
+      "temperature_high",
+      "temperature_low",
+  });
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "none";
+}
+
+std::string_view to_string(const ActionId value) noexcept {
+  constexpr auto names = std::to_array<std::string_view>({
+      "none",
+      "improve_ventilation_if_outdoor_air_allows",
+      "reduce_particle_sources",
+      "reduce_voc_sources_and_ventilate_if_outdoor_air_allows",
+      "warm_room",
+      "cool_room",
+      "increase_humidity_cautiously",
+      "reduce_humidity",
+  });
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "none";
+}
+
+std::string_view action_text(const ActionId value) noexcept {
+  constexpr auto texts = std::to_array<std::string_view>({
+      "No action needed.",
+      "Increase ventilation if outdoor conditions allow.",
+      "Reduce particle sources; check cooking, smoke, candles, and dust.",
+      "Reduce solvent, fragrance, and cleaner sources; ventilate if outdoor conditions allow.",
+      "Increase the room temperature.",
+      "Reduce heat or cool the room.",
+      "Increase humidity cautiously and avoid condensation.",
+      "Reduce humidity and check moisture sources.",
+  });
+  const auto index = static_cast<std::size_t>(value);
+  return index < texts.size() ? texts[index] : texts[0];
+}
+
+}  // namespace aqi::core

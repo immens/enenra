@@ -4,7 +4,37 @@ menu "AQI station"
         string "Reference board profile name"
         default "ai-s3-devkitc1-n16r8"
         help
-            Stable identifier reported by the scaffold. Proposed GPIO assignments remain
-            non-normative until the breadboard wiring is accepted and verified.
+            Stable identifier reported by the scaffold. Sensor-bus GPIO
+            assignments remain owned by the board profile.
+
+    config AQI_SENSOR_I2C_SDA_GPIO
+        int "Sensor I2C SDA GPIO"
+        range 0 48
+        default 5
+        help
+            AI-S3 contact marking used by the active sensor bring-up profile.
+
+    config AQI_SENSOR_I2C_SCL_GPIO
+        int "Sensor I2C SCL GPIO"
+        range 0 48
+        default 6
+        help
+            AI-S3 contact marking used by the active sensor bring-up profile.
+
+    config AQI_SENSOR_I2C_CLOCK_HZ
+        int "Sensor I2C clock in Hz"
+        range 10000 400000
+        default 100000
+        help
+            Conservative clock used by the active breadboard profile.
+            The final board-profile value remains subject to Q-HW-005.
+
+    config AQI_SENSOR_I2C_INTERNAL_PULLUPS
+        bool "Enable ESP32 internal I2C pull-ups"
+        default y
+        help
+            Keeps the short breadboard profile usable before external
+            pull-up ownership is baselined. This does not replace validation of
+            effective external pull-ups for the final populated bus.
 
 endmenu

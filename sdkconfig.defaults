@@ -8,3 +8,17 @@ CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_COMPILER_CXX_EXCEPTIONS=n
 CONFIG_COMPILER_CXX_RTTI=n
 
+# The maintained embedded profile optimizes the complete dependency closure for flash size.
+# Debug information remains available in the ELF; this selects -Os rather than -Og.
+# CONFIG_COMPILER_OPTIMIZATION_DEBUG is not set
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Runtime per-tag log-level mutation is unused. Compile the selected INFO level statically to avoid
+# the linked-list/cache code and its RAM overhead; individual call sites remain compile-time filtered.
+# CONFIG_LOG_DYNAMIC_LEVEL_CONTROL is not set
+CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
+# CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST is not set
+# CONFIG_LOG_TAG_LEVEL_IMPL_CACHE_AND_LINKED_LIST is not set
+
+# Maintained sensor-first profile.
+CONFIG_AQI_DRIVER_SCD41=y

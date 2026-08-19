@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS "app_main.cpp"
+    SRC_DIRS "."
     INCLUDE_DIRS "."
-    REQUIRES aqi_core esp_app_format esp_psram esp_system log
+    REQUIRES aqi_core scd4x esp_app_format esp_psram esp_system log
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
@@ -13,6 +13,8 @@ target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wall
     -Wextra
     -Werror
+    -Wvla
+    -Wframe-larger-than=1024
     -fno-exceptions
     -fno-rtti
 )

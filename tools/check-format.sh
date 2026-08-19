@@ -29,7 +29,7 @@ fi
 source_files=()
 while IFS= read -r file; do
     source_files+=("${file}")
-done < <(find components main tests -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) -print | sort)
+done < <(find components drivers main tests -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) -print | sort)
 
 if [[ ${#source_files[@]} -eq 0 ]]; then
     echo "No C or C++ source files found."

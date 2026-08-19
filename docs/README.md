@@ -6,6 +6,7 @@
 - [SRS_AUDIT.md](SRS_AUDIT.md) — findings from the review of the original 105-document draft and the consolidation rules used.
 - [HARDWARE_POC.md](HARDWARE_POC.md) — concrete PoC hardware record and remaining bring-up selections.
 - [ENGINEERING_BASELINE.md](ENGINEERING_BASELINE.md) — accepted implementation constraints, walking-skeleton strategy, and open tooling choices.
+- [CODING_STANDARD.md](CODING_STANDARD.md) — enforceable embedded resource, source-layout, API-documentation, and build-profile contract.
 - [ROADMAP.md](ROADMAP.md) — non-normative post-PoC candidates and deferred questions.
 
 Repository-level files control work by coding agents and local models:
@@ -14,6 +15,7 @@ Repository-level files control work by coding agents and local models:
 - [MEMORY.md](../MEMORY.md) — project facts and references;
 - [PLAN.md](../PLAN.md) — phase order, gates, work queue, and local-model task-packet format;
 - [STATUS.md](../STATUS.md) — current focus, blockers, validation, and exact handoff.
+- [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor workflow and complete local validation gate.
 
 ## Document precedence
 
