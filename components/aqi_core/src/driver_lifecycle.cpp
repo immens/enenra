@@ -28,6 +28,13 @@ void DriverLifecycle::initializing() noexcept {
   recovery_cycle_ = 0;
 }
 
+void DriverLifecycle::initialization_measurement_accepted(const MonotonicTimeMs now_ms) noexcept {
+  state_ = DriverState::initializing;
+  last_success_ms_ = now_ms;
+  last_error_ = OperationStatus::ok;
+  consecutive_errors_ = 0;
+}
+
 void DriverLifecycle::unavailable() noexcept { state_ = DriverState::unavailable; }
 
 void DriverLifecycle::measurement_accepted(const MonotonicTimeMs now_ms) noexcept {

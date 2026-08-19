@@ -83,6 +83,7 @@ class FakeDriver final : public ISensorDriver {
   }
 
   void fail_next_update() noexcept { fail_next_update_ = true; }
+  void set_state(const DriverState state) noexcept { state_ = state; }
 
   [[nodiscard]] const DriverIdentity& identity() const noexcept override { return identity_; }
   [[nodiscard]] std::span<const SourceCapabilityDescriptor> capabilities() const noexcept override {
@@ -123,7 +124,7 @@ class FakeDriver final : public ISensorDriver {
   [[nodiscard]] std::span<const DriverInputDiagnostic> input_diagnostics() const noexcept override {
     return {diagnostics_.data(), input_count_};
   }
-  [[nodiscard]] DriverState state() const noexcept override { return DriverState::operational; }
+  [[nodiscard]] DriverState state() const noexcept override { return state_; }
   [[nodiscard]] DriverOperationResult start(MonotonicTimeMs) noexcept override { return {}; }
   [[nodiscard]] DriverOperationResult service(MonotonicTimeMs) noexcept override { return {}; }
   [[nodiscard]] DriverDiagnosticSnapshot diagnostics() const noexcept override { return {}; }
@@ -161,6 +162,7 @@ class FakeDriver final : public ISensorDriver {
   std::size_t input_count_{};
   std::size_t update_count_{};
   std::size_t application_count_{};
+  DriverState state_{DriverState::operational};
   bool fail_next_update_{};
 };
 
@@ -276,6 +278,27 @@ TEST_CASE("driver input dispatcher coalesces and paces source-independent metric
   result = graph.dispatch({&sample, 1}, 1100);
   CHECK_EQ(result.applied_count, 1);
   CHECK_EQ(consumer.input_diagnostics()[0].last_applied_provenance.source_instance_id, 99);
+}
+
+TEST_CASE("driver input dispatcher reapplies unchanged runtime input after reinitialization") {
+  FakeDriver consumer(1);
+  consumer.add_input(input_descriptor(CapabilityId::atmospheric_pressure));
+  DriverInputGraph graph;
+  CHECK_EQ(graph.register_driver(consumer), DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.register_external_producer(CapabilityId::atmospheric_pressure),
+           DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.build().status, DriverInputGraphStatus::ok);
+
+  const Metric sample = pressure_metric(1000.0F, 990);
+  auto result = graph.dispatch({&sample, 1}, 1000);
+  CHECK_EQ(result.applied_count, 1);
+  CHECK_EQ(consumer.application_count(), 1);
+
+  consumer.set_state(DriverState::initializing);
+  result = graph.dispatch({&sample, 1}, 1010);
+  CHECK_EQ(result.applied_count, 1);
+  CHECK_EQ(result.pending_count, 0);
+  CHECK_EQ(consumer.application_count(), 2);
 }
 
 TEST_CASE("driver input dispatcher rejects ineligible data without blocking other inputs") {

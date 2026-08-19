@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.21 |
+| Version | 0.23 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -225,7 +225,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
 | DRV-006 | Destructive or disruptive maintenance operations shall require authorization and confirmation appropriate to the interface (`Q-SENS-009`). |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
-| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41 and Bosch BME280/BMP280 profiles are defined in sections 6.4 and 6.5; the corresponding behavior for SCD30, SPS30, and SGP30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
+| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41, Bosch BME280/BMP280, and SGP30 profiles are defined in sections 6.4 through 6.6; the corresponding behavior for SCD30 and SPS30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
 | DRV-010 | Internal temperature/humidity readings used by a multi-function sensor shall remain normal source-identified raw metrics, but their fixed capability priorities may be lower than those of a dedicated ambient sensor. For example, a build profile may prefer BME280 temperature over SCD41 temperature without changing either raw measurement. |
 | DRV-011 | A driver may consume a manufacturer-supported external compensation or calibration reference only through its immutable declared input contract and common orchestration. It shall not read another driver, consume another source's raw metric directly, select a source, or query the aggregator/evaluator pipeline. |
@@ -249,7 +249,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-029 | All runtime-compensation inputs in the initial PoC profile shall be optional and non-blocking. A missing, stale, invalid, unavailable, out-of-domain, or otherwise ineligible input shall not prevent the sensor from measuring with its manufacturer-defined default, internal, or last safely applied behavior. |
 | DRV-030 | Runtime compensation shall use only manufacturer-supported commands and value semantics. Applying an input shall not persist it to sensor non-volatile memory unless a separately authorized maintenance contract explicitly requires that write. |
 | DRV-031 | A driver shall expose the current state of each declared input, including whether it is active, missing, stale, rejected, or failed to apply, plus the last successfully applied monotonic time and provenance where applicable. Input failure shall update diagnostics without being mislabeled as an environmental condition. |
-| DRV-032 | The maintained PoC input catalog shall support `atmospheric_pressure` as optional runtime compensation for SCD41 and SCD30, and derived `absolute_humidity` as optional runtime compensation for SGP30. Exact device ranges, update timing, conversion rules, and protocol failure handling shall be fixed from manufacturer evidence before the corresponding implementation slice (`Q-SENS-011`). |
+| DRV-032 | The maintained PoC input catalog shall support `atmospheric_pressure` as optional runtime compensation for SCD41 and SCD30, and derived `absolute_humidity` as optional runtime compensation for SGP30. The SCD41 pressure and SGP30 absolute-humidity profiles are fixed in sections 6.4 and 6.6; exact SCD30 ranges, timing, conversion, and protocol-failure behavior remain under `Q-SENS-011`. |
 | DRV-033 | An external ambient-temperature reference used to determine an SCD41 temperature offset is a `calibration_reference`, not a continuously scheduled temperature feed. Calculating or applying an offset remains a separately authorized calibration/configuration operation and is outside the completed walking skeleton. |
 | DRV-034 | Changing, losing, rejecting, or applying a driver input shall not alter source priorities, make a non-selected raw source canonical, or hide an accepted-inventory/device fault. |
 | DRV-035 | Drivers that use the same accepted consecutive-error, bounded-recovery, and failed-reprobe policy shall reuse one project-owned fixed-capacity lifecycle controller. That controller shall not own sensor command phases, wire protocol, metric conversion, driver scheduling, or private recurring work; those cohesive device-specific responsibilities remain in the concrete driver. |
@@ -259,6 +259,15 @@ Revision note (2026-08-19): `DRV-005`, `DRV-011`, `DRV-015`, `DRV-020`, and `DRV
 declarative driver-input graph were accepted in `DEC-062`. Version 0.20 adds the concrete SCD41 pressure
 input, the Bosch BME280/BMP280 profile, and the bounded shared-lifecycle boundary accepted in `DEC-063`
 and `DEC-064`.
+
+Version 0.22 adds the accepted SGP30 operating/input profile and the versioned Sensirion
+absolute-humidity derivation from `DEC-070`. It reuses the existing `warming_up` quality reason and
+common lifecycle/input/evaluator contracts rather than introducing sensor-specific state semantics.
+
+Version 0.23 clarifies the existing `DEC-012` unit contract: measured and derived metrics resolve the
+canonical unit from the same versioned capability catalog. Runtime metric storage does not duplicate the
+unit, while any diagnostic or presentation consumer that renders a numeric value also renders or
+otherwise supplies the resolved unit.
 
 ### 6.4 Initial SCD41 operating profile
 
@@ -285,6 +294,19 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | BOSCH-004 | The Bosch profile has no separate product warm-up interval. The first successfully compensated, range-valid forced measurement shall enter `operational` and may be emitted as `valid`. Each accepted Bosch metric shall be current through an age of 3 seconds and shall become `stale` when its age exceeds 3 seconds. |
 | BOSCH-005 | Three consecutive acquisition errors shall move the driver to `degraded` and begin soft-reset/reinitialization attempts after delays of 1 second, 5 seconds, and 30 seconds. If all three attempts fail, the driver shall enter `failed` and positively re-probe the same address no more often than once every 300 seconds. A successful recovery shall reload calibration and return through `initializing`. The PoC shall not require or attempt a hardware power-cycle. |
 | BOSCH-006 | The initial Bosch driver shall expose no maintenance operation and no driver input. Configuration writes used to establish the fixed measurement profile are runtime initialization, not persisted user settings. |
+
+### 6.6 Initial SGP30 operating profile
+
+| ID | Requirement |
+|---|---|
+| SGP30-001 | The SGP30 provider shall probe only I2C address `0x58`. A positive match requires CRC-valid responses to `get serial ID` and `get feature set`, product type `0`, feature-set version at least `0x20`, and a non-zero 48-bit manufacturer serial number. Address ACK alone is not identity evidence. |
+| SGP30-002 | The runtime driver shall issue `iaq_init` after start and every successful recovery, then issue `measure_iaq` at a fixed one-second cadence. Each measurement shall be split into a bounded command step and a read no earlier than the documented 12 ms maximum command duration. The cadence shall not be user-configurable in PoC iteration 1. |
+| SGP30-003 | During the first 15 one-second measurements after `iaq_init`, the CRC-valid fixed `400 ppm` eCO2 and `0 ppb` TVOC responses shall be retained only as raw `degraded/warming_up` diagnostics. The driver shall remain `initializing`, making those values ineligible for canonical selection. The next CRC-valid, source-range-valid response shall enter `operational` and shall be emitted as `valid`. Recovery shall restart this complete warm-up sequence. |
+| SGP30-004 | SGP30 TVOC output shall be validated from 0 through 60000 ppb inclusive and eCO2 from 400 through 60000 ppm inclusive. Both source descriptors shall use priority 30000 and a three-second freshness deadline. eCO2 shall remain `equivalent_carbon_dioxide` and shall never be ingested or evaluated as measured `carbon_dioxide`. |
+| SGP30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin `iaq_init` recovery attempts after delays of 1 second, 5 seconds, and 30 seconds. If all attempts fail, the driver shall enter `failed` and positively re-probe serial identity and feature set no more often than once every 300 seconds. It shall not issue the I2C General Call reset because that operation is not device-specific, and the PoC shall not require or attempt a hardware power-cycle. |
+| SGP30-006 | `absolute_humidity_sensirion_v1` shall derive grams per cubic metre from current canonical temperature `T` in degrees Celsius and relative humidity `RH` in percent using `216.7 * ((RH / 100) * 6.112 * exp((17.62 * T) / (243.12 + T)) / (273.15 + T))`. Its timestamp shall be the older contributor timestamp, quality shall not improve either input, and provenance shall retain both source instance identities. Invalid, non-finite, non-current, future-dated, or otherwise incompatible contributors shall not produce a valid derived metric. |
+| SGP30-007 | The SGP30 driver shall declare optional `absolute_humidity` runtime compensation with `valid` quality only, a maximum age of three seconds, a device-command domain from `1/256` through `65535/256` g/m3 inclusive, and a minimum successful application interval of 60 seconds. Common orchestration shall coalesce newer values. The driver shall round to the nearest unsigned 8.8 fixed-point word, append the required CRC, and apply the first eligible value at the first compatible command boundary after `iaq_init`. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block IAQ acquisition; the sensor continues with its manufacturer-defined default or last safely applied value. |
+| SGP30-008 | This slice shall not read, persist, restore, or activate IAQ or inceptive baselines, run the production self-test, or expose a maintenance operation. Baseline persistence/restore remains a separately accepted persistence/maintenance slice under `Q-SENS-009`; no implicit non-volatile write is permitted. |
 
 ## 7. Measurement and data model
 
@@ -335,7 +357,7 @@ an ordinary user-facing measurement:
 | ID | Requirement |
 |---|---|
 | DATA-010 | Every runtime metric shall contain capability ID, typed value, acquisition/evaluation timestamp, quality state, and source/provenance sufficient for diagnostics. |
-| DATA-011 | Units shall be defined by the versioned capability/metric contract using conventional EU/Russian units and shall not be repeated in each runtime metric value. |
+| DATA-011 | Units shall be defined by the versioned capability/metric contract using conventional EU/Russian units and shall not be repeated in each runtime metric value. This shall apply equally to raw, canonical, and derived metrics. A diagnostic or presentation consumer that renders a numeric metric value shall resolve and render or otherwise supply its canonical unit from the capability contract. |
 | DATA-012 | Raw, canonical, derived, and diagnostic metrics shall remain distinguishable. |
 | DATA-013 | The initial quality contract shall contain exactly the states `valid`, `degraded`, `stale`, `invalid`, and `unavailable`; a metric shall also carry a machine-readable reason when its quality is not `valid`. |
 | DATA-014 | A consumer shall be able to determine the age of a current metric. |
@@ -348,7 +370,7 @@ an ordinary user-facing measurement:
 | DATA-021 | Numeric confidence is not part of the PoC iteration 1 metric contract. Consumers shall use the quality state, machine-readable reason, source health, and provenance rather than inventing a confidence percentage. |
 | DATA-022 | A producer owns validation and the initial `valid`, `degraded`, or `invalid` classification. The common freshness stage owns transition of an accepted metric to `stale`. Aggregators and evaluators may preserve or worsen input quality according to their contract but shall not improve it without new valid evidence. |
 | DATA-023 | A failed acquisition that yields no validated metric, including an I2C or CRC error, shall not overwrite the last accepted metric. The failure shall update driver health/diagnostics while the last accepted metric continues to age and becomes `stale` normally. |
-| DATA-024 | `absolute_humidity` shall be derived from current canonical temperature and relative humidity, shall retain the complete provenance of both inputs, and shall not be presented as a direct sensor measurement. The exact versioned conversion rule remains part of `Q-SENS-011` until the SGP30 compensation slice is specified. |
+| DATA-024 | `absolute_humidity` shall be derived from current canonical temperature and relative humidity according to `absolute_humidity_sensirion_v1` in `SGP30-006`, shall retain the complete provenance of both inputs, and shall not be presented as a direct sensor measurement. A different formula or coefficient set requires a new versioned derivation identifier. |
 | DATA-025 | Supplying a metric as a driver input shall not mutate the metric, change its canonical source, or create a new environmental measurement. The driver-input application result is diagnostic state rather than a replacement metric. |
 | DATA-026 | The monotonic timestamp representation and deadline arithmetic shall not wrap a future deadline into an earlier value. Duration addition shall saturate or use an equivalently safe bounded operation; an observed backward time discontinuity shall be treated as invalid/stale timing evidence rather than as a young metric. |
 

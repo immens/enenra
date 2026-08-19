@@ -56,7 +56,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SCD41 | Confirmed | First sensor tested on the board. Measures CO2, temperature and relative humidity |
 | Sensirion SCD30 | Confirmed | Alternative true-CO2 implementation and overlapping-source test coverage |
 | Sensirion SPS30 | Confirmed | Particulate-matter driver and hardware acceptance coverage |
-| Sensirion SGP30 | Confirmed | TVOC and equivalent-CO2 coverage; equivalent CO2 remains distinct from measured CO2 |
+| Sensirion SGP30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; future Bosch-family modules still require chip-ID matching |
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
@@ -72,7 +72,7 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 | Address | Scan result | Identification status |
 |---|---|---|
 | `0x3C` | ACK | Owner-reported SSD1306-family or similar OLED module; exact controller unverified and outside the active sensor profile |
-| `0x58` | ACK | SGP30 candidate only |
+| `0x58` | ACK | Positively identified SGP30, manufacturer serial `<sensor-serial>` |
 | `0x61` | ACK | SCD30 candidate only |
 | `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
 | `0x69` | ACK | SPS30 candidate only |
@@ -104,12 +104,29 @@ summary; both drivers remained operational and canonical source selection was un
 for diagnostic association and build-time filtering, not a byte-stable log protocol or additional sensor
 accuracy evidence.
 
+The `SGP30-01` run extended the same selected bench topology to `0x58`. CRC-valid serial and feature-set
+responses positively identified SGP30 serial `<sensor-serial>`; SCD41 and BME280 retained their previous
+identities. The driver emitted the first 15 fixed `0 ppb` TVOC / `400 ppm` eCO2 frames only as raw
+`degraded/warming_up` diagnostics while remaining `initializing`. It then became `operational`, and TVOC
+plus distinct `equivalent_carbon_dioxide` appeared as valid canonical metrics. In the observed stable
+stream TVOC varied from 0 to 75 ppb and eCO2 from 400 to 561 ppm; these transient values prove conversion
+and routing only, not sensor accuracy or an indoor-air claim.
+
+In the same run BME280 remained the canonical temperature/RH source. The
+`absolute_humidity_sensirion_v1` evaluator produced approximately 9.7-9.8 g/m3 with BME280 provenance,
+and the common driver-input graph applied the first eligible value to SGP30 immediately after
+initialization. At the 30-second snapshot SCD41, BME280, and SGP30 were all `operational` with no recorded
+acquisition or recovery error. This proves the selected canonical-to-derived-to-physical-driver path and
+initial SGP30 lifecycle; it does not prove the final populated-bus electrical/recovery contract, baseline
+persistence, long-duration stability, or assembled-device accuracy.
+
 ## Next bring-up sequence
 
-1. Close the common I2C timing/electrical/recovery package before treating the fixed SCD41/BME280 bench
-   adapter as the general populated-bus service, especially before SCD30 clock stretching is enabled.
-2. Add the remaining sensors one at a time, beginning with positive identification and host-testable
-   protocol parsing after each driver's timing/maintenance questions are closed.
+1. Close the common I2C timing/electrical/recovery package before treating the fixed SCD41/BME280/SGP30
+   bench adapter as the general populated-bus service, especially before SCD30 clock stretching is
+   enabled.
+2. Add SCD30 and SPS30 one at a time, beginning with positive identification and host-testable protocol
+   parsing after each driver's timing/maintenance questions are closed.
 3. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
    hardware is selected; an address ACK and family recollection are not controller identification.
 

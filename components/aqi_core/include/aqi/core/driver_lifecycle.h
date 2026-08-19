@@ -29,6 +29,8 @@ class DriverLifecycle final {
   void configure(const DriverTimingProfile& profile) noexcept;
   void detected() noexcept;
   void initializing() noexcept;
+  /// Records a validated warm-up sample without making the driver operational.
+  void initialization_measurement_accepted(MonotonicTimeMs now_ms) noexcept;
   void unavailable() noexcept;
   void measurement_accepted(MonotonicTimeMs now_ms) noexcept;
   void communication_succeeded() noexcept;

@@ -8,6 +8,7 @@
 #include <span>
 
 #include "aqi/core/sensor_driver.h"
+#include "aqi/sensors/sensirion_i2c.h"
 #include "scd4x_protocol.h"
 
 namespace {
@@ -72,7 +73,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
       step.response[offset] = static_cast<std::uint8_t>(words[index] >> 8U);
       step.response[offset + 1] = static_cast<std::uint8_t>(words[index] & 0xFFU);
       const std::array<std::uint8_t, 2> bytes{step.response[offset], step.response[offset + 1]};
-      step.response[offset + 2] = aqi::sensors::scd4x::crc8(bytes);
+      step.response[offset + 2] = aqi::sensors::sensirion::crc8(bytes);
     }
     if (corrupt_crc && step.response_size > 0) {
       step.response[2] ^= 0xFFU;
@@ -273,7 +274,7 @@ TEST_CASE("SCD41 applies optional canonical pressure without coupling it to acqu
   CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
 
   std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xF5, 0};
-  command[4] = aqi::sensors::scd4x::crc8({command.data() + 2, 2});
+  command[4] = aqi::sensors::sensirion::crc8({command.data() + 2, 2});
   CHECK(bus.expect_raw_write(command));
   const aqi::core::DriverInputUpdate pressure{
       .capability = aqi::core::CapabilityId::atmospheric_pressure,
@@ -364,7 +365,7 @@ TEST_CASE("SCD41 defers pressure while a measurement command is in flight") {
   CHECK_EQ(service.status, aqi::core::OperationStatus::not_ready);
 
   std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xE8, 0};
-  command[4] = aqi::sensors::scd4x::crc8({command.data() + 2, 2});
+  command[4] = aqi::sensors::sensirion::crc8({command.data() + 2, 2});
   CHECK(bus.expect_raw_write(command));
   const auto applied = driver->update_input(pressure, 1'001);
   CHECK_EQ(applied.status, aqi::core::OperationStatus::ok);

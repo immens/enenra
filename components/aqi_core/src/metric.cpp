@@ -37,6 +37,8 @@ constexpr auto kCatalog = std::to_array<CapabilityDescriptor>({
      CanonicalUnit::parts_per_billion, "total_volatile_organic_compounds"},
     {CapabilityId::equivalent_carbon_dioxide, ValueType::uint32, CanonicalUnit::parts_per_million,
      "equivalent_carbon_dioxide"},
+    {CapabilityId::absolute_humidity, ValueType::float32, CanonicalUnit::grams_per_cubic_metre,
+     "absolute_humidity"},
     {CapabilityId::co2_condition, ValueType::condition_level, CanonicalUnit::none, "co2_condition"},
     {CapabilityId::particulate_condition, ValueType::condition_level, CanonicalUnit::none,
      "particulate_condition"},
@@ -85,9 +87,45 @@ std::string_view to_string(const CanonicalUnit value) noexcept {
       "particles_per_cm3",
       "um",
       "ppb",
+      "g_per_m3",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : "none";
+}
+
+bool append_provenance_source(MetricProvenance& provenance,
+                              const std::uint64_t source_instance_id) noexcept {
+  if (source_instance_id == 0U) {
+    return true;
+  }
+  if (provenance.source_instance_id == source_instance_id) {
+    return true;
+  }
+  for (const std::uint64_t existing : provenance.additional_source_instance_ids) {
+    if (existing == source_instance_id) {
+      return true;
+    }
+  }
+  if (provenance.source_instance_id == 0U) {
+    provenance.source_instance_id = source_instance_id;
+    return true;
+  }
+  for (std::uint64_t& existing : provenance.additional_source_instance_ids) {
+    if (existing == 0U) {
+      existing = source_instance_id;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool merge_provenance(MetricProvenance& destination, const MetricProvenance& source) noexcept {
+  destination.contributor_mask |= source.contributor_mask;
+  bool complete = append_provenance_source(destination, source.source_instance_id);
+  for (const std::uint64_t source_instance_id : source.additional_source_instance_ids) {
+    complete = append_provenance_source(destination, source_instance_id) && complete;
+  }
+  return complete;
 }
 
 std::string_view to_string(const MetricQuality value) noexcept {

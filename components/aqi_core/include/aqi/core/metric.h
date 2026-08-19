@@ -48,6 +48,7 @@ enum class CapabilityId : std::uint8_t {
   typical_particle_size,
   total_volatile_organic_compounds,
   equivalent_carbon_dioxide,
+  absolute_humidity,
   co2_condition,
   particulate_condition,
   voc_condition,
@@ -76,6 +77,7 @@ enum class CanonicalUnit : std::uint8_t {
   particles_per_cubic_centimetre,
   micrometres,
   parts_per_billion,
+  grams_per_cubic_metre,
 };
 
 enum class MetricKind : std::uint8_t {
@@ -195,6 +197,9 @@ struct MetricProvenance {
   std::string_view producer_id;
   std::uint64_t source_instance_id{};
   CapabilityMask contributor_mask{};
+  /// Additional unique source identities for a bounded multi-input derivation.
+  /// The primary source remains in source_instance_id for raw/canonical compatibility.
+  std::array<std::uint64_t, 3> additional_source_instance_ids{};
 };
 
 struct Metric {
@@ -241,6 +246,16 @@ struct DriverIdentity {
   const auto index = static_cast<std::uint8_t>(capability);
   return index < 64U ? CapabilityMask{1} << index : CapabilityMask{};
 }
+
+/// Adds one unique non-zero source identity to fixed provenance storage.
+/// Returns false only when the bounded four-source capacity is exhausted.
+[[nodiscard]] bool append_provenance_source(MetricProvenance& provenance,
+                                            std::uint64_t source_instance_id) noexcept;
+
+/// Merges contributor identities and the capability mask without changing producer_id.
+/// Returns false only when the bounded four-source capacity is exhausted.
+[[nodiscard]] bool merge_provenance(MetricProvenance& destination,
+                                    const MetricProvenance& source) noexcept;
 
 [[nodiscard]] const CapabilityDescriptor& capability_descriptor(CapabilityId id) noexcept;
 [[nodiscard]] bool is_known_capability(CapabilityId id) noexcept;

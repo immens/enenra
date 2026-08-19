@@ -8,7 +8,7 @@ idf_component_register(
     SRC_DIRS ${scd4x_source_directories}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "scd4x"
-    REQUIRES aqi_core
+    REQUIRES aqi_core sensirion_i2c
 )
 
 if(CONFIG_AQI_DRIVER_SCD41)

@@ -1,0 +1,33 @@
+# SGP30 driver component
+
+This optional component owns positive SGP30 serial/feature-set identification, CRC-protected wire
+commands, fixed one-second IAQ acquisition, bounded initialization/recovery, and the separate
+`total_volatile_organic_compounds` and `equivalent_carbon_dioxide` source capabilities. It implements
+the project-owned provider/driver contracts and reuses the common Sensirion word codec; no SGP30 type
+is exposed above the component boundary.
+
+The driver declares one optional derived `absolute_humidity` runtime input. Common orchestration
+selects canonical temperature and relative humidity, the versioned
+`absolute_humidity_sensirion_v1` evaluator derives the input with complete bounded provenance, and the
+common input graph validates, coalesces, paces, and delivers it. The SGP30 driver therefore has no
+dependency on BME280 or any other physical source.
+
+## Requirement-linked evidence
+
+| Slice | Relevant requirements | Evidence |
+|---|---|---|
+| Positive identity and shared wire codec | `DISC-001`-`DISC-005`, `SGP30-001`, `TEST-004` | Official CRC/command vectors plus positive and negative serial/feature-set fake-I2C cases in `sensirion_i2c_test`, `sgp30_protocol_test`, and `sgp30_driver_test` |
+| Runtime acquisition and lifecycle | `DRV-001`-`DRV-005`, `DRV-007`-`DRV-009`, `SGP30-002`-`SGP30-005` | Deterministic command/read timing, 15-sample initialization, range validation, exact cadence, recovery, failed re-probe, maintenance rejection, and shutdown cases in `sgp30_driver_test` |
+| Derived humidity input | `DRV-026`-`DRV-035`, `SGP30-006`, `SGP30-007`, `DATA-024`-`DATA-026` | Formula/provenance evaluator tests, fixed-point command vectors, driver-input pacing/error cases, and generic reinitialization reapplication coverage |
+| TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `aqi_pipeline_test` |
+| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
+
+Selected-hardware evidence positively identified manufacturer serial `<sensor-serial>` at `0x58`, kept
+the first 15 fixed IAQ frames raw and ineligible while `initializing`, then observed an `operational`
+driver with valid canonical TVOC/eCO2. BME280-backed `absolute_humidity_sensirion_v1` output was applied
+through the common input graph with derived provenance; the driver has no BME-specific dependency.
+Exact evidence and its limits are recorded in `STATUS.md` and `docs/HARDWARE_POC.md`.
+
+This test excludes baseline storage and restoration, the inceptive baseline, production
+self-test, General Call reset, power switching, calibration UI, recovery on the final bus,
+long-term stability and accuracy.

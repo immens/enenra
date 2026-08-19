@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "aqi/sensors/sensirion_i2c.h"
 #include "scd4x_protocol.h"
 
 namespace aqi::sensors {
@@ -88,13 +89,6 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     },
 });
 
-[[nodiscard]] std::array<std::uint8_t, 2> command_bytes(const std::uint16_t command) noexcept {
-  return {
-      static_cast<std::uint8_t>(command >> 8U),
-      static_cast<std::uint8_t>(command & 0xFFU),
-  };
-}
-
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::MetricQuality quality,
@@ -126,9 +120,9 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
          measurement.relative_humidity_milli_percent <= 100'000;
 }
 
-[[nodiscard]] core::OperationStatus decode_status(const scd4x::DecodeStatus status) noexcept {
-  return status == scd4x::DecodeStatus::ok ? core::OperationStatus::ok
-                                           : core::OperationStatus::invalid_response;
+[[nodiscard]] core::OperationStatus decode_status(const sensirion::DecodeStatus status) noexcept {
+  return status == sensirion::DecodeStatus::ok ? core::OperationStatus::ok
+                                               : core::OperationStatus::invalid_response;
 }
 
 }  // namespace
@@ -326,7 +320,7 @@ core::DriverOperationResult Scd41Driver::service_normal(
       return acquisition_error(core::map_io_status(io_status), now_ms);
     }
     std::array<std::uint16_t, 1> words{};
-    const core::OperationStatus decode = decode_status(scd4x::decode_words(frame, words));
+    const core::OperationStatus decode = decode_status(sensirion::decode_words(frame, words));
     if (decode != core::OperationStatus::ok) {
       return acquisition_error(decode, now_ms);
     }
@@ -399,7 +393,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(core::map_io_status(io_status), now_ms);
     }
     std::array<std::uint16_t, 1> words{};
-    if (scd4x::decode_words(frame, words) != scd4x::DecodeStatus::ok ||
+    if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok ||
         (words[0] & kSensorVariantMask) != kScd41Variant) {
       return fail_recovery(core::OperationStatus::invalid_response, now_ms);
     }
@@ -423,7 +417,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(core::map_io_status(io_status), now_ms);
     }
     std::array<std::uint16_t, 3> words{};
-    if (scd4x::decode_words(frame, words) != scd4x::DecodeStatus::ok) {
+    if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok) {
       return fail_recovery(core::OperationStatus::invalid_response, now_ms);
     }
     const std::uint64_t serial = static_cast<std::uint64_t>(words[0]) << 32U |
@@ -503,8 +497,8 @@ core::DriverOperationResult Scd41Driver::fail_recovery(
 core::DriverOperationResult Scd41Driver::accepted_measurement(
     const std::span<const std::uint8_t> frame, const core::MonotonicTimeMs now_ms) noexcept {
   std::array<std::uint16_t, 3> words{};
-  const scd4x::DecodeStatus decode = scd4x::decode_words(frame, words);
-  if (decode != scd4x::DecodeStatus::ok) {
+  const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
+  if (decode != sensirion::DecodeStatus::ok) {
     return acquisition_error(core::OperationStatus::invalid_response, now_ms);
   }
 
@@ -549,20 +543,13 @@ core::DriverOperationResult Scd41Driver::accepted_measurement(
 }
 
 core::OperationStatus Scd41Driver::write_command(const std::uint16_t command) noexcept {
-  const auto bytes = command_bytes(command);
+  const auto bytes = sensirion::command_bytes(command);
   return core::map_io_status(bus_->write(identity_.address, bytes));
 }
 
 core::OperationStatus Scd41Driver::write_ambient_pressure(
     const std::uint16_t pressure_hpa) noexcept {
-  std::array<std::uint8_t, 5> bytes{
-      static_cast<std::uint8_t>(kSetAmbientPressureCommand >> 8U),
-      static_cast<std::uint8_t>(kSetAmbientPressureCommand & 0xFFU),
-      static_cast<std::uint8_t>(pressure_hpa >> 8U),
-      static_cast<std::uint8_t>(pressure_hpa & 0xFFU),
-      0,
-  };
-  bytes[4] = scd4x::crc8({bytes.data() + 2, 2});
+  const auto bytes = sensirion::command_with_word({kSetAmbientPressureCommand, pressure_hpa});
   return core::map_io_status(bus_->write(identity_.address, bytes));
 }
 
@@ -628,7 +615,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, core::map_io_status(io_status));
     }
     std::array<std::uint16_t, 1> words{};
-    if (scd4x::decode_words(frame, words) != scd4x::DecodeStatus::ok) {
+    if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok) {
       return terminal(core::ProbeState::failed, core::OperationStatus::invalid_response);
     }
     variant_ = words[0];
@@ -653,7 +640,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, core::map_io_status(io_status));
     }
     std::array<std::uint16_t, 3> words{};
-    if (scd4x::decode_words(frame, words) != scd4x::DecodeStatus::ok) {
+    if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok) {
       return terminal(core::ProbeState::failed, core::OperationStatus::invalid_response);
     }
     const std::uint64_t serial = static_cast<std::uint64_t>(words[0]) << 32U |
@@ -685,7 +672,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
       return terminal(core::ProbeState::failed, core::map_io_status(io_status));
     }
     std::array<std::uint16_t, 1> words{};
-    if (scd4x::decode_words(frame, words) != scd4x::DecodeStatus::ok || words[0] > 1U) {
+    if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok || words[0] > 1U) {
       return terminal(core::ProbeState::failed, core::OperationStatus::invalid_response);
     }
     result_.automatic_self_calibration_enabled = words[0] != 0U;
@@ -730,7 +717,7 @@ core::ProbeResult Scd41Provider::terminal(const core::ProbeState state,
 
 core::OperationStatus Scd41Provider::write_command(core::II2cBus& bus,
                                                    const std::uint16_t command) const noexcept {
-  const auto bytes = command_bytes(command);
+  const auto bytes = sensirion::command_bytes(command);
   return core::map_io_status(bus.write(endpoint_.address, bytes));
 }
 

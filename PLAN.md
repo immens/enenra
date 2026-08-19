@@ -60,6 +60,94 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | ENG-DRIVER-INTEGRATION-01 | `complete` | Make every sensor-driver integration point explicit and prevent flag-matrix growth | Hidden composition selector, documented checklist, static per-driver integration analyzer, and retained default/no-sensors target profiles |
 | DIAG-LOG-01 | `complete` | Separate per-device raw diagnostics from canonical aggregation and evaluator output | Explicit lifecycle transitions, unambiguous bounded UART records, stable module tags, focused compile-time DEBUG profile, and refreshed target evidence |
 | DIAG-LOG-02 | `complete` | Correlate and align measurement-cycle logs, support build-time DEBUG tag sets, and harden monotonic boundary arithmetic | Shared `cycle`/`phase` layout, comma-separated module selection, saturation tests, target observation, and updated workflow contracts |
+| SGP30-01 | `complete` | Add SGP30 TVOC/eCO2 acquisition and optional canonical-temperature/humidity compensation | Accepted SGP30 profile, shared Sensirion word protocol, versioned absolute-humidity derivation, allocation-free driver/provider, host/full-profile checks, and selected-hardware evidence |
+| DATA-UNIT-01 | `complete` | Make units explicit wherever diagnostics render numeric metrics | Catalog-owned units for raw/canonical/derived values, unit-bearing numeric logs, host contract checks, and no per-metric storage duplication |
+
+### Completed task packet: `DATA-UNIT-01`
+
+Status: complete
+
+Requirements: ARCH-008, ARCH-017; DATA-002, DATA-008, DATA-010 through DATA-012, DATA-024;
+DIAG-004, DIAG-008, DIAG-012; TEST-002, TEST-011, TEST-015
+
+Depends on: SGP30-01, DIAG-LOG-02
+
+Blocked by: none
+
+Scope: preserve the versioned capability catalog as the single unit owner; make every participating
+diagnostic record that renders a numeric metric value resolve and include that canonical unit, including
+derived metrics and their application as driver inputs; add host evidence for the absolute-humidity
+derived capability contract. Do not add a redundant unit field to each runtime metric or freeze log prose
+as a golden protocol.
+
+Acceptance: `absolute_humidity` resolves to `float32` and `g_per_m3`; derived, canonical DEBUG, and applied
+driver-input numeric records include `unit`; the quick repository gate passes without dynamic allocation
+or per-metric RAM growth.
+
+Completion evidence: the versioned capability catalog remains the sole unit owner; evaluator-derived,
+canonical DEBUG, and applied driver-input numeric records resolve `unit` from that catalog. The
+absolute-humidity host test verifies `float32` plus `g_per_m3`; normal and sanitized suites pass 9/9,
+the focused ESP32-S3 diagnostic tag-set builds, and `./tools/check.sh full` passes including Clang-Tidy,
+embedded policy, driver integration, and clean default/no-sensors profiles. `Metric` storage did not
+change.
+
+### Completed task packet: `SGP30-01`
+
+Status: complete
+
+Requirements: ARCH-003, ARCH-004, ARCH-006, ARCH-007, ARCH-014 through ARCH-017; DRV-001
+through DRV-005, DRV-007 through DRV-009, DRV-011, DRV-015, DRV-020, DRV-022, DRV-026
+through DRV-032, DRV-034, DRV-035; SGP30-001 through SGP30-008; DATA-001 through DATA-026;
+MEAS-001 through MEAS-010; AGG-001 through AGG-012; DIAG-004, DIAG-005, DIAG-009,
+DIAG-013, DIAG-014; TEST-002, TEST-009, TEST-011, TEST-012, TEST-017
+
+Depends on: CORE-INPUT-01, BOSCH-ENV-01, ENG-DRIVER-INTEGRATION-01, DEC-070
+
+Blocked by: none
+
+## Scope
+
+- Add a positive-ID SGP30 provider and allocation-free asynchronous runtime driver at fixed address
+  `0x58`, including the accepted one-second IAQ cadence, bounded warm-up, freshness, recovery, and
+  separate TVOC/eCO2 capabilities.
+- Reuse one shared Sensirion CRC-protected word codec from SCD4x and SGP30 rather than duplicating the
+  manufacturer wire primitive.
+- Add the versioned Sensirion absolute-humidity evaluator and route its derived metric to SGP30 through
+  the existing evaluator/input graph with complete bounded source provenance.
+- Integrate the optional driver through the maintained Kconfig, provider, composition, diagnostics,
+  default/no-sensors, host-test, documentation, and static-analyzer touchpoints.
+- Build, flash, and observe the selected connected `0x58` device without claiming the unresolved final
+  populated-bus contract.
+
+## Out of scope
+
+- SGP30 IAQ-baseline persistence/restore, inceptive-baseline activation, production self-test, general
+  call reset, hardware power switching, user-tunable cadence, or calibration UI.
+- Final common I2C discovery/electrical/recovery ownership under `REQ-I2C-01`.
+- SCD30, SPS30, display/input, accepted-inventory persistence, or assembled-device accuracy.
+
+## Acceptance checks
+
+1. Official command/CRC/identity/feature-set vectors and malformed frames pass deterministic host tests.
+2. The driver emits source-validated TVOC and distinct eCO2 values, exposes only the accepted optional
+   absolute-humidity input, preserves `warming_up`, and follows the common lifecycle under fake time/I2C.
+3. The absolute-humidity evaluator matches the manufacturer example and retains both canonical source
+   identities without allocation.
+4. Default and no-sensors graphs respectively include and exclude all SGP30 sources; the linear driver
+   integration analyzer and quick/full gates pass.
+5. The connected device is positively identified and observed through warm-up, canonical aggregation,
+   compensation application, TVOC evaluation, and stable acquisition, or the exact physical blocker is
+   recorded without weakening host acceptance.
+
+Completion evidence: the shared Sensirion codec, versioned absolute-humidity evaluator, SGP30
+provider/driver, TVOC attention path, Kconfig composition, and generic input-graph integration pass the
+normal/sanitized host and target-profile gates. On the reference bus, CRC-valid identity commands matched
+manufacturer serial `<sensor-serial>`; the first 15 IAQ frames remained raw
+`degraded/warming_up`, then SGP30 became `operational` and supplied valid canonical TVOC plus distinct
+eCO2. BME280-backed derived absolute humidity was applied through the common input graph with provenance,
+and a 30-second all-project DEBUG observation recorded no SGP30 acquisition or recovery error. The final
+populated-bus contract, baselines, long-duration stability, and accuracy remain explicitly outside this
+task.
 
 ### Completed task packet: `DIAG-LOG-02`
 

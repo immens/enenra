@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-SRS baseline: draft v0.21, PoC-only, not approved
+SRS baseline: draft v0.23, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
@@ -11,13 +11,16 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
-- `CORE-INPUT-01`, `BOSCH-ENV-01`, `DIAG-LOG-01`, and `DIAG-LOG-02` are complete. The current target has been flashed on the reference
-  AI-S3 and positively identified SCD41 serial `<sensor-serial>` at `0x62` plus BME280 chip ID `0x60` at
-  `0x76`. It schedules both drivers through the fixed dependency graph, selects SCD41 for CO2 and BME280
-  for temperature/humidity/pressure, applies canonical pressure to SCD41 at the accepted 60-second pace,
-  and carries the results through attention evaluation. No task is active. `REQ-I2C-01` remains blocked
+- `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and `DATA-UNIT-01` are
+  complete. The current
+  target has been flashed on the reference AI-S3 and positively identified SCD41 serial
+  `<sensor-serial>` at `0x62`, BME280 chip ID `0x60` at `0x76`, and SGP30 serial `<sensor-serial>` at
+  `0x58`. It schedules all three through fixed-capacity orchestration, selects SCD41 for CO2 and BME280
+  for temperature/humidity/pressure, applies canonical pressure to SCD41, derives absolute humidity from
+  canonical temperature/RH for SGP30, and evaluates CO2/TVOC/comfort attention. No task is active.
+  `REQ-I2C-01` remains blocked
   until the final populated-bus timing/electrical/recovery contract is accepted; the working 100 kHz,
-  100 ms, fixed-two-endpoint bench adapter does not close that package.
+  100 ms, fixed-endpoint bench adapter does not close that package.
 
 ## Stable product facts
 
@@ -31,7 +34,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   Current breakout modules are supplied from 5 V through their own regulators while SDA/SCL remain a
   3.3 V logic bus. Their interchangeable local pull-ups are not a fixed BOM and one temporary equivalent
   resistance shall not be frozen as a product constant.
-- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SCD41 at `0x62` and BME280 at `0x76` are positively identified; the other addresses remain candidates until their device-safe identification tasks run.
+- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SGP30 at `0x58`, SCD41 at `0x62`, and BME280 at `0x76` are positively identified; SCD30 at `0x61` and SPS30 at `0x69` remain candidates until their device-safe identification tasks run.
 - Available development/test hardware: SCD41, SCD30, SPS30, SGP30, and a positively identified BME280 breakout. Future Bosch-family modules still require chip-ID matching and expose humidity only when identified as BME280. This is not a production BOM.
 - Mechanics: open breadboard bench with stationary USB power and sensor-specific rated supplies.
 - Initial future UI hierarchy remains summary attention plus dominant factor, CO2/PM/VOC/comfort cards, separate diagnostics, and evaluator-produced action text. No display or input hardware/runtime is selected now.
@@ -43,12 +46,15 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - An I2C response at an address is not identification. A provider performs a safe positive probe before a physical device instance is created or admitted to the runtime inventory.
 - Sensor support uses a statically registered `ISensorDriverProvider` for safe matching/creation and one project-owned `ISensorDriver` runtime interface for identity, lifecycle, capabilities, scheduling, bounded acquisition, health, diagnostics, maintenance, and shutdown. Dependencies are injected through common interfaces; upper layers contain no model-specific branches and every driver passes a reusable conformance suite.
 - The common sensor-provider registry is allocation-free, keeps at most eight non-owning provider references in registration order, rejects duplicate/full registration, filters by declared endpoint, continues after a provider failure or negative match, and creates a driver only after a positive match. Provider and returned-driver storage remain statically owned by the enabled driver component.
-- The implemented SCD41/Bosch slice includes fixed-capacity metric, source-aggregation, input-dependency,
+- The implemented SCD41/Bosch/SGP30 slice includes fixed-capacity metric, source-aggregation, input-dependency,
   evaluator-DAG, and station-snapshot contracts. Long-lived runtime state and graph/evaluator construction
   scratch space use fixed static storage so the ESP-IDF main-task stack is not consumed by large bounded
   objects; steady-state containers remain bounded and recurring heap allocation is absent.
 - The accepted sensor inventory is persisted across power loss and compared with positive startup discovery. Missing/new/replaced devices do not silently overwrite it. Runtime hot-plug discovery is absent; explicit rescan handles topology changes, while a driver may recover communication with the same identity.
 - Capability, raw metric, canonical metric, derived metric, aggregator, and evaluator are separate contracts.
+- Canonical units are static capability metadata shared by raw, canonical, and derived metrics. Numeric
+  diagnostic/presentation output resolves that metadata when rendering a value; runtime `Metric` storage
+  does not duplicate a unit field.
 - Drivers declare one fixed `uint16` build-profile priority per capability, unique among enabled sources; `0` and `65535` are reserved and values are compared only within the same capability. Initial maintained priorities use coarse tiers from 10000 through 50000 with at least 9999 unused values between adjacent tiers, so future sensors can be inserted without renumbering. The aggregator selects the highest-priority eligible source; `degraded` remains eligible, fallback/failback occurs on the next eligible metric, and PoC has no averaging, dynamic scoring, or user priority override.
 - The initial measured catalog contains true CO2, temperature, relative humidity, atmospheric pressure, all SPS30 float-output mass/number bins plus typical particle size, SGP30 TVOC in ppb, and distinct SGP30 equivalent CO2. Canonical type/unit/semantic validation belongs to the capability; range, freshness, priority, and datasheet evidence belong to the source descriptor.
 - Drivers may consume manufacturer-supported external context only through immutable declared input
@@ -61,10 +67,12 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - Canonical pressure to SCD41 is implemented: only valid 700–1200 hPa values no older than three seconds
   are eligible; new values coalesce and the latest rounded whole-hPa value is applied with provenance no
   more often than once per 60 seconds. Acquisition remains independent of input failure and the command
-  is not persistent. Canonical pressure to SCD30 and derived absolute humidity to SGP30 remain future
-  paths under `Q-SENS-011`. External temperature used to determine an SCD41 offset is a calibration
-  reference, not a live temperature feed.
-- SCD41 and Bosch compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
+  is not persistent. Derived `absolute_humidity_sensirion_v1` is also implemented: it combines current
+  canonical temperature and RH with complete bounded provenance and feeds valid values no older than
+  three seconds to SGP30 in unsigned 8.8 form no more often than once per 60 seconds. Canonical pressure
+  to SCD30 remains future work under `Q-SENS-011`. External temperature used to determine an SCD41
+  offset is a calibration reference, not a live temperature feed.
+- SCD41, Bosch, and SGP30 compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
   delays, and failed re-probe pacing. Their device-specific command phases remain concrete; there is no
   lifecycle base-class hierarchy or second scheduler.
 - Missing or failed accepted hardware remains a visible device-health fault even when a lower-priority source supplies the canonical metric. Environmental quality, capability availability, source fallback, and inventory/device health are separate states.
@@ -87,7 +95,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   profiles report dependency-closure image delta separately
   from component/object code, read-only data, and static RAM; numeric product budgets remain open.
 - There is no general local environmental history. An evaluator may hold only bounded algorithm-specific state.
-- Delivery starts with SCD41 hardware confidence and then an end-to-end sensor walking skeleton; display/input work resumes only after its hardware and acceptance contract are selected.
+- Sensor work advances through bounded vertical slices with host and selected-hardware evidence; display/input work resumes only after its hardware and acceptance contract are selected.
 - Project-owned application/domain code uses C++20 without exceptions or RTTI. Core contracts remain host-testable through fakes and deterministic inputs.
 - MCU-appropriate SOLID is an explicit architecture contract: cohesive responsibilities, narrow
   substitutable project interfaces at real variation points, dependency inversion at hardware/vendor
@@ -122,7 +130,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 
 ## Highest-impact unresolved decisions
 
-- Remaining-sensor sampling, warm-up, stale, retry, calibration, and acceptance behavior; later SCD41 maintenance/configuration operations.
+- SCD30/SPS30 sampling, warm-up, stale, retry, calibration, and acceptance behavior; later sensor maintenance/configuration operations including SGP30 baseline persistence.
 - I2C pull-up/electrical parameters, final bus timing/recovery, and the on-board RGB GPIO discrepancy.
 - Future display/input hardware, UI runtime, interaction rules, and resource budgets.
 - PoC non-functional budgets, hardware test matrix, and release acceptance evidence.

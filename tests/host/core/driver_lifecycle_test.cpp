@@ -78,4 +78,15 @@ TEST_CASE("driver lifecycle keeps device phases outside shared recovery state") 
   CHECK_EQ(lifecycle.state(), DriverState::unavailable);
 }
 
+TEST_CASE("driver lifecycle records warm-up samples without a sensor-specific state") {
+  DriverLifecycle lifecycle;
+  lifecycle.configure(kProfile);
+  lifecycle.detected();
+  lifecycle.initializing();
+  lifecycle.initialization_measurement_accepted(123);
+  CHECK_EQ(lifecycle.state(), DriverState::initializing);
+  CHECK_EQ(lifecycle.diagnostics().last_success_ms, 123);
+  CHECK_EQ(lifecycle.diagnostics().last_error, OperationStatus::ok);
+}
+
 }  // namespace

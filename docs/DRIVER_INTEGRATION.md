@@ -21,7 +21,10 @@ Instead, validation remains linear:
    During target-profile validation it also derives every production source from the component tree and
    verifies that the default graph compiles it while the no-sensors graph does not. There is no
    model-specific list in the build script.
-5. A separate target profile is added only for a real maintained product/hardware variant, not for an
+5. The full profile gate also discovers the same driver-component directories when rendering linked
+   flash/data/RAM attribution. A new driver therefore cannot disappear inside only the aggregate image
+   delta because someone forgot to extend a model-specific reporting list.
+6. A separate target profile is added only for a real maintained product/hardware variant, not for an
    arbitrary flag permutation.
 
 The hidden `AQI_SENSOR_STATION` symbol is the scalable composition gate. Every enabled sensor driver

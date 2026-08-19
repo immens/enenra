@@ -69,10 +69,12 @@ class DriverInputGraph final {
     Metric last_observed_metric{};
     MonotonicTimeMs last_applied_ms{};
     MonotonicTimeMs retry_not_before_ms{};
+    DriverState last_driver_state{DriverState::unavailable};
     DriverInputState last_notified_state{DriverInputState::missing};
     bool has_pending{};
     bool has_last_observed{};
     bool has_last_applied{};
+    bool has_driver_state{};
     bool has_notified_state{};
   };
 

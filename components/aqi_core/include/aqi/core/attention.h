@@ -21,17 +21,20 @@ struct ConditionResult {
 
 struct AttentionInputs {
   Metric carbon_dioxide{};
+  Metric total_volatile_organic_compounds{};
   Metric temperature{};
   Metric relative_humidity{};
 };
 
 struct AttentionProfile {
   bool co2_enabled{true};
+  bool voc_enabled{false};
   bool comfort_enabled{true};
 };
 
 struct AttentionSnapshot {
   ConditionResult co2{};
+  ConditionResult voc{};
   ConditionResult comfort{};
   ConditionResult overall{};
   FactorId dominant_factor{FactorId::none};
@@ -52,8 +55,11 @@ class AttentionEvaluator final : public IEvaluator {
   [[nodiscard]] EvaluationStatus evaluate(
       std::span<const Metric> inputs, MonotonicTimeMs now_ms,
       BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept override;
+  /// Replaces the startup profile and clears all transition history.
+  void configure(AttentionProfile profile) noexcept;
   void reset() noexcept override;
   [[nodiscard]] const AttentionSnapshot& last_snapshot() const noexcept { return last_snapshot_; }
+  [[nodiscard]] const AttentionProfile& profile() const noexcept { return profile_; }
 
  private:
   struct ClassifiedValue {
@@ -84,6 +90,7 @@ class AttentionEvaluator final : public IEvaluator {
                                                           CapabilityId contributor) noexcept;
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_voc(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_temperature(const Metric& metric,
                                                      MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_humidity(const Metric& metric,
@@ -93,6 +100,7 @@ class AttentionEvaluator final : public IEvaluator {
 
   AttentionProfile profile_;
   HysteresisTracker co2_tracker_{};
+  HysteresisTracker voc_tracker_{};
   HysteresisTracker temperature_tracker_{};
   HysteresisTracker humidity_tracker_{};
   AttentionSnapshot last_snapshot_{};

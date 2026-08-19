@@ -6,6 +6,7 @@
 #include <span>
 
 #include "aqi/core/driver_input.h"
+#include "aqi/sensors/sensirion_i2c.h"
 #include "bosch_driver.h"
 #include "scd41_driver.h"
 #include "scd4x_protocol.h"
@@ -24,7 +25,7 @@ class IntegrationBus final : public aqi::core::II2cBus {
     last_scd41_command_ = static_cast<std::uint16_t>(bytes[0]) << 8U | bytes[1];
     if (bytes.size() == 5U && last_scd41_command_ == 0xE000U) {
       const std::array<std::uint8_t, 2> value_bytes{bytes[2], bytes[3]};
-      pressure_crc_valid_ = bytes[4] == aqi::sensors::scd4x::crc8(value_bytes);
+      pressure_crc_valid_ = bytes[4] == aqi::sensors::sensirion::crc8(value_bytes);
       pressure_hpa_ = static_cast<std::uint16_t>(bytes[2]) << 8U | bytes[3];
       ++pressure_write_count_;
     }
@@ -80,7 +81,7 @@ class IntegrationBus final : public aqi::core::II2cBus {
       const std::size_t offset = index * 3U;
       bytes[offset] = static_cast<std::uint8_t>(words[index] >> 8U);
       bytes[offset + 1] = static_cast<std::uint8_t>(words[index]);
-      bytes[offset + 2] = aqi::sensors::scd4x::crc8({bytes.data() + offset, 2});
+      bytes[offset + 2] = aqi::sensors::sensirion::crc8({bytes.data() + offset, 2});
     }
     return aqi::core::IoStatus::ok;
   }

@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parent.parent
+
 
 def parse_arguments() -> argparse.Namespace:
     """Parse paths produced by the paired ESP-IDF profile builds."""
@@ -132,6 +134,16 @@ def print_object(
     )
 
 
+def sensor_driver_names() -> list[str]:
+    """Discover optional driver components from the same layout as the integration gate."""
+    drivers = ROOT / "drivers"
+    return [
+        directory.name
+        for directory in sorted(path for path in drivers.iterdir() if path.is_dir())
+        if (directory / "Kconfig").is_file() and (directory / "CMakeLists.txt").is_file()
+    ]
+
+
 def main() -> None:
     """Render the concise profile report used by the repository gate."""
     arguments = parse_arguments()
@@ -145,25 +157,18 @@ def main() -> None:
         f"  image: enabled={enabled_size} B, disabled={disabled_size} B, "
         f"dependency-closure delta={enabled_size - disabled_size} B"
     )
-    print_component(
-        "linked component libscd4x.a",
-        find_entry(component_report, "libscd4x.a"),
-    )
-    print_component(
-        "linked component libbosch_env.a",
-        find_entry(component_report, "libbosch_env.a"),
-    )
-    for label, suffix in (
-        ("wire protocol", "scd4x_protocol.cpp.obj"),
-        ("runtime driver", "scd41_driver.cpp.obj"),
-        ("target composition", "sensor_station.cpp.obj"),
-    ):
-        print_object(
-            label,
-            find_entry(file_report, suffix),
-            arguments.build_directory,
-            suffix,
+    for driver_name in sensor_driver_names():
+        archive_name = f"lib{driver_name}.a"
+        print_component(
+            f"linked component {archive_name}",
+            find_entry(component_report, archive_name),
         )
+    print_object(
+        "target composition",
+        find_entry(file_report, "sensor_station.cpp.obj"),
+        arguments.build_directory,
+        "sensor_station.cpp.obj",
+    )
     print(
         "  object_rodata is a pre-link upper bound for all read-only constants, including strings; "
         "the linker may merge or discard entries."

@@ -4,6 +4,7 @@ aqi_configure_host_target(aqi_core_smoke_test)
 add_test(NAME aqi_core_smoke_test COMMAND aqi_core_smoke_test)
 
 add_executable(aqi_pipeline_test
+    pipeline/absolute_humidity_test.cpp
     pipeline/aggregator_test.cpp
     pipeline/attention_test.cpp
     pipeline/evaluator_test.cpp

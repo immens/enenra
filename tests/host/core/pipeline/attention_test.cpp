@@ -45,6 +45,22 @@ using aqi::core::QualityReason;
   };
 }
 
+[[nodiscard]] Metric unsigned_value(const CapabilityId capability, const std::uint32_t number,
+                                    const std::uint64_t timestamp = 0,
+                                    const MetricQuality quality = MetricQuality::valid,
+                                    const QualityReason reason = QualityReason::none) {
+  return Metric{
+      .capability = capability,
+      .value = MetricValue::from_uint32(number),
+      .timestamp_ms = timestamp,
+      .quality = quality,
+      .reason = reason,
+      .kind = MetricKind::canonical,
+      .provenance = {"test", 2, aqi::core::capability_bit(capability)},
+      .has_value = true,
+  };
+}
+
 [[nodiscard]] AttentionInputs inputs(const float co2, const float temperature = 21.0F,
                                      const float humidity = 40.0F,
                                      const std::uint64_t timestamp = 0) {
@@ -71,6 +87,41 @@ TEST_CASE("attention evaluator classifies CO2 boundaries") {
     CAPTURE(co2);
     CHECK_EQ(evaluator.evaluate(inputs(co2), 0).co2.level, expected);
   }
+}
+
+TEST_CASE("attention evaluator classifies TVOC boundaries and recovery") {
+  constexpr std::array<std::pair<std::uint32_t, ConditionLevel>, 8> cases{{
+      {0U, ConditionLevel::good},
+      {200U, ConditionLevel::good},
+      {201U, ConditionLevel::fair},
+      {600U, ConditionLevel::fair},
+      {601U, ConditionLevel::poor},
+      {2'000U, ConditionLevel::poor},
+      {2'001U, ConditionLevel::very_poor},
+      {60'000U, ConditionLevel::very_poor},
+  }};
+  for (const auto& [tvoc, expected] : cases) {
+    AttentionEvaluator evaluator{
+        {.co2_enabled = true, .voc_enabled = true, .comfort_enabled = true}};
+    AttentionInputs sample = inputs(700.0F);
+    sample.total_volatile_organic_compounds =
+        unsigned_value(CapabilityId::total_volatile_organic_compounds, tvoc);
+    CAPTURE(tvoc);
+    CHECK_EQ(evaluator.evaluate(sample, 0).voc.level, expected);
+  }
+
+  AttentionEvaluator evaluator{{.co2_enabled = true, .voc_enabled = true, .comfort_enabled = true}};
+  AttentionInputs sample = inputs(700.0F);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 700U);
+  CHECK_EQ(evaluator.evaluate(sample, 0).voc.level, ConditionLevel::poor);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 551U);
+  CHECK_EQ(evaluator.evaluate(sample, 1).voc.level, ConditionLevel::poor);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 550U);
+  CHECK_EQ(evaluator.evaluate(sample, 10).voc.level, ConditionLevel::poor);
+  CHECK_EQ(evaluator.evaluate(sample, 120'010).voc.level, ConditionLevel::fair);
 }
 
 TEST_CASE("attention evaluator classifies comfort boundaries") {
@@ -229,14 +280,14 @@ TEST_CASE("attention evaluator reports partial input quality and actions") {
 TEST_CASE("attention evaluator emits the derived metric contract") {
   AttentionEvaluator evaluator;
   const auto snapshot = evaluator.evaluate(inputs(900.0F), 123);
-  CHECK_EQ(snapshot.derived_metrics.size(), 5);
-  if (snapshot.derived_metrics.size() != 5) {
+  CHECK_EQ(snapshot.derived_metrics.size(), 6);
+  if (snapshot.derived_metrics.size() != 6) {
     return;
   }
-  constexpr std::array<CapabilityId, 5> expected{
-      CapabilityId::co2_condition,     CapabilityId::comfort_condition,
-      CapabilityId::overall_attention, CapabilityId::dominant_factor,
-      CapabilityId::primary_action,
+  constexpr std::array<CapabilityId, 6> expected{
+      CapabilityId::co2_condition,     CapabilityId::voc_condition,
+      CapabilityId::comfort_condition, CapabilityId::overall_attention,
+      CapabilityId::dominant_factor,   CapabilityId::primary_action,
   };
   for (std::size_t index = 0; index < expected.size(); ++index) {
     const Metric& metric = snapshot.derived_metrics[index];

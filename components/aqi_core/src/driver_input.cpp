@@ -34,6 +34,8 @@ namespace {
          lhs.provenance.producer_id == rhs.provenance.producer_id &&
          lhs.provenance.source_instance_id == rhs.provenance.source_instance_id &&
          lhs.provenance.contributor_mask == rhs.provenance.contributor_mask &&
+         lhs.provenance.additional_source_instance_ids ==
+             rhs.provenance.additional_source_instance_ids &&
          lhs.has_value == rhs.has_value;
 }
 
@@ -164,6 +166,21 @@ DriverInputGraph::MetricCandidate DriverInputGraph::find_metric(
 void DriverInputGraph::dispatch_binding(Binding& binding, const std::span<const Metric> metrics,
                                         const MonotonicTimeMs now_ms,
                                         DriverInputDispatchResult& result) noexcept {
+  const DriverState driver_state = binding.driver->state();
+  if (!binding.has_driver_state || binding.last_driver_state != driver_state) {
+    if (driver_state == DriverState::initializing) {
+      // Runtime compensation is ephemeral device state. Reinitialization loses it even when the
+      // selected metric did not change, so forget dispatcher pacing and force a fresh application.
+      binding.has_pending = false;
+      binding.has_last_observed = false;
+      binding.has_last_applied = false;
+      binding.has_notified_state = false;
+      binding.retry_not_before_ms = 0;
+    }
+    binding.last_driver_state = driver_state;
+    binding.has_driver_state = true;
+  }
+
   const MetricCandidate candidate = find_metric(metrics, binding.descriptor.capability);
   const DriverInputState observed_state =
       classify(binding.descriptor, candidate.metric, candidate.matching_count, now_ms);
