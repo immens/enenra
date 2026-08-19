@@ -98,6 +98,7 @@ enum class MetricQuality : std::uint8_t {
 enum class QualityReason : std::uint8_t {
   none,
   warming_up,
+  warming_window,
   partial_inputs,
   input_degraded,
   input_stale,

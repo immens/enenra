@@ -4,6 +4,15 @@ CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 
+# ESP-IDF exposes a configurable UART baud only for its custom-UART profile. Keep UART0 on the
+# ESP32-S3 default console pins while making the diagnostic rate explicit and reproducible.
+# Native USB Serial/JTAG remains available as the secondary console and is baud-independent.
+CONFIG_ESP_CONSOLE_UART_CUSTOM=y
+CONFIG_ESP_CONSOLE_UART_CUSTOM_NUM_0=y
+CONFIG_ESP_CONSOLE_UART_TX_GPIO=43
+CONFIG_ESP_CONSOLE_UART_RX_GPIO=44
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=576000
+
 # Project-owned C++ uses explicit status handling rather than exceptions or RTTI.
 CONFIG_COMPILER_CXX_EXCEPTIONS=n
 CONFIG_COMPILER_CXX_RTTI=n
@@ -26,3 +35,4 @@ CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
 CONFIG_AQI_DRIVER_SCD41=y
 CONFIG_AQI_DRIVER_BOSCH_ENV=y
 CONFIG_AQI_DRIVER_SGP30=y
+CONFIG_AQI_DRIVER_SPS30=y

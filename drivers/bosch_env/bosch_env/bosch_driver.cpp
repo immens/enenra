@@ -319,14 +319,16 @@ core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
   next_action_ms_ = core::monotonic_deadline_after(measurement_started_ms_, kCadenceMs);
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
-  static_cast<void>(result.metrics.push_back(
+  metrics_.clear();
+  static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::temperature, temperature, now_ms, identity_)));
   if (measurement.has_humidity) {
-    static_cast<void>(result.metrics.push_back(
+    static_cast<void>(metrics_.push_back(
         raw_metric(core::CapabilityId::relative_humidity, humidity, now_ms, identity_)));
   }
-  static_cast<void>(result.metrics.push_back(
+  static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::atmospheric_pressure, pressure, now_ms, identity_)));
+  result.metrics = metrics_.values();
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;

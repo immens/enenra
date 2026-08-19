@@ -13,7 +13,7 @@
 - основная ценность PoC — локально измерять параметры среды и объяснять состояние воздуха человеку; внешняя автоматизация находится в `ROADMAP.md`;
 - PoC reference — AI-S3 carrier с ESP32-S3-DevKitC-1-compatible header pinout, ESP32-S3-WROOM-1-N16R8 и ESP-IDF v6.0.2; текущий sensor-first профиль работает без дисплея и использует ограниченную UART-диагностику;
 - SCD41, SCD30, SPS30, SGP30 и один положительно определяемый BME280/BMP280-family breakout образуют широкий набор для разработки и тестов, а не production BOM;
-- текущая итерация PoC должна самостоятельно измерять и обрабатывать данные; выбор локального дисплея/input отложен, а Wi-Fi-сервисы, MQTT, Home Assistant, weather, OTA distribution, батарея и trends остаются за пределами итерации.
+- текущая итерация PoC должна самостоятельно измерять и обрабатывать данные; диагностический UART/monitor профиль зафиксирован на 576000 baud, выбор локального дисплея/input отложен, а Wi-Fi-сервисы, MQTT, Home Assistant, weather, OTA distribution, батарея и trends остаются за пределами итерации.
 
 Осталось уточнить состав измерений, сроки обновления, признаки качества, состояния интерфейса и критерии приёмки.
 
@@ -24,10 +24,10 @@
 
 ## P0 — датчики и измерения
 
-1. **Q-SENS-005.** Для SCD41, Bosch BME280/BMP280 и SGP30 initial cadence уже закрыт. Каковы частоты измерения SCD30 и SPS30 и можно ли их менять пользователю?
-2. **Q-SENS-006.** Для SCD41, Bosch BME280/BMP280 и SGP30 initial warm-up/readiness уже закрыты. Какие warm-up/conditioning периоды и правила «данные готовы» применяются после cold boot, wake-up и reset SCD30 и SPS30?
-3. **Q-SENS-007.** Для SCD41, Bosch BME280/BMP280 и SGP30 initial stale/error transitions уже закрыты. Через какое время значения SCD30 и SPS30 становятся stale и через какое число ошибок их drivers переходят в degraded/failed/unavailable?
-4. **Q-SENS-008.** Для SCD41, Bosch BME280/BMP280 и SGP30 initial recovery уже закрыт. Каковы retry/backoff, reset и повторная инициализация SCD30 и SPS30; какие из них могут использовать power-cycle, если будущая hardware profile это позволит?
+1. **Q-SENS-005.** Для SCD41, Bosch BME280/BMP280, SGP30 и SPS30 initial cadence уже закрыт. Какова частота измерения SCD30 и можно ли её менять пользователю?
+2. **Q-SENS-006.** Для SCD41, Bosch BME280/BMP280, SGP30 и SPS30 initial warm-up/readiness уже закрыты. Какие warm-up/conditioning периоды и правила «данные готовы» применяются после cold boot, wake-up и reset SCD30?
+3. **Q-SENS-007.** Для SCD41, Bosch BME280/BMP280, SGP30 и SPS30 initial stale/error transitions уже закрыты. Через какое время значения SCD30 становятся stale и через какое число ошибок его driver переходит в degraded/failed/unavailable?
+4. **Q-SENS-008.** Для SCD41, Bosch BME280/BMP280, SGP30 и SPS30 initial recovery уже закрыт. Каковы retry/backoff, reset и повторная инициализация SCD30; может ли он использовать power-cycle, если будущая hardware profile это позволит?
 5. **Q-SENS-009.** Initial SCD41 slice выполняет только read-only ASC diagnostics. Какие последующие операции обслуживания входят в PoC: SCD forced recalibration/ASC, SPS30 fan cleaning, SGP30 baseline restore/save? Через какие UI они запускаются и кто авторизован?
 6. **Q-SENS-010.** Какие prerequisites и подтверждения нужны перед будущей SCD41 или другой калибровкой, как сообщается длительность/результат и что делать при прерывании питания?
 7. **Q-SENS-011.** Архитектура manufacturer-supported cross-sensor compensation закрыта в `DEC-062`: drivers декларативно принимают только canonical/derived inputs через common orchestration; runtime inputs optional/non-blocking, а calibration references отделены от обычного polling. SCD41 pressure закрыт в `DEC-063`, а SGP30 `absolute_humidity_sensirion_v1`, input range/freshness/pacing/conversion/error behavior — в `DEC-070`. Для будущего SCD30 slice остаётся зафиксировать по datasheet точные ranges, freshness/update intervals, conversion, protocol error handling и последующее поведение; разрешённые calibration/maintenance operations выбираются отдельно.

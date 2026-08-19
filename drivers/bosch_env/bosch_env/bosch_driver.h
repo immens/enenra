@@ -83,6 +83,7 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
   bool recovering_{};
+  core::BoundedVector<core::Metric, 3> metrics_{};
 };
 
 class BoschEnvironmentalProvider final : public core::ISensorDriverProvider {

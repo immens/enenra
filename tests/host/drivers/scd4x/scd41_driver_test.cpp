@@ -438,7 +438,7 @@ TEST_CASE("SCD41 measurement quality transitions after warmup and shutdown") {
   auto result = collect_measurement(*driver, 2'000);
   CHECK_EQ(result.metrics.size(), 3);
   CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
-  for (const auto& metric : result.metrics.values()) {
+  for (const auto& metric : result.metrics) {
     CHECK_EQ(metric.quality, aqi::core::MetricQuality::degraded);
     CHECK_EQ(metric.reason, aqi::core::QualityReason::warming_up);
     CHECK(metric.has_value);
@@ -447,7 +447,7 @@ TEST_CASE("SCD41 measurement quality transitions after warmup and shutdown") {
   CHECK(append_measurement(bus, 900));
   result = collect_measurement(*driver, result.next_action_ms + 120'000);
   CHECK_EQ(result.metrics.size(), 3);
-  for (const auto& metric : result.metrics.values()) {
+  for (const auto& metric : result.metrics) {
     CHECK_EQ(metric.quality, aqi::core::MetricQuality::valid);
   }
 

@@ -40,24 +40,26 @@ When documents disagree, use this order:
 
 ## Current project stage
 
-The repository has a verified native ESP-IDF v6.0.2 scaffold and completed SCD41, Bosch BME280, and
-SGP30 vertical slices. It enforces embedded coding/build-profile and outcome-led MCU design contracts,
-has a structured host-test tree with pinned host-only doctest diagnostics, normal and ASan/UBSan host
-profiles, one staged quick/full validation entry point, and fixed-capacity provider-registry, lifecycle,
-driver-input, aggregation, evaluator, and station-model contracts. The current target composition
-positively identifies all three physical devices, selects canonical sources by fixed priority, supplies
-canonical pressure to SCD41, derives absolute humidity from canonical BME280 temperature/RH for SGP30,
-and evaluates CO2/TVOC/comfort. This integrated path has been flashed and observed on the reference
+The repository has a verified native ESP-IDF v6.0.2 scaffold and completed SCD41, Bosch BME280, SGP30,
+and SPS30 vertical slices. It enforces embedded coding/build-profile and outcome-led MCU design
+contracts, has a structured host-test tree with pinned host-only doctest diagnostics, normal and
+ASan/UBSan host profiles, one staged quick/full validation entry point, and fixed-capacity
+provider-registry, lifecycle, driver-input, aggregation, evaluator, and station-model contracts. The
+current target composition positively identifies all four physical devices, selects canonical sources
+by fixed priority, supplies canonical pressure to SCD41, derives absolute humidity from canonical
+BME280 temperature/RH for SGP30, publishes all ten SPS30 outputs, and evaluates
+CO2/particulate/TVOC/comfort. This integrated path has been flashed and observed on the reference
 hardware. UART output has stable per-owner tags, separate device/canonical/evaluator records, correlated
-fixed-width cycle/stage fields, and isolated compile-time tag-set or all-project DEBUG profiles; the
-ordinary firmware remains INFO-only without runtime tag-level machinery. Numeric metric diagnostics
-resolve canonical units from the shared versioned capability catalog for raw, canonical, and derived
-values without duplicating units in runtime `Metric` storage. No task is active.
+fixed-width cycle/stage fields, and isolated compile-time tag-set or all-project DEBUG profiles; console
+UART and monitor defaults are fixed at 576000, while the ordinary firmware remains INFO-only without
+runtime tag-level machinery. Numeric metric diagnostics resolve canonical units from the shared
+versioned capability catalog for raw, canonical, and derived values without duplicating units in runtime
+`Metric` storage. The host suite contains eleven CTest executables. No task is active.
 `REQ-I2C-01` remains blocked until the final populated-bus timing/electrical/recovery contract is
 accepted; the current 100 kHz/100 ms bench profile is evidence, not that final contract. `Q-SENS-015` is
 deferred to its P1 persistence/inventory slice, and display/input selection remains deferred. Do not
-extend the hardware result into unverified assembled-device accuracy, recovery guarantees, SCD30/SPS30
-support, or long-duration SGP30 stability.
+extend the hardware result into unverified assembled-device accuracy, recovery guarantees, SCD30
+support, SPS30 long-duration fan behavior, or long-duration SGP30 stability.
 
 ## Execution workflow
 

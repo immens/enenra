@@ -62,6 +62,83 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | DIAG-LOG-02 | `complete` | Correlate and align measurement-cycle logs, support build-time DEBUG tag sets, and harden monotonic boundary arithmetic | Shared `cycle`/`phase` layout, comma-separated module selection, saturation tests, target observation, and updated workflow contracts |
 | SGP30-01 | `complete` | Add SGP30 TVOC/eCO2 acquisition and optional canonical-temperature/humidity compensation | Accepted SGP30 profile, shared Sensirion word protocol, versioned absolute-humidity derivation, allocation-free driver/provider, host/full-profile checks, and selected-hardware evidence |
 | DATA-UNIT-01 | `complete` | Make units explicit wherever diagnostics render numeric metrics | Catalog-owned units for raw/canonical/derived values, unit-bearing numeric logs, host contract checks, and no per-metric storage duplication |
+| SPS30-01 | `complete` | Add SPS30 particulate acquisition and complete the accepted particulate evaluation path | Positive SPS30 identity, ten CRC-protected float capabilities, bounded warm-up/recovery, PM2.5/PM10 window evaluation, explicit serial defaults, host/full-profile checks, and selected-hardware evidence |
+| DIAG-UART-01 | `complete` | Raise the bounded diagnostic UART/monitor profile for the four-driver all-DEBUG stream | Fixed 576000 defaults, generated-profile enforcement, build/flash/monitor evidence, and synchronized contracts |
+
+### Completed task packet: `DIAG-UART-01`
+
+Status: complete
+
+Requirements: ARCH-006, ARCH-017; HW-022, HW-024, HW-026; DIAG-004, DIAG-012; TEST-003,
+TEST-009, TEST-012
+
+Depends on: DIAG-LOG-02, SPS30-01, revised DEC-072
+
+Blocked by: none
+
+Scope: raise the maintained ESP-IDF console-UART and monitor defaults from 115200 to 576000, enforce
+the exact value in clean default/no-sensors profiles, update the contributor/agent contracts, and flash
+and observe the selected reference device at the new monitor rate. Do not add runtime baud selection,
+change native USB semantics, or promote all-project DEBUG into the ordinary INFO image.
+
+Acceptance: quick/full gates pass; both generated profiles contain 576000 for console UART and monitor;
+the final all-DEBUG image flashes and produces legible four-driver diagnostics through a monitor invoked
+with `-b 576000`; the ordinary INFO-vs-DEBUG policy and product resource evidence remain unchanged.
+
+Completion evidence: ESP-IDF's custom-UART profile keeps UART0 on the reference GPIO43/GPIO44 pins and
+derives both the console and monitor rate as 576000 in clean default, no-sensors, and all-DEBUG
+configurations. The 208,144-byte all-DEBUG image flashed successfully and the monitor explicitly opened
+at 576000. Target output contained INFO identity, lifecycle, and health snapshots for SCD41, BME280,
+SGP30, and SPS30, while raw measurements from all four remained DEBUG and recurring canonical/evaluator
+records retained their documented levels. Native USB Serial/JTAG remained the independent secondary
+console. The full gate passed with the same 11/11 normal and sanitized host suites and four-driver
+integration contract.
+
+### Completed task packet: `SPS30-01`
+
+Status: complete
+
+Requirements: ARCH-003, ARCH-004, ARCH-006, ARCH-007, ARCH-014 through ARCH-017; HW-026;
+DRV-001 through DRV-005, DRV-007, DRV-008, DRV-011, DRV-013 through DRV-024, DRV-035;
+SPS30-001 through SPS30-006; DATA-001 through DATA-023, DATA-026; MEAS-001 through MEAS-004;
+AGG-001 through AGG-012; EVAL-001 through EVAL-013; AQI-001 through AQI-018; DIAG-002,
+DIAG-004, DIAG-008, DIAG-009, DIAG-013, DIAG-014; TEST-002, TEST-003, TEST-009 through
+TEST-012, TEST-015, TEST-016, TEST-019
+
+Depends on: CORE-REGISTRY-01, ENG-CONTRACT-01, ENG-DRIVER-INTEGRATION-01, DIAG-LOG-02,
+DATA-UNIT-01, DEC-071, DEC-072
+
+Blocked by: none
+
+Scope: add a statically owned SPS30 provider/runtime driver at `0x69`; positively match CRC-valid
+product type and manufacturer serial; use float output, one-second data-ready polling, all ten accepted
+capabilities, maximum 30-second startup stabilization, three-second freshness, and the existing common
+lifecycle policy. Expose one complete sample through a driver-owned bounded metric view rather than a
+copied ten-element return buffer. Add PM2.5/PM10 canonical routing and the accepted bounded 300-bucket
+particulate condition to `indoor_attention_v1`. Leave automatic cleaning configuration unchanged and
+expose no SPS30 maintenance operation. Make the then-effective console/monitor baud explicit
+in maintained defaults. Do not add SCD30, a final common I2C recovery service, persistent inventory,
+fan-cleaning UI, or accuracy claims.
+
+Acceptance: host tests cover official command/CRC/float order, positive and negative identity, data-ready
+behavior, warm-up boundary, range rejection, all ten capability descriptors/metrics, recovery/re-probe,
+unsupported maintenance, shutdown, bounded metric-view lifetime, PM bands/window warm-up/reset/capacity,
+partial input, hysteresis, dominant factor, and action. The integration analyzer discovers the new
+component; default and no-sensors profiles prove inclusion/exclusion; the full gate passes; the serial
+defaults appear in generated target configuration. A flashed all-debug image positively identifies the
+connected SPS30 and observes the expected lifecycle/data/evaluator route without claiming metrological
+accuracy or final bus robustness.
+
+Completion evidence: normal and sanitized host suites pass 11/11 executables; the four-driver
+integration analyzer, Clang-Tidy, embedded policy, and clean default/no-sensors profiles pass through
+`./tools/check.sh full`. Both generated profiles fixed console UART and monitor at the then-accepted
+115200 rate, which was subsequently raised by `DIAG-UART-01`. The ordinary
+enabled image is 205,520 bytes, while direct SPS30 attribution is 3,984 bytes code, 682 bytes read-only
+data, and 1,256 bytes static RAM. The final 208,160-byte all-DEBUG image was flashed to the reference
+AI-S3: product `00080000` and serial `<sensor-serial>` matched, all ten outputs progressed from raw
+`degraded/warming_up` to valid canonical SPS30 metrics after the 30-second gate, and particulate
+evaluation entered the expected `degraded/warming_window` state without an SPS30 acquisition or
+recovery error during the accepted observation.
 
 ### Completed task packet: `DATA-UNIT-01`
 

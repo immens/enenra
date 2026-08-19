@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-SRS baseline: draft v0.23, PoC-only, not approved
+SRS baseline: draft v0.25, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
@@ -11,13 +11,15 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
-- `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and `DATA-UNIT-01` are
-  complete. The current
+- `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `SPS30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and
+  `DATA-UNIT-01` are complete. The current
   target has been flashed on the reference AI-S3 and positively identified SCD41 serial
   `<sensor-serial>` at `0x62`, BME280 chip ID `0x60` at `0x76`, and SGP30 serial `<sensor-serial>` at
-  `0x58`. It schedules all three through fixed-capacity orchestration, selects SCD41 for CO2 and BME280
+  `0x58`, plus SPS30 product `00080000` and serial `<sensor-serial>` at `0x69`. It schedules all four
+  through fixed-capacity orchestration, selects SCD41 for CO2 and BME280
   for temperature/humidity/pressure, applies canonical pressure to SCD41, derives absolute humidity from
-  canonical temperature/RH for SGP30, and evaluates CO2/TVOC/comfort attention. No task is active.
+  canonical temperature/RH for SGP30, selects all ten SPS30 particulate outputs, and evaluates
+  CO2/PM/TVOC/comfort attention. No task is active.
   `REQ-I2C-01` remains blocked
   until the final populated-bus timing/electrical/recovery contract is accepted; the working 100 kHz,
   100 ms, fixed-endpoint bench adapter does not close that package.
@@ -34,7 +36,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   Current breakout modules are supplied from 5 V through their own regulators while SDA/SCL remain a
   3.3 V logic bus. Their interchangeable local pull-ups are not a fixed BOM and one temporary equivalent
   resistance shall not be frozen as a product constant.
-- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SGP30 at `0x58`, SCD41 at `0x62`, and BME280 at `0x76` are positively identified; SCD30 at `0x61` and SPS30 at `0x69` remain candidates until their device-safe identification tasks run.
+- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SGP30 at `0x58`, SCD41 at `0x62`, SPS30 at `0x69`, and BME280 at `0x76` are positively identified; SCD30 at `0x61` remains a candidate until its device-safe identification task runs.
 - Available development/test hardware: SCD41, SCD30, SPS30, SGP30, and a positively identified BME280 breakout. Future Bosch-family modules still require chip-ID matching and expose humidity only when identified as BME280. This is not a production BOM.
 - Mechanics: open breadboard bench with stationary USB power and sensor-specific rated supplies.
 - Initial future UI hierarchy remains summary attention plus dominant factor, CO2/PM/VOC/comfort cards, separate diagnostics, and evaluator-produced action text. No display or input hardware/runtime is selected now.
@@ -46,7 +48,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - An I2C response at an address is not identification. A provider performs a safe positive probe before a physical device instance is created or admitted to the runtime inventory.
 - Sensor support uses a statically registered `ISensorDriverProvider` for safe matching/creation and one project-owned `ISensorDriver` runtime interface for identity, lifecycle, capabilities, scheduling, bounded acquisition, health, diagnostics, maintenance, and shutdown. Dependencies are injected through common interfaces; upper layers contain no model-specific branches and every driver passes a reusable conformance suite.
 - The common sensor-provider registry is allocation-free, keeps at most eight non-owning provider references in registration order, rejects duplicate/full registration, filters by declared endpoint, continues after a provider failure or negative match, and creates a driver only after a positive match. Provider and returned-driver storage remain statically owned by the enabled driver component.
-- The implemented SCD41/Bosch/SGP30 slice includes fixed-capacity metric, source-aggregation, input-dependency,
+- The implemented SCD41/Bosch/SGP30/SPS30 slice includes fixed-capacity metric, source-aggregation, input-dependency,
   evaluator-DAG, and station-snapshot contracts. Long-lived runtime state and graph/evaluator construction
   scratch space use fixed static storage so the ESP-IDF main-task stack is not consumed by large bounded
   objects; steady-state containers remain bounded and recurring heap allocation is absent.
@@ -72,9 +74,15 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   three seconds to SGP30 in unsigned 8.8 form no more often than once per 60 seconds. Canonical pressure
   to SCD30 remains future work under `Q-SENS-011`. External temperature used to determine an SCD41
   offset is a calibration reference, not a live temperature feed.
-- SCD41, Bosch, and SGP30 compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
+- SCD41, Bosch, SGP30, and SPS30 compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
   delays, and failed re-probe pacing. Their device-specific command phases remain concrete; there is no
   lifecycle base-class hierarchy or second scheduler.
+- The accepted SPS30 profile uses positive product/hex-serial identity at `0x69`, float output, one-second
+  data-ready polling, all ten catalog outputs, a maximum 30-second `degraded/warming_up` initialization
+  gate, three-second freshness, and shared bounded recovery with device-specific stop/start commands.
+  Its complete sample uses a driver-owned lifetime-bounded metric view so the scheduler neither copies a
+  greater-than-1 KiB result nor publishes one physical frame across unrelated cycles. Fan-cleaning
+  configuration and manual maintenance remain outside this slice.
 - Missing or failed accepted hardware remains a visible device-health fault even when a lower-priority source supplies the canonical metric. Environmental quality, capability availability, source fallback, and inventory/device health are separate states.
 - Aggregated metrics are immutable. Evaluators append traceable outputs according to a dependency DAG.
 - Evaluators own thresholds and recommendations; presentation metadata owns color, icon, formatting, and visual priority.
@@ -92,8 +100,10 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   owner set, or all project-owned call sites while unselected modules and ESP-IDF subsystems remain at
   the ordinary level. Repeated records share a zero-padded cycle ID and fixed-width phase column so raw,
   canonical, input, evaluation, and snapshot stages group without separator-only records. Paired clean
-  profiles report dependency-closure image delta separately
-  from component/object code, read-only data, and static RAM; numeric product budgets remain open.
+  profiles report dependency-closure image delta separately from direct linked component/object code,
+  read-only data, and static RAM. ESP-IDF's custom UART0 profile retains GPIO43/GPIO44 and fixes console
+  plus monitor at 576000; native USB Serial/JTAG remains the independent secondary path. Numeric product
+  budgets remain open.
 - There is no general local environmental history. An evaluator may hold only bounded algorithm-specific state.
 - Sensor work advances through bounded vertical slices with host and selected-hardware evidence; display/input work resumes only after its hardware and acceptance contract are selected.
 - Project-owned application/domain code uses C++20 without exceptions or RTTI. Core contracts remain host-testable through fakes and deterministic inputs.
@@ -110,7 +120,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   `tests/host/drivers/<family>/`; nested CMake files list test executables explicitly while the host root
   owns shared production libraries and compile policy.
 - Host assertions use the pinned offline doctest v2.5.3 single header under `tests/host/third_party/`.
-  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the six CTest host executables,
+  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the eleven CTest host executables,
   and absent from the ESP-IDF target graph.
 - Freshness, age, ordering, retry, timeout, and hysteresis use unsigned 64-bit monotonic milliseconds.
   Deadline addition saturates at the representation maximum, backward elapsed comparisons become invalid
@@ -130,7 +140,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 
 ## Highest-impact unresolved decisions
 
-- SCD30/SPS30 sampling, warm-up, stale, retry, calibration, and acceptance behavior; later sensor maintenance/configuration operations including SGP30 baseline persistence.
+- SCD30 sampling, warm-up, stale, retry, calibration, and acceptance behavior; later sensor maintenance/configuration operations including SPS30 fan cleaning and SGP30 baseline persistence.
 - I2C pull-up/electrical parameters, final bus timing/recovery, and the on-board RGB GPIO discrepancy.
 - Future display/input hardware, UI runtime, interaction rules, and resource budgets.
 - PoC non-functional budgets, hardware test matrix, and release acceptance evidence.

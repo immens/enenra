@@ -93,6 +93,11 @@ reproducible measurement; a readability claim must make the contract or flow mat
   and strings do not enter the ordinary image. Paired clean profile builds
   report the complete image delta separately from component/object code, read-only data, and static RAM;
   dependency-closure delta is never presented as the size of one driver.
+- Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
+  four-driver stream is not constrained by the earlier 115200 diagnostic transport. ESP-IDF's custom
+  UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
+  generated configuration. Native USB Serial/JTAG remains the preferred secondary path and is
+  independent of this UART rate.
 
 ## Host-testable core
 
@@ -114,7 +119,7 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the six current CTest executables; both normal and ASan/UBSan profiles use the same
+once and linked into the eleven current CTest executables; both normal and ASan/UBSan profiles use the same
 registrations and compile with exceptions and RTTI disabled.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,

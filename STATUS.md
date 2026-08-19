@@ -8,123 +8,98 @@ Active item: none
 
 ## Current outcome
 
-`DATA-UNIT-01` is complete. The runtime data model keeps one canonical unit in the versioned capability
-catalog for measured and derived metrics and deliberately does not repeat that metadata in every
-`Metric`. Evaluator-derived, canonical DEBUG, and applied driver-input records now resolve and render the
-catalog unit whenever they render a numeric value. Thus absolute humidity appears as, for example,
-`value=9.755 unit=g_per_m3`, without per-metric RAM growth or producer-local unit aliases.
+`SPS30-01` is complete. The optional SPS30 component positively identifies product type `00080000`
+and a CRC-valid manufacturer serial at `0x69`, starts big-endian float measurement, polls data-ready at
+one-second cadence, and atomically publishes all ten manufacturer outputs. It uses the common bounded
+lifecycle with a 30-second `degraded/warming_up` initialization gate, three-second freshness, three-error
+stop/start recovery, and five-minute positive re-probe. Automatic fan-cleaning configuration remains
+unchanged; no maintenance operation or persistent sensor write was added.
 
-`SGP30-01` is complete. The repository now contains an optional allocation-free SGP30 provider/driver,
-a shared CRC-protected Sensirion word codec, the versioned `absolute_humidity_sensirion_v1` evaluator,
-generic derived-metric delivery through `DriverInputGraph`, and the TVOC branch of
-`indoor_attention_v1`. SGP30 eCO2 remains the distinct `equivalent_carbon_dioxide` capability and can
-never replace measured CO2.
+The common operation result now returns a driver-owned `std::span<const Metric>` with a documented
+lifetime instead of copying a three-element result container. Existing SCD41, Bosch, and SGP30 drivers
+retain their own fixed metric storage, while SPS30 can expose one complete ten-metric physical frame
+without dynamic allocation, a greater-than-1 KiB copied return object, or multi-cycle partial
+publication.
 
-The implementation preserves the existing architectural boundaries:
+Canonical PM2.5 and PM10 feed the accepted `indoor_attention_v1` particulate branch. Its two fixed
+300-bucket one-second windows retain no unbounded history, enforce gap/reset and partial-input behavior,
+and apply the accepted bands, recovery margins, dwell, dominant-factor, and action rules. The target
+snapshot now reports all sixteen canonical metrics and a complete CO2/particulate/TVOC/comfort summary.
 
-- physical drivers publish raw source metrics and declare typed optional inputs;
-- the aggregator selects canonical sources by fixed priority;
-- evaluators create traceable derived metrics from canonical inputs;
-- the fixed-capacity input graph validates, coalesces, paces, and delivers those metrics without a
-  driver-to-driver dependency;
-- SGP30 composes the existing `DriverLifecycle`; it does not create another warm-up or recovery model.
+`DIAG-UART-01` is complete. ESP-IDF requires the custom-UART choice to expose a non-default console
+rate, so the maintained profile keeps UART0 on the reference GPIO43/GPIO44 pins and fixes both console
+and monitor at 576000. Native USB Serial/JTAG remains the independent secondary console. Clean profiles,
+the all-DEBUG build, a successful flash, and a monitor invocation at the new rate prove the configuration.
 
-For the selected topology this produces the concrete route:
-
-`BME280 T/RH -> canonical selection -> absolute_humidity_sensirion_v1 -> DriverInputGraph -> SGP30`
-
-The derived metric retains the BME280 source identity and contributor capabilities. If temperature and
-RH later come from different canonical sources, the same bounded provenance carries both identities.
-Missing, stale, invalid, or failed compensation remains diagnostic and never stops IAQ acquisition.
+The logging-level audit found no driver-specific asymmetry. Common orchestration emits bounded INFO
+identity, lifecycle, and periodic health records for every detected driver; raw measurements for all
+four drivers remain DEBUG. Source changes, periodic canonical/evaluator summaries, and rate-limited
+driver-input application retain INFO; actionable acquisition/recovery faults retain WARN/ERROR. The
+selected device produced each expected owner tag at its intended level.
 
 ## Selected-hardware evidence
 
-The all-project DEBUG image was built, flashed, and observed through native USB at
-`<serial-port>` on the populated GPIO5/GPIO6 bus:
+The SPS30 acceptance run used the final 208,160-byte (`0x32d20`) all-project DEBUG image then available.
+`DIAG-UART-01` subsequently rebuilt and flashed the same four-driver composition as a 208,144-byte
+(`0x32d10`) image through native USB at `<serial-port>`; ESP-IDF monitor explicitly opened at
+576000 on the populated GPIO5/GPIO6 bus.
 
 - SCD41 positively matched serial `<sensor-serial>` at `0x62`.
 - BME280 positively matched chip ID `0x60` at `0x76`, fallback instance `<fallback-instance>`.
-- SGP30 positively matched CRC-valid serial/feature-set identity, manufacturer serial
-  `<sensor-serial>` at `0x58`.
-- BME280 became `operational` and supplied canonical temperature, RH, and pressure. Its first observed
-  derived absolute-humidity value was `9.755 g/m3`; the graph applied it to SGP30 with producer
-  `absolute_humidity_sensirion_v1` and BME280 provenance.
-- The first 15 SGP30 frames were retained only as raw `0 ppb / 400 ppm`,
-  `degraded/warming_up` diagnostics while the driver remained `initializing` and canonical TVOC/eCO2
-  stayed unavailable.
-- SGP30 then became `operational`; subsequent canonical snapshots contained valid TVOC and distinct
-  eCO2. At the 30-second snapshot the values were `62 ppb` and `522 ppm`; the observed stream varied
-  because these are live sensor signals, not golden values.
-- At that snapshot SCD41, BME280, and SGP30 were all `operational`, with no acquisition or recovery
-  event recorded during the observation.
-- The evaluator summary reported TVOC independently from measured CO2. Before a condition existed the
-  corrected log used `none/unavailable`, not a misleading default `good` level.
+- SGP30 positively matched manufacturer serial `<sensor-serial>` at `0x58`.
+- SPS30 positively matched product type `00080000` and manufacturer serial
+  `<sensor-serial>` at `0x69`, advertising ten capabilities.
+- Before the SPS30 startup gate, complete frames were visible only as raw
+  `degraded/warming_up` diagnostics and canonical particulate metrics remained unavailable.
+- After the gate, SPS30 changed to `operational`; all ten raw and canonical outputs were `valid/none`
+  with SPS30 provenance. One final observed frame contained PM1.0/PM2.5/PM4/PM10 mass values
+  `1.557/1.633/1.633/1.633 ug/m3`, number concentrations
+  `10.507/12.187/12.233/12.238/12.240 particles/cm3`, and typical particle size `0.506 um`.
+- The evaluator reported `particulate=good/degraded/warming_window`, which is the expected bounded
+  state before five minutes of valid PM2.5/PM10 history exist.
+- At the accepted snapshot all four drivers were `operational`; SPS30 reported `last_error=0`,
+  `consecutive_errors=0`, and `recovery_cycle=0`.
+- The 576000 audit run positively identified the same four devices, emitted an INFO health snapshot for
+  each one, and emitted DEBUG raw measurements under `scd41`, `bosch_env`, `sgp30`, and `sps30`.
 
-This proves identity, command timing, warm-up gating, canonical routing, derived-input application, and
-short stable acquisition on the selected hardware. It does not prove sensor accuracy, long-duration
-SGP30 baseline behavior, final populated-bus recovery, or assembled-product acceptance.
-
-## Implemented boundaries
-
-- `SensorProviderRegistry`: at most eight ordered non-owning providers; positive match before static
-  driver construction; explicit duplicate/full/sealed outcomes.
-- `DriverInputGraph`: at most eight drivers, sixteen bindings, and eight external producers; fixed
-  storage, acyclic ordering, quality/age/domain checks, coalescing, pacing, lifecycle reapplication, and
-  bounded diagnostics.
-- `EvaluatorPipeline`: allocation-free dependency DAG; derived outputs remain separate from physical
-  and canonical metrics.
-- `DriverLifecycle`: common fixed-storage error counting, 1/5/30-second recovery selection, and
-  five-minute failed-state re-probe; concrete drivers retain device command phases.
-- SGP30 profile: positive identity at `0x58`, one-second asynchronous IAQ cadence, 12 ms read delay,
-  15-sample initialization, three-second freshness, source-range validation, and no General Call reset.
-- SGP30 humidity input: optional valid derived metric no older than three seconds, unsigned 8.8 command
-  encoding, first eligible application after initialization, then at most once per 60 seconds.
-- TVOC attention: exact fixed bands, dwell/recovery behavior, quality propagation, dominant factor, and
-  action selection in the existing evaluator profile.
-- Optional SGP30 sources disappear from the target graph when `CONFIG_AQI_DRIVER_SGP30=n`; default and
-  no-sensors profiles plus the linear integration analyzer avoid an exponential flag matrix.
-- Normal firmware remains INFO-only. `tools/idf-debug.sh <tag[,tag...]|all>` can compile detail for
-  `sgp30`, `evaluator`, `driver_input`, or any selected owner set without runtime tag machinery in the
-  ordinary image.
+This proves positive identity, command/CRC/float conversion, startup gating, canonical routing,
+particulate-evaluator integration, and short stable acquisition on the selected bench. It does not
+prove sensor accuracy, five-minute on-device window completion, long-duration fan behavior, final
+populated-bus recovery, or assembled-device acceptance.
 
 ## Validation record
 
-- `./tools/check-host.sh normal`: 9/9 CTest executables pass.
-- `./tools/check-host.sh sanitized`: the same 9/9 pass under ASan/UBSan.
-- SGP30 protocol/provider/driver tests cover official command/CRC vectors, serial and feature-set
-  matching, negative identity cases, async cadence, 15-sample initialization, source validation,
-  recovery/re-probe, unsupported maintenance, shutdown, and humidity application.
-- Core tests cover the absolute-humidity formula, invalid/current input handling, complete bounded
-  provenance, evaluator-to-input-to-driver delivery, lifecycle reapplication, TVOC assessment, and the
-  derived capability's `float32`/`g_per_m3` catalog contract.
-- `./tools/check.sh quick`: passes after the unit-diagnostic change.
-- `./tools/check.sh full`: passes, including formatting, embedded policy, shell syntax, ASan/UBSan,
-  Clang-Tidy, driver integration analysis, and clean default/no-sensors target builds.
-- The focused `evaluator,aggregator,driver_input` ESP32-S3 diagnostic profile builds successfully at
-  200,336 bytes (`0x30e90`), with 81% of the 1 MiB app partition free. It was not flashed.
-- Latest ordinary enabled image: 197,616 bytes; no-sensors image: 133,280 bytes; dependency-closure
-  delta: 64,336 bytes. The 32-byte enabled-image increase is the INFO driver-input unit context; DEBUG
-  unit strings remain absent from the ordinary image.
-- Direct linked SGP30 attribution: 4,471 bytes code, 354 bytes read-only data, and 368 bytes static RAM.
-  Shared Sensirion/core/I2C costs are reported separately rather than charged repeatedly to each driver.
-- Latest `all` DEBUG image: 200,048 bytes (`0x30d70`), leaving 81% of the 1 MiB app partition free. It is
-  currently flashed for owner inspection.
+- `./tools/check.sh quick`: passes; normal host suite passes 11/11 CTest executables.
+- `./tools/check.sh full`: passes; the same 11/11 pass under ASan/UBSan, followed by formatting,
+  embedded policy, shell syntax, patch whitespace, Clang-Tidy, the four-driver integration analyzer,
+  and clean default/no-sensors target profiles.
+- SPS30 protocol/provider/driver tests cover official commands, CRC and float order, positive/negative
+  identity, data-ready handling, atomic ten-metric publication, warm-up boundary, physical-domain and
+  cumulative-bin validation, freshness descriptors, consecutive measurement errors, recovery,
+  re-probe, unsupported maintenance, shutdown, and static registration.
+- Particulate evaluator tests cover the 300-bucket window, exact PM2.5/PM10 bands, warm-up, gaps/reset,
+  capacity, partial input, hysteresis, dominant factor, action, and pipeline output.
+- Clean generated default and no-sensors configurations both contain 576000 console-UART and monitor
+  symbols; the build-profile checker enforces them and the all-DEBUG profile contains the same values.
+- Ordinary enabled image: 205,504 bytes; no-sensors image: 133,264 bytes; dependency-closure delta:
+  72,240 bytes.
+- Direct SPS30 attribution: 3,984 bytes code, 682 bytes read-only data, and 1,256 bytes static RAM.
+  Shared core, Sensirion codec, I2C, and target-composition costs are reported separately.
 
 ## Current blockers and limits
 
 - `REQ-I2C-01` remains blocked on the final `Q-HW-005`/`Q-HW-008` timing, clock-stretching, electrical,
   timeout, and software-recovery contract. The working 100 kHz/100 ms fixed-endpoint bench adapter is
   evidence, not that final contract.
+- SCD30 at `0x61` has scan-level ACK evidence only and still lacks its accepted timing, warm-up,
+  freshness, recovery, and maintenance profile.
 - Accepted-inventory persistence and explicit new/replaced-device acceptance remain unimplemented;
-  `Q-SENS-015` is deferred to its P1 persistence slice.
-- SCD30 at `0x61` and SPS30 at `0x69` still have scan-level ACK evidence only.
-- SGP30 baseline save/restore, inceptive baseline, production self-test, and maintenance UI remain under
-  the separate persistence/maintenance decision.
+  `Q-SENS-015` stays deferred to its P1 persistence slice.
+- SPS30 manual cleaning/interval control, SGP30 baseline persistence, numeric release budgets, CI, long
+  hardware runs, and assembled-product accuracy methods remain outside the completed slice.
 - The OLED-like device at `0x3C` remains outside the active headless profile.
-- Numeric product resource budgets, CI, long hardware runs, and assembled-product accuracy methods
-  remain open.
 
 ## Recommended next action
 
-Either close `REQ-I2C-01` before enabling SCD30 clock stretching, or define the bounded SPS30 driver
-profile and implement it as the next isolated phase-6 vertical slice. No next task has been activated.
+Close `REQ-I2C-01` before enabling SCD30 clock stretching, or take `REQ-ROUND-04` to close the remaining
+local UI, persistence, reliability, and PoC acceptance decisions. No next task is active.

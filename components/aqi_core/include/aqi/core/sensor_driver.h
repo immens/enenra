@@ -137,7 +137,7 @@ struct DiagnosticEvent {
 struct DriverOperationResult {
   OperationStatus status{OperationStatus::ok};
   MonotonicTimeMs next_action_ms{};
-  BoundedVector<Metric, 3> metrics{};
+  std::span<const Metric> metrics{static_cast<const Metric*>(nullptr), 0U};
   BoundedVector<DiagnosticEvent, 2> events{};
 };
 

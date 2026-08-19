@@ -139,6 +139,7 @@ std::string_view to_string(const QualityReason value) noexcept {
   constexpr auto names = std::to_array<std::string_view>({
       "none",
       "warming_up",
+      "warming_window",
       "partial_inputs",
       "input_degraded",
       "input_stale",

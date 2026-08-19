@@ -71,6 +71,14 @@ using aqi::core::QualityReason;
   };
 }
 
+[[nodiscard]] AttentionInputs particulate_inputs(const float pm2_5, const float pm10,
+                                                 const std::uint64_t timestamp = 0) {
+  AttentionInputs sample = inputs(700.0F, 21.0F, 40.0F, timestamp);
+  sample.pm2_5 = value(CapabilityId::pm_mass_concentration_2_5, pm2_5, timestamp);
+  sample.pm10 = value(CapabilityId::pm_mass_concentration_10, pm10, timestamp);
+  return sample;
+}
+
 TEST_CASE("attention evaluator classifies CO2 boundaries") {
   constexpr std::array<std::pair<float, ConditionLevel>, 8> cases{{
       {0.0F, ConditionLevel::good},
@@ -122,6 +130,74 @@ TEST_CASE("attention evaluator classifies TVOC boundaries and recovery") {
       unsigned_value(CapabilityId::total_volatile_organic_compounds, 550U);
   CHECK_EQ(evaluator.evaluate(sample, 10).voc.level, ConditionLevel::poor);
   CHECK_EQ(evaluator.evaluate(sample, 120'010).voc.level, ConditionLevel::fair);
+}
+
+TEST_CASE("attention evaluator classifies particulate boundaries provisionally") {
+  struct ParticulateCase {
+    float pm2_5;
+    float pm10;
+    ConditionLevel expected;
+    FactorId factor;
+  };
+  constexpr std::array<ParticulateCase, 8> cases{{
+      {15.0F, 45.0F, ConditionLevel::good, FactorId::pm2_5},
+      {15.1F, 45.0F, ConditionLevel::fair, FactorId::pm2_5},
+      {37.5F, 45.0F, ConditionLevel::fair, FactorId::pm2_5},
+      {37.6F, 45.0F, ConditionLevel::poor, FactorId::pm2_5},
+      {50.1F, 45.0F, ConditionLevel::very_poor, FactorId::pm2_5},
+      {10.0F, 45.1F, ConditionLevel::fair, FactorId::pm10},
+      {10.0F, 75.1F, ConditionLevel::poor, FactorId::pm10},
+      {10.0F, 100.1F, ConditionLevel::very_poor, FactorId::pm10},
+  }};
+  for (const ParticulateCase& test_case : cases) {
+    AttentionEvaluator evaluator{{.co2_enabled = true,
+                                  .voc_enabled = false,
+                                  .comfort_enabled = true,
+                                  .particulate_enabled = true}};
+    const auto result = evaluator.evaluate(particulate_inputs(test_case.pm2_5, test_case.pm10), 0);
+    CAPTURE(test_case.pm2_5);
+    CAPTURE(test_case.pm10);
+    CHECK_EQ(result.particulate.level, test_case.expected);
+    CHECK_EQ(result.particulate.factor, test_case.factor);
+    CHECK_EQ(result.particulate.quality, MetricQuality::degraded);
+    CHECK_EQ(result.particulate.reason, QualityReason::warming_window);
+  }
+}
+
+TEST_CASE("particulate window becomes valid after 300 seconds and resets after a fresh gap") {
+  AttentionEvaluator evaluator{{.co2_enabled = true,
+                                .voc_enabled = false,
+                                .comfort_enabled = true,
+                                .particulate_enabled = true}};
+  for (std::uint64_t second = 0; second < 299; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    const auto snapshot =
+        evaluator.evaluate(particulate_inputs(12.0F, 30.0F, timestamp), timestamp);
+    CHECK_EQ(snapshot.particulate.reason, QualityReason::warming_window);
+  }
+  const auto ready = evaluator.evaluate(particulate_inputs(12.0F, 30.0F, 299'000), 299'000);
+  CHECK_EQ(ready.particulate.level, ConditionLevel::good);
+  CHECK_EQ(ready.particulate.quality, MetricQuality::valid);
+  CHECK_EQ(ready.particulate.reason, QualityReason::none);
+
+  const auto reset = evaluator.evaluate(particulate_inputs(12.0F, 30.0F, 303'001), 303'001);
+  CHECK_EQ(reset.particulate.quality, MetricQuality::degraded);
+  CHECK_EQ(reset.particulate.reason, QualityReason::warming_window);
+}
+
+TEST_CASE("particulate evaluator preserves a current partial input") {
+  AttentionEvaluator evaluator{{.co2_enabled = true,
+                                .voc_enabled = false,
+                                .comfort_enabled = true,
+                                .particulate_enabled = true}};
+  AttentionInputs sample = particulate_inputs(60.0F, 30.0F);
+  sample.pm10 = unavailable(CapabilityId::pm_mass_concentration_10);
+  const auto snapshot = evaluator.evaluate(sample, 0);
+  CHECK_EQ(snapshot.particulate.level, ConditionLevel::very_poor);
+  CHECK_EQ(snapshot.particulate.factor, FactorId::pm2_5);
+  CHECK_EQ(snapshot.particulate.quality, MetricQuality::degraded);
+  CHECK_EQ(snapshot.particulate.reason, QualityReason::partial_inputs);
+  CHECK_EQ(snapshot.primary_action, ActionId::reduce_particle_sources);
 }
 
 TEST_CASE("attention evaluator classifies comfort boundaries") {
@@ -280,14 +356,15 @@ TEST_CASE("attention evaluator reports partial input quality and actions") {
 TEST_CASE("attention evaluator emits the derived metric contract") {
   AttentionEvaluator evaluator;
   const auto snapshot = evaluator.evaluate(inputs(900.0F), 123);
-  CHECK_EQ(snapshot.derived_metrics.size(), 6);
-  if (snapshot.derived_metrics.size() != 6) {
+  CHECK_EQ(snapshot.derived_metrics.size(), 7);
+  if (snapshot.derived_metrics.size() != 7) {
     return;
   }
-  constexpr std::array<CapabilityId, 6> expected{
-      CapabilityId::co2_condition,     CapabilityId::voc_condition,
-      CapabilityId::comfort_condition, CapabilityId::overall_attention,
-      CapabilityId::dominant_factor,   CapabilityId::primary_action,
+  constexpr std::array<CapabilityId, 7> expected{
+      CapabilityId::co2_condition,     CapabilityId::particulate_condition,
+      CapabilityId::voc_condition,     CapabilityId::comfort_condition,
+      CapabilityId::overall_attention, CapabilityId::dominant_factor,
+      CapabilityId::primary_action,
   };
   for (std::size_t index = 0; index < expected.size(); ++index) {
     const Metric& metric = snapshot.derived_metrics[index];

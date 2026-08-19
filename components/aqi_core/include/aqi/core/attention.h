@@ -3,6 +3,8 @@
 /// @file
 /// @brief Bounded indoor-attention evaluator contracts.
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "aqi/core/evaluator.h"
@@ -24,16 +26,20 @@ struct AttentionInputs {
   Metric total_volatile_organic_compounds{};
   Metric temperature{};
   Metric relative_humidity{};
+  Metric pm2_5{};
+  Metric pm10{};
 };
 
 struct AttentionProfile {
   bool co2_enabled{true};
   bool voc_enabled{false};
   bool comfort_enabled{true};
+  bool particulate_enabled{false};
 };
 
 struct AttentionSnapshot {
   ConditionResult co2{};
+  ConditionResult particulate{};
   ConditionResult voc{};
   ConditionResult comfort{};
   ConditionResult overall{};
@@ -85,12 +91,43 @@ class AttentionEvaluator final : public IEvaluator {
     bool has_candidate_{};
   };
 
+  class ParticulateWindow {
+   public:
+    struct Result {
+      float mean{};
+      bool ready{};
+    };
+
+    [[nodiscard]] Result update(const Metric& metric) noexcept;
+    void reset() noexcept;
+
+   private:
+    struct Bucket {
+      float sum{};
+      std::uint16_t count{};
+    };
+
+    static constexpr std::size_t kBucketCount = 300;
+    std::array<Bucket, kBucketCount> buckets_{};
+    float bucket_mean_sum_{};
+    MonotonicTimeMs first_second_{};
+    MonotonicTimeMs last_second_{};
+    MonotonicTimeMs last_sample_timestamp_ms_{};
+    std::uint16_t populated_bucket_count_{};
+    bool has_sample_{};
+  };
+
   [[nodiscard]] static ConditionResult non_current_result(HysteresisTracker& tracker,
                                                           const Metric& metric,
                                                           CapabilityId contributor) noexcept;
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_voc(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] static ConditionResult evaluate_particulate_metric(
+      const Metric& metric, CapabilityId capability, FactorId factor, float recovery_margin,
+      ParticulateWindow& window, HysteresisTracker& tracker, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_particulate(const AttentionInputs& inputs,
+                                                     MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_temperature(const Metric& metric,
                                                      MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_humidity(const Metric& metric,
@@ -100,9 +137,13 @@ class AttentionEvaluator final : public IEvaluator {
 
   AttentionProfile profile_;
   HysteresisTracker co2_tracker_{};
+  HysteresisTracker pm2_5_tracker_{};
+  HysteresisTracker pm10_tracker_{};
   HysteresisTracker voc_tracker_{};
   HysteresisTracker temperature_tracker_{};
   HysteresisTracker humidity_tracker_{};
+  ParticulateWindow pm2_5_window_{};
+  ParticulateWindow pm10_window_{};
   AttentionSnapshot last_snapshot_{};
 };
 

@@ -526,17 +526,19 @@ core::DriverOperationResult Scd41Driver::accepted_measurement(
 
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
-  static_cast<void>(result.metrics.push_back(raw_metric(core::CapabilityId::carbon_dioxide,
-                                                        static_cast<float>(measurement.co2_ppm),
-                                                        now_ms, quality, identity_.instance_id)));
-  static_cast<void>(result.metrics.push_back(
+  metrics_.clear();
+  static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::carbon_dioxide,
+                                                  static_cast<float>(measurement.co2_ppm), now_ms,
+                                                  quality, identity_.instance_id)));
+  static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::temperature,
                  static_cast<float>(measurement.temperature_milli_celsius) / 1'000.0F, now_ms,
                  quality, identity_.instance_id)));
-  static_cast<void>(result.metrics.push_back(
+  static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::relative_humidity,
                  static_cast<float>(measurement.relative_humidity_milli_percent) / 1'000.0F, now_ms,
                  quality, identity_.instance_id)));
+  result.metrics = metrics_.values();
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.23 |
+| Version | 0.25 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -166,6 +166,7 @@ canonical or derived metric
 | HW-023 | A future display/input module shall be selected explicitly and added to the board profile, SRS, and hardware acceptance plan before its implementation begins. |
 | HW-024 | The AI-S3 PoC reference profile shall use the native ESP32-S3 USB connector for ESP-IDF flashing, serial monitoring, and ROM recovery. The CH343P USB-to-UART connector is an optional alternate path and is not required for PoC acceptance. |
 | HW-025 | An on-board RGB LED is not a required PoC product-status interface; if used during bring-up, it shall be treated as an optional debug indicator until behavior is explicitly baselined (`Q-HW-013`). |
+| HW-026 | The maintained headless development profile shall configure the ESP-IDF console UART and serial monitor at 576000 baud so the complete bounded all-DEBUG stream does not make the diagnostic transport the primary bottleneck. Native USB Serial/JTAG monitoring is not throughput-limited by this UART baud setting. |
 
 ### 5.4 Power and physical environment
 
@@ -225,7 +226,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
 | DRV-006 | Destructive or disruptive maintenance operations shall require authorization and confirmation appropriate to the interface (`Q-SENS-009`). |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
-| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41, Bosch BME280/BMP280, and SGP30 profiles are defined in sections 6.4 through 6.6; the corresponding behavior for SCD30 and SPS30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
+| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41, Bosch BME280/BMP280, SGP30, and SPS30 profiles are defined in sections 6.4 through 6.7; the corresponding behavior for SCD30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
 | DRV-010 | Internal temperature/humidity readings used by a multi-function sensor shall remain normal source-identified raw metrics, but their fixed capability priorities may be lower than those of a dedicated ambient sensor. For example, a build profile may prefer BME280 temperature over SCD41 temperature without changing either raw measurement. |
 | DRV-011 | A driver may consume a manufacturer-supported external compensation or calibration reference only through its immutable declared input contract and common orchestration. It shall not read another driver, consume another source's raw metric directly, select a source, or query the aggregator/evaluator pipeline. |
@@ -236,7 +237,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-016 | Driver contracts shall use project-owned transport-independent identifiers, status/result types, monotonic timestamps/deadlines, capability descriptors, metric batches, health data, diagnostic records, and maintenance commands. They shall not expose ESP-IDF, FreeRTOS, third-party-library, or vendor-protocol types to upper layers. |
 | DRV-017 | Bus access, monotonic time, configuration, and persistence required by the driver shall be supplied through explicit project-owned service interfaces. A driver shall not obtain those dependencies through hidden globals. Driver output and events shall leave the driver only through the common bounded result contract. |
 | DRV-018 | A driver shall advance its lifecycle/acquisition/recovery state through bounded non-blocking calls made by the common scheduler. It shall not create an unbounded private task, own the product scheduler, or call the aggregator, evaluators, or presentation components directly. |
-| DRV-019 | Each driver call that can produce data or work shall return a common bounded result containing the operation status and, where applicable, zero or more validated raw metrics, bounded diagnostic/events, and the next monotonic action deadline. A driver-specific failure shall be mapped to a common error category plus bounded typed diagnostic context. |
+| DRV-019 | Each driver call that can produce data or work shall return a common bounded result containing the operation status and, where applicable, a non-owning bounded view of zero or more validated raw metrics, bounded diagnostic/events, and the next monotonic action deadline. Metric storage shall remain owned by the driver and valid until its next non-const lifecycle, acquisition, input, maintenance, or shutdown call; common orchestration shall consume the view before that call and shall not retain it as metric ownership. A driver-specific failure shall be mapped to a common error category plus bounded typed diagnostic context. |
 | DRV-020 | The contract shall support drivers with one or several immutable output capabilities, zero or more immutable input capabilities, differing readiness mechanisms, differing cadences, optional maintenance operations, and multi-step initialization/recovery without adding model-specific branches to an upper layer. An individual acquisition call may legitimately return no metric while a device is not ready. |
 | DRV-021 | Adding a conforming driver shall require only its provider/driver implementation, capability mappings, static registry/build entries, tests, and documentation. Model-name or model-ID switch statements in discovery orchestration, the scheduler, aggregator, evaluators, or UI are prohibited. |
 | DRV-022 | A reusable driver-contract conformance suite shall verify provider matching, lifecycle transitions, output/input descriptor stability, bounded acquisition and input application, malformed-response handling, timeout/NACK behavior, recovery, diagnostics, maintenance rejection when unsupported, and shutdown for every supported driver. |
@@ -268,6 +269,15 @@ Version 0.23 clarifies the existing `DEC-012` unit contract: measured and derive
 canonical unit from the same versioned capability catalog. Runtime metric storage does not duplicate the
 unit, while any diagnostic or presentation consumer that renders a numeric value also renders or
 otherwise supplies the resolved unit.
+
+Version 0.24 adds the SPS30 operating profile, the driver-owned bounded metric-view lifetime needed for
+its ten-value frame, and the explicit initial 115200-baud headless development default accepted in `DEC-071` and
+`DEC-072`. It closes only the SPS30 portions of `Q-SENS-005` through `Q-SENS-008`; fan-cleaning control
+remains under `Q-SENS-009`.
+
+Version 0.25 raises the fixed console-UART and serial-monitor diagnostic profile from 115200 to 576000
+baud under revised `DEC-072`. The ordinary INFO profile remains the default firmware behavior; the
+higher transport rate exists for complete or focused DEBUG builds and the optional UART0/CH343P path.
 
 ### 6.4 Initial SCD41 operating profile
 
@@ -307,6 +317,17 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | SGP30-006 | `absolute_humidity_sensirion_v1` shall derive grams per cubic metre from current canonical temperature `T` in degrees Celsius and relative humidity `RH` in percent using `216.7 * ((RH / 100) * 6.112 * exp((17.62 * T) / (243.12 + T)) / (273.15 + T))`. Its timestamp shall be the older contributor timestamp, quality shall not improve either input, and provenance shall retain both source instance identities. Invalid, non-finite, non-current, future-dated, or otherwise incompatible contributors shall not produce a valid derived metric. |
 | SGP30-007 | The SGP30 driver shall declare optional `absolute_humidity` runtime compensation with `valid` quality only, a maximum age of three seconds, a device-command domain from `1/256` through `65535/256` g/m3 inclusive, and a minimum successful application interval of 60 seconds. Common orchestration shall coalesce newer values. The driver shall round to the nearest unsigned 8.8 fixed-point word, append the required CRC, and apply the first eligible value at the first compatible command boundary after `iaq_init`. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block IAQ acquisition; the sensor continues with its manufacturer-defined default or last safely applied value. |
 | SGP30-008 | This slice shall not read, persist, restore, or activate IAQ or inceptive baselines, run the production self-test, or expose a maintenance operation. Baseline persistence/restore remains a separately accepted persistence/maintenance slice under `Q-SENS-009`; no implicit non-volatile write is permitted. |
+
+### 6.7 Initial SPS30 operating profile
+
+| ID | Requirement |
+|---|---|
+| SPS30-001 | The SPS30 provider shall probe only I2C address `0x69`. A positive match requires a CRC-valid product-type response equal to ASCII `00080000` and a CRC-valid, NUL-terminated, non-zero 16-hex-digit manufacturer serial number, with separator characters ignored only where the manufacturer representation uses them. Address ACK alone is not identity evidence. |
+| SPS30-002 | The runtime driver shall start Measurement-Mode with big-endian IEEE 754 float output, then check the CRC-protected data-ready flag at a fixed one-second cadence. It shall read a measurement only when the flag reports new data; `not_ready` is not an acquisition failure. The cadence and output format shall not be user-configurable in PoC iteration 1. |
+| SPS30-003 | One accepted SPS30 measurement shall decode and emit all ten float outputs in the manufacturer-defined order: four mass concentrations, five number concentrations, and typical particle size. Every two-byte word shall pass the Sensirion CRC. All values shall be finite and non-negative; mass concentrations shall remain within 0 through 1000 micrograms per cubic metre, number concentrations within 0 through 3000 particles per cubic centimetre, and typical particle size within 0 through 10 micrometres. Within each of the mass and number groups, cumulative size-bin values shall not decrease as the upper particle-size bound increases. Any violation rejects the complete frame without overwriting the previous accepted metrics. |
+| SPS30-004 | After starting or restarting Measurement-Mode, the driver shall remain `initializing` until it accepts a complete frame at least 30 seconds after the start command. Earlier complete frames may be exposed only as raw `degraded/warming_up` diagnostics and shall remain ineligible for canonical selection. The first accepted frame at or after 30 seconds shall enter `operational` and be emitted as `valid`. Each accepted SPS30 metric shall be current through an age of three seconds and shall become `stale` when its age exceeds three seconds. |
+| SPS30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin device-specific stop/start reinitialization after delays of 1 second, 5 seconds, and 30 seconds. Each stop and start command shall honor its documented 20 ms completion bound. If all three recovery cycles fail, the driver shall enter `failed` and positively re-probe the same product and serial no more often than once every 300 seconds. A successful recovery shall restart the complete 30-second warm-up. The PoC shall not require a device reset or hardware power-cycle. |
+| SPS30-006 | The initial SPS30 slice shall leave the sensor's automatic fan-cleaning interval unchanged, shall perform no persistent write, and shall expose no maintenance operation. A data-ready miss while the sensor performs its internal automatic cleaning shall not count as an acquisition error; existing metrics shall age and become stale normally until a new complete frame arrives. Manual fan cleaning and cleaning-interval configuration remain under `Q-SENS-009`. |
 
 ## 7. Measurement and data model
 

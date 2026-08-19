@@ -8,8 +8,8 @@ idf_component_register(
     SRC_DIRS "."
     EXCLUDE_SRCS ${main_excluded_sources}
     INCLUDE_DIRS "."
-    REQUIRES aqi_core bosch_env scd4x sgp30 esp_app_format esp_driver_gpio esp_driver_i2c esp_psram
-             esp_system esp_timer freertos log
+    REQUIRES aqi_core bosch_env scd4x sgp30 sps30 esp_app_format esp_driver_gpio esp_driver_i2c
+             esp_psram esp_system esp_timer freertos log
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

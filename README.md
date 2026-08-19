@@ -2,9 +2,11 @@
 
 Native ESP-IDF firmware for the standalone indoor air-quality station specified in
 [`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes hardware-verified SCD41,
-BME280, and SGP30 drivers, fixed-capacity provider/input/lifecycle contracts, priority aggregation,
+BME280, SGP30, and SPS30 drivers, fixed-capacity provider/input/lifecycle contracts, priority aggregation,
 canonical pressure compensation for SCD41, evaluator-derived absolute-humidity compensation for SGP30,
-CO2/TVOC/comfort attention, and a bounded UART model. Display/input selection remains deferred.
+CO2/PM/TVOC/comfort attention, and a bounded diagnostic profile with console UART and serial monitor
+fixed at 576000 baud. Native USB Serial/JTAG remains independent of that UART rate. Display/input
+selection remains deferred.
 
 ## Toolchain
 
@@ -80,8 +82,8 @@ directory with one stable tag or a comma-separated tag set:
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
-Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd41`, `bosch_env`, and
-`sgp30`.
+Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd41`, `bosch_env`,
+`sgp30`, and `sps30`.
 Only tags with DEBUG call sites produce additional records; selecting a set does not raise unrelated
 owners above their ordinary level. The special `all` selector cannot be combined with other tags and
 enables every project-owned DEBUG call site, but intentionally does not enable noisy ESP-IDF subsystem
@@ -126,6 +128,7 @@ components/sensirion_i2c/ shared host-tested Sensirion CRC word codec
 drivers/scd4x/        optional host-tested SCD4x protocol and SCD41 driver
 drivers/bosch_env/    optional host-tested BME280/BMP280 protocol and driver
 drivers/sgp30/        optional host-tested SGP30 protocol and runtime driver
+drivers/sps30/        optional host-tested SPS30 protocol and runtime driver
 profiles/             additive Kconfig defaults used to prove maintained build variants
 tests/host/           deterministic host-test root and shared host build policy
   components/         shared component protocol tests
@@ -133,6 +136,7 @@ tests/host/           deterministic host-test root and shared host build policy
   drivers/scd4x/      SCD4x protocol and SCD41 provider/driver tests
   drivers/bosch_env/  Bosch protocol/driver and SCD41-input integration tests
   drivers/sgp30/      SGP30 protocol/provider/driver tests
+  drivers/sps30/      SPS30 protocol/provider/driver tests
   support/            shared host-test executable support
   third_party/        pinned licensed host-only test dependencies
 tools/                staged and focused build, test, analysis, and size entry points
@@ -148,14 +152,14 @@ Host-test executable entry points remain explicit in the owning nested CMake fil
 See [`docs/DRIVER_INTEGRATION.md`](docs/DRIVER_INTEGRATION.md) for the complete sensor-driver addition
 checklist and the deliberately non-combinatorial profile-test strategy.
 
-The SCD41, BME280, and SGP30 slices are verified on the AI-S3 sensor bus using SDA GPIO5 and SCL GPIO6.
-Product composition in `main` positively identifies all three through static registration seams,
+The SCD41, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5 and SCL
+GPIO6. Product composition in `main` positively identifies all four through static registration seams,
 schedules them with the bounded dependency graph, selects canonical sources by fixed priority, applies
 paced canonical pressure to SCD41, derives absolute humidity from canonical BME280 temperature/RH and
-applies it to SGP30, evaluates CO2/TVOC/comfort, and emits a presentation-neutral snapshot over USB/UART.
-Hardware runs confirmed all three operational lifecycles and the expected warm-up transitions. See
-`STATUS.md` for exact evidence and limits; final I2C discovery/recovery, inventory persistence, SCD30,
-SPS30, particulate evaluation, and display/input remain later work.
+applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits a presentation-neutral snapshot over
+USB/UART. Hardware runs confirmed all four operational lifecycles and the expected warm-up transitions.
+See `STATUS.md` for exact evidence and limits; final I2C discovery/recovery, inventory persistence,
+SCD30, and display/input remain later work.
 
 ## License
 

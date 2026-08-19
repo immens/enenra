@@ -55,7 +55,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 |---|---|---|
 | Sensirion SCD41 | Confirmed | First sensor tested on the board. Measures CO2, temperature and relative humidity |
 | Sensirion SCD30 | Confirmed | Alternative true-CO2 implementation and overlapping-source test coverage |
-| Sensirion SPS30 | Confirmed | Particulate-matter driver and hardware acceptance coverage |
+| Sensirion SPS30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x69`; ten particulate outputs |
 | Sensirion SGP30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; future Bosch-family modules still require chip-ID matching |
 
@@ -75,7 +75,7 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 | `0x58` | ACK | Positively identified SGP30, manufacturer serial `<sensor-serial>` |
 | `0x61` | ACK | SCD30 candidate only |
 | `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
-| `0x69` | ACK | SPS30 candidate only |
+| `0x69` | ACK | Positively identified SPS30, product type `00080000`, manufacturer serial `<sensor-serial>` |
 | `0x76` | ACK | Positively identified BME280, chip ID `0x60`; fallback instance ID `<fallback-instance>` |
 
 The SCD41 variant and serial responses passed CRC validation. Eight consecutive periodic samples were observed without a communication or CRC error: CO2 ranged from 771 to 860 ppm, temperature from 28.710 to 29.741 degrees C, and relative humidity from 49.931 to 53.894% RH. These readings establish communication and plausible conversion only; they do not establish product accuracy, warm-up, sampling, quality, or freshness behavior.
@@ -120,13 +120,38 @@ acquisition or recovery error. This proves the selected canonical-to-derived-to-
 initial SGP30 lifecycle; it does not prove the final populated-bus electrical/recovery contract, baseline
 persistence, long-duration stability, or assembled-device accuracy.
 
+The final 208,160-byte (`0x32d20`) `SPS30-01` all-DEBUG image used the same populated bus and explicitly
+launched the ESP-IDF monitor at 115200 baud. CRC-valid product type `00080000` and serial
+`<sensor-serial>` positively identified the SPS30. Before the 30-second startup-stability gate, the
+driver exposed all ten float outputs only as raw `degraded/warming_up` diagnostics and kept them out of
+canonical selection. It then became `operational`; all ten outputs appeared as valid canonical metrics
+with SPS30 provenance. One observed frame contained PM1.0/PM2.5/PM4/PM10 mass values
+`1.557/1.633/1.633/1.633 ug/m3`, number concentrations
+`10.507/12.187/12.233/12.238/12.240 particles/cm3`, and typical particle size `0.506 um`.
+
+The particulate evaluator consumed canonical PM2.5 and PM10 and reported `degraded/warming_window`
+while its bounded five-minute window was incomplete. No SPS30 acquisition or recovery event occurred
+during the accepted observation. These live values prove command framing, CRC/float conversion,
+lifecycle gating, canonical routing, and evaluator integration only; they do not establish sensor
+accuracy, five-minute on-device completion, long-duration fan behavior, or final populated-bus
+electrical/recovery acceptance.
+
+`DIAG-UART-01` then rebuilt the same four-driver composition with ESP-IDF's custom UART0 profile on the
+reference GPIO43/GPIO44 console pins. The generated console and monitor rates were both 576000; native
+USB Serial/JTAG remained the secondary, baud-independent path. The 208,144-byte (`0x32d10`) all-DEBUG
+image flashed through `<serial-port>`, and the ESP-IDF monitor explicitly opened with `-b 576000`.
+The observed stream contained INFO identification, lifecycle, and periodic health records for all four
+drivers, DEBUG raw measurements for every driver owner, and the expected aggregator/evaluator records.
+This checks diagnostic routing and transport configuration, not sustained UART throughput or a final
+assembled-device logging budget.
+
 ## Next bring-up sequence
 
 1. Close the common I2C timing/electrical/recovery package before treating the fixed SCD41/BME280/SGP30
    bench adapter as the general populated-bus service, especially before SCD30 clock stretching is
    enabled.
-2. Add SCD30 and SPS30 one at a time, beginning with positive identification and host-testable protocol
-   parsing after each driver's timing/maintenance questions are closed.
+2. Add SCD30 after its timing, warm-up, recovery, and maintenance questions are closed; its clock
+   stretching makes the common I2C contract a prerequisite.
 3. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
    hardware is selected; an address ACK and family recollection are not controller identification.
 

@@ -2,19 +2,24 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 
 namespace aqi::core {
 namespace {
 
 constexpr MonotonicTimeMs kWorseningDwellMs = 30'000;
 constexpr MonotonicTimeMs kRecoveryDwellMs = 120'000;
+constexpr MonotonicTimeMs kParticulateFreshnessMs = 3'000;
 constexpr auto kRequiredInputs = std::to_array<CapabilityId>(
     {CapabilityId::carbon_dioxide, CapabilityId::temperature, CapabilityId::relative_humidity});
-constexpr auto kOptionalInputs =
-    std::to_array<CapabilityId>({CapabilityId::total_volatile_organic_compounds});
+constexpr auto kOptionalInputs = std::to_array<CapabilityId>(
+    {CapabilityId::total_volatile_organic_compounds, CapabilityId::pm_mass_concentration_2_5,
+     CapabilityId::pm_mass_concentration_10});
 constexpr auto kOutputs = std::to_array<CapabilityId>(
-    {CapabilityId::co2_condition, CapabilityId::voc_condition, CapabilityId::comfort_condition,
-     CapabilityId::overall_attention, CapabilityId::dominant_factor, CapabilityId::primary_action});
+    {CapabilityId::co2_condition, CapabilityId::particulate_condition, CapabilityId::voc_condition,
+     CapabilityId::comfort_condition, CapabilityId::overall_attention,
+     CapabilityId::dominant_factor, CapabilityId::primary_action});
 constexpr EvaluatorDescriptor kDescriptor{
     .evaluator_id = AttentionEvaluator::kProfileId,
     .required_inputs = kRequiredInputs,
@@ -59,7 +64,7 @@ struct ConditionSummary {
 };
 
 [[nodiscard]] ConditionSummary summarize_conditions(
-    const std::array<const ConditionResult*, 3>& conditions) noexcept {
+    const std::array<const ConditionResult*, 4>& conditions) noexcept {
   ConditionSummary summary{};
   for (const ConditionResult* const condition : conditions) {
     if (condition == nullptr) {
@@ -135,6 +140,32 @@ struct ObservedCondition {
     return {ConditionLevel::poor, FactorId::tvoc};
   }
   return {ConditionLevel::very_poor, FactorId::tvoc};
+}
+
+[[nodiscard]] ObservedCondition classify_pm2_5(const float value) noexcept {
+  if (value <= 15.0F) {
+    return {ConditionLevel::good, FactorId::pm2_5};
+  }
+  if (value <= 37.5F) {
+    return {ConditionLevel::fair, FactorId::pm2_5};
+  }
+  if (value <= 50.0F) {
+    return {ConditionLevel::poor, FactorId::pm2_5};
+  }
+  return {ConditionLevel::very_poor, FactorId::pm2_5};
+}
+
+[[nodiscard]] ObservedCondition classify_pm10(const float value) noexcept {
+  if (value <= 45.0F) {
+    return {ConditionLevel::good, FactorId::pm10};
+  }
+  if (value <= 75.0F) {
+    return {ConditionLevel::fair, FactorId::pm10};
+  }
+  if (value <= 100.0F) {
+    return {ConditionLevel::poor, FactorId::pm10};
+  }
+  return {ConditionLevel::very_poor, FactorId::pm10};
 }
 
 [[nodiscard]] ObservedCondition classify_temperature(const float value) noexcept {
@@ -389,6 +420,73 @@ void AttentionEvaluator::HysteresisTracker::reset() noexcept {
   has_candidate_ = false;
 }
 
+AttentionEvaluator::ParticulateWindow::Result AttentionEvaluator::ParticulateWindow::update(
+    const Metric& metric) noexcept {
+  if (has_sample_ && metric.timestamp_ms == last_sample_timestamp_ms_) {
+    return {
+        .mean = populated_bucket_count_ == 0
+                    ? 0.0F
+                    : bucket_mean_sum_ / static_cast<float>(populated_bucket_count_),
+        .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= kBucketCount,
+    };
+  }
+  if (has_sample_ && (metric.timestamp_ms < last_sample_timestamp_ms_ ||
+                      monotonic_elapsed(metric.timestamp_ms, last_sample_timestamp_ms_) >
+                          kParticulateFreshnessMs)) {
+    reset();
+  }
+
+  const MonotonicTimeMs second = metric.timestamp_ms / 1'000U;
+  if (!has_sample_) {
+    first_second_ = second;
+    last_second_ = second;
+    has_sample_ = true;
+  } else if (second < last_second_) {
+    reset();
+    first_second_ = second;
+    last_second_ = second;
+    has_sample_ = true;
+  } else if (second > last_second_) {
+    for (MonotonicTimeMs clear_second = last_second_ + 1U; clear_second <= second; ++clear_second) {
+      Bucket& expired = buckets_[static_cast<std::size_t>(clear_second % kBucketCount)];
+      if (expired.count != 0U) {
+        bucket_mean_sum_ -= expired.sum / static_cast<float>(expired.count);
+        --populated_bucket_count_;
+        expired = {};
+      }
+    }
+    last_second_ = second;
+  }
+
+  Bucket& bucket = buckets_[static_cast<std::size_t>(second % kBucketCount)];
+  if (bucket.count != 0U) {
+    bucket_mean_sum_ -= bucket.sum / static_cast<float>(bucket.count);
+  } else {
+    ++populated_bucket_count_;
+  }
+  if (bucket.count != std::numeric_limits<std::uint16_t>::max()) {
+    bucket.sum += metric.value.float32_value;
+    ++bucket.count;
+  }
+  bucket_mean_sum_ += bucket.sum / static_cast<float>(bucket.count);
+  last_sample_timestamp_ms_ = metric.timestamp_ms;
+
+  return {
+      .mean = bucket_mean_sum_ / static_cast<float>(populated_bucket_count_),
+      .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= kBucketCount,
+  };
+}
+
+void AttentionEvaluator::ParticulateWindow::reset() noexcept {
+  buckets_ = {};
+  bucket_mean_sum_ = 0.0F;
+  first_second_ = 0;
+  last_second_ = 0;
+  last_sample_timestamp_ms_ = 0;
+  populated_bucket_count_ = 0;
+  has_sample_ = false;
+}
+
 AttentionSnapshot AttentionEvaluator::evaluate(const AttentionInputs& inputs,
                                                const MonotonicTimeMs now_ms) noexcept {
   evaluate_in_place(inputs, now_ms);
@@ -403,6 +501,10 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
   snapshot.co2 = profile_.co2_enabled ? evaluate_co2(inputs.carbon_dioxide, now_ms)
                                       : ConditionResult{.quality = MetricQuality::unavailable,
                                                         .reason = QualityReason::input_unavailable};
+  snapshot.particulate = profile_.particulate_enabled
+                             ? evaluate_particulate(inputs, now_ms)
+                             : ConditionResult{.quality = MetricQuality::unavailable,
+                                               .reason = QualityReason::input_unavailable};
   snapshot.voc = profile_.voc_enabled
                      ? evaluate_voc(inputs.total_volatile_organic_compounds, now_ms)
                      : ConditionResult{.quality = MetricQuality::unavailable,
@@ -412,8 +514,9 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
                          : ConditionResult{.quality = MetricQuality::unavailable,
                                            .reason = QualityReason::input_unavailable};
 
-  const std::array<const ConditionResult*, 3> enabled_conditions{
+  const std::array<const ConditionResult*, 4> enabled_conditions{
       profile_.co2_enabled ? &snapshot.co2 : nullptr,
+      profile_.particulate_enabled ? &snapshot.particulate : nullptr,
       profile_.voc_enabled ? &snapshot.voc : nullptr,
       profile_.comfort_enabled ? &snapshot.comfort : nullptr,
   };
@@ -431,6 +534,8 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
 
   static_cast<void>(snapshot.derived_metrics.push_back(
       derived_condition_metric(CapabilityId::co2_condition, snapshot.co2, now_ms)));
+  static_cast<void>(snapshot.derived_metrics.push_back(
+      derived_condition_metric(CapabilityId::particulate_condition, snapshot.particulate, now_ms)));
   static_cast<void>(snapshot.derived_metrics.push_back(
       derived_condition_metric(CapabilityId::voc_condition, snapshot.voc, now_ms)));
   static_cast<void>(snapshot.derived_metrics.push_back(
@@ -465,10 +570,20 @@ EvaluationStatus AttentionEvaluator::evaluate(
     const std::span<const Metric> inputs, const MonotonicTimeMs now_ms,
     BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept {
   AttentionInputs attention_inputs{};
+  attention_inputs.pm2_5.capability = CapabilityId::pm_mass_concentration_2_5;
+  attention_inputs.pm2_5.quality = MetricQuality::unavailable;
+  attention_inputs.pm2_5.reason = QualityReason::input_unavailable;
+  attention_inputs.pm2_5.kind = MetricKind::canonical;
+  attention_inputs.pm10.capability = CapabilityId::pm_mass_concentration_10;
+  attention_inputs.pm10.quality = MetricQuality::unavailable;
+  attention_inputs.pm10.reason = QualityReason::input_unavailable;
+  attention_inputs.pm10.kind = MetricKind::canonical;
   bool has_co2 = false;
   bool has_voc = false;
   bool has_temperature = false;
   bool has_humidity = false;
+  bool has_pm2_5 = false;
+  bool has_pm10 = false;
   for (const Metric& metric : inputs) {
     switch (metric.capability) {
       case CapabilityId::carbon_dioxide:
@@ -487,11 +602,20 @@ EvaluationStatus AttentionEvaluator::evaluate(
         attention_inputs.relative_humidity = metric;
         has_humidity = true;
         break;
+      case CapabilityId::pm_mass_concentration_2_5:
+        attention_inputs.pm2_5 = metric;
+        has_pm2_5 = true;
+        break;
+      case CapabilityId::pm_mass_concentration_10:
+        attention_inputs.pm10 = metric;
+        has_pm10 = true;
+        break;
       default:
         break;
     }
   }
-  if (!has_co2 || !has_temperature || !has_humidity || (profile_.voc_enabled && !has_voc)) {
+  if (!has_co2 || !has_temperature || !has_humidity || (profile_.voc_enabled && !has_voc) ||
+      (profile_.particulate_enabled && !has_pm2_5 && !has_pm10)) {
     return EvaluationStatus::missing_input;
   }
 
@@ -512,9 +636,13 @@ void AttentionEvaluator::configure(const AttentionProfile profile) noexcept {
 
 void AttentionEvaluator::reset() noexcept {
   co2_tracker_.reset();
+  pm2_5_tracker_.reset();
+  pm10_tracker_.reset();
   voc_tracker_.reset();
   temperature_tracker_.reset();
   humidity_tracker_.reset();
+  pm2_5_window_.reset();
+  pm10_window_.reset();
   last_snapshot_ = {};
 }
 
@@ -556,6 +684,102 @@ ConditionResult AttentionEvaluator::evaluate_voc(const Metric& metric,
       .contributor_mask = capability_bit(kCapability),
       .has_level = true,
   };
+}
+
+ConditionResult AttentionEvaluator::evaluate_particulate_metric(
+    const Metric& metric, const CapabilityId capability, const FactorId factor,
+    const float recovery_margin, ParticulateWindow& window, HysteresisTracker& tracker,
+    const MonotonicTimeMs now_ms) noexcept {
+  if (metric.capability != capability) {
+    tracker.suspend();
+    return ConditionResult{
+        .quality = MetricQuality::invalid,
+        .reason = QualityReason::input_invalid,
+        .contributor_mask = capability_bit(capability),
+        .has_level = false,
+    };
+  }
+  if (!is_current(metric.quality)) {
+    return non_current_result(tracker, metric, capability);
+  }
+  if (!metric.has_value || metric.value.type != ValueType::float32) {
+    tracker.suspend();
+    return ConditionResult{
+        .quality = MetricQuality::invalid,
+        .reason = QualityReason::input_invalid,
+        .contributor_mask = capability_bit(capability),
+        .has_level = false,
+    };
+  }
+
+  const ParticulateWindow::Result window_result = window.update(metric);
+  const ObservedCondition classified = factor == FactorId::pm2_5
+                                           ? classify_pm2_5(window_result.mean)
+                                           : classify_pm10(window_result.mean);
+  const ClassifiedValue observed{classified.level, classified.factor};
+  bool recovery_ready = true;
+  if (tracker.has_committed() && is_worse(tracker.committed().level, observed.level)) {
+    recovery_ready = factor == FactorId::pm2_5
+                         ? high_recovery_ready(window_result.mean, observed.level, recovery_margin,
+                                               {.good = 15.0F, .fair = 37.5F, .poor = 50.0F})
+                         : high_recovery_ready(window_result.mean, observed.level, recovery_margin,
+                                               {.good = 45.0F, .fair = 75.0F, .poor = 100.0F});
+  }
+  const ClassifiedValue committed = tracker.update(observed, recovery_ready, now_ms);
+  return ConditionResult{
+      .level = committed.level,
+      .factor = committed.factor,
+      .quality = window_result.ready ? metric.quality : MetricQuality::degraded,
+      .reason = window_result.ready ? normalized_reason(metric) : QualityReason::warming_window,
+      .contributor_mask = capability_bit(capability),
+      .has_level = true,
+  };
+}
+
+ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& inputs,
+                                                         const MonotonicTimeMs now_ms) noexcept {
+  const ConditionResult pm2_5 =
+      evaluate_particulate_metric(inputs.pm2_5, CapabilityId::pm_mass_concentration_2_5,
+                                  FactorId::pm2_5, 2.0F, pm2_5_window_, pm2_5_tracker_, now_ms);
+  const ConditionResult pm10 =
+      evaluate_particulate_metric(inputs.pm10, CapabilityId::pm_mass_concentration_10,
+                                  FactorId::pm10, 5.0F, pm10_window_, pm10_tracker_, now_ms);
+  const bool pm2_5_current = is_current(pm2_5.quality) && pm2_5.has_level;
+  const bool pm10_current = is_current(pm10.quality) && pm10.has_level;
+  const CapabilityMask contributors = pm2_5.contributor_mask | pm10.contributor_mask;
+
+  if (!pm2_5_current && !pm10_current) {
+    return ConditionResult{
+        .quality = MetricQuality::unavailable,
+        .reason = QualityReason::no_current_input,
+        .contributor_mask = contributors,
+        .has_level = false,
+    };
+  }
+
+  const ConditionResult* selected = pm2_5_current ? &pm2_5 : &pm10;
+  if (pm2_5_current && pm10_current &&
+      (is_worse(pm10.level, pm2_5.level) ||
+       (pm10.level == pm2_5.level && factor_rank(pm10.factor) < factor_rank(pm2_5.factor)))) {
+    selected = &pm10;
+  }
+
+  ConditionResult result = *selected;
+  result.contributor_mask = contributors;
+  if (!pm2_5_current || !pm10_current) {
+    result.quality = MetricQuality::degraded;
+    result.reason = QualityReason::partial_inputs;
+  } else if (pm2_5.quality == MetricQuality::degraded || pm10.quality == MetricQuality::degraded) {
+    result.quality = MetricQuality::degraded;
+    result.reason = pm2_5.reason == QualityReason::warming_window ||
+                            pm10.reason == QualityReason::warming_window
+                        ? QualityReason::warming_window
+                        : QualityReason::input_degraded;
+  } else {
+    result.quality = MetricQuality::valid;
+    result.reason = QualityReason::none;
+  }
+  return result;
 }
 
 ConditionResult AttentionEvaluator::evaluate_co2(const Metric& metric,

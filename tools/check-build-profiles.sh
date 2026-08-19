@@ -17,10 +17,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
+assert_diagnostic_baud() {
+    local config="$1"
+    local symbol
+    for symbol in CONFIG_ESP_CONSOLE_UART_BAUDRATE CONFIG_ESPTOOLPY_MONITOR_BAUD; do
+        if ! rg -q "^${symbol}=576000$" "${config}"; then
+            echo "${config} does not fix ${symbol} at 576000." >&2
+            exit 1
+        fi
+    done
+}
+
 for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
     if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
         "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
     fi
+    rm -f -- "${build_directory}/sdkconfig" "${build_directory}/sdkconfig.old"
 done
 
 "${project_root}/tools/idf.sh" -B "${default_build_directory}" \
@@ -32,6 +44,7 @@ if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
     echo "The default profile did not derive CONFIG_AQI_SENSOR_STATION." >&2
     exit 1
 fi
+assert_diagnostic_baud "${default_config}"
 
 "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
 
@@ -44,6 +57,7 @@ if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
     echo "The no-sensors profile unexpectedly enables CONFIG_AQI_SENSOR_STATION." >&2
     exit 1
 fi
+assert_diagnostic_baud "${no_sensors_config}"
 
 "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
 

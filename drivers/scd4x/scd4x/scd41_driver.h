@@ -83,6 +83,7 @@ class Scd41Driver final : public core::ISensorDriver {
   bool automatic_self_calibration_enabled_{};
   bool reprobe_mode_{};
   core::DriverInputDiagnostic pressure_input_{};
+  core::BoundedVector<core::Metric, 3> metrics_{};
 };
 
 class Scd41Provider final : public core::ISensorDriverProvider {

@@ -408,12 +408,14 @@ core::DriverOperationResult Sgp30Driver::accepted_measurement(
       initializing ? core::MetricQuality::degraded : core::MetricQuality::valid;
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
-  static_cast<void>(result.metrics.push_back(
+  metrics_.clear();
+  static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::total_volatile_organic_compounds, measurement.total_voc_ppb,
                  now_ms, quality, identity_.instance_id)));
-  static_cast<void>(result.metrics.push_back(
-      raw_metric(core::CapabilityId::equivalent_carbon_dioxide, measurement.equivalent_co2_ppm,
-                 now_ms, quality, identity_.instance_id)));
+  static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::equivalent_carbon_dioxide,
+                                                  measurement.equivalent_co2_ppm, now_ms, quality,
+                                                  identity_.instance_id)));
+  result.metrics = metrics_.values();
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;

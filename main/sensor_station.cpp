@@ -25,6 +25,9 @@
 #if CONFIG_AQI_DRIVER_SGP30
 #include "aqi/sensors/sgp30_registration.h"
 #endif
+#if CONFIG_AQI_DRIVER_SPS30
+#include "aqi/sensors/sps30_registration.h"
+#endif
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_err.h"
@@ -76,6 +79,21 @@ constexpr core::ProbeEndpoint kBoschEndpoint{0, 0x76};
 #if CONFIG_AQI_DRIVER_SGP30
 constexpr core::ProbeEndpoint kSgp30Endpoint{0, 0x58};
 #endif
+#if CONFIG_AQI_DRIVER_SPS30
+constexpr core::ProbeEndpoint kSps30Endpoint{0, 0x69};
+#endif
+constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({
+    core::CapabilityId::pm_mass_concentration_1_0,
+    core::CapabilityId::pm_mass_concentration_2_5,
+    core::CapabilityId::pm_mass_concentration_4_0,
+    core::CapabilityId::pm_mass_concentration_10,
+    core::CapabilityId::pm_number_concentration_0_5,
+    core::CapabilityId::pm_number_concentration_1_0,
+    core::CapabilityId::pm_number_concentration_2_5,
+    core::CapabilityId::pm_number_concentration_4_0,
+    core::CapabilityId::pm_number_concentration_10,
+    core::CapabilityId::typical_particle_size,
+});
 
 [[nodiscard]] constexpr bool diagnostic_tag_selected(const std::string_view tags,
                                                      const std::string_view tag) noexcept {
@@ -243,8 +261,8 @@ class EspI2cBus final : public core::II2cBus {
   }
 
   i2c_master_bus_handle_t bus_{};
-  std::array<DeviceSlot, 4> devices_{
-      {{0x58, nullptr}, {0x62, nullptr}, {0x76, nullptr}, {0x77, nullptr}}};
+  std::array<DeviceSlot, 5> devices_{
+      {{0x58, nullptr}, {0x62, nullptr}, {0x69, nullptr}, {0x76, nullptr}, {0x77, nullptr}}};
 };
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -358,11 +376,11 @@ void log_source_change(const core::CanonicalResult& result, const CycleId cycle_
 }
 #endif
 
+#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
                               const CycleId cycle_id) noexcept {
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   if constexpr (!kEvaluatorDebugEnabled) {
     static_cast<void>(metric);
     static_cast<void>(now_ms);
@@ -398,12 +416,8 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
            metric_age_ms(metric, now_ms), static_cast<int>(metric.provenance.producer_id.size()),
            metric.provenance.producer_id.data(), metric.provenance.source_instance_id,
            metric.provenance.additional_source_instance_ids[0]);
-#else
-  static_cast<void>(metric);
-  static_cast<void>(now_ms);
-  static_cast<void>(cycle_id);
-#endif
 }
+#endif
 
 [[nodiscard]] std::string_view condition_level_or_none(
     const core::ConditionResult& condition) noexcept {
@@ -525,10 +539,12 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
 void log_attention_snapshot(const core::AttentionSnapshot& attention,
                             const CycleId cycle_id) noexcept {
   const core::ConditionResult& co2 = attention.co2;
+  const core::ConditionResult& particulate = attention.particulate;
   const core::ConditionResult& voc = attention.voc;
   const core::ConditionResult& comfort = attention.comfort;
   const core::ConditionResult& overall = attention.overall;
   const std::string_view co2_level = condition_level_or_none(co2);
+  const std::string_view particulate_level = condition_level_or_none(particulate);
   const std::string_view voc_level = condition_level_or_none(voc);
   const std::string_view comfort_level = condition_level_or_none(comfort);
   const std::string_view overall_level = condition_level_or_none(overall);
@@ -538,7 +554,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   ESP_LOGI(
       kEvaluatorLogTag,
       AQI_CYCLE_LOG_PREFIX "event=evaluator.snapshot profile=%.*s evaluated_ms=%" PRIu64
-                           " co2=%.*s/%.*s/%.*s particulate=disabled "
+                           " co2=%.*s/%.*s/%.*s particulate=%.*s/%.*s/%.*s "
                            "voc=%.*s/%.*s/%.*s "
                            "comfort=%.*s/%.*s/%.*s overall=%.*s/%.*s/%.*s factor=%.*s "
                            "action_id=%.*s action_text=\"%.*s\"",
@@ -548,11 +564,15 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       static_cast<int>(co2_level.size()), co2_level.data(),
       static_cast<int>(core::to_string(co2.quality).size()), core::to_string(co2.quality).data(),
       static_cast<int>(core::to_string(co2.reason).size()), core::to_string(co2.reason).data(),
-      static_cast<int>(voc_level.size()), voc_level.data(),
-      static_cast<int>(core::to_string(voc.quality).size()), core::to_string(voc.quality).data(),
-      static_cast<int>(core::to_string(voc.reason).size()), core::to_string(voc.reason).data(),
-      static_cast<int>(comfort_level.size()), comfort_level.data(),
-      static_cast<int>(core::to_string(comfort.quality).size()),
+      static_cast<int>(particulate_level.size()), particulate_level.data(),
+      static_cast<int>(core::to_string(particulate.quality).size()),
+      core::to_string(particulate.quality).data(),
+      static_cast<int>(core::to_string(particulate.reason).size()),
+      core::to_string(particulate.reason).data(), static_cast<int>(voc_level.size()),
+      voc_level.data(), static_cast<int>(core::to_string(voc.quality).size()),
+      core::to_string(voc.quality).data(), static_cast<int>(core::to_string(voc.reason).size()),
+      core::to_string(voc.reason).data(), static_cast<int>(comfort_level.size()),
+      comfort_level.data(), static_cast<int>(core::to_string(comfort.quality).size()),
       core::to_string(comfort.quality).data(),
       static_cast<int>(core::to_string(comfort.reason).size()),
       core::to_string(comfort.reason).data(), static_cast<int>(overall_level.size()),
@@ -586,11 +606,13 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 [[nodiscard]] bool configure_evaluator_pipeline(
     core::EvaluatorPipeline& pipeline, core::AbsoluteHumidityEvaluator& humidity_evaluator,
     core::AttentionEvaluator& attention_evaluator) noexcept {
-  constexpr std::array<core::CapabilityId, 4> external_inputs{
+  constexpr std::array<core::CapabilityId, 6> external_inputs{
       core::CapabilityId::carbon_dioxide,
       core::CapabilityId::total_volatile_organic_compounds,
       core::CapabilityId::temperature,
       core::CapabilityId::relative_humidity,
+      core::CapabilityId::pm_mass_concentration_2_5,
+      core::CapabilityId::pm_mass_concentration_10,
   };
   core::PipelineStatus status = pipeline.add(humidity_evaluator);
   if (status == core::PipelineStatus::ok) {
@@ -635,6 +657,14 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     return false;
   }
 #endif
+#if CONFIG_AQI_DRIVER_SPS30
+  const core::ProviderRegistryStatus sps30_status = sensors::register_sps30_provider(registry);
+  if (sps30_status != core::ProviderRegistryStatus::ok) {
+    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
+             static_cast<unsigned>(sps30_status));
+    return false;
+  }
+#endif
   return true;
 }
 
@@ -655,7 +685,7 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::ProviderProbeResult probe{};
-  std::array<DriverSlot, 3> drivers{};
+  std::array<DriverSlot, 4> drivers{};
   std::size_t driver_count{};
   core::CapabilityMask available_capabilities{};
   core::CanonicalResult co2{};
@@ -664,7 +694,8 @@ struct StationRuntime {
   core::CanonicalResult temperature{};
   core::CanonicalResult humidity{};
   core::CanonicalResult pressure{};
-  std::array<core::Metric, 4> evaluator_inputs{};
+  std::array<core::CanonicalResult, kParticulateCapabilities.size()> particulate{};
+  std::array<core::Metric, 6> evaluator_inputs{};
   std::array<core::Metric, 2> driver_inputs{};
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
@@ -764,8 +795,9 @@ void log_periodic_snapshot(const StationRuntime& runtime, const core::MonotonicT
                            const CycleId cycle_id) noexcept {
   ESP_LOGI(kStationLogTag,
            AQI_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
-                                " devices=%u canonical_metrics=6",
-           cycle_id.value, kPhaseSnapshot, now_ms, static_cast<unsigned>(runtime.driver_count));
+                                " devices=%u canonical_metrics=%u",
+           cycle_id.value, kPhaseSnapshot, now_ms, static_cast<unsigned>(runtime.driver_count),
+           static_cast<unsigned>(6U + kParticulateCapabilities.size()));
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {
     const DriverSlot& slot = runtime.drivers[index];
     const core::DriverIdentity& identity = slot.driver->identity();
@@ -790,6 +822,9 @@ void log_periodic_snapshot(const StationRuntime& runtime, const core::MonotonicT
   log_canonical_metric(runtime.temperature.metric, now_ms, cycle_id);
   log_canonical_metric(runtime.humidity.metric, now_ms, cycle_id);
   log_canonical_metric(runtime.pressure.metric, now_ms, cycle_id);
+  for (const core::CanonicalResult& particulate : runtime.particulate) {
+    log_canonical_metric(particulate.metric, now_ms, cycle_id);
+  }
   log_attention_snapshot(runtime.attention_evaluator.last_snapshot(), cycle_id);
 }
 
@@ -809,7 +844,7 @@ void log_periodic_snapshot(const StationRuntime& runtime, const core::MonotonicT
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
       log_event(slot.driver->identity(), current_event, cycle_id);
     }
-    for (const core::Metric& metric : slot.operation.metrics.values()) {
+    for (const core::Metric& metric : slot.operation.metrics) {
       const core::AggregatorStatus status = runtime.aggregator.ingest(metric);
       if (status != core::AggregatorStatus::ok) {
         ESP_LOGE(kAggregatorLogTag,
@@ -842,12 +877,19 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   runtime.temperature = runtime.aggregator.canonical(core::CapabilityId::temperature, now_ms);
   runtime.humidity = runtime.aggregator.canonical(core::CapabilityId::relative_humidity, now_ms);
   runtime.pressure = runtime.aggregator.canonical(core::CapabilityId::atmospheric_pressure, now_ms);
+  for (std::size_t index = 0; index < kParticulateCapabilities.size(); ++index) {
+    runtime.particulate[index] =
+        runtime.aggregator.canonical(kParticulateCapabilities[index], now_ms);
+  }
   log_source_change(runtime.co2, cycle_id);
   log_source_change(runtime.tvoc, cycle_id);
   log_source_change(runtime.equivalent_co2, cycle_id);
   log_source_change(runtime.temperature, cycle_id);
   log_source_change(runtime.humidity, cycle_id);
   log_source_change(runtime.pressure, cycle_id);
+  for (const core::CanonicalResult& particulate : runtime.particulate) {
+    log_source_change(particulate, cycle_id);
+  }
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -982,6 +1024,19 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   }
 #endif
 
+#if CONFIG_AQI_DRIVER_SPS30
+  core::ISensorDriver* sps30 = discover(runtime, kSps30Endpoint);
+  if (sps30 == nullptr) {
+    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=sps30 status=%u",
+             static_cast<unsigned>(runtime.probe.probe.status));
+  } else {
+    log_identified(*sps30);
+    if (!add_driver(runtime, *sps30)) {
+      return false;
+    }
+  }
+#endif
+
   runtime.attention_evaluator.configure({
       .co2_enabled =
           capability_available(runtime.available_capabilities, core::CapabilityId::carbon_dioxide),
@@ -991,6 +1046,10 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
           capability_available(runtime.available_capabilities, core::CapabilityId::temperature) ||
           capability_available(runtime.available_capabilities,
                                core::CapabilityId::relative_humidity),
+      .particulate_enabled = capability_available(runtime.available_capabilities,
+                                                  core::CapabilityId::pm_mass_concentration_2_5) ||
+                             capability_available(runtime.available_capabilities,
+                                                  core::CapabilityId::pm_mass_concentration_10),
   });
 
   const core::DriverInputGraphResult input_graph = runtime.input_graph.build();
@@ -1065,6 +1124,8 @@ void run_sensor_station() noexcept {
     runtime.evaluator_inputs[1] = runtime.tvoc.metric;
     runtime.evaluator_inputs[2] = runtime.temperature.metric;
     runtime.evaluator_inputs[3] = runtime.humidity.metric;
+    runtime.evaluator_inputs[4] = runtime.particulate[1].metric;
+    runtime.evaluator_inputs[5] = runtime.particulate[3].metric;
     const core::PipelineStatus pipeline_status =
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
@@ -1092,6 +1153,9 @@ void run_sensor_station() noexcept {
       log_debug_canonical_metric(runtime.temperature.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.humidity.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.pressure.metric, now_ms, runtime.cycle_id);
+      for (const core::CanonicalResult& particulate : runtime.particulate) {
+        log_debug_canonical_metric(particulate.metric, now_ms, runtime.cycle_id);
+      }
     }
 
     if (accepted_measurement &&
