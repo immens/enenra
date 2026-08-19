@@ -94,7 +94,7 @@ reproducible measurement; a readability claim must make the contract or flow mat
   report the complete image delta separately from component/object code, read-only data, and static RAM;
   dependency-closure delta is never presented as the size of one driver.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
-  four-driver stream is not constrained by the earlier 115200 diagnostic transport. ESP-IDF's custom
+  multi-driver stream is not constrained by the earlier 115200 diagnostic transport. ESP-IDF's custom
   UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
   generated configuration. Native USB Serial/JTAG remains the preferred secondary path and is
   independent of this UART rate.

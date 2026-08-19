@@ -422,7 +422,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
     }
     const std::uint64_t serial = static_cast<std::uint64_t>(words[0]) << 32U |
                                  static_cast<std::uint64_t>(words[1]) << 16U | words[2];
-    if (serial != identity_.serial_number) {
+    if (core::ManufacturerSerial::from_numeric(serial) != identity_.manufacturer_serial) {
       return fail_recovery(core::OperationStatus::invalid_response, now_ms);
     }
     phase_ = Phase::recovery_start;
@@ -651,7 +651,7 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
         .driver_type = "scd41",
         .manufacturer = "Sensirion",
         .model = "SCD41",
-        .serial_number = serial,
+        .manufacturer_serial = core::ManufacturerSerial::from_numeric(serial),
         .bus_id = endpoint_.bus_id,
         .address = endpoint_.address,
         .instance_id = serial,

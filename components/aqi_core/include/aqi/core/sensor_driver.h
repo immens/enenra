@@ -43,6 +43,7 @@ enum class OperationStatus : std::uint8_t {
   timeout,
   bus_error,
   invalid_response,
+  configuration_mismatch,
   invalid_state,
   unsupported,
   capacity_exceeded,

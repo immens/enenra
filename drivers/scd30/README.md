@@ -1,0 +1,26 @@
+# SCD30 driver component
+
+This optional component owns positive SCD30 firmware/text-serial identification, CRC-protected
+big-endian float decoding, fixed two-second measurement-profile validation, one-second data-ready
+polling, the 120-second startup gate, optional canonical-pressure compensation, and bounded soft-reset
+recovery. It implements the common provider, driver, lifecycle, identity, and input contracts; no
+SCD30-specific type is exposed above its registration boundary.
+
+The protocol code is checked against Sensirion's SCD30 interface
+description and generated reference driver. The driver never writes the stored measurement interval,
+calibration, ASC, temperature offset, altitude, or other persistent configuration and exposes no
+maintenance operation.
+
+## Requirement-linked evidence
+
+| Slice | Relevant requirements | Evidence |
+|---|---|---|
+| Positive identity and protocol | `DISC-001`-`DISC-006`, `DISC-014`, `SCD30-001`, `TEST-004` | CRC, firmware, complete 32-byte text-serial, command, flag, and float vectors plus negative identity cases in `scd30_protocol_test` and `scd30_driver_test` |
+| Acquisition and lifecycle | `DRV-001`-`DRV-008`, `DRV-013`-`DRV-024`, `DRV-035`, `SCD30-003`-`SCD30-006` | Stored-interval mismatch, data-ready, atomic frame, startup gate, range, recovery, re-probe, maintenance rejection, and shutdown cases in `scd30_driver_test` |
+| Optional pressure input | `DRV-026`-`DRV-034`, `SCD30-007` | Quality/age/domain/rounding/application/rejection cases in `scd30_driver_test`; source resolution remains common input-graph behavior |
+| Endpoint transport | `HW-010`-`HW-015`, `SCD30-002` | Target adapter gives only `0x61` the accepted 50 kHz, 200 ms SCL-wait, and 250 ms transaction profile; scripted tests reject repeated-start use |
+| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graphs, and the linear integration analyzer |
+
+Selected-hardware identity and runtime evidence are recorded only after a real flash in `STATUS.md`
+and `docs/HARDWARE_POC.md`. The test did not cover electrical behavior or recovery on the final bus, maintenance,
+calibration, long-term stability or accuracy.

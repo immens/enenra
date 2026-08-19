@@ -22,6 +22,9 @@
 #if CONFIG_AQI_DRIVER_SCD41
 #include "aqi/sensors/scd4x_registration.h"
 #endif
+#if CONFIG_AQI_DRIVER_SCD30
+#include "aqi/sensors/scd30_registration.h"
+#endif
 #if CONFIG_AQI_DRIVER_SGP30
 #include "aqi/sensors/sgp30_registration.h"
 #endif
@@ -54,6 +57,9 @@ constexpr char kPhaseRaw[] = "raw";
 constexpr char kPhaseSnapshot[] = "snapshot";
 constexpr char kPhaseSource[] = "source";
 constexpr int kTransactionTimeoutMs = 100;
+constexpr int kScd30TransactionTimeoutMs = 250;
+constexpr std::uint32_t kScd30ClockHz = 50'000;
+constexpr std::uint32_t kScd30SclWaitUs = 200'000;
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
 
@@ -72,6 +78,9 @@ struct CycleId {
 }
 #if CONFIG_AQI_DRIVER_SCD41
 constexpr core::ProbeEndpoint kScd41Endpoint{0, 0x62};
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+constexpr core::ProbeEndpoint kScd30Endpoint{0, 0x61};
 #endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
 constexpr core::ProbeEndpoint kBoschEndpoint{0, 0x76};
@@ -179,7 +188,8 @@ class EspI2cBus final : public core::II2cBus {
       i2c_device_config_t device_config{};
       device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
       device_config.device_address = slot.address;
-      device_config.scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ;
+      device_config.scl_speed_hz = slot.scl_speed_hz;
+      device_config.scl_wait_us = slot.scl_wait_us;
       status = i2c_master_bus_add_device(bus_, &device_config, &slot.handle);
       if (status != ESP_OK) {
         ESP_LOGE(kStationLogTag, "I2C endpoint 0x%02X initialization failed: %s", slot.address,
@@ -215,54 +225,66 @@ class EspI2cBus final : public core::II2cBus {
 
   [[nodiscard]] core::IoStatus write(const std::uint8_t address,
                                      const std::span<const std::uint8_t> bytes) noexcept override {
-    const i2c_master_dev_handle_t device = find_device(address);
-    if (device == nullptr) {
+    const DeviceSlot* const device = find_device(address);
+    if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(
-        i2c_master_transmit(device, bytes.data(), bytes.size(), kTransactionTimeoutMs));
+    return map_esp_status(i2c_master_transmit(device->handle, bytes.data(), bytes.size(),
+                                              device->transaction_timeout_ms));
   }
 
   [[nodiscard]] core::IoStatus read(const std::uint8_t address,
                                     const std::span<std::uint8_t> bytes) noexcept override {
-    const i2c_master_dev_handle_t device = find_device(address);
-    if (device == nullptr) {
+    const DeviceSlot* const device = find_device(address);
+    if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(
-        i2c_master_receive(device, bytes.data(), bytes.size(), kTransactionTimeoutMs));
+    return map_esp_status(i2c_master_receive(device->handle, bytes.data(), bytes.size(),
+                                             device->transaction_timeout_ms));
   }
 
   [[nodiscard]] core::IoStatus write_read(
       const std::uint8_t address, const std::span<const std::uint8_t> write_bytes,
       const std::span<std::uint8_t> read_bytes) noexcept override {
-    const i2c_master_dev_handle_t device = find_device(address);
-    if (device == nullptr) {
+    const DeviceSlot* const device = find_device(address);
+    if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(i2c_master_transmit_receive(device, write_bytes.data(),
-                                                      write_bytes.size(), read_bytes.data(),
-                                                      read_bytes.size(), kTransactionTimeoutMs));
+    return map_esp_status(i2c_master_transmit_receive(
+        device->handle, write_bytes.data(), write_bytes.size(), read_bytes.data(),
+        read_bytes.size(), device->transaction_timeout_ms));
   }
 
  private:
   struct DeviceSlot {
     std::uint8_t address{};
+    std::uint32_t scl_speed_hz{CONFIG_AQI_SENSOR_I2C_CLOCK_HZ};
+    std::uint32_t scl_wait_us{};
+    int transaction_timeout_ms{kTransactionTimeoutMs};
     i2c_master_dev_handle_t handle{};
   };
 
-  [[nodiscard]] i2c_master_dev_handle_t find_device(const std::uint8_t address) const noexcept {
+  [[nodiscard]] const DeviceSlot* find_device(const std::uint8_t address) const noexcept {
     for (const DeviceSlot& slot : devices_) {
       if (slot.address == address) {
-        return slot.handle;
+        return &slot;
       }
     }
     return nullptr;
   }
 
   i2c_master_bus_handle_t bus_{};
-  std::array<DeviceSlot, 5> devices_{
-      {{0x58, nullptr}, {0x62, nullptr}, {0x69, nullptr}, {0x76, nullptr}, {0x77, nullptr}}};
+  std::array<DeviceSlot, 6> devices_{{
+      {.address = 0x58},
+      {.address = 0x61,
+       .scl_speed_hz = kScd30ClockHz,
+       .scl_wait_us = kScd30SclWaitUs,
+       .transaction_timeout_ms = kScd30TransactionTimeoutMs},
+      {.address = 0x62},
+      {.address = 0x69},
+      {.address = 0x76},
+      {.address = 0x77},
+  }};
 };
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -640,6 +662,14 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     return false;
   }
 #endif
+#if CONFIG_AQI_DRIVER_SCD30
+  const core::ProviderRegistryStatus scd30_status = sensors::register_scd30_provider(registry);
+  if (scd30_status != core::ProviderRegistryStatus::ok) {
+    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
+             static_cast<unsigned>(scd30_status));
+    return false;
+  }
+#endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
   const core::ProviderRegistryStatus bosch_status =
       sensors::register_bosch_environmental_provider(registry);
@@ -685,7 +715,7 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::ProviderProbeResult probe{};
-  std::array<DriverSlot, 4> drivers{};
+  std::array<DriverSlot, 5> drivers{};
   std::size_t driver_count{};
   core::CapabilityMask available_capabilities{};
   core::CanonicalResult co2{};
@@ -745,12 +775,37 @@ struct StationRuntime {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_identified(const core::ISensorDriver& driver) noexcept {
   const core::DriverIdentity& identity = driver.identity();
+  if (identity.manufacturer_serial.format == core::ManufacturerSerialFormat::numeric) {
+    ESP_LOGI(identity.driver_type,
+             "event=sensor.identified model=%.*s address=0x%02X instance=0x%012" PRIX64
+             " serial=0x%012" PRIX64
+             " identity=manufacturer firmware=%u.%u firmware_available=%s capabilities=%u",
+             static_cast<int>(identity.model.size()), identity.model.data(), identity.address,
+             identity.instance_id, identity.manufacturer_serial.numeric_value,
+             identity.firmware_version.major, identity.firmware_version.minor,
+             identity.firmware_version.available ? "true" : "false",
+             static_cast<unsigned>(driver.capabilities().size()));
+    return;
+  }
+  if (identity.manufacturer_serial.format == core::ManufacturerSerialFormat::text) {
+    const std::string_view serial = identity.manufacturer_serial.text_view();
+    ESP_LOGI(identity.driver_type,
+             "event=sensor.identified model=%.*s address=0x%02X instance=0x%012" PRIX64
+             " serial=%.*s identity=manufacturer firmware=%u.%u firmware_available=%s "
+             "capabilities=%u",
+             static_cast<int>(identity.model.size()), identity.model.data(), identity.address,
+             identity.instance_id, static_cast<int>(serial.size()), serial.data(),
+             identity.firmware_version.major, identity.firmware_version.minor,
+             identity.firmware_version.available ? "true" : "false",
+             static_cast<unsigned>(driver.capabilities().size()));
+    return;
+  }
   ESP_LOGI(identity.driver_type,
            "event=sensor.identified model=%.*s address=0x%02X instance=0x%012" PRIX64
-           " serial=0x%012" PRIX64 " identity=%s capabilities=%u",
+           " serial=none identity=fallback firmware=%u.%u firmware_available=%s capabilities=%u",
            static_cast<int>(identity.model.size()), identity.model.data(), identity.address,
-           identity.instance_id, identity.serial_number,
-           identity.serial_number == 0 ? "fallback" : "manufacturer",
+           identity.instance_id, identity.firmware_version.major, identity.firmware_version.minor,
+           identity.firmware_version.available ? "true" : "false",
            static_cast<unsigned>(driver.capabilities().size()));
 }
 
@@ -985,6 +1040,19 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   }
 #endif
 
+#if CONFIG_AQI_DRIVER_SCD30
+  core::ISensorDriver* scd30 = discover(runtime, kScd30Endpoint);
+  if (scd30 == nullptr) {
+    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=scd30 status=%u",
+             static_cast<unsigned>(runtime.probe.probe.status));
+  } else {
+    log_identified(*scd30);
+    if (!add_driver(runtime, *scd30)) {
+      return false;
+    }
+  }
+#endif
+
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
   core::ISensorDriver* bosch = discover(runtime, kBoschEndpoint);
   if (bosch == nullptr) {
@@ -1104,6 +1172,12 @@ void run_sensor_station() noexcept {
            CONFIG_AQI_SENSOR_I2C_SDA_GPIO, CONFIG_AQI_SENSOR_I2C_SCL_GPIO,
            CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
            CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS ? "enabled" : "disabled");
+#if CONFIG_AQI_DRIVER_SCD30
+  ESP_LOGI(kStationLogTag,
+           "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32
+           " transaction_timeout_ms=%d",
+           kScd30ClockHz, kScd30SclWaitUs, kScd30TransactionTimeoutMs);
+#endif
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", AQI_DIAGNOSTIC_LOG_TAGS);
 #endif

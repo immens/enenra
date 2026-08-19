@@ -1,0 +1,9 @@
+add_executable(scd30_protocol_test scd30_protocol_test.cpp)
+target_link_libraries(scd30_protocol_test PRIVATE scd30_host aqi_doctest_main)
+aqi_configure_host_target(scd30_protocol_test)
+add_test(NAME scd30_protocol_test COMMAND scd30_protocol_test)
+
+add_executable(scd30_driver_test scd30_driver_test.cpp)
+target_link_libraries(scd30_driver_test PRIVATE scd30_host aqi_doctest_main)
+aqi_configure_host_target(scd30_driver_test)
+add_test(NAME scd30_driver_test COMMAND scd30_driver_test)

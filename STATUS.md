@@ -8,98 +8,89 @@ Active item: none
 
 ## Current outcome
 
-`SPS30-01` is complete. The optional SPS30 component positively identifies product type `00080000`
-and a CRC-valid manufacturer serial at `0x69`, starts big-endian float measurement, polls data-ready at
-one-second cadence, and atomically publishes all ten manufacturer outputs. It uses the common bounded
-lifecycle with a 30-second `degraded/warming_up` initialization gate, three-second freshness, three-error
-stop/start recovery, and five-minute positive re-probe. Automatic fan-cleaning configuration remains
-unchanged; no maintenance operation or persistent sensor write was added.
+`ARCH-DOC-01` is complete. `docs/ARCHITECTURE.md` records the existing five-driver startup and recurring
+data path, driver-input feedback, diagnostics/presentation boundary, interface inheritance, static
+ownership, and non-owning fixed-capacity registrations without changing product behavior or
+implementation contracts.
+It also records that the target currently emits structured headless diagnostics and does not construct a
+complete multi-device `StationSnapshot`; that contract must be revised before presentation implementation.
 
-The common operation result now returns a driver-owned `std::span<const Metric>` with a documented
-lifetime instead of copying a three-element result container. Existing SCD41, Bosch, and SGP30 drivers
-retain their own fixed metric storage, while SPS30 can expose one complete ten-metric physical frame
-without dynamic allocation, a greater-than-1 KiB copied return object, or multi-cycle partial
-publication.
+`SCD30-01` is complete. The optional SCD30 component positively identifies CRC-valid firmware and the
+complete manufacturer text serial at `0x61`, verifies the existing two-second interval without writing
+it, polls readiness once per second, and atomically publishes CRC-validated CO2, temperature, and
+relative-humidity frames. It uses the common bounded lifecycle, a 120-second
+`degraded/warming_up` gate, six-second freshness, device-specific reset/restart recovery, and five-minute
+positive re-probe. ASC, calibration, offsets, altitude, measurement interval, and other persistent
+settings remain unchanged.
 
-Canonical PM2.5 and PM10 feed the accepted `indoor_attention_v1` particulate branch. Its two fixed
-300-bucket one-second windows retain no unbounded history, enforce gap/reset and partial-input behavior,
-and apply the accepted bands, recovery margins, dwell, dominant-factor, and action rules. The target
-snapshot now reports all sixteen canonical metrics and a complete CO2/particulate/TVOC/comfort summary.
-
-`DIAG-UART-01` is complete. ESP-IDF requires the custom-UART choice to expose a non-default console
-rate, so the maintained profile keeps UART0 on the reference GPIO43/GPIO44 pins and fixes both console
-and monitor at 576000. Native USB Serial/JTAG remains the independent secondary console. Clean profiles,
-the all-DEBUG build, a successful flash, and a monitor invocation at the new rate prove the configuration.
-
-The logging-level audit found no driver-specific asymmetry. Common orchestration emits bounded INFO
-identity, lifecycle, and periodic health records for every detected driver; raw measurements for all
-four drivers remain DEBUG. Source changes, periodic canonical/evaluator summaries, and rate-limited
-driver-input application retain INFO; actionable acquisition/recovery faults retain WARN/ERROR. The
-selected device produced each expected owner tag at its intended level.
+The common manufacturer-serial contract now losslessly carries numeric or up-to-32-byte text identity
+without allocation; the 64-bit instance ID remains only a deterministic runtime correlation value.
+The target I2C adapter configures only endpoint `0x61` for 50 kHz, 200 ms SCL-wait, and 250 ms transaction
+timeout. SCD30 consumes the existing optional canonical-pressure input through the common graph; no
+model-specific upper-layer branch was added.
 
 ## Selected-hardware evidence
 
-The SPS30 acceptance run used the final 208,160-byte (`0x32d20`) all-project DEBUG image then available.
-`DIAG-UART-01` subsequently rebuilt and flashed the same four-driver composition as a 208,144-byte
-(`0x32d10`) image through native USB at `<serial-port>`; ESP-IDF monitor explicitly opened at
-576000 on the populated GPIO5/GPIO6 bus.
+The SCD30 acceptance run flashed the five-driver all-project DEBUG image through native USB at
+`<serial-port>`; ESP-IDF monitor opened at 576000 on the populated GPIO5/GPIO6 bus.
 
 - SCD41 positively matched serial `<sensor-serial>` at `0x62`.
 - BME280 positively matched chip ID `0x60` at `0x76`, fallback instance `<fallback-instance>`.
 - SGP30 positively matched manufacturer serial `<sensor-serial>` at `0x58`.
 - SPS30 positively matched product type `00080000` and manufacturer serial
   `<sensor-serial>` at `0x69`, advertising ten capabilities.
-- Before the SPS30 startup gate, complete frames were visible only as raw
-  `degraded/warming_up` diagnostics and canonical particulate metrics remained unavailable.
-- After the gate, SPS30 changed to `operational`; all ten raw and canonical outputs were `valid/none`
-  with SPS30 provenance. One final observed frame contained PM1.0/PM2.5/PM4/PM10 mass values
-  `1.557/1.633/1.633/1.633 ug/m3`, number concentrations
-  `10.507/12.187/12.233/12.238/12.240 particles/cm3`, and typical particle size `0.506 um`.
-- The evaluator reported `particulate=good/degraded/warming_window`, which is the expected bounded
-  state before five minutes of valid PM2.5/PM10 history exist.
-- At the accepted snapshot all four drivers were `operational`; SPS30 reported `last_error=0`,
-  `consecutive_errors=0`, and `recovery_cycle=0`.
-- The 576000 audit run positively identified the same four devices, emitted an INFO health snapshot for
-  each one, and emitted DEBUG raw measurements under `scd41`, `bosch_env`, `sgp30`, and `sps30`.
+- SCD30 positively matched text serial `<sensor-serial>`, firmware `3.66`, and deterministic
+  instance `<sensor-instance>` at `0x61`, advertising three capabilities.
+- The target reported the SCD30 endpoint profile as 50 kHz, 200,000 us SCL wait, and 250 ms transaction
+  timeout while the other devices retained their own endpoint settings.
+- Canonical BME280 pressure around 986.5 hPa was applied through the common input graph to both SCD41
+  and SCD30; absolute humidity continued to feed SGP30 independently.
+- Before 120 seconds, SCD30 frames such as 462.775 ppm, 28.840 degrees C, and 37.363% RH appeared only
+  as raw `degraded/warming_up` diagnostics while SCD41 remained the canonical CO2 source.
+- After the gate, SCD30 became `operational`; valid readings such as 446.723 and 448.988 ppm became
+  canonical CO2 with SCD30 provenance because priority 40000 outranks SCD41 priority 30000.
+- SCD30 reported no acquisition, input-application, or recovery failure during the observation.
 
-This proves positive identity, command/CRC/float conversion, startup gating, canonical routing,
-particulate-evaluator integration, and short stable acquisition on the selected bench. It does not
-prove sensor accuracy, five-minute on-device window completion, long-duration fan behavior, final
-populated-bus recovery, or assembled-device acceptance.
+This proves SCD30 positive identity, command/CRC/float conversion, endpoint-specific transport,
+startup gating, priority selection, pressure-input routing, and short stable acquisition on the selected
+bench. It does not prove sensor accuracy, long-duration stability, final populated-bus recovery, or
+assembled-device acceptance.
 
 ## Validation record
 
-- `./tools/check.sh quick`: passes; normal host suite passes 11/11 CTest executables.
-- `./tools/check.sh full`: passes; the same 11/11 pass under ASan/UBSan, followed by formatting,
-  embedded policy, shell syntax, patch whitespace, Clang-Tidy, the four-driver integration analyzer,
+- `ARCH-DOC-01`: `./tools/check.sh quick` passes all 13 host executables, the five-driver integration
+  contract, formatting, embedded policy, shell syntax, and patch-whitespace checks. The architecture
+  guide was compared with the current interfaces, concrete driver headers, and target composition.
+- `./tools/check.sh quick`: passes; normal host suite passes 13/13 CTest executables.
+- `./tools/check.sh full`: passes; the same 13/13 pass under ASan/UBSan, followed by formatting,
+  embedded policy, shell syntax, patch whitespace, Clang-Tidy, the five-driver integration analyzer,
   and clean default/no-sensors target profiles.
-- SPS30 protocol/provider/driver tests cover official commands, CRC and float order, positive/negative
-  identity, data-ready handling, atomic ten-metric publication, warm-up boundary, physical-domain and
-  cumulative-bin validation, freshness descriptors, consecutive measurement errors, recovery,
-  re-probe, unsupported maintenance, shutdown, and static registration.
-- Particulate evaluator tests cover the 300-bucket window, exact PM2.5/PM10 bands, warm-up, gaps/reset,
-  capacity, partial input, hysteresis, dominant factor, action, and pipeline output.
-- Clean generated default and no-sensors configurations both contain 576000 console-UART and monitor
-  symbols; the build-profile checker enforces them and the all-DEBUG profile contains the same values.
-- Ordinary enabled image: 205,504 bytes; no-sensors image: 133,264 bytes; dependency-closure delta:
-  72,240 bytes.
-- Direct SPS30 attribution: 3,984 bytes code, 682 bytes read-only data, and 1,256 bytes static RAM.
-  Shared core, Sensirion codec, I2C, and target-composition costs are reported separately.
+- SCD30 protocol/provider/driver tests cover official commands, CRC/float/text-serial/firmware behavior,
+  positive/negative identity, configuration mismatch, readiness, atomic frame validation, warm-up,
+  freshness, pressure input, all recovery stages, complete failed-to-reprobe timing, unsupported
+  maintenance, shutdown, conformance, and static registration.
+- Ordinary enabled image: 213,872 bytes; no-sensors image: 133,264 bytes; dependency-closure delta:
+  80,608 bytes.
+- Direct SCD30 attribution: 5,225 bytes code, 386 bytes read-only data, and 744 bytes static RAM. Shared
+  core, Sensirion codec, I2C, and target-composition costs are reported separately.
 
 ## Current blockers and limits
 
 - `REQ-I2C-01` remains blocked on the final `Q-HW-005`/`Q-HW-008` timing, clock-stretching, electrical,
-  timeout, and software-recovery contract. The working 100 kHz/100 ms fixed-endpoint bench adapter is
-  evidence, not that final contract.
-- SCD30 at `0x61` has scan-level ACK evidence only and still lacks its accepted timing, warm-up,
-  freshness, recovery, and maintenance profile.
+  default-endpoint timeout, and software-recovery contract. The working endpoint profiles are evidence,
+  not that final common contract.
 - Accepted-inventory persistence and explicit new/replaced-device acceptance remain unimplemented;
   `Q-SENS-015` stays deferred to its P1 persistence slice.
 - SPS30 manual cleaning/interval control, SGP30 baseline persistence, numeric release budgets, CI, long
   hardware runs, and assembled-product accuracy methods remain outside the completed slice.
+- SCD41 enters lifecycle `operational` after its first accepted frame while retaining
+  `degraded/warming_up` metric quality; SCD30 and SPS30 retain lifecycle `initializing` through their full
+  warm-up gates. The distinction is currently permitted by their accepted profiles but deserves a
+  separate consistency review before presentation maps lifecycle state.
 - The OLED-like device at `0x3C` remains outside the active headless profile.
 
 ## Recommended next action
 
-Close `REQ-I2C-01` before enabling SCD30 clock stretching, or take `REQ-ROUND-04` to close the remaining
-local UI, persistence, reliability, and PoC acceptance decisions. No next task is active.
+Before implementing presentation, define the complete bounded multi-device station-view contract that
+will replace or revise the currently unused narrow `StationSnapshot`. Otherwise select the next bounded
+phase-6 task or close the remaining `REQ-I2C-01` questions before implementing common discovery/recovery.

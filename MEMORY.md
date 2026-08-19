@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-19
 
-SRS baseline: draft v0.25, PoC-only, not approved
+SRS baseline: draft v0.26, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
@@ -11,18 +11,22 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
-- `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `SPS30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and
+- `docs/ARCHITECTURE.md` is the descriptive source map for startup discovery, recurring raw/canonical/
+  derived flow, driver-input feedback, interface inheritance, and static/non-owning ownership. The target
+  does not yet construct a complete multi-device presentation snapshot; the existing narrow
+  `StationSnapshot` is unused and must not be treated as the final UI contract.
+- `CORE-INPUT-01`, `BOSCH-ENV-01`, `SGP30-01`, `SPS30-01`, `SCD30-01`, `DIAG-LOG-01`, `DIAG-LOG-02`, and
   `DATA-UNIT-01` are complete. The current
   target has been flashed on the reference AI-S3 and positively identified SCD41 serial
   `<sensor-serial>` at `0x62`, BME280 chip ID `0x60` at `0x76`, and SGP30 serial `<sensor-serial>` at
-  `0x58`, plus SPS30 product `00080000` and serial `<sensor-serial>` at `0x69`. It schedules all four
-  through fixed-capacity orchestration, selects SCD41 for CO2 and BME280
+  `0x58`, SPS30 product `00080000` and serial `<sensor-serial>` at `0x69`, and SCD30 text serial
+  `<sensor-serial>`, firmware `3.66`, and instance `<sensor-instance>` at `0x61`. It schedules
+  all five through fixed-capacity orchestration, selects SCD30 for CO2 after its warm-up and BME280
   for temperature/humidity/pressure, applies canonical pressure to SCD41, derives absolute humidity from
   canonical temperature/RH for SGP30, selects all ten SPS30 particulate outputs, and evaluates
-  CO2/PM/TVOC/comfort attention. No task is active.
-  `REQ-I2C-01` remains blocked
-  until the final populated-bus timing/electrical/recovery contract is accepted; the working 100 kHz,
-  100 ms, fixed-endpoint bench adapter does not close that package.
+  CO2/PM/TVOC/comfort attention. `SCD30-01` is complete under the accepted `DEC-073` profile.
+  `REQ-I2C-01` remains blocked until the final populated-bus timing/electrical/recovery contract is
+  accepted; the working per-endpoint bench profiles do not close that package.
 
 ## Stable product facts
 
@@ -36,7 +40,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   Current breakout modules are supplied from 5 V through their own regulators while SDA/SCL remain a
   3.3 V logic bus. Their interchangeable local pull-ups are not a fixed BOM and one temporary equivalent
   resistance shall not be frozen as a product constant.
-- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SGP30 at `0x58`, SCD41 at `0x62`, SPS30 at `0x69`, and BME280 at `0x76` are positively identified; SCD30 at `0x61` remains a candidate until its device-safe identification task runs.
+- A populated-bus scan returned ACKs at `0x3C`, `0x58`, `0x61`, `0x62`, `0x69`, and `0x76`. The owner reports `0x3C` as an SSD1306-family or similar OLED module, but its exact controller is unverified and display work remains deferred. SGP30 at `0x58`, SCD30 at `0x61`, SCD41 at `0x62`, SPS30 at `0x69`, and BME280 at `0x76` are positively identified.
 - Available development/test hardware: SCD41, SCD30, SPS30, SGP30, and a positively identified BME280 breakout. Future Bosch-family modules still require chip-ID matching and expose humidity only when identified as BME280. This is not a production BOM.
 - Mechanics: open breadboard bench with stationary USB power and sensor-specific rated supplies.
 - Initial future UI hierarchy remains summary attention plus dominant factor, CO2/PM/VOC/comfort cards, separate diagnostics, and evaluator-produced action text. No display or input hardware/runtime is selected now.
@@ -46,6 +50,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 ## Stable architecture decisions
 
 - An I2C response at an address is not identification. A provider performs a safe positive probe before a physical device instance is created or admitted to the runtime inventory.
+- Manufacturer serial identity is allocation-free but lossless: the common self-contained discriminated value preserves complete numeric or up-to-32-byte text serials. A deterministic 64-bit `instance_id` may hash that value for runtime correlation but cannot replace it as persistent identity evidence.
 - Sensor support uses a statically registered `ISensorDriverProvider` for safe matching/creation and one project-owned `ISensorDriver` runtime interface for identity, lifecycle, capabilities, scheduling, bounded acquisition, health, diagnostics, maintenance, and shutdown. Dependencies are injected through common interfaces; upper layers contain no model-specific branches and every driver passes a reusable conformance suite.
 - The common sensor-provider registry is allocation-free, keeps at most eight non-owning provider references in registration order, rejects duplicate/full registration, filters by declared endpoint, continues after a provider failure or negative match, and creates a driver only after a positive match. Provider and returned-driver storage remain statically owned by the enabled driver component.
 - The implemented SCD41/Bosch/SGP30/SPS30 slice includes fixed-capacity metric, source-aggregation, input-dependency,
@@ -72,9 +77,11 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   is not persistent. Derived `absolute_humidity_sensirion_v1` is also implemented: it combines current
   canonical temperature and RH with complete bounded provenance and feeds valid values no older than
   three seconds to SGP30 in unsigned 8.8 form no more often than once per 60 seconds. Canonical pressure
-  to SCD30 remains future work under `Q-SENS-011`. External temperature used to determine an SCD41
+  to SCD30 is implemented at 700–1400 hPa, at most three seconds old and at most once per 60 seconds under
+  `DEC-073`; the target run applied canonical BME280 pressure and selected SCD30 as canonical CO2 after
+  its 120-second warm-up. External temperature used to determine an SCD41
   offset is a calibration reference, not a live temperature feed.
-- SCD41, Bosch, SGP30, and SPS30 compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
+- SCD41, SCD30, Bosch, SGP30, and SPS30 compose one fixed-storage `DriverLifecycle` policy value for error counting, recovery
   delays, and failed re-probe pacing. Their device-specific command phases remain concrete; there is no
   lifecycle base-class hierarchy or second scheduler.
 - The accepted SPS30 profile uses positive product/hex-serial identity at `0x69`, float output, one-second
@@ -120,7 +127,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
   `tests/host/drivers/<family>/`; nested CMake files list test executables explicitly while the host root
   owns shared production libraries and compile policy.
 - Host assertions use the pinned offline doctest v2.5.3 single header under `tests/host/third_party/`.
-  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the eleven CTest host executables,
+  It is MIT-licensed, compiled without exceptions/RTTI, linked only into the thirteen CTest host executables,
   and absent from the ESP-IDF target graph.
 - Freshness, age, ordering, retry, timeout, and hysteresis use unsigned 64-bit monotonic milliseconds.
   Deadline addition saturates at the representation maximum, backward elapsed comparisons become invalid
@@ -140,7 +147,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 
 ## Highest-impact unresolved decisions
 
-- SCD30 sampling, warm-up, stale, retry, calibration, and acceptance behavior; later sensor maintenance/configuration operations including SPS30 fan cleaning and SGP30 baseline persistence.
+- Later sensor maintenance/configuration operations including SCD calibration, SPS30 fan cleaning, and SGP30 baseline persistence.
 - I2C pull-up/electrical parameters, final bus timing/recovery, and the on-board RGB GPIO discrepancy.
 - Future display/input hardware, UI runtime, interaction rules, and resource budgets.
 - PoC non-functional budgets, hardware test matrix, and release acceptance evidence.
@@ -155,6 +162,7 @@ tasks.
 - Unresolved decisions: `docs/OPEN_QUESTIONS.md`
 - Accepted decision rationale: `docs/DECISIONS.md`
 - Accepted engineering constraints: `docs/ENGINEERING_BASELINE.md`
+- Implemented flow, hierarchy, and ownership map: `docs/ARCHITECTURE.md`
 - Current hardware profile: `docs/HARDWARE_POC.md`
 - Non-normative future candidates: `docs/ROADMAP.md`
 - Phase order and task-packet template: `PLAN.md`

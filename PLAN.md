@@ -64,6 +64,95 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | DATA-UNIT-01 | `complete` | Make units explicit wherever diagnostics render numeric metrics | Catalog-owned units for raw/canonical/derived values, unit-bearing numeric logs, host contract checks, and no per-metric storage duplication |
 | SPS30-01 | `complete` | Add SPS30 particulate acquisition and complete the accepted particulate evaluation path | Positive SPS30 identity, ten CRC-protected float capabilities, bounded warm-up/recovery, PM2.5/PM10 window evaluation, explicit serial defaults, host/full-profile checks, and selected-hardware evidence |
 | DIAG-UART-01 | `complete` | Raise the bounded diagnostic UART/monitor profile for the four-driver all-DEBUG stream | Fixed 576000 defaults, generated-profile enforcement, build/flash/monitor evidence, and synchronized contracts |
+| SCD30-01 | `complete` | Add SCD30 true-CO2, temperature, humidity, and optional pressure-compensation support | Positive identity, lossless text serial, endpoint-specific clock-stretch transport, bounded lifecycle/input behavior, host/profile checks, and selected-hardware evidence |
+| ARCH-DOC-01 | `complete` | Document the implemented sensor/data flow and class hierarchy | Reviewable startup/runtime/feedback diagrams, ownership and polymorphism map, source links, and documentation index/handoff updates |
+
+### Completed task packet: `ARCH-DOC-01`
+
+Status: complete
+
+Requirements: ARCH-001 through ARCH-017; HW-010 through HW-014; DISC-001 through DISC-014;
+DRV-001 through DRV-035; DATA-001 through DATA-026; MEAS-001 through MEAS-010;
+AGG-001 through AGG-012; EVAL-001 through EVAL-013; DIAG-001 through DIAG-014; UI-001 through UI-017
+
+Depends on: SCD30-01, CORE-INPUT-01, ENG-DESIGN-02, DIAG-LOG-02
+
+Blocked by: none; this records existing accepted contracts and implementation and does not select
+deferred presentation hardware or resolve an open `Q-*` item
+
+Scope: add one non-normative architecture guide that distinguishes startup discovery from recurring
+measurement flow, follows raw/canonical/derived/attention/diagnostic data through the current headless
+composition, makes the bounded driver-input feedback path explicit, and documents actual interface
+inheritance plus composition/ownership. Link every diagram node to its owning source/header and state
+which future presentation and persistence boundaries remain unimplemented. Do not add code, create new
+interfaces, infer product behavior, or duplicate the SRS as a second normative specification.
+
+Acceptance: diagrams and explanatory tables agree with the current five-driver source graph; inheritance
+uses only `II2cBus`, `ISensorDriverProvider`, `ISensorDriver`, and `IEvaluator`; `DriverLifecycle`,
+registries, aggregator, pipelines, and the composition root are shown as value composition/non-owning
+registration rather than false base classes; driver inputs originate only from canonical/derived metrics;
+the document index and agent handoff point to the guide; repository quick checks pass.
+
+Completion evidence: `docs/ARCHITECTURE.md` now contains a component-dependency diagram, startup
+discovery/topology flow, recurring raw-to-canonical-to-derived flow, constrained driver-input feedback,
+one-cycle sequence, data ownership/lifetime table, interface-inheritance diagram, composition/ownership
+diagram, and direct source map. It explicitly distinguishes the implemented headless diagnostics endpoint
+from the currently unused and incomplete `StationSnapshot` UI boundary. The guide is linked from the
+repository/document indexes and mandatory agent reading order. `./tools/check.sh quick` passes all 13
+host executables, the five-driver integration contract, embedded policy, formatting, shell syntax, and
+patch-whitespace checks. No product requirement, public API, source code, or build behavior changed.
+
+### Completed task packet: `SCD30-01`
+
+Status: complete
+
+Requirements: HW-010 through HW-015; DISC-001 through DISC-008; DRV-001 through DRV-005,
+DRV-007, DRV-008, DRV-011, DRV-013 through DRV-035; DATA-001 through DATA-023, DATA-026;
+MEAS-001 through MEAS-010; AGG-001 through AGG-012; DIAG-002, DIAG-004, DIAG-008, DIAG-009,
+DIAG-012 through DIAG-014; TEST-002 through TEST-004, TEST-009 through TEST-012, TEST-015
+
+Depends on: CORE-INPUT-01, ENG-DRIVER-INTEGRATION-01, DIAG-LOG-02, DATA-UNIT-01
+
+Blocked by: none; the owner accepted `DEC-073`, closing the SCD30 portions of `Q-SENS-005` through
+`Q-SENS-008`, `Q-SENS-011`, and the endpoint-specific clock-stretch portion of `Q-HW-005`
+
+Scope: positively identify SCD30 at `0x61` from CRC-valid manufacturer serial and
+firmware evidence; require the existing two-second non-volatile measurement interval without silently
+rewriting it; poll readiness once per second; publish one atomic CRC-validated big-endian float frame;
+apply the accepted warm-up, freshness, range, shared lifecycle, recovery, and optional canonical-pressure
+rules; and add the complete optional-driver integration, host/full-profile, flash, and target-observation
+evidence. Use the ESP-IDF per-device configuration to run only SCD30 at 50 kHz with a bound covering its
+documented 150 ms clock stretching, while retaining the existing rate for other endpoints. Do not add
+maintenance/calibration writes, hardware power cycling, inventory persistence, final general bus
+recovery, or assembled-device accuracy claims.
+
+Accepted profile: two-second fixed sensor interval, one-second data-ready polling, 120-second
+`degraded/warming_up` gate, six-second freshness, three consecutive failures before the common
+1/5/30-second soft-reset/restart recovery and five-minute positive re-probe, no hardware power-cycle,
+and optional valid canonical pressure from 700 through 1400 hPa with three-second freshness, whole-hPa
+rounding, coalescing, and at most one application per 60 seconds. The driver leaves ASC, FRC, temperature
+offset, altitude, and every other persistent setting unchanged and exposes no maintenance operation.
+
+Acceptance: official protocol vectors cover command/CRC/float/serial/firmware behavior; host tests cover
+positive and negative matching, a non-default stored interval, readiness, complete-frame validation,
+warm-up/freshness, pressure input, recovery/re-probe, unsupported maintenance, shutdown, and conformance;
+the integration analyzer and quick/full gates pass; and the selected hardware is flashed and observed
+through identity, warm-up, canonical source selection/fallback, pressure application, and short stable
+acquisition without claiming final populated-bus recovery or metrological accuracy.
+
+Completion evidence: the common identity value now losslessly stores either a numeric serial or up to
+32 text bytes without allocation. Normal and sanitized host profiles pass all 13 executables, including
+SCD30 protocol/provider/driver coverage and the complete failed-to-five-minute-reprobe path. The static
+integration analyzer finds five optional drivers; Clang-Tidy and clean default/no-sensors target builds
+pass. The ordinary enabled image is 213,872 bytes versus 133,264 bytes for no-sensors; direct SCD30
+attribution is 5,225 bytes code, 386 bytes read-only data, and 744 bytes static RAM. An all-DEBUG image
+flashed to the reference AI-S3 positively identified SCD30 text serial `<sensor-serial>`,
+firmware `3.66`, and instance `<sensor-instance>` at `0x61`. The endpoint used 50 kHz, 200 ms SCL wait,
+and 250 ms transaction timeout while other endpoints retained their profiles. Canonical BME280 pressure
+was applied to both SCD41 and SCD30; early SCD30 frames remained raw `degraded/warming_up`, and after the
+120-second gate SCD30 became the valid canonical CO2 source by priority. No SCD30 acquisition or recovery
+event occurred during the observed run. This is integration/lifecycle evidence, not final bus recovery,
+long-duration stability, or metrological acceptance.
 
 ### Completed task packet: `DIAG-UART-01`
 

@@ -2,6 +2,9 @@
 
 Last updated: 2026-08-19
 
+[Architecture](ARCHITECTURE.md) shows how the station discovers drivers, reads sensors
+and sends compensation inputs back to them.
+
 For each optional driver, check registration, builds with and without the driver, tests
 and documentation. See `SRS.md` for the required behavior.
 
@@ -47,6 +50,7 @@ given another model-specific Boolean expression.
 | `tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, lifecycle/conformance, malformed response, recovery, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
 | `drivers/<family>/README.md` and license/attribution files | Record the component boundary, manufacturer-code provenance, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
+| `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
 
 The endpoint entry in `main/sensor_station.cpp` is temporary ownership of the current fixed bench

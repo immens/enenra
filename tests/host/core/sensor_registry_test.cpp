@@ -24,6 +24,7 @@ using aqi::core::IoStatus;
 using aqi::core::ISensorDriver;
 using aqi::core::ISensorDriverProvider;
 using aqi::core::MaintenanceOperation;
+using aqi::core::ManufacturerSerial;
 using aqi::core::MonotonicTimeMs;
 using aqi::core::OperationStatus;
 using aqi::core::ProbeEndpoint;
@@ -54,7 +55,7 @@ class FakeDriver final : public ISensorDriver {
       : identity_{.driver_type = "fake",
                   .manufacturer = "test",
                   .model = "fake",
-                  .serial_number = 1,
+                  .manufacturer_serial = ManufacturerSerial::from_numeric(1),
                   .bus_id = endpoint.bus_id,
                   .address = endpoint.address,
                   .instance_id = 1} {}

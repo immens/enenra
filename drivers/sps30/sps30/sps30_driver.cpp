@@ -293,7 +293,7 @@ core::DriverOperationResult Sps30Driver::service_recovery(
     }
     std::uint64_t serial{};
     if (sps30::decode_serial_number(frame, serial) != sps30::IdentityDecodeStatus::ok ||
-        serial != identity_.serial_number) {
+        core::ManufacturerSerial::from_numeric(serial) != identity_.manufacturer_serial) {
       return fail_recovery(core::OperationStatus::invalid_response, now_ms);
     }
     reprobe_mode_ = false;
@@ -485,7 +485,7 @@ core::ProbeResult Sps30Provider::step_probe(core::II2cBus& bus,
         .driver_type = "sps30",
         .manufacturer = "Sensirion",
         .model = "SPS30",
-        .serial_number = serial,
+        .manufacturer_serial = core::ManufacturerSerial::from_numeric(serial),
         .bus_id = endpoint_.bus_id,
         .address = endpoint_.address,
         .instance_id = serial,

@@ -1,0 +1,12 @@
+menu "AQI sensor drivers"
+
+    config AQI_DRIVER_SCD30
+        bool "Enable the SCD30 driver"
+        default y
+        select AQI_SENSOR_STATION
+        help
+            Compile the SCD30 provider, runtime driver, and current target
+            composition path. Disable this option to remove their code and
+            inactive registrations from the firmware image.
+
+endmenu

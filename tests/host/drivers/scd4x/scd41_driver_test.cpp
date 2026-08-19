@@ -204,7 +204,8 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   aqi::core::ISensorDriver* const driver = provider.create(bus);
   CHECK_EQ(result.state, aqi::core::ProbeState::matched);
   CHECK_NE(driver, nullptr);
-  CHECK_EQ(result.identity.serial_number, kSerialNumber);
+  CHECK_EQ(result.identity.manufacturer_serial,
+           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK(result.automatic_self_calibration_enabled);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -396,7 +397,8 @@ TEST_CASE("SCD41 provider has a static registry entry") {
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (driver != nullptr) {
-    CHECK_EQ(driver->identity().serial_number, kSerialNumber);
+    CHECK_EQ(driver->identity().manufacturer_serial,
+             aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
   }
 }
 

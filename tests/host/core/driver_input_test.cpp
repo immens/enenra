@@ -66,7 +66,7 @@ class FakeDriver final : public ISensorDriver {
       : identity_{.driver_type = "fake",
                   .manufacturer = "test",
                   .model = "fake",
-                  .serial_number = instance_id,
+                  .manufacturer_serial = ManufacturerSerial::from_numeric(instance_id),
                   .bus_id = 0,
                   .address = static_cast<std::uint8_t>(instance_id),
                   .instance_id = instance_id} {}

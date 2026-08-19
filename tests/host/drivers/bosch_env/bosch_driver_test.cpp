@@ -176,7 +176,7 @@ TEST_CASE("Bosch provider requires positive chip identity and exposes fallback i
     return;
   }
   CHECK_EQ(driver->identity().model, "bme280");
-  CHECK_EQ(driver->identity().serial_number, 0);
+  CHECK_FALSE(driver->identity().manufacturer_serial.has_value());
   CHECK_EQ(driver->identity().address, 0x76);
   CHECK_NE(driver->identity().instance_id, 0);
   CHECK_EQ(driver->capabilities().size(), 3);

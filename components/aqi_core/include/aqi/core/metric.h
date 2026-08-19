@@ -232,12 +232,79 @@ struct SourceCapabilityDescriptor {
   std::string_view evidence_id;
 };
 
+enum class ManufacturerSerialFormat : std::uint8_t {
+  none,
+  numeric,
+  text,
+};
+
+/// Complete allocation-free manufacturer serial evidence.
+///
+/// The 32-byte text capacity covers the longest representation in the current
+/// supported sensor set. Text is length-delimited and need not consume storage
+/// for a terminator; text_view() always refers to this object's own storage.
+struct ManufacturerSerial {
+  static constexpr std::size_t kMaximumTextLength = 32;
+
+  [[nodiscard]] static constexpr ManufacturerSerial from_numeric(
+      const std::uint64_t value) noexcept {
+    ManufacturerSerial serial{};
+    if (value != 0U) {
+      serial.format = ManufacturerSerialFormat::numeric;
+      serial.numeric_value = value;
+    }
+    return serial;
+  }
+
+  [[nodiscard]] static constexpr ManufacturerSerial from_text(
+      const std::string_view value) noexcept {
+    ManufacturerSerial serial{};
+    if (value.empty() || value.size() > serial.text_value.size()) {
+      return serial;
+    }
+    serial.format = ManufacturerSerialFormat::text;
+    serial.text_length = static_cast<std::uint8_t>(value.size());
+    for (std::size_t index = 0; index < value.size(); ++index) {
+      serial.text_value[index] = value[index];
+    }
+    return serial;
+  }
+
+  [[nodiscard]] constexpr bool has_value() const noexcept {
+    return format != ManufacturerSerialFormat::none;
+  }
+
+  [[nodiscard]] constexpr std::string_view text_view() const noexcept {
+    return format == ManufacturerSerialFormat::text
+               ? std::string_view{text_value.data(), text_length}
+               : std::string_view{};
+  }
+
+  ManufacturerSerialFormat format{ManufacturerSerialFormat::none};
+  std::uint8_t text_length{};
+  std::uint64_t numeric_value{};
+  std::array<char, kMaximumTextLength> text_value{};
+
+  friend constexpr bool operator==(const ManufacturerSerial&,
+                                   const ManufacturerSerial&) noexcept = default;
+};
+
+struct FirmwareVersion {
+  std::uint8_t major{};
+  std::uint8_t minor{};
+  bool available{};
+
+  friend constexpr bool operator==(const FirmwareVersion&,
+                                   const FirmwareVersion&) noexcept = default;
+};
+
 struct DriverIdentity {
   /// Stable, statically stored, NUL-terminated driver-family identifier.
   const char* driver_type{"unknown"};
   std::string_view manufacturer;
   std::string_view model;
-  std::uint64_t serial_number;
+  ManufacturerSerial manufacturer_serial{};
+  FirmwareVersion firmware_version{};
   std::uint8_t bus_id;
   std::uint8_t address;
   std::uint64_t instance_id;

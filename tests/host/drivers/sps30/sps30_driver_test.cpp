@@ -215,7 +215,8 @@ TEST_CASE("SPS30 provider positively identifies product and serial") {
   const ProbeResult probe = run_probe(provider, bus);
   ISensorDriver* const driver = provider.create(bus);
   CHECK_EQ(probe.state, ProbeState::matched);
-  CHECK_EQ(probe.identity.serial_number, kSerialNumber);
+  CHECK_EQ(probe.identity.manufacturer_serial,
+           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK_NE(driver, nullptr);
   CHECK(bus.consumed());
   CHECK(bus.matched());

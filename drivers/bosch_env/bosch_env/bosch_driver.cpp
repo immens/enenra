@@ -442,7 +442,7 @@ core::ProbeResult BoschEnvironmentalProvider::step_probe(
       .driver_type = "bosch_env",
       .manufacturer = "Bosch Sensortec",
       .model = model_name(variant_),
-      .serial_number = 0,
+      .manufacturer_serial = {},
       .bus_id = endpoint_.bus_id,
       .address = endpoint_.address,
       .instance_id = fallback_instance_id(endpoint_, response[0]),

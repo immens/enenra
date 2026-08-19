@@ -86,6 +86,18 @@ target_include_directories(scd4x_host PUBLIC
 target_link_libraries(scd4x_host PUBLIC aqi_core_host sensirion_i2c_host)
 aqi_configure_host_target(scd4x_host)
 
+file(GLOB scd30_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/scd30/scd30/*.cpp"
+)
+
+add_library(scd30_host STATIC ${scd30_sources})
+target_include_directories(scd30_host PUBLIC
+    ../../drivers/scd30/scd30
+    ../../drivers/scd30/include
+)
+target_link_libraries(scd30_host PUBLIC aqi_core_host sensirion_i2c_host)
+aqi_configure_host_target(scd30_host)
+
 file(GLOB bosch_env_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/bosch_env/bosch_env/*.cpp"
 )
@@ -126,5 +138,6 @@ add_subdirectory(core)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bosch_env)
 add_subdirectory(drivers/scd4x)
+add_subdirectory(drivers/scd30)
 add_subdirectory(drivers/sgp30)
 add_subdirectory(drivers/sps30)

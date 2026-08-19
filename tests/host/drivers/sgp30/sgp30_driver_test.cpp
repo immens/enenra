@@ -198,7 +198,8 @@ TEST_CASE("SGP30 provider positively identifies serial and feature set") {
   ISensorDriver* const driver = provider.create(bus);
   CHECK_EQ(probe.state, ProbeState::matched);
   CHECK_NE(driver, nullptr);
-  CHECK_EQ(probe.identity.serial_number, kSerialNumber);
+  CHECK_EQ(probe.identity.manufacturer_serial,
+           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (driver == nullptr) {

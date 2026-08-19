@@ -15,10 +15,11 @@ Read these files in order:
 3. `MEMORY.md` — durable project facts and accepted constraints.
 4. `PLAN.md` — phase order, gates, and task-packet format.
 5. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints and open tooling selections.
-6. `docs/CODING_STANDARD.md` and `CONTRIBUTING.md` for production code or build changes; also read
+6. `docs/ARCHITECTURE.md` — implemented data flow, class hierarchy, ownership, and deferred boundaries.
+7. `docs/CODING_STANDARD.md` and `CONTRIBUTING.md` for production code or build changes; also read
    `docs/DRIVER_INTEGRATION.md` when adding or changing a sensor driver.
-7. `docs/README.md` and the relevant sections of `docs/SRS.md`.
-8. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
+8. `docs/README.md` and the relevant sections of `docs/SRS.md`.
+9. Relevant entries in `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`.
 
 Read `docs/ROADMAP.md` only when a task explicitly evaluates or promotes post-PoC scope.
 
@@ -40,13 +41,13 @@ When documents disagree, use this order:
 
 ## Current project stage
 
-The repository has a verified native ESP-IDF v6.0.2 scaffold and completed SCD41, Bosch BME280, SGP30,
-and SPS30 vertical slices. It enforces embedded coding/build-profile and outcome-led MCU design
+The repository has a verified native ESP-IDF v6.0.2 scaffold and completed SCD41, SCD30, Bosch BME280,
+SGP30, and SPS30 vertical slices. It enforces embedded coding/build-profile and outcome-led MCU design
 contracts, has a structured host-test tree with pinned host-only doctest diagnostics, normal and
 ASan/UBSan host profiles, one staged quick/full validation entry point, and fixed-capacity
 provider-registry, lifecycle, driver-input, aggregation, evaluator, and station-model contracts. The
-current target composition positively identifies all four physical devices, selects canonical sources
-by fixed priority, supplies canonical pressure to SCD41, derives absolute humidity from canonical
+current target composition positively identifies all five physical devices, selects canonical sources
+by fixed priority, supplies canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical
 BME280 temperature/RH for SGP30, publishes all ten SPS30 outputs, and evaluates
 CO2/particulate/TVOC/comfort. This integrated path has been flashed and observed on the reference
 hardware. UART output has stable per-owner tags, separate device/canonical/evaluator records, correlated
@@ -54,12 +55,14 @@ fixed-width cycle/stage fields, and isolated compile-time tag-set or all-project
 UART and monitor defaults are fixed at 576000, while the ordinary firmware remains INFO-only without
 runtime tag-level machinery. Numeric metric diagnostics resolve canonical units from the shared
 versioned capability catalog for raw, canonical, and derived values without duplicating units in runtime
-`Metric` storage. The host suite contains eleven CTest executables. No task is active.
+`Metric` storage. `docs/ARCHITECTURE.md` maps this implemented flow, its interface hierarchy, and its
+static/non-owning ownership boundaries. The host suite contains thirteen CTest executables. No task is
+active.
 `REQ-I2C-01` remains blocked until the final populated-bus timing/electrical/recovery contract is
-accepted; the current 100 kHz/100 ms bench profile is evidence, not that final contract. `Q-SENS-015` is
+accepted; the working per-endpoint bench profiles are evidence, not that final contract. `Q-SENS-015` is
 deferred to its P1 persistence/inventory slice, and display/input selection remains deferred. Do not
 extend the hardware result into unverified assembled-device accuracy, recovery guarantees, SCD30
-support, SPS30 long-duration fan behavior, or long-duration SGP30 stability.
+long-duration stability, SPS30 long-duration fan behavior, or long-duration SGP30 stability.
 
 ## Execution workflow
 
@@ -115,7 +118,7 @@ Update these files as part of the change that makes them stale:
 | Phase/task starts, finishes, or becomes blocked | `PLAN.md` and `STATUS.md` |
 | Build/test command becomes real or changes | `AGENTS.md` and `STATUS.md` |
 | Requirement is implemented or verified | traceability section/file, `PLAN.md`, and `STATUS.md` |
-| Architecture or public contract changes | SRS/decision log first, then implementation and memory |
+| Architecture, data flow, ownership, or public contract changes | SRS/decision log first when normative, then `docs/ARCHITECTURE.md`, implementation, and memory |
 | Accepted implementation/tooling decision changes | `docs/ENGINEERING_BASELINE.md`, `docs/DECISIONS.md`, `PLAN.md`, `STATUS.md`, and `MEMORY.md` |
 
 Keep `MEMORY.md` short and durable. Do not paste transcripts, temporary debugging logs, or the full SRS into it. Keep `STATUS.md` disposable and current; replace stale handoff information instead of accumulating a diary.

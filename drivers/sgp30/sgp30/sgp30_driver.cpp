@@ -331,7 +331,8 @@ core::DriverOperationResult Sgp30Driver::service_recovery(
     }
     std::array<std::uint16_t, 3> words{};
     if (sensirion::decode_words(frame, words) != sensirion::DecodeStatus::ok ||
-        serial_number(words) != identity_.serial_number) {
+        core::ManufacturerSerial::from_numeric(serial_number(words)) !=
+            identity_.manufacturer_serial) {
       return fail_recovery(core::OperationStatus::invalid_response, now_ms);
     }
     phase_ = Phase::reprobe_feature_command;
@@ -542,7 +543,7 @@ core::ProbeResult Sgp30Provider::step_probe(core::II2cBus& bus,
         .driver_type = "sgp30",
         .manufacturer = "Sensirion",
         .model = "SGP30",
-        .serial_number = serial,
+        .manufacturer_serial = core::ManufacturerSerial::from_numeric(serial),
         .bus_id = endpoint_.bus_id,
         .address = endpoint_.address,
         .instance_id = serial,

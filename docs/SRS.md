@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.25 |
+| Version | 0.26 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -153,7 +153,7 @@ canonical or derived metric
 | HW-011 | Application components shall not access the I2C peripheral directly. |
 | HW-012 | Bus number, SDA, SCL, clock rate, and timeout shall be board-profile parameters. |
 | HW-013 | The I2C service shall serialize transactions and report timeout, NACK, and bus-recovery outcomes to diagnostics. |
-| HW-014 | The AI-S3 sensor bring-up profile shall use one shared I2C bus with SDA GPIO5 and SCL GPIO6 and with sensors connected before power-up. Runtime hot-plug, multiplexers, and per-sensor power switching are outside PoC scope. Pull-up ownership, clock, timeout, and software bus recovery remain board-profile selections (`Q-HW-005`, `Q-HW-008`). |
+| HW-014 | The AI-S3 sensor bring-up profile shall use one shared I2C bus with SDA GPIO5 and SCL GPIO6 and with sensors connected before power-up. Runtime hot-plug, multiplexers, and per-sensor power switching are outside PoC scope. The SCD30 endpoint-specific clock and clock-stretch/transaction bounds are fixed in `SCD30-002`; common pull-up ownership, populated-bus acceptance, default endpoint timing, and software bus recovery remain board-profile selections (`Q-HW-005`, `Q-HW-008`). |
 | HW-015 | The PoC shall not require multiple physical instances of the same sensor model. Different supported models may coexist when their addresses and electrical requirements are compatible. |
 
 ### 5.3 Presentation hardware, USB, and indicators
@@ -203,8 +203,8 @@ The available bring-up hardware consists of SCD41, SCD30, SPS30, SGP30, and one 
 | DISC-002 | A driver shall be instantiated only after its matching procedure positively identifies a supported device. |
 | DISC-003 | An unknown or unsupported I2C device shall be reported in diagnostics and otherwise ignored. |
 | DISC-004 | Discovery failure for one sensor shall not prevent independent sensors from starting. |
-| DISC-005 | The runtime inventory shall record driver type, bus, address, operational state, and all manufacturer/model/serial/firmware fields available from the device. |
-| DISC-006 | A persistent association shall use a manufacturer serial number when available and an explicitly documented fallback identity otherwise. |
+| DISC-005 | The runtime inventory shall record driver type, bus, address, operational state, and all manufacturer/model/serial/firmware fields available from the device. A manufacturer identity value shall be retained in its complete manufacturer-defined numeric or text form rather than truncated to one common integer width. |
+| DISC-006 | A persistent association shall use the complete manufacturer serial number when available and an explicitly documented fallback identity otherwise. A hash may index or correlate a runtime instance, but shall not replace the manufacturer serial as authoritative identity evidence. |
 | DISC-007 | During normal operation, each instantiated driver shall detect and report communication loss and shall follow its bounded recovery policy. Topology changes shall be discovered only at startup or by an explicit controlled rescan; the PoC shall not periodically scan for or automatically adopt runtime hot-plug changes. |
 | DISC-008 | The PoC driver/discovery contracts shall not require multiple instances of the same sensor model. A future profile may enable them only when its hardware topology and identity rules make every instance individually addressable. |
 | DISC-009 | Startup discovery shall compare the found inventory with the last explicitly accepted inventory and classify missing, new, and replaced devices. |
@@ -212,6 +212,7 @@ The available bring-up hardware consists of SCD41, SCD30, SPS30, SGP30, and one 
 | DISC-011 | The last explicitly accepted inventory shall survive power loss and shall not be overwritten merely because a startup scan finds a device missing, new, or replaced. |
 | DISC-012 | A missing accepted device shall retain its inventory record, enter device state `unavailable`, invalidate only its own current source candidates, and create a persistent user-visible hardware-fault diagnostic. Independent sensors and fallback source selection shall continue to operate. |
 | DISC-013 | Driver recovery may restore communication with the same identified physical device without rebuilding the topology. A different or newly appearing identity shall require explicit controlled rediscovery and the inventory-acceptance workflow. |
+| DISC-014 | The common identity contract shall provide an allocation-free, self-contained, discriminated manufacturer-serial value with capacity for the longest supported representation, currently at least 32 bytes for SCD30. Copying a driver identity shall preserve the complete serial and shall not retain a view into another object's storage. |
 
 ### 6.3 Driver contract
 
@@ -226,7 +227,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
 | DRV-006 | Destructive or disruptive maintenance operations shall require authorization and confirmation appropriate to the interface (`Q-SENS-009`). |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
-| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial SCD41, Bosch BME280/BMP280, SGP30, and SPS30 profiles are defined in sections 6.4 through 6.7; the corresponding behavior for SCD30 remains unresolved by `Q-SENS-005` through `Q-SENS-008`. |
+| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial maintained profiles are defined in sections 6.4 through 6.8. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
 | DRV-010 | Internal temperature/humidity readings used by a multi-function sensor shall remain normal source-identified raw metrics, but their fixed capability priorities may be lower than those of a dedicated ambient sensor. For example, a build profile may prefer BME280 temperature over SCD41 temperature without changing either raw measurement. |
 | DRV-011 | A driver may consume a manufacturer-supported external compensation or calibration reference only through its immutable declared input contract and common orchestration. It shall not read another driver, consume another source's raw metric directly, select a source, or query the aggregator/evaluator pipeline. |
@@ -250,7 +251,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-029 | All runtime-compensation inputs in the initial PoC profile shall be optional and non-blocking. A missing, stale, invalid, unavailable, out-of-domain, or otherwise ineligible input shall not prevent the sensor from measuring with its manufacturer-defined default, internal, or last safely applied behavior. |
 | DRV-030 | Runtime compensation shall use only manufacturer-supported commands and value semantics. Applying an input shall not persist it to sensor non-volatile memory unless a separately authorized maintenance contract explicitly requires that write. |
 | DRV-031 | A driver shall expose the current state of each declared input, including whether it is active, missing, stale, rejected, or failed to apply, plus the last successfully applied monotonic time and provenance where applicable. Input failure shall update diagnostics without being mislabeled as an environmental condition. |
-| DRV-032 | The maintained PoC input catalog shall support `atmospheric_pressure` as optional runtime compensation for SCD41 and SCD30, and derived `absolute_humidity` as optional runtime compensation for SGP30. The SCD41 pressure and SGP30 absolute-humidity profiles are fixed in sections 6.4 and 6.6; exact SCD30 ranges, timing, conversion, and protocol-failure behavior remain under `Q-SENS-011`. |
+| DRV-032 | The maintained PoC input catalog shall support `atmospheric_pressure` as optional runtime compensation for SCD41 and SCD30, and derived `absolute_humidity` as optional runtime compensation for SGP30. The complete input profiles are fixed in `SCD41-007`, `SGP30-007`, and `SCD30-007`. |
 | DRV-033 | An external ambient-temperature reference used to determine an SCD41 temperature offset is a `calibration_reference`, not a continuously scheduled temperature feed. Calculating or applying an offset remains a separately authorized calibration/configuration operation and is outside the completed walking skeleton. |
 | DRV-034 | Changing, losing, rejecting, or applying a driver input shall not alter source priorities, make a non-selected raw source canonical, or hide an accepted-inventory/device fault. |
 | DRV-035 | Drivers that use the same accepted consecutive-error, bounded-recovery, and failed-reprobe policy shall reuse one project-owned fixed-capacity lifecycle controller. That controller shall not own sensor command phases, wire protocol, metric conversion, driver scheduling, or private recurring work; those cohesive device-specific responsibilities remain in the concrete driver. |
@@ -278,6 +279,10 @@ remains under `Q-SENS-009`.
 Version 0.25 raises the fixed console-UART and serial-monitor diagnostic profile from 115200 to 576000
 baud under revised `DEC-072`. The ordinary INFO profile remains the default firmware behavior; the
 higher transport rate exists for complete or focused DEBUG builds and the optional UART0/CH343P path.
+
+Version 0.26 adds the accepted SCD30 identity, endpoint transport, acquisition, quality, recovery, and
+optional pressure-input profile under `DEC-073`. It also refines the common manufacturer-serial contract
+under `DEC-074` so numeric and text serials are preserved losslessly in bounded self-contained storage.
 
 ### 6.4 Initial SCD41 operating profile
 
@@ -328,6 +333,19 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | SPS30-004 | After starting or restarting Measurement-Mode, the driver shall remain `initializing` until it accepts a complete frame at least 30 seconds after the start command. Earlier complete frames may be exposed only as raw `degraded/warming_up` diagnostics and shall remain ineligible for canonical selection. The first accepted frame at or after 30 seconds shall enter `operational` and be emitted as `valid`. Each accepted SPS30 metric shall be current through an age of three seconds and shall become `stale` when its age exceeds three seconds. |
 | SPS30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin device-specific stop/start reinitialization after delays of 1 second, 5 seconds, and 30 seconds. Each stop and start command shall honor its documented 20 ms completion bound. If all three recovery cycles fail, the driver shall enter `failed` and positively re-probe the same product and serial no more often than once every 300 seconds. A successful recovery shall restart the complete 30-second warm-up. The PoC shall not require a device reset or hardware power-cycle. |
 | SPS30-006 | The initial SPS30 slice shall leave the sensor's automatic fan-cleaning interval unchanged, shall perform no persistent write, and shall expose no maintenance operation. A data-ready miss while the sensor performs its internal automatic cleaning shall not count as an acquisition error; existing metrics shall age and become stale normally until a new complete frame arrives. Manual fan cleaning and cleaning-interval configuration remain under `Q-SENS-009`. |
+
+### 6.8 Initial SCD30 operating profile
+
+| ID | Requirement |
+|---|---|
+| SCD30-001 | The SCD30 provider shall probe only I2C address `0x61`. A positive match requires CRC-valid firmware-version evidence and a CRC-valid, non-empty manufacturer serial containing at most 32 printable ASCII bytes. Address ACK alone is not identity evidence. The complete manufacturer serial shall be retained under `DISC-014`; a deterministic hash may be used only as the bounded runtime `instance_id`. |
+| SCD30-002 | Only the SCD30 endpoint shall use a 50 kHz I2C device clock, a 200 ms SCL clock-stretch wait bound, and a 250 ms complete-transaction timeout. Every SCD30 command/read exchange shall use `write -> STOP -> documented command delay -> read`; repeated START shall not be used. Other endpoints retain their independently configured timing. This endpoint exception does not close the common electrical, default timing, or software bus-recovery questions in `Q-HW-005` and `Q-HW-008`. |
+| SCD30-003 | Before starting periodic measurement, the driver shall read and CRC-validate the existing non-volatile measurement interval and require it to equal two seconds. It shall not write the interval or silently repair a different value. A mismatch shall prevent measurement startup and shall be reported as a configuration mismatch through lifecycle diagnostics. The cadence shall not be user-configurable in PoC iteration 1. |
+| SCD30-004 | The runtime driver shall start continuous measurement with pressure argument zero, then poll the CRC-protected data-ready flag at a fixed one-second cadence. It shall read and atomically publish one complete 18-byte CRC-valid big-endian IEEE 754 frame only when data is ready; `not_ready` is not an acquisition failure. After start or recovery, the driver shall remain `initializing`; complete frames before 120 seconds have elapsed may be emitted only as raw `degraded/warming_up` diagnostics and are ineligible for canonical selection. The first complete source-valid frame at or after 120 seconds shall enter `operational` and may be emitted as `valid`. |
+| SCD30-005 | Source validation shall accept finite CO2 from 0 through 40000 ppm, temperature from -40 through 70 degrees Celsius, and relative humidity from 0 through 100 percent inclusive. SCD30 source priorities shall be 40000 for `carbon_dioxide` and 30000 for `temperature` and `relative_humidity`. Each accepted metric shall be current through an age of six seconds and shall become `stale` when its age exceeds six seconds. Any CRC, framing, non-finite, or source-domain violation rejects the complete frame without overwriting previous accepted metrics. |
+| SCD30-006 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin device-specific soft-reset/restart recovery after delays of 1 second, 5 seconds, and 30 seconds. The driver shall wait at least two seconds after soft reset, revalidate the stored interval, and restart the complete 120-second warm-up. If all three recovery cycles fail, the driver shall enter `failed` and positively re-probe the same complete serial and firmware evidence no more often than once every 300 seconds. The PoC shall not require or attempt a hardware power-cycle. |
+| SCD30-007 | The SCD30 driver shall declare optional `atmospheric_pressure` runtime compensation with canonical unit hPa, `valid` quality only, a maximum age of three seconds, and an inclusive device domain of 700 through 1400 hPa. Common orchestration shall coalesce newer eligible values and apply the latest value no more often than once every 60 seconds. The driver shall round hPa to the nearest whole-hPa command value and apply it using the manufacturer's start-continuous-measurement command while measurement is running. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block acquisition; the sensor continues with pressure argument zero or its last safely applied runtime value. |
+| SCD30-008 | The initial driver shall leave ASC, forced recalibration, temperature offset, altitude compensation, stored measurement interval, and all other persistent settings unchanged. It shall expose no maintenance operation and shall perform no implicit calibration or non-volatile write. |
 
 ## 7. Measurement and data model
 

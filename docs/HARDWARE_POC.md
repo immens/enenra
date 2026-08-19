@@ -54,7 +54,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Device | Availability | PoC role / identification note |
 |---|---|---|
 | Sensirion SCD41 | Confirmed | First sensor tested on the board. Measures CO2, temperature and relative humidity |
-| Sensirion SCD30 | Confirmed | Alternative true-CO2 implementation and overlapping-source test coverage |
+| Sensirion SCD30 | Confirmed and positively identified | Current device reports text serial `<sensor-serial>`, firmware `3.66`, and instance `<sensor-instance>` at `0x61` |
 | Sensirion SPS30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x69`; ten particulate outputs |
 | Sensirion SGP30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; future Bosch-family modules still require chip-ID matching |
@@ -73,7 +73,7 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 |---|---|---|
 | `0x3C` | ACK | Owner-reported SSD1306-family or similar OLED module; exact controller unverified and outside the active sensor profile |
 | `0x58` | ACK | Positively identified SGP30, manufacturer serial `<sensor-serial>` |
-| `0x61` | ACK | SCD30 candidate only |
+| `0x61` | ACK | Positively identified SCD30, text serial `<sensor-serial>`, firmware `3.66` |
 | `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
 | `0x69` | ACK | Positively identified SPS30, product type `00080000`, manufacturer serial `<sensor-serial>` |
 | `0x76` | ACK | Positively identified BME280, chip ID `0x60`; fallback instance ID `<fallback-instance>` |
@@ -145,14 +145,29 @@ drivers, DEBUG raw measurements for every driver owner, and the expected aggrega
 This checks diagnostic routing and transport configuration, not sustained UART throughput or a final
 assembled-device logging budget.
 
+The subsequent `SCD30-01` run added the fifth driver without changing the common GPIO5/GPIO6 topology.
+The target reported a device-specific profile of 50 kHz, 200,000 us SCL-wait, and 250 ms transaction
+timeout only for `0x61`; other endpoints retained their existing configuration. CRC-valid firmware
+`3.66` and the complete text serial `<sensor-serial>` positively identified SCD30 and produced
+deterministic instance `<sensor-instance>`. The configured measurement interval was already two seconds,
+so acquisition started without a persistent write or configuration repair.
+
+Canonical BME280 pressure around 986.5 hPa was applied through the common driver-input graph to both
+SCD41 and SCD30. Early SCD30 frames, including approximately 463 ppm CO2, 28.84 degrees C, and 37.36% RH,
+were retained only as raw `degraded/warming_up` diagnostics. After the 120-second gate, SCD30 entered
+`operational`; valid values around 447-449 ppm became canonical CO2 because its fixed priority 40000
+outranks SCD41 priority 30000. BME280 remained canonical for temperature and relative humidity. No SCD30
+acquisition, input-application, or recovery error occurred during the observed run. This proves the
+selected endpoint transport, identity, input, lifecycle, and priority route; it does not establish final
+populated-bus recovery, long-duration stability, or sensor/assembled-device accuracy.
+
 ## Next bring-up sequence
 
-1. Close the common I2C timing/electrical/recovery package before treating the fixed SCD41/BME280/SGP30
-   bench adapter as the general populated-bus service, especially before SCD30 clock stretching is
-   enabled.
-2. Add SCD30 after its timing, warm-up, recovery, and maintenance questions are closed; its clock
-   stretching makes the common I2C contract a prerequisite.
-3. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
+1. Close the remaining common I2C electrical, default-endpoint timing, timeout, and software-recovery
+   package before treating the working per-endpoint bench adapter as the final populated-bus service.
+   SCD30's accepted exception is implemented and hardware-verified, but it does not answer those common
+   questions.
+2. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
    hardware is selected; an address ACK and family recollection are not controller identification.
 
 ## Deferred presentation hardware
