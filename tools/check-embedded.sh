@@ -35,7 +35,8 @@ readonly forbidden_language_pattern="${forbidden_allocation_pattern}|${forbidden
 readonly forbidden_pattern="${forbidden_language_pattern}|${forbidden_task_pattern}|${forbidden_rtos_pattern}"
 readonly forbidden_runtime_type_pattern='\bdynamic_cast\s*<|\btypeid\s*\('
 
-if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}"; then
+if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}" \
+    | rg -v '=\s*delete\s*;' ; then
     echo "Project production code violates the allocation-free embedded policy." >&2
     echo "Use fixed storage or document and approve a narrow exception before implementation." >&2
     exit 1

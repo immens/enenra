@@ -15,11 +15,13 @@
 #include "aqi/core/attention.h"
 #include "aqi/core/driver_input.h"
 #include "aqi/core/evaluator.h"
+#include "aqi/core/inventory.h"
 #include "aqi/core/profile_capacity.h"
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
 #include "aqi/core/station_model.h"
 #include "diagnostic_log.h"
+#include "inventory_nvs.h"
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
 #include "system_diagnostics.h"
 #endif
@@ -742,52 +744,85 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-[[nodiscard]] bool configure_sensor_providers(core::SensorProviderRegistry& registry) noexcept {
+[[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
+                                             const std::string_view family) noexcept {
+  return std::ranges::any_of(
+      inventory.devices.values(),
+      [family](const core::InventoryDevice& item) { return item.driver_type.view() == family; });
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] bool configure_sensor_providers(core::SensorProviderRegistry& registry,
+                                              const core::AcceptedInventory* const accepted,
+                                              const bool expose_all_compiled) noexcept {
+  std::size_t expected_provider_count = 0U;
 #if CONFIG_AQI_DRIVER_SCD41
-  const core::ProviderRegistryStatus scd41_status = sensors::register_scd41_provider(registry);
-  if (scd41_status != core::ProviderRegistryStatus::ok) {
-    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
-             static_cast<unsigned>(scd41_status));
-    return false;
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "scd41"))) {
+    const core::ProviderRegistryStatus status = sensors::register_scd41_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd41 status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
-  const core::ProviderRegistryStatus scd30_status = sensors::register_scd30_provider(registry);
-  if (scd30_status != core::ProviderRegistryStatus::ok) {
-    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
-             static_cast<unsigned>(scd30_status));
-    return false;
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "scd30"))) {
+    const core::ProviderRegistryStatus status = sensors::register_scd30_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd30 status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
   }
 #endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
-  const core::ProviderRegistryStatus bosch_status =
-      sensors::register_bosch_environmental_provider(registry);
-  if (bosch_status != core::ProviderRegistryStatus::ok) {
-    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
-             static_cast<unsigned>(bosch_status));
-    return false;
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "bosch_env"))) {
+    const core::ProviderRegistryStatus status =
+        sensors::register_bosch_environmental_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag,
+               "event=sensor.registry_registration_failed family=bosch_env status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SGP30
-  const core::ProviderRegistryStatus sgp30_status = sensors::register_sgp30_provider(registry);
-  if (sgp30_status != core::ProviderRegistryStatus::ok) {
-    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
-             static_cast<unsigned>(sgp30_status));
-    return false;
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "sgp30"))) {
+    const core::ProviderRegistryStatus status = sensors::register_sgp30_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp30 status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SPS30
-  const core::ProviderRegistryStatus sps30_status = sensors::register_sps30_provider(registry);
-  if (sps30_status != core::ProviderRegistryStatus::ok) {
-    ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed status=%u",
-             static_cast<unsigned>(sps30_status));
-    return false;
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "sps30"))) {
+    const core::ProviderRegistryStatus status = sensors::register_sps30_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sps30 status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
   }
 #endif
-  if (registry.providers().size() != core::kSensorProviderCapacity) {
+  if (registry.providers().size() != expected_provider_count) {
     ESP_LOGE(kStationLogTag, "event=sensor.registry_profile_mismatch registered=%u configured=%u",
              static_cast<unsigned>(registry.providers().size()),
-             static_cast<unsigned>(core::kSensorProviderCapacity));
+             static_cast<unsigned>(expected_provider_count));
     return false;
   }
   return true;
@@ -802,6 +837,8 @@ struct DriverSlot {
 // The ESP-IDF main task has a deliberately small stack. Keep the bounded
 // orchestration state in static storage rather than on that task stack.
 struct StationRuntime {
+  NvsInventoryStorage inventory_storage;
+  core::InventoryRepository inventory_repository{inventory_storage};
   EspI2cBus bus;
   core::SensorProviderRegistry sensor_providers{};
   core::DriverInputGraph input_graph{};
@@ -815,8 +852,11 @@ struct StationRuntime {
   diagnostics::SystemDiagnostics system_diagnostics{};
 #endif
   std::array<DriverSlot, core::kSensorDriverCapacity> drivers{};
+  core::BoundedVector<core::ISensorDriver*, core::kSensorDriverCapacity> discovered_drivers{};
+  core::AcceptedInventory discovered_inventory{};
+  core::InventoryReconciliation inventory_reconciliation{};
   std::size_t driver_count{};
-  core::CapabilityMask available_capabilities{};
+  core::CapabilityMask expected_capabilities{};
   core::CanonicalResult co2{};
   core::CanonicalResult tvoc{};
   core::CanonicalResult equivalent_co2{};
@@ -860,14 +900,134 @@ void log_optional_not_identified(const std::string_view family,
            status_name.data());
 }
 
+void log_identified(const core::ISensorDriver& driver) noexcept;
+
+[[nodiscard]] bool compiled_family_available(const std::string_view family) noexcept {
+#if CONFIG_AQI_DRIVER_SCD41
+  if (family == "scd41") {
+    return true;
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+  if (family == "scd30") {
+    return true;
+  }
+#endif
+#if CONFIG_AQI_DRIVER_BOSCH_ENV
+  if (family == "bosch_env") {
+    return true;
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SGP30
+  if (family == "sgp30") {
+    return true;
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SPS30
+  if (family == "sps30") {
+    return true;
+  }
+#endif
+  return false;
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] bool record_discovered(StationRuntime& runtime,
+                                     core::ISensorDriver& driver) noexcept {
+  const core::InventoryBuildStatus inventory_status = core::append_inventory_device(
+      runtime.discovered_inventory, driver.identity(), driver.capabilities());
+  if (inventory_status != core::InventoryBuildStatus::ok ||
+      !runtime.discovered_drivers.push_back(&driver)) {
+    ESP_LOGE(kStationLogTag, "event=inventory.discovery_capacity_failed family=%s status=%u",
+             driver.identity().driver_type, static_cast<unsigned>(inventory_status));
+    return false;
+  }
+  log_identified(driver);
+  return true;
+}
+
+[[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime) noexcept {
+#if CONFIG_AQI_DRIVER_SCD41
+  if (core::ISensorDriver* const driver = discover(runtime, kScd41Endpoint); driver != nullptr) {
+    if (!record_discovered(runtime, *driver)) {
+      return false;
+    }
+  } else {
+    log_optional_not_identified("scd41", runtime.probe.probe.status);
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+  if (core::ISensorDriver* const driver = discover(runtime, kScd30Endpoint); driver != nullptr) {
+    if (!record_discovered(runtime, *driver)) {
+      return false;
+    }
+  } else {
+    log_optional_not_identified("scd30", runtime.probe.probe.status);
+  }
+#endif
+#if CONFIG_AQI_DRIVER_BOSCH_ENV
+  core::ISensorDriver* bosch = discover(runtime, kBoschEndpoint);
+  if (bosch == nullptr) {
+    bosch = discover(runtime, {kBoschEndpoint.bus_id, 0x77});
+  }
+  if (bosch != nullptr) {
+    if (!record_discovered(runtime, *bosch)) {
+      return false;
+    }
+  } else {
+    log_optional_not_identified("bosch_env", runtime.probe.probe.status);
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SGP30
+  if (core::ISensorDriver* const driver = discover(runtime, kSgp30Endpoint); driver != nullptr) {
+    if (!record_discovered(runtime, *driver)) {
+      return false;
+    }
+  } else {
+    log_optional_not_identified("sgp30", runtime.probe.probe.status);
+  }
+#endif
+#if CONFIG_AQI_DRIVER_SPS30
+  if (core::ISensorDriver* const driver = discover(runtime, kSps30Endpoint); driver != nullptr) {
+    if (!record_discovered(runtime, *driver)) {
+      return false;
+    }
+  } else {
+    log_optional_not_identified("sps30", runtime.probe.probe.status);
+  }
+#endif
+  return true;
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] bool discover_accepted_profile(StationRuntime& runtime,
+                                             const core::AcceptedInventory& accepted) noexcept {
+  for (const core::InventoryDevice& expected : accepted.devices.values()) {
+    if (!compiled_family_available(expected.driver_type.view())) {
+      ESP_LOGE(kStationLogTag, "event=inventory.provider_unavailable family=%.*s address=0x%02X",
+               static_cast<int>(expected.driver_type.view().size()),
+               expected.driver_type.view().data(), expected.address);
+      continue;
+    }
+    core::ISensorDriver* const driver = discover(runtime, {expected.bus_id, expected.address});
+    if (driver == nullptr) {
+      log_optional_not_identified(expected.driver_type.view(), runtime.probe.probe.status);
+      continue;
+    }
+    if (!record_discovered(runtime, *driver)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool add_driver(StationRuntime& runtime, core::ISensorDriver& driver) noexcept {
   if (!configure_aggregator(runtime.aggregator, driver)) {
     return false;
-  }
-  for (const core::SourceCapabilityDescriptor& capability : driver.capabilities()) {
-    runtime.available_capabilities |= core::capability_bit(capability.capability);
   }
   const core::DriverInputGraphStatus status = runtime.input_graph.register_driver(driver);
   if (status != core::DriverInputGraphStatus::ok) {
@@ -918,6 +1078,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
 }
 
 [[nodiscard]] core::MonotonicTimeMs next_deadline(const StationRuntime& runtime) noexcept {
+  if (runtime.driver_count == 0U) {
+    return core::monotonic_deadline_after(monotonic_ms(), 1'000U);
+  }
   core::MonotonicTimeMs deadline = std::numeric_limits<core::MonotonicTimeMs>::max();
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {
     deadline = std::min(deadline, runtime.drivers[index].operation.next_action_ms);
@@ -1072,7 +1235,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 [[nodiscard]] core::StationModelStatus add_station_canonical(StationRuntime& runtime,
                                                              const core::CanonicalResult& result,
                                                              std::size_t& added_count) noexcept {
-  if (!capability_available(runtime.available_capabilities, result.metric.capability)) {
+  if (!capability_available(runtime.expected_capabilities, result.metric.capability)) {
     return core::StationModelStatus::ok;
   }
   const core::StationModelStatus status = runtime.station_model.add_canonical(result.metric);
@@ -1082,7 +1245,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   return status;
 }
 
-[[nodiscard]] std::size_t count_available_capabilities(core::CapabilityMask capabilities) noexcept {
+[[nodiscard]] std::size_t count_expected_capabilities(core::CapabilityMask capabilities) noexcept {
   std::size_t count = 0;
   while (capabilities != 0U) {
     count += capabilities & 1U;
@@ -1093,11 +1256,35 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 
 [[nodiscard]] core::StationModelStatus rebuild_station_model(
     StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  runtime.station_model.begin(now_ms, runtime.attention_evaluator.last_snapshot());
-  for (std::size_t index = 0; index < runtime.driver_count; ++index) {
-    const core::ISensorDriver& driver = *runtime.drivers[index].driver;
-    const core::StationModelStatus status =
-        runtime.station_model.add_device(driver.identity(), driver.diagnostics());
+  const core::AcceptedInventory* const accepted = runtime.inventory_repository.current();
+  if (accepted == nullptr) {
+    return core::StationModelStatus::invalid_state;
+  }
+  core::StationModelStatus status = runtime.station_model.begin(
+      {.created_at_ms = now_ms, .expected_capabilities = runtime.expected_capabilities},
+      runtime.attention_evaluator.last_snapshot());
+  if (status != core::StationModelStatus::ok) {
+    return status;
+  }
+  for (std::size_t index = 0; index < accepted->devices.size(); ++index) {
+    core::DriverIdentity identity = accepted->devices[index].identity_view();
+    core::DriverDiagnosticSnapshot health{};
+    const core::InventoryDeviceMatch match =
+        runtime.inventory_reconciliation.accepted_states[index];
+    if (match == core::InventoryDeviceMatch::matched) {
+      const std::size_t found_index = runtime.inventory_reconciliation.found_indices[index];
+      if (found_index >= runtime.discovered_drivers.size()) {
+        runtime.station_model.invalidate();
+        return core::StationModelStatus::invalid_device;
+      }
+      const core::ISensorDriver& driver = *runtime.discovered_drivers[found_index];
+      identity = driver.identity();
+      health = driver.diagnostics();
+    } else {
+      health = core::unavailable_inventory_device_health(
+          match, compiled_family_available(accepted->devices[index].driver_type.view()));
+    }
+    status = runtime.station_model.add_device(identity, health);
     if (status != core::StationModelStatus::ok) {
       return status;
     }
@@ -1108,7 +1295,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
                            &added_metric_count](const core::CanonicalResult& result) noexcept {
     return add_station_canonical(runtime, result, added_metric_count);
   };
-  core::StationModelStatus status = add_metric(runtime.co2);
+  status = add_metric(runtime.co2);
   if (status == core::StationModelStatus::ok) {
     status = add_metric(runtime.tvoc);
   }
@@ -1134,11 +1321,11 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
     return status;
   }
 
-  if (added_metric_count != count_available_capabilities(runtime.available_capabilities)) {
+  if (added_metric_count != count_expected_capabilities(runtime.expected_capabilities)) {
     runtime.station_model.invalidate();
     return core::StationModelStatus::incomplete_snapshot;
   }
-  return runtime.station_model.finish(runtime.driver_count, added_metric_count);
+  return runtime.station_model.finish(accepted->devices.size(), added_metric_count);
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -1235,78 +1422,109 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 // Keep one-time discovery/configuration outside the recurring scheduler frame.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[gnu::noinline]] [[nodiscard]] bool initialize_station(StationRuntime& runtime) noexcept {
-  if (!runtime.bus.initialize() || !configure_sensor_providers(runtime.sensor_providers)) {
+  if (!runtime.inventory_storage.initialize()) {
+    ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
+             runtime.inventory_storage.initialization_detail());
+    return false;
+  }
+  const core::InventoryLoadStatus inventory_load = runtime.inventory_repository.load();
+  const std::string_view inventory_load_name = core::to_string(inventory_load);
+  ESP_LOGI(kStationLogTag,
+           "event=inventory.loaded status=%.*s generation=%" PRIu64
+           " devices=%u bytes=%u detail=0x%08" PRIX32,
+           static_cast<int>(inventory_load_name.size()), inventory_load_name.data(),
+           runtime.inventory_repository.current() == nullptr
+               ? 0U
+               : runtime.inventory_repository.current()->generation,
+           runtime.inventory_repository.current() == nullptr
+               ? 0U
+               : static_cast<unsigned>(runtime.inventory_repository.current()->devices.size()),
+           static_cast<unsigned>(runtime.inventory_repository.encoded_size()),
+           runtime.inventory_repository.last_storage_detail());
+  if (inventory_load != core::InventoryLoadStatus::absent &&
+      inventory_load != core::InventoryLoadStatus::valid) {
     return false;
   }
 
-#if CONFIG_AQI_DRIVER_SCD41
-  core::ISensorDriver* scd41 = discover(runtime, kScd41Endpoint);
-  if (scd41 == nullptr) {
-    log_optional_not_identified("scd4x", runtime.probe.probe.status);
-  } else {
-    log_identified(*scd41);
-    if (!add_driver(runtime, *scd41)) {
+  const bool initial_enrollment = inventory_load == core::InventoryLoadStatus::absent;
+  const core::AcceptedInventory* accepted = runtime.inventory_repository.current();
+  if (!runtime.bus.initialize() ||
+      !configure_sensor_providers(runtime.sensor_providers, accepted, initial_enrollment)) {
+    return false;
+  }
+  if (initial_enrollment) {
+    if (!discover_compiled_profile(runtime)) {
       return false;
     }
+    const core::InventoryCommitStatus commit =
+        runtime.inventory_repository.commit(runtime.discovered_inventory);
+    const std::string_view commit_name = core::to_string(commit);
+    ESP_LOGI(kStationLogTag,
+             "event=inventory.initial_enrollment status=%.*s devices=%u detail=0x%08" PRIX32,
+             static_cast<int>(commit_name.size()), commit_name.data(),
+             static_cast<unsigned>(runtime.discovered_inventory.devices.size()),
+             runtime.inventory_repository.last_storage_detail());
+    if (commit != core::InventoryCommitStatus::committed) {
+      return false;
+    }
+    accepted = runtime.inventory_repository.current();
+  } else if (accepted == nullptr || !discover_accepted_profile(runtime, *accepted)) {
+    return false;
   }
-#endif
+  if (accepted == nullptr) {
+    return false;
+  }
 
-#if CONFIG_AQI_DRIVER_SCD30
-  core::ISensorDriver* scd30 = discover(runtime, kScd30Endpoint);
-  if (scd30 == nullptr) {
-    log_optional_not_identified("scd30", runtime.probe.probe.status);
-  } else {
-    log_identified(*scd30);
-    if (!add_driver(runtime, *scd30)) {
+  runtime.inventory_reconciliation =
+      core::reconcile_inventory(*accepted, runtime.discovered_inventory.devices.values());
+  if (runtime.inventory_reconciliation.status != core::InventoryReconciliationStatus::ok) {
+    ESP_LOGE(kStationLogTag, "event=inventory.reconciliation_failed status=%u",
+             static_cast<unsigned>(runtime.inventory_reconciliation.status));
+    return false;
+  }
+  ESP_LOGI(kStationLogTag,
+           "event=inventory.reconciled generation=%" PRIu64
+           " accepted=%u found=%u matched=%u missing=%u replaced=%u additional=%u",
+           accepted->generation, static_cast<unsigned>(accepted->devices.size()),
+           static_cast<unsigned>(runtime.discovered_inventory.devices.size()),
+           static_cast<unsigned>(runtime.inventory_reconciliation.matched_count),
+           static_cast<unsigned>(runtime.inventory_reconciliation.missing_count),
+           static_cast<unsigned>(runtime.inventory_reconciliation.replaced_count),
+           static_cast<unsigned>(runtime.inventory_reconciliation.new_found_indices.size()));
+  runtime.expected_capabilities = accepted->expected_capabilities();
+  for (std::size_t index = 0; index < accepted->devices.size(); ++index) {
+    const core::InventoryDeviceMatch match =
+        runtime.inventory_reconciliation.accepted_states[index];
+    if (match != core::InventoryDeviceMatch::matched) {
+      const core::InventoryDevice& expected = accepted->devices[index];
+      const core::DriverDiagnosticSnapshot health = core::unavailable_inventory_device_health(
+          match, compiled_family_available(expected.driver_type.view()));
+      const std::string_view reason = core::to_string(health.last_error.status);
+      ESP_LOGE(kStationLogTag,
+               "event=inventory.device_unavailable family=%.*s model=%.*s address=0x%02X "
+               "reason=%.*s",
+               static_cast<int>(expected.driver_type.view().size()),
+               expected.driver_type.view().data(), static_cast<int>(expected.model.view().size()),
+               expected.model.view().data(), expected.address, static_cast<int>(reason.size()),
+               reason.data());
+      continue;
+    }
+    const std::size_t found_index = runtime.inventory_reconciliation.found_indices[index];
+    if (found_index >= runtime.discovered_drivers.size() ||
+        !add_driver(runtime, *runtime.discovered_drivers[found_index])) {
       return false;
     }
   }
-#endif
-
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-  core::ISensorDriver* bosch = discover(runtime, kBoschEndpoint);
-  if (bosch == nullptr) {
-    bosch = discover(runtime, {kBoschEndpoint.bus_id, 0x77});
-  }
-  if (bosch == nullptr) {
-    log_optional_not_identified("bosch_env", runtime.probe.probe.status);
-  } else {
-    log_identified(*bosch);
-    if (!add_driver(runtime, *bosch)) {
-      return false;
-    }
-  }
-#endif
 
 #if CONFIG_AQI_DRIVER_SGP30
-  core::ISensorDriver* sgp30 = discover(runtime, kSgp30Endpoint);
-  if (sgp30 == nullptr) {
-    log_optional_not_identified("sgp30", runtime.probe.probe.status);
-  } else {
-    log_identified(*sgp30);
-    if (!add_driver(runtime, *sgp30)) {
-      return false;
-    }
-  }
-
-  const core::DriverInputGraphStatus humidity_producer =
-      runtime.input_graph.register_external_producer(core::CapabilityId::absolute_humidity);
-  if (humidity_producer != core::DriverInputGraphStatus::ok) {
-    ESP_LOGE(kDriverInputLogTag,
-             "event=driver_input.producer_registration_failed capability=absolute_humidity "
-             "status=%u",
-             static_cast<unsigned>(humidity_producer));
-    return false;
-  }
-#endif
-
-#if CONFIG_AQI_DRIVER_SPS30
-  core::ISensorDriver* sps30 = discover(runtime, kSps30Endpoint);
-  if (sps30 == nullptr) {
-    log_optional_not_identified("sps30", runtime.probe.probe.status);
-  } else {
-    log_identified(*sps30);
-    if (!add_driver(runtime, *sps30)) {
+  if (inventory_contains_family(*accepted, "sgp30")) {
+    const core::DriverInputGraphStatus humidity_producer =
+        runtime.input_graph.register_external_producer(core::CapabilityId::absolute_humidity);
+    if (humidity_producer != core::DriverInputGraphStatus::ok) {
+      ESP_LOGE(kDriverInputLogTag,
+               "event=driver_input.producer_registration_failed capability=absolute_humidity "
+               "status=%u",
+               static_cast<unsigned>(humidity_producer));
       return false;
     }
   }
@@ -1314,16 +1532,16 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 
   runtime.attention_evaluator.configure({
       .co2_enabled =
-          capability_available(runtime.available_capabilities, core::CapabilityId::carbon_dioxide),
-      .voc_enabled = capability_available(runtime.available_capabilities,
+          capability_available(runtime.expected_capabilities, core::CapabilityId::carbon_dioxide),
+      .voc_enabled = capability_available(runtime.expected_capabilities,
                                           core::CapabilityId::total_volatile_organic_compounds),
       .comfort_enabled =
-          capability_available(runtime.available_capabilities, core::CapabilityId::temperature) ||
-          capability_available(runtime.available_capabilities,
+          capability_available(runtime.expected_capabilities, core::CapabilityId::temperature) ||
+          capability_available(runtime.expected_capabilities,
                                core::CapabilityId::relative_humidity),
-      .particulate_enabled = capability_available(runtime.available_capabilities,
+      .particulate_enabled = capability_available(runtime.expected_capabilities,
                                                   core::CapabilityId::pm_mass_concentration_2_5) ||
-                             capability_available(runtime.available_capabilities,
+                             capability_available(runtime.expected_capabilities,
                                                   core::CapabilityId::pm_mass_concentration_10),
   });
 
@@ -1342,8 +1560,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   const auto ordered_drivers = runtime.input_graph.ordered_drivers();
   runtime.driver_count = ordered_drivers.size();
   if (runtime.driver_count == 0U) {
-    ESP_LOGE(kStationLogTag, "event=sensor.no_enabled_device_identified");
-    return false;
+    ESP_LOGW(kStationLogTag, "event=sensor.no_accepted_device_available");
   }
   const core::MonotonicTimeMs start_ms = monotonic_ms();
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {

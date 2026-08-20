@@ -32,4 +32,8 @@ menu "AQI Bosch environmental driver"
         int
         default 0
 
+    config AQI_CAPACITY_BOSCH_ENV_INVENTORY_DEVICES
+        int
+        default 1
+
 endmenu

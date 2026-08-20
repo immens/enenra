@@ -1,5 +1,7 @@
 #include "aqi/core/station_model.h"
 
+#include <bit>
+
 namespace aqi::core {
 
 const StationDeviceSnapshot* StationSnapshot::find_device(
@@ -21,14 +23,24 @@ const Metric* StationSnapshot::find_canonical(const CapabilityId capability) con
   return nullptr;
 }
 
-void StationModel::begin(const MonotonicTimeMs created_at_ms,
-                         const AttentionSnapshot& attention) noexcept {
+StationModelStatus StationModel::begin(const StationGenerationContext& generation,
+                                       const AttentionSnapshot& attention) noexcept {
   current_ = false;
   building_ = true;
-  snapshot_.created_at_ms = created_at_ms;
+  snapshot_.created_at_ms = generation.created_at_ms;
+  snapshot_.expected_capabilities = generation.expected_capabilities;
   snapshot_.devices.clear();
   snapshot_.canonical_metrics.clear();
   snapshot_.attention = attention;
+  CapabilityMask remaining = generation.expected_capabilities;
+  while (remaining != 0U) {
+    const auto index = static_cast<CapabilityId>(std::countr_zero(remaining));
+    if (!is_known_capability(index)) {
+      return fail(StationModelStatus::invalid_expected_capabilities);
+    }
+    remaining &= remaining - 1U;
+  }
+  return StationModelStatus::ok;
 }
 
 StationModelStatus StationModel::add_device(const DriverIdentity& identity,
@@ -53,8 +65,9 @@ StationModelStatus StationModel::add_canonical(const Metric& metric) noexcept {
   if (!building_) {
     return StationModelStatus::invalid_state;
   }
-  if (!is_known_capability(metric.capability) || metric.kind != MetricKind::canonical ||
-      (!metric.has_value && is_current(metric.quality)) ||
+  if (!is_known_capability(metric.capability) ||
+      (snapshot_.expected_capabilities & capability_bit(metric.capability)) == 0U ||
+      metric.kind != MetricKind::canonical || (!metric.has_value && is_current(metric.quality)) ||
       (metric.has_value &&
        metric.value.type != capability_descriptor(metric.capability).value_type)) {
     return fail(StationModelStatus::invalid_metric);

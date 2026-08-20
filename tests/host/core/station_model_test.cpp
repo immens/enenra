@@ -54,7 +54,11 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   attention.evaluated_at_ms = 1'000;
   attention.overall.has_level = true;
 
-  model.begin(1'000, attention);
+  CHECK_EQ(
+      model.begin({.created_at_ms = 1'000,
+                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
+                  attention),
+      StationModelStatus::ok);
   CHECK_EQ(model.current(), nullptr);
   CHECK_EQ(model.add_device(identity(11), {.state = DriverState::operational}),
            StationModelStatus::ok);
@@ -87,19 +91,27 @@ TEST_CASE("station model publishes one complete multi-device generation") {
 
 TEST_CASE("station model rejects duplicate and invalid input without publishing partial data") {
   StationModel model;
-  model.begin(1'000, {});
+  CHECK_EQ(model.begin({.created_at_ms = 1'000}, {}), StationModelStatus::ok);
   CHECK_EQ(model.add_device(identity(11), {}), StationModelStatus::ok);
   CHECK_EQ(model.add_device(identity(11), {}), StationModelStatus::duplicate_device);
   CHECK_EQ(model.current(), nullptr);
   CHECK_EQ(model.finish(1U, 0U), StationModelStatus::invalid_state);
 
-  model.begin(2'000, {});
+  CHECK_EQ(
+      model.begin({.created_at_ms = 2'000,
+                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
+                  {}),
+      StationModelStatus::ok);
   Metric invalid = canonical_temperature(23.5F);
   invalid.kind = MetricKind::raw;
   CHECK_EQ(model.add_canonical(invalid), StationModelStatus::invalid_metric);
   CHECK_EQ(model.current(), nullptr);
 
-  model.begin(3'000, {});
+  CHECK_EQ(
+      model.begin({.created_at_ms = 3'000,
+                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
+                  {}),
+      StationModelStatus::ok);
   CHECK_EQ(model.add_canonical(canonical_temperature(23.5F)), StationModelStatus::ok);
   CHECK_EQ(model.add_canonical(canonical_temperature(24.0F)), StationModelStatus::duplicate_metric);
   CHECK_EQ(model.current(), nullptr);
@@ -107,7 +119,7 @@ TEST_CASE("station model rejects duplicate and invalid input without publishing 
 
 TEST_CASE("station model rejects an incomplete generation") {
   StationModel model;
-  model.begin(1'000, {});
+  CHECK_EQ(model.begin({.created_at_ms = 1'000}, {}), StationModelStatus::ok);
   CHECK_EQ(model.add_device(identity(11), {}), StationModelStatus::ok);
   CHECK_EQ(model.finish(1U, 1U), StationModelStatus::incomplete_snapshot);
   CHECK_EQ(model.current(), nullptr);
@@ -115,15 +127,15 @@ TEST_CASE("station model rejects an incomplete generation") {
 
 TEST_CASE("station model enforces the fixed device bound and replaces prior generations") {
   StationModel model;
-  model.begin(1'000, {});
-  for (std::size_t index = 0; index < aqi::core::kSensorDriverCapacity; ++index) {
+  CHECK_EQ(model.begin({.created_at_ms = 1'000}, {}), StationModelStatus::ok);
+  for (std::size_t index = 0; index < aqi::core::kAcceptedInventoryCapacity; ++index) {
     CHECK_EQ(model.add_device(identity(index + 1U), {}), StationModelStatus::ok);
   }
-  CHECK_EQ(model.add_device(identity(aqi::core::kSensorDriverCapacity + 1U), {}),
+  CHECK_EQ(model.add_device(identity(aqi::core::kAcceptedInventoryCapacity + 1U), {}),
            StationModelStatus::device_capacity_exceeded);
   CHECK_EQ(model.current(), nullptr);
 
-  model.begin(2'000, {});
+  CHECK_EQ(model.begin({.created_at_ms = 2'000}, {}), StationModelStatus::ok);
   CHECK_EQ(model.add_device(identity(99), {.state = DriverState::operational}),
            StationModelStatus::ok);
   CHECK_EQ(model.finish(1U, 0U), StationModelStatus::ok);
@@ -138,4 +150,67 @@ TEST_CASE("station model enforces the fixed device bound and replaces prior gene
 
   model.invalidate();
   CHECK_EQ(model.current(), nullptr);
+}
+
+TEST_CASE("station model retains accepted missing hardware and its expected capability") {
+  StationModel model;
+  const aqi::core::CapabilityMask expected = aqi::core::capability_bit(CapabilityId::temperature);
+  CHECK_EQ(model.begin({.created_at_ms = 1'000, .expected_capabilities = expected}, {}),
+           StationModelStatus::ok);
+  aqi::core::DriverDiagnosticSnapshot unavailable{};
+  unavailable.state = DriverState::unavailable;
+  unavailable.last_error = aqi::core::operation_error(aqi::core::OperationStatus::no_match,
+                                                      aqi::core::OperationContext::identity);
+  CHECK_EQ(model.add_device(identity(11), unavailable), StationModelStatus::ok);
+  Metric metric = canonical_temperature(0.0F);
+  metric.has_value = false;
+  metric.quality = MetricQuality::unavailable;
+  metric.reason = QualityReason::input_unavailable;
+  CHECK_EQ(model.add_canonical(metric), StationModelStatus::ok);
+  CHECK_EQ(model.finish(1U, 1U), StationModelStatus::ok);
+
+  const aqi::core::StationSnapshot* const snapshot = model.current();
+  CHECK(snapshot != nullptr);
+  if (snapshot == nullptr) {
+    return;
+  }
+  CHECK_EQ(snapshot->expected_capabilities, expected);
+  CHECK_EQ(snapshot->devices[0].health.state, DriverState::unavailable);
+  CHECK_EQ(snapshot->canonical_metrics[0].quality, MetricQuality::unavailable);
+}
+
+TEST_CASE("station model keeps a missing-device fault when a fallback source is current") {
+  StationModel model;
+  const aqi::core::CapabilityMask expected = aqi::core::capability_bit(CapabilityId::temperature);
+  CHECK_EQ(model.begin({.created_at_ms = 1'000, .expected_capabilities = expected}, {}),
+           StationModelStatus::ok);
+  aqi::core::DriverDiagnosticSnapshot unavailable{};
+  unavailable.state = DriverState::unavailable;
+  unavailable.last_error = aqi::core::operation_error(aqi::core::OperationStatus::no_match,
+                                                      aqi::core::OperationContext::identity);
+  CHECK_EQ(model.add_device(identity(11), unavailable), StationModelStatus::ok);
+  CHECK_EQ(model.add_device(identity(22), {.state = DriverState::operational}),
+           StationModelStatus::ok);
+  Metric fallback = canonical_temperature(22.5F);
+  fallback.quality = MetricQuality::valid;
+  fallback.reason = QualityReason::none;
+  fallback.provenance.source_instance_id = 22;
+  CHECK_EQ(model.add_canonical(fallback), StationModelStatus::ok);
+  CHECK_EQ(model.finish(2U, 1U), StationModelStatus::ok);
+
+  const aqi::core::StationSnapshot* const snapshot = model.current();
+  CHECK(snapshot != nullptr);
+  if (snapshot == nullptr) {
+    return;
+  }
+  const auto* const missing = snapshot->find_device(11);
+  const auto* const temperature = snapshot->find_canonical(CapabilityId::temperature);
+  CHECK(missing != nullptr);
+  CHECK(temperature != nullptr);
+  if (missing == nullptr || temperature == nullptr) {
+    return;
+  }
+  CHECK_EQ(missing->health.state, DriverState::unavailable);
+  CHECK_EQ(temperature->quality, MetricQuality::valid);
+  CHECK_EQ(temperature->provenance.source_instance_id, 22);
 }

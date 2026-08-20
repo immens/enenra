@@ -18,6 +18,7 @@ inline constexpr std::size_t kMaximumStationCanonicalMetrics =
 enum class StationModelStatus : std::uint8_t {
   ok,
   invalid_state,
+  invalid_expected_capabilities,
   invalid_device,
   duplicate_device,
   device_capacity_exceeded,
@@ -44,12 +45,19 @@ struct StationDeviceSnapshot {
 /// intentionally absent.
 struct StationSnapshot {
   MonotonicTimeMs created_at_ms{};
-  BoundedVector<StationDeviceSnapshot, kSensorDriverCapacity> devices{};
+  CapabilityMask expected_capabilities{};
+  BoundedVector<StationDeviceSnapshot, kAcceptedInventoryCapacity> devices{};
   BoundedVector<Metric, kMaximumStationCanonicalMetrics> canonical_metrics{};
   AttentionSnapshot attention{};
 
   [[nodiscard]] const StationDeviceSnapshot* find_device(std::uint64_t instance_id) const noexcept;
   [[nodiscard]] const Metric* find_canonical(CapabilityId capability) const noexcept;
+};
+
+/// Named generation inputs prevent swapping the two underlying uint64_t values at call sites.
+struct StationGenerationContext {
+  MonotonicTimeMs created_at_ms{};
+  CapabilityMask expected_capabilities{};
 };
 
 /// Transactional fixed-storage assembler for the current station view.
@@ -60,7 +68,8 @@ struct StationSnapshot {
 /// copying their bounded values.
 class StationModel final {
  public:
-  void begin(MonotonicTimeMs created_at_ms, const AttentionSnapshot& attention) noexcept;
+  [[nodiscard]] StationModelStatus begin(const StationGenerationContext& generation,
+                                         const AttentionSnapshot& attention) noexcept;
   [[nodiscard]] StationModelStatus add_device(const DriverIdentity& identity,
                                               const DriverDiagnosticSnapshot& health) noexcept;
   [[nodiscard]] StationModelStatus add_canonical(const Metric& metric) noexcept;

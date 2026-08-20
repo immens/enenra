@@ -23,6 +23,7 @@ TEST_CASE("host composition exposes one complete sensor capacity profile") {
   CHECK_EQ(aqi::core::kSensorSourceCapacity, 21);
   CHECK_EQ(aqi::core::kDriverInputCapacity, 3);
   CHECK_EQ(aqi::core::kExternalInputProducerCapacity, 3);
+  CHECK_EQ(aqi::core::kAcceptedInventoryCapacity, 5);
 }
 
 TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {

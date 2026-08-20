@@ -27,7 +27,9 @@ The N16R8 memory configuration is confirmed by the [official Espressif module da
 - GPIO0, GPIO3, GPIO45, and GPIO46 are strapping pins and are not assigned to PoC peripherals, following the [official ESP32-S3 GPIO restrictions](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32s3/api-reference/peripherals/gpio.html).
 - GPIO35, GPIO36, and GPIO37 are not assigned because the N16R8 module uses octal PSRAM, as documented by the [ESP32-S3-DevKitC-1 guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
 - GPIO39 through GPIO42 remain available for JTAG/debug.
-- Published AI-S3 material disagrees whether the on-board RGB data line is GPIO47 or GPIO48. Both remain unassigned until the actual board is probed (`Q-HW-013`).
+- Published AI-S3 material disagrees whether the on-board RGB data line is GPIO47 or GPIO48. Its product
+  role is accepted as one local `StationModel` output subscriber, but both pins remain unassigned until the
+  actual board is probed and the electrical/profile mapping is fixed (`Q-HW-013`, `DEC-091`).
 - The native ESP32-S3 USB connector is the verified flashing, monitoring, and ROM-recovery path. The CH343P connector is optional (`DEC-040`).
 
 ## Active sensor bus
@@ -193,3 +195,11 @@ acceptance, or software bus recovery.
 ## Deferred presentation hardware
 
 No display or input module, wiring map, GUI runtime, orientation, or buffer strategy is selected for the active reference profile. Selection and acceptance of presentation hardware is a separate future task recorded in `ROADMAP.md`; sensor drivers, metrics, evaluators, and settings must remain independent of that choice.
+
+## Accepted future RTC boundary
+
+The final local PoC includes an external RTC capable of retaining civil time across controller reset and
+ordinary station power loss. It is not part of the active headless sensor wiring profile yet. The exact
+device/module (DS3231SN is a candidate), bus placement, backup source and charging compatibility,
+synchronization source, and invalid-time/trust criteria remain open under `Q-HW-014`. Monotonic time
+remains authoritative for runtime scheduling, freshness, retry, timeout, and hysteresis.

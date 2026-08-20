@@ -19,12 +19,16 @@ APP_MAIN = (ROOT / "main/app_main.cpp").read_text(encoding="utf-8")
 MAIN_KCONFIG = (ROOT / "main/Kconfig.projbuild").read_text(encoding="utf-8")
 
 CONFIG_RE = re.compile(r"(?m)^\s*config\s+(AQI_DRIVER_[A-Z0-9_]+)\s*$")
-CAPACITY_FIELDS = {
+LIVE_CAPACITY_FIELDS = {
     "PROVIDERS": "AQI_PROFILE_SENSOR_PROVIDER_COUNT",
     "INSTANCES": "AQI_PROFILE_SENSOR_DRIVER_COUNT",
     "ENDPOINTS": "AQI_PROFILE_SENSOR_ENDPOINT_COUNT",
     "SOURCES": "AQI_PROFILE_SENSOR_SOURCE_COUNT",
     "INPUTS": "AQI_PROFILE_DRIVER_INPUT_COUNT",
+}
+CAPACITY_FIELDS = {
+    **LIVE_CAPACITY_FIELDS,
+    "INVENTORY_DEVICES": "AQI_PROFILE_ACCEPTED_INVENTORY_COUNT",
 }
 CAPACITY_RE = re.compile(
     rf"(?m)^\s*config\s+(AQI_CAPACITY_[A-Z0-9_]+_(?:{'|'.join(CAPACITY_FIELDS)}))\s*$"
@@ -118,6 +122,8 @@ def main() -> int:
                     f"{kconfig_path.relative_to(ROOT)} must declare {capacity_symbol} exactly once",
                     failures,
                 )
+            if capacity_symbol.endswith("_INVENTORY_DEVICES"):
+                continue
             if f"CONFIG_{capacity_symbol}" not in production_text:
                 fail(
                     f"{directory.relative_to(ROOT)} production sources must assert "
@@ -207,8 +213,13 @@ def main() -> int:
                     fail(f"no-sensors target config must define CONFIG_{symbol}", failures)
                 else:
                     no_sensors_capacity_totals[field] += no_sensors_value
-                    if no_sensors_value != 0:
-                        fail(f"no-sensors target config must set CONFIG_{symbol}=0", failures)
+                    expected_no_sensors_value = 1 if field == "INVENTORY_DEVICES" else 0
+                    if no_sensors_value != expected_no_sensors_value:
+                        fail(
+                            f"no-sensors target config must set CONFIG_{symbol}="
+                            f"{expected_no_sensors_value}",
+                            failures,
+                        )
 
             sources = sorted(
                 path.resolve().as_posix()

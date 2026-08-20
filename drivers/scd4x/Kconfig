@@ -34,4 +34,8 @@ menu "AQI sensor drivers"
         default 1 if AQI_DRIVER_SCD41
         default 0
 
+    config AQI_CAPACITY_SCD41_INVENTORY_DEVICES
+        int
+        default 1
+
 endmenu

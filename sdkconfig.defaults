@@ -4,6 +4,11 @@ CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 
+# Keep ESP-IDF/Wi-Fi state separate from project-owned persistent data and reserve two complete
+# application slots plus OTA metadata. OTA transport remains outside PoC iteration 1.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
 # ESP-IDF exposes a configurable UART baud only for its custom-UART profile. Keep UART0 on the
 # ESP32-S3 default console pins while making the diagnostic rate explicit and reproducible.
 # Native USB Serial/JTAG remains available as the secondary console and is baud-independent.

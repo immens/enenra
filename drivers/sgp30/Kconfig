@@ -34,4 +34,8 @@ menu "AQI sensor drivers"
         default 1 if AQI_DRIVER_SGP30
         default 0
 
+    config AQI_CAPACITY_SGP30_INVENTORY_DEVICES
+        int
+        default 1
+
 endmenu

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.32 |
+| Version | 0.43 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -58,8 +58,8 @@ PoC iteration 1 includes:
 - conforming drivers and bring-up coverage for the available I2C sensor set;
 - local acquisition, validation, source selection, and evaluator algorithms;
 - local presentation through a display/input profile selected after the sensor pipeline is operational; bounded serial diagnostics are the temporary bring-up surface;
-- settings needed to exercise the standalone device; hardware/build selections use Kconfig and a board profile, while the exact minimal runtime-settings set remains open;
-- diagnostics, bounded persistent state required by enabled drivers/settings, and USB development flashing/recovery.
+- settings needed to exercise the standalone device; hardware/build selections use Kconfig and a board profile, while accepted inventory and every enabled user-configurable value use persistent application storage independently of RTC validity and the exact minimal runtime-settings set remains open;
+- diagnostics, bounded persistent state required by enabled drivers/settings, and USB development flashing/recovery; environmental measurements, trends, histories, logs, and diagnostic-event rings are never periodically persisted.
 
 PoC iteration 1 does not include Wi-Fi, MQTT, Home Assistant, an HTTP/web interface, external weather, network OTA distribution, a backup battery, or local trend/history features. Candidate behavior for those capabilities is non-normative and lives in `ROADMAP.md`.
 
@@ -74,6 +74,7 @@ Sensor-driver and pipeline work shall not depend on a selected display or touch 
 - Wi-Fi provisioning, MQTT, Home Assistant, web configuration, external weather, and network OTA firmware distribution;
 - battery/charger integration and sleep-oriented power profiles;
 - unbounded or long-term environmental history on the device;
+- persistent local environmental history, trend, log, or diagnostic-event storage;
 - runtime code loading, scripting, or binary plugins;
 - a generic home-automation controller;
 - PCB, enclosure, manufacturing, sourcing, and certification specifications;
@@ -88,7 +89,7 @@ Sensor-driver and pipeline work shall not depend on a selected display or touch 
 | Driver | Sensor-specific software that identifies, initializes, reads, maintains, and diagnoses a supported sensor type. |
 | Driver provider | Statically registered factory/matcher that safely identifies a supported device endpoint and creates its runtime driver instance. |
 | Driver instance | Runtime representation of one detected physical sensor. |
-| Accepted inventory | Persisted set of physical sensors explicitly accepted for the device and used as the expected hardware set during later startup reconciliation. |
+| Accepted inventory | Persisted authoritative set of physical sensors established automatically by first enrollment or explicitly accepted after a later rescan and used as the expected hardware set during startup reconciliation. |
 | Capability | Static contract for a measurable or derived quantity, including canonical identifier, type, and unit. |
 | Source capability descriptor | Immutable contract joining one driver source to one capability, including source-specific validation, freshness, evidence reference, and fixed selection priority. |
 | Source priority | Unsigned fixed build-time preference compared only between sources of the same capability; a larger value is preferred. |
@@ -139,8 +140,10 @@ canonical or derived metric
 | ARCH-015 | Fixed-capacity intermediate storage shall have one explicit owner. A processing stage may expose a bounded non-owning view with a documented lifetime when that avoids duplicating the same maximum-capacity data without changing observable behavior. |
 | ARCH-016 | Project-owned subsystem boundaries shall apply the SOLID principles in an embedded-appropriate form: types shall have cohesive responsibilities; consumers shall depend on narrow project-owned abstractions at replaceable or hardware-dependent seams; implementations of one contract shall preserve the same ownership, lifetime, status, and timing semantics; and adding a conforming implementation shall not require model-specific branches in common consumers. Composition is preferred. Inheritance shall be limited to substitutable interfaces or documented shared invariants; concrete polymorphic implementations shall be `final` unless further inheritance has an accepted need. These rules shall not introduce RTTI, dynamic ownership, or speculative abstraction. |
 | ARCH-017 | Engineering decisions shall optimize, in order, for: correct conformance to accepted behavior and contracts; clear, cohesive, maintainable design with minimal accidental complexity; and bounded, evidence-backed embedded resource efficiency. Named principles and patterns, including SOLID, are review tools rather than independent deliverables. A refactor or abstraction shall not be accepted solely to satisfy a principle, and any added indirection, code size, memory, or runtime cost shall have a concrete current need and evidence proportional to that cost. Resource optimization shall not weaken behavior, contracts, diagnostics, or testability. |
-| ARCH-018 | The core shall expose one current, presentation-neutral, fixed-capacity station view containing its monotonic creation time, positively identified live-device identity and health records, at most one canonical metric for each included capability, and evaluator-produced attention/action output. Assembly shall preserve metric quality, reason, timestamp, provenance, and catalog-resolved units; shall keep device health separate from environmental attention; and shall reject invalid, duplicate, or over-capacity input without publishing a partial view. Display layout, navigation, formatting policy, raw competing measurements, settings, maintenance actions, and persisted accepted-inventory reconciliation shall remain outside this current-view contract. |
-| ARCH-019 | Each configured firmware build shall derive the compile-time capacities of its statically composed sensor path from machine-checked metadata owned by the enabled driver components. The derived profile shall cover provider references, possible runtime driver instances, registered source descriptors, driver-input bindings and external producers, and live-device records; it shall not reserve an unrelated product-wide maximum. The build shall reject missing or inconsistent driver metadata, and compilation/linking shall remain the final guard that the resulting fixed-storage image fits the selected target. A runtime topology exceeding the configured profile shall still produce an explicit capacity error rather than an out-of-bounds write or silent omission. Before trusted accepted inventory exists, startup may use the complete compiled provider set. After accepted-inventory persistence is implemented, ordinary startup shall register or activate only providers needed by that inventory; the explicit rescan/replacement workflow shall provide controlled access to the complete compiled set as defined under `Q-SENS-015`. |
+| ARCH-018 | The core shall expose one current, presentation-neutral, fixed-capacity station view containing its monotonic creation time, the capability set expected from the accepted inventory, an identity and current health record for every accepted device including an explicit missing/unavailable state, at most one canonical metric for each included capability, and evaluator-produced attention/action output. Assembly shall preserve metric quality, reason, timestamp, provenance, and catalog-resolved units; shall keep device health separate from environmental attention; and shall reject invalid, duplicate, or over-capacity input without publishing a partial view. Inventory enrollment/replacement transactions, display layout, navigation, formatting policy, raw competing measurements, settings, and maintenance actions shall remain outside this current-view contract. |
+| ARCH-019 | Each configured firmware build shall derive the compile-time capacities of its statically composed sensor path from machine-checked metadata owned by the enabled driver components. The derived profile shall cover provider references, possible runtime driver instances, registered source descriptors, driver-input bindings and external producers, and live-device records; it shall not reserve an unrelated product-wide maximum. The build shall reject missing or inconsistent driver metadata, and compilation/linking shall remain the final guard that the resulting fixed-storage image fits the selected target. A runtime topology exceeding the configured profile shall still produce an explicit capacity error rather than an out-of-bounds write or silent omission. Initial enrollment and explicit controlled rescan shall expose the complete compiled provider set. Ordinary startup with a valid accepted inventory shall register or activate only providers required by that inventory. |
+| ARCH-020 | Local presentation and any other product-level consumer of current station state shall consume the latest complete atomically published `StationModel` generation as the sole current-state boundary. It shall not independently join driver records, raw metrics, canonical metrics, or evaluator results. `StationModel` owns the assembled result and publication generation; acquisition, validation, source selection, and evaluation remain responsibilities of their existing stages. |
+| ARCH-021 | Product current-state output adapters shall be treated as build-selected subscribers to complete `StationModel` generations. Local display/UI, the on-board RGB LED, and future Web/MQTT publishers are examples of such subscribers; output-specific projection, formatting, transport, rate limiting, and retry remain adapter-owned. Notification shall not transfer model ownership, expose a partial generation, perform unbounded or blocking output inline with publication, or require runtime plugin discovery or dynamic allocation. A subscriber may coalesce superseded generations when its product contract requires only the latest current state. |
 
 ## 5. Hardware and platform requirements
 
@@ -182,8 +185,15 @@ canonical or derived metric
 | ID | Requirement |
 |---|---|
 | HW-030 | The baseline product shall use stationary USB power. |
-| HW-033 | PoC development shall use an open breadboard/bench assembly. Enclosure airflow, thermal isolation, and assembled-product accuracy are later validation concerns (`Q-SENS-012`, `Q-SENS-013`). |
+| HW-033 | PoC development shall use an open breadboard/bench assembly. After the final display/enclosure arrangement exists, thermal coupling and airflow receive the qualitative A/B acceptance observation in `TEST-023`; no assembled-product accuracy guarantee is created. |
 | HW-034 | PoC operation is limited to ordinary controlled indoor development conditions and the published operating limits of every enabled module; no separate product environmental rating is claimed. |
+
+### 5.5 Wall-clock source
+
+| ID | Requirement |
+|---|---|
+| HW-040 | The final local PoC profile shall include an external real-time clock capable of retaining civil time across controller reset and ordinary station power loss. The exact RTC part/module, bus placement, backup source, electrical constraints, and time-synchronization procedure shall be selected in the board profile before implementation (`Q-HW-014`). |
+| HW-041 | Monotonic time shall remain authoritative for scheduling, ordering, freshness, timeout, retry, and hysteresis. RTC wall time shall be used only for displayed/calendar timestamps and persistent records whose own explicit contract makes civil age semantically necessary. Accepted inventory, user configuration, display/network/profile settings, and ordinary component-owned state shall neither require valid wall time nor become invalid when RTC time is absent or corrected. RTC absence, invalid time, or loss of trust shall be reported without stopping independent environmental acquisition. |
 
 ## 6. Initial sensor support
 
@@ -216,12 +226,21 @@ The available bring-up hardware consists of SCD41, SCD30, SPS30, SGP30, and one 
 | DISC-006 | A persistent association shall use the complete manufacturer serial number when available and an explicitly documented fallback identity otherwise. A hash may index or correlate a runtime instance, but shall not replace the manufacturer serial as authoritative identity evidence. |
 | DISC-007 | During normal operation, each instantiated driver shall detect and report communication loss and shall follow its bounded recovery policy. Topology changes shall be discovered only at startup or by an explicit controlled rescan; the PoC shall not periodically scan for or automatically adopt runtime hot-plug changes. |
 | DISC-008 | The PoC driver/discovery contracts shall not require multiple instances of the same sensor model. A future profile may enable them only when its hardware topology and identity rules make every instance individually addressable. |
-| DISC-009 | Startup discovery shall compare the found inventory with the last explicitly accepted inventory and classify missing, new, and replaced devices. |
-| DISC-010 | A new or replacement device shall not silently become part of the accepted hardware profile; the user shall be shown the mismatch and shall explicitly accept or rescan it through the defined workflow (`Q-SENS-015`). |
-| DISC-011 | The last explicitly accepted inventory shall survive power loss and shall not be overwritten merely because a startup scan finds a device missing, new, or replaced. |
+| DISC-009 | When a valid accepted inventory exists, startup discovery shall compare the found inventory with it and classify missing, new, and replaced devices. |
+| DISC-010 | A device that is new or replaced relative to an existing valid accepted inventory shall not silently become part of the accepted hardware profile. The user shall be shown the mismatch and shall explicitly accept or reject the proposed inventory through the local system/diagnostics workflow. Initial enrollment under `DISC-015` is the only automatic-acceptance exception. |
+| DISC-011 | The last authoritative accepted inventory shall survive power loss and shall not be overwritten merely because a startup scan finds a device missing, new, or replaced. |
 | DISC-012 | A missing accepted device shall retain its inventory record, enter device state `unavailable`, invalidate only its own current source candidates, and create a persistent user-visible hardware-fault diagnostic. Independent sensors and fallback source selection shall continue to operate. |
 | DISC-013 | Driver recovery may restore communication with the same identified physical device without rebuilding the topology. A different or newly appearing identity shall require explicit controlled rediscovery and the inventory-acceptance workflow. |
 | DISC-014 | The common identity contract shall provide an allocation-free, self-contained, discriminated manufacturer-serial value with capacity for the longest supported representation, currently at least 32 bytes for SCD30. Copying a driver identity shall preserve the complete serial and shall not retain a view into another object's storage. |
+| DISC-015 | When no accepted-inventory record exists, including after factory reset, startup shall expose the complete compiled provider set, perform one complete bounded discovery, and atomically store the complete positively identified result as the first accepted inventory without user confirmation. The result may be empty. Devices accepted by this enrollment may participate in the same startup after the record is stored successfully. |
+| DISC-016 | An absent inventory record shall be distinguishable from a present but unreadable, corrupt, incompatible, or failed record. Only absence shall trigger automatic initial enrollment. Any other inventory-storage failure shall be reported and shall enter a bounded recovery/setup state without silently replacing the stored record from the current scan. |
+| DISC-017 | Ordinary startup with a valid accepted inventory shall expose only the compiled providers required to probe and instantiate that expected hardware. An accepted device whose driver is unavailable in the current build shall remain an explicit profile/device-health fault rather than disappearing from the accepted record. |
+| DISC-018 | An explicit local rescan shall quiesce affected acquisition, temporarily expose the complete compiled provider set, perform bounded positive discovery, and present the difference from the accepted inventory on the system/diagnostics surface. Runtime hot-plug shall not trigger this operation automatically. |
+| DISC-019 | Accepting a rescan result shall atomically replace the complete accepted-inventory record and rebuild the affected runtime topology and dependency graph. Rejecting or abandoning it shall preserve the previous accepted record. Until acceptance, a new or replacement identity may be shown in diagnostics but shall not supply canonical metrics or evaluator inputs. |
+
+Revision note (2026-08-20): `ARCH-019`, `DISC-009`, and `DISC-010` were refined and `DISC-015`
+through `DISC-019` were added to distinguish automatic first enrollment from later explicit hardware
+replacement, corrupt storage, and inventory-filtered provider activation (`DEC-089`).
 
 ### 6.3 Driver contract
 
@@ -234,7 +253,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-003 | A driver shall validate device responses before emitting a raw metric. |
 | DRV-004 | A raw metric shall identify its driver instance and acquisition time. |
 | DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
-| DRV-006 | Destructive or disruptive maintenance operations shall require authorization and confirmation appropriate to the interface (`Q-SENS-009`). |
+| DRV-006 | PoC iteration 1 shall expose no user-invokable sensor maintenance operation. Any future profile that introduces a destructive or disruptive operation shall also define authorization, confirmation, prerequisites, timeout, and recovery before enabling it. |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
 | DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial maintained profiles are defined in sections 6.4 through 6.8. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
@@ -284,7 +303,7 @@ otherwise supplies the resolved unit.
 Version 0.24 adds the SPS30 operating profile, the driver-owned bounded metric-view lifetime needed for
 its ten-value frame, and the explicit initial 115200-baud headless development default accepted in `DEC-071` and
 `DEC-072`. It closes only the SPS30 portions of `Q-SENS-005` through `Q-SENS-008`; fan-cleaning control
-remains under `Q-SENS-009`.
+was unresolved at that version and is later deferred beyond PoC by version 0.36/`DEC-088`.
 
 Version 0.25 raises the fixed console-UART and serial-monitor diagnostic profile from 115200 to 576000
 baud under revised `DEC-072`. The ordinary INFO profile remains the default firmware behavior; the
@@ -302,6 +321,27 @@ Version 0.32 completes the bounded transport/validation evidence from `DEC-082`.
 failures retain the native I2C-adapter result behind a portable category, ESP-IDF invalid-response and
 not-found results map to NACK, and SPS30 frame rejection identifies the exact validation class, value
 index, and raw IEEE-754 bits without retaining a second measurement frame.
+
+Version 0.33 accepts an external retained RTC for the final local PoC while preserving monotonic time as
+the only runtime-ordering source. It also excludes user-initiated field/forced calibration and offset
+tuning that cannot be performed against controlled reference conditions; algorithm-state continuity and
+non-calibration maintenance remain separate decisions.
+
+Version 0.34 requires wear-aware, sensor-specific algorithm-state persistence rather than using frequent
+flash writes as a substitute for the post-PoC whole-station backup battery. It also requires bounded
+maintenance diagnostics on a system-information surface and permits automatic service only for safe
+manufacturer-documented procedures that need no controlled reference.
+
+Version 0.35 removes sensor algorithm-state/baseline persistence and its generic support framework from
+PoC iteration 1. The current SGP30 uses its normal cold-start behavior; SGP41 is the intended future
+replacement but is not promoted into the PoC sensor matrix. If a later release demonstrates a material
+need for retained algorithm state, it may checkpoint eligible dirty state once during controlled
+low-battery shutdown and shall still obey the manufacturer's maximum restore age.
+
+Version 0.36 closes the PoC maintenance surface as read-only. Current drivers expose diagnostics and
+maintenance availability but no user-invokable operation. SPS30 retains its manufacturer-default internal
+automatic fan cleaning; manual cleaning, self-tests, sensor reset, persistent ASC/configuration writes,
+and other service commands are deferred.
 
 ### 6.4 Initial SCD41 operating profile
 
@@ -340,7 +380,7 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | SGP30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin `iaq_init` recovery attempts after delays of 1 second, 5 seconds, and 30 seconds. If all attempts fail, the driver shall enter `failed` and positively re-probe serial identity and feature set no more often than once every 300 seconds. It shall not issue the I2C General Call reset because that operation is not device-specific, and the PoC shall not require or attempt a hardware power-cycle. |
 | SGP30-006 | `absolute_humidity_sensirion_v1` shall derive grams per cubic metre from current canonical temperature `T` in degrees Celsius and relative humidity `RH` in percent using `216.7 * ((RH / 100) * 6.112 * exp((17.62 * T) / (243.12 + T)) / (273.15 + T))`. Its timestamp shall be the older contributor timestamp, quality shall not improve either input, and provenance shall retain both source instance identities. Invalid, non-finite, non-current, future-dated, or otherwise incompatible contributors shall not produce a valid derived metric. |
 | SGP30-007 | The SGP30 driver shall declare optional `absolute_humidity` runtime compensation with `valid` quality only, a maximum age of three seconds, a device-command domain from `1/256` through `65535/256` g/m3 inclusive, and a minimum successful application interval of 60 seconds. Common orchestration shall coalesce newer values. The driver shall round to the nearest unsigned 8.8 fixed-point word, append the required CRC, and apply the first eligible value at the first compatible command boundary after `iaq_init`. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block IAQ acquisition; the sensor continues with its manufacturer-defined default or last safely applied value. |
-| SGP30-008 | This slice shall not read, persist, restore, or activate IAQ or inceptive baselines, run the production self-test, or expose a maintenance operation. Baseline persistence/restore remains a separately accepted persistence/maintenance slice under `Q-SENS-009`; no implicit non-volatile write is permitted. |
+| SGP30-008 | The PoC shall not read, persist, restore, or activate IAQ or inceptive baselines, run the production self-test, or expose an SGP30 maintenance operation. It shall use the sensor's normal cold-start behavior after every power-up or successful recovery. No generic sensor algorithm-state persistence framework shall be added for this device. |
 
 ### 6.7 Initial SPS30 operating profile
 
@@ -351,7 +391,7 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | SPS30-003 | One accepted SPS30 measurement shall decode and emit all ten float outputs in the manufacturer-defined order: four mass concentrations, five number concentrations, and typical particle size. Every two-byte word shall pass the Sensirion CRC. All values shall be finite and non-negative; mass concentrations shall remain within 0 through 1000 micrograms per cubic metre, number concentrations within 0 through 3000 particles per cubic centimetre, and typical particle size within 0 through 10 micrometres. Within each of the mass and number groups, cumulative size-bin values shall not decrease as the upper particle-size bound increases. Any violation rejects the complete frame without overwriting the previous accepted metrics and shall diagnose non-finite, below-range, above-range, or inconsistent-bin rejection with the failing output index and exact raw float bits. |
 | SPS30-004 | After starting or restarting Measurement-Mode, the driver shall remain `initializing` until it accepts a complete frame at least 30 seconds after the start command. Earlier complete frames may be exposed only as raw `degraded/warming_up` diagnostics and shall remain ineligible for canonical selection. The first accepted frame at or after 30 seconds shall enter `operational` and be emitted as `valid`. Each accepted SPS30 metric shall be current through an age of three seconds and shall become `stale` when its age exceeds three seconds. |
 | SPS30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin device-specific stop/start reinitialization after delays of 1 second, 5 seconds, and 30 seconds. Each stop and start command shall honor its documented 20 ms completion bound. If all three recovery cycles fail, the driver shall enter `failed` and positively re-probe the same product and serial no more often than once every 300 seconds. A successful recovery shall restart the complete 30-second warm-up. The PoC shall not require a device reset or hardware power-cycle. |
-| SPS30-006 | The initial SPS30 slice shall leave the sensor's automatic fan-cleaning interval unchanged, shall perform no persistent write, and shall expose no maintenance operation. A data-ready miss while the sensor performs its internal automatic cleaning shall not count as an acquisition error; existing metrics shall age and become stale normally until a new complete frame arrives. Manual fan cleaning and cleaning-interval configuration remain under `Q-SENS-009`. |
+| SPS30-006 | The PoC shall leave the sensor's automatic fan-cleaning interval unchanged, shall perform no persistent write, and shall expose no user-invokable SPS30 maintenance operation. A data-ready miss while the sensor performs its internal automatic cleaning shall not count as an acquisition error; existing metrics shall age and become stale normally until a new complete frame arrives. Manual fan cleaning and cleaning-interval configuration are deferred beyond PoC iteration 1. |
 | SPS30-007 | When bounded recovery starts, the driver shall make one best-effort read of the CRC-protected Device Status Register before stop/start reinitialization. A reported fan, laser, or fan-speed fault shall be retained as device-status evidence and emitted at ERROR level. Failure to read or decode this diagnostic register shall be reported specifically but shall not replace the triggering acquisition error, count as another acquisition failure, or delay the required recovery sequence. |
 
 ### 6.8 Initial SCD30 operating profile
@@ -402,7 +442,7 @@ It excludes forced recalibration, temperature offset, altitude, ASC changes and 
 | `total_volatile_organic_compounds` | `uint32` | ppb | Non-negative; this is the SGP30 TVOC signal, not a VOC index. |
 | `equivalent_carbon_dioxide` | `uint32` | ppm | Non-negative; this is an estimated equivalent value and is distinct from `carbon_dioxide`. |
 
-The catalog's broad validation rules protect semantic compatibility across alternative and future sensors. Each driver shall additionally reject values outside the range supported by its positively identified device and operating mode. Manufacturer accuracy/performance evidence is source-specific and supports the preference table below; assembled-station accuracy remains unresolved by `Q-SENS-012` and `Q-TEST-003`.
+The catalog's broad validation rules protect semantic compatibility across alternative and future sensors. Each driver shall additionally reject values outside the range supported by its positively identified device and operating mode. Manufacturer accuracy/performance evidence is source-specific and supports the preference table below; PoC makes no assembled-station accuracy guarantee under `NFR-006`.
 
 The following technical derived capability is part of the PoC data contract even when it is not shown as
 an ordinary user-facing measurement:
@@ -441,7 +481,7 @@ an ordinary user-facing measurement:
 | MEAS-002 | One slow or failed sensor shall not indefinitely delay unrelated sensors. |
 | MEAS-003 | Scheduling and I2C access shall be deterministic for the configured sensor set. |
 | MEAS-004 | Sensor polling, canonical publication, and UI refresh shall be independently scheduled within safe bounds. A cadence shall be user-configurable only when its sensor or product-profile contract explicitly permits it. |
-| MEAS-005 | Deadline, jitter, and end-to-end freshness targets are TBD (`Q-NFR-002` through `Q-NFR-004`). |
+| MEAS-005 | Source-specific cadence, readiness, and freshness remain owned by source and driver contracts rather than one global sensor-poll jitter or missed-sample quota. After a scheduled processing cycle has completed aggregation and evaluation, any changed current state shall be assembled and atomically published as one complete `StationModel` generation within 250 ms. A late recurring step shall resume from current monotonic time and shall not perform an unbounded catch-up burst. |
 | MEAS-006 | After startup discovery, and again only after an explicit controlled rescan changes the instantiated topology, common orchestration shall build a fixed-capacity dependency graph from driver output capabilities, canonical/derived producers, and declared driver inputs. The graph shall not contain sensor-model-specific branches. |
 | MEAS-007 | Graph construction shall reject a direct or transitive self-dependency and every cycle. A rejected optional input path shall produce a profile/configuration diagnostic and remain disabled without preventing unrelated sensor acquisition. |
 | MEAS-008 | Driver readiness and monotonic deadlines shall remain the primary scheduling constraints. Dependency order shall sequence simultaneously ready producer, derivation, and input-application work, but shall not force all sensors into one synchronous polling round. |
@@ -611,7 +651,7 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | UI-005 | UI formatting shall use the metric registry/presentation metadata and shall not apply independent measurement conversions or assessment rules. |
 | UI-006 | Touch actions that change configuration or start disruptive maintenance shall provide feedback and require confirmation where defined. |
 | UI-008 | Display rendering shall not block acquisition or watchdog servicing beyond the agreed limit. |
-| UI-009 | Screen list, navigation, resolution-specific layouts, brightness, timeout, and accessibility requirements are TBD (`Q-UI-001` through `Q-UI-004` and `Q-UI-006` through `Q-UI-008`). Runtime localization is post-PoC. |
+| UI-009 | Resolution-specific layout and exact artwork remain `Q-UI-001` and `Q-UI-003`; brightness defaults/ranges and optional screen-off remain `Q-UI-006`. Screen groups, navigation, timeout, state behavior, and physical readability are defined by `UI-021` through `UI-028`. Runtime localization is post-PoC. |
 | UI-010 | The initial UI language shall be English and shall prefer familiar pictograms and compact status cues over explanatory text where meaning remains unambiguous. |
 | UI-011 | The UI shall map evaluator-produced status/severity metrics to presentation metadata; it shall not calculate environmental thresholds or recommendations. |
 | UI-013 | The PoC main screen shall show a compact overall attention state, a dominant adverse factor when determinable, and separate available-domain cards for CO2, particulate matter, VOC, and comfort. |
@@ -619,6 +659,18 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | UI-015 | Raw competing measurements and detailed diagnostics shall be available outside the main screen. An action card, if present, shall identify its triggering evaluator result. |
 | UI-016 | A missing, failed, replaced, or unavailable accepted sensor shall produce a persistent visible device-health indication with the affected identity and reason until the fault is resolved or the accepted inventory is explicitly changed. Successful fallback to another source shall not clear or hide that hardware indication. |
 | UI-017 | When no eligible source exists for an expected capability, the UI shall present that capability as unavailable and shall not present an older numeric value or an environmental status as if it were current. Expected initialization and recovery states shall remain distinguishable from a missing or failed sensor by their machine-readable reason. |
+| UI-018 | The local presentation shall become available and show startup, initialization, or absence of a current `StationModel` generation within five seconds of power-on. It shall not wait for every metric to become valid before becoming usable. |
+| UI-019 | The local presentation shall render a newly published `StationModel` generation, or an equivalent indication that no current generation exists, no later than one second after publication. Display-adapter rendering and input handling shall not become an alternate current-state source. |
+| UI-020 | The maintained local product profile shall support the on-board RGB LED as one local product current-state output. Its subscriber shall consume only the latest complete `StationModel` generation, shall not independently read or reconstruct driver, raw, canonical, or evaluator state, and shall remain optional at build time. Its semantic projection is defined by `UI-025`; the physical board mapping remains `Q-HW-013`. |
+| UI-021 | The required PoC local screen groups shall be a main summary, per-domain details, and a system/diagnostics surface. Inventory rescan/replacement acceptance, factory reset, local network bootstrap/recovery when networking is later enabled, and the minimal PoC display controls shall be reached through system/diagnostics or a bounded quick panel. PoC shall not require a separate general-purpose settings screen, and configuration ownership shall remain independent of any presentation client. |
+| UI-022 | The visible expected-domain set and its layout shall derive from the accepted inventory and its declared capabilities at initial enrollment or accepted inventory replacement, not directly from all compiled driver flags. Reboot, ordinary driver initialization, recovery, and re-probe of the same accepted inventory shall not reflow that set. A newly detected but unaccepted device shall not alter it; an accepted but missing/failed device or capability shall retain its place and explicit health/unavailable indication. |
+| UI-023 | Primary local navigation shall use touch activation with visible Back/Home actions. Gestures may duplicate but shall not be the sole route to required screens or actions. A read-only detail surface shall return to the main screen after 60 seconds without interaction; timeout shall not abandon an active confirmation, inventory operation, or configuration transaction. |
+| UI-024 | The display shall support manual brightness and a night mode through system/diagnostics or a bounded quick panel. Automatic ambient-light adjustment is outside the profile unless a light sensor is explicitly selected. Scheduled night-mode transitions shall run only while RTC wall time is trusted; defaults, ranges, and optional screen-off behavior remain open with `Q-UI-006` and `Q-CFG-002`. |
+| UI-025 | The RGB subscriber shall show steady dim blue while no complete current `StationModel` generation exists and shall not animate merely because another generation was published. With a current model it shall retain a steady environmental-attention base indication; local recovery shall use a cyan pulse, and device/inventory/storage fault shall use a double magenta pulse interleaved with the base so the environmental state is not hidden. Night mode shall bound LED brightness, and LED off shall represent an explicit user choice rather than a fault. |
+| UI-026 | Environmental attention and device/data health shall never be distinguished by color alone. Required states shall add a suitable icon, pattern, or short text; exact artwork remains `Q-UI-003`, while state behavior and physical readability are defined by `UI-027` and `UI-028`. |
+| UI-027 | The main screen shall support glance reading from approximately 1.5 m, while detail screens shall support ordinary arm's-length use. Primary-value glyph x-height shall be at least 4 mm, secondary-text x-height at least 2.5 mm, and required touch targets at least 9 mm by 9 mm. Maintained ordinary text shall provide at least 4.5:1 contrast and maintained large text at least 3:1 contrast. Physical measurements shall be verified on the selected display rather than inferred only from nominal pixels. |
+| UI-028 | A numeric warm-up value may be shown when supplied, but shall carry a clock/progress cue and explicit degraded warm-up state. During recovery, the last accepted value may remain visible only while its metric has not become stale and shall carry a recovery cue. Once stale, the main screen shall show no numeric current value, shall show a dash plus age/time cue, and details may show the last accepted value only together with its age. An accepted missing/failed device shall retain its expected domain and persistent health indication; when an eligible fallback exists the card may show the current fallback canonical value without clearing that device fault, otherwise it shall show unavailable/dash and the reason. A pending inventory replacement shall remain diagnostic-only and shall not reflow the main screen until accepted. |
+| UI-029 | The system/diagnostics surface shall remain usable when startup cannot publish a `StationModel` because project-owned persistent storage is corrupt, incompatible, or unreadable. It shall identify the blocking storage/inventory state, shall not present sensor values as current, and shall offer only bounded retry plus confirmed reinitialization/factory-reset actions owned by the persistence service. This recovery surface consumes bounded startup/system diagnostic state independently from the normal `StationModel` current-state subscription; it shall not become an alternate sensor, metric, aggregation, or evaluator data path. |
 
 ## 9. Configuration and persistence
 
@@ -631,19 +683,30 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | CFG-003 | Invalid stored configuration shall be reported and shall fall back to a documented safe value or recovery mode. |
 | CFG-004 | Multi-setting updates that must remain consistent shall be validated and applied transactionally. |
 | CFG-005 | The persisted schema shall be versioned and shall define migration and incompatible-version behavior. |
-| CFG-006 | Factory reset scope, physical/remote trigger, confirmation, and preservation rules are TBD (`Q-CFG-001`). |
+| CFG-006 | PoC factory reset shall be a confirmed local operation on the system/diagnostics surface. It shall erase every project-owned record in the persistent application/settings storage domain, including accepted inventory, user configuration, and concrete component-owned state stored there, and shall then restart into automatic initial enrollment under `DISC-015`. It shall not perform a whole-flash erase or erase/rewrite the running firmware, bootloader, partition/update recovery data required to boot safely, external RTC hardware state, or manufacturer-owned non-volatile/factory calibration data inside sensors. PoC shall expose no remote factory-reset operation. |
+| CFG-009 | Every enabled user-configurable value shall be stored in project-owned persistent application storage and shall define its own type, validation, default, mutability, sensitivity, and restart semantics. Configuration validity shall not depend on RTC wall time. Build-time source priorities and the fixed `indoor_attention_v1` thresholds are not runtime settings. |
+| CFG-010 | A live-applicable configuration transaction shall be fully validated before it changes active or persisted state. If validation, application, or persistence fails, both the previous active configuration and its committed persistent generation shall remain authoritative and the failure shall be diagnostic. |
+| CFG-011 | A validated transaction containing a restart-required setting shall be stored as a separate pending generation while the current generation remains active. Startup shall promote it only after complete validation and successful application; otherwise it shall retain or restore the previous committed generation and report the rejected pending update. |
 
 ### 9.2 Persistent state
 
 | ID | Requirement |
 |---|---|
-| STORE-001 | Persistent storage shall support configuration, device identity/associations, calibration/baseline data required by drivers, and bounded crash/diagnostic state. |
+| STORE-001 | Persistent storage shall support user configuration, accepted device identity/associations, and component-owned internal state required by an explicitly enabled feature. Sensor algorithm-state/baseline persistence is outside PoC iteration 1. |
 | STORE-002 | Critical updates shall be power-loss tolerant and shall detect corrupted or incompatible records. |
-| STORE-003 | Write frequency and retained volume shall be bounded to protect flash endurance. |
-| STORE-004 | Long-term environmental measurement history shall not be stored in PoC iteration 1. |
+| STORE-003 | Persistent writes shall occur only for an explicit state-changing transaction such as first inventory enrollment, accepted inventory/configuration replacement, migration, or factory reset. PoC iteration 1 shall not perform periodic persistence or power-fail checkpoints for measurements, trends, logs, diagnostic events, or sensor algorithm state. |
+| STORE-004 | Environmental measurement history and trends shall not be stored in non-volatile memory. Any later local trend view shall use explicitly bounded volatile storage and may be lost completely on reset or power loss. |
 | STORE-005 | The core shall not maintain a shared short-term history. Evaluator-local window and transition state shall be bounded as defined in section 7.6 and shall not persist across reboot in PoC iteration 1. |
 | STORE-006 | Storage usage, migration result, corruption, and write failures shall be available to diagnostics. |
 | STORE-007 | The accepted hardware inventory shall be a versioned, bounded, power-loss-tolerant persistent record. Reconciliation shall preserve the accepted record until an explicit acceptance operation atomically replaces it. |
+| STORE-008 | User configuration, accepted inventory, and component-owned internal records shall use distinguishable versioned ownership domains so one subsystem cannot reinterpret another subsystem's data. A domain shall be implemented only when an enabled feature owns concrete data; PoC shall not add empty calibration, diagnostic-log, or generic sensor-state persistence frameworks. |
+| STORE-009 | Persistent application records shall remain readable and semantically valid without trusted wall time unless the record's own accepted contract explicitly defines a civil-time age limit. No current PoC sensor algorithm-state record has such a contract. |
+| STORE-010 | Raw, canonical, derived, and diagnostic metrics; environmental history/trends; text logs; and the diagnostic event ring shall remain volatile and may be lost completely on reset or power loss. The firmware shall not periodically copy them to non-volatile memory. |
+| STORE-011 | The maintained ESP32-S3-WROOM-1-N16R8 partition profile shall keep ESP-IDF/system NVS and project-owned application/settings NVS separate. It shall reserve 32 KiB for each NVS partition, 8 KiB for OTA selection metadata, 128 KiB for a future coredump facility, and two independent 4 MiB OTA application slots without a factory application slot. Remaining flash shall stay unallocated for later explicitly accepted data needs. This layout shall not itself enable OTA transport/distribution or periodic persistence. |
+
+Revision note (2026-08-20): `CFG-006` and `STORE-001` were refined and `CFG-009` through `CFG-011`
+plus `STORE-008` and `STORE-009` were added to define complete application-data factory reset,
+transactional configuration, owned persistent domains, and RTC-independent state (`DEC-089`).
 
 ## 10. Lifecycle, recovery, and maintenance
 
@@ -665,10 +728,11 @@ The logical initialization order is:
 | LIFE-001 | Startup shall be deterministic for the same hardware and configuration. |
 | LIFE-002 | Failure of a nonessential sensor or optional component shall result in degraded operation rather than a reboot loop. |
 | LIFE-003 | The device shall expose startup progress and the cause of recovery/degraded mode. |
-| LIFE-004 | Unexpected reset reason shall be retained and reported after reboot. |
-| LIFE-005 | Startup and service-ready deadlines are TBD (`Q-NFR-001`). |
+| LIFE-004 | The platform reset reason shall be read and reported after reboot without requiring periodic diagnostic persistence. |
+| LIFE-005 | The local presentation startup deadline is five seconds as defined by `UI-018`. Metric availability and quality shall continue to follow the accepted producer, source, and evaluator lifecycle contracts and shall be represented through `StationModel`; startup shall not wait for all metrics to become valid. |
 | LIFE-006 | The pipeline shall be constructed after discovery during startup and rebuilt only after an explicit hardware rescan or a configuration change that affects component availability/dependencies. |
 | LIFE-007 | Before pipeline construction, startup shall reconcile positively identified current devices with the persisted accepted inventory and expose every mismatch to device health and diagnostics. |
+| LIFE-008 | On the accepted healthy hardware profile, the first complete `StationModel` generation containing a valid current canonical value shall be published within five seconds for each Bosch-provided ambient capability, 20 seconds for each SGP30 gas capability, 35 seconds for each SPS30 particulate capability, and 130 seconds for measured CO2 from SCD30 or SCD41. A capability absent from the accepted build/hardware profile is not subject to its bound and shall remain explicitly unavailable. |
 
 ### 10.2 Runtime recovery
 
@@ -679,6 +743,7 @@ The logical initialization order is:
 | REC-003 | A watchdog shall detect loss of critical scheduling/progress and record enough context to diagnose a reset. |
 | REC-004 | Recovery of one component shall not discard unrelated valid configuration or state. |
 | REC-005 | Manual restart and factory reset shall be distinct operations. |
+| REC-006 | If no complete accepted-inventory generation can be selected because storage is corrupt, incompatible, or unreadable, startup shall not construct the sensor processing pipeline, silently re-enroll hardware, or mutate persistent state. It shall enter the diagnostics-only presentation state defined by `UI-029`; retry shall be non-destructive, while reinitialization/factory reset shall require explicit confirmation. A failed recovery action shall preserve and report the storage fault. |
 
 ### 10.3 Calibration and maintenance
 
@@ -686,8 +751,13 @@ The logical initialization order is:
 |---|---|
 | MAINT-001 | Maintenance operations shall be routed to the owning driver or subsystem and shall report accepted, running, succeeded, failed, and unavailable outcomes as applicable. |
 | MAINT-002 | The system shall prevent incompatible acquisition and maintenance operations from running concurrently. |
-| MAINT-003 | Calibration/baseline values and timestamps required for interpretation shall survive restart. |
-| MAINT-004 | Permissions, confirmation, prerequisites, timeout, and rollback for each initial maintenance operation are TBD (`Q-SENS-009` through `Q-SENS-011`). |
+| MAINT-003 | PoC iteration 1 shall not persist or restore sensor algorithm-state/baseline values. Drivers shall follow their accepted cold-start lifecycle after reset or power-up. |
+| MAINT-004 | PoC iteration 1 shall expose no user-invokable sensor maintenance command and therefore requires no sensor-command authorization, confirmation, or command UI workflow. Current drivers shall report no advertised user operation. |
+| MAINT-005 | PoC iteration 1 shall not expose user-initiated field/forced calibration, zero/span calibration, or sensor offset adjustment that depends on controlled reference conditions or an external reference instrument. Factory calibration data shall remain unchanged. Non-calibration cleaning and non-destructive diagnostics remain separate operation classes; sensor algorithm-state continuity is deferred beyond PoC under `MAINT-003`. |
+| MAINT-006 | Current maintenance eligibility, progress, result, and non-destructive manufacturer diagnostic information shall be available through bounded diagnostics and, when local presentation exists, through a system-information or maintenance surface. |
+| MAINT-007 | A maintenance procedure may run automatically only when the manufacturer documents a safe schedule or trigger and the procedure requires neither a controlled external reference nor destructive reset/configuration erasure. Other maintenance procedures shall require an explicit operation. Automatic and explicit invocation shall use the same owning-driver/subsystem outcome contract. |
+| MAINT-008 | PoC iteration 1 shall not implement a generic sensor algorithm-state persistence/checkpoint framework. Any future promotion shall first define compatible sensor identity and algorithm/version, export eligibility, maximum restore age, invalidation and integrity rules, and a controlled low-battery-shutdown checkpoint trigger. |
+| MAINT-009 | The SPS30 manufacturer's internal automatic fan cleaning shall remain enabled at its existing sensor setting and shall not be duplicated by a firmware scheduler. Manual fan cleaning, opt-in self-tests, device/factory reset, persistent ASC changes, and other sensor-persistent configuration operations are outside PoC iteration 1. |
 
 ## 11. Security and privacy
 
@@ -705,11 +775,11 @@ The PoC has no network-facing interface. These local input and development safeg
 | DIAG-002 | Every detected sensor shall expose identity, state, last successful measurement time, last error, retry count, and maintenance state where applicable. |
 | DIAG-004 | Logs shall include timestamp or monotonic time, severity, component, message/event ID, and bounded structured context. |
 | DIAG-005 | Log levels and sinks shall be build/runtime configurable within the production security policy. |
-| DIAG-006 | In-memory and persistent logs/event records shall be bounded and shall define overflow/rotation behavior. |
+| DIAG-006 | In-memory logs and event records shall be bounded and shall define overflow behavior. PoC iteration 1 shall not maintain a persistent log or diagnostic-event store. |
 | DIAG-007 | Sensitive values shall be redacted before logging or diagnostic publication. |
 | DIAG-008 | Diagnostic collection and publishing shall not block acquisition beyond the agreed timing budget. |
 | DIAG-009 | Development/debug builds may expose raw competing measurements through the local serial log; the ordinary user UI shall not become an unbounded raw-data publishing channel. |
-| DIAG-010 | The PoC shall maintain a bounded in-memory ring of significant lifecycle, inventory, source-selection, maintenance, and recovery events. Overflow shall replace the oldest event and increment an observable overwrite counter. |
+| DIAG-010 | The PoC shall maintain a bounded in-memory ring of significant lifecycle, inventory, source-selection, maintenance, and recovery events. Overflow shall replace the oldest event and increment an observable overwrite counter. Reset or power loss may discard the complete ring. |
 | DIAG-011 | Diagnostics shall retain the current accepted-versus-found inventory reconciliation result and shall report source fallback separately from the underlying missing/failed-device fault. |
 | DIAG-012 | Diagnostics shall expose each declared driver input's current application state and bounded last-result context, including the capability, failure/rejection reason, last successfully applied monotonic time, and source provenance where applicable. |
 | DIAG-013 | Repeated diagnostic records emitted by one orchestration cycle shall carry one bounded cycle-correlation value and a fixed-width stage field so raw acquisition, canonical selection, input application, evaluation, and periodic snapshot records can be grouped visually without separator-only log records. Startup and asynchronous fault records may remain outside a measurement cycle. |
@@ -722,12 +792,19 @@ The PoC has no network-facing interface. These local input and development safeg
 
 | ID | Requirement |
 |---|---|
-| NFR-001 | All queues, retry loops, buffers, histories, and persistent logs shall have configured finite limits. |
+| NFR-001 | All queues, retry loops, buffers, volatile histories, and persistent application records shall have configured finite limits. |
 | NFR-003 | A single failed sensor shall not invalidate independent metrics from healthy sensors. |
 | NFR-004 | Production builds shall report resource exhaustion and shall avoid silent data corruption or unbounded degradation. |
-| NFR-005 | Steady-state RAM, flash, task count/stack, CPU, startup time, acquisition latency, and UI latency budgets are TBD (`Q-NFR-001` through `Q-NFR-006`). |
-| NFR-006 | Measurement accuracy, repeatability, warm-up, and assembled-product thermal-impact targets are TBD per capability and product variant (`Q-SENS-012` through `Q-SENS-014`). |
-| NFR-007 | Required unattended runtime, recovery success rate, and acceptable data-loss window are TBD (`Q-NFR-008` through `Q-NFR-010`). |
+| NFR-005 | The numeric flash, internal-memory, task-stack, startup, publication, and presentation budgets are defined by `NFR-008` through `NFR-014`, `MEAS-005`, `UI-018`, and `UI-019`. Exact maximum blocking time and watchdog deadlines for the final I2C, storage, and display adapters remain `Q-NFR-006`. |
+| NFR-006 | PoC iteration 1 defines no assembled-product accuracy or repeatability guarantee. Any accuracy or performance figure exposed in documentation or diagnostics shall be no better than the positively identified source sensor's manufacturer specification, shall retain its operating-condition context, and shall not be represented as verified accuracy of the assembled station. |
+| NFR-007 | The unattended-runtime, automatic-recovery, reboot, committed-state, and volatile-data-loss contracts are defined by `NFR-011`, `NFR-012`, `STORE-003`, and `STORE-010`. |
+| NFR-008 | The ordinary release firmware image shall occupy no more than 75% of either 4 MiB application slot in the maintained partition profile. The same image-size limit applies independently to both slots; OTA selection/rollback metadata and required application data remain outside them. This storage reservation does not implement or promote OTA distribution into PoC iteration 1. |
+| NFR-009 | After complete initialization of the accepted hardware profile, at least 25% of configured internal heap shall remain free, and every project-owned recurring task shall retain at least 25% of its configured stack as measured by the high-water mark. The 72-hour acceptance run shall show no unbounded downward resource trend attributable to recurring station operation. |
+| NFR-010 | Sensor acquisition, aggregation, evaluation, persistence, and `StationModel` publication shall not require PSRAM for correctness. A selected display adapter may use bounded PSRAM according to its own profile. Every fixed-capacity overflow shall be reported explicitly and shall not produce a partial publication or memory corruption. |
+| NFR-011 | The complete acceptance hardware profile shall operate continuously for at least 72 hours with no unexplained MCU reboot, watchdog reset, deadlock, permanent loss of an otherwise recoverable component, or progressive resource exhaustion. Component recovery may repeat indefinitely only through its bounded backoff/rate contract. An ordinary peripheral failure shall not trigger a whole-MCU reboot; any automatic MCU reboot during this acceptance run fails the run even when subsequent startup succeeds. A seven-day run is recommended but is not a PoC release gate. |
+| NFR-012 | After an operation reports a configuration or accepted-inventory transaction committed, sudden power loss shall not lose that committed generation. An interrupted transaction may roll back completely to the previous committed generation but shall not become partially visible. Volatile measurements, trends, logs, and diagnostic events have no retention guarantee and may be lost completely. |
+| NFR-013 | PoC iteration 1 sets no numeric whole-device or per-core CPU-utilization target. Compliance is established through bounded work, the publication and presentation deadlines, stack/heap evidence, and the 72-hour run; debug station-cycle wall time shall not be relabeled as global CPU utilization. |
+| NFR-014 | The hardware acceptance matrix shall be the exact controller, bus/power arrangement, enabled build profile, display/input profile when selected, and positively identified physical devices actually assembled for the acceptance run. Supporting another compiled driver or seller revision shall not require testing the combinatorial cross-product of all alternatives. |
 
 ## 14. Verification and acceptance
 
@@ -736,8 +813,8 @@ The PoC has no network-facing interface. These local input and development safeg
 | TEST-001 | Every mandatory requirement shall have at least one identified verification method: inspection, analysis, automated test, hardware test, or demonstration. |
 | TEST-002 | Pure data-model, aggregation, evaluator, configuration-validation, serialization, and migration logic shall have automated unit tests. |
 | TEST-003 | Each supported sensor driver shall have tests for matching, initialization, normal measurement, invalid response, timeout, disappearance, recovery, and capability mapping. |
-| TEST-004 | Sensor hardware-in-the-loop acceptance shall use the baselined controller, sensor-bus profile, power arrangement, and reference sensor assembly. Display/input hardware requires a separate acceptance profile after selection. |
-| TEST-008 | Release acceptance thresholds, required test environments, supported hardware revisions, and CI gates are TBD (`Q-TEST-001` through `Q-TEST-005`). |
+| TEST-004 | Hardware-in-the-loop acceptance shall use and record the exact `NFR-014` assembly present when acceptance is performed, including complete device identity/firmware evidence where available. Display/input hardware shall be added to that matrix only after selection. The result applies to that recorded assembly and is not evidence for every compiled alternative. |
+| TEST-008 | PoC sign-off shall require the checked-in full validation gate, a clean target build and resource report, requirement traceability with every mandatory item verified or explicitly waived, hardware evidence for the recorded acceptance assembly, the 72-hour run, and owner approval. A future CI service shall invoke the same repository-owned gates rather than create a weaker parallel workflow. Network/update security scanning is not a PoC gate while those surfaces remain out of scope. |
 | TEST-009 | Every driver shall be testable without physical hardware through a mock or simulated I2C service. |
 | TEST-010 | Evaluators shall be deterministic for the same ordered inputs, configuration, time basis, and retained evaluator state. |
 | TEST-011 | Capability, metric, quality, aggregation, evaluator, and policy components shall have host tests that do not require physical hardware or production ESP-IDF peripheral services. |
@@ -749,6 +826,40 @@ The PoC has no network-facing interface. These local input and development safeg
 | TEST-017 | Driver-input orchestration host tests shall cover fixed graph construction, capability-based connections, cycle/self-dependency rejection, deterministic topological ordering, source fallback/failback without graph rebuild, stale/invalid/out-of-domain rejection, update coalescing/pacing, and non-blocking optional-input failure. |
 | TEST-018 | Every implemented compensation path shall have protocol-specific fake-bus tests for the manufacturer command/value semantics and selected hardware evidence that distinguishes successful measurement from successful input application. |
 | TEST-019 | Host tests shall cover monotonic duration addition and elapsed-time behavior at zero, ordinary values, and the representation boundary, including saturation instead of deadline wrap. Diagnostic-profile validation shall reject malformed tag sets, while target observation may verify cycle correlation and module selection without treating log prose or field order as a golden protocol. |
+| TEST-020 | The `NFR-011` 72-hour run shall record reset reason, uptime, resource low-water/high-water evidence, component recovery counts, permanent failures, and final accepted-inventory reconciliation. It shall not persist periodic measurements or the diagnostic event stream merely to produce this evidence; an external development monitor may capture volatile UART output. |
+| TEST-021 | Deterministic host/fake tests shall cover protocol parsing, state machines, NACK/timeout/checksum/malformed/out-of-domain responses, source selection, evaluator behavior, storage corruption, transaction interruption, inventory reconciliation, and bounded recovery. Real hardware shall cover positive identity, normal acquisition with the complete populated assembly, cold/repeated startup, cross-sensor input application, temporary loss and recovery of the same identity where safely reproducible, and display/input behavior after selection. Final electrical bus-stuck recovery remains gated by `Q-HW-005` and `Q-HW-008`. |
+| TEST-022 | Storage fault-injection tests shall interrupt first inventory enrollment, inventory replacement, and configuration commit at every externally observable transaction stage and shall prove either the previous complete generation or the new complete generation is selected after reboot, never a partial combination. No persistence test shall require measurement, trend, log, or event retention. |
+| TEST-023 | After the final display and enclosure arrangement exists, acceptance shall record a non-metrological A/B thermal/airflow observation with the display off and at the maintained maximum-brightness mode. It is diagnostic evidence for placement and thermal-coupling review, not a calibration, chamber test, or numeric accuracy claim. |
+| TEST-024 | The project owner is the PoC release approver. Sign-off evidence and any explicit requirement waiver shall be stored with the release record; a passing automated gate alone shall not imply acceptance of unverified hardware behavior. |
+| TEST-025 | Cold-start hardware acceptance shall measure the first valid canonical values only at the `StationModel` publication boundary and shall verify the applicable `LIFE-008` bounds for the exact accepted assembly. Presentation or test code shall not independently reconstruct earlier validity from driver logs. |
+
+Revision note (2026-08-20): `MEAS-005`, `CFG-006`, `STORE-001`, `STORE-003`, `STORE-004`,
+`LIFE-004`, `LIFE-005`, `DIAG-006`, `DIAG-010`, `NFR-005` through `NFR-007`, `TEST-004`, and
+`TEST-008` were refined; `ARCH-020`, `UI-018`, `UI-019`, `STORE-010`, `NFR-008` through `NFR-014`,
+`LIFE-008`, and `TEST-020` through `TEST-025` were added for the accepted PoC reliability and acceptance profile
+(`DEC-090`).
+
+Revision note (2026-08-21): `ARCH-021` and `UI-020` were added to define build-selected current-state
+subscribers and fix the on-board RGB LED as one local `StationModel` output without selecting its physical
+GPIO or exact visual projection (`DEC-091`).
+
+Revision note (2026-08-21): `ARCH-018` was refined and `UI-021` through `UI-026` were added for the
+accepted inventory-derived screen set, navigation, state separation, brightness/night boundary, and
+partial RGB projection. A dedicated local settings screen, exact readability/artwork, and the RGB
+startup indication remain open (`DEC-092`).
+
+Revision note (2026-08-21): `UI-020`, `UI-021`, `UI-024`, and `UI-025` were refined to select steady dim
+blue before the first complete model, exclude a dedicated general-purpose PoC settings screen, place
+minimal local controls/recovery on system/diagnostics or a quick panel, and keep the configuration
+registry presentation-independent (`DEC-093`).
+
+Revision note (2026-08-21): `UI-009` and `UI-026` were refined and `UI-027`/`UI-028` were added for the
+accepted hardware-independent readability, warm-up, recovery, stale, fallback, missing-device, and
+pending-inventory presentation contract (`DEC-094`).
+
+Revision note (2026-08-21): `UI-029`, `STORE-011`, and `REC-006` were added and `NFR-008` was refined to
+select the maintained N16R8 partition profile and a presentation-accessible, non-destructive
+diagnostics-only startup path for unrecoverable inventory-storage state (`DEC-095`).
 
 ## 15. Release baseline and traceability
 

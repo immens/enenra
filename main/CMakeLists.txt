@@ -1,7 +1,7 @@
 set(main_excluded_sources)
 
 if(NOT CONFIG_AQI_SENSOR_STATION)
-    list(APPEND main_excluded_sources "sensor_station.cpp")
+    list(APPEND main_excluded_sources "sensor_station.cpp" "inventory_nvs.cpp")
 endif()
 
 idf_component_register(
@@ -9,7 +9,7 @@ idf_component_register(
     EXCLUDE_SRCS ${main_excluded_sources}
     INCLUDE_DIRS "."
     REQUIRES aqi_core bosch_env scd30 scd4x sgp30 sps30 esp_app_format esp_driver_gpio esp_driver_i2c
-             esp_psram esp_system esp_timer freertos log
+             esp_psram esp_system esp_timer freertos log nvs_flash
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

@@ -9,7 +9,7 @@ usage() {
     cat <<'EOF'
 Usage: ./tools/check.sh [quick|full]
 
-  quick   Host tests, formatting, embedded policy, shell syntax, and diff checks.
+  quick   Host tests, formatting, embedded/context policy, shell syntax, and diff checks.
   full    Quick checks plus ASan/UBSan, Clang-Tidy, and clean target profiles.
 EOF
 }
@@ -37,6 +37,7 @@ run_quick() {
     "${project_root}/tools/check-host.sh" normal
     "${project_root}/tools/check-format.sh"
     "${project_root}/tools/check-embedded.sh"
+    "${project_root}/tools/check-context.sh"
     run_shell_syntax_check
     git -C "${project_root}" diff --check
 }

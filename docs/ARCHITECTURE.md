@@ -1,11 +1,11 @@
 # Sensor station architecture
 
-Last updated: 2026-08-19
+Last updated: 2026-08-21
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
-The primary requirement anchors are `ARCH-001` through `ARCH-018`, `DISC-001` through `DISC-014`,
+The primary requirement anchors are `ARCH-001` through `ARCH-020`, `DISC-001` through `DISC-019`,
 `DRV-001` through `DRV-035`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
 `EVAL-001` through `EVAL-013`.
 
@@ -25,10 +25,14 @@ The components divide the work as follows.
 - evaluators consume canonical or previously derived metrics and append derived product results;
 - a driver may receive a canonical or derived value for compensation only if the value meets
   its declared input contract;
-- `StationModel` transactionally assembles one bounded current device/canonical/attention view after a
-  successful evaluator cycle;
-- diagnostics and future presentation adapters consume common contracts and do not access concrete
-  drivers or sensor registers.
+- startup compares identified devices with the saved inventory, which survives changes to the
+  set of compiled drivers;
+- after a successful evaluator cycle, `StationModel` publishes the expected devices, canonical
+  readings and room assessment together. Consumers use this single fixed-capacity snapshot. Each
+  accepted device keeps its health slot even if the device or its driver is unavailable;
+- diagnostics and presentation use shared interfaces. Neither reads drivers or sensor registers
+  directly. Environmental views read `StationModel`. A separate bounded system status path keeps recovery
+  diagnostics available during startup and when the station cannot build a model.
 
 ## Component and dependency direction
 
@@ -36,6 +40,7 @@ The components divide the work as follows.
 flowchart LR
     subgraph platform[ESP-IDF target]
         idf[ESP-IDF I2C and monotonic time]
+        nvs[ESP-IDF aqi_data NVS adapter]
         main[main<br/>StationRuntime composition root]
         system[system diagnostics<br/>focused DEBUG only]
     end
@@ -43,6 +48,7 @@ flowchart LR
     subgraph core[aqi_core mandatory component]
         contracts[metric and driver contracts]
         registry[SensorProviderRegistry]
+        inventory[InventoryRepository<br/>codec and reconciliation]
         input[DriverInputGraph]
         aggregator[Aggregator]
         pipeline[EvaluatorPipeline]
@@ -62,6 +68,8 @@ flowchart LR
     end
 
     idf --> main
+    idf --> nvs
+    nvs --> main
     idf --> system
     main --> system
     main --> core
@@ -80,14 +88,23 @@ graph.
 
 ## Startup and topology construction
 
-Startup discovery is separate from recurring acquisition. Providers are registered statically, a probe
-is run only for declared endpoints, and no runtime driver is admitted on address ACK alone.
+Startup persistence/discovery is separate from recurring acquisition. The station first loads the
+accepted inventory through a narrow storage adapter. Only a genuinely absent record enters automatic
+first enrollment; a corrupt, incompatible, or failed record stops topology construction without silently
+redefining the accepted hardware. Providers are registered statically, a probe is run only for declared
+endpoints, and no runtime driver is admitted on address ACK alone.
 
 ```mermaid
 flowchart TD
-    boot[run_sensor_station] --> bus[Initialize EspI2cBus]
-    bus --> register[Register enabled providers]
-    register --> endpoint[Begin configured endpoint probe]
+    boot[run_sensor_station] --> storage[Initialize NVS inventory domain]
+    storage --> load[InventoryRepository loads and validates A/B slots]
+    load --> kind{Load result}
+    kind -- corrupt / incompatible / I/O error --> recovery[Publish blocking startup/system fault<br/>Do not construct sensor topology]
+    kind -- absent --> registerAll[Register every compiled provider]
+    kind -- valid --> registerExpected[Register only compiled provider families required by inventory]
+    registerAll --> bus[Initialize EspI2cBus]
+    registerExpected --> bus
+    bus --> endpoint[Begin required endpoint probe]
     endpoint --> candidates[SensorProviderRegistry filters providers by endpoint]
     candidates --> probe[ISensorDriverProvider begin_probe / step_probe]
     probe --> decision{Positive identity?}
@@ -99,7 +116,12 @@ flowchart TD
     sources --> more{More configured endpoints?}
     inputs --> more
     more -- yes --> endpoint
-    more -- no --> buildInputs[Build bounded acyclic driver-input order]
+    more -- no --> enrollment{First enrollment?}
+    enrollment -- yes --> commit[Atomically commit complete positively identified set]
+    enrollment -- no --> reconcile[Reconcile found identities with accepted inventory]
+    commit --> reconcile
+    reconcile --> expected[Project every accepted identity and expected capability]
+    expected --> buildInputs[Register only matched drivers and build bounded acyclic input order]
     buildInputs --> buildEvaluators[Register and build EvaluatorPipeline DAG]
     buildEvaluators --> start[Start drivers in dependency order]
     start --> loop[Enter common recurring scheduler loop]
@@ -109,8 +131,31 @@ The currently enabled providers are `Scd41Provider`, `Scd30Provider`,
 `BoschEnvironmentalProvider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
 concrete driver object because PoC iteration 1 does not support multiple instances of one model.
 
-The resulting topology is immutable during ordinary operation. A future controlled rescan may rebuild
-it; periodic hot-plug scanning and automatic adoption are not part of the PoC.
+The resulting topology is immutable during ordinary operation. Core repository/reconciliation operations
+support complete rescan proposals, rejection, and atomic replacement, but the target has no local
+diagnostics/UI command wired to invoke that workflow yet. Once that presentation/control seam exists, the
+topology may be rebuilt only after explicit acceptance; periodic hot-plug scanning and automatic adoption
+relative to an existing inventory are not part of PoC.
+
+Initial enrollment is a distinct case. When the inventory domain contains no record, startup exposes all
+compiled providers, positively discovers the complete bounded set, atomically stores that result as the
+first accepted inventory, and may continue with it without a confirmation step. A present corrupt,
+incompatible, or unreadable record is not absence and instead enters a visible recovery/setup state.
+With a valid record, normal startup exposes only provider families required by its expected identities.
+A local system/diagnostics rescan quiesces affected acquisition, temporarily exposes the full compiled
+provider set, and presents the diff. New or replacement identities remain diagnostic-only until the
+complete proposed record is accepted atomically; rejection retains the previous topology and record.
+
+The two complete inventory records are read sequentially through one scratch blob. Each record carries
+its own schema, exact length, CRC, and monotonic generation, so the highest valid complete generation is
+authoritative. There is no separately persisted active-slot key: a missing, stale, or corrupt key would
+still require scanning both records and would add another commit point. For this at-most-834-byte,
+boot-only domain, validating both records is bounded and preserves fallback after an interrupted update.
+
+The maintained N16R8 partition table isolates this domain in 32 KiB `aqi_data`. ESP-IDF and future Wi-Fi
+state retain a separate 32 KiB `nvs`; 8 KiB `otadata`, a reserved 128 KiB coredump area, and two 4 MiB app
+slots are outside both state domains. No factory app is present, and unused flash remains deliberately
+unallocated.
 
 ## Recurring sensor and data flow
 
@@ -153,8 +198,12 @@ flowchart LR
 
     canonical --> stationView[StationModel current view]
     attention --> stationView
+    inventory[Accepted inventory] --> stationView
     stationView --> diagnostics
-    stationView --> presentation[Future display adapter]
+    stationView --> publication[Bounded complete-generation publication]
+    publication --> display[Future display/UI subscriber]
+    publication --> rgb[Optional on-board RGB LED subscriber]
+    publication -. post-PoC .-> external[Future Web/MQTT subscribers]
 ```
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
@@ -203,7 +252,7 @@ sequenceDiagram
     S->>I: dispatch(canonical pressure + derived absolute humidity)
     I->>D: update_input only for eligible bindings
     D-->>I: applied, pending, rejected, or failed result
-    S->>M: begin + live devices + available canonical metrics + attention + finish
+    S->>M: begin + expected/live devices + available canonical metrics + attention + finish
     M-->>S: complete current StationSnapshot or no published generation
     S->>O: bounded raw/canonical/derived/input/lifecycle records
     opt accepted sample and periodic snapshot deadline
@@ -236,6 +285,13 @@ executing code. It is useful latency/load evidence for the composition root, but
 per-core CPU utilization. Accurate dual-core utilization would require an explicitly selected and
 measured run-time accounting profile; it is not inferred from these values.
 
+This focused build-time `system` sampler is not the startup recovery-state contract. A corrupt,
+incompatible, or unreadable application-data domain blocks sensor topology before `StationModel` can be
+published. The future system/diagnostics UI therefore consumes a small presentation-neutral startup/
+storage status directly from the persistence/startup service, can request a bounded non-destructive
+retry, and can invoke only confirmed reinitialization/factory reset. It cannot display sensor metrics or
+be used as an alternate acquisition/evaluation path.
+
 ## Data contracts and ownership
 
 Every environmental or derived value uses the same fixed-size `Metric` contract. Units belong to the
@@ -248,6 +304,7 @@ static capability catalog and are not repeated in each metric instance.
 | Evaluation | `MetricKind::derived`, `EvaluatorPipeline::derived_outputs()` | Pipeline owns bounded workspace until its next evaluation | Absolute humidity and typed attention outputs derived from canonical/earlier derived inputs |
 | Driver feedback | `DriverInputUpdate` and `DriverInputDiagnostic` | `DriverInputGraph` owns bounded binding/pending state; driver owns its diagnostic state | Validated, paced manufacturer-supported context plus observable application state |
 | Device health | `DriverDiagnosticSnapshot`, `OperationError`, and `DiagnosticEvent` | Concrete driver owns lifecycle and optional manufacturer-status state; operation returns at most two bounded events | Typed transport/protocol/validation/lifecycle evidence and safe device-reported faults, separate from environmental quality |
+| Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
 | Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor, and action |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
@@ -269,6 +326,15 @@ classDiagram
     }
     class EspI2cBus
     II2cBus <|.. EspI2cBus
+
+    class IInventoryStorage {
+        <<interface>>
+        +read_slot(slot, output) InventoryStorageReadResult
+        +write_slot(slot, bytes) InventoryStorageResult
+        +erase_domain() InventoryStorageResult
+    }
+    class NvsInventoryStorage
+    IInventoryStorage <|.. NvsInventoryStorage
 
     class ISensorDriverProvider {
         <<interface>>
@@ -341,6 +407,11 @@ classDiagram
         <<composition_root>>
     }
     class EspI2cBus
+    class NvsInventoryStorage
+    class InventoryRepository {
+        owned_A_B_blobs
+        owned_current_generation
+    }
     class SensorProviderRegistry {
         non_owning_provider_slots
     }
@@ -364,6 +435,8 @@ classDiagram
     }
 
     StationRuntime *-- EspI2cBus
+    StationRuntime *-- NvsInventoryStorage
+    StationRuntime *-- InventoryRepository
     StationRuntime *-- SensorProviderRegistry
     StationRuntime *-- DriverInputGraph
     StationRuntime *-- Aggregator
@@ -371,6 +444,8 @@ classDiagram
     StationRuntime *-- AbsoluteHumidityEvaluator
     StationRuntime *-- AttentionEvaluator
     StationRuntime *-- StationModel
+
+    InventoryRepository o-- NvsInventoryStorage : narrow storage interface
 
     SensorProviderRegistry o-- ISensorDriverProvider : non-owning registration
     DriverInputGraph o-- ISensorDriver : non-owning registration
@@ -417,7 +492,10 @@ because the current product has no accepted runtime substitution need at those s
 | Evaluator interface and DAG | [`components/aqi_core/include/aqi/core/evaluator.h`](../components/aqi_core/include/aqi/core/evaluator.h) |
 | Absolute-humidity derivation | [`components/aqi_core/include/aqi/core/absolute_humidity.h`](../components/aqi_core/include/aqi/core/absolute_humidity.h) |
 | Indoor attention evaluation | [`components/aqi_core/include/aqi/core/attention.h`](../components/aqi_core/include/aqi/core/attention.h) |
+| Accepted-inventory identity, codec, repository, and reconciliation | [`components/aqi_core/include/aqi/core/inventory.h`](../components/aqi_core/include/aqi/core/inventory.h) |
 | Current multi-device station view | [`components/aqi_core/include/aqi/core/station_model.h`](../components/aqi_core/include/aqi/core/station_model.h) |
+| ESP-IDF NVS inventory adapter | [`main/inventory_nvs.h`](../main/inventory_nvs.h), [`main/inventory_nvs.cpp`](../main/inventory_nvs.cpp) |
+| Maintained N16R8 flash ownership and OTA-slot reservation | [`partitions.csv`](../partitions.csv), [`sdkconfig.defaults`](../sdkconfig.defaults) |
 | ESP-IDF adapter, static composition, scheduler, diagnostics | [`main/sensor_station.cpp`](../main/sensor_station.cpp) |
 | Focused MCU platform/resource diagnostics | [`main/system_diagnostics.h`](../main/system_diagnostics.h), [`main/system_diagnostics.cpp`](../main/system_diagnostics.cpp) |
 | Concrete sensor providers/drivers | [`drivers/scd4x`](../drivers/scd4x), [`drivers/scd30`](../drivers/scd30), [`drivers/bosch_env`](../drivers/bosch_env), [`drivers/sgp30`](../drivers/sgp30), [`drivers/sps30`](../drivers/sps30) |
@@ -425,31 +503,70 @@ because the current product has no accepted runtime substitution need at those s
 ## Current endpoint and deferred boundaries
 
 The implemented target endpoint is a headless development composition. After every successful evaluator
-cycle it rebuilds a fixed-capacity `StationSnapshot` containing every positively identified live-device
-identity/health record, one canonical metric for every capability in the discovered topology, and the
-evaluator-owned `AttentionSnapshot`. Capability units remain catalog metadata; metric timestamp,
-quality, reason, and provenance are copied unchanged. The same current object supplies the periodic
-structured snapshot log and is the future display adapter's input boundary.
+cycle it rebuilds a fixed-capacity `StationSnapshot` containing every accepted-device identity/health
+record, one canonical metric slot for every capability expected by that accepted inventory, and the
+evaluator-owned `AttentionSnapshot`. A missing/replaced device or omitted driver remains an explicit
+device fault; independently, an expected canonical metric can contain current fallback data or an
+unavailable value when no eligible source exists. Capability units remain catalog metadata; metric
+timestamp, quality, reason, and provenance are copied unchanged. The same current object supplies the
+periodic structured snapshot log and is the future display adapter's input boundary.
+
+Normal environmental presentation does not independently join driver, raw, aggregator, or evaluator
+state: it consumes the latest complete generation, and absence of one is itself the ordinary startup/
+no-current-model condition. A blocking persistence/startup fault is supplied independently as bounded
+system state solely so system/diagnostics can explain and recover from a failure that prevents any model
+generation. This does not move acquisition, freshness, selection, evaluation, or sensor values outside
+the model boundary.
 
 Assembly is serialized in the station loop. `begin()` withdraws the old generation, rejected input or a
 device/metric-count mismatch leaves no current generation, and `finish()` publishes only the complete
-replacement. The model's device storage uses the possible-instance count derived from the enabled driver
-components; canonical-metric storage remains bounded by the finite capability catalog. It intentionally
-excludes competing raw samples, formatting/layout policy, and accepted-inventory records for devices
-absent at startup; those remain diagnostics or future owning contracts. No renderer, input runtime, or
-concurrent publication mechanism is implied yet.
+replacement. The model receives the accepted expected-capability mask and represents every accepted
+identity, including missing/replaced/unsupported health, without owning enrollment or replacement.
+Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
+owning contracts. No
+renderer, RGB subscriber,
+input runtime, external publisher, or concurrent publication mechanism is implemented yet. Product
+current-state outputs are build-selected subscribers to complete generations. Their notification path
+cannot perform output I/O inline or transfer model ownership; a latest-state subscriber may coalesce
+superseded generations. Display pages normally remain projections owned inside one UI subscriber rather
+than becoming core-visible subscribers. The accepted presentation contract requires every enabled local
+presentation subscriber to observe a complete generation within one second of publication; its
+synchronization mechanism must preserve this ownership boundary.
 
-The same generated profile supplies provider-registry, board-endpoint, runtime-driver, source,
-driver-input, external-producer, and station-device extents. Driver-owned Kconfig metadata is summed at
-configuration time and checked against local descriptor tables, so enabling another conforming driver
-expands the required fixed storage without editing a common numeric maximum. Until persistence provides a
-trusted accepted inventory, startup exposes all compiled providers. Once it does, normal startup shall
-register/activate only inventory-relevant providers, while `Q-SENS-015` defines how explicit rescan or
-replacement temporarily exposes the full compiled set.
+The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
+or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
+that set stable. Compile-time driver flags bound what the firmware can support; they are not themselves
+the visible product composition. A newly discovered but unaccepted identity therefore cannot reflow the
+layout, while a missing accepted device remains represented through its model health slot.
+
+PoC does not require a general-purpose local settings subscriber/page. System/diagnostics or a bounded
+quick panel invokes the same presentation-independent configuration transactions for minimal controls
+such as brightness/night mode; inventory acceptance and factory reset retain their existing dedicated
+service ownership. A future Web client may expose the broader registry but cannot become the only network
+bootstrap/recovery path. The RGB subscriber uses steady dim blue only while no complete current model
+exists and does not indicate ordinary publication activity.
+
+Measurements, trends/history, text logs, and the bounded diagnostic event ring remain volatile. The
+project does not periodically checkpoint them to non-volatile memory; loss of the complete volatile set on
+reset or power failure is accepted. Persistent ownership is limited to explicit configuration, accepted-
+inventory, migration/reset, and concretely enabled component-state transactions.
+
+The generated live profile supplies provider-registry, board-endpoint, runtime-driver, source,
+driver-input, and external-producer extents. Driver-owned Kconfig metadata is summed at configuration time
+and checked against local descriptor tables, so enabling another conforming driver expands the required
+fixed storage without editing a common numeric maximum. A separate unconditional supported-instance
+contribution bounds accepted-inventory and station-device storage even when a formerly accepted driver is
+disabled in the current build; this is what permits a stable unsupported-device placeholder. Initial
+enrollment and future controlled rescan expose all compiled providers. A normal startup with valid
+accepted inventory registers only inventory-relevant compiled provider families.
 
 The following paths remain outside this implemented flow:
 
-- accepted-inventory persistence and explicit hardware replacement acceptance;
+- the local diagnostics/UI command that quiesces acquisition, invokes controlled rescan, accepts/rejects
+  replacement, or coordinates a project-wide confirmed factory reset; the inventory repository already
+  supplies complete replacement and inventory-domain erase operations;
+- the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
+- generic user-configuration persistence and its enabled setting registry;
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - MQTT, Home Assistant, network services, and long-term measurement history.

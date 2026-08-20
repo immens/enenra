@@ -84,7 +84,7 @@ the maintained pre-handoff check:
 ./tools/check.sh full
 ```
 
-The quick gate composes normal host tests, formatting, embedded policy, shell syntax, and patch-whitespace
+The quick gate composes normal host tests, formatting, embedded/context policy, shell syntax, and patch-whitespace
 checks. The full gate adds ASan/UBSan, project-owned Clang-Tidy analysis, and clean default and no-sensors
 target profiles with resource attribution. A static driver-integration contract checks every optional
 component and its capacity metadata without building all flag combinations. Focused `tools/check-*.sh` scripts remain
@@ -181,6 +181,7 @@ tests/host/           deterministic host-test root and shared host build policy
   third_party/        pinned licensed host-only test dependencies
 tools/                staged and focused build, test, analysis, and size entry points
 docs/                 normative SRS, decisions, hardware record, and engineering guidance
+  archive/             dated non-normative history excluded from default task context
 ```
 
 Public cross-component API uses `include/`; private driver headers remain beside their `.cpp` files.
@@ -203,5 +204,6 @@ attention, and device health through one complete current `StationSnapshot`; per
 diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
 paths, and SCD30 priority selection after its 120-second gate. The station-view composition is host-tested,
 target-built, and observed in the ordinary INFO profile on the reference hardware.
-See `STATUS.md` for exact evidence and limits; final I2C discovery/recovery, inventory persistence,
-and display/input remain later work.
+See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence and boot-time
+reconciliation are implemented and verified; controlled rescan/recovery presentation, the final common
+I2C contract, configuration UI, and display/input remain later work.

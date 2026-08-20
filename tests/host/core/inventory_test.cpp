@@ -1,0 +1,353 @@
+#include "aqi/core/inventory.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace {
+
+using aqi::core::AcceptedInventory;
+using aqi::core::CapabilityId;
+using aqi::core::DriverIdentity;
+using aqi::core::InventoryBlob;
+using aqi::core::InventoryBuildStatus;
+using aqi::core::InventoryCodecStatus;
+using aqi::core::InventoryCommitStatus;
+using aqi::core::InventoryDeviceMatch;
+using aqi::core::InventoryLoadStatus;
+using aqi::core::InventoryRepository;
+using aqi::core::InventoryStorageReadResult;
+using aqi::core::InventoryStorageResult;
+using aqi::core::InventoryStorageStatus;
+using aqi::core::ManufacturerSerial;
+using aqi::core::SourceCapabilityDescriptor;
+using aqi::core::ValueType;
+
+constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
+    .capability = CapabilityId::temperature,
+    .source_id = "test.temperature",
+    .value_type = ValueType::float32,
+    .minimum_value = -40.0F,
+    .maximum_value = 85.0F,
+    .freshness_ms = 5'000,
+    .priority = 100,
+    .evidence_id = "test",
+}}};
+
+[[nodiscard]] constexpr DriverIdentity identity(const char* const driver_type,
+                                                const std::uint64_t serial,
+                                                const std::uint8_t address) noexcept {
+  return {
+      .driver_type = driver_type,
+      .manufacturer = "Test Manufacturer",
+      .model = "Test Model",
+      .manufacturer_serial = ManufacturerSerial::from_numeric(serial),
+      .firmware_version = {.major = 1, .minor = 2, .available = true},
+      .bus_id = 0,
+      .address = address,
+      .instance_id = serial,
+  };
+}
+
+[[nodiscard]] AcceptedInventory inventory_with(
+    const std::span<const DriverIdentity> identities) noexcept {
+  AcceptedInventory inventory{};
+  for (const DriverIdentity& current : identities) {
+    const InventoryBuildStatus status =
+        aqi::core::append_inventory_device(inventory, current, kTemperatureCapability);
+    if (status != InventoryBuildStatus::ok) {
+      return {};
+    }
+  }
+  return inventory;
+}
+
+enum class WriteBehavior : std::uint8_t {
+  success,
+  fail_before_atomic_write,
+  commit_then_report_error,
+};
+
+class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
+ public:
+  [[nodiscard]] InventoryStorageReadResult read_slot(
+      const std::size_t slot, const std::span<std::uint8_t> output) noexcept override {
+    if (slot >= slots_.size()) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0xBAD0U};
+    }
+    if (!present_[slot]) {
+      return {.status = InventoryStorageStatus::not_found};
+    }
+    if (slots_[slot].size > output.size()) {
+      return {.status = InventoryStorageStatus::capacity_exceeded, .size = slots_[slot].size};
+    }
+    std::copy_n(slots_[slot].bytes.begin(), slots_[slot].size, output.begin());
+    return {.status = InventoryStorageStatus::ok, .size = slots_[slot].size};
+  }
+
+  [[nodiscard]] InventoryStorageResult write_slot(
+      const std::size_t slot, const std::span<const std::uint8_t> bytes) noexcept override {
+    if (slot >= slots_.size() || bytes.size() > slots_[slot].bytes.size()) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0xBAD1U};
+    }
+    if (write_behavior_ == WriteBehavior::fail_before_atomic_write) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0x1001U};
+    }
+    slots_[slot] = {};
+    std::copy(bytes.begin(), bytes.end(), slots_[slot].bytes.begin());
+    slots_[slot].size = bytes.size();
+    present_[slot] = true;
+    if (write_behavior_ == WriteBehavior::commit_then_report_error) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0x1002U};
+    }
+    return {.status = InventoryStorageStatus::ok};
+  }
+
+  [[nodiscard]] InventoryStorageResult erase_domain() noexcept override {
+    present_ = {};
+    slots_ = {};
+    return {.status = InventoryStorageStatus::ok};
+  }
+
+  void set_write_behavior(const WriteBehavior behavior) noexcept { write_behavior_ = behavior; }
+  [[nodiscard]] InventoryBlob& slot(const std::size_t index) noexcept { return slots_[index]; }
+  void set_present(const std::size_t index, const bool present) noexcept {
+    present_[index] = present;
+  }
+
+ private:
+  std::array<InventoryBlob, aqi::core::kInventorySlotCount> slots_{};
+  std::array<bool, aqi::core::kInventorySlotCount> present_{};
+  WriteBehavior write_behavior_{WriteBehavior::success};
+};
+
+void rewrite_crc(InventoryBlob& blob) noexcept {
+  const std::size_t crc_offset = blob.size - aqi::core::kInventoryChecksumEncodedSize;
+  const std::uint32_t crc = aqi::core::inventory_crc32({blob.bytes.data(), crc_offset});
+  blob.bytes[crc_offset] = static_cast<std::uint8_t>(crc);
+  blob.bytes[crc_offset + 1U] = static_cast<std::uint8_t>(crc >> 8U);
+  blob.bytes[crc_offset + 2U] = static_cast<std::uint8_t>(crc >> 16U);
+  blob.bytes[crc_offset + 3U] = static_cast<std::uint8_t>(crc >> 24U);
+}
+
+}  // namespace
+
+TEST_CASE("accepted inventory codec preserves complete bounded identity") {
+  constexpr std::array identities{identity("fake_a", 0x1234'5678'9ABC'DEF0ULL, 0x40)};
+  AcceptedInventory source = inventory_with(identities);
+  source.generation = 7;
+  InventoryBlob encoded{};
+  CHECK_EQ(aqi::core::encode_inventory(source, encoded), InventoryCodecStatus::ok);
+  CHECK(encoded.size <= encoded.bytes.size());
+
+  AcceptedInventory decoded{};
+  CHECK_EQ(aqi::core::decode_inventory({encoded.bytes.data(), encoded.size}, decoded),
+           InventoryCodecStatus::ok);
+  CHECK(aqi::core::equivalent_inventory(source, decoded));
+  CHECK_EQ(decoded.devices.size(), 1);
+  if (decoded.devices.size() != 1U) {
+    return;
+  }
+  CHECK_EQ(decoded.devices[0].driver_type.view(), std::string_view{"fake_a"});
+  CHECK_EQ(decoded.devices[0].manufacturer_serial.numeric_value, 0x1234'5678'9ABC'DEF0ULL);
+  CHECK_EQ(decoded.expected_capabilities(), aqi::core::capability_bit(CapabilityId::temperature));
+}
+
+TEST_CASE("repository distinguishes absence corruption and incompatible schema") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  const AcceptedInventory candidate = inventory_with(identities);
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::valid);
+
+  storage.slot(0).bytes[aqi::core::kInventoryHeaderEncodedSize] ^= 0x01U;
+  CHECK_EQ(repository.load(), InventoryLoadStatus::corrupt);
+
+  storage.slot(0) = {};
+  AcceptedInventory encoded_source = candidate;
+  encoded_source.generation = 1;
+  CHECK_EQ(aqi::core::encode_inventory(encoded_source, storage.slot(0)), InventoryCodecStatus::ok);
+  if (storage.slot(0).size == 0U) {
+    return;
+  }
+  storage.set_present(0, true);
+  storage.slot(0).bytes[4] = 0xFFU;
+  storage.slot(0).bytes[5] = 0x7FU;
+  rewrite_crc(storage.slot(0));
+  CHECK_EQ(repository.load(), InventoryLoadStatus::incompatible);
+}
+
+TEST_CASE("first enrollment interruption selects absence or the complete new generation") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  const AcceptedInventory candidate = inventory_with(identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  storage.set_write_behavior(WriteBehavior::fail_before_atomic_write);
+  CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::storage_error);
+  InventoryRepository rebooted_after_failure(storage);
+  CHECK_EQ(rebooted_after_failure.load(), InventoryLoadStatus::absent);
+
+  storage.set_write_behavior(WriteBehavior::commit_then_report_error);
+  CHECK_EQ(rebooted_after_failure.commit(candidate), InventoryCommitStatus::committed);
+  InventoryRepository rebooted_after_commit(storage);
+  CHECK_EQ(rebooted_after_commit.load(), InventoryLoadStatus::valid);
+  CHECK(rebooted_after_commit.current() != nullptr);
+  if (rebooted_after_commit.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*rebooted_after_commit.current(), candidate, false));
+}
+
+TEST_CASE("replacement interruption preserves the old or complete new generation") {
+  constexpr std::array old_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array new_identities{identity("fake_a", 2, 0x40)};
+  const AcceptedInventory old_inventory = inventory_with(old_identities);
+  const AcceptedInventory new_inventory = inventory_with(new_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(old_inventory), InventoryCommitStatus::committed);
+  storage.set_write_behavior(WriteBehavior::fail_before_atomic_write);
+  CHECK_EQ(repository.commit(new_inventory), InventoryCommitStatus::storage_error);
+  InventoryRepository rebooted_old(storage);
+  CHECK_EQ(rebooted_old.load(), InventoryLoadStatus::valid);
+  CHECK(rebooted_old.current() != nullptr);
+  if (rebooted_old.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*rebooted_old.current(), old_inventory, false));
+
+  storage.set_write_behavior(WriteBehavior::commit_then_report_error);
+  CHECK_EQ(rebooted_old.commit(new_inventory), InventoryCommitStatus::committed);
+  InventoryRepository rebooted_new(storage);
+  CHECK_EQ(rebooted_new.load(), InventoryLoadStatus::valid);
+  CHECK(rebooted_new.current() != nullptr);
+  if (rebooted_new.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*rebooted_new.current(), new_inventory, false));
+  CHECK_EQ(rebooted_new.current()->generation, 2);
+}
+
+TEST_CASE("a corrupt newest slot falls back to the previous complete generation") {
+  constexpr std::array old_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array new_identities{identity("fake_a", 2, 0x40)};
+  const AcceptedInventory old_inventory = inventory_with(old_identities);
+  const AcceptedInventory new_inventory = inventory_with(new_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(old_inventory), InventoryCommitStatus::committed);
+  CHECK_EQ(repository.commit(new_inventory), InventoryCommitStatus::committed);
+
+  storage.slot(1).bytes[aqi::core::kInventoryHeaderEncodedSize] ^= 0x01U;
+  InventoryRepository rebooted(storage);
+  CHECK_EQ(rebooted.load(), InventoryLoadStatus::valid);
+  CHECK(rebooted.current() != nullptr);
+  if (rebooted.current() == nullptr) {
+    return;
+  }
+  CHECK_EQ(rebooted.current()->generation, 1);
+  CHECK(aqi::core::equivalent_inventory(*rebooted.current(), old_inventory, false));
+}
+
+TEST_CASE("reconciliation classifies unchanged missing replaced and new devices") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40),
+                                           identity("fake_b", 2, 0x41)};
+  constexpr std::array found_identities{identity("fake_a", 1, 0x40), identity("fake_b", 22, 0x41),
+                                        identity("fake_c", 3, 0x42)};
+  const AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory found = inventory_with(found_identities);
+
+  const auto result = aqi::core::reconcile_inventory(accepted, found.devices.values());
+  CHECK_EQ(result.status, aqi::core::InventoryReconciliationStatus::ok);
+  CHECK_FALSE(result.unchanged());
+  CHECK_EQ(result.matched_count, 1);
+  CHECK_EQ(result.missing_count, 0);
+  CHECK_EQ(result.replaced_count, 1);
+  CHECK_EQ(result.new_found_indices.size(), 1);
+  CHECK_EQ(result.accepted_states[0], InventoryDeviceMatch::matched);
+  CHECK_EQ(result.accepted_states[1], InventoryDeviceMatch::replaced);
+
+  const std::array only_first{found.devices[0]};
+  const auto missing = aqi::core::reconcile_inventory(accepted, only_first);
+  CHECK_EQ(missing.matched_count, 1);
+  CHECK_EQ(missing.missing_count, 1);
+  CHECK_EQ(missing.accepted_states[1], InventoryDeviceMatch::missing);
+}
+
+TEST_CASE("accepted device remains distinguishable when its provider is omitted") {
+  const auto omitted =
+      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, false);
+  CHECK_EQ(omitted.state, aqi::core::DriverState::unavailable);
+  CHECK_EQ(omitted.last_error.status, aqi::core::OperationStatus::unsupported);
+  CHECK_EQ(omitted.last_error.context, aqi::core::OperationContext::identity);
+
+  const auto physically_missing =
+      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, true);
+  CHECK_EQ(physically_missing.last_error.status, aqi::core::OperationStatus::no_match);
+
+  const auto replaced =
+      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::replaced, true);
+  CHECK_EQ(replaced.last_error.status, aqi::core::OperationStatus::configuration_mismatch);
+}
+
+TEST_CASE("controlled rescan changes authority only after explicit acceptance") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array proposed_identities{identity("fake_a", 2, 0x40),
+                                           identity("fake_b", 3, 0x41)};
+  const AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory proposed = inventory_with(proposed_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(accepted), InventoryCommitStatus::committed);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+  const auto difference =
+      aqi::core::reconcile_inventory(*repository.current(), proposed.devices.values());
+  CHECK_EQ(difference.replaced_count, 1);
+  CHECK_EQ(difference.new_found_indices.size(), 1);
+
+  InventoryRepository after_rejection(storage);
+  CHECK_EQ(after_rejection.load(), InventoryLoadStatus::valid);
+  CHECK(after_rejection.current() != nullptr);
+  if (after_rejection.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*after_rejection.current(), accepted, false));
+
+  CHECK_EQ(after_rejection.commit(proposed), InventoryCommitStatus::committed);
+  InventoryRepository after_acceptance(storage);
+  CHECK_EQ(after_acceptance.load(), InventoryLoadStatus::valid);
+  CHECK(after_acceptance.current() != nullptr);
+  if (after_acceptance.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*after_acceptance.current(), proposed, false));
+}
+
+TEST_CASE("factory erase removes only the inventory storage domain") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  const AcceptedInventory candidate = inventory_with(identities);
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
+  CHECK_EQ(repository.erase(), aqi::core::InventoryEraseStatus::erased);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+}

@@ -33,4 +33,8 @@ menu "AQI sensor drivers"
         int
         default 0
 
+    config AQI_CAPACITY_SPS30_INVENTORY_DEVICES
+        int
+        default 1
+
 endmenu

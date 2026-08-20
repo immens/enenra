@@ -22,6 +22,7 @@ aqi_sum_driver_capacity("INSTANCES" aqi_sensor_driver_count)
 aqi_sum_driver_capacity("ENDPOINTS" aqi_sensor_endpoint_count)
 aqi_sum_driver_capacity("SOURCES" aqi_sensor_source_count)
 aqi_sum_driver_capacity("INPUTS" aqi_driver_input_count)
+aqi_sum_driver_capacity("INVENTORY_DEVICES" aqi_accepted_inventory_count)
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC
     AQI_PROFILE_SENSOR_PROVIDER_COUNT=${aqi_sensor_provider_count}
@@ -29,6 +30,7 @@ target_compile_definitions(${COMPONENT_LIB} PUBLIC
     AQI_PROFILE_SENSOR_ENDPOINT_COUNT=${aqi_sensor_endpoint_count}
     AQI_PROFILE_SENSOR_SOURCE_COUNT=${aqi_sensor_source_count}
     AQI_PROFILE_DRIVER_INPUT_COUNT=${aqi_driver_input_count}
+    AQI_PROFILE_ACCEPTED_INVENTORY_COUNT=${aqi_accepted_inventory_count}
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

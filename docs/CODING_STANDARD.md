@@ -6,7 +6,7 @@ Last updated: 2026-08-19
 
 This contract applies to project-owned production code under `main/`, `components/`, and `drivers/`.
 Host tests may use desktop-only conveniences when they do not leak into production contracts. Product
-behavior remains governed by `SRS.md`; numeric release budgets remain open under `Q-NFR-005`.
+behavior remains governed by `SRS.md`; release reserves and acceptance evidence are fixed by `DEC-090`.
 
 ## Resource ownership
 
@@ -23,7 +23,7 @@ behavior remains governed by `SRS.md`; numeric release budgets remain open under
   fixed-storage lifetime. They are not placed on a small task stack for convenience.
 - Production compilation rejects variable-length arrays and stack frames larger than 1024 bytes. This is
   a per-frame guardrail, not the final task-stack budget. Actual task high-water marks and peak/steady RAM
-  remain release evidence required by `Q-NFR-005`.
+  remain release evidence required by `NFR-008` through `NFR-014`.
 - Recursion is prohibited in production firmware. Work per scheduler step, retry count, loop cardinality,
   queue depth, registry size, diagnostic context, and history/window length must be finite and visible in
   code or profile data.

@@ -26,7 +26,8 @@ These constraints apply when implementation starts. The SRS defines product beha
 - A generic runtime plugin or event-bus framework shall not be introduced merely to anticipate future features; any such addition needs a concrete task and decision.
 
 The detailed and mechanically checked rules live in `CODING_STANDARD.md`. Numeric flash, RAM, CPU,
-stack, and latency release budgets remain unresolved under `Q-NFR-005`; the coding standard provides
+stack, and latency release budgets are fixed by SRS `NFR-008` through `NFR-014`, `MEAS-005`, and
+`UI-018`/`UI-019`; exact adapter blocking and watchdog bounds remain `Q-NFR-006`. The coding standard provides
 safe guardrails without pretending those product budgets have been measured and accepted.
 
 ## Engineering outcome priority
@@ -106,6 +107,17 @@ reproducible measurement; a readability claim must make the contract or flow mat
   cycle wall total by its rounded observation-window share. Wall elapsed time includes bounded waits and
   diagnostic work and is never reported as global dual-core CPU utilization; enabling FreeRTOS run-time
   tracing requires a separate measured decision.
+- Release resource checks use the smallest deployable application slot, not total flash: the ordinary
+  image is limited to 75% of either 4 MiB slot. The maintained N16R8 partition profile reserves two
+  complete OTA app slots plus selection/rollback metadata, but PoC still does not implement OTA
+  transport or distribution.
+- After full initialization, configured internal heap and every recurring project-task stack retain at
+  least 25% reserve. Core acquisition, aggregation, evaluation, persistence, and station publication do
+  not depend on PSRAM for correctness; a selected display profile may own bounded PSRAM separately.
+- The final actual hardware composition must complete a 72-hour run without an automatic MCU reboot,
+  watchdog, deadlock, or progressive resource exhaustion. Repeated component recovery remains bounded;
+  a peripheral fault is not a whole-device reboot policy. A seven-day run is useful additional evidence,
+  not a PoC gate.
 
 ## Host-testable core
 
@@ -115,7 +127,14 @@ reproducible measurement; a readability claim must make the contract or flow mat
 - Hardware tests cover peripheral adapters and behavior that cannot be represented faithfully on the host.
 - The current station view owns one complete fixed-capacity generation so presentation cannot observe
   fields mutating independently during the next aggregation pass. Assembly is serialized by the current
-  station loop; a later concurrent renderer requires an explicit publication/synchronization decision.
+  station loop. Product-level current-state consumers use only this complete `StationModel` generation;
+  they do not rejoin driver, canonical, or evaluator state. A later concurrent renderer requires an
+  explicit publication/synchronization mechanism that preserves the accepted 1-second observation bound.
+- `StationModel` contains the bounded expected-capability set and one current health slot per accepted
+  identity, including missing/replaced/unsupported devices. Enrollment/replacement remains owned by the
+  inventory repository and startup/control orchestration. Presentation layout derives from accepted
+  inventory and stays stable through reboot and ordinary recovery; compiled driver flags are
+  capacity/support metadata, not the visible product composition.
 
 Run core host tests with CMake and CTest. See `AGENTS.md` and `README.md` for commands.
 Add pytest device tests once the hardware checks have defined inputs and expected results.
@@ -130,7 +149,7 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the fourteen current CTest executables; both normal and ASan/UBSan profiles use the same
+once and linked into the fifteen current CTest executables; both normal and ASan/UBSan profiles use the same
 registrations and compile with exceptions and RTTI disabled.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
@@ -206,10 +225,11 @@ measured decision, hash/license review, and the full repository gate.
   input delivery, evaluation, and bounded diagnostic output. This keeps model-specific code below the
   component boundary while avoiding a second framework or heap-owned service locator.
 - Each driver component declares its provider, possible-instance, board-endpoint, source-descriptor, and
-  input-descriptor contributions as hidden Kconfig metadata. The configured target sums those values into
-  one compile-time profile used by the provider registry, runtime slots, input graph, aggregator, and
-  station view. Independent product-wide sensor/source/input maxima are not maintained; metadata drift is
-  rejected by driver-local assertions and the linear integration check.
+  input-descriptor contributions as conditional hidden Kconfig metadata, plus the number of instances
+  this firmware tree can represent in accepted inventory even when that driver is disabled. The configured
+  target sums the live values for provider/runtime/input/aggregator storage and the unconditional supported
+  value for accepted-inventory and station-device storage. Independent product-wide maxima are not
+  maintained; metadata drift is rejected by driver-local assertions and the linear integration check.
 - Provider/driver ownership, descriptor/view lifetime, and batch capacity remain explicit fixed-storage
   choices. Capacity exhaustion and invalid/cyclic topology are explicit startup outcomes, and repeated
   service calls do not depend on recurring heap allocation.
@@ -218,11 +238,44 @@ measured decision, hash/license review, and the full repository gate.
   endpoint, permits one serialized bounded probe operation, continues after an isolated provider failure
   or negative match, and permits creation only from the positively matched provider. Provider and
   returned-driver lifetime remain the responsibility of the statically composed driver component.
-- Until accepted-inventory persistence exists, every provider compiled into the product profile is
-  available to startup discovery. The persistence/reconciliation slice under `Q-SENS-015` must make
-  normal startup activate only providers required by the trusted inventory while a controlled
-  rescan/replacement operation temporarily exposes the complete compiled set; the remaining decision is
-  the mechanism and failure behavior, not whether to retain unused providers.
+- Accepted inventory uses an explicit versioned, length-checked, CRC-protected binary schema and a bounded
+  two-slot repository. A replacement is encoded into the inactive slot, committed by the storage adapter,
+  reloaded, and accepted only when the complete incremented generation verifies. A missing record triggers
+  atomic first enrollment through every compiled provider; normal startup with a valid record activates
+  only inventory-required compiled provider families. Corrupt, incompatible, or unreadable storage is a
+  distinct recovery outcome and is never silently erased or replaced. Core rescan/reconciliation supports
+  complete proposed replacement, but the local diagnostics/UI command that invokes accept/reject is not
+  wired yet.
+- The current ESP-IDF adapter stores inventory in namespace `aqi_inventory`, keys `slot0`/`slot1`, in the
+  project-owned `aqi_data` NVS partition. Each complete NVS blob write is followed by `nvs_commit`; the
+  repository adds the domain-level A/B generation and verification semantics above that adapter.
+  Initialization does not auto-erase NVS on incompatible/no-free-page errors because doing so would
+  incorrectly turn a storage fault into first-enrollment absence. Only first enrollment, accepted
+  replacement, and explicit domain erase write inventory; measurements, logs, trends, and diagnostic
+  events never do.
+- Inventory load reads the two bounded records sequentially through one 834-byte scratch blob, validates
+  their internal schema/length/CRC, and selects the highest complete generation. There is no separate
+  active-slot key: such a key would be another independently mutable commit point and could only be a
+  hint because a missing, stale, or corrupt hint would still require validating both records. The bounded
+  boot-only scan therefore keeps the complete recovery authority in each slot while avoiding a second
+  encoded scratch buffer. A different future persistence domain shall select its transaction layout from
+  its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
+  default.
+- The maintained `partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `aqi_data`, 8 KiB `otadata`,
+  a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
+  flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.
+- Project-owned persistent storage has versioned ownership domains for user configuration, accepted
+  inventory, and concrete component-owned state. This taxonomy does not create an empty calibration,
+  diagnostic-log, or generic sensor-state framework. Live configuration updates retain the
+  previous active/committed generation unless validation, application, and persistence all succeed;
+  restart-required candidates use a separate pending generation until startup promotes them.
+- Factory reset clears every project-owned persistent application/settings storage domain and restarts automatic first
+  enrollment. It does not erase executable/boot/recovery storage or write manufacturer-owned peripheral
+  NVM. Configuration and inventory are independent of RTC validity; only a record with an explicit
+  civil-age contract may depend on wall time.
+- Measurements, environmental trends/history, text logs, and diagnostic events remain volatile and are
+  never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
+  interrupted transaction selects either the previous or new complete generation after reboot.
 - The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate from source-specific range/freshness/performance evidence, and compares priorities only within one capability. `0` and `65535` are invalid sentinels; maintained-profile values come from SRS section 7.4 and are not compacted when a driver is disabled.
 - The first concrete interface implementation shall include a reusable conformance fixture. A driver is not conforming merely because it builds or returns measurements from real hardware.
 - The Bosch BME280/BMP280 component keeps the project driver/provider boundary and adapts the
@@ -246,6 +299,8 @@ measured decision, hash/license review, and the full repository gate.
 - The PoC includes a bounded in-memory event ring for significant lifecycle and recovery events, not measurement history.
 - Event records include monotonic time, event ID, component/source identity, severity, and bounded typed context.
 - The ring has an explicit compile-time/profile capacity, overwrites the oldest record on overflow, and increments an observable dropped/overwritten counter.
+- The complete ring and all text logs may disappear on reset or power loss. They are not copied to
+  non-volatile storage; an external development monitor may capture UART output during acceptance.
 - UART records use concise stable owner tags independently of their stable event IDs. Current orchestration
   tags are `station`, `aggregator`, `evaluator`, and `driver_input`; sensor-owned records use the driver's
   stable family identifier such as `scd41` or `bosch_env`. Identity, raw source data, canonical selection,
@@ -269,7 +324,24 @@ measured decision, hash/license review, and the full repository gate.
   device identity/health records, unique canonical metrics, and the evaluator-owned attention snapshot.
   Its assembly is allocation-free and publishes only complete generations. It does not own layout,
   formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
+  It is nevertheless the sole current-state input of presentation; presentation does not poll or merge
+  the owning upstream stages independently.
 - No display, input controller, GUI runtime, orientation, or buffer policy is selected for the active sensor-first profile.
+- Product current-state output adapters are build-selected `StationModel` subscribers. A display/UI
+  subsystem, the on-board RGB LED, and future Web/MQTT publishers own different projections/transports
+  of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
+  not perform output I/O inline. Subscribers that require only current state may coalesce older
+  generations rather than queue/copy them. Static composition does not require runtime plugin discovery,
+  dynamic callback registration, or allocation. A display page normally remains internal to the one UI
+  subscriber. RGB environmental/recovery/fault projection is fixed by `DEC-092`; its startup indication,
+  steady dim-blue startup state is fixed by `DEC-093`, and exact electrical values/board GPIO remain open.
+- PoC has no general-purpose local settings page. Minimal display controls call the common configuration
+  contract from system/diagnostics or a bounded quick panel. A future Web client may expose the broader
+  registry, but it does not own validation/persistence and cannot be the sole bootstrap/recovery route.
+- Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
+  x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
+  display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
+  as current and fallback data cannot suppress accepted-device health faults.
 - USB/UART diagnostics are a temporary hardware-development surface, not the final local UI and not a substitute for presentation contracts.
 - A future UI shall keep display, input, and screen-model boundaries replaceable and shall select an established embedded GUI/runtime stack only after the target hardware is known.
 - Lopaka may be used as an optional LVGL authoring/code-generation aid. Generated code is reviewed and checked in like handwritten code, contains no product/evaluator logic, and is not required to build the firmware. The original Lopaka design source shall be checked in if it becomes part of the maintained workflow.
@@ -295,34 +367,17 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Developer and agent workflow
 
-- The root `.editorconfig` is the shared editor contract for VS Code, CLion, and other
-  EditorConfig-aware tools: UTF-8, LF, final newline, trimmed trailing whitespace, a 160-column editor
-  limit, and language-specific indentation. The existing `.clang-format` remains authoritative for
-  C/C++ layout and deliberately keeps its stricter 100-column limit. Vendored test-framework sources
-  retain upstream formatting.
-- The root `.gitignore` excludes machine-local IDE/OS state, ESP-IDF/CMake/compiler output, caches,
-  temporary files, logs, coverage, and local secrets without excluding maintained defaults, manifests,
-  lock files, or source. A tracked path that later matches these rules must be reported explicitly and
-  removed in a reviewable change rather than hidden by the ignore rule.
-- Ease of performing the correct operation is a P0 engineering concern for human contributors, cloud
-  agents, and open local coding models. A required workflow shall be discoverable from the repository and
-  shall work without prior conversation history or model-specific integrations.
-- Repository validation has one staged entry point. The quick gate covers inexpensive iteration feedback;
-  the full gate composes all maintained handoff checks. Focused scripts remain directly runnable for
-  diagnosis, and the staged entry point invokes them rather than copying their policies.
-- Checked-in target and host build commands request native parallel scheduling by default. The ESP-IDF
-  wrapper selects Ninja unless the caller explicitly supplies another generator; host CMake build and
-  CTest commands use their generator-managed parallel modes. No machine-specific worker count is stored
-  in the repository, so native scheduling or the tool's documented environment override remains usable.
-- The host suite has normal and ASan/UBSan profiles over the same production sources and CTest
-  registrations. Sanitizers are development-only compiler instrumentation and do not enter the firmware
-  dependency graph or target image.
-- Prefer a new quality tool only when it contributes distinct actionable signal or materially simplifies
-  the workflow at low setup, execution, suppression, and maintenance cost. Overlapping analyzers and hard
-  metrics are not added merely to increase tool count.
-- CI, when introduced, shall invoke the same checked-in validation entry point instead of maintaining a
-  second hidden command graph. The pinned host-test framework remains subordinate to this workflow and may
-  not create another dependency or command graph.
+Ease of performing the correct operation is a P0 engineering concern for people, cloud agents, and open
+local models. Required workflows shall be discoverable in the repository, use one staged validation entry
+point, request native build-tool parallelism without a checked-in machine-specific worker count, and avoid
+parallel dependency or command graphs. A new quality tool is accepted only when it adds distinct actionable
+signal or materially simplifies work at low setup, execution, suppression, and maintenance cost. CI shall
+invoke the same checked-in gate used locally.
+
+Operational commands and contributor rules are owned by [`CONTRIBUTING.md`](../CONTRIBUTING.md); agent
+startup and task routing are owned by [`AGENTS.md`](../AGENTS.md). The root `.editorconfig`, `.clang-format`,
+and `.gitignore` own editor, C/C++, and generated/local-file policy respectively. Repeating those details
+here would create a second workflow contract.
 
 ## Canonical build frontend
 

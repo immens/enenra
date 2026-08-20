@@ -28,6 +28,15 @@ assert_diagnostic_baud() {
     done
 }
 
+assert_partition_profile() {
+    local config="$1"
+    if ! rg -q '^CONFIG_PARTITION_TABLE_CUSTOM=y$' "${config}" ||
+        ! rg -q '^CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"$' "${config}"; then
+        echo "${config} does not select the maintained custom partition table." >&2
+        exit 1
+    fi
+}
+
 for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
     if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
         "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
@@ -45,6 +54,7 @@ if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
     exit 1
 fi
 assert_diagnostic_baud "${default_config}"
+assert_partition_profile "${default_config}"
 
 "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
 
@@ -58,6 +68,7 @@ if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
     exit 1
 fi
 assert_diagnostic_baud "${no_sensors_config}"
+assert_partition_profile "${no_sensors_config}"
 
 "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
 

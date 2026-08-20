@@ -68,6 +68,7 @@ target_compile_definitions(aqi_core_host PUBLIC
     AQI_PROFILE_SENSOR_ENDPOINT_COUNT=6
     AQI_PROFILE_SENSOR_SOURCE_COUNT=21
     AQI_PROFILE_DRIVER_INPUT_COUNT=3
+    AQI_PROFILE_ACCEPTED_INVENTORY_COUNT=5
 )
 aqi_configure_host_target(aqi_core_host)
 

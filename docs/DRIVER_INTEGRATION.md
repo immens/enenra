@@ -41,7 +41,7 @@ given another model-specific Boolean expression.
 | Location | Required change | Enforced by |
 |---|---|---|
 | `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, priorities, timing, failure, maintenance, and verification boundary before implementation | Project review |
-| `drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, and declare hidden `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled | Driver-integration check and target-profile build |
+| `drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, hidden conditional `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `AQI_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
 | `drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
 | `drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
 | `drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; map every known protocol/configuration/input/measurement failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
@@ -62,7 +62,7 @@ second manual list.
 ## Addition procedure
 
 1. Close only the `Q-*` items that affect the new driver and update the normative/decision documents.
-2. Create the component, positive flag, five capacity-metadata entries, public registration interface, private
+2. Create the component, positive flag, six capacity-metadata entries, public registration interface, private
    implementation and metadata assertions, README, and any required third-party attribution.
 3. Add the conditional registration/discovery entry in `main/sensor_station.cpp` and explicit default/
    no-sensors selections.
@@ -77,9 +77,10 @@ second manual list.
 Do not add per-driver target profiles solely to demonstrate flag permutations. If the integration check
 cannot express a newly required touchpoint, extend the check and this document in the same driver task.
 
-Capacity metadata describes everything the enabled family can contribute before persisted inventory is
-available. It does not mean every possible provider or endpoint remains active forever. When
-`Q-SENS-015` implements trusted accepted inventory, ordinary startup shall register/activate only the
-expected families, while controlled rescan/replacement retains a defined path to the complete compiled
-set. This integration contract supplies the complete set but does not invent the filtering/rescan
-mechanism.
+Conditional capacity metadata describes everything the enabled family can contribute to the live sensor
+path. `INVENTORY_DEVICES` instead remains non-zero while the family is disabled so a persisted accepted
+identity still fits the inventory and `StationModel` as an explicit unsupported-device fault. Under
+`DEC-089`, ordinary startup with valid accepted inventory registers only expected compiled families,
+while first enrollment and controlled rescan retain the complete compiled set. The persistence/filtering
+mechanism is implemented; a future local diagnostics/UI control still owns quiesce, explicit rescan, and
+accept/reject invocation.

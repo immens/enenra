@@ -17,9 +17,11 @@ third-party material only if you copy or distribute their content.
 
 ## Before changing code
 
-Read `AGENTS.md`, `STATUS.md`, `MEMORY.md`, the active packet in `PLAN.md`,
-`docs/ENGINEERING_BASELINE.md`, and `docs/CODING_STANDARD.md`. Resolve or surface any applicable open
-`Q-*` item instead of inventing product behavior.
+Read `AGENTS.md` (unless the execution environment already supplied it), `STATUS.md`, and only the active
+packet in `PLAN.md`. Then follow the task-specific route in `AGENTS.md`: production changes normally need
+`docs/CODING_STANDARD.md` plus the relevant SRS, architecture, hardware, or driver sections; they do not
+require loading every project document. Use `MEMORY.md` only for a cold start or when the current task is
+ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventing product behavior.
 
 ## Source changes
 
@@ -74,7 +76,7 @@ Run the complete maintained handoff gate before declaring a task complete:
 ./tools/check.sh full
 ```
 
-The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded-policy checks,
+The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
 Clang-Tidy, shell syntax, patch whitespace, the static sensor-driver integration contract, and clean
 default/no-sensors target builds with size attribution. Run a focused `tools/check-*.sh` script directly
 when diagnosing its output; do not replace
