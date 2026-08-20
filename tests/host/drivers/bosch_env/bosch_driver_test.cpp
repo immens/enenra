@@ -16,6 +16,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
   struct Step {
     Kind kind{Kind::write};
     aqi::core::IoStatus status{aqi::core::IoStatus::ok};
+    std::uint32_t detail{};
     std::uint8_t address{};
     std::array<std::uint8_t, 2> request{};
     std::size_t request_size{};
@@ -25,8 +26,9 @@ class ScriptedBus final : public aqi::core::II2cBus {
 
   [[nodiscard]] bool expect_write(const std::uint8_t address, const std::uint8_t reg,
                                   const std::uint8_t value,
-                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
-    Step step{.kind = Kind::write, .status = status, .address = address};
+                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                  const std::uint32_t detail = 0) {
+    Step step{.kind = Kind::write, .status = status, .detail = detail, .address = address};
     step.request = {reg, value};
     step.request_size = 2;
     return steps_.push_back(step);
@@ -35,9 +37,10 @@ class ScriptedBus final : public aqi::core::II2cBus {
   template <std::size_t Size>
   [[nodiscard]] bool expect_read(const std::uint8_t address, const std::uint8_t reg,
                                  const std::array<std::uint8_t, Size>& response,
-                                 const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
+                                 const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                 const std::uint32_t detail = 0) {
     static_assert(Size <= 26);
-    Step step{.kind = Kind::write_read, .status = status, .address = address};
+    Step step{.kind = Kind::write_read, .status = status, .detail = detail, .address = address};
     step.request[0] = reg;
     step.request_size = 1;
     step.response_size = Size;
@@ -47,7 +50,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] aqi::core::IoStatus write(
+  [[nodiscard]] aqi::core::IoResult write(
       const std::uint8_t address, const std::span<const std::uint8_t> bytes) noexcept override {
     if (next_ >= steps_.size()) {
       matched_ = false;
@@ -64,15 +67,15 @@ class ScriptedBus final : public aqi::core::II2cBus {
         return aqi::core::IoStatus::bus_error;
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoStatus read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
+  [[nodiscard]] aqi::core::IoResult read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
     matched_ = false;
     return aqi::core::IoStatus::bus_error;
   }
 
-  [[nodiscard]] aqi::core::IoStatus write_read(
+  [[nodiscard]] aqi::core::IoResult write_read(
       const std::uint8_t address, const std::span<const std::uint8_t> request,
       const std::span<std::uint8_t> response) noexcept override {
     if (next_ >= steps_.size()) {
@@ -96,7 +99,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
         response[index] = step.response[index];
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
   [[nodiscard]] bool consumed() const noexcept { return next_ == steps_.size(); }
@@ -265,12 +268,18 @@ TEST_CASE("Bosch driver enters bounded recovery after three acquisition errors")
   CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
 
   const std::array<std::uint8_t, 8> ignored{};
+  constexpr std::uint32_t kNativeTimeoutDetail = 0xA505U;
   for (std::size_t error = 0; error < 3; ++error) {
     CHECK(bus.expect_write(0x76, 0xF4, 0x25));
-    CHECK(bus.expect_read(0x76, 0xF7, ignored, aqi::core::IoStatus::timeout));
+    CHECK(bus.expect_read(0x76, 0xF7, ignored, aqi::core::IoStatus::timeout,
+                          error == 0 ? kNativeTimeoutDetail : 0U));
     result = driver->service(result.next_action_ms);
     const aqi::core::MonotonicTimeMs read_time_ms = result.next_action_ms;
     result = driver->service(result.next_action_ms);
+    if (error == 0) {
+      CHECK_EQ(result.events[0].error.detail, kNativeTimeoutDetail);
+      CHECK_EQ(driver->diagnostics().last_error.detail, kNativeTimeoutDetail);
+    }
     if (error == 2) {
       CHECK_EQ(result.next_action_ms, read_time_ms + 1'000);
     }

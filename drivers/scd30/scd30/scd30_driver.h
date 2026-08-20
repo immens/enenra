@@ -67,13 +67,13 @@ class Scd30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquisition_error(
-      core::OperationStatus status, core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::DriverOperationResult start_recovery(core::OperationStatus status,
+      core::OperationError error, core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult start_recovery(core::OperationError error,
                                                            core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationStatus status,
+  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationError error,
                                                           core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::OperationStatus write_command(std::uint16_t command) noexcept;
-  [[nodiscard]] core::OperationStatus write_start_measurement(std::uint16_t pressure_hpa) noexcept;
+  [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
+  [[nodiscard]] core::IoResult write_start_measurement(std::uint16_t pressure_hpa) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
   core::II2cBus* bus_{};

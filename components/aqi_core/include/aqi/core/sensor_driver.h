@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "aqi/core/metric.h"
 
@@ -19,17 +20,30 @@ enum class IoStatus : std::uint8_t {
   bus_error,
 };
 
+/// One allocation-free transport result. `detail` is an opaque adapter-native
+/// numeric code; portable driver policy must depend only on `status`.
+struct IoResult {
+  constexpr IoResult() noexcept = default;
+  constexpr IoResult(const IoStatus status_value, const std::uint32_t detail_value = 0) noexcept
+      : detail(detail_value), status(status_value) {}
+
+  std::uint32_t detail{};
+  IoStatus status{IoStatus::ok};
+};
+
+static_assert(sizeof(IoResult) <= 8U);
+
 class II2cBus {
  public:
   virtual ~II2cBus() = default;
   /// Performs one bounded transaction; buffers remain owned by the caller.
-  [[nodiscard]] virtual IoStatus write(std::uint8_t address,
+  [[nodiscard]] virtual IoResult write(std::uint8_t address,
                                        std::span<const std::uint8_t> bytes) noexcept = 0;
-  [[nodiscard]] virtual IoStatus read(std::uint8_t address,
+  [[nodiscard]] virtual IoResult read(std::uint8_t address,
                                       std::span<std::uint8_t> bytes) noexcept = 0;
   /// Performs an atomic register/command write followed by a repeated-start
   /// read. Both caller-owned spans must remain valid for the complete call.
-  [[nodiscard]] virtual IoStatus write_read(std::uint8_t address,
+  [[nodiscard]] virtual IoResult write_read(std::uint8_t address,
                                             std::span<const std::uint8_t> write_bytes,
                                             std::span<std::uint8_t> read_bytes) noexcept = 0;
 };
@@ -42,12 +56,46 @@ enum class OperationStatus : std::uint8_t {
   nack,
   timeout,
   bus_error,
-  invalid_response,
+  response_size_mismatch,
+  checksum_mismatch,
+  malformed_response,
+  invalid_measurement,
+  measurement_not_finite,
+  measurement_below_range,
+  measurement_above_range,
+  inconsistent_measurement,
   configuration_mismatch,
+  device_fault,
+  invalid_argument,
   invalid_state,
   unsupported,
   capacity_exceeded,
 };
+
+enum class OperationContext : std::uint8_t {
+  none,
+  identity,
+  initialization,
+  configuration,
+  readiness,
+  measurement,
+  runtime_input,
+  recovery,
+  device_status,
+  shutdown,
+};
+
+struct OperationError {
+  OperationStatus status{OperationStatus::ok};
+  OperationContext context{OperationContext::none};
+  std::uint32_t detail{};
+};
+
+[[nodiscard]] constexpr OperationError operation_error(
+    const OperationStatus status, const OperationContext context = OperationContext::none,
+    const std::uint32_t detail = 0) noexcept {
+  return {.status = status, .context = context, .detail = detail};
+}
 
 inline constexpr std::uint8_t kDriverInputContractVersion = 1;
 
@@ -121,18 +169,21 @@ enum class DiagnosticEventId : std::uint8_t {
   identified,
   measurement_accepted,
   acquisition_error,
+  measurement_rejected,
   recovery_started,
   recovery_succeeded,
   recovery_failed,
   driver_failed,
+  device_status_read_failed,
+  device_fault,
   shutdown,
 };
 
 struct DiagnosticEvent {
   MonotonicTimeMs timestamp_ms{};
   DiagnosticEventId id{DiagnosticEventId::none};
-  OperationStatus status{OperationStatus::ok};
-  std::uint32_t detail{};
+  OperationError error{};
+  std::uint32_t event_detail{};
 };
 
 struct DriverOperationResult {
@@ -157,10 +208,19 @@ struct DriverTimingProfile {
 struct DriverDiagnosticSnapshot {
   DriverState state{DriverState::detected};
   MonotonicTimeMs last_success_ms{};
-  OperationStatus last_error{OperationStatus::ok};
+  OperationError last_error{};
   std::uint32_t consecutive_errors{};
   std::uint8_t recovery_cycle{};
   bool automatic_self_calibration_enabled{};
+  struct DeviceStatus {
+    MonotonicTimeMs checked_ms{};
+    OperationError last_read_error{OperationStatus::unsupported, OperationContext::device_status,
+                                   0};
+    std::uint32_t raw_status{};
+    std::uint32_t fault_mask{};
+    bool supported{};
+    bool available{};
+  } device_status{};
 };
 
 enum class MaintenanceOperation : std::uint8_t {
@@ -232,5 +292,9 @@ class ISensorDriverProvider {
 };
 
 [[nodiscard]] OperationStatus map_io_status(IoStatus status) noexcept;
+[[nodiscard]] OperationError map_io_error(IoResult result, OperationContext context) noexcept;
+[[nodiscard]] std::string_view to_string(OperationStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(OperationContext context) noexcept;
+[[nodiscard]] OperationContext event_context(DiagnosticEventId id) noexcept;
 
 }  // namespace aqi::core

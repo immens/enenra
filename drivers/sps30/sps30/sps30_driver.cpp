@@ -22,6 +22,7 @@ constexpr std::uint16_t kReadDataReadyCommand = 0x0202;
 constexpr std::uint16_t kReadMeasurementCommand = 0x0300;
 constexpr std::uint16_t kReadProductTypeCommand = 0xD002;
 constexpr std::uint16_t kReadSerialNumberCommand = 0xD033;
+constexpr std::uint16_t kReadDeviceStatusCommand = 0xD206;
 constexpr std::uint16_t kFloatOutputFormat = 0x0300;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 20;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
@@ -101,7 +102,70 @@ static_assert(CONFIG_AQI_CAPACITY_SPS30_INPUTS == 0);
                                           const core::DiagnosticEventId id,
                                           const core::OperationStatus status,
                                           const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, status, detail};
+  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
+}
+
+[[nodiscard]] core::DiagnosticEvent diagnostic_event(const core::MonotonicTimeMs now_ms,
+                                                     const core::DiagnosticEventId id,
+                                                     const core::OperationStatus status,
+                                                     const std::uint32_t detail = 0) noexcept {
+  return {now_ms, id, core::operation_error(status, core::event_context(id), detail), 0};
+}
+
+[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
+                                                const core::DiagnosticEventId id,
+                                                const core::OperationError error,
+                                                const std::uint32_t event_detail = 0) noexcept {
+  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
+          event_detail};
+}
+
+[[nodiscard]] core::OperationStatus validation_status(
+    const sps30::MeasurementValidationStatus status) noexcept {
+  switch (status) {
+    case sps30::MeasurementValidationStatus::ok:
+      return core::OperationStatus::ok;
+    case sps30::MeasurementValidationStatus::not_finite:
+      return core::OperationStatus::measurement_not_finite;
+    case sps30::MeasurementValidationStatus::below_range:
+      return core::OperationStatus::measurement_below_range;
+    case sps30::MeasurementValidationStatus::above_range:
+      return core::OperationStatus::measurement_above_range;
+    case sps30::MeasurementValidationStatus::inconsistent_bins:
+      return core::OperationStatus::inconsistent_measurement;
+  }
+  return core::OperationStatus::invalid_measurement;
+}
+
+[[nodiscard]] core::OperationStatus decode_status(const sps30::DecodeStatus status) noexcept {
+  switch (status) {
+    case sps30::DecodeStatus::ok:
+      return core::OperationStatus::ok;
+    case sps30::DecodeStatus::size_mismatch:
+      return core::OperationStatus::response_size_mismatch;
+    case sps30::DecodeStatus::crc_mismatch:
+      return core::OperationStatus::checksum_mismatch;
+    case sps30::DecodeStatus::invalid_value:
+      return core::OperationStatus::malformed_response;
+  }
+  return core::OperationStatus::malformed_response;
+}
+
+[[nodiscard]] core::OperationStatus identity_status(
+    const sps30::IdentityDecodeStatus status) noexcept {
+  switch (status) {
+    case sps30::IdentityDecodeStatus::ok:
+      return core::OperationStatus::ok;
+    case sps30::IdentityDecodeStatus::size_mismatch:
+      return core::OperationStatus::response_size_mismatch;
+    case sps30::IdentityDecodeStatus::crc_mismatch:
+      return core::OperationStatus::checksum_mismatch;
+    case sps30::IdentityDecodeStatus::unexpected_product:
+      return core::OperationStatus::no_match;
+    case sps30::IdentityDecodeStatus::invalid_serial:
+      return core::OperationStatus::malformed_response;
+  }
+  return core::OperationStatus::malformed_response;
 }
 
 }  // namespace
@@ -137,14 +201,15 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
   if (bus_ == nullptr || lifecycle_.state() != core::DriverState::detected) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
   }
-  const core::OperationStatus status = write_start_measurement();
-  if (status != core::OperationStatus::ok) {
-    const core::RecoveryDirective recovery = lifecycle_.begin_recovery(status);
+  const core::OperationError error =
+      core::map_io_error(write_start_measurement(), core::OperationContext::initialization);
+  if (error.status != core::OperationStatus::ok) {
+    const core::RecoveryDirective recovery = lifecycle_.begin_recovery(error);
     phase_ = Phase::recovery_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
-    core::DriverOperationResult result{.status = status, .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery.recovery_cycle)));
+    core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
+    static_cast<void>(result.events.push_back(error_event(
+        now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
     return result;
   }
   lifecycle_.initializing();
@@ -169,7 +234,9 @@ core::DriverOperationResult Sps30Driver::service(const core::MonotonicTimeMs now
 }
 
 core::DriverDiagnosticSnapshot Sps30Driver::diagnostics() const noexcept {
-  return lifecycle_.diagnostics();
+  core::DriverDiagnosticSnapshot snapshot = lifecycle_.diagnostics();
+  snapshot.device_status = device_status_;
+  return snapshot;
 }
 
 std::span<const core::MaintenanceOperation> Sps30Driver::maintenance_operations() const noexcept {
@@ -187,13 +254,14 @@ core::DriverOperationResult Sps30Driver::shutdown(const core::MonotonicTimeMs no
   if (bus_ == nullptr || phase_ == Phase::inactive) {
     return {.status = core::OperationStatus::invalid_state};
   }
-  const core::OperationStatus status = write_command(kStopMeasurementCommand);
+  const core::OperationError error =
+      core::map_io_error(write_command(kStopMeasurementCommand), core::OperationContext::shutdown);
   lifecycle_.unavailable();
   phase_ = Phase::inactive;
   next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
-  core::DriverOperationResult result{.status = status, .next_action_ms = next_action_ms_};
+  core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
   static_cast<void>(
-      result.events.push_back(event(now_ms, core::DiagnosticEventId::shutdown, status)));
+      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::shutdown, error)));
   return result;
 }
 
@@ -212,15 +280,20 @@ void Sps30Driver::reset_instance() noexcept {
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
   reprobe_mode_ = false;
+  device_status_ = {};
+  device_status_.supported = true;
+  device_status_.last_read_error = core::operation_error(core::OperationStatus::not_ready,
+                                                         core::OperationContext::device_status);
   metrics_.clear();
 }
 
 core::DriverOperationResult Sps30Driver::service_normal(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::normal_poll) {
-    const core::OperationStatus status = write_command(kReadDataReadyCommand);
-    if (status != core::OperationStatus::ok) {
-      return acquisition_error(status, now_ms);
+    const core::OperationError error = core::map_io_error(write_command(kReadDataReadyCommand),
+                                                          core::OperationContext::measurement);
+    if (error.status != core::OperationStatus::ok) {
+      return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_ready_response;
     next_action_ms_ = now_ms;
@@ -228,22 +301,27 @@ core::DriverOperationResult Sps30Driver::service_normal(
   }
   if (phase_ == Phase::normal_ready_response) {
     std::array<std::uint8_t, 3> frame{};
-    const core::IoStatus io_status = bus_->read(identity_.address, frame);
-    if (io_status != core::IoStatus::ok) {
-      return acquisition_error(core::map_io_status(io_status), now_ms);
+    const core::IoResult io_result = bus_->read(identity_.address, frame);
+    if (io_result.status != core::IoStatus::ok) {
+      return acquisition_error(core::map_io_error(io_result, core::OperationContext::measurement),
+                               now_ms);
     }
     bool data_ready{};
-    if (sps30::decode_data_ready(frame, data_ready) != sensirion::DecodeStatus::ok) {
-      return acquisition_error(core::OperationStatus::invalid_response, now_ms);
+    const sps30::DecodeStatus decode = sps30::decode_data_ready(frame, data_ready);
+    if (decode != sps30::DecodeStatus::ok) {
+      return acquisition_error(
+          core::operation_error(decode_status(decode), core::OperationContext::measurement),
+          now_ms);
     }
     if (!data_ready) {
       phase_ = Phase::normal_poll;
       next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
       return {.status = core::OperationStatus::not_ready, .next_action_ms = next_action_ms_};
     }
-    const core::OperationStatus status = write_command(kReadMeasurementCommand);
-    if (status != core::OperationStatus::ok) {
-      return acquisition_error(status, now_ms);
+    const core::OperationError error = core::map_io_error(write_command(kReadMeasurementCommand),
+                                                          core::OperationContext::measurement);
+    if (error.status != core::OperationStatus::ok) {
+      return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_measurement_response;
     next_action_ms_ = now_ms;
@@ -251,9 +329,10 @@ core::DriverOperationResult Sps30Driver::service_normal(
   }
 
   std::array<std::uint8_t, 60> frame{};
-  const core::IoStatus io_status = bus_->read(identity_.address, frame);
-  if (io_status != core::IoStatus::ok) {
-    return acquisition_error(core::map_io_status(io_status), now_ms);
+  const core::IoResult io_result = bus_->read(identity_.address, frame);
+  if (io_result.status != core::IoStatus::ok) {
+    return acquisition_error(core::map_io_error(io_result, core::OperationContext::measurement),
+                             now_ms);
   }
   return accepted_measurement(frame, now_ms);
 }
@@ -267,9 +346,10 @@ core::DriverOperationResult Sps30Driver::service_recovery(
     phase_ = Phase::reprobe_product_command;
   }
   if (phase_ == Phase::reprobe_product_command) {
-    const core::OperationStatus status = write_command(kReadProductTypeCommand);
-    if (status != core::OperationStatus::ok) {
-      return fail_recovery(status, now_ms);
+    const core::OperationError error = core::map_io_error(write_command(kReadProductTypeCommand),
+                                                          core::OperationContext::recovery);
+    if (error.status != core::OperationStatus::ok) {
+      return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_product_response;
     next_action_ms_ = now_ms;
@@ -277,21 +357,24 @@ core::DriverOperationResult Sps30Driver::service_recovery(
   }
   if (phase_ == Phase::reprobe_product_response) {
     std::array<std::uint8_t, 12> frame{};
-    const core::IoStatus io_status = bus_->read(identity_.address, frame);
-    if (io_status != core::IoStatus::ok) {
-      return fail_recovery(core::map_io_status(io_status), now_ms);
+    const core::IoResult io_result = bus_->read(identity_.address, frame);
+    if (io_result.status != core::IoStatus::ok) {
+      return fail_recovery(core::map_io_error(io_result, core::OperationContext::recovery), now_ms);
     }
-    if (sps30::decode_product_type(frame) != sps30::IdentityDecodeStatus::ok) {
-      return fail_recovery(core::OperationStatus::invalid_response, now_ms);
+    const sps30::IdentityDecodeStatus decode = sps30::decode_product_type(frame);
+    if (decode != sps30::IdentityDecodeStatus::ok) {
+      return fail_recovery(
+          core::operation_error(identity_status(decode), core::OperationContext::recovery), now_ms);
     }
     phase_ = Phase::reprobe_serial_command;
     next_action_ms_ = now_ms;
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_serial_command) {
-    const core::OperationStatus status = write_command(kReadSerialNumberCommand);
-    if (status != core::OperationStatus::ok) {
-      return fail_recovery(status, now_ms);
+    const core::OperationError error = core::map_io_error(write_command(kReadSerialNumberCommand),
+                                                          core::OperationContext::recovery);
+    if (error.status != core::OperationStatus::ok) {
+      return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_serial_response;
     next_action_ms_ = now_ms;
@@ -299,14 +382,20 @@ core::DriverOperationResult Sps30Driver::service_recovery(
   }
   if (phase_ == Phase::reprobe_serial_response) {
     std::array<std::uint8_t, 48> frame{};
-    const core::IoStatus io_status = bus_->read(identity_.address, frame);
-    if (io_status != core::IoStatus::ok) {
-      return fail_recovery(core::map_io_status(io_status), now_ms);
+    const core::IoResult io_result = bus_->read(identity_.address, frame);
+    if (io_result.status != core::IoStatus::ok) {
+      return fail_recovery(core::map_io_error(io_result, core::OperationContext::recovery), now_ms);
     }
     std::uint64_t serial{};
-    if (sps30::decode_serial_number(frame, serial) != sps30::IdentityDecodeStatus::ok ||
-        core::ManufacturerSerial::from_numeric(serial) != identity_.manufacturer_serial) {
-      return fail_recovery(core::OperationStatus::invalid_response, now_ms);
+    const sps30::IdentityDecodeStatus decode = sps30::decode_serial_number(frame, serial);
+    if (decode != sps30::IdentityDecodeStatus::ok) {
+      return fail_recovery(
+          core::operation_error(identity_status(decode), core::OperationContext::recovery), now_ms);
+    }
+    if (core::ManufacturerSerial::from_numeric(serial) != identity_.manufacturer_serial) {
+      return fail_recovery(
+          core::operation_error(core::OperationStatus::no_match, core::OperationContext::recovery),
+          now_ms);
     }
     reprobe_mode_ = false;
     phase_ = Phase::recovery_wait;
@@ -314,18 +403,70 @@ core::DriverOperationResult Sps30Driver::service_recovery(
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_wait) {
-    const core::OperationStatus status = write_command(kStopMeasurementCommand);
-    if (status != core::OperationStatus::ok) {
-      return fail_recovery(status, now_ms);
+    const core::OperationError error = core::map_io_error(write_command(kReadDeviceStatusCommand),
+                                                          core::OperationContext::device_status);
+    if (error.status != core::OperationStatus::ok) {
+      device_status_.checked_ms = now_ms;
+      device_status_.available = false;
+      device_status_.last_read_error = error;
+      phase_ = Phase::recovery_stop;
+      next_action_ms_ = now_ms;
+      core::DriverOperationResult result{.status = core::OperationStatus::pending,
+                                         .next_action_ms = next_action_ms_};
+      static_cast<void>(result.events.push_back(
+          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+      return result;
+    }
+    phase_ = Phase::recovery_status_response;
+    next_action_ms_ = now_ms;
+    return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+  }
+  if (phase_ == Phase::recovery_status_response) {
+    std::array<std::uint8_t, 6> frame{};
+    const core::IoResult io_result = bus_->read(identity_.address, frame);
+    std::uint32_t raw_status{};
+    core::OperationError error =
+        core::map_io_error(io_result, core::OperationContext::device_status);
+    if (io_result.status == core::IoStatus::ok) {
+      const core::OperationStatus status =
+          decode_status(sps30::decode_device_status(frame, raw_status));
+      error = core::operation_error(status, core::OperationContext::device_status);
+    }
+    device_status_.checked_ms = now_ms;
+    device_status_.last_read_error = error;
+    device_status_.available = error.status == core::OperationStatus::ok;
+    device_status_.raw_status = error.status == core::OperationStatus::ok ? raw_status : 0U;
+    device_status_.fault_mask =
+        error.status == core::OperationStatus::ok ? raw_status & sps30::kKnownDeviceFaultMask : 0U;
+    phase_ = Phase::recovery_stop;
+    next_action_ms_ = now_ms;
+    core::DriverOperationResult result{.status = core::OperationStatus::pending,
+                                       .next_action_ms = next_action_ms_};
+    if (error.status != core::OperationStatus::ok) {
+      static_cast<void>(result.events.push_back(
+          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+    } else if (device_status_.fault_mask != 0U) {
+      static_cast<void>(result.events.push_back(
+          diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
+                           core::OperationStatus::device_fault, raw_status)));
+    }
+    return result;
+  }
+  if (phase_ == Phase::recovery_stop) {
+    const core::OperationError error = core::map_io_error(write_command(kStopMeasurementCommand),
+                                                          core::OperationContext::recovery);
+    if (error.status != core::OperationStatus::ok) {
+      return fail_recovery(error, now_ms);
     }
     phase_ = Phase::recovery_start;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_start) {
-    const core::OperationStatus status = write_start_measurement();
-    if (status != core::OperationStatus::ok) {
-      return fail_recovery(status, now_ms);
+    const core::OperationError error =
+        core::map_io_error(write_start_measurement(), core::OperationContext::recovery);
+    if (error.status != core::OperationStatus::ok) {
+      return fail_recovery(error, now_ms);
     }
     measurement_started_ms_ = now_ms;
     phase_ = Phase::recovery_complete;
@@ -349,9 +490,17 @@ core::DriverOperationResult Sps30Driver::service_recovery(
 core::DriverOperationResult Sps30Driver::accepted_measurement(
     const std::span<const std::uint8_t> frame, const core::MonotonicTimeMs now_ms) noexcept {
   sps30::Measurement measurement{};
-  if (sps30::decode_measurement(frame, measurement) != sensirion::DecodeStatus::ok ||
-      !sps30::valid_measurement(measurement)) {
-    return acquisition_error(core::OperationStatus::invalid_response, now_ms);
+  const sps30::DecodeStatus decode = sps30::decode_measurement(frame, measurement);
+  if (decode != sps30::DecodeStatus::ok) {
+    return acquisition_error(
+        core::operation_error(decode_status(decode), core::OperationContext::measurement), now_ms);
+  }
+  const sps30::MeasurementValidationResult validation = sps30::validate_measurement(measurement);
+  if (validation.status != sps30::MeasurementValidationStatus::ok) {
+    return acquisition_error(
+        core::operation_error(validation_status(validation.status),
+                              core::OperationContext::measurement, validation.value_index),
+        now_ms, core::DiagnosticEventId::measurement_rejected, validation.value_bits);
   }
 
   const bool initializing = now_ms < measurement_started_ms_ ||
@@ -381,12 +530,11 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
 }
 
 core::DriverOperationResult Sps30Driver::acquisition_error(
-    const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(status);
-  core::DriverOperationResult result{.status = status};
-  static_cast<void>(
-      result.events.push_back(event(now_ms, core::DiagnosticEventId::acquisition_error, status,
-                                    lifecycle_.diagnostics().consecutive_errors)));
+    const core::OperationError error, const core::MonotonicTimeMs now_ms,
+    const core::DiagnosticEventId event_id, const std::uint32_t event_detail) noexcept {
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
+  core::DriverOperationResult result{.status = error.status};
+  static_cast<void>(result.events.push_back(error_event(now_ms, event_id, error, event_detail)));
   if (recovery.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::normal_poll;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -397,23 +545,23 @@ core::DriverOperationResult Sps30Driver::acquisition_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   result.next_action_ms = next_action_ms_;
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_started, status, recovery.recovery_cycle)));
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
   return result;
 }
 
 core::DriverOperationResult Sps30Driver::fail_recovery(
-    const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.recovery_failed(status, reprobe_mode_);
-  core::DriverOperationResult result{.status = status};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_failed, status, recovery.recovery_cycle)));
+    const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  const core::RecoveryDirective recovery = lifecycle_.recovery_failed(error, reprobe_mode_);
+  core::DriverOperationResult result{.status = error.status};
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_failed, error, recovery.recovery_cycle)));
   if (recovery.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     result.next_action_ms = next_action_ms_;
-    static_cast<void>(
-        result.events.push_back(event(now_ms, core::DiagnosticEventId::driver_failed, status)));
+    static_cast<void>(result.events.push_back(
+        error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
     return result;
   }
   reprobe_mode_ = false;
@@ -423,14 +571,14 @@ core::DriverOperationResult Sps30Driver::fail_recovery(
   return result;
 }
 
-core::OperationStatus Sps30Driver::write_command(const std::uint16_t command) noexcept {
+core::IoResult Sps30Driver::write_command(const std::uint16_t command) noexcept {
   const auto bytes = sensirion::command_bytes(command);
-  return core::map_io_status(bus_->write(identity_.address, bytes));
+  return bus_->write(identity_.address, bytes);
 }
 
-core::OperationStatus Sps30Driver::write_start_measurement() noexcept {
+core::IoResult Sps30Driver::write_start_measurement() noexcept {
   const auto bytes = sensirion::command_with_word({kStartMeasurementCommand, kFloatOutputFormat});
-  return core::map_io_status(bus_->write(identity_.address, bytes));
+  return bus_->write(identity_.address, bytes);
 }
 
 std::span<const core::ProbeEndpoint> Sps30Provider::endpoints() const noexcept {
@@ -465,12 +613,16 @@ core::ProbeResult Sps30Provider::step_probe(core::II2cBus& bus,
   }
   if (phase_ == Phase::product_response) {
     std::array<std::uint8_t, 12> frame{};
-    const core::IoStatus io_status = bus.read(endpoint_.address, frame);
-    if (io_status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_status));
+    const core::IoResult io_result = bus.read(endpoint_.address, frame);
+    if (io_result.status != core::IoStatus::ok) {
+      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
-    if (sps30::decode_product_type(frame) != sps30::IdentityDecodeStatus::ok) {
-      return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    const sps30::IdentityDecodeStatus decode = sps30::decode_product_type(frame);
+    if (decode != sps30::IdentityDecodeStatus::ok) {
+      const core::OperationStatus status = identity_status(decode);
+      return terminal(status == core::OperationStatus::no_match ? core::ProbeState::no_match
+                                                                : core::ProbeState::failed,
+                      status);
     }
     phase_ = Phase::serial_command;
     return result_ = pending(now_ms);
@@ -485,13 +637,14 @@ core::ProbeResult Sps30Provider::step_probe(core::II2cBus& bus,
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 48> frame{};
-    const core::IoStatus io_status = bus.read(endpoint_.address, frame);
-    if (io_status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_status));
+    const core::IoResult io_result = bus.read(endpoint_.address, frame);
+    if (io_result.status != core::IoStatus::ok) {
+      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::uint64_t serial{};
-    if (sps30::decode_serial_number(frame, serial) != sps30::IdentityDecodeStatus::ok) {
-      return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    const sps30::IdentityDecodeStatus decode = sps30::decode_serial_number(frame, serial);
+    if (decode != sps30::IdentityDecodeStatus::ok) {
+      return terminal(core::ProbeState::failed, identity_status(decode));
     }
     result_.identity = {
         .driver_type = "sps30",
@@ -543,7 +696,7 @@ core::ProbeResult Sps30Provider::terminal(const core::ProbeState state,
 core::OperationStatus Sps30Provider::write_command(core::II2cBus& bus,
                                                    const std::uint16_t command) const noexcept {
   const auto bytes = sensirion::command_bytes(command);
-  return core::map_io_status(bus.write(endpoint_.address, bytes));
+  return core::map_io_status(bus.write(endpoint_.address, bytes).status);
 }
 
 core::ProviderRegistryStatus register_sps30_provider(

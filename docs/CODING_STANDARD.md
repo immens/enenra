@@ -153,6 +153,11 @@ needed; review template/static-polymorphism use for duplicated code size.
   needed during ordinary headless bring-up. WARN/ERROR report actionable faults. Raw competing
   measurements and high-rate implementation detail use DEBUG and shall not be promoted to INFO to make a
   local investigation easier.
+- Sensor failures use the common stable symbolic status and operation-context vocabulary plus bounded
+  numeric detail when it adds protocol or manufacturer evidence. A positive manufacturer-reported
+  internal hardware fault is ERROR; failure of a best-effort diagnostic read is WARN and may not replace
+  the acquisition or lifecycle error that triggered it. Common logging code shall not branch on a sensor
+  model to reinterpret an otherwise common error contract.
 - The ordinary image keeps ESP-IDF runtime per-tag level mutation disabled and compiles out DEBUG call
   sites. A diagnostic image is built with `./tools/idf-debug.sh <tag[,tag...]|all> ...`: one stable tag
   selects one owner, a comma-separated set selects related owners, and `all` compiles every project-owned

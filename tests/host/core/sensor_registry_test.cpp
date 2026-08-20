@@ -20,6 +20,7 @@ using aqi::core::DriverOperationResult;
 using aqi::core::DriverState;
 using aqi::core::DriverTimingProfile;
 using aqi::core::II2cBus;
+using aqi::core::IoResult;
 using aqi::core::IoStatus;
 using aqi::core::ISensorDriver;
 using aqi::core::ISensorDriverProvider;
@@ -36,14 +37,14 @@ using aqi::core::SourceCapabilityDescriptor;
 
 class FakeBus final : public II2cBus {
  public:
-  [[nodiscard]] IoStatus write(std::uint8_t, std::span<const std::uint8_t>) noexcept override {
+  [[nodiscard]] IoResult write(std::uint8_t, std::span<const std::uint8_t>) noexcept override {
     return IoStatus::ok;
   }
 
-  [[nodiscard]] IoStatus read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
+  [[nodiscard]] IoResult read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
     return IoStatus::ok;
   }
-  [[nodiscard]] IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+  [[nodiscard]] IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
                                     std::span<std::uint8_t>) noexcept override {
     return IoStatus::ok;
   }

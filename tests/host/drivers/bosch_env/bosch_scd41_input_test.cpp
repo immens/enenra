@@ -17,7 +17,7 @@ constexpr std::uint64_t kScd41Serial = 0x1234ABCDEF01ULL;
 
 class IntegrationBus final : public aqi::core::II2cBus {
  public:
-  [[nodiscard]] aqi::core::IoStatus write(
+  [[nodiscard]] aqi::core::IoResult write(
       const std::uint8_t address, const std::span<const std::uint8_t> bytes) noexcept override {
     if (address != 0x62U || (bytes.size() != 2U && bytes.size() != 5U)) {
       return aqi::core::IoStatus::bus_error;
@@ -32,7 +32,7 @@ class IntegrationBus final : public aqi::core::II2cBus {
     return aqi::core::IoStatus::ok;
   }
 
-  [[nodiscard]] aqi::core::IoStatus read(const std::uint8_t address,
+  [[nodiscard]] aqi::core::IoResult read(const std::uint8_t address,
                                          const std::span<std::uint8_t> bytes) noexcept override {
     if (address != 0x62U) {
       return aqi::core::IoStatus::bus_error;
@@ -56,7 +56,7 @@ class IntegrationBus final : public aqi::core::II2cBus {
     return aqi::core::IoStatus::bus_error;
   }
 
-  [[nodiscard]] aqi::core::IoStatus write_read(
+  [[nodiscard]] aqi::core::IoResult write_read(
       const std::uint8_t address, const std::span<const std::uint8_t> request,
       const std::span<std::uint8_t> response) noexcept override {
     if (address != 0x76U || request.size() != 1U || request[0] != 0xD0U || response.size() != 1U) {

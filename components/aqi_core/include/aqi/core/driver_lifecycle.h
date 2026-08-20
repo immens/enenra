@@ -35,9 +35,9 @@ class DriverLifecycle final {
   void measurement_accepted(MonotonicTimeMs now_ms) noexcept;
   void communication_succeeded() noexcept;
 
-  [[nodiscard]] RecoveryDirective acquisition_failed(OperationStatus status) noexcept;
-  [[nodiscard]] RecoveryDirective begin_recovery(OperationStatus status) noexcept;
-  [[nodiscard]] RecoveryDirective recovery_failed(OperationStatus status,
+  [[nodiscard]] RecoveryDirective acquisition_failed(OperationError error) noexcept;
+  [[nodiscard]] RecoveryDirective begin_recovery(OperationError error) noexcept;
+  [[nodiscard]] RecoveryDirective recovery_failed(OperationError error,
                                                   bool reprobe_attempt) noexcept;
   void recovery_succeeded() noexcept;
 
@@ -51,7 +51,7 @@ class DriverLifecycle final {
   DriverTimingProfile profile_{};
   DriverState state_{DriverState::unavailable};
   MonotonicTimeMs last_success_ms_{};
-  OperationStatus last_error_{OperationStatus::ok};
+  OperationError last_error_{};
   std::uint32_t consecutive_errors_{};
   std::uint8_t recovery_cycle_{};
 };

@@ -18,6 +18,33 @@ struct Measurement {
   std::array<float, kMeasurementValueCount> values{};
 };
 
+enum class MeasurementValidationStatus : std::uint8_t {
+  ok,
+  not_finite,
+  below_range,
+  above_range,
+  inconsistent_bins,
+};
+
+struct MeasurementValidationResult {
+  MeasurementValidationStatus status{MeasurementValidationStatus::ok};
+  std::uint8_t value_index{};
+  std::uint32_t value_bits{};
+};
+
+enum class DecodeStatus : std::uint8_t {
+  ok,
+  size_mismatch,
+  crc_mismatch,
+  invalid_value,
+};
+
+inline constexpr std::uint32_t kDeviceStatusSpeedWarning = 1U << 21U;
+inline constexpr std::uint32_t kDeviceStatusLaserError = 1U << 5U;
+inline constexpr std::uint32_t kDeviceStatusFanError = 1U << 4U;
+inline constexpr std::uint32_t kKnownDeviceFaultMask =
+    kDeviceStatusSpeedWarning | kDeviceStatusLaserError | kDeviceStatusFanError;
+
 enum class IdentityDecodeStatus : std::uint8_t {
   ok,
   size_mismatch,
@@ -30,10 +57,13 @@ enum class IdentityDecodeStatus : std::uint8_t {
     std::span<const std::uint8_t> frame) noexcept;
 [[nodiscard]] IdentityDecodeStatus decode_serial_number(std::span<const std::uint8_t> frame,
                                                         std::uint64_t& serial_number) noexcept;
-[[nodiscard]] sensirion::DecodeStatus decode_data_ready(std::span<const std::uint8_t> frame,
-                                                        bool& data_ready) noexcept;
-[[nodiscard]] sensirion::DecodeStatus decode_measurement(std::span<const std::uint8_t> frame,
-                                                         Measurement& measurement) noexcept;
-[[nodiscard]] bool valid_measurement(const Measurement& measurement) noexcept;
+[[nodiscard]] DecodeStatus decode_data_ready(std::span<const std::uint8_t> frame,
+                                             bool& data_ready) noexcept;
+[[nodiscard]] DecodeStatus decode_measurement(std::span<const std::uint8_t> frame,
+                                              Measurement& measurement) noexcept;
+[[nodiscard]] DecodeStatus decode_device_status(std::span<const std::uint8_t> frame,
+                                                std::uint32_t& status) noexcept;
+[[nodiscard]] MeasurementValidationResult validate_measurement(
+    const Measurement& measurement) noexcept;
 
 }  // namespace aqi::sensors::sps30

@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "aqi/sensors/sensirion_i2c.h"
 
@@ -77,33 +78,81 @@ TEST_CASE("SPS30 float decoder preserves all ten wire values and validates physi
                                      40.0F, 60.0F, 80.0F, 100.0F, 0.5F};
   aqi::sensors::sps30::Measurement measurement{};
   CHECK_EQ(aqi::sensors::sps30::decode_measurement(measurement_frame(values), measurement),
-           aqi::sensors::sensirion::DecodeStatus::ok);
+           aqi::sensors::sps30::DecodeStatus::ok);
   CHECK_EQ(measurement.values, values);
-  CHECK(aqi::sensors::sps30::valid_measurement(measurement));
+  auto validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
 
   measurement.values[4] = 3'000.1F;
-  CHECK_FALSE(aqi::sensors::sps30::valid_measurement(measurement));
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::above_range);
+  CHECK_EQ(validation.value_index, 4);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(3'000.1F));
+
+  measurement.values = values;
+  measurement.values[1] = -0.1F;
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::below_range);
+  CHECK_EQ(validation.value_index, 1);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(-0.1F));
+
+  measurement.values = values;
+  measurement.values[6] = std::numeric_limits<float>::quiet_NaN();
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::not_finite);
+  CHECK_EQ(validation.value_index, 6);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(measurement.values[6]));
+
+  measurement.values = values;
   measurement.values[4] = 100.0F;
   measurement.values[9] = 10.1F;
-  CHECK_FALSE(aqi::sensors::sps30::valid_measurement(measurement));
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::above_range);
+  CHECK_EQ(validation.value_index, 9);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(10.1F));
 
   measurement.values = values;
   measurement.values[2] = 1.5F;
-  CHECK_FALSE(aqi::sensors::sps30::valid_measurement(measurement));
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
+  CHECK_EQ(validation.value_index, 2);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(1.5F));
   measurement.values = values;
   measurement.values[7] = 50.0F;
-  CHECK_FALSE(aqi::sensors::sps30::valid_measurement(measurement));
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
+  CHECK_EQ(validation.value_index, 7);
+  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(50.0F));
 }
 
 TEST_CASE("SPS30 data-ready decoder rejects CRC corruption") {
   bool ready{};
   auto frame = encode_words(std::array<std::uint16_t, 1>{1});
   CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
-           aqi::sensors::sensirion::DecodeStatus::ok);
+           aqi::sensors::sps30::DecodeStatus::ok);
   CHECK(ready);
   frame[2] ^= 0x01U;
   CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
-           aqi::sensors::sensirion::DecodeStatus::crc_mismatch);
+           aqi::sensors::sps30::DecodeStatus::crc_mismatch);
+
+  frame = encode_words(std::array<std::uint16_t, 1>{2});
+  CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
+           aqi::sensors::sps30::DecodeStatus::invalid_value);
+}
+
+TEST_CASE("SPS30 device status decoder preserves the complete CRC-protected register") {
+  constexpr std::uint32_t raw_status =
+      aqi::sensors::sps30::kDeviceStatusSpeedWarning | aqi::sensors::sps30::kDeviceStatusFanError;
+  const auto frame = encode_words(std::array<std::uint16_t, 2>{
+      static_cast<std::uint16_t>(raw_status >> 16U), static_cast<std::uint16_t>(raw_status)});
+  std::uint32_t decoded{};
+  CHECK_EQ(aqi::sensors::sps30::decode_device_status(frame, decoded),
+           aqi::sensors::sps30::DecodeStatus::ok);
+  CHECK_EQ(decoded, raw_status);
+  auto bad_crc = frame;
+  bad_crc[5] ^= 0x01U;
+  CHECK_EQ(aqi::sensors::sps30::decode_device_status(bad_crc, decoded),
+           aqi::sensors::sps30::DecodeStatus::crc_mismatch);
 }
 
 }  // namespace

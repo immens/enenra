@@ -25,6 +25,18 @@ constexpr std::size_t kWordsPerFloat = 2;
   return IdentityDecodeStatus::ok;
 }
 
+[[nodiscard]] DecodeStatus decode_status(const sensirion::DecodeStatus status) noexcept {
+  switch (status) {
+    case sensirion::DecodeStatus::ok:
+      return DecodeStatus::ok;
+    case sensirion::DecodeStatus::size_mismatch:
+      return DecodeStatus::size_mismatch;
+    case sensirion::DecodeStatus::crc_mismatch:
+      return DecodeStatus::crc_mismatch;
+  }
+  return DecodeStatus::invalid_value;
+}
+
 template <std::size_t ByteCount>
 [[nodiscard]] sensirion::DecodeStatus decode_ascii(
     const std::span<const std::uint8_t> frame, std::array<std::uint8_t, ByteCount>& text) noexcept {
@@ -94,32 +106,46 @@ IdentityDecodeStatus decode_serial_number(const std::span<const std::uint8_t> fr
   return IdentityDecodeStatus::ok;
 }
 
-sensirion::DecodeStatus decode_data_ready(const std::span<const std::uint8_t> frame,
-                                          bool& data_ready) noexcept {
+DecodeStatus decode_data_ready(const std::span<const std::uint8_t> frame,
+                               bool& data_ready) noexcept {
   std::array<std::uint16_t, 1> words{};
   const sensirion::DecodeStatus status = sensirion::decode_words(frame, words);
-  if (status == sensirion::DecodeStatus::ok) {
-    data_ready = words[0] == 1U;
+  if (status != sensirion::DecodeStatus::ok) {
+    return decode_status(status);
   }
-  return status;
+  if (words[0] > 1U) {
+    return DecodeStatus::invalid_value;
+  }
+  data_ready = words[0] == 1U;
+  return DecodeStatus::ok;
 }
 
-sensirion::DecodeStatus decode_measurement(const std::span<const std::uint8_t> frame,
-                                           Measurement& measurement) noexcept {
+DecodeStatus decode_measurement(const std::span<const std::uint8_t> frame,
+                                Measurement& measurement) noexcept {
   std::array<std::uint16_t, kMeasurementValueCount * kWordsPerFloat> words{};
   const sensirion::DecodeStatus status = sensirion::decode_words(frame, words);
   if (status != sensirion::DecodeStatus::ok) {
-    return status;
+    return decode_status(status);
   }
   for (std::size_t index = 0; index < measurement.values.size(); ++index) {
     const std::uint32_t bits = static_cast<std::uint32_t>(words[index * kWordsPerFloat]) << 16U |
                                words[(index * kWordsPerFloat) + 1];
     measurement.values[index] = std::bit_cast<float>(bits);
   }
-  return sensirion::DecodeStatus::ok;
+  return DecodeStatus::ok;
 }
 
-bool valid_measurement(const Measurement& measurement) noexcept {
+DecodeStatus decode_device_status(const std::span<const std::uint8_t> frame,
+                                  std::uint32_t& status) noexcept {
+  std::array<std::uint16_t, 2> words{};
+  const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
+  if (decode == sensirion::DecodeStatus::ok) {
+    status = static_cast<std::uint32_t>(words[0]) << 16U | words[1];
+  }
+  return decode_status(decode);
+}
+
+MeasurementValidationResult validate_measurement(const Measurement& measurement) noexcept {
   for (std::size_t index = 0; index < measurement.values.size(); ++index) {
     float maximum = 10.0F;
     if (index < 4) {
@@ -127,23 +153,35 @@ bool valid_measurement(const Measurement& measurement) noexcept {
     } else if (index < 9) {
       maximum = 3'000.0F;
     }
-    if (!std::isfinite(measurement.values[index]) || measurement.values[index] < 0.0F ||
-        measurement.values[index] > maximum) {
-      return false;
+    const float value = measurement.values[index];
+    const std::uint32_t value_bits = std::bit_cast<std::uint32_t>(value);
+    if (!std::isfinite(value)) {
+      return {MeasurementValidationStatus::not_finite, static_cast<std::uint8_t>(index),
+              value_bits};
+    }
+    if (value < 0.0F) {
+      return {MeasurementValidationStatus::below_range, static_cast<std::uint8_t>(index),
+              value_bits};
+    }
+    if (value > maximum) {
+      return {MeasurementValidationStatus::above_range, static_cast<std::uint8_t>(index),
+              value_bits};
     }
   }
   // Both groups describe cumulative 0.3-to-upper-bound bins and therefore grow with the bound.
   for (std::size_t index = 1; index < 4; ++index) {
     if (measurement.values[index] < measurement.values[index - 1]) {
-      return false;
+      return {MeasurementValidationStatus::inconsistent_bins, static_cast<std::uint8_t>(index),
+              std::bit_cast<std::uint32_t>(measurement.values[index])};
     }
   }
   for (std::size_t index = 5; index < 9; ++index) {
     if (measurement.values[index] < measurement.values[index - 1]) {
-      return false;
+      return {MeasurementValidationStatus::inconsistent_bins, static_cast<std::uint8_t>(index),
+              std::bit_cast<std::uint32_t>(measurement.values[index])};
     }
   }
-  return true;
+  return {};
 }
 
 }  // namespace aqi::sensors::sps30

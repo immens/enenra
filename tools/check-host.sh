@@ -67,13 +67,13 @@ cmake --fresh \
     -B "${build_directory}" \
     -G Ninja \
     -D "AQI_HOST_SANITIZERS=${sanitizer_flag}"
-cmake --build "${build_directory}"
+cmake --build "${build_directory}" --parallel
 
 if [[ "${mode}" == sanitized ]]; then
     readonly asan_options="${ASAN_OPTIONS:+${ASAN_OPTIONS}:}halt_on_error=1"
     readonly ubsan_options="${UBSAN_OPTIONS:+${UBSAN_OPTIONS}:}halt_on_error=1:print_stacktrace=1"
     ASAN_OPTIONS="${asan_options}" UBSAN_OPTIONS="${ubsan_options}" \
-        ctest --test-dir "${build_directory}" --output-on-failure
+        ctest --test-dir "${build_directory}" --output-on-failure --parallel
 else
-    ctest --test-dir "${build_directory}" --output-on-failure
+    ctest --test-dir "${build_directory}" --output-on-failure --parallel
 fi

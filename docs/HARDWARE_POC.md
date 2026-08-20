@@ -161,6 +161,26 @@ acquisition, input-application, or recovery error occurred during the observed r
 selected endpoint transport, identity, input, lifecycle, and priority route; it does not establish final
 populated-bus recovery, long-duration stability, or sensor/assembled-device accuracy.
 
+The later `DIAG-SENSOR-ERROR-01` ordinary INFO image (219,888 bytes) was flashed through native USB and
+observed at 576000 baud for approximately 41 seconds. All five sensor identities matched the evidence
+above. BME280, SCD41, SGP30, and SPS30 reached `operational`; SPS30 published all ten valid particulate
+outputs after its 30-second gate. SCD30 continued successful acquisition within its expected 120-second
+initialization gate. Per-driver snapshots exposed symbolic status/context/detail and the SPS30 status
+capability, with no acquisition, device-fault, or recovery event during the bounded run. Consequently,
+this run verifies ordinary-image composition and non-fault diagnostics but does not exercise the SPS30
+Device Status Register recovery path or establish long-duration fault behavior.
+A final rebuild and reflash retained the 219,888-byte image and confirmed that the SPS30 snapshot before
+the first status-register read reports `supported=true`, `available=false`, and
+`device_status_last_error=not_ready`, rather than conflating that state with an unsupported facility.
+
+The `DIAG-SENSOR-ERROR-02` ordinary INFO image (223,744 bytes) was then flashed through the same native
+USB path and monitored at 576000 baud for approximately 46 seconds. The same five identities were
+positively matched. BME280, SCD41, SGP30, and SPS30 reached `operational`; SCD30 continued successful
+acquisition within its expected 120-second warm-up, and SPS30 published all ten particulate outputs after
+its 30-second gate. No acquisition, frame-rejection, device-fault, or recovery event occurred. This checks
+the rebuilt ordinary composition, not the new fault rendering, long-duration stability, final electrical
+acceptance, or software bus recovery.
+
 ## Next bring-up sequence
 
 1. Close the remaining common I2C electrical, default-endpoint timing, timeout, and software-recovery

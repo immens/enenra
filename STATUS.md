@@ -1,12 +1,36 @@
 # Project status
 
-Last updated: 2026-08-19
+Last updated: 2026-08-20
 
-Stage: phase 6 complete — all available sensor drivers and profile-derived capacities
+Stage: phase 6 complete; no implementation task active
 
 Active item: none
 
 ## Current outcome
+
+`DIAG-SENSOR-ERROR-02` is complete. The project-owned fixed-size I2C result retains a portable transport
+category plus the adapter-native numeric result; ESP-IDF timeout, not-found NACK, invalid-response NACK,
+and other bus failures remain distinguishable without exposing ESP-IDF types to drivers. All five
+maintained runtime drivers preserve native detail whenever a transport failure enters lifecycle policy.
+SPS30 complete-frame rejection now distinguishes non-finite, below-range, above-range, and inconsistent-
+bin data and retains the failing output index plus exact raw float bits without storing a second frame.
+Sensor ranges, consecutive-error accounting, recovery behavior, and the unresolved populated-bus
+electrical/software-recovery contract are unchanged.
+
+`ENG-PARALLEL-BUILD-01` is complete. The accepted workflow keeps the pinned native ESP-IDF frontend,
+makes Ninja its explicit default generator, and requests native parallel scheduling from host CMake/CTest.
+No machine-specific worker count is hard-coded, and an explicit caller generator remains authoritative.
+
+`DIAG-SENSOR-ERROR-01` is complete. The accepted contract replaces ambiguous numeric or generic
+sensor failures with fixed-size common status/context/detail evidence, retained by lifecycle diagnostics
+and rendered symbolically by the structured logger. Every maintained driver is in scope. SPS30 additionally
+uses its safe CRC-protected Device Status Register once when bounded recovery starts; a positive internal
+fault is an ERROR, while a failed diagnostic read must not hide the acquisition failure or delay recovery.
+Long, production-oriented, sleep-inducing, persistent, or otherwise disruptive self-tests remain explicit
+maintenance operations and are not run automatically.
+The status snapshot also distinguishes unsupported diagnostics from a supported SPS30 status facility
+that has not yet been read: the latter is `supported=true`, `available=false`, and
+`device_status_last_error=not_ready`.
 
 `CORE-PROFILE-CAPACITY-01` is complete. Unrelated hard-coded provider, endpoint, runtime-driver, source,
 input, and station-device maxima are replaced by compile-time extents derived from five metadata fields
@@ -87,6 +111,25 @@ model-specific upper-layer branch was added.
 
 ## Selected-hardware evidence
 
+The `DIAG-SENSOR-ERROR-02` ordinary INFO image was clean-built at 223,744 bytes, flashed through native
+USB at `<serial-port>`, and monitored at 576000 baud for approximately 46 seconds. It positively
+identified the same SCD41, SCD30, BME280, SGP30, and SPS30 instances. BME280, SCD41, SGP30, and SPS30
+reached `operational`; SCD30 continued successful acquisition inside its expected 120-second warm-up.
+SPS30 crossed its 30-second gate and published all ten particulate capabilities. No acquisition,
+rejection, device-fault, or recovery event occurred, so this run verifies the ordinary composition but
+does not force the new error rendering or establish long-duration bus stability.
+
+The final `DIAG-SENSOR-ERROR-01` ordinary INFO image was clean-built at 219,888 bytes, flashed through
+native USB at `<serial-port>`, and monitored at 576000 baud for approximately 41 seconds. It
+positively identified the same SCD41, SCD30, BME280, SGP30, and SPS30 instances. BME280, SCD41, SGP30,
+and SPS30 reached `operational`; SCD30 continued successful acquisition inside its expected 120-second
+initialization gate. The snapshot exposed symbolic `last_error`, `error_context`, and bounded detail for
+every driver, plus the SPS30 device-status capability. No acquisition, device-fault, or recovery event
+occurred, so the live run did not force the new SPS30 status-register path. A final reflashed startup
+observation confirmed the pre-read SPS30 state as `supported=true`, `available=false`, and
+`device_status_last_error=not_ready`. This is short communication,
+composition, and logging evidence, not long-duration SPS30 recovery or hardware-health acceptance.
+
 The `CORE-PROFILE-CAPACITY-01` follow-up built and flashed the focused `debug=system` profile through
 native USB at `<serial-port>`, then observed startup and a complete periodic diagnostic window at
 576000 baud. The generated image is 219,792 bytes. It positively identified the same five expected
@@ -145,6 +188,26 @@ bench. It does not prove sensor accuracy, long-duration stability, final populat
 assembled-device acceptance.
 
 ## Validation record
+
+- `DIAG-SENSOR-ERROR-02`: `./tools/check.sh quick` and the escalated `./tools/check.sh full` pass. Normal
+  and ASan/UBSan host suites pass 14/14; formatting, embedded policy, shell syntax, patch whitespace,
+  Clang-Tidy, the five-driver integration analyzer, and clean default/no-sensors target profiles pass.
+  Target compile-time checks cover the ESP-IDF NACK mappings, while every maintained driver test retains
+  a non-zero fake native transport detail through lifecycle/event diagnostics. SPS30 tests cover all four
+  specific rejection classes plus index/raw-bit evidence.
+- The clean ordinary INFO image is 223,744 bytes versus 219,888 before this task: +3,856 bytes (+1.75%).
+  The no-sensors image remains 133,264 bytes, target-composition static RAM remains 23,112 bytes, and the
+  ordinary image leaves 79% of the 1 MiB app partition free. It was flashed and observed as recorded above.
+
+- `DIAG-SENSOR-ERROR-01` and `ENG-PARALLEL-BUILD-01`: `./tools/check.sh quick` and the escalated
+  `./tools/check.sh full` pass. Normal and ASan/UBSan host suites pass 14/14 with parallel CTest execution;
+  formatting, embedded policy, shell syntax, patch whitespace, Clang-Tidy, the five-driver integration
+  analyzer, and clean default/no-sensors target profiles pass. Wrapper version/help and explicit generator
+  override checks also pass.
+- The clean ordinary INFO image is 219,888 bytes versus 215,552 bytes before typed sensor diagnostics:
+  +4,336 bytes (+2.01%). The no-sensors image remains 133,264 bytes. Target-composition static RAM is
+  23,112 bytes versus 22,872 bytes: +240 bytes (+1.05%). The ordinary image leaves 79% of the 1 MiB app
+  partition free and was flashed and observed as recorded above.
 
 - `CORE-PROFILE-CAPACITY-01`: `./tools/check.sh quick` and `./tools/check.sh full` pass. Both normal and
   ASan/UBSan host suites pass 14/14; formatting, embedded policy, shell syntax, patch whitespace,

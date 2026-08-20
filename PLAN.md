@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-19
+Last updated: 2026-08-20
 
-Plan status: phase 6 complete — all available sensor drivers and profile-derived sensor-path capacities
+Plan status: no active implementation task; phase 6 complete
 
 Break a phase into tasks only after resolving blocking `Q-*` questions and meeting its entry criteria.
 
@@ -71,6 +71,91 @@ Display/input hardware selection is deferred until phase 7 and is defined in `do
 | DOC-DISTRIBUTION-01 | `complete` | Add visible non-reliance guidance and complete third-party attribution | Root disclaimer, dependency notices and synchronized product/workflow records |
 | CORE-STATION-VIEW-01 | `complete` | Replace the obsolete single-sensor snapshot with one bounded current multi-device station view | Fixed-capacity device/canonical/attention model, target assembly, host tests, and presentation-boundary documentation |
 | CORE-PROFILE-CAPACITY-01 | `complete` | Derive all sensor-path fixed-storage capacities from the enabled driver profile | Driver-owned Kconfig metadata, one generated compile-time contract, exact core/runtime arrays, linear integration checks, and default/no-sensors resource evidence |
+| DIAG-SENSOR-ERROR-01 | `complete` | Replace ambiguous numeric/generic sensor failures with one typed common diagnostic contract and safe manufacturer status evidence | Specific status/context/detail across all drivers, SPS30 Device Status Register evidence, symbolic structured logs, host/profile validation, and synchronized contracts |
+| ENG-PARALLEL-BUILD-01 | `complete` | Make parallel compilation the explicit repository default | Ninja-backed ESP-IDF builds and parallel host builds/tests without a fixed machine-specific job count |
+| DIAG-SENSOR-ERROR-02 | `complete` | Preserve native I2C failure detail and make SPS30 frame rejection actionable | Fixed-size transport result, correct ESP-IDF NACK mapping, exact SPS30 rejection reason/index/value evidence, host/full-profile checks, and selected-hardware observation |
+
+### Completed task packet: `DIAG-SENSOR-ERROR-02`
+
+Requirements: ARCH-006, ARCH-014, ARCH-016, ARCH-017; DRV-016, DRV-017, DRV-019, DRV-022,
+DRV-024, DRV-036; SPS30-003, SPS30-005; DIAG-002, DIAG-004, DIAG-008, DIAG-016; TEST-002,
+TEST-003, TEST-009, TEST-011, TEST-012
+
+Scope: replace the detail-losing bare I2C status with one fixed-size project-owned result carrying a
+common category and opaque adapter-native numeric detail. Preserve that evidence through maintained
+runtime-driver lifecycle failures and map ESP-IDF's documented invalid-response NACK result to the
+common `nack` status. Refine SPS30 source validation so a rejected complete frame retains a specific
+reason, failing value index, and exact IEEE-754 value bits. Render the typed evidence without adding
+model-specific branches to common orchestration. Do not change SPS30 accepted ranges, cumulative-bin
+rules, acquisition cadence, retry/recovery policy, or the blocked final populated-bus contract.
+
+Acceptance checks:
+
+- the project-owned I2C result remains allocation-free and does not expose ESP-IDF types;
+- every maintained runtime driver preserves a non-zero fake native transport detail in its lifecycle
+  snapshot and acquisition/recovery event where the failing operation enters lifecycle policy;
+- the ESP-IDF adapter classifies `ESP_ERR_INVALID_RESPONSE` and `ESP_ERR_NOT_FOUND` as NACK while retaining
+  the exact underlying `esp_err_t` bit pattern as numeric detail;
+- SPS30 protocol/driver tests distinguish non-finite, negative, above-range, and inconsistent-bin samples,
+  retaining the failing index and exact raw value bits while rejecting the complete frame;
+- normal and sanitized host suites, quick/full gates, default/no-sensors target profiles, and a bounded
+  ordinary-INFO hardware observation pass; resource deltas and remaining electrical/stability limits are
+  recorded.
+
+Completion evidence: the allocation-free `IoResult` preserves a portable category plus native numeric
+detail, and compile-time target checks fix both ESP-IDF NACK mappings. All five maintained runtime drivers
+retain a fake native detail through lifecycle/event diagnostics. SPS30 protocol/driver tests distinguish
+non-finite, below-range, above-range, and inconsistent-bin rejection with exact index/raw bits. Normal and
+sanitized suites pass 14/14; quick/full gates, Clang-Tidy, integration analysis, and clean target profiles
+pass. The ordinary INFO image is 223,744 bytes versus 219,888 before this task and was flashed through
+`<serial-port>`. All five devices were identified; BME280, SCD41, SGP30, and SPS30 reached
+`operational`, SCD30 continued valid acquisition within its expected warm-up, and no acquisition/recovery
+failure occurred during the bounded 46-second observation. The run therefore verifies ordinary
+composition but does not force the new error-rendering path or close long-duration/bus reliability work.
+
+### Completed task packet: `ENG-PARALLEL-BUILD-01`
+
+Scope: make Ninja the explicit default generator of the checked-in ESP-IDF wrapper and request native
+parallel scheduling from the host CMake build and CTest commands. Preserve explicit caller generator
+overrides, avoid a machine-specific hard-coded worker count, and keep one canonical command graph.
+
+Acceptance: wrapper help/version and explicit generator override remain usable; normal and sanitized host
+profiles build and test in parallel; quick/full gates and default/no-sensors target profiles pass; the
+workflow and handoff documents describe the default and its bounded override surface.
+
+Completion evidence: the wrapper selects Ninja by default and preserves an explicit `--generator`
+selection. Host CMake compilation and all 14 CTest executables use native parallel scheduling. Wrapper
+version/help checks, shell syntax, quick/full gates, Clang-Tidy, and clean default/no-sensors profiles
+pass; no machine-specific worker count or second build graph was added.
+
+### Completed task packet: `DIAG-SENSOR-ERROR-01`
+
+Requirements: DRV-019, DRV-022, DRV-024, DRV-036; SPS30-005 through SPS30-007; DIAG-004,
+DIAG-008, DIAG-009, DIAG-013, DIAG-014, DIAG-016, DIAG-017; TEST-002, TEST-009, TEST-011
+
+Acceptance checks:
+
+- all maintained drivers map known transport, protocol, configuration, input, and measurement failures to
+  the most specific common status and operation context without recurring allocation;
+- lifecycle and periodic snapshots retain typed error context/detail, and structured logs render symbolic
+  status/context fields consistently;
+- SPS30 performs one bounded best-effort Device Status Register read when recovery starts, retains the raw
+  register and known fault mask, emits positive internal faults at ERROR, and continues recovery if the
+  diagnostic read itself fails;
+- host tests cover the common mapping/lifecycle contract and SPS30 status decoding/recovery behavior;
+- quick/full gates and default/no-sensors target profiles pass, with the resulting resource delta recorded.
+
+Completion evidence: all five maintained drivers now produce fixed-size symbolic status/context/detail
+failures, lifecycle and snapshots retain them, and SPS30 reads and decodes its safe Device Status Register
+once before bounded recovery. Normal and sanitized host suites pass 14/14; quick/full gates, Clang-Tidy,
+the integration analyzer, and clean target profiles pass. The ordinary INFO image is 219,888 bytes versus
+215,552 before the task; target-composition static RAM is 23,112 bytes versus 22,872. That ordinary image
+was flashed through `<serial-port>`; all five devices were positively identified, BME280, SCD41,
+SGP30, and SPS30 reached `operational`, SCD30 continued valid acquisition within its expected 120-second
+initialization gate, and no acquisition/recovery fault occurred during the bounded observation.
+The final follow-up distinguishes an SPS30 status facility that has not yet been read (`supported=true`,
+`available=false`, `last_error=not_ready`) from an unsupported facility, and the reflashed INFO image
+exposed that exact state on the selected hardware.
 
 ### Completed task packet: `CORE-PROFILE-CAPACITY-01`
 

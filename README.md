@@ -46,7 +46,8 @@ eim install -i v6.0.2 -t esp32s3 -n true --do-not-track true --cleanup true
 ```
 
 The checked-in wrapper activates the default EIM installation when needed and rejects any ESP-IDF
-version other than 6.0.2:
+version other than 6.0.2. It selects Ninja by default, so target compilation uses Ninja's native parallel
+scheduler without a repository-owned machine-specific job count:
 
 ```sh
 ./tools/idf.sh --version
@@ -71,6 +72,7 @@ The sanitized profile runs the same CTest registrations with AddressSanitizer an
 UndefinedBehaviorSanitizer. Host tests must not require ESP-IDF peripheral types, FreeRTOS handles, or
 physical hardware. They use a pinned offline doctest single header only in the host graph; dependency
 metadata and update rules live in `tests/host/third_party/doctest/README.md`.
+Host compilation and CTest execution request native parallel scheduling by default.
 
 ## Quality checks
 

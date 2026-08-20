@@ -247,7 +247,7 @@ static capability catalog and are not repeated in each metric instance.
 | Source selection | `CanonicalResult` / `MetricKind::canonical` | `Aggregator` owns one bounded source slot per registered source/capability | Highest-priority currently eligible source for one capability; no averaging or fusion |
 | Evaluation | `MetricKind::derived`, `EvaluatorPipeline::derived_outputs()` | Pipeline owns bounded workspace until its next evaluation | Absolute humidity and typed attention outputs derived from canonical/earlier derived inputs |
 | Driver feedback | `DriverInputUpdate` and `DriverInputDiagnostic` | `DriverInputGraph` owns bounded binding/pending state; driver owns its diagnostic state | Validated, paced manufacturer-supported context plus observable application state |
-| Device health | `DriverDiagnosticSnapshot` and `DiagnosticEvent` | Concrete driver owns lifecycle state; operation returns at most two bounded events | Hardware/acquisition state, separate from environmental quality |
+| Device health | `DriverDiagnosticSnapshot`, `OperationError`, and `DiagnosticEvent` | Concrete driver owns lifecycle and optional manufacturer-status state; operation returns at most two bounded events | Typed transport/protocol/validation/lifecycle evidence and safe device-reported faults, separate from environmental quality |
 | Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor, and action |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
@@ -263,9 +263,9 @@ owned; RTTI, heap-owned polymorphism, and concrete implementation inheritance ar
 classDiagram
     class II2cBus {
         <<interface>>
-        +write(address, bytes) IoStatus
-        +read(address, bytes) IoStatus
-        +write_read(address, writeBytes, readBytes) IoStatus
+        +write(address, bytes) IoResult
+        +read(address, bytes) IoResult
+        +write_read(address, writeBytes, readBytes) IoResult
     }
     class EspI2cBus
     II2cBus <|.. EspI2cBus
@@ -384,6 +384,21 @@ types. Every concrete provider contains one concrete driver value. Every concret
 `DriverLifecycle` value for common error-counting, recovery-step selection, and failed-reprobe pacing.
 Sensor protocol phases, command timing, conversion, and warm-up rules remain in the concrete driver;
 `DriverLifecycle` is intentionally not a base-class state-machine hierarchy.
+
+`IoResult` is the fixed-size bus-adapter result: a portable transport category plus opaque native numeric
+detail. Concrete drivers base policy only on the category and map a runtime failure into `OperationError`,
+so upper layers remain independent of ESP-IDF while the triggering native result survives diagnostics.
+`OperationError` is the allocation-free cross-driver failure value: a stable common status, an operation
+context, and bounded numeric detail. `DriverLifecycle` retains the triggering/recovery error, while the
+optional device-status member of `DriverDiagnosticSnapshot` separately retains the last safe manufacturer
+status read, raw register, and known fault mask. Only SPS30 currently exposes such a runtime-safe hardware
+status register. Other drivers report the capability unsupported; their production or disruptive self-test
+commands are not part of startup, acquisition, or automatic recovery.
+
+SPS30 source validation emits a bounded `measurement_rejected` event whose common status identifies
+non-finite, below-range, above-range, or inconsistent-bin data. Its numeric detail is the failed output
+index and the event payload stores the exact IEEE-754 bits. The frame is still rejected atomically and is
+not copied into a second diagnostic buffer.
 
 `Aggregator`, `SensorProviderRegistry`, `DriverInputGraph`, `EvaluatorPipeline`, and `StationRuntime` are
 also not subclasses of a framework base. They are cohesive fixed-storage services composed directly

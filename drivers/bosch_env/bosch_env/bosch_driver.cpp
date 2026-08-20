@@ -67,7 +67,15 @@ static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
                                           const core::DiagnosticEventId id,
                                           const core::OperationStatus status,
                                           const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, status, detail};
+  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
+}
+
+[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
+                                                const core::DiagnosticEventId id,
+                                                const core::OperationError error,
+                                                const std::uint32_t event_detail = 0) noexcept {
+  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
+          event_detail};
 }
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
@@ -96,8 +104,17 @@ static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
 }
 
 [[nodiscard]] core::OperationStatus decode_status(const bosch::DecodeStatus status) noexcept {
-  return status == bosch::DecodeStatus::ok ? core::OperationStatus::ok
-                                           : core::OperationStatus::invalid_response;
+  switch (status) {
+    case bosch::DecodeStatus::ok:
+      return core::OperationStatus::ok;
+    case bosch::DecodeStatus::size_mismatch:
+      return core::OperationStatus::response_size_mismatch;
+    case bosch::DecodeStatus::invalid_calibration:
+      return core::OperationStatus::configuration_mismatch;
+    case bosch::DecodeStatus::invalid_measurement:
+      return core::OperationStatus::invalid_measurement;
+  }
+  return core::OperationStatus::malformed_response;
 }
 
 }  // namespace
@@ -163,12 +180,15 @@ core::DriverOperationResult BoschEnvironmentalDriver::service(
   }
   if (phase_ == Phase::reprobe) {
     std::array<std::uint8_t, 1> chip_id{};
-    const core::OperationStatus status = read_registers(kChipIdRegister, chip_id);
-    if (status != core::OperationStatus::ok ||
+    core::OperationError error = core::map_io_error(read_registers(kChipIdRegister, chip_id),
+                                                    core::OperationContext::recovery);
+    if (error.status != core::OperationStatus::ok ||
         bosch::variant_from_chip_id(chip_id[0]) != variant_) {
-      return fail_recovery(
-          status == core::OperationStatus::ok ? core::OperationStatus::invalid_response : status,
-          now_ms);
+      if (error.status == core::OperationStatus::ok) {
+        error = core::operation_error(core::OperationStatus::no_match,
+                                      core::OperationContext::recovery);
+      }
+      return fail_recovery(error, now_ms);
     }
     return start_initialization(now_ms, true);
   }
@@ -231,9 +251,12 @@ void BoschEnvironmentalDriver::reset_instance() noexcept {
 
 core::DriverOperationResult BoschEnvironmentalDriver::start_initialization(
     const core::MonotonicTimeMs now_ms, const bool recovery) noexcept {
-  const core::OperationStatus status = write_register(kResetRegister, kResetCommand);
-  if (status != core::OperationStatus::ok) {
-    return recovery ? fail_recovery(status, now_ms) : initialization_error(status, now_ms);
+  const core::OperationContext context =
+      recovery ? core::OperationContext::recovery : core::OperationContext::initialization;
+  const core::OperationError error =
+      core::map_io_error(write_register(kResetRegister, kResetCommand), context);
+  if (error.status != core::OperationStatus::ok) {
+    return recovery ? fail_recovery(error, now_ms) : initialization_error(error, now_ms);
   }
   recovering_ = recovery;
   if (!recovery) {
@@ -247,34 +270,41 @@ core::DriverOperationResult BoschEnvironmentalDriver::start_initialization(
 
 core::DriverOperationResult BoschEnvironmentalDriver::initialize_step(
     const core::MonotonicTimeMs now_ms) noexcept {
-  core::OperationStatus status = core::OperationStatus::ok;
+  const core::OperationContext context =
+      recovering_ ? core::OperationContext::recovery : core::OperationContext::initialization;
+  core::OperationError error = core::operation_error(core::OperationStatus::ok, context);
   if (phase_ == Phase::initialization_wait) {
     phase_ = Phase::calibration_temperature_pressure;
   }
   if (phase_ == Phase::calibration_temperature_pressure) {
     std::array<std::uint8_t, 26> bytes{};
-    status = read_registers(kTemperaturePressureCalibrationRegister, bytes);
-    if (status == core::OperationStatus::ok) {
-      status = decode_status(bosch::parse_temperature_pressure_calibration(bytes, calibration_));
+    error =
+        core::map_io_error(read_registers(kTemperaturePressureCalibrationRegister, bytes), context);
+    if (error.status == core::OperationStatus::ok) {
+      error = core::operation_error(
+          decode_status(bosch::parse_temperature_pressure_calibration(bytes, calibration_)),
+          context);
     }
     phase_ =
         variant_ == bosch::Variant::bme280 ? Phase::calibration_humidity : Phase::configure_filter;
   } else if (phase_ == Phase::calibration_humidity) {
     std::array<std::uint8_t, 7> bytes{};
-    status = read_registers(kHumidityCalibrationRegister, bytes);
-    if (status == core::OperationStatus::ok) {
-      status = decode_status(bosch::parse_humidity_calibration(bytes, calibration_));
+    error = core::map_io_error(read_registers(kHumidityCalibrationRegister, bytes), context);
+    if (error.status == core::OperationStatus::ok) {
+      error = core::operation_error(
+          decode_status(bosch::parse_humidity_calibration(bytes, calibration_)), context);
     }
     phase_ = Phase::configure_humidity;
   } else if (phase_ == Phase::configure_humidity) {
-    status = write_register(kControlHumidityRegister, kHumidityOversampling1);
+    error = core::map_io_error(write_register(kControlHumidityRegister, kHumidityOversampling1),
+                               context);
     phase_ = Phase::configure_filter;
   } else if (phase_ == Phase::configure_filter) {
-    status = write_register(kConfigurationRegister, kFilterOff);
+    error = core::map_io_error(write_register(kConfigurationRegister, kFilterOff), context);
     phase_ = Phase::trigger_measurement;
   }
-  if (status != core::OperationStatus::ok) {
-    return recovering_ ? fail_recovery(status, now_ms) : initialization_error(status, now_ms);
+  if (error.status != core::OperationStatus::ok) {
+    return recovering_ ? fail_recovery(error, now_ms) : initialization_error(error, now_ms);
   }
   next_action_ms_ = now_ms;
   if (phase_ == Phase::trigger_measurement && recovering_) {
@@ -292,10 +322,11 @@ core::DriverOperationResult BoschEnvironmentalDriver::initialize_step(
 core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::trigger_measurement) {
-    const core::OperationStatus status =
-        write_register(kControlMeasurementRegister, kForcedTemperaturePressureOversampling1);
-    if (status != core::OperationStatus::ok) {
-      return handle_error(status, now_ms);
+    const core::OperationError error = core::map_io_error(
+        write_register(kControlMeasurementRegister, kForcedTemperaturePressureOversampling1),
+        core::OperationContext::measurement);
+    if (error.status != core::OperationStatus::ok) {
+      return handle_error(error, now_ms);
     }
     measurement_started_ms_ = now_ms;
     phase_ = Phase::read_measurement;
@@ -305,26 +336,34 @@ core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
 
   std::array<std::uint8_t, 8> bytes{};
   const std::size_t size = variant_ == bosch::Variant::bme280 ? 8U : 6U;
-  core::OperationStatus status = read_registers(kMeasurementRegister, {bytes.data(), size});
+  core::OperationError error =
+      core::map_io_error(read_registers(kMeasurementRegister, {bytes.data(), size}),
+                         core::OperationContext::measurement);
   bosch::RawMeasurement raw{};
   bosch::Measurement measurement{};
-  if (status == core::OperationStatus::ok) {
-    status = decode_status(bosch::parse_measurement({bytes.data(), size}, variant_, raw));
+  if (error.status == core::OperationStatus::ok) {
+    error = core::operation_error(
+        decode_status(bosch::parse_measurement({bytes.data(), size}, variant_, raw)),
+        core::OperationContext::measurement);
   }
-  if (status == core::OperationStatus::ok) {
-    status = decode_status(bosch::compensate(raw, calibration_, variant_, measurement));
+  if (error.status == core::OperationStatus::ok) {
+    error = core::operation_error(
+        decode_status(bosch::compensate(raw, calibration_, variant_, measurement)),
+        core::OperationContext::measurement);
   }
   const float temperature = static_cast<float>(measurement.temperature_centi_celsius) / 100.0F;
   const float pressure = static_cast<float>(measurement.pressure_pa_x100) / 10'000.0F;
   const float humidity = static_cast<float>(measurement.humidity_percent_x1024) / 1'024.0F;
-  if (status != core::OperationStatus::ok || !std::isfinite(temperature) ||
+  if (error.status != core::OperationStatus::ok || !std::isfinite(temperature) ||
       !std::isfinite(pressure) || temperature < -40.0F || temperature > 85.0F ||
       pressure < 300.0F || pressure > 1'100.0F ||
       (measurement.has_humidity &&
        (!std::isfinite(humidity) || humidity < 0.0F || humidity > 100.0F))) {
-    return handle_error(
-        status == core::OperationStatus::ok ? core::OperationStatus::invalid_response : status,
-        now_ms);
+    if (error.status == core::OperationStatus::ok) {
+      error = core::operation_error(core::OperationStatus::invalid_measurement,
+                                    core::OperationContext::measurement);
+    }
+    return handle_error(error, now_ms);
   }
 
   lifecycle_.measurement_accepted(now_ms);
@@ -348,12 +387,12 @@ core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
 }
 
 core::DriverOperationResult BoschEnvironmentalDriver::handle_error(
-    const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective directive = lifecycle_.acquisition_failed(status);
-  core::DriverOperationResult result{.status = status};
+    const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error);
+  core::DriverOperationResult result{.status = error.status};
   static_cast<void>(
-      result.events.push_back(event(now_ms, core::DiagnosticEventId::acquisition_error, status,
-                                    lifecycle_.diagnostics().consecutive_errors)));
+      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::acquisition_error, error,
+                                          lifecycle_.diagnostics().consecutive_errors)));
   if (directive.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::trigger_measurement;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCadenceMs);
@@ -363,35 +402,35 @@ core::DriverOperationResult BoschEnvironmentalDriver::handle_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
   result.next_action_ms = next_action_ms_;
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_started, status, directive.recovery_cycle)));
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_started, error, directive.recovery_cycle)));
   return result;
 }
 
 core::DriverOperationResult BoschEnvironmentalDriver::initialization_error(
-    const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective directive = lifecycle_.begin_recovery(status);
+    const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  const core::RecoveryDirective directive = lifecycle_.begin_recovery(error);
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
-  core::DriverOperationResult result{.status = status, .next_action_ms = next_action_ms_};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_started, status, directive.recovery_cycle)));
+  core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_started, error, directive.recovery_cycle)));
   return result;
 }
 
 core::DriverOperationResult BoschEnvironmentalDriver::fail_recovery(
-    const core::OperationStatus status, const core::MonotonicTimeMs now_ms) noexcept {
+    const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const bool reprobe = phase_ == Phase::reprobe;
-  const core::RecoveryDirective directive = lifecycle_.recovery_failed(status, reprobe);
-  core::DriverOperationResult result{.status = status};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_failed, status, directive.recovery_cycle)));
+  const core::RecoveryDirective directive = lifecycle_.recovery_failed(error, reprobe);
+  core::DriverOperationResult result{.status = error.status};
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_failed, error, directive.recovery_cycle)));
   if (directive.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
     result.next_action_ms = next_action_ms_;
-    static_cast<void>(
-        result.events.push_back(event(now_ms, core::DiagnosticEventId::driver_failed, status)));
+    static_cast<void>(result.events.push_back(
+        error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
     return result;
   }
   phase_ = Phase::recovery_wait;
@@ -400,16 +439,16 @@ core::DriverOperationResult BoschEnvironmentalDriver::fail_recovery(
   return result;
 }
 
-core::OperationStatus BoschEnvironmentalDriver::write_register(const std::uint8_t reg,
-                                                               const std::uint8_t value) noexcept {
+core::IoResult BoschEnvironmentalDriver::write_register(const std::uint8_t reg,
+                                                        const std::uint8_t value) noexcept {
   const std::array<std::uint8_t, 2> bytes{reg, value};
-  return core::map_io_status(bus_->write(identity_.address, bytes));
+  return bus_->write(identity_.address, bytes);
 }
 
-core::OperationStatus BoschEnvironmentalDriver::read_registers(
+core::IoResult BoschEnvironmentalDriver::read_registers(
     const std::uint8_t reg, const std::span<std::uint8_t> bytes) noexcept {
   const std::array<std::uint8_t, 1> request{reg};
-  return core::map_io_status(bus_->write_read(identity_.address, request, bytes));
+  return bus_->write_read(identity_.address, request, bytes);
 }
 
 std::span<const core::ProbeEndpoint> BoschEnvironmentalProvider::endpoints() const noexcept {
@@ -437,10 +476,10 @@ core::ProbeResult BoschEnvironmentalProvider::step_probe(
   }
   const std::array<std::uint8_t, 1> request{kChipIdRegister};
   std::array<std::uint8_t, 1> response{};
-  const core::IoStatus io_status = bus.write_read(endpoint_.address, request, response);
-  if (io_status != core::IoStatus::ok) {
+  const core::IoResult io_result = bus.write_read(endpoint_.address, request, response);
+  if (io_result.status != core::IoStatus::ok) {
     result_.state = core::ProbeState::failed;
-    result_.status = core::map_io_status(io_status);
+    result_.status = core::map_io_status(io_result.status);
     return result_;
   }
   variant_ = bosch::variant_from_chip_id(response[0]);

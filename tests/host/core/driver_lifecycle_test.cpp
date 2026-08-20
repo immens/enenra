@@ -25,26 +25,36 @@ TEST_CASE("driver lifecycle applies one bounded recovery policy") {
   lifecycle.initializing();
   CHECK_EQ(lifecycle.state(), DriverState::initializing);
 
-  auto directive = lifecycle.acquisition_failed(OperationStatus::timeout);
+  auto directive = lifecycle.acquisition_failed(
+      operation_error(OperationStatus::timeout, OperationContext::measurement));
   CHECK_EQ(directive.action, RecoveryAction::continue_acquisition);
-  directive = lifecycle.acquisition_failed(OperationStatus::nack);
+  directive = lifecycle.acquisition_failed(
+      operation_error(OperationStatus::nack, OperationContext::measurement));
   CHECK_EQ(directive.action, RecoveryAction::continue_acquisition);
-  directive = lifecycle.acquisition_failed(OperationStatus::bus_error);
+  directive = lifecycle.acquisition_failed(
+      operation_error(OperationStatus::bus_error, OperationContext::measurement, 42));
   CHECK_EQ(directive.action, RecoveryAction::start_recovery);
   CHECK_EQ(directive.delay_ms, 1000);
   CHECK_EQ(directive.recovery_cycle, 0);
   CHECK_EQ(lifecycle.state(), DriverState::degraded);
-  CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 3);
+  const DriverDiagnosticSnapshot diagnostics = lifecycle.diagnostics();
+  CHECK_EQ(diagnostics.consecutive_errors, 3);
+  CHECK_EQ(diagnostics.last_error.status, OperationStatus::bus_error);
+  CHECK_EQ(diagnostics.last_error.context, OperationContext::measurement);
+  CHECK_EQ(diagnostics.last_error.detail, 42);
 
-  directive = lifecycle.recovery_failed(OperationStatus::timeout, false);
+  directive = lifecycle.recovery_failed(
+      operation_error(OperationStatus::timeout, OperationContext::recovery), false);
   CHECK_EQ(directive.action, RecoveryAction::retry_recovery);
   CHECK_EQ(directive.delay_ms, 5000);
   CHECK_EQ(directive.recovery_cycle, 1);
-  directive = lifecycle.recovery_failed(OperationStatus::timeout, false);
+  directive = lifecycle.recovery_failed(
+      operation_error(OperationStatus::timeout, OperationContext::recovery), false);
   CHECK_EQ(directive.action, RecoveryAction::retry_recovery);
   CHECK_EQ(directive.delay_ms, 30000);
   CHECK_EQ(directive.recovery_cycle, 2);
-  directive = lifecycle.recovery_failed(OperationStatus::timeout, false);
+  directive = lifecycle.recovery_failed(
+      operation_error(OperationStatus::timeout, OperationContext::recovery), false);
   CHECK_EQ(directive.action, RecoveryAction::wait_for_reprobe);
   CHECK_EQ(directive.delay_ms, 300000);
   CHECK_EQ(lifecycle.state(), DriverState::failed);
@@ -54,23 +64,26 @@ TEST_CASE("driver lifecycle keeps device phases outside shared recovery state") 
   DriverLifecycle lifecycle;
   lifecycle.configure(kProfile);
   lifecycle.detected();
-  const RecoveryDirective recovery = lifecycle.begin_recovery(OperationStatus::nack);
+  const RecoveryDirective recovery = lifecycle.begin_recovery(
+      operation_error(OperationStatus::nack, OperationContext::initialization));
   CHECK_EQ(recovery.action, RecoveryAction::start_recovery);
   lifecycle.recovery_succeeded();
   CHECK_EQ(lifecycle.state(), DriverState::initializing);
-  CHECK_EQ(lifecycle.diagnostics().last_error, OperationStatus::ok);
+  CHECK_EQ(lifecycle.diagnostics().last_error.status, OperationStatus::ok);
 
   lifecycle.measurement_accepted(1234);
   CHECK_EQ(lifecycle.state(), DriverState::operational);
   CHECK_EQ(lifecycle.diagnostics().last_success_ms, 1234);
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 0);
 
-  static_cast<void>(lifecycle.acquisition_failed(OperationStatus::timeout));
+  static_cast<void>(lifecycle.acquisition_failed(
+      operation_error(OperationStatus::timeout, OperationContext::measurement)));
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 1);
   lifecycle.communication_succeeded();
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 0);
 
-  const RecoveryDirective reprobe = lifecycle.recovery_failed(OperationStatus::no_match, true);
+  const RecoveryDirective reprobe = lifecycle.recovery_failed(
+      operation_error(OperationStatus::no_match, OperationContext::identity), true);
   CHECK_EQ(reprobe.action, RecoveryAction::wait_for_reprobe);
   CHECK_EQ(reprobe.delay_ms, 300000);
   CHECK_EQ(lifecycle.state(), DriverState::failed);
@@ -86,7 +99,16 @@ TEST_CASE("driver lifecycle records warm-up samples without a sensor-specific st
   lifecycle.initialization_measurement_accepted(123);
   CHECK_EQ(lifecycle.state(), DriverState::initializing);
   CHECK_EQ(lifecycle.diagnostics().last_success_ms, 123);
-  CHECK_EQ(lifecycle.diagnostics().last_error, OperationStatus::ok);
+  CHECK_EQ(lifecycle.diagnostics().last_error.status, OperationStatus::ok);
+}
+
+TEST_CASE("sensor operation diagnostics expose stable symbolic names") {
+  CHECK_EQ(to_string(OperationStatus::checksum_mismatch), "checksum_mismatch");
+  CHECK_EQ(to_string(OperationStatus::inconsistent_measurement), "inconsistent_measurement");
+  CHECK_EQ(to_string(OperationStatus::device_fault), "device_fault");
+  CHECK_EQ(to_string(OperationContext::runtime_input), "runtime_input");
+  CHECK_EQ(to_string(OperationContext::device_status), "device_status");
+  CHECK_EQ(event_context(DiagnosticEventId::device_fault), OperationContext::device_status);
 }
 
 }  // namespace

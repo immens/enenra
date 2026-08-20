@@ -62,8 +62,12 @@ target-built, and observed in the ordinary INFO profile on the reference hardwar
 diagnostic owner for bounded MCU platform/resource evidence; it remains outside sensor/evaluator
 contracts and the ordinary INFO image, and the all-DEBUG profile has been flashed and observed on the
 reference hardware. Sensor-path fixed storage is now derived from enabled-driver provider, instance,
-endpoint, source, and input metadata, with default/no-sensors target-profile evidence. No new task is
-active. The host suite contains fourteen CTest executables.
+endpoint, source, and input metadata, with default/no-sensors target-profile evidence. Sensor failures
+retain a fixed-size symbolic status/context/detail contract. Runtime I2C lifecycle failures also preserve
+the adapter-native numeric result behind a portable category; SPS30 adds one safe status read when recovery
+begins and exact reason/index/raw-bit evidence for rejected complete frames. Checked-in target and host
+workflows request native parallel scheduling by default. No new task is active. The host suite contains
+fourteen CTest executables.
 `REQ-I2C-01` remains blocked until the final populated-bus timing/electrical/recovery contract is
 accepted; the working per-endpoint bench profiles are evidence, not that final contract. `Q-SENS-015` is
 deferred to its P1 persistence/inventory slice, and display/input selection remains deferred. Do not
@@ -152,6 +156,10 @@ The checked-in wrapper activates the default EIM installation when necessary and
 ./tools/idf.sh set-target esp32s3
 ./tools/idf.sh build
 ```
+
+The wrapper selects Ninja unless the caller explicitly supplies another generator. Target compilation,
+host CMake compilation, and host CTest execution request native parallel scheduling without a checked-in
+machine-specific worker count.
 
 Compile target DEBUG diagnostics for one stable project tag, a comma-separated set of tags, or all
 project-owned call sites, in a separate build tree without enabling runtime per-tag machinery, noisy

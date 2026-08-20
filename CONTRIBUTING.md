@@ -80,6 +80,10 @@ default/no-sensors target builds with size attribution. Run a focused `tools/che
 when diagnosing its output; do not replace
 the complete handoff gate with an undocumented subset.
 
+The checked-in ESP-IDF wrapper selects Ninja unless an explicit generator is supplied. Host CMake build
+and CTest steps also request native parallel scheduling. Do not hard-code a repository-wide job count;
+use the build tool's documented local override when a constrained machine needs one.
+
 For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
 all project-owned call sites at DEBUG without enabling runtime tag-level machinery or ESP-IDF subsystem
 DEBUG:

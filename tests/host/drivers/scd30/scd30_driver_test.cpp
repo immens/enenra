@@ -72,18 +72,20 @@ class ScriptedI2cBus final : public II2cBus {
   struct Step {
     Kind kind{Kind::write};
     IoStatus status{IoStatus::ok};
+    std::uint32_t detail{};
     std::array<std::uint8_t, 48> bytes{};
     std::size_t size{};
   };
 
-  [[nodiscard]] bool expect_write(const std::uint16_t command,
-                                  const IoStatus status = IoStatus::ok) noexcept {
-    return expect_raw_write(aqi::sensors::sensirion::command_bytes(command), status);
+  [[nodiscard]] bool expect_write(const std::uint16_t command, const IoStatus status = IoStatus::ok,
+                                  const std::uint32_t detail = 0) noexcept {
+    return expect_raw_write(aqi::sensors::sensirion::command_bytes(command), status, detail);
   }
 
   [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> bytes,
-                                      const IoStatus status = IoStatus::ok) noexcept {
-    Step step{.kind = Kind::write, .status = status, .size = bytes.size()};
+                                      const IoStatus status = IoStatus::ok,
+                                      const std::uint32_t detail = 0) noexcept {
+    Step step{.kind = Kind::write, .status = status, .detail = detail, .size = bytes.size()};
     if (bytes.size() > step.bytes.size()) {
       return false;
     }
@@ -95,21 +97,22 @@ class ScriptedI2cBus final : public II2cBus {
 
   template <std::size_t Size>
   [[nodiscard]] bool expect_read(const std::array<std::uint8_t, Size>& bytes,
-                                 const IoStatus status = IoStatus::ok) noexcept {
+                                 const IoStatus status = IoStatus::ok,
+                                 const std::uint32_t detail = 0) noexcept {
     static_assert(Size <= Step{}.bytes.size());
-    Step step{.kind = Kind::read, .status = status, .size = bytes.size()};
+    Step step{.kind = Kind::read, .status = status, .detail = detail, .size = bytes.size()};
     for (std::size_t index = 0; index < bytes.size(); ++index) {
       step.bytes[index] = bytes[index];
     }
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] IoStatus write(const std::uint8_t address,
+  [[nodiscard]] IoResult write(const std::uint8_t address,
                                const std::span<const std::uint8_t> bytes) noexcept override {
     return consume_write(address, bytes);
   }
 
-  [[nodiscard]] IoStatus read(const std::uint8_t address,
+  [[nodiscard]] IoResult read(const std::uint8_t address,
                               const std::span<std::uint8_t> bytes) noexcept override {
     if (address != 0x61 || next_ >= steps_.size()) {
       matched_ = false;
@@ -125,10 +128,10 @@ class ScriptedI2cBus final : public II2cBus {
         bytes[index] = step.bytes[index];
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+  [[nodiscard]] IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
                                     std::span<std::uint8_t>) noexcept override {
     repeated_start_used_ = true;
     matched_ = false;
@@ -140,7 +143,7 @@ class ScriptedI2cBus final : public II2cBus {
   [[nodiscard]] bool repeated_start_used() const noexcept { return repeated_start_used_; }
 
  private:
-  [[nodiscard]] IoStatus consume_write(const std::uint8_t address,
+  [[nodiscard]] IoResult consume_write(const std::uint8_t address,
                                        const std::span<const std::uint8_t> bytes) noexcept {
     if (address != 0x61 || next_ >= steps_.size()) {
       matched_ = false;
@@ -157,7 +160,7 @@ class ScriptedI2cBus final : public II2cBus {
         return IoStatus::bus_error;
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
   BoundedVector<Step, 96> steps_{};
@@ -271,11 +274,13 @@ TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence")
   CHECK(driver->maintenance_operations().empty());
 }
 
-TEST_CASE("SCD30 provider rejects invalid firmware evidence") {
+TEST_CASE("SCD30 provider reports malformed firmware evidence specifically") {
   aqi::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   CHECK(append_identity(bus, 0));
-  CHECK_EQ(run_probe(provider, bus).state, ProbeState::no_match);
+  const ProbeResult probe = run_probe(provider, bus);
+  CHECK_EQ(probe.state, ProbeState::failed);
+  CHECK_EQ(probe.status, OperationStatus::malformed_response);
   CHECK_EQ(provider.create(bus), nullptr);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -348,7 +353,7 @@ TEST_CASE("SCD30 rejects a complete out-of-domain frame without partial publicat
   }
   CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
   const DriverOperationResult result = collect_measurement(*driver, bus, 1'010, true, 40'001.0F);
-  CHECK_EQ(result.status, OperationStatus::invalid_response);
+  CHECK_EQ(result.status, OperationStatus::invalid_measurement);
   CHECK(result.metrics.empty());
   CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
   CHECK(bus.consumed());
@@ -381,7 +386,7 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
 
   DriverInputUpdate invalid = update;
   invalid.metric = canonical_pressure(1'401.0F, 1'000);
-  CHECK_EQ(driver->update_input(invalid, 1'000).status, OperationStatus::invalid_response);
+  CHECK_EQ(driver->update_input(invalid, 1'000).status, OperationStatus::invalid_argument);
   CHECK_EQ(driver->input_diagnostics()[0].state, DriverInputState::rejected);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -397,12 +402,16 @@ TEST_CASE("SCD30 uses common three-error soft-reset recovery") {
   }
   CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
 
-  CHECK(bus.expect_write(kReadyCommand, IoStatus::timeout));
-  CHECK_EQ(driver->service(1'010).status, OperationStatus::timeout);
+  constexpr std::uint32_t kNativeTimeoutDetail = 0xA504U;
+  CHECK(bus.expect_write(kReadyCommand, IoStatus::timeout, kNativeTimeoutDetail));
+  DriverOperationResult result = driver->service(1'010);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(result.events[0].error.detail, kNativeTimeoutDetail);
+  CHECK_EQ(driver->diagnostics().last_error.detail, kNativeTimeoutDetail);
   CHECK(bus.expect_write(kReadyCommand, IoStatus::timeout));
   CHECK_EQ(driver->service(2'010).status, OperationStatus::timeout);
   CHECK(bus.expect_write(kReadyCommand, IoStatus::timeout));
-  DriverOperationResult result = driver->service(3'010);
+  result = driver->service(3'010);
   CHECK_EQ(result.status, OperationStatus::timeout);
   CHECK_EQ(driver->state(), DriverState::degraded);
   CHECK_EQ(result.next_action_ms, 4'010);

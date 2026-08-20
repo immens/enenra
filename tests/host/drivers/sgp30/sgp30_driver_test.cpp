@@ -30,22 +30,24 @@ class ScriptedI2cBus final : public II2cBus {
   struct Step {
     Kind kind{Kind::write};
     IoStatus status{IoStatus::ok};
+    std::uint32_t detail{};
     std::array<std::uint8_t, 9> bytes{};
     std::size_t size{};
   };
 
-  [[nodiscard]] bool expect_write(const std::uint16_t command,
-                                  const IoStatus status = IoStatus::ok) noexcept {
+  [[nodiscard]] bool expect_write(const std::uint16_t command, const IoStatus status = IoStatus::ok,
+                                  const std::uint32_t detail = 0) noexcept {
     const auto command_data = aqi::sensors::sensirion::command_bytes(command);
-    return expect_raw_write(command_data, status);
+    return expect_raw_write(command_data, status, detail);
   }
 
   [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> bytes,
-                                      const IoStatus status = IoStatus::ok) noexcept {
+                                      const IoStatus status = IoStatus::ok,
+                                      const std::uint32_t detail = 0) noexcept {
     if (bytes.size() > Step{}.bytes.size()) {
       return false;
     }
-    Step step{.kind = Kind::write, .status = status, .size = bytes.size()};
+    Step step{.kind = Kind::write, .status = status, .detail = detail, .size = bytes.size()};
     for (std::size_t index = 0; index < bytes.size(); ++index) {
       step.bytes[index] = bytes[index];
     }
@@ -55,8 +57,9 @@ class ScriptedI2cBus final : public II2cBus {
   template <std::size_t Size>
   [[nodiscard]] bool expect_read(const std::array<std::uint16_t, Size>& words,
                                  const IoStatus status = IoStatus::ok,
-                                 const bool corrupt_crc = false) noexcept {
-    Step step{.kind = Kind::read, .status = status, .size = words.size() * 3U};
+                                 const bool corrupt_crc = false,
+                                 const std::uint32_t detail = 0) noexcept {
+    Step step{.kind = Kind::read, .status = status, .detail = detail, .size = words.size() * 3U};
     if (step.size > step.bytes.size()) {
       return false;
     }
@@ -73,7 +76,7 @@ class ScriptedI2cBus final : public II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] IoStatus write(const std::uint8_t address,
+  [[nodiscard]] IoResult write(const std::uint8_t address,
                                const std::span<const std::uint8_t> bytes) noexcept override {
     if (address != 0x58 || next_ >= steps_.size()) {
       matched_ = false;
@@ -90,10 +93,10 @@ class ScriptedI2cBus final : public II2cBus {
         return IoStatus::bus_error;
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] IoStatus read(const std::uint8_t address,
+  [[nodiscard]] IoResult read(const std::uint8_t address,
                               const std::span<std::uint8_t> bytes) noexcept override {
     if (address != 0x58 || next_ >= steps_.size()) {
       matched_ = false;
@@ -109,10 +112,10 @@ class ScriptedI2cBus final : public II2cBus {
         bytes[index] = step.bytes[index];
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+  [[nodiscard]] IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
                                     std::span<std::uint8_t>) noexcept override {
     matched_ = false;
     return IoStatus::bus_error;
@@ -278,6 +281,26 @@ TEST_CASE("SGP30 keeps fifteen accepted initialization samples out of canonical 
   CHECK(bus.matched());
 }
 
+TEST_CASE("SGP30 reports a measurement checksum failure specifically") {
+  aqi::sensors::Sgp30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kIaqInitCommand));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+
+  const DriverOperationResult result = collect_measurement(*driver, bus, 1'000, 400, 0, true);
+  CHECK_EQ(result.status, OperationStatus::checksum_mismatch);
+  CHECK(result.metrics.empty());
+  CHECK_EQ(driver->diagnostics().last_error.status, OperationStatus::checksum_mismatch);
+  CHECK_EQ(driver->diagnostics().last_error.context, OperationContext::measurement);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
 TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input errors") {
   aqi::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
@@ -387,12 +410,16 @@ TEST_CASE("SGP30 uses shared bounded recovery and restarts initialization") {
   CHECK(bus.expect_write(kIaqInitCommand));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
-  CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout));
-  CHECK_EQ(driver->service(1'000).status, OperationStatus::timeout);
+  constexpr std::uint32_t kNativeTimeoutDetail = 0xA502U;
+  CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout, kNativeTimeoutDetail));
+  DriverOperationResult operation = driver->service(1'000);
+  CHECK_EQ(operation.status, OperationStatus::timeout);
+  CHECK_EQ(operation.events[0].error.detail, kNativeTimeoutDetail);
+  CHECK_EQ(driver->diagnostics().last_error.detail, kNativeTimeoutDetail);
   CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout));
   CHECK_EQ(driver->service(2'000).status, OperationStatus::timeout);
   CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout));
-  DriverOperationResult operation = driver->service(3'000);
+  operation = driver->service(3'000);
   CHECK_EQ(operation.status, OperationStatus::timeout);
   CHECK_EQ(driver->state(), DriverState::degraded);
   CHECK_EQ(operation.next_action_ms, 4'000);

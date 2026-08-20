@@ -1,22 +1,32 @@
 # Project memory
 
-Last updated: 2026-08-19
+Last updated: 2026-08-20
 
-SRS baseline: draft v0.30, PoC-only, not approved
+SRS baseline: draft v0.31, PoC-only, not approved
 
 See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behind them.
 
 ## Current state
 
+- `DIAG-SENSOR-ERROR-01` is complete. Sensor failures use a fixed-size common status/context/detail contract;
+  every maintained driver maps known errors specifically, logs symbolic fields, and retains typed lifecycle
+  evidence. Safe manufacturer device-status reads are capability-specific: SPS30 reads its CRC-protected
+  status register when recovery starts, while disruptive or production self-tests are never implicit.
+  Before that first read, its snapshot reports the facility as supported but unavailable with
+  `last_error=not_ready`; unsupported facilities remain distinguishable.
+
 - The original fragmented requirements draft is consolidated into one normative PoC-only SRS; future candidates live in `docs/ROADMAP.md`.
 - A native ESP-IDF v6.0.2 scaffold builds for `esp32s3`. It includes a project-owned C++20 core seam, host smoke test, dependency lock, formatting/static checks, and exact commands in `AGENTS.md` and `README.md`.
+- Checked-in target and host workflows request parallel scheduling by default: the ESP-IDF wrapper selects
+  Ninja unless explicitly overridden, and host CMake/CTest use native parallel modes without a stored
+  machine-specific worker count.
 - The active reference profile is sensor-first and headless. It has no display/input component or dependency; bounded USB/UART output is the temporary hardware-development surface.
 - Sensor-path fixed storage is derived from five hidden metadata contributions owned by every enabled
   driver family: providers, possible instances, board endpoints, sources, and inputs. The maintained
   five-driver profile resolves to 5/5/6/21/3 respectively; the no-sensors profile resolves to zero. This
   profile sizes registry, endpoint/runtime composition, input graph, aggregator, and station devices
-  without an unrelated global maximum. The ordinary image is 215,552 bytes and target-composition static
-  RAM is 22,872 bytes after the change.
+  without an unrelated global maximum. After typed sensor diagnostics, the ordinary image is 219,888
+  bytes and target-composition static RAM is 23,112 bytes.
 - `docs/ARCHITECTURE.md` is the descriptive source map for startup discovery, recurring raw/canonical/
   derived flow, driver-input feedback, interface inheritance, static/non-owning ownership, and current
   station-view assembly. The target rebuilds the complete bounded `StationSnapshot` after each successful
@@ -176,6 +186,7 @@ See `docs/SRS.md` for requirements and `docs/DECISIONS.md` for the reasons behin
 - Component dependencies belong in the owning `idf_component.yml`; resolved versions belong in `dependencies.lock`; `managed_components/` is generated and ignored.
 - Initial SCD41 behavior is fixed: standard periodic mode, one-second readiness checks, five-second updates, first valid frame followed by 120 seconds of `degraded/warming_up`, stale after 15 seconds, recovery after three consecutive errors using 1/5/30-second delays, `failed` after three unsuccessful recovery cycles, and a safe five-minute re-probe. It leaves calibration/ASC and sensor-persistent state unchanged; the later accepted pressure input is an ephemeral runtime command.
 - Metric quality uses `valid`, `degraded`, `stale`, `invalid`, and `unavailable` plus a reason; PoC has no numeric confidence. A failed acquisition does not overwrite the last accepted metric, which ages to stale normally.
+- Runtime I2C failures use one fixed-size portable category plus opaque native numeric detail; every maintained driver preserves that detail when the failure enters lifecycle policy. SPS30 rejected-frame diagnostics distinguish non-finite, below-range, above-range, and inconsistent-bin values and retain the failed index plus raw float bits without retaining the frame (`DEC-082`).
 
 ## Highest-impact unresolved decisions
 

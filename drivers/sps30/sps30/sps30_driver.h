@@ -47,6 +47,8 @@ class Sps30Driver final : public core::ISensorDriver {
     normal_ready_response,
     normal_measurement_response,
     recovery_wait,
+    recovery_status_response,
+    recovery_stop,
     recovery_start,
     recovery_complete,
     reprobe_product_command,
@@ -63,11 +65,13 @@ class Sps30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquisition_error(
-      core::OperationStatus status, core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationStatus status,
+      core::OperationError error, core::MonotonicTimeMs now_ms,
+      core::DiagnosticEventId event_id = core::DiagnosticEventId::acquisition_error,
+      std::uint32_t event_detail = 0) noexcept;
+  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationError error,
                                                           core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::OperationStatus write_command(std::uint16_t command) noexcept;
-  [[nodiscard]] core::OperationStatus write_start_measurement() noexcept;
+  [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
+  [[nodiscard]] core::IoResult write_start_measurement() noexcept;
 
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
@@ -76,6 +80,7 @@ class Sps30Driver final : public core::ISensorDriver {
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
   bool reprobe_mode_{};
+  core::DriverDiagnosticSnapshot::DeviceStatus device_status_{};
   core::BoundedVector<core::Metric, 10> metrics_{};
 };
 

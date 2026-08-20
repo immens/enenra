@@ -64,12 +64,12 @@ class Scd41Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult service_normal(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult service_recovery(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquisition_error(
-      core::OperationStatus status, core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationStatus status,
+      core::OperationError error, core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationError error,
                                                           core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::OperationStatus write_command(std::uint16_t command) noexcept;
+  [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
   [[nodiscard]] core::OperationStatus write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
 

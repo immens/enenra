@@ -31,6 +31,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   struct Step {
     Kind kind{Kind::write};
     aqi::core::IoStatus status{aqi::core::IoStatus::ok};
+    std::uint32_t detail{};
     std::uint16_t command{};
     std::array<std::uint8_t, 5> request{};
     std::size_t request_size{};
@@ -39,8 +40,9 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   };
 
   [[nodiscard]] bool expect_write(const std::uint16_t command,
-                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
-    Step step{.kind = Kind::write, .status = status, .command = command};
+                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                  const std::uint32_t detail = 0) {
+    Step step{.kind = Kind::write, .status = status, .detail = detail, .command = command};
     step.request[0] = static_cast<std::uint8_t>(command >> 8U);
     step.request[1] = static_cast<std::uint8_t>(command & 0xFFU);
     step.request_size = 2;
@@ -48,11 +50,12 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   }
 
   [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> request,
-                                      const aqi::core::IoStatus status = aqi::core::IoStatus::ok) {
+                                      const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                      const std::uint32_t detail = 0) {
     if (request.size() > 5) {
       return false;
     }
-    Step step{.kind = Kind::write, .status = status};
+    Step step{.kind = Kind::write, .status = status, .detail = detail};
     step.request_size = request.size();
     for (std::size_t index = 0; index < request.size(); ++index) {
       step.request[index] = request[index];
@@ -62,8 +65,8 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
 
   [[nodiscard]] bool expect_read(const std::span<const std::uint16_t> words,
                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
-                                 const bool corrupt_crc = false) {
-    Step step{.kind = Kind::read, .status = status};
+                                 const bool corrupt_crc = false, const std::uint32_t detail = 0) {
+    Step step{.kind = Kind::read, .status = status, .detail = detail};
     step.response_size = words.size() * 3U;
     if (step.response_size > step.response.size()) {
       return false;
@@ -81,7 +84,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] aqi::core::IoStatus write(
+  [[nodiscard]] aqi::core::IoResult write(
       const std::uint8_t address, const std::span<const std::uint8_t> bytes) noexcept override {
     if (address != 0x62 || next_ >= steps_.size()) {
       matched_ = false;
@@ -98,10 +101,10 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
         return aqi::core::IoStatus::bus_error;
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoStatus read(const std::uint8_t address,
+  [[nodiscard]] aqi::core::IoResult read(const std::uint8_t address,
                                          const std::span<std::uint8_t> bytes) noexcept override {
     if (address != 0x62 || next_ >= steps_.size()) {
       matched_ = false;
@@ -117,10 +120,10 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
         bytes[index] = step.response[index];
       }
     }
-    return step.status;
+    return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoStatus write_read(std::uint8_t, std::span<const std::uint8_t>,
+  [[nodiscard]] aqi::core::IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
                                                std::span<std::uint8_t>) noexcept override {
     matched_ = false;
     return aqi::core::IoStatus::bus_error;
@@ -478,10 +481,16 @@ TEST_CASE("SCD41 successful recovery restarts warmup") {
   CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
 
   aqi::core::DriverOperationResult result{};
+  constexpr std::uint32_t kNativeTimeoutDetail = 0xA503U;
   for (std::size_t error = 0; error < 3; ++error) {
     CAPTURE(error);
-    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout));
+    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout,
+                           error == 0 ? kNativeTimeoutDetail : 0U));
     result = driver->service(error == 0 ? 1'000 : result.next_action_ms);
+    if (error == 0) {
+      CHECK_EQ(result.events[0].error.detail, kNativeTimeoutDetail);
+      CHECK_EQ(driver->diagnostics().last_error.detail, kNativeTimeoutDetail);
+    }
   }
   CHECK(bus.expect_write(kWake));
   CHECK(bus.expect_write(kStop));
@@ -552,7 +561,7 @@ TEST_CASE("SCD41 malformed measurement is not emitted") {
   CHECK(append_measurement(bus, 800, 26'214, 32'768, true));
   const auto result = collect_measurement(*driver, 1'000);
   CHECK(result.metrics.empty());
-  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_response);
+  CHECK_EQ(result.status, aqi::core::OperationStatus::checksum_mismatch);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
 }
 
@@ -570,7 +579,8 @@ TEST_CASE("SCD41 handles NACK, not-ready, and range rejection") {
   auto result = driver->service(1'000);
   CHECK_EQ(result.status, aqi::core::OperationStatus::nack);
   CHECK(result.metrics.empty());
-  CHECK_EQ(driver->diagnostics().last_error, aqi::core::OperationStatus::nack);
+  CHECK_EQ(driver->diagnostics().last_error.status, aqi::core::OperationStatus::nack);
+  CHECK_EQ(driver->diagnostics().last_error.context, aqi::core::OperationContext::measurement);
 
   const std::array<std::uint16_t, 1> not_ready_words{0};
   CHECK(bus.expect_write(kReady));
@@ -582,7 +592,7 @@ TEST_CASE("SCD41 handles NACK, not-ready, and range rejection") {
 
   CHECK(append_measurement(bus, 40'001));
   result = collect_measurement(*driver, result.next_action_ms);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_response);
+  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_measurement);
   CHECK(result.metrics.empty());
   CHECK(bus.consumed());
   CHECK(bus.matched());

@@ -7,6 +7,7 @@
 #include "aqi/core/build_identity.h"
 #include "aqi/core/metric.h"
 #include "aqi/core/profile_capacity.h"
+#include "aqi/core/sensor_driver.h"
 
 TEST_CASE("host scaffold exposes the project identity") {
   static_assert(__cplusplus >= 202002L, "Project-owned host code requires C++20");
@@ -36,4 +37,14 @@ TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {
   CHECK_EQ(monotonic_deadline_after(maximum - 10, 11), maximum);
   CHECK_EQ(monotonic_elapsed(1'250, 1'000), 250);
   CHECK_EQ(monotonic_elapsed(1'000, 1'250), maximum);
+}
+
+TEST_CASE("I2C transport detail survives common error mapping") {
+  constexpr std::uint32_t native_detail = 0xA5A5'0107U;
+  const aqi::core::OperationError error = aqi::core::map_io_error(
+      {aqi::core::IoStatus::nack, native_detail}, aqi::core::OperationContext::measurement);
+
+  CHECK_EQ(error.status, aqi::core::OperationStatus::nack);
+  CHECK_EQ(error.context, aqi::core::OperationContext::measurement);
+  CHECK_EQ(error.detail, native_detail);
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -190,18 +191,24 @@ void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
   vTaskDelay(ticks == 0 ? 1 : ticks);
 }
 
-[[nodiscard]] core::IoStatus map_esp_status(const esp_err_t status) noexcept {
+[[nodiscard]] constexpr core::IoResult map_esp_result(const esp_err_t status) noexcept {
+  const std::uint32_t detail = status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
   if (status == ESP_OK) {
-    return core::IoStatus::ok;
+    return {core::IoStatus::ok, detail};
   }
   if (status == ESP_ERR_TIMEOUT) {
-    return core::IoStatus::timeout;
+    return {core::IoStatus::timeout, detail};
   }
-  if (status == ESP_ERR_NOT_FOUND) {
-    return core::IoStatus::nack;
+  if (status == ESP_ERR_NOT_FOUND || status == ESP_ERR_INVALID_RESPONSE) {
+    return {core::IoStatus::nack, detail};
   }
-  return core::IoStatus::bus_error;
+  return {core::IoStatus::bus_error, detail};
 }
+
+static_assert(map_esp_result(ESP_ERR_TIMEOUT).status == core::IoStatus::timeout);
+static_assert(map_esp_result(ESP_ERR_NOT_FOUND).status == core::IoStatus::nack);
+static_assert(map_esp_result(ESP_ERR_INVALID_RESPONSE).status == core::IoStatus::nack);
+static_assert(map_esp_result(ESP_FAIL).detail == static_cast<std::uint32_t>(ESP_FAIL));
 
 class EspI2cBus final : public core::II2cBus {
  public:
@@ -273,34 +280,34 @@ class EspI2cBus final : public core::II2cBus {
     }
   }
 
-  [[nodiscard]] core::IoStatus write(const std::uint8_t address,
+  [[nodiscard]] core::IoResult write(const std::uint8_t address,
                                      const std::span<const std::uint8_t> bytes) noexcept override {
     const DeviceSlot* const device = find_device(address);
     if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(i2c_master_transmit(device->handle, bytes.data(), bytes.size(),
+    return map_esp_result(i2c_master_transmit(device->handle, bytes.data(), bytes.size(),
                                               device->transaction_timeout_ms));
   }
 
-  [[nodiscard]] core::IoStatus read(const std::uint8_t address,
+  [[nodiscard]] core::IoResult read(const std::uint8_t address,
                                     const std::span<std::uint8_t> bytes) noexcept override {
     const DeviceSlot* const device = find_device(address);
     if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(i2c_master_receive(device->handle, bytes.data(), bytes.size(),
+    return map_esp_result(i2c_master_receive(device->handle, bytes.data(), bytes.size(),
                                              device->transaction_timeout_ms));
   }
 
-  [[nodiscard]] core::IoStatus write_read(
+  [[nodiscard]] core::IoResult write_read(
       const std::uint8_t address, const std::span<const std::uint8_t> write_bytes,
       const std::span<std::uint8_t> read_bytes) noexcept override {
     const DeviceSlot* const device = find_device(address);
     if (device == nullptr || device->handle == nullptr) {
       return core::IoStatus::bus_error;
     }
-    return map_esp_status(i2c_master_transmit_receive(
+    return map_esp_result(i2c_master_transmit_receive(
         device->handle, write_bytes.data(), write_bytes.size(), read_bytes.data(),
         read_bytes.size(), device->transaction_timeout_ms));
   }
@@ -330,25 +337,42 @@ class EspI2cBus final : public core::II2cBus {
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent& event,
-               const CycleId cycle_id) noexcept {
+               const core::DriverDiagnosticSnapshot& diagnostics, const CycleId cycle_id) noexcept {
   const std::string_view model = identity.model;
+  const std::string_view status = core::to_string(event.error.status);
+  const std::string_view context = core::to_string(event.error.context);
   switch (event.id) {
     case core::DiagnosticEventId::acquisition_error:
       ESP_LOGW(identity.driver_type,
                AQI_CYCLE_LOG_PREFIX
                "event=sensor.acquisition_error model=%.*s instance=0x%012" PRIX64
-               " event_ms=%" PRIu64 " status=%u consecutive_errors=%" PRIu32,
+               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32
+               " consecutive_errors=%" PRIu32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
-               identity.instance_id, event.timestamp_ms, static_cast<unsigned>(event.status),
-               event.detail);
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
+               diagnostics.consecutive_errors);
+      break;
+    case core::DiagnosticEventId::measurement_rejected:
+      ESP_LOGW(identity.driver_type,
+               AQI_CYCLE_LOG_PREFIX
+               "event=sensor.measurement_rejected model=%.*s instance=0x%012" PRIX64
+               " event_ms=%" PRIu64 " status=%.*s context=%.*s value_index=%" PRIu32
+               " value=%.9g value_bits=0x%08" PRIX32 " consecutive_errors=%" PRIu32,
+               cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
+               static_cast<double>(std::bit_cast<float>(event.event_detail)), event.event_detail,
+               diagnostics.consecutive_errors);
       break;
     case core::DiagnosticEventId::recovery_started:
       ESP_LOGW(identity.driver_type,
                AQI_CYCLE_LOG_PREFIX
                "event=sensor.recovery_started model=%.*s instance=0x%012" PRIX64
-               " event_ms=%" PRIu64,
+               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
-               identity.instance_id, event.timestamp_ms);
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::recovery_succeeded:
       ESP_LOGI(identity.driver_type,
@@ -361,16 +385,41 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
     case core::DiagnosticEventId::recovery_failed:
       ESP_LOGW(identity.driver_type,
                AQI_CYCLE_LOG_PREFIX "event=sensor.recovery_failed model=%.*s instance=0x%012" PRIX64
-                                    " event_ms=%" PRIu64 " recovery_cycle=%" PRIu32,
+                                    " event_ms=%" PRIu64
+                                    " status=%.*s context=%.*s"
+                                    " detail=0x%08" PRIX32 " recovery_cycle=%" PRIu32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
-               identity.instance_id, event.timestamp_ms, event.detail);
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
+               event.event_detail);
       break;
     case core::DiagnosticEventId::driver_failed:
       ESP_LOGE(identity.driver_type,
                AQI_CYCLE_LOG_PREFIX "event=sensor.driver_failed model=%.*s instance=0x%012" PRIX64
-                                    " event_ms=%" PRIu64 " reprobe=rate_limited",
+                                    " event_ms=%" PRIu64
+                                    " status=%.*s context=%.*s"
+                                    " detail=0x%08" PRIX32 " reprobe=rate_limited",
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
-               identity.instance_id, event.timestamp_ms);
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
+      break;
+    case core::DiagnosticEventId::device_status_read_failed:
+      ESP_LOGW(identity.driver_type,
+               AQI_CYCLE_LOG_PREFIX
+               "event=sensor.device_status_read_failed model=%.*s instance=0x%012" PRIX64
+               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
+               cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
+      break;
+    case core::DiagnosticEventId::device_fault:
+      ESP_LOGE(identity.driver_type,
+               AQI_CYCLE_LOG_PREFIX "event=sensor.device_fault model=%.*s instance=0x%012" PRIX64
+                                    " event_ms=%" PRIu64
+                                    " status=%.*s context=%.*s raw_status=0x%08" PRIX32,
+               cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::identified:
     case core::DiagnosticEventId::measurement_accepted:
@@ -802,6 +851,15 @@ struct StationRuntime {
   return runtime.sensor_providers.create(runtime.bus);
 }
 
+void log_optional_not_identified(const std::string_view family,
+                                 const core::OperationStatus status) noexcept {
+  const std::string_view status_name = core::to_string(status);
+  ESP_LOGW(kStationLogTag,
+           "event=sensor.optional_not_identified family=%.*s status=%.*s context=identity",
+           static_cast<int>(family.size()), family.data(), static_cast<int>(status_name.size()),
+           status_name.data());
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool add_driver(StationRuntime& runtime, core::ISensorDriver& driver) noexcept {
@@ -878,19 +936,24 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
   }
   const core::DriverDiagnosticSnapshot diagnostics = slot.driver->diagnostics();
   const core::DriverIdentity& identity = slot.driver->identity();
+  const std::string_view error_status = core::to_string(diagnostics.last_error.status);
+  const std::string_view error_context = core::to_string(diagnostics.last_error.context);
   ESP_LOGI(identity.driver_type,
            AQI_CYCLE_LOG_PREFIX "event=sensor.state_changed model=%.*s instance=0x%012" PRIX64
                                 " address=0x%02X transition_ms=%" PRIu64
                                 " previous=%.*s current=%.*s "
                                 "last_success_ms=%" PRIu64
-                                " last_error=%u consecutive_errors=%" PRIu32 " recovery_cycle=%u",
+                                " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
+                                " consecutive_errors=%" PRIu32 " recovery_cycle=%u",
            cycle_id.value, kPhaseLifecycle, static_cast<int>(identity.model.size()),
            identity.model.data(), identity.instance_id, identity.address, now_ms,
            static_cast<int>(core::to_string(slot.last_logged_state).size()),
            core::to_string(slot.last_logged_state).data(),
            static_cast<int>(core::to_string(state).size()), core::to_string(state).data(),
-           diagnostics.last_success_ms, static_cast<unsigned>(diagnostics.last_error),
-           diagnostics.consecutive_errors, static_cast<unsigned>(diagnostics.recovery_cycle));
+           diagnostics.last_success_ms, static_cast<int>(error_status.size()), error_status.data(),
+           static_cast<int>(error_context.size()), error_context.data(),
+           diagnostics.last_error.detail, diagnostics.consecutive_errors,
+           static_cast<unsigned>(diagnostics.recovery_cycle));
   slot.last_logged_state = state;
 }
 
@@ -907,6 +970,10 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     const core::DriverIdentity& identity = device.identity;
     const core::DriverDiagnosticSnapshot& health = device.health;
     const std::string_view state = core::to_string(health.state);
+    const std::string_view error_status = core::to_string(health.last_error.status);
+    const std::string_view error_context = core::to_string(health.last_error.context);
+    const std::string_view device_status =
+        core::to_string(health.device_status.last_read_error.status);
     const core::MonotonicTimeMs success_age =
         health.last_success_ms == 0U
             ? 0U
@@ -915,12 +982,22 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
              AQI_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
                                   " address=0x%02X state=%.*s last_success_ms=%" PRIu64
                                   " success_age_ms=%" PRIu64
-                                  " last_error=%u consecutive_errors=%" PRIu32 " recovery_cycle=%u",
+                                  " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
+                                  " consecutive_errors=%" PRIu32
+                                  " recovery_cycle=%u"
+                                  " device_status_supported=%s device_status_available=%s"
+                                  " device_status_last_error=%.*s device_status_raw=0x%08" PRIX32
+                                  " device_fault_mask=0x%08" PRIX32,
              cycle_id.value, kPhaseSnapshot, static_cast<int>(identity.model.size()),
              identity.model.data(), identity.instance_id, identity.address,
              static_cast<int>(state.size()), state.data(), health.last_success_ms, success_age,
-             static_cast<unsigned>(health.last_error), health.consecutive_errors,
-             static_cast<unsigned>(health.recovery_cycle));
+             static_cast<int>(error_status.size()), error_status.data(),
+             static_cast<int>(error_context.size()), error_context.data(), health.last_error.detail,
+             health.consecutive_errors, static_cast<unsigned>(health.recovery_cycle),
+             health.device_status.supported ? "true" : "false",
+             health.device_status.available ? "true" : "false",
+             static_cast<int>(device_status.size()), device_status.data(),
+             health.device_status.raw_status, health.device_status.fault_mask);
   }
   for (const core::Metric& metric : snapshot.canonical_metrics.values()) {
     log_canonical_metric(metric, snapshot.created_at_ms, cycle_id);
@@ -942,7 +1019,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
     log_driver_state(slot, now_ms, cycle_id);
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
-      log_event(slot.driver->identity(), current_event, cycle_id);
+      log_event(slot.driver->identity(), current_event, slot.driver->diagnostics(), cycle_id);
     }
     for (const core::Metric& metric : slot.operation.metrics) {
       const core::AggregatorStatus status = runtime.aggregator.ingest(metric);
@@ -1165,8 +1242,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 #if CONFIG_AQI_DRIVER_SCD41
   core::ISensorDriver* scd41 = discover(runtime, kScd41Endpoint);
   if (scd41 == nullptr) {
-    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=scd4x status=%u",
-             static_cast<unsigned>(runtime.probe.probe.status));
+    log_optional_not_identified("scd4x", runtime.probe.probe.status);
   } else {
     log_identified(*scd41);
     if (!add_driver(runtime, *scd41)) {
@@ -1178,8 +1254,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 #if CONFIG_AQI_DRIVER_SCD30
   core::ISensorDriver* scd30 = discover(runtime, kScd30Endpoint);
   if (scd30 == nullptr) {
-    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=scd30 status=%u",
-             static_cast<unsigned>(runtime.probe.probe.status));
+    log_optional_not_identified("scd30", runtime.probe.probe.status);
   } else {
     log_identified(*scd30);
     if (!add_driver(runtime, *scd30)) {
@@ -1194,8 +1269,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     bosch = discover(runtime, {kBoschEndpoint.bus_id, 0x77});
   }
   if (bosch == nullptr) {
-    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=bosch_env status=%u",
-             static_cast<unsigned>(runtime.probe.probe.status));
+    log_optional_not_identified("bosch_env", runtime.probe.probe.status);
   } else {
     log_identified(*bosch);
     if (!add_driver(runtime, *bosch)) {
@@ -1207,8 +1281,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 #if CONFIG_AQI_DRIVER_SGP30
   core::ISensorDriver* sgp30 = discover(runtime, kSgp30Endpoint);
   if (sgp30 == nullptr) {
-    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=sgp30 status=%u",
-             static_cast<unsigned>(runtime.probe.probe.status));
+    log_optional_not_identified("sgp30", runtime.probe.probe.status);
   } else {
     log_identified(*sgp30);
     if (!add_driver(runtime, *sgp30)) {
@@ -1230,8 +1303,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 #if CONFIG_AQI_DRIVER_SPS30
   core::ISensorDriver* sps30 = discover(runtime, kSps30Endpoint);
   if (sps30 == nullptr) {
-    ESP_LOGW(kStationLogTag, "event=sensor.optional_not_identified family=sps30 status=%u",
-             static_cast<unsigned>(runtime.probe.probe.status));
+    log_optional_not_identified("sps30", runtime.probe.probe.status);
   } else {
     log_identified(*sps30);
     if (!add_driver(runtime, *sps30)) {
@@ -1284,10 +1356,12 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     if (slot.operation.status != core::OperationStatus::ok &&
         slot.operation.status != core::OperationStatus::pending) {
       const core::DriverIdentity& identity = slot.driver->identity();
+      const std::string_view status = core::to_string(slot.operation.status);
       ESP_LOGW(identity.driver_type,
-               "event=sensor.start_degraded model=%.*s instance=0x%012" PRIX64 " status=%u",
+               "event=sensor.start_degraded model=%.*s instance=0x%012" PRIX64
+               " status=%.*s context=initialization",
                static_cast<int>(identity.model.size()), identity.model.data(), identity.instance_id,
-               static_cast<unsigned>(slot.operation.status));
+               static_cast<int>(status.size()), status.data());
     }
   }
   return true;

@@ -9,21 +9,21 @@ void DriverLifecycle::configure(const DriverTimingProfile& profile) noexcept {
   profile_ = profile;
   state_ = DriverState::unavailable;
   last_success_ms_ = 0;
-  last_error_ = OperationStatus::ok;
+  last_error_ = {};
   consecutive_errors_ = 0;
   recovery_cycle_ = 0;
 }
 
 void DriverLifecycle::detected() noexcept {
   state_ = DriverState::detected;
-  last_error_ = OperationStatus::ok;
+  last_error_ = {};
   consecutive_errors_ = 0;
   recovery_cycle_ = 0;
 }
 
 void DriverLifecycle::initializing() noexcept {
   state_ = DriverState::initializing;
-  last_error_ = OperationStatus::ok;
+  last_error_ = {};
   consecutive_errors_ = 0;
   recovery_cycle_ = 0;
 }
@@ -31,7 +31,7 @@ void DriverLifecycle::initializing() noexcept {
 void DriverLifecycle::initialization_measurement_accepted(const MonotonicTimeMs now_ms) noexcept {
   state_ = DriverState::initializing;
   last_success_ms_ = now_ms;
-  last_error_ = OperationStatus::ok;
+  last_error_ = {};
   consecutive_errors_ = 0;
 }
 
@@ -40,26 +40,26 @@ void DriverLifecycle::unavailable() noexcept { state_ = DriverState::unavailable
 void DriverLifecycle::measurement_accepted(const MonotonicTimeMs now_ms) noexcept {
   state_ = DriverState::operational;
   last_success_ms_ = now_ms;
-  last_error_ = OperationStatus::ok;
+  last_error_ = {};
   consecutive_errors_ = 0;
 }
 
 void DriverLifecycle::communication_succeeded() noexcept { consecutive_errors_ = 0; }
 
-RecoveryDirective DriverLifecycle::acquisition_failed(const OperationStatus status) noexcept {
-  last_error_ = status;
+RecoveryDirective DriverLifecycle::acquisition_failed(const OperationError error) noexcept {
+  last_error_ = error;
   ++consecutive_errors_;
   const std::uint8_t threshold = std::max<std::uint8_t>(profile_.consecutive_errors_before_recovery,
                                                         static_cast<std::uint8_t>(1));
   if (consecutive_errors_ < threshold) {
     return {};
   }
-  return begin_recovery(status);
+  return begin_recovery(error);
 }
 
-RecoveryDirective DriverLifecycle::begin_recovery(const OperationStatus status) noexcept {
+RecoveryDirective DriverLifecycle::begin_recovery(const OperationError error) noexcept {
   state_ = DriverState::degraded;
-  last_error_ = status;
+  last_error_ = error;
   recovery_cycle_ = 0;
   return {
       .action = RecoveryAction::start_recovery,
@@ -68,9 +68,9 @@ RecoveryDirective DriverLifecycle::begin_recovery(const OperationStatus status) 
   };
 }
 
-RecoveryDirective DriverLifecycle::recovery_failed(const OperationStatus status,
+RecoveryDirective DriverLifecycle::recovery_failed(const OperationError error,
                                                    const bool reprobe_attempt) noexcept {
-  last_error_ = status;
+  last_error_ = error;
   if (reprobe_attempt) {
     state_ = DriverState::failed;
     return {

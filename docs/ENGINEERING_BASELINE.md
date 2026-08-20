@@ -176,6 +176,17 @@ measured decision, hash/license review, and the full repository gate.
   recovery-delay, and failed-reprobe policy. Device-specific command phases, conversion, warm-up, and
   deadlines remain in each concrete driver; the shared helper is not an implementation base class or a
   second scheduler.
+- Driver failures use the common fixed-size `OperationError` status/context/detail value. The project-owned
+  I2C seam returns a portable category plus opaque adapter-native numeric detail; driver policy uses the
+  category, while runtime lifecycle diagnostics preserve the native result. Wire decoders preserve
+  response-size, checksum, malformed-value, configuration, measurement-validation, and manufacturer-device
+  distinctions instead of reducing them to one invalid-response Boolean. A bounded rejected-value event
+  may retain an output index and raw scalar bits without retaining the source frame. The lifecycle snapshot
+  retains its typed failure independently of rendered log text.
+- Safe manufacturer status/error reads are modeled as an optional `DriverDiagnosticSnapshot` capability,
+  not as a model branch in orchestration. SPS30 reads its Device Status Register once when recovery begins;
+  unsupported drivers report the capability explicitly. Production, long-running, sleep-inducing,
+  persistent, or otherwise disruptive self-tests require a separately accepted maintenance operation.
 - Common orchestration serializes calls into each driver instance, and the I2C service serializes bus transactions across instances. Drivers need not implement hidden locking or re-entrant lifecycle methods.
 - A driver input names a capability and purpose, never a producer. Common orchestration resolves the
   current canonical/derived value, retains provenance, validates the descriptor's quality/age/domain
@@ -299,6 +310,10 @@ measured decision, hash/license review, and the full repository gate.
 - Repository validation has one staged entry point. The quick gate covers inexpensive iteration feedback;
   the full gate composes all maintained handoff checks. Focused scripts remain directly runnable for
   diagnosis, and the staged entry point invokes them rather than copying their policies.
+- Checked-in target and host build commands request native parallel scheduling by default. The ESP-IDF
+  wrapper selects Ninja unless the caller explicitly supplies another generator; host CMake build and
+  CTest commands use their generator-managed parallel modes. No machine-specific worker count is stored
+  in the repository, so native scheduling or the tool's documented environment override remains usable.
 - The host suite has normal and ASan/UBSan profiles over the same production sources and CTest
   registrations. Sanitizers are development-only compiler instrumentation and do not enter the firmware
   dependency graph or target image.
@@ -311,7 +326,10 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Canonical build frontend
 
-Native ESP-IDF `idf.py` v6.0.2 is the sole canonical build/test frontend (`DEC-036`). PlatformIO is intentionally absent from the first scaffold.
+Native ESP-IDF `idf.py` v6.0.2 is the sole canonical build/test frontend (`DEC-036`). The checked-in
+wrapper selects Ninja by default so target compilation uses its native parallel scheduler; an explicit
+`-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
+from the first scaffold.
 
 The decision used evidence checked on 2026-08-18:
 

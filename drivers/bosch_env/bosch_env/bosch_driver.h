@@ -64,15 +64,15 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult acquire_step(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult start_initialization(core::MonotonicTimeMs now_ms,
                                                                  bool recovery) noexcept;
-  [[nodiscard]] core::DriverOperationResult handle_error(core::OperationStatus status,
+  [[nodiscard]] core::DriverOperationResult handle_error(core::OperationError error,
                                                          core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult initialization_error(
-      core::OperationStatus status, core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationStatus status,
+      core::OperationError error, core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationError error,
                                                           core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] core::OperationStatus write_register(std::uint8_t reg, std::uint8_t value) noexcept;
-  [[nodiscard]] core::OperationStatus read_registers(std::uint8_t reg,
-                                                     std::span<std::uint8_t> bytes) noexcept;
+  [[nodiscard]] core::IoResult write_register(std::uint8_t reg, std::uint8_t value) noexcept;
+  [[nodiscard]] core::IoResult read_registers(std::uint8_t reg,
+                                              std::span<std::uint8_t> bytes) noexcept;
 
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
