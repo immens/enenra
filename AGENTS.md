@@ -72,6 +72,9 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   evaluators derive results; presentation consumes complete contracts.
 - Apply SRS `ARCH-017`: correctness and accepted behavior first, cohesive clarity second, proportionate
   measured MCU efficiency third. Do not add a layer merely to demonstrate SOLID or a pattern.
+- Estimate a proposed MCU cost before building measurement variants: bound operations and cadence, static
+  storage, stack/ownership, and dependency closure first. Measure on target only when the estimate is near
+  a budget, uncertain/nonlinear, behaviorally relevant, or required for final acceptance.
 - Follow `docs/CODING_STANDARD.md`. Project production code uses fixed-capacity ownership and no project-
   owned dynamic allocation, owning dynamic STL, recursion, or dynamically created recurring RTOS objects.
 - Use composition by default and fixed non-owning runtime polymorphism only at accepted replaceable seams.
@@ -145,5 +148,8 @@ Host and repository gates:
 ```
 
 `check.sh quick` covers normal host tests, formatting, embedded/context policy, shell syntax, and patch whitespace.
-`check.sh full` adds sanitizers, Clang-Tidy, and clean default/no-sensors target profiles with resource
-attribution. Neither gate implies flashing hardware.
+`check.sh full` adds sanitizers, Clang-Tidy, an incremental default target build, and cached or fresh
+default/no-sensors exclusion evidence selected by a profile-sensitive fingerprint. Use
+`./tools/check-build-profiles.sh measure` to force clean paired builds and exact resource attribution at
+release/sign-off or after an estimate identifies a material uncertainty. Neither gate implies flashing
+hardware.

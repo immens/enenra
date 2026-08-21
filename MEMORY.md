@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-21
 
-SRS baseline: draft v0.43, PoC-only, not approved
+SRS baseline: draft v0.51, PoC-only, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -19,6 +19,10 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   behavior remains blocked by `Q-HW-005` and `Q-HW-008`.
 - Display/input is deliberately unselected. RTC is required for final local civil-time behavior, but exact
   hardware and trust/synchronization policy remain `Q-HW-014`; monotonic runtime behavior is independent.
+- The actual AI-S3 carrier's single on-board WS2812B-compatible pixel is on GPIO48; a distinct GPIO47
+  probe produced no response. It is an optional product `StationModel` output, not a debug-only LED. Its
+  maintained animation cadence is controlled by one private 10 ms constant; 8 ms is the documented 125 Hz
+  comparison value and does not change effect durations.
 
 ## Toolchain and implementation constraints
 
@@ -57,25 +61,50 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   authoritative. First absence enrolls all positively identified compiled devices. Corrupt/incompatible/
   unreadable storage never silently re-enrolls.
 - Current presentation contracts require main, per-domain detail, and system/diagnostics groups, but no
-  renderer or display hardware exists. RGB/display/Web/MQTT are build-selected subscribers to complete
-  model generations; only RGB is PoC-scoped today and its exact GPIO is unresolved.
+  renderer or display hardware exists. The main summary serves an ordinary room viewer without requiring
+  sensor knowledge; details and system/diagnostics serve the technical owner/maintainer through progressive
+  disclosure. Five primary journeys cover glance status, reason/action, environmental-versus-device fault,
+  technical inspection, and offline configuration/recovery. Human-facing outputs may omit unsupported
+  detail but cannot contradict shared environmental, health, urgency, factor, or action semantics. Final
+  display acceptance uses full-scale rendering on the selected physical panel rather than pixel mockups
+  alone. RGB/display/Web/MQTT are build-selected subscribers to complete model generations. The implemented
+  GPIO48 RGB subscriber guarantees two 3.2-second/320-sample
+  perceptually shaped dim-blue startup cycles serviced during discovery waits, then directly cross-fades
+  for 1.2 seconds to the environmental base. Startup, its first base transition, and any queued overlay
+  are serialized; recovery/fault overlays use direct 400 ms edges and calm 30-/60-second reminder cycles.
+  One 10 ms cadence directly indexes physical 8-bit tables without temporal dithering; ordinary same-state
+  generations do not restart animation. A bounded post-projection master-brightness mechanism remains,
+  while the maintained open-bench profile uses 100% because a 35% physical trial made 8-bit steps more
+  visible.
 
 ## Current implementation snapshot
 
-- SCD41, SCD30, BME280, SGP30, and SPS30 vertical slices are integrated and observed on the reference
-  hardware. The host suite contains fifteen CTest executables.
+- SCD41, SCD30, BME280, SGP30, SPS30, and the optional RGB output slice are integrated and observed on
+  the reference hardware. The host suite contains sixteen CTest executables. RGB projection uses direct
+  physical 8-bit table samples plus three bounded integer endpoint blends, serializes startup/base/overlay
+  timelines, and uses accepted 30-/60-second recovery/fault reminder periods. SPS30 `not_ready` during its
+  internal-cleaning-length gap is not an error; cyan begins only after lifecycle enters `degraded`, not on
+  the first or second acquisition error.
 - The ordinary profile builds one five-device, 16-capability current station view and persists the accepted
   five-device inventory. First enrollment and subsequent valid generation-1 reload/reconciliation were
   observed on target.
 - The selected N16R8 layout keeps 32 KiB system NVS, 32 KiB project NVS, 8 KiB OTA metadata, 128 KiB
   reserved coredump space, and two 4 MiB OTA app slots without a factory app.
+- The current physical-table RGB image is 276,128 bytes, 384 bytes smaller than the preceding fixed-point
+  candidate, with approximately 93% of either 4 MiB app slot free. The preceding candidate's separate
+  five-sensor/no-RGB attribution remains historical evidence; no new no-RGB variant is built solely to
+  refresh that comparison. The one-pixel payload is fixed, and later identical-state chain broadcast
+  costs three bytes per added pixel.
+- Resource proposals are estimated first from static storage, dependency closure, cadence/work, and
+  ownership/stack. The full gate fingerprints profile-sensitive inputs, incrementally builds the default
+  target when unchanged, and rebuilds both default/no-sensors profiles only when that contract changes;
+  `./tools/check-build-profiles.sh measure` forces clean paired attribution for final acceptance.
 - `PERSIST-INVENTORY-01` is complete. Local UI invocation of controlled rescan/replacement, coordinated
   project-wide factory reset, and generic configuration persistence remain later work.
 
 ## Unresolved decisions worth checking first
 
 - `Q-HW-005`, `Q-HW-008`: final populated-bus electrical/timing/recovery package.
-- `Q-HW-013`: physical RGB mapping.
 - `Q-HW-014`: RTC device, bus, backup, synchronization, and trust.
 - `Q-CFG-002`: concrete enabled setting registry/defaults/ranges.
 - `Q-NFR-006`: final adapter blocking/watchdog values.

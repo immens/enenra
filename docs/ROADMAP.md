@@ -31,6 +31,12 @@ The current reference profile is intentionally headless. Before local UI impleme
 
 Open questions for that milestone include resolution and viewing distance, touch versus physical controls, accessibility/contrast, screen-off and night behavior, buffer/resource budgets, and replaceability expectations.
 
+Enclosure lighting may later extend the RGB current-state output from the reference board's single
+on-board pixel to a bounded serial pixel chain, underbody lighting, or multiple independently mapped
+zones. The semantic `StationModel` projection remains shared; the selected enclosure/hardware profile
+must define pixel topology, GPIO/power budget, zone mapping, brightness, and failure behavior before
+independent zones become product requirements.
+
 ## Deferred sensor evolution and maintenance
 
 These items are intentionally absent from the PoC implementation but retained for explicit later

@@ -10,7 +10,7 @@ usage() {
 Usage: ./tools/check.sh [quick|full]
 
   quick   Host tests, formatting, embedded/context policy, shell syntax, and diff checks.
-  full    Quick checks plus ASan/UBSan, Clang-Tidy, and clean target profiles.
+  full    Quick checks plus ASan/UBSan, Clang-Tidy, and cached/fresh target profile validation.
 EOF
 }
 

@@ -5,7 +5,7 @@ Last updated: 2026-08-21
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
-The primary requirement anchors are `ARCH-001` through `ARCH-020`, `DISC-001` through `DISC-019`,
+The primary requirement anchors are `ARCH-001` through `ARCH-021`, `DISC-001` through `DISC-019`,
 `DRV-001` through `DRV-035`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
 `EVAL-001` through `EVAL-013`.
 
@@ -39,7 +39,7 @@ The components divide the work as follows.
 ```mermaid
 flowchart LR
     subgraph platform[ESP-IDF target]
-        idf[ESP-IDF I2C and monotonic time]
+        idf[ESP-IDF I2C, monotonic time, NVS, and RMT]
         nvs[ESP-IDF aqi_data NVS adapter]
         main[main<br/>StationRuntime composition root]
         system[system diagnostics<br/>focused DEBUG only]
@@ -61,19 +61,22 @@ flowchart LR
         bosch[drivers/bosch_env]
         sgp30[drivers/sgp30]
         sps30[drivers/sps30]
+        rgb[rgb_status<br/>pure projection and RMT output]
     end
 
     subgraph shared[shared protocol component]
         sensirion[sensirion_i2c CRC codec]
     end
 
-    idf --> main
-    idf --> nvs
-    nvs --> main
-    idf --> system
+    main --> idf
+    main --> nvs
+    nvs --> idf
     main --> system
+    system --> idf
     main --> core
     main --> optional
+    rgb --> idf
+    rgb --> model
     optional --> contracts
     scd4x --> sensirion
     scd30 --> sensirion
@@ -225,6 +228,49 @@ The implemented feedback paths are:
 | `AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 
 SPS30 and the Bosch environmental driver declare no runtime inputs in the current profile.
+
+### RGB current-state output
+
+The optional `rgb_status` component is the first implemented product presentation subscriber. Its pure
+`RgbStatusProjector` receives one complete `StationSnapshot` pointer only during `update()`, copies no
+model, retains no model pointer, and reduces the current environmental/device/system state to a bounded
+color, intensity, and next-transition deadline. Host tests cover the no-model startup cue, every
+environmental base, recovery, device-status failure, missing/failed device state, and inventory/storage
+fault precedence.
+
+`RgbStatusOutput` owns one ESP-IDF RMT transmit channel, one simple encoder, and a compile-time-sized
+`3 * CONFIG_AQI_RGB_PIXEL_COUNT` GRB payload. It is initialized before inventory/discovery so no-model
+startup is visible and is serviced by the existing station scheduler. Pending sensor-discovery waits wake
+at the earlier of their acquisition deadline and the next RGB deadline, so slow probes cannot silently
+discard animation frames. The output creates no task, queue, timer, or project-owned dynamic allocation.
+RMT initialization/shutdown contains ESP-IDF's bounded internal allocation. Transmission is asynchronous
+with queue depth one. An ISR completion callback clears one lock-free pending flag; the station loop
+schedules a bounded retry while that flag is set instead of blocking or invoking the ESP-IDF flush API
+with an expected zero-timeout condition.
+
+The no-model cue uses a fixed 320-entry physical 8-bit blue-intensity table with one entry per 10 ms,
+avoiding runtime floating point and guaranteeing two complete approximately 3.2-second startup cycles
+even when the first model arrives sooner. Each cycle starts and ends at stable zero and peaks at channel
+level 48. Physical progress tables use the same 10 ms cadence for the 1.2-second environmental-base and
+400 ms overlay transitions. Startup and the first base transition are exclusive; an already-known fault waits
+for both and then begins at phase zero instead of interleaving or entering mid-pattern. Later cyan recovery
+uses one pulse per 30-second cycle, while a persistent device/inventory/storage fault uses two magenta
+pulses per 60-second cycle. A newly entered overlay after startup begins immediately, then keeps the
+environmental base visible for most of its repeat period. Publishing another same-state generation does
+not restart a transition.
+
+RGB projection emits physical 8-bit channel values directly. Transition work uses one fixed progress-table
+lookup plus three bounded integer endpoint blends; no temporal residual/dithering state exists, so a zero
+entry cannot fluctuate between physical levels zero and one. The adapter applies the configured bounded
+integer master-brightness percentage and serializes the result as GRB. Steady endpoints remain exact and
+unchanged physical frames are not submitted again. One private
+`kAnimationStepMs` constant controls the common cadence without changing effect durations; the maintained
+value is 10 ms (100 Hz), while 8 ms provides a bounded 125 Hz comparison profile. The mechanism is retained
+for future enclosure/night-mode integration, while the maintained open-bench brightness is 100%: an
+observed 35% profile reduced the already-low semantic palette to too few physical 8-bit levels and made
+steps more visible. The maintained AI-S3 profile maps one pixel to GPIO48. A configured serial chain
+receives the same semantic state at every pixel; spatial zones/effects remain deferred until enclosure
+topology and power are selected.
 
 ## One recurring cycle
 
@@ -494,6 +540,7 @@ because the current product has no accepted runtime substitution need at those s
 | Indoor attention evaluation | [`components/aqi_core/include/aqi/core/attention.h`](../components/aqi_core/include/aqi/core/attention.h) |
 | Accepted-inventory identity, codec, repository, and reconciliation | [`components/aqi_core/include/aqi/core/inventory.h`](../components/aqi_core/include/aqi/core/inventory.h) |
 | Current multi-device station view | [`components/aqi_core/include/aqi/core/station_model.h`](../components/aqi_core/include/aqi/core/station_model.h) |
+| RGB semantic projection and ESP-IDF RMT output | [`components/rgb_status`](../components/rgb_status) |
 | ESP-IDF NVS inventory adapter | [`main/inventory_nvs.h`](../main/inventory_nvs.h), [`main/inventory_nvs.cpp`](../main/inventory_nvs.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`partitions.csv`](../partitions.csv), [`sdkconfig.defaults`](../sdkconfig.defaults) |
 | ESP-IDF adapter, static composition, scheduler, diagnostics | [`main/sensor_station.cpp`](../main/sensor_station.cpp) |
@@ -523,15 +570,25 @@ device/metric-count mismatch leaves no current generation, and `finish()` publis
 replacement. The model receives the accepted expected-capability mask and represents every accepted
 identity, including missing/replaced/unsupported health, without owning enrollment or replacement.
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
-owning contracts. No
-renderer, RGB subscriber,
-input runtime, external publisher, or concurrent publication mechanism is implemented yet. Product
-current-state outputs are build-selected subscribers to complete generations. Their notification path
-cannot perform output I/O inline or transfer model ownership; a latest-state subscriber may coalesce
-superseded generations. Display pages normally remain projections owned inside one UI subscriber rather
-than becoming core-visible subscribers. The accepted presentation contract requires every enabled local
-presentation subscriber to observe a complete generation within one second of publication; its
-synchronization mechanism must preserve this ownership boundary.
+owning contracts. The RGB subscriber is implemented as a build-selected projection/output pair and is
+serviced after complete-model publication without taking ownership of that model. No display renderer,
+input runtime, external publisher, generic subscriber registry, or concurrent publication mechanism is
+implemented yet. A future output's notification path cannot perform unbounded output I/O inline or
+transfer model ownership; a latest-state subscriber may coalesce superseded generations. Display pages
+normally remain projections owned inside one UI subscriber rather than becoming core-visible subscribers.
+The accepted presentation contract requires every enabled local presentation subscriber to observe a
+complete generation within one second of publication; its synchronization mechanism must preserve this
+ownership boundary.
+
+Human-facing projection has two roles without creating two data models. The ordinary room viewer receives
+the main summary: current condition, need for action, dominant reason, and a visible device/data-health cue
+without sensor-specific knowledge. The technical owner/maintainer reaches per-domain measurement context
+and system/diagnostics for identity, provenance, inventory, configuration, maintenance, and recovery.
+Progressive disclosure is therefore a projection/layout responsibility over the same complete
+`StationModel` plus the bounded startup/system fault state; it does not authorize another acquisition or
+evaluation path. Shared presentation metadata preserves environmental level, device/data-health, urgency,
+factor, and action meaning across display, RGB, and future human-facing clients. Each adapter may omit
+unsupported detail or choose a modality-specific rendering, but cannot reinterpret those semantics.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -543,8 +600,8 @@ PoC does not require a general-purpose local settings subscriber/page. System/di
 quick panel invokes the same presentation-independent configuration transactions for minimal controls
 such as brightness/night mode; inventory acceptance and factory reset retain their existing dedicated
 service ownership. A future Web client may expose the broader registry but cannot become the only network
-bootstrap/recovery path. The RGB subscriber uses steady dim blue only while no complete current model
-exists and does not indicate ordinary publication activity.
+bootstrap/recovery path. The RGB subscriber uses slow dim-blue breathing only while no complete current
+model exists and does not indicate ordinary publication activity.
 
 Measurements, trends/history, text logs, and the bounded diagnostic event ring remain volatile. The
 project does not periodically checkpoint them to non-volatile memory; loss of the complete volatile set on
@@ -569,4 +626,5 @@ The following paths remain outside this implemented flow:
 - generic user-configuration persistence and its enabled setting registry;
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
+- full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
 - MQTT, Home Assistant, network services, and long-term measurement history.

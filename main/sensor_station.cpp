@@ -20,6 +20,9 @@
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
 #include "aqi/core/station_model.h"
+#if CONFIG_AQI_OUTPUT_RGB
+#include "aqi/presentation/rgb_led.h"
+#endif
 #include "diagnostic_log.h"
 #include "inventory_nvs.h"
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
@@ -847,6 +850,9 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
+#if CONFIG_AQI_OUTPUT_RGB
+  presentation::RgbStatusOutput rgb_output{};
+#endif
   core::ProviderProbeResult probe{};
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
   diagnostics::SystemDiagnostics system_diagnostics{};
@@ -878,11 +884,25 @@ struct StationRuntime {
 #endif
 };
 
+void wait_until_startup_deadline(StationRuntime& runtime,
+                                 const core::MonotonicTimeMs deadline_ms) noexcept {
+  while (monotonic_ms() < deadline_ms) {
+    core::MonotonicTimeMs next_action_ms = deadline_ms;
+#if CONFIG_AQI_OUTPUT_RGB
+    next_action_ms = std::min(next_action_ms, runtime.rgb_output.next_action_ms());
+#endif
+    wait_until(next_action_ms);
+#if CONFIG_AQI_OUTPUT_RGB
+    runtime.rgb_output.service(monotonic_ms());
+#endif
+  }
+}
+
 [[nodiscard]] core::ISensorDriver* discover(StationRuntime& runtime,
                                             const core::ProbeEndpoint endpoint) noexcept {
   runtime.probe = runtime.sensor_providers.begin_probe(endpoint, monotonic_ms());
   while (runtime.probe.probe.state == core::ProbeState::pending) {
-    wait_until(runtime.probe.probe.next_action_ms);
+    wait_until_startup_deadline(runtime, runtime.probe.probe.next_action_ms);
     runtime.probe = runtime.sensor_providers.step_probe(runtime.bus, monotonic_ms());
   }
   if (runtime.probe.probe.state != core::ProbeState::matched) {
@@ -1078,16 +1098,18 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
 }
 
 [[nodiscard]] core::MonotonicTimeMs next_deadline(const StationRuntime& runtime) noexcept {
-  if (runtime.driver_count == 0U) {
-    return core::monotonic_deadline_after(monotonic_ms(), 1'000U);
-  }
-  core::MonotonicTimeMs deadline = std::numeric_limits<core::MonotonicTimeMs>::max();
+  core::MonotonicTimeMs deadline = runtime.driver_count == 0U
+                                       ? core::monotonic_deadline_after(monotonic_ms(), 1'000U)
+                                       : std::numeric_limits<core::MonotonicTimeMs>::max();
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {
     deadline = std::min(deadline, runtime.drivers[index].operation.next_action_ms);
   }
   if (runtime.has_input_next_action) {
     deadline = std::min(deadline, runtime.input_next_action_ms);
   }
+#if CONFIG_AQI_OUTPUT_RGB
+  deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
+#endif
   return deadline;
 }
 
@@ -1592,6 +1614,10 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 void run_sensor_station() noexcept {
   static StationRuntime runtime;
 
+#if CONFIG_AQI_OUTPUT_RGB
+  static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
+#endif
+
   ESP_LOGI(kStationLogTag,
            "Starting headless sensor station: SDA=GPIO%d SCL=GPIO%d clock=%dHz "
            "internal_pullups=%s",
@@ -1609,6 +1635,15 @@ void run_sensor_station() noexcept {
 #endif
   if (!initialize_station(runtime)) {
     runtime.bus.shutdown();
+#if CONFIG_AQI_OUTPUT_RGB
+    if (runtime.rgb_output.initialized()) {
+      runtime.rgb_output.set_system_faults({.inventory = true, .storage = true}, monotonic_ms());
+      while (true) {
+        wait_until(runtime.rgb_output.next_action_ms());
+        runtime.rgb_output.service(monotonic_ms());
+      }
+    }
+#endif
     return;
   }
 
@@ -1617,6 +1652,9 @@ void run_sensor_station() noexcept {
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
+#if CONFIG_AQI_OUTPUT_RGB
+    runtime.rgb_output.service(now_ms);
+#endif
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     update_canonical(runtime, now_ms, runtime.cycle_id);
@@ -1631,6 +1669,9 @@ void run_sensor_station() noexcept {
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
+#if CONFIG_AQI_OUTPUT_RGB
+      runtime.rgb_output.publish(nullptr, now_ms);
+#endif
       ESP_LOGE(kEvaluatorLogTag, AQI_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
@@ -1656,6 +1697,9 @@ void run_sensor_station() noexcept {
       ESP_LOGE(kStationLogTag, AQI_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
                runtime.cycle_id.value, kPhaseSnapshot, static_cast<unsigned>(station_model_status));
     }
+#if CONFIG_AQI_OUTPUT_RGB
+    runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
+#endif
 
     if (accepted_measurement) {
       log_debug_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);

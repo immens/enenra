@@ -186,7 +186,7 @@ needed; review template/static-polymorphism use for duplicated code size.
 | `./tools/check-format.sh` | Repository C/C++ formatting |
 | `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, ownership, safe virtual destructors, and explicit override diagnostics |
 | `./tools/check-embedded.sh` | Header extension/docs and prohibited project-owned allocation facilities |
-| `./tools/check-build-profiles.sh` | Clean-default versus sensor-disabled source/image selection and component/object resource attribution |
+| `./tools/check-build-profiles.sh` | Fingerprinted default/sensor-disabled graph exclusion; clean paired attribution in explicit `measure` mode or after profile-contract change |
 | host CMake/CTest commands | Deterministic hardware-independent behavior |
 | `./tools/idf.sh build` | Default ESP32-S3 profile, warnings and frame/VLA guards |
 | `git diff --check` | Patch whitespace integrity |

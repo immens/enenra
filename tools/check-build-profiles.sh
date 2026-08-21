@@ -3,12 +3,42 @@
 set -euo pipefail
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly mode="${1:-auto}"
 readonly default_build_directory="${project_root}/build-profile-default"
 readonly default_config="${default_build_directory}/sdkconfig"
 readonly no_sensors_build_directory="${project_root}/build-profile-no-sensors"
 readonly no_sensors_config="${no_sensors_build_directory}/sdkconfig"
 readonly default_defaults="${project_root}/sdkconfig.defaults"
 readonly no_sensors_defaults="${default_defaults};${project_root}/profiles/no-sensors.sdkconfig.defaults"
+readonly profile_stamp_name=".aqi-profile-contract.sha256"
+
+usage() {
+    cat <<'EOF'
+Usage: ./tools/check-build-profiles.sh [auto|measure]
+
+  auto     Rebuild both profiles and report their exact delta only when profile-sensitive inputs changed.
+           Otherwise build the default profile incrementally and reuse validated exclusion evidence.
+  measure  Force clean paired profile builds and exact component/file resource attribution.
+EOF
+}
+
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 2
+fi
+
+case "${mode}" in
+    auto | measure) ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
 readonly components_report="$(mktemp "${TMPDIR:-/tmp}/aqi-size-components.XXXXXX.json")"
 readonly files_report="$(mktemp "${TMPDIR:-/tmp}/aqi-size-files.XXXXXX.json")"
 
@@ -16,6 +46,66 @@ cleanup() {
     rm -f -- "${components_report}" "${files_report}"
 }
 trap cleanup EXIT
+
+compute_profile_fingerprint() {
+    local file
+    local relative
+    local -a inputs=()
+
+    for file in \
+        "${project_root}/CMakeLists.txt" \
+        "${project_root}/sdkconfig.defaults" \
+        "${project_root}/partitions.csv" \
+        "${project_root}/main/sensor_station.cpp" \
+        "${project_root}/tools/check-build-profiles.sh" \
+        "${project_root}/tools/check-driver-integration.py" \
+        "${project_root}/tools/idf.sh"; do
+        if [[ -f "${file}" ]]; then
+            inputs+=("${file}")
+        fi
+    done
+
+    while IFS= read -r file; do
+        inputs+=("${file}")
+    done < <(
+        find "${project_root}/components" "${project_root}/drivers" "${project_root}/main" \
+            "${project_root}/profiles" -type f \
+            \( -name 'CMakeLists.txt' -o -name 'Kconfig*' -o -name '*.cmake' \
+            -o -name '*.sdkconfig.defaults' \) -print | sort
+    )
+
+    {
+        printf 'idf-version\n'
+        "${project_root}/tools/idf.sh" --version
+        printf 'profile-inputs\n'
+        for file in "${inputs[@]}"; do
+            relative="${file#"${project_root}/"}"
+            printf '%s ' "${relative}"
+            shasum -a 256 "${file}" | awk '{print $1}'
+        done
+    } | shasum -a 256 | awk '{print $1}'
+}
+
+profile_cache_valid() {
+    local build_directory
+    local recorded_fingerprint
+    local required
+
+    for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
+        if [[ ! -f "${build_directory}/${profile_stamp_name}" ]]; then
+            return 1
+        fi
+        IFS= read -r recorded_fingerprint < "${build_directory}/${profile_stamp_name}"
+        if [[ "${recorded_fingerprint}" != "${profile_fingerprint}" ]]; then
+            return 1
+        fi
+        for required in sdkconfig build.ninja esp32_aqi_station.map esp32_aqi_station.bin; do
+            if [[ ! -f "${build_directory}/${required}" ]]; then
+                return 1
+            fi
+        done
+    done
+}
 
 assert_diagnostic_baud() {
     local config="$1"
@@ -37,59 +127,111 @@ assert_partition_profile() {
     fi
 }
 
-for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
-    if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
-        "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
+assert_profile_contract() {
+    if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
+        echo "The default profile did not derive CONFIG_AQI_SENSOR_STATION." >&2
+        exit 1
     fi
-    rm -f -- "${build_directory}/sdkconfig" "${build_directory}/sdkconfig.old"
-done
+    if ! rg -q '^CONFIG_AQI_OUTPUT_RGB=y$' "${default_config}"; then
+        echo "The default profile did not enable the RGB output." >&2
+        exit 1
+    fi
+    if ! rg -q '^CONFIG_AQI_RGB_BRIGHTNESS_PERCENT=100$' "${default_config}"; then
+        echo "The default profile did not retain the accepted 100% RGB bench brightness." >&2
+        exit 1
+    fi
+    if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
+        echo "The no-sensors profile unexpectedly enables CONFIG_AQI_SENSOR_STATION." >&2
+        exit 1
+    fi
+    if rg -q '^CONFIG_AQI_OUTPUT_RGB=y$' "${no_sensors_config}"; then
+        echo "The minimal no-sensors profile unexpectedly enables the RGB output." >&2
+        exit 1
+    fi
+    assert_diagnostic_baud "${default_config}"
+    assert_diagnostic_baud "${no_sensors_config}"
+    assert_partition_profile "${default_config}"
+    assert_partition_profile "${no_sensors_config}"
 
-"${project_root}/tools/idf.sh" -B "${default_build_directory}" \
-    -D "SDKCONFIG=${default_config}" \
-    -D "SDKCONFIG_DEFAULTS=${default_defaults}" \
-    reconfigure
+    if ! rg -q 'components/rgb_status/rgb_status/rgb_led.cpp' \
+        "${default_build_directory}/build.ninja"; then
+        echo "The default graph does not compile the RGB adapter." >&2
+        exit 1
+    fi
+    if rg -q 'components/rgb_status/rgb_status/(rgb_led|rgb_status)\.cpp' \
+        "${no_sensors_build_directory}/build.ninja"; then
+        echo "The minimal graph still compiles the disabled RGB implementation." >&2
+        exit 1
+    fi
 
-if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
-    echo "The default profile did not derive CONFIG_AQI_SENSOR_STATION." >&2
-    exit 1
+    python3 "${project_root}/tools/check-driver-integration.py" \
+        --default-config "${default_config}" \
+        --no-sensors-config "${no_sensors_config}" \
+        --default-build-ninja "${default_build_directory}/build.ninja" \
+        --no-sensors-build-ninja "${no_sensors_build_directory}/build.ninja"
+}
+
+clean_and_build_profiles() {
+    local build_directory
+
+    for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
+        if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
+            "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
+        fi
+        rm -f -- "${build_directory}/sdkconfig" "${build_directory}/sdkconfig.old" \
+            "${build_directory}/${profile_stamp_name}"
+    done
+
+    "${project_root}/tools/idf.sh" -B "${default_build_directory}" \
+        -D "SDKCONFIG=${default_config}" \
+        -D "SDKCONFIG_DEFAULTS=${default_defaults}" \
+        reconfigure
+    "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
+
+    "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" \
+        -D "SDKCONFIG=${no_sensors_config}" \
+        -D "SDKCONFIG_DEFAULTS=${no_sensors_defaults}" \
+        reconfigure
+    "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
+}
+
+report_profile_size() {
+    "${project_root}/tools/idf.sh" -B "${default_build_directory}" size-components \
+        --format json2 \
+        --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
+        --output-file "${components_report}"
+    "${project_root}/tools/idf.sh" -B "${default_build_directory}" size-files \
+        --format json2 \
+        --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
+        --output-file "${files_report}"
+    python3 "${project_root}/tools/report-size.py" \
+        --enabled-bin "${default_build_directory}/esp32_aqi_station.bin" \
+        --disabled-bin "${no_sensors_build_directory}/esp32_aqi_station.bin" \
+        --build-directory "${default_build_directory}" \
+        --components "${components_report}" \
+        --files "${files_report}"
+}
+
+readonly profile_fingerprint="$(compute_profile_fingerprint)"
+fresh_profiles=false
+
+if [[ "${mode}" == "measure" ]] || ! profile_cache_valid; then
+    fresh_profiles=true
+    echo "Profile-sensitive inputs changed or exact measurement was requested; rebuilding both profiles."
+    clean_and_build_profiles
+else
+    echo "Profile contract unchanged; building the default profile incrementally."
+    "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
 fi
-assert_diagnostic_baud "${default_config}"
-assert_partition_profile "${default_config}"
 
-"${project_root}/tools/idf.sh" -B "${default_build_directory}" build
+assert_profile_contract
 
-"${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" \
-    -D "SDKCONFIG=${no_sensors_config}" \
-    -D "SDKCONFIG_DEFAULTS=${no_sensors_defaults}" \
-    reconfigure
-
-if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
-    echo "The no-sensors profile unexpectedly enables CONFIG_AQI_SENSOR_STATION." >&2
-    exit 1
+if [[ "${fresh_profiles}" == true ]]; then
+    report_profile_size
+    printf '%s\n' "${profile_fingerprint}" > "${default_build_directory}/${profile_stamp_name}"
+    printf '%s\n' "${profile_fingerprint}" > "${no_sensors_build_directory}/${profile_stamp_name}"
+else
+    echo "Paired resource attribution reused; run './tools/check-build-profiles.sh measure' to refresh it."
 fi
-assert_diagnostic_baud "${no_sensors_config}"
-assert_partition_profile "${no_sensors_config}"
 
-"${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
-
-python3 "${project_root}/tools/check-driver-integration.py" \
-    --default-config "${default_config}" \
-    --no-sensors-config "${no_sensors_config}" \
-    --default-build-ninja "${default_build_directory}/build.ninja" \
-    --no-sensors-build-ninja "${no_sensors_build_directory}/build.ninja"
-
-"${project_root}/tools/idf.sh" -B "${default_build_directory}" size-components \
-    --format json2 \
-    --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
-    --output-file "${components_report}"
-"${project_root}/tools/idf.sh" -B "${default_build_directory}" size-files \
-    --format json2 \
-    --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
-    --output-file "${files_report}"
-python3 "${project_root}/tools/report-size.py" \
-    --enabled-bin "${default_build_directory}/esp32_aqi_station.bin" \
-    --disabled-bin "${no_sensors_build_directory}/esp32_aqi_station.bin" \
-    --build-directory "${default_build_directory}" \
-    --components "${components_report}" \
-    --files "${files_report}"
-echo "Optional-component build-profile checks passed."
+echo "Optional-component build-profile checks passed (${mode})."

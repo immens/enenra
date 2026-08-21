@@ -279,10 +279,13 @@ TEST_CASE("SPS30 publishes ten metrics atomically after data-ready and gates sta
   CHECK_EQ(result.metrics[9].value.float32_value, 0.5F);
   CHECK_EQ(driver->state(), DriverState::operational);
 
-  result = collect_measurement(*driver, bus, 31'000, false);
-  CHECK_EQ(result.status, OperationStatus::not_ready);
-  CHECK(result.metrics.empty());
-  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+  for (MonotonicTimeMs now_ms = 31'000; now_ms <= 40'000; now_ms += 1'000) {
+    result = collect_measurement(*driver, bus, now_ms, false);
+    CHECK_EQ(result.status, OperationStatus::not_ready);
+    CHECK(result.metrics.empty());
+    CHECK_EQ(driver->state(), DriverState::operational);
+    CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+  }
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

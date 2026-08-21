@@ -40,13 +40,17 @@ Correctness, clarity, and measured efficiency are the outcomes, in that order:
    control/data flow direct enough to review. Beauty means low accidental complexity and a small honest
    surface, not the maximum number of patterns, classes, or layers.
 3. **Efficient:** keep flash, RAM, stack, runtime work, and indirect dispatch appropriate for the MCU and
-   measure material trade-offs. When behaviorally equivalent forms differ in resource cost, prefer the
-   lower-cost form unless the alternative has a concrete maintainability benefit worth that measured cost.
+   estimate material trade-offs before paying for target variants, then measure where the estimate can
+   affect a budget or decision. When behaviorally equivalent forms differ in resource cost, prefer the
+   lower-cost form unless the alternative has a concrete maintainability benefit worth that cost.
 
 SOLID, design patterns, static analysis, and size reports are tools for reaching these outcomes. None is a
 standalone reason to refactor working code or create an abstraction. Evidence depth is proportional to the
-cost and risk of the decision: a new seam needs a current variation point; a resource claim needs a
-reproducible measurement; a readability claim must make the contract or flow materially easier to review.
+cost and risk of the decision: a new seam needs a current variation point; a resource proposal first needs
+a bounded estimate of storage, cadence/work, ownership/stack, and dependency closure; an exact resource
+claim needs a reproducible measurement only when the estimate is close to a budget, uncertain/nonlinear,
+physically observable, or part of final acceptance. A readability claim must make the contract or flow
+materially easier to review.
 
 ## Embedded design principles
 
@@ -91,9 +95,13 @@ reproducible measurement; a readability claim must make the contract or flow mat
   linked-list/cache and RAM cost. An isolated development profile may compile DEBUG diagnostics for one
   selected stable project tag, a comma-separated set of tags, or all project-owned call sites;
   unselected owners and ESP-IDF subsystems retain the ordinary level, and raw/high-rate DEBUG call sites
-  and strings do not enter the ordinary image. Paired clean profile builds
-  report the complete image delta separately from component/object code, read-only data, and static RAM;
-  dependency-closure delta is never presented as the size of one driver.
+  and strings do not enter the ordinary image. The ordinary full gate fingerprints Kconfig, CMake,
+  profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity. An
+  unchanged fingerprint incrementally rebuilds the default image and reuses validated no-sensors graph
+  evidence; a changed fingerprint rebuilds both profiles and refreshes attribution. Explicit `measure`
+  mode always performs paired clean builds and reports the complete image delta separately from
+  component/object code, read-only data, and static RAM. Dependency-closure delta is never presented as
+  the size of one driver, and cached evidence is never reported as a fresh exact delta.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
   multi-driver stream is not constrained by the earlier 115200 diagnostic transport. ESP-IDF's custom
   UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
@@ -149,7 +157,7 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the fifteen current CTest executables; both normal and ASan/UBSan profiles use the same
+once and linked into the sixteen current CTest executables; both normal and ASan/UBSan profiles use the same
 registrations and compile with exceptions and RTTI disabled.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
@@ -333,8 +341,43 @@ measured decision, hash/license review, and the full repository gate.
   not perform output I/O inline. Subscribers that require only current state may coalesce older
   generations rather than queue/copy them. Static composition does not require runtime plugin discovery,
   dynamic callback registration, or allocation. A display page normally remains internal to the one UI
-  subscriber. RGB environmental/recovery/fault projection is fixed by `DEC-092`; its startup indication,
-  steady dim-blue startup state is fixed by `DEC-093`, and exact electrical values/board GPIO remain open.
+  subscriber. The implemented RGB output separates a host-tested pure model projector from an ESP-IDF
+  RMT adapter, uses the existing scheduler rather than a private task/timer, and owns a fixed
+  `3 * pixel_count` payload. The maintained profile drives one on-board pixel on GPIO48. A fixed 320-entry
+  physical 8-bit intensity table supplies each 10 ms frame of two guaranteed 3.2-second perceptually
+  shaped dim-blue startup cycles from zero to zero; fixed physical progress tables directly index the
+  1.2-second environmental-base and 400 ms overlay edges at the same 100 Hz cadence. There is no temporal
+  dithering or residual quantizer, so stable zero table entries cannot alternate with level one. Runtime
+  work is limited to three bounded integer endpoint blends for a transition frame; unchanged output frames
+  are skipped. One RMT completion callback clears a lock-free pending flag so a busy
+  channel schedules a retry without blocking or producing an expected-timeout error. Discovery waits
+  service output deadlines. Startup and the first base
+  transition are exclusive, after which a queued overlay starts from phase zero. Recovery emits one pulse
+  per 30 seconds and persistent fault emits two pulses per 60 seconds; a new post-startup fault begins
+  immediately while the environmental base occupies most of each repeat period. The adapter retains
+  bounded post-projection master-brightness scaling, but the maintained open-bench profile is 100% after a
+  35% physical trial made 8-bit steps more visible. These choices avoid runtime floating point and private
+  scheduling objects; ordinary same-state model publication does not restart an effect.
+  Environmental/recovery/fault projection and the mapping are fixed by `DEC-092`/`DEC-096`/`DEC-097`.
+- Materializing every base/overlay color-pair frame would duplicate the same progress curve into roughly
+  7 KiB of tables, while the retained endpoint blend performs only three small integer operations on sparse
+  100 Hz transition frames. This estimate rejects the larger representation without running a build
+  matrix; exact target attribution remains a final-gate measurement rather than a prerequisite for the
+  design choice.
+- The current physical-table RGB image is `276,128 B`, 384 bytes smaller than the preceding
+  fixed-point/quantized candidate and leaves 93% of either 4 MiB OTA slot free. Earlier clean maintained
+  profiles with the same five sensors attributed `25,968 B` of binary, `539 B` of
+  static data/BSS, and `4,697 B` of executable DIRAM to the complete RGB/RMT/DMA dependency closure. The
+  earlier `librgb_status.a` itself contributed 3,829 bytes; the RMT/DMA platform closure still dominated.
+  That component delta remains historical comparison evidence; a separate no-RGB variant is not rebuilt
+  solely to refresh it when the theoretical choice is already clear and the complete default image is far
+  inside its slot budget.
+  One one-pixel WS2812 transmission occupies approximately 109 microseconds, so continuous 100 Hz updates
+  consume at most about 1.1% of the RMT channel's wall time before identical-frame suppression. CPU work
+  remains bounded integer endpoint blending and is not presented as a measured global CPU
+  percentage. Each additional configured pixel adds exactly three bytes to the fixed payload and about
+  30 microseconds of WS2812 wire time per update; enclosure power is expected to dominate before compute
+  or storage does.
 - PoC has no general-purpose local settings page. Minimal display controls call the common configuration
   contract from system/diagnostics or a bounded quick panel. A future Web client may expose the broader
   registry, but it does not own validation/persistence and cannot be the sole bootstrap/recovery route.

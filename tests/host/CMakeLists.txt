@@ -72,6 +72,15 @@ target_compile_definitions(aqi_core_host PUBLIC
 )
 aqi_configure_host_target(aqi_core_host)
 
+add_library(rgb_status_host STATIC
+    ../../components/rgb_status/rgb_status/rgb_status.cpp
+)
+target_include_directories(rgb_status_host PUBLIC
+    ../../components/rgb_status/include
+)
+target_link_libraries(rgb_status_host PUBLIC aqi_core_host)
+aqi_configure_host_target(rgb_status_host)
+
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
 )
@@ -143,6 +152,7 @@ target_link_libraries(sps30_host PUBLIC aqi_core_host sensirion_i2c_host)
 aqi_configure_host_target(sps30_host)
 
 add_subdirectory(core)
+add_subdirectory(components/rgb_status)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bosch_env)
 add_subdirectory(drivers/scd4x)

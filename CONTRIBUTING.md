@@ -47,6 +47,10 @@ ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventin
   namespaces, public include paths, and Kconfig symbols, but do not repeat it in component names/log tags.
 - Evaluate optional-feature size through `./tools/check-build-profiles.sh`; do not call the complete
   enabled-versus-disabled image delta the size of one driver.
+- Before creating target variants for a resource hypothesis, estimate its order of magnitude from static
+  bytes, dependency closure, operations per update, update cadence, and ownership/stack changes. Measure
+  only when that bound could affect a budget or design choice, is uncertain/nonlinear, changes physical
+  behavior, or is required for final acceptance.
 - Add or update host tests, requirement traceability, decisions, and handoff documents in the same change.
 
 Host tests mirror the production tree at subsystem granularity: mandatory domain tests go in
@@ -77,10 +81,13 @@ Run the complete maintained handoff gate before declaring a task complete:
 ```
 
 The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
-Clang-Tidy, shell syntax, patch whitespace, the static sensor-driver integration contract, and clean
-default/no-sensors target builds with size attribution. Run a focused `tools/check-*.sh` script directly
-when diagnosing its output; do not replace
-the complete handoff gate with an undocumented subset.
+Clang-Tidy, shell syntax, patch whitespace, the static sensor-driver integration contract, and the target
+profile contract. Profile-sensitive Kconfig/CMake/composition/toolchain inputs are fingerprinted. When
+unchanged, the gate incrementally builds the default profile and reuses previously validated no-sensors
+exclusion evidence; when changed, it rebuilds both profiles and refreshes exact size attribution. Run
+`./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
+size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
+output; do not replace the complete handoff gate with an undocumented subset.
 
 The checked-in ESP-IDF wrapper selects Ninja unless an explicit generator is supplied. Host CMake build
 and CTest steps also request native parallel scheduling. Do not hard-code a repository-wide job count;

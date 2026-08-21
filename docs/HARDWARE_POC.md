@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-08-19
+Last updated: 2026-08-21
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | ESP-IDF v6.0.2 |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | Bounded USB/UART diagnostics; no display or input module selected |
+| Current presentation | Optional on-board RGB status pixel plus bounded USB/UART diagnostics; no display or input module selected |
 
 The N16R8 memory configuration is confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -27,9 +27,10 @@ The N16R8 memory configuration is confirmed by the [official Espressif module da
 - GPIO0, GPIO3, GPIO45, and GPIO46 are strapping pins and are not assigned to PoC peripherals, following the [official ESP32-S3 GPIO restrictions](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32s3/api-reference/peripherals/gpio.html).
 - GPIO35, GPIO36, and GPIO37 are not assigned because the N16R8 module uses octal PSRAM, as documented by the [ESP32-S3-DevKitC-1 guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
 - GPIO39 through GPIO42 remain available for JTAG/debug.
-- Published AI-S3 material disagrees whether the on-board RGB data line is GPIO47 or GPIO48. Its product
-  role is accepted as one local `StationModel` output subscriber, but both pins remain unassigned until the
-  actual board is probed and the electrical/profile mapping is fixed (`Q-HW-013`, `DEC-091`).
+- A visually distinct two-candidate probe on the actual reference carrier established that the on-board
+  WS2812B-compatible RGB pixel is driven by GPIO48. GPIO47 produced no LED response. The maintained
+  profile therefore reserves GPIO48 for this optional local `StationModel` output and leaves GPIO47
+  unassigned (`DEC-096`).
 - The native ESP32-S3 USB connector is the verified flashing, monitoring, and ROM-recovery path. The CH343P connector is optional (`DEC-040`).
 
 ## Active sensor bus
@@ -68,6 +69,52 @@ termination, and shall use bounded communication/error evidence for the populate
 pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
+
+On 2026-08-21 a bounded WS2812B probe drove the GPIO47 candidate red and the GPIO48 candidate green. The
+single on-board pixel showed green, while GPIO47 produced no visible response. The subsequent ordinary
+firmware initialized one pixel on GPIO48, restored the maintained N16R8 partition table after the probe,
+loaded accepted-inventory generation 1, reconciled all five devices, and published complete station
+models. This proves the mapping and normal output path for this carrier; it does not characterize signal
+margin, external pixel chains, enclosure lighting, or long-duration LED behavior.
+
+The first RGB implementation was then reset repeatedly both by the board reset control and by removing
+power. The owner observed retained/final amber, a sub-second blue interval, and amber again, but no
+perceptible breathing. That negative human-interface result motivated a guaranteed human-visible startup
+cue in `DEC-097`. The next revision produced exactly one recognizable breath, but its 100 ms brightness
+steps and non-zero starting level remained visible. A later two-breath revision improved the curve, while
+its off-to-breath onset still appeared abrupt and its base transition too short. Code inspection found
+that pending sensor-discovery waits did not service RGB deadlines; the scheduler now corrects that path.
+The current candidate directly indexes 320 physical 8-bit samples per breath at 10 ms spacing and uses
+fixed physical progress tables at the same cadence. It retains only three bounded integer endpoint blends
+for direct color transitions and has no temporal residual/dithering state near zero.
+
+A 35% post-projection master-brightness trial made the limited 8-bit physical levels more visible rather
+than less, so the mechanism remains implemented but the open-bench profile returns to 100%. With SGP30
+physically disconnected, the owner observed the intended cyan recovery followed by double-magenta
+accepted-device fault while the amber environmental base remained present without passing through off.
+The rapid repetition looked like an urgent alarm rather than a service reminder. A calmer physically
+observed candidate was materially better, but the owner selected a final one-pulse/30-second recovery and
+double-pulse/60-second persistent-fault cadence. Cold power-up with the accepted SGP30 missing also exposed
+startup, environmental-base, and fault timelines interleaving into a confusing sequence. The current
+candidate serializes the two startup breaths, first base transition, and any queued overlay; it preserves
+400 ms direct overlay edges and begins the queued pattern at phase zero. The 30-/60-second cadence,
+serialized cold-start sequence, and directly sampled near-zero behavior still require physical observation
+and are not inferred from host timing tests alone.
+
+The preceding `276,512`-byte candidate was flashed on 2026-08-21 after replacing a zero-timeout RMT busy
+probe with a bounded completion callback and lock-free pending flag. An approximately 11-second UART
+observation showed normal RGB initialization, valid accepted-inventory generation 1, reconciliation of
+all five devices, and no RMT timeout/error record. This verifies the non-blocking target transport path;
+the animation appearance and missing-device timing still require the owner's visual observation. The
+current physical-table candidate is `276,128` bytes and was subsequently flashed. Its bounded UART
+observation again loaded valid inventory generation 1, reconciled all five devices, and showed ordinary
+initialization without acquisition/recovery errors; visual acceptance remains separate.
+
+On literal cold power application the pixel may show amber before application initialization, even though
+the firmware transmits black as soon as the RGB adapter starts. This pre-application interval cannot be
+eliminated reliably by later GPIO configuration. A future hardware observation shall first test a defined
+DIN pull-down; if that is insufficient, default-off pixel power switching is the deterministic option.
+No pull is assigned blindly to strapping, flash/PSRAM, USB, or debug pins.
 
 On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashed through the native USB path, and run on the populated GPIO5/GPIO6 bus.
 
