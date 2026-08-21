@@ -1,4 +1,4 @@
-#include "inventory_nvs.h"
+#include "platform/inventory_nvs.h"
 
 #include "esp_err.h"
 #include "nvs_flash.h"

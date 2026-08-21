@@ -1,0 +1,98 @@
+#pragma once
+
+/// @file
+/// @brief Immutable device endpoints and capability sets for the maintained station composition.
+
+#include <array>
+#include <cstdint>
+
+#include "aqi/core/metric.h"
+#include "aqi/core/profile_capacity.h"
+#include "aqi/core/sensor_driver.h"
+#include "platform/esp_i2c_bus.h"
+#include "sdkconfig.h"
+#include "soc/soc_caps.h"
+
+namespace aqi::station::profile {
+
+inline constexpr int kDefaultTransactionTimeoutMs = 100;
+inline constexpr int kScd30TransactionTimeoutMs = 250;
+inline constexpr std::uint32_t kScd30ClockHz = 50'000;
+inline constexpr std::uint32_t kScd30SclWaitUs = 200'000;
+
+inline constexpr std::uint8_t kSensorI2cController = 0;
+inline constexpr std::uint8_t kSystemI2cController = 1;
+inline constexpr std::uint8_t kSensorLogicalBusId = 0;
+static_assert(SOC_HP_I2C_NUM == 2U);
+static_assert(kSensorI2cController != kSystemI2cController);
+
+inline constexpr I2cBusHardwareProfile kSensorI2cBusHardware{
+    .controller = kSensorI2cController,
+    .sda_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SENSOR_I2C_SDA_GPIO),
+    .scl_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SENSOR_I2C_SCL_GPIO),
+    .enable_internal_pullups = CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS,
+};
+
+#if CONFIG_AQI_DRIVER_SCD41
+inline constexpr core::ProbeEndpoint kScd41Endpoint{kSensorLogicalBusId, 0x62};
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+inline constexpr core::ProbeEndpoint kScd30Endpoint{kSensorLogicalBusId, 0x61};
+#endif
+#if CONFIG_AQI_DRIVER_BOSCH_ENV
+inline constexpr core::ProbeEndpoint kBoschEndpoint{kSensorLogicalBusId, 0x76};
+#endif
+#if CONFIG_AQI_DRIVER_SGP30
+inline constexpr core::ProbeEndpoint kSgp30Endpoint{kSensorLogicalBusId, 0x58};
+#endif
+#if CONFIG_AQI_DRIVER_SPS30
+inline constexpr core::ProbeEndpoint kSps30Endpoint{kSensorLogicalBusId, 0x69};
+#endif
+
+inline constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
+#if CONFIG_AQI_DRIVER_SGP30
+    {.address = 0x58,
+     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_AQI_DRIVER_SCD30
+    {.address = 0x61,
+     .scl_speed_hz = kScd30ClockHz,
+     .scl_wait_us = kScd30SclWaitUs,
+     .transaction_timeout_ms = kScd30TransactionTimeoutMs},
+#endif
+#if CONFIG_AQI_DRIVER_SCD41
+    {.address = 0x62,
+     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_AQI_DRIVER_SPS30
+    {.address = 0x69,
+     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_AQI_DRIVER_BOSCH_ENV
+    {.address = 0x76,
+     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+    {.address = 0x77,
+     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+});
+static_assert(kI2cEndpointProfiles.size() == core::kSensorEndpointCapacity);
+
+inline constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({
+    core::CapabilityId::pm_mass_concentration_1_0,
+    core::CapabilityId::pm_mass_concentration_2_5,
+    core::CapabilityId::pm_mass_concentration_4_0,
+    core::CapabilityId::pm_mass_concentration_10,
+    core::CapabilityId::pm_number_concentration_0_5,
+    core::CapabilityId::pm_number_concentration_1_0,
+    core::CapabilityId::pm_number_concentration_2_5,
+    core::CapabilityId::pm_number_concentration_4_0,
+    core::CapabilityId::pm_number_concentration_10,
+    core::CapabilityId::typical_particle_size,
+});
+
+}  // namespace aqi::station::profile

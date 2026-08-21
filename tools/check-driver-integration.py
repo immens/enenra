@@ -10,13 +10,15 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DRIVERS = ROOT / "drivers"
-DEFAULTS = (ROOT / "sdkconfig.defaults").read_text(encoding="utf-8")
-NO_SENSORS = (ROOT / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
-STATION = (ROOT / "main/sensor_station.cpp").read_text(encoding="utf-8")
-MAIN_CMAKE = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
-APP_MAIN = (ROOT / "main/app_main.cpp").read_text(encoding="utf-8")
-MAIN_KCONFIG = (ROOT / "main/Kconfig.projbuild").read_text(encoding="utf-8")
+FIRMWARE = ROOT / "firmware"
+DRIVERS = FIRMWARE / "drivers"
+DEFAULTS = (FIRMWARE / "sdkconfig.defaults").read_text(encoding="utf-8")
+NO_SENSORS = (FIRMWARE / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
+STATION = (FIRMWARE / "main/station/sensor_station.cpp").read_text(encoding="utf-8")
+STATION_PROFILE = (FIRMWARE / "main/station/station_profile.h").read_text(encoding="utf-8")
+MAIN_CMAKE = (FIRMWARE / "main/CMakeLists.txt").read_text(encoding="utf-8")
+APP_MAIN = (FIRMWARE / "main/app_main.cpp").read_text(encoding="utf-8")
+MAIN_KCONFIG = (FIRMWARE / "main/Kconfig.projbuild").read_text(encoding="utf-8")
 
 CONFIG_RE = re.compile(r"(?m)^\s*config\s+(AQI_DRIVER_[A-Z0-9_]+)\s*$")
 LIVE_CAPACITY_FIELDS = {
@@ -79,8 +81,11 @@ def main() -> int:
     declared_capacity_symbols: set[str] = set()
 
     if not re.search(r"(?m)^\s*config\s+AQI_SENSOR_STATION\s*$", MAIN_KCONFIG):
-        fail("main/Kconfig.projbuild must define hidden AQI_SENSOR_STATION", failures)
-    for path, text in (("main/CMakeLists.txt", MAIN_CMAKE), ("main/app_main.cpp", APP_MAIN)):
+        fail("firmware/main/Kconfig.projbuild must define hidden AQI_SENSOR_STATION", failures)
+    for path, text in (
+        ("firmware/main/CMakeLists.txt", MAIN_CMAKE),
+        ("firmware/main/app_main.cpp", APP_MAIN),
+    ):
         if "CONFIG_AQI_SENSOR_STATION" not in text:
             fail(f"{path} must gate station composition with CONFIG_AQI_SENSOR_STATION", failures)
 
@@ -136,13 +141,24 @@ def main() -> int:
         if config_token not in cmake:
             fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
         if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
-            fail(f"sdkconfig.defaults must explicitly enable {config_token}", failures)
+            fail(f"firmware/sdkconfig.defaults must explicitly enable {config_token}", failures)
         if not re.search(
             rf"(?m)^\s*#\s*{re.escape(config_token)}\s+is\s+not\s+set\s*$", NO_SENSORS
         ):
-            fail(f"profiles/no-sensors.sdkconfig.defaults must explicitly disable {config_token}", failures)
+            fail(
+                f"firmware/profiles/no-sensors.sdkconfig.defaults must explicitly disable {config_token}",
+                failures,
+            )
         if config_token not in STATION:
-            fail(f"main/sensor_station.cpp must conditionally register {config_token}", failures)
+            fail(
+                f"firmware/main/station/sensor_station.cpp must conditionally register {config_token}",
+                failures,
+            )
+        if config_token not in STATION_PROFILE:
+            fail(
+                f"firmware/main/station/station_profile.h must conditionally profile {config_token}",
+                failures,
+            )
 
         registration_headers = sorted(
             (directory / "include/aqi/sensors").glob("*_registration.h")
@@ -161,20 +177,22 @@ def main() -> int:
                 fail(f"{header.relative_to(ROOT)} must declare one register_*_provider function", failures)
             else:
                 if include_name not in STATION:
-                    fail(f"main/sensor_station.cpp must include {include_name}", failures)
+                    fail(
+                        f"firmware/main/station/sensor_station.cpp must include {include_name}",
+                        failures,
+                    )
                 if register_functions[0] not in STATION:
                     fail(
-                        f"main/sensor_station.cpp must call {register_functions[0]} for {config_token}",
+                        "firmware/main/station/sensor_station.cpp must call "
+                        f"{register_functions[0]} for {config_token}",
                         failures,
                     )
 
-        host_directory = ROOT / "tests/host/drivers" / directory.name
+        host_directory = FIRMWARE / "tests/host/drivers" / directory.name
         if not (host_directory / "CMakeLists.txt").is_file():
             fail(f"{host_directory.relative_to(ROOT)} must own a host-test CMakeLists.txt", failures)
         if not (directory / "README.md").is_file():
             fail(f"{directory.relative_to(ROOT)} must document its integration and evidence", failures)
-        if f"drivers/{directory.name}/" not in (ROOT / "README.md").read_text(encoding="utf-8"):
-            fail(f"README.md repository layout must list drivers/{directory.name}/", failures)
 
     if not drivers:
         fail("No optional sensor driver components were discovered", failures)
@@ -235,11 +253,11 @@ def main() -> int:
                 if source in no_sensors_graph:
                     fail(f"no-sensors target graph still compiles {relative_source}", failures)
 
-        station_source = (ROOT / "main/sensor_station.cpp").resolve().as_posix()
+        station_source = (FIRMWARE / "main/station/sensor_station.cpp").resolve().as_posix()
         if station_source not in default_graph:
-            fail("default target graph does not compile main/sensor_station.cpp", failures)
+            fail("default target graph does not compile firmware/main/station/sensor_station.cpp", failures)
         if station_source in no_sensors_graph:
-            fail("no-sensors target graph still compiles main/sensor_station.cpp", failures)
+            fail("no-sensors target graph still compiles firmware/main/station/sensor_station.cpp", failures)
 
         for field, compile_definition in CAPACITY_FIELDS.items():
             default_definition = f"-D{compile_definition}={default_capacity_totals[field]}"

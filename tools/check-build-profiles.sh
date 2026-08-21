@@ -3,13 +3,14 @@
 set -euo pipefail
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly firmware_root="${project_root}/firmware"
 readonly mode="${1:-auto}"
 readonly default_build_directory="${project_root}/build-profile-default"
 readonly default_config="${default_build_directory}/sdkconfig"
 readonly no_sensors_build_directory="${project_root}/build-profile-no-sensors"
 readonly no_sensors_config="${no_sensors_build_directory}/sdkconfig"
-readonly default_defaults="${project_root}/sdkconfig.defaults"
-readonly no_sensors_defaults="${default_defaults};${project_root}/profiles/no-sensors.sdkconfig.defaults"
+readonly default_defaults="${firmware_root}/sdkconfig.defaults"
+readonly no_sensors_defaults="${default_defaults};${firmware_root}/profiles/no-sensors.sdkconfig.defaults"
 readonly profile_stamp_name=".aqi-profile-contract.sha256"
 
 usage() {
@@ -53,10 +54,11 @@ compute_profile_fingerprint() {
     local -a inputs=()
 
     for file in \
-        "${project_root}/CMakeLists.txt" \
-        "${project_root}/sdkconfig.defaults" \
-        "${project_root}/partitions.csv" \
-        "${project_root}/main/sensor_station.cpp" \
+        "${firmware_root}/CMakeLists.txt" \
+        "${firmware_root}/sdkconfig.defaults" \
+        "${firmware_root}/partitions.csv" \
+        "${firmware_root}/main/station/sensor_station.cpp" \
+        "${firmware_root}/main/station/station_profile.h" \
         "${project_root}/tools/check-build-profiles.sh" \
         "${project_root}/tools/check-driver-integration.py" \
         "${project_root}/tools/idf.sh"; do
@@ -68,8 +70,8 @@ compute_profile_fingerprint() {
     while IFS= read -r file; do
         inputs+=("${file}")
     done < <(
-        find "${project_root}/components" "${project_root}/drivers" "${project_root}/main" \
-            "${project_root}/profiles" -type f \
+        find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+            "${firmware_root}/profiles" -type f \
             \( -name 'CMakeLists.txt' -o -name 'Kconfig*' -o -name '*.cmake' \
             -o -name '*.sdkconfig.defaults' \) -print | sort
     )

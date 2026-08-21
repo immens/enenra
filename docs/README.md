@@ -7,8 +7,8 @@ Choose a starting point by task.
 | Goal | Read first | Continue with |
 |---|---|---|
 | Understand the product | [SRS](SRS.md), [disclaimer](../DISCLAIMER.md) | [open questions](OPEN_QUESTIONS.md), [decisions](DECISIONS.md) |
-| Understand the implementation | [architecture](ARCHITECTURE.md) | [engineering baseline](ENGINEERING_BASELINE.md), [hardware profile](HARDWARE_POC.md) |
-| Change production code | [contributing guide](../CONTRIBUTING.md), [coding standard](CODING_STANDARD.md) | Relevant SRS IDs and subsystem document |
+| Understand the implementation | [architecture](ARCHITECTURE.md), [firmware source map](../firmware/README.md) | [engineering baseline](ENGINEERING_BASELINE.md), [hardware profile](HARDWARE_POC.md) |
+| Change production code | [contributing guide](../CONTRIBUTING.md), [coding standard](CODING_STANDARD.md) | [firmware source map](../firmware/README.md), relevant SRS IDs and subsystem document |
 | Add or change a sensor | [driver integration guide](DRIVER_INTEGRATION.md) | Architecture driver sections, hardware profile, relevant SRS IDs |
 | See current progress | [status](../STATUS.md), current task in [plan](../PLAN.md) | Only task-specific documents routed by [AGENTS.md](../AGENTS.md) |
 | Evaluate post-PoC work | [roadmap](ROADMAP.md) | Relevant open questions and decisions |
@@ -33,6 +33,8 @@ Choose a starting point by task.
   build-profile rules.
 - [DRIVER_INTEGRATION.md](DRIVER_INTEGRATION.md) — optional-driver registration checklist and scalable
   validation strategy.
+- [firmware/README.md](../firmware/README.md) — concise ownership map for the self-contained firmware
+  project and its private application subtrees.
 - [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) — incorporated dependencies and attribution.
 
 ## Current work and agent context

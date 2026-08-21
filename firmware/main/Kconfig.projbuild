@@ -20,21 +20,22 @@ menu "AQI station"
         range 0 48
         default 5
         help
-            AI-S3 contact marking used by the active sensor bring-up profile.
+            AI-S3 contact marking used by the controller-0 sensor bus.
 
     config AQI_SENSOR_I2C_SCL_GPIO
         int "Sensor I2C SCL GPIO"
         range 0 48
         default 6
         help
-            AI-S3 contact marking used by the active sensor bring-up profile.
+            AI-S3 contact marking used by the controller-0 sensor bus.
 
     config AQI_SENSOR_I2C_CLOCK_HZ
         int "Sensor I2C clock in Hz"
         range 10000 400000
         default 100000
         help
-            Conservative clock used by the active breadboard profile.
+            Conservative default endpoint clock on the controller-0 sensor bus.
+            SCD30 retains its independent 50 kHz endpoint profile.
             The final board-profile value remains subject to Q-HW-005.
 
     config AQI_SENSOR_I2C_INTERNAL_PULLUPS

@@ -70,9 +70,15 @@ materially easier to review.
 
 ## Source organization and build profiles
 
+- `firmware/` is the single self-contained ESP-IDF project inside the product monorepository. Root-level
+  `tools/` wrappers select it automatically; future maintained PCB, schematic, enclosure, or other
+  product artifacts receive separate root subtrees instead of being mixed into the firmware build graph.
 - Public cross-component headers remain under a component `include/` tree. Each optional sensor-family
-  component uses the concise `drivers/<family>/` name; private headers and implementations live together
-  below it, and unnecessary private `include/`/`src/` mirrors are not used.
+  component uses the concise `firmware/drivers/<family>/` name; private headers and implementations live
+  together below it, and unnecessary private `include/`/`src/` mirrors are not used.
+- `firmware/main/station/` owns product startup/composition/scheduling and immutable composition profile
+  data; `firmware/main/platform/` owns private ESP-IDF adapters; `firmware/main/diagnostics/` owns target
+  diagnostics. These private folders are responsibility boundaries, not new runtime layers.
 - The `aqi` prefix remains on global C++ namespaces, public include paths, Kconfig symbols, and mandatory
   core components where it prevents collisions. It is not repeated in sensor-family component names or
   log tags whose repository and subsystem context are already unambiguous.
@@ -147,14 +153,14 @@ materially easier to review.
 Run core host tests with CMake and CTest. See `AGENTS.md` and `README.md` for commands.
 Add pytest device tests once the hardware checks have defined inputs and expected results.
 
-Host tests mirror production ownership: mandatory domain tests live below `tests/host/core/`, optional
-driver tests below `tests/host/drivers/<family>/`, and genuinely reused fakes/helpers may move to a bounded
-`tests/host/support/` seam. Nested CMake files own explicit executable entry points; the host root owns
+Host tests mirror production ownership: mandatory domain tests live below `firmware/tests/host/core/`,
+optional driver tests below `firmware/tests/host/drivers/<family>/`, and genuinely reused fakes/helpers
+may move to a bounded `firmware/tests/host/support/` seam. Nested CMake files own explicit executable entry points; the host root owns
 shared production-library compilation and common warning/runtime policy.
 
 ### Host-test framework
 
-Host tests use the vendored doctest v2.5.3 single header under `tests/host/third_party/`. It is an MIT-
+Host tests use the vendored doctest v2.5.3 single header under `firmware/tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
 once and linked into the sixteen current CTest executables; both normal and ASan/UBSan profiles use the same
@@ -269,7 +275,7 @@ measured decision, hash/license review, and the full repository gate.
   encoded scratch buffer. A different future persistence domain shall select its transaction layout from
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
-- The maintained `partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `aqi_data`, 8 KiB `otadata`,
+- The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `aqi_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.
 - Project-owned persistent storage has versioned ownership domains for user configuration, accepted

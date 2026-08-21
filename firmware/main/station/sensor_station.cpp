@@ -1,4 +1,4 @@
-#include "sensor_station.h"
+#include "station/sensor_station.h"
 
 #include <algorithm>
 #include <array>
@@ -23,10 +23,12 @@
 #if CONFIG_AQI_OUTPUT_RGB
 #include "aqi/presentation/rgb_led.h"
 #endif
-#include "diagnostic_log.h"
-#include "inventory_nvs.h"
+#include "diagnostics/cycle_log_format.h"
+#include "platform/esp_i2c_bus.h"
+#include "platform/inventory_nvs.h"
+#include "station/station_profile.h"
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
-#include "system_diagnostics.h"
+#include "diagnostics/system_diagnostics.h"
 #endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
 #include "aqi/sensors/bosch_env_registration.h"
@@ -43,9 +45,6 @@
 #if CONFIG_AQI_DRIVER_SPS30
 #include "aqi/sensors/sps30_registration.h"
 #endif
-#include "driver/gpio.h"
-#include "driver/i2c_master.h"
-#include "esp_err.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -66,20 +65,10 @@ constexpr char kPhaseLifecycle[] = "lifecycle";
 constexpr char kPhaseRaw[] = "raw";
 constexpr char kPhaseSnapshot[] = "snapshot";
 constexpr char kPhaseSource[] = "source";
-constexpr int kTransactionTimeoutMs = 100;
-constexpr int kScd30TransactionTimeoutMs = 250;
-constexpr std::uint32_t kScd30ClockHz = 50'000;
-constexpr std::uint32_t kScd30SclWaitUs = 200'000;
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
 
-struct I2cEndpointProfile {
-  std::uint8_t address{};
-  std::uint32_t scl_speed_hz{CONFIG_AQI_SENSOR_I2C_CLOCK_HZ};
-  std::uint32_t scl_wait_us{};
-  int transaction_timeout_ms{kTransactionTimeoutMs};
-};
-
+// Monotonic scheduling and compile-time diagnostic selection.
 struct CycleId {
   std::uint64_t value{};
 };
@@ -93,56 +82,6 @@ struct CycleId {
                                                   const core::CapabilityId capability) noexcept {
   return (capabilities & core::capability_bit(capability)) != 0U;
 }
-#if CONFIG_AQI_DRIVER_SCD41
-constexpr core::ProbeEndpoint kScd41Endpoint{0, 0x62};
-#endif
-#if CONFIG_AQI_DRIVER_SCD30
-constexpr core::ProbeEndpoint kScd30Endpoint{0, 0x61};
-#endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-constexpr core::ProbeEndpoint kBoschEndpoint{0, 0x76};
-#endif
-#if CONFIG_AQI_DRIVER_SGP30
-constexpr core::ProbeEndpoint kSgp30Endpoint{0, 0x58};
-#endif
-#if CONFIG_AQI_DRIVER_SPS30
-constexpr core::ProbeEndpoint kSps30Endpoint{0, 0x69};
-#endif
-constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
-#if CONFIG_AQI_DRIVER_SGP30
-    {.address = 0x58},
-#endif
-#if CONFIG_AQI_DRIVER_SCD30
-    {.address = 0x61,
-     .scl_speed_hz = kScd30ClockHz,
-     .scl_wait_us = kScd30SclWaitUs,
-     .transaction_timeout_ms = kScd30TransactionTimeoutMs},
-#endif
-#if CONFIG_AQI_DRIVER_SCD41
-    {.address = 0x62},
-#endif
-#if CONFIG_AQI_DRIVER_SPS30
-    {.address = 0x69},
-#endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-    {.address = 0x76},
-    {.address = 0x77},
-#endif
-});
-static_assert(kI2cEndpointProfiles.size() == core::kSensorEndpointCapacity);
-
-constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({
-    core::CapabilityId::pm_mass_concentration_1_0,
-    core::CapabilityId::pm_mass_concentration_2_5,
-    core::CapabilityId::pm_mass_concentration_4_0,
-    core::CapabilityId::pm_mass_concentration_10,
-    core::CapabilityId::pm_number_concentration_0_5,
-    core::CapabilityId::pm_number_concentration_1_0,
-    core::CapabilityId::pm_number_concentration_2_5,
-    core::CapabilityId::pm_number_concentration_4_0,
-    core::CapabilityId::pm_number_concentration_10,
-    core::CapabilityId::typical_particle_size,
-});
 
 [[nodiscard]] constexpr bool diagnostic_tag_selected(const std::string_view tags,
                                                      const std::string_view tag) noexcept {
@@ -196,149 +135,7 @@ void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
   vTaskDelay(ticks == 0 ? 1 : ticks);
 }
 
-[[nodiscard]] constexpr core::IoResult map_esp_result(const esp_err_t status) noexcept {
-  const std::uint32_t detail = status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
-  if (status == ESP_OK) {
-    return {core::IoStatus::ok, detail};
-  }
-  if (status == ESP_ERR_TIMEOUT) {
-    return {core::IoStatus::timeout, detail};
-  }
-  if (status == ESP_ERR_NOT_FOUND || status == ESP_ERR_INVALID_RESPONSE) {
-    return {core::IoStatus::nack, detail};
-  }
-  return {core::IoStatus::bus_error, detail};
-}
-
-static_assert(map_esp_result(ESP_ERR_TIMEOUT).status == core::IoStatus::timeout);
-static_assert(map_esp_result(ESP_ERR_NOT_FOUND).status == core::IoStatus::nack);
-static_assert(map_esp_result(ESP_ERR_INVALID_RESPONSE).status == core::IoStatus::nack);
-static_assert(map_esp_result(ESP_FAIL).detail == static_cast<std::uint32_t>(ESP_FAIL));
-
-class EspI2cBus final : public core::II2cBus {
- public:
-  EspI2cBus() noexcept {
-    for (std::size_t index = 0; index < kI2cEndpointProfiles.size(); ++index) {
-      const I2cEndpointProfile& profile = kI2cEndpointProfiles[index];
-      devices_[index] = {
-          .address = profile.address,
-          .scl_speed_hz = profile.scl_speed_hz,
-          .scl_wait_us = profile.scl_wait_us,
-          .transaction_timeout_ms = profile.transaction_timeout_ms,
-      };
-    }
-  }
-
-  // ESP-IDF logging macros expand to nested control flow that inflates this metric.
-  // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-  [[nodiscard]] bool initialize() noexcept {
-    i2c_master_bus_config_t bus_config{};
-    bus_config.i2c_port = I2C_NUM_0;
-    bus_config.sda_io_num = static_cast<gpio_num_t>(CONFIG_AQI_SENSOR_I2C_SDA_GPIO);
-    bus_config.scl_io_num = static_cast<gpio_num_t>(CONFIG_AQI_SENSOR_I2C_SCL_GPIO);
-    bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-    bus_config.glitch_ignore_cnt = 7;
-    bus_config.flags.enable_internal_pullup = CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS;
-
-    esp_err_t status = i2c_new_master_bus(&bus_config, &bus_);
-    if (status != ESP_OK) {
-      ESP_LOGE(kStationLogTag, "I2C bus initialization failed: %s", esp_err_to_name(status));
-      return false;
-    }
-
-    for (DeviceSlot& slot : devices_) {
-      i2c_device_config_t device_config{};
-      device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-      device_config.device_address = slot.address;
-      device_config.scl_speed_hz = slot.scl_speed_hz;
-      device_config.scl_wait_us = slot.scl_wait_us;
-      status = i2c_master_bus_add_device(bus_, &device_config, &slot.handle);
-      if (status != ESP_OK) {
-        ESP_LOGE(kStationLogTag, "I2C endpoint 0x%02X initialization failed: %s", slot.address,
-                 esp_err_to_name(status));
-        shutdown();
-        return false;
-      }
-    }
-    return true;
-  }
-
-  // ESP-IDF logging macros expand to nested control flow that inflates this metric.
-  // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-  void shutdown() noexcept {
-    for (DeviceSlot& slot : devices_) {
-      if (slot.handle != nullptr) {
-        const esp_err_t status = i2c_master_bus_rm_device(slot.handle);
-        if (status != ESP_OK) {
-          ESP_LOGW(kStationLogTag, "I2C endpoint 0x%02X cleanup failed: %s", slot.address,
-                   esp_err_to_name(status));
-        }
-        slot.handle = nullptr;
-      }
-    }
-    if (bus_ != nullptr) {
-      const esp_err_t status = i2c_del_master_bus(bus_);
-      if (status != ESP_OK) {
-        ESP_LOGW(kStationLogTag, "I2C bus cleanup failed: %s", esp_err_to_name(status));
-      }
-      bus_ = nullptr;
-    }
-  }
-
-  [[nodiscard]] core::IoResult write(const std::uint8_t address,
-                                     const std::span<const std::uint8_t> bytes) noexcept override {
-    const DeviceSlot* const device = find_device(address);
-    if (device == nullptr || device->handle == nullptr) {
-      return core::IoStatus::bus_error;
-    }
-    return map_esp_result(i2c_master_transmit(device->handle, bytes.data(), bytes.size(),
-                                              device->transaction_timeout_ms));
-  }
-
-  [[nodiscard]] core::IoResult read(const std::uint8_t address,
-                                    const std::span<std::uint8_t> bytes) noexcept override {
-    const DeviceSlot* const device = find_device(address);
-    if (device == nullptr || device->handle == nullptr) {
-      return core::IoStatus::bus_error;
-    }
-    return map_esp_result(i2c_master_receive(device->handle, bytes.data(), bytes.size(),
-                                             device->transaction_timeout_ms));
-  }
-
-  [[nodiscard]] core::IoResult write_read(
-      const std::uint8_t address, const std::span<const std::uint8_t> write_bytes,
-      const std::span<std::uint8_t> read_bytes) noexcept override {
-    const DeviceSlot* const device = find_device(address);
-    if (device == nullptr || device->handle == nullptr) {
-      return core::IoStatus::bus_error;
-    }
-    return map_esp_result(i2c_master_transmit_receive(
-        device->handle, write_bytes.data(), write_bytes.size(), read_bytes.data(),
-        read_bytes.size(), device->transaction_timeout_ms));
-  }
-
- private:
-  struct DeviceSlot {
-    std::uint8_t address{};
-    std::uint32_t scl_speed_hz{CONFIG_AQI_SENSOR_I2C_CLOCK_HZ};
-    std::uint32_t scl_wait_us{};
-    int transaction_timeout_ms{kTransactionTimeoutMs};
-    i2c_master_dev_handle_t handle{};
-  };
-
-  [[nodiscard]] const DeviceSlot* find_device(const std::uint8_t address) const noexcept {
-    for (const DeviceSlot& slot : devices_) {
-      if (slot.address == address) {
-        return &slot;
-      }
-    }
-    return nullptr;
-  }
-
-  i2c_master_bus_handle_t bus_{};
-  std::array<DeviceSlot, core::kSensorEndpointCapacity> devices_{};
-};
-
+// Structured diagnostic projection. These helpers observe common contracts only.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent& event,
@@ -700,6 +497,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       action_message.data());
 }
 
+// Static topology and pipeline construction.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool configure_aggregator(core::Aggregator& aggregator,
@@ -842,7 +640,7 @@ struct DriverSlot {
 struct StationRuntime {
   NvsInventoryStorage inventory_storage;
   core::InventoryRepository inventory_repository{inventory_storage};
-  EspI2cBus bus;
+  EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
   core::SensorProviderRegistry sensor_providers{};
   core::DriverInputGraph input_graph{};
   core::Aggregator aggregator{};
@@ -869,7 +667,7 @@ struct StationRuntime {
   core::CanonicalResult temperature{};
   core::CanonicalResult humidity{};
   core::CanonicalResult pressure{};
-  std::array<core::CanonicalResult, kParticulateCapabilities.size()> particulate{};
+  std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
   std::array<core::Metric, 6> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
@@ -884,6 +682,7 @@ struct StationRuntime {
 #endif
 };
 
+// Startup discovery and accepted-inventory reconciliation.
 void wait_until_startup_deadline(StationRuntime& runtime,
                                  const core::MonotonicTimeMs deadline_ms) noexcept {
   while (monotonic_ms() < deadline_ms) {
@@ -969,7 +768,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime) noexcept {
 #if CONFIG_AQI_DRIVER_SCD41
-  if (core::ISensorDriver* const driver = discover(runtime, kScd41Endpoint); driver != nullptr) {
+  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd41Endpoint);
+      driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
     }
@@ -978,7 +778,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
-  if (core::ISensorDriver* const driver = discover(runtime, kScd30Endpoint); driver != nullptr) {
+  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd30Endpoint);
+      driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
     }
@@ -987,9 +788,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_BOSCH_ENV
-  core::ISensorDriver* bosch = discover(runtime, kBoschEndpoint);
+  core::ISensorDriver* bosch = discover(runtime, profile::kBoschEndpoint);
   if (bosch == nullptr) {
-    bosch = discover(runtime, {kBoschEndpoint.bus_id, 0x77});
+    bosch = discover(runtime, {profile::kBoschEndpoint.bus_id, 0x77});
   }
   if (bosch != nullptr) {
     if (!record_discovered(runtime, *bosch)) {
@@ -1000,7 +801,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SGP30
-  if (core::ISensorDriver* const driver = discover(runtime, kSgp30Endpoint); driver != nullptr) {
+  if (core::ISensorDriver* const driver = discover(runtime, profile::kSgp30Endpoint);
+      driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
     }
@@ -1009,7 +811,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SPS30
-  if (core::ISensorDriver* const driver = discover(runtime, kSps30Endpoint); driver != nullptr) {
+  if (core::ISensorDriver* const driver = discover(runtime, profile::kSps30Endpoint);
+      driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
     }
@@ -1190,6 +993,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
   log_attention_snapshot(snapshot.attention, cycle_id);
 }
 
+// One non-blocking acquisition, aggregation, evaluation, input, and publication pass.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool service_due_drivers(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
@@ -1239,9 +1043,9 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   runtime.temperature = runtime.aggregator.canonical(core::CapabilityId::temperature, now_ms);
   runtime.humidity = runtime.aggregator.canonical(core::CapabilityId::relative_humidity, now_ms);
   runtime.pressure = runtime.aggregator.canonical(core::CapabilityId::atmospheric_pressure, now_ms);
-  for (std::size_t index = 0; index < kParticulateCapabilities.size(); ++index) {
+  for (std::size_t index = 0; index < profile::kParticulateCapabilities.size(); ++index) {
     runtime.particulate[index] =
-        runtime.aggregator.canonical(kParticulateCapabilities[index], now_ms);
+        runtime.aggregator.canonical(profile::kParticulateCapabilities[index], now_ms);
   }
   log_source_change(runtime.co2, cycle_id);
   log_source_change(runtime.tvoc, cycle_id);
@@ -1608,6 +1412,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 
 }  // namespace
 
+// Public target composition entry point.
 // ESP-IDF logging and lifecycle cleanup make this target-only orchestration
 // intentionally more branch-heavy than the host-tested domain components.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -1619,16 +1424,16 @@ void run_sensor_station() noexcept {
 #endif
 
   ESP_LOGI(kStationLogTag,
-           "Starting headless sensor station: SDA=GPIO%d SCL=GPIO%d clock=%dHz "
+           "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
            "internal_pullups=%s",
-           CONFIG_AQI_SENSOR_I2C_SDA_GPIO, CONFIG_AQI_SENSOR_I2C_SCL_GPIO,
-           CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
-           CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS ? "enabled" : "disabled");
+           profile::kSensorI2cBusHardware.controller, profile::kSensorI2cBusHardware.sda_gpio,
+           profile::kSensorI2cBusHardware.scl_gpio, CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+           profile::kSensorI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
 #if CONFIG_AQI_DRIVER_SCD30
   ESP_LOGI(kStationLogTag,
            "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32
            " transaction_timeout_ms=%d",
-           kScd30ClockHz, kScd30SclWaitUs, kScd30TransactionTimeoutMs);
+           profile::kScd30ClockHz, profile::kScd30SclWaitUs, profile::kScd30TransactionTimeoutMs);
 #endif
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", AQI_DIAGNOSTIC_LOG_TAGS);

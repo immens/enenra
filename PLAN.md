@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-21
 
-Plan status: phase 7 implementation is in progress; `OUTPUT-RGB-01` is active.
+Plan status: phase 7 implementation is in progress; no task is active.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,7 +24,9 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| OUTPUT-RGB-01 | `in_progress` | Verified on-board RGB mapping and optional complete-model subscriber |
+| ENG-CODE-STRUCTURE-01 | `complete` | Firmware-owned monorepo subtree and lower-context source organization |
+| OUTPUT-RGB-01 | `complete` | Verified on-board RGB mapping and optional complete-model subscriber; later observations reopen defects only |
+| HW-I2C-ROLES-01 | `complete` | Separate sensor and local-system I2C controller roles in the reference profile |
 | UX-CONTRACT-01 | `complete` | Role-oriented local presentation scenarios and cross-output semantic consistency |
 | ENG-CONTEXT-01 | `complete` | Bounded human/AI documentation context with preserved history and traceability |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
@@ -33,52 +35,14 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Active task packet: `OUTPUT-RGB-01`
-
-Status: in progress
-
-Requirements: UI-018 through UI-020, UI-025, UI-030, UI-031, UI-033; TEST-021
-
-Blocked by: none
-
-### Objective
-
-Positively identify the reference board's on-board WS2812B data GPIO, then implement one optional,
-fixed-storage RGB subscriber that consumes only complete `StationModel` generations and provides a
-human-perceptible bounded two-breath startup/state indication.
-
-### In scope
-
-- A target probe that makes GPIO47 and GPIO48 visually distinguishable without touching sensor pins.
-- The accepted board mapping and electrical observation in the hardware/decision records.
-- A host-tested, presentation-only model-to-RGB semantic projection with guaranteed perceptible startup
-  dwell, a directly indexed physical 8-bit curve, stable zero endpoints, and eased environmental-base
-  transitions.
-- A bounded ESP-IDF WS2812B adapter and build-time feature flag; no private task or dynamic allocation.
-- Target build, flash, observation, size evidence, and documentation/traceability updates.
-
-### Out of scope
-
-- Display, touch, runtime settings registry, RTC, scheduled night mode, Web/MQTT, or a generic subscriber
-  framework without a second implemented consumer.
-
-### Acceptance checks
-
-1. The actual LED responds on exactly one documented GPIO and the other candidate does not produce the
-   probe pattern.
-2. Host tests cover startup, environmental base, recovery, device/inventory/storage fault overlays, the
-   one/two/three-error lifecycle boundary, and SPS30 `not_ready` behavior during its cleaning-length gap.
-3. Disabling the positive RGB option removes its adapter/composition from the target source graph.
-4. The enabled target builds, flashes, and shows the expected startup/current-model behavior.
-5. Quick/full repository gates pass; theoretical resource bounds precede any size-sensitive measurement,
-   and the profile gate reuses alternate-build evidence only under an unchanged composition fingerprint.
-
 ## Most recent completion
 
-`UX-CONTRACT-01` distinguishes ordinary room viewing from technical maintenance, defines five primary
-standalone journeys and progressive disclosure, preserves shared semantics across human-facing outputs,
-and requires full-scale validation on the selected physical panel. No display/artwork or firmware behavior
-was selected.
+`HW-I2C-ROLES-01` assigns the ESP32-S3's equivalent general-purpose I2C controllers by fault domain:
+I2C0 owns the verified GPIO5/GPIO6 environmental-sensor bus, while I2C1 is reserved for a physically
+separate local-system bus. Endpoint handles, not controller numbers, own clock rates. The target adapter
+now receives an explicit fixed hardware profile; no empty I2C1 instance, GPIO assignment, storage, or
+runtime work was added before selected local hardware requires it. Full gates and the populated target
+observation passed.
 
 ## Blocked task summary: `REQ-I2C-01`
 

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.51 |
+| Version | 0.52 |
 | Status | Draft — not baselined |
 | Normative scope | PoC iteration 1 only |
 | Current milestone | PoC iteration 1 — sensor-first headless bring-up |
@@ -171,6 +171,8 @@ canonical or derived metric
 | HW-013 | The I2C service shall serialize transactions and report timeout, NACK, and bus-recovery outcomes to diagnostics. |
 | HW-014 | The AI-S3 sensor bring-up profile shall use one shared I2C bus with SDA GPIO5 and SCL GPIO6 and with sensors connected before power-up. Runtime hot-plug, multiplexers, and per-sensor power switching are outside PoC scope. The SCD30 endpoint-specific clock and clock-stretch/transaction bounds are fixed in `SCD30-002`; common pull-up ownership, populated-bus acceptance, default endpoint timing, and software bus recovery remain board-profile selections (`Q-HW-005`, `Q-HW-008`). |
 | HW-015 | The PoC shall not require multiple physical instances of the same sensor model. Different supported models may coexist when their addresses and electrical requirements are compatible. |
+| HW-016 | The maintained ESP32-S3 profile shall assign general-purpose I2C controller 0 exclusively to the environmental-sensor bus and controller 1 exclusively to a physically separate local-system bus for selected RTC, ambient-light, touch-input, and comparable board-owned peripherals. The two roles shall use independent ESP-IDF bus handles and serialization/recovery domains; failure or blocking behavior on one physical bus shall not directly occupy the other controller. |
+| HW-017 | I2C controller number shall not imply one bus-wide speed class. Each selected endpoint shall define a supported SCL rate no greater than 400 kHz, and the bus electrical profile shall support its fastest enabled endpoint. The current sensor bus retains its 100 kHz default and SCD30-specific 50 kHz exception. Local-system GPIOs, pull-ups, and endpoint rates shall be selected with the concrete RTC/display/input hardware before that bus is instantiated; an empty placeholder bus shall not consume a controller or driver resources. |
 
 ### 5.3 Presentation hardware, USB, and indicators
 
@@ -914,6 +916,10 @@ Revision note (2026-08-21): version 0.51 refines `UI-009` and adds `PROD-011`, `
 `UI-033`, and `TEST-026` to distinguish the ordinary room viewer from the technical maintainer, define five
 primary standalone journeys and progressive disclosure, preserve semantic meaning across human-facing outputs, and require
 full-scale acceptance on the selected physical display rather than pixel-mockup evidence alone (`DEC-099`).
+
+Revision note (2026-08-21): version 0.52 adds `HW-016` and `HW-017` to assign the ESP32-S3's two
+equivalent general-purpose I2C controllers to separate sensor and local-system roles while preserving
+per-endpoint clock selection and deferring unselected local-system wiring (`DEC-101`).
 
 ## 15. Release baseline and traceability
 

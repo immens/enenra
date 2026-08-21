@@ -90,7 +90,8 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
 - Optional drivers/evaluators/services use positive Kconfig flags and disappear from the source graph when
   disabled. Sensor-path fixed storage derives from driver-owned profile metadata.
 - Use `.h` for project headers. Public cross-component APIs live under `include/`; private driver headers
-  stay beside their `.cpp` files under `drivers/`.
+  stay beside their `.cpp` files under `firmware/drivers/`. Firmware composition, target adapters, and
+  diagnostics live under `firmware/main/{station,platform,diagnostics}` respectively.
 - Pin dependencies reproducibly; do not edit or commit generated dependency directories. Keep
   `THIRD_PARTY_NOTICES.md` synchronized with incorporated material.
 - Use established UI facilities behind project boundaries; do not create a custom widget/event framework.

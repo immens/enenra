@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-21
 
-SRS baseline: draft v0.51, PoC-only, not approved
+SRS baseline: draft v0.52, PoC-only, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -17,6 +17,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - Breakout modules are currently powered from 5 V through their own regulators while I2C logic is 3.3 V.
   Their changing parallel pull-ups are not a product constant. Final common bus electrical/timing/recovery
   behavior remains blocked by `Q-HW-005` and `Q-HW-008`.
+- The equivalent ESP32-S3 I2C controllers have fixed roles: I2C0 owns the GPIO5/GPIO6 sensor bus; I2C1 is
+  reserved for a separate RTC/light/touch local-system bus. Clock rate is endpoint-owned through 400 kHz;
+  no empty I2C1 bus, GPIO assignment, or capacity exists before selected hardware needs it.
 - Display/input is deliberately unselected. RTC is required for final local civil-time behavior, but exact
   hardware and trust/synchronization policy remain `Q-HW-014`; monotonic runtime behavior is independent.
 - The actual AI-S3 carrier's single on-board WS2812B-compatible pixel is on GPIO48; a distinct GPIO47
@@ -28,6 +31,10 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 
 - Native `idf.py` through `./tools/idf.sh` with ESP-IDF v6.0.2 is the only canonical target build graph.
   PlatformIO and parallel dependency graphs are excluded.
+- `firmware/` is the self-contained ESP-IDF project inside the wider product monorepository. Root `tools/`
+  remain the stable entry points; target composition, private ESP-IDF adapters, and target diagnostics live
+  under `firmware/main/{station,platform,diagnostics}`. Future PCB, schematic, and enclosure artifacts own
+  separate root subtrees when they exist.
 - Project application/domain code is C++20 without exceptions or RTTI. Production ownership is bounded
   and allocation-free: no owning dynamic STL, recurring heap allocation, recursion, or private recurring
   driver tasks.
@@ -90,7 +97,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   observed on target.
 - The selected N16R8 layout keeps 32 KiB system NVS, 32 KiB project NVS, 8 KiB OTA metadata, 128 KiB
   reserved coredump space, and two 4 MiB OTA app slots without a factory app.
-- The current physical-table RGB image is 276,128 bytes, 384 bytes smaller than the preceding fixed-point
+- The current physical-table RGB image is 276,032 bytes, 480 bytes smaller than the preceding fixed-point
   candidate, with approximately 93% of either 4 MiB app slot free. The preceding candidate's separate
   five-sensor/no-RGB attribution remains historical evidence; no new no-RGB variant is built solely to
   refresh that comparison. The one-pixel payload is fixed, and later identical-state chain broadcast
@@ -105,7 +112,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 ## Unresolved decisions worth checking first
 
 - `Q-HW-005`, `Q-HW-008`: final populated-bus electrical/timing/recovery package.
-- `Q-HW-014`: RTC device, bus, backup, synchronization, and trust.
+- `Q-HW-014`: RTC device, local-system GPIO/pull-ups, backup, synchronization, and trust.
 - `Q-CFG-002`: concrete enabled setting registry/defaults/ranges.
 - `Q-NFR-006`: final adapter blocking/watchdog values.
 - Display/input selection remains deferred; do not infer it from old mockups or research.

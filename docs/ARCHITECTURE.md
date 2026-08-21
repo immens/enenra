@@ -11,10 +11,13 @@ The primary requirement anchors are `ARCH-001` through `ARCH-021`, `DISC-001` th
 
 ## Architectural boundary
 
-`main/sensor_station.cpp` is the current product composition root. It owns the ESP-IDF adapter and all
-long-lived bounded orchestration state. Hardware-independent contracts and processing live in
-`components/aqi_core`; optional physical-device implementations live in `drivers/<family>` and are
-selected at build time.
+`firmware/` is the repository's one self-contained ESP-IDF project. Its
+`main/station/sensor_station.cpp` is the current product composition root and owns all long-lived bounded
+orchestration state. Fixed endpoint/capability composition data lives beside it in `station_profile.h`;
+private ESP-IDF I2C/NVS adapters live in `main/platform/`, and target resource diagnostics in
+`main/diagnostics/`. Hardware-independent contracts and processing live in
+`firmware/components/aqi_core`; optional physical-device implementations live in
+`firmware/drivers/<family>` and are selected at build time.
 
 The components divide the work as follows.
 
@@ -41,7 +44,7 @@ flowchart LR
     subgraph platform[ESP-IDF target]
         idf[ESP-IDF I2C, monotonic time, NVS, and RMT]
         nvs[ESP-IDF aqi_data NVS adapter]
-        main[main<br/>StationRuntime composition root]
+        main[firmware/main/station<br/>StationRuntime composition root]
         system[system diagnostics<br/>focused DEBUG only]
     end
 
@@ -56,11 +59,11 @@ flowchart LR
     end
 
     subgraph optional[build-time optional components]
-        scd4x[drivers/scd4x]
-        scd30[drivers/scd30]
-        bosch[drivers/bosch_env]
-        sgp30[drivers/sgp30]
-        sps30[drivers/sps30]
+        scd4x[firmware/drivers/scd4x]
+        scd30[firmware/drivers/scd30]
+        bosch[firmware/drivers/bosch_env]
+        sgp30[firmware/drivers/sgp30]
+        sps30[firmware/drivers/sps30]
         rgb[rgb_status<br/>pure projection and RMT output]
     end
 
@@ -88,6 +91,19 @@ Dependency arrows point toward a dependency. `aqi_core` does not depend on ESP-I
 The optional components expose only registration functions and the project-owned interfaces to `main`.
 Kconfig removes a disabled driver's implementation and registration from the configured target source
 graph.
+
+### Physical I2C roles
+
+The reference target assigns I2C0 to the GPIO5/GPIO6 environmental-sensor bus and I2C1 to a physically
+separate local-system bus for selected RTC, ambient-light, touch-input, and comparable peripherals. The
+controllers expose the same relevant ESP32-S3 master capabilities; the numeric assignment preserves the
+already verified sensor wiring rather than expressing a hardware performance hierarchy.
+
+Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
+not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for
+SCD30, while a future system endpoint may use up to 400 kHz only under its device and electrical limits.
+I2C1 remains an explicit target-profile reservation rather than an allocated empty bus until selected
+hardware provides GPIO, pull-up, timing, capacity, and lifecycle requirements.
 
 ## Startup and topology construction
 
@@ -314,7 +330,7 @@ ready.
 ## System diagnostics boundary
 
 MCU platform/resource observation is deliberately parallel to the environmental pipeline. The private
-target module under `main/` does not implement `ISensorDriver` or `IEvaluator`, is not registered with
+target module under `firmware/main/diagnostics/` does not implement `ISensorDriver` or `IEvaluator`, is not registered with
 discovery, and cannot become a canonical environmental source or driver input.
 
 The ordinary INFO profile excludes its sampling calls and event strings. A focused `system` build, or
@@ -529,23 +545,25 @@ because the current product has no accepted runtime substitution need at those s
 
 | Responsibility | Primary source |
 |---|---|
-| Common metric, identity, provenance, quality, and bounded containers | [`components/aqi_core/include/aqi/core/metric.h`](../components/aqi_core/include/aqi/core/metric.h) |
-| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`components/aqi_core/include/aqi/core/sensor_driver.h`](../components/aqi_core/include/aqi/core/sensor_driver.h) |
-| Positive-match provider registry | [`components/aqi_core/include/aqi/core/sensor_registry.h`](../components/aqi_core/include/aqi/core/sensor_registry.h) |
-| Common lifecycle policy helper | [`components/aqi_core/include/aqi/core/driver_lifecycle.h`](../components/aqi_core/include/aqi/core/driver_lifecycle.h) |
-| Canonical source selection | [`components/aqi_core/include/aqi/core/aggregator.h`](../components/aqi_core/include/aqi/core/aggregator.h) |
-| Driver-input graph and dispatch | [`components/aqi_core/include/aqi/core/driver_input.h`](../components/aqi_core/include/aqi/core/driver_input.h) |
-| Evaluator interface and DAG | [`components/aqi_core/include/aqi/core/evaluator.h`](../components/aqi_core/include/aqi/core/evaluator.h) |
-| Absolute-humidity derivation | [`components/aqi_core/include/aqi/core/absolute_humidity.h`](../components/aqi_core/include/aqi/core/absolute_humidity.h) |
-| Indoor attention evaluation | [`components/aqi_core/include/aqi/core/attention.h`](../components/aqi_core/include/aqi/core/attention.h) |
-| Accepted-inventory identity, codec, repository, and reconciliation | [`components/aqi_core/include/aqi/core/inventory.h`](../components/aqi_core/include/aqi/core/inventory.h) |
-| Current multi-device station view | [`components/aqi_core/include/aqi/core/station_model.h`](../components/aqi_core/include/aqi/core/station_model.h) |
-| RGB semantic projection and ESP-IDF RMT output | [`components/rgb_status`](../components/rgb_status) |
-| ESP-IDF NVS inventory adapter | [`main/inventory_nvs.h`](../main/inventory_nvs.h), [`main/inventory_nvs.cpp`](../main/inventory_nvs.cpp) |
-| Maintained N16R8 flash ownership and OTA-slot reservation | [`partitions.csv`](../partitions.csv), [`sdkconfig.defaults`](../sdkconfig.defaults) |
-| ESP-IDF adapter, static composition, scheduler, diagnostics | [`main/sensor_station.cpp`](../main/sensor_station.cpp) |
-| Focused MCU platform/resource diagnostics | [`main/system_diagnostics.h`](../main/system_diagnostics.h), [`main/system_diagnostics.cpp`](../main/system_diagnostics.cpp) |
-| Concrete sensor providers/drivers | [`drivers/scd4x`](../drivers/scd4x), [`drivers/scd30`](../drivers/scd30), [`drivers/bosch_env`](../drivers/bosch_env), [`drivers/sgp30`](../drivers/sgp30), [`drivers/sps30`](../drivers/sps30) |
+| Common metric, identity, provenance, quality, and bounded containers | [`firmware/components/aqi_core/include/aqi/core/metric.h`](../firmware/components/aqi_core/include/aqi/core/metric.h) |
+| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/components/aqi_core/include/aqi/core/sensor_driver.h`](../firmware/components/aqi_core/include/aqi/core/sensor_driver.h) |
+| Positive-match provider registry | [`firmware/components/aqi_core/include/aqi/core/sensor_registry.h`](../firmware/components/aqi_core/include/aqi/core/sensor_registry.h) |
+| Common lifecycle policy helper | [`firmware/components/aqi_core/include/aqi/core/driver_lifecycle.h`](../firmware/components/aqi_core/include/aqi/core/driver_lifecycle.h) |
+| Canonical source selection | [`firmware/components/aqi_core/include/aqi/core/aggregator.h`](../firmware/components/aqi_core/include/aqi/core/aggregator.h) |
+| Driver-input graph and dispatch | [`firmware/components/aqi_core/include/aqi/core/driver_input.h`](../firmware/components/aqi_core/include/aqi/core/driver_input.h) |
+| Evaluator interface and DAG | [`firmware/components/aqi_core/include/aqi/core/evaluator.h`](../firmware/components/aqi_core/include/aqi/core/evaluator.h) |
+| Absolute-humidity derivation | [`firmware/components/aqi_core/include/aqi/core/absolute_humidity.h`](../firmware/components/aqi_core/include/aqi/core/absolute_humidity.h) |
+| Indoor attention evaluation | [`firmware/components/aqi_core/include/aqi/core/attention.h`](../firmware/components/aqi_core/include/aqi/core/attention.h) |
+| Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/aqi_core/include/aqi/core/inventory.h`](../firmware/components/aqi_core/include/aqi/core/inventory.h) |
+| Current multi-device station view | [`firmware/components/aqi_core/include/aqi/core/station_model.h`](../firmware/components/aqi_core/include/aqi/core/station_model.h) |
+| RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
+| Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
+| ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
+| ESP-IDF NVS inventory adapter | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
+| Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
+| Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
+| Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
+| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bosch_env`](../firmware/drivers/bosch_env), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
 

@@ -1,4 +1,4 @@
-#include "system_diagnostics.h"
+#include "diagnostics/system_diagnostics.h"
 
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
 
@@ -9,7 +9,7 @@
 #include <limits>
 #include <string_view>
 
-#include "diagnostic_log.h"
+#include "diagnostics/cycle_log_format.h"
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"

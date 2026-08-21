@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+FIRMWARE = ROOT / "firmware"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -136,7 +137,7 @@ def print_object(
 
 def sensor_driver_names() -> list[str]:
     """Discover optional driver components from the same layout as the integration gate."""
-    drivers = ROOT / "drivers"
+    drivers = FIRMWARE / "drivers"
     return [
         directory.name
         for directory in sorted(path for path in drivers.iterdir() if path.is_dir())

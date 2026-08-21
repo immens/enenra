@@ -3,6 +3,8 @@
 set -euo pipefail
 
 readonly expected_idf_version="ESP-IDF v6.0.2"
+readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly firmware_root="${project_root}/firmware"
 idf_command=()
 
 if command -v idf.py >/dev/null 2>&1; then
@@ -43,16 +45,23 @@ fi
 
 idf_arguments=("$@")
 generator_is_explicit=false
+project_directory_is_explicit=false
 for argument in "$@"; do
     case "${argument}" in
         -G | --generator | --generator=*)
             generator_is_explicit=true
+            ;;
+        -C | --project-dir | --project-dir=*)
+            project_directory_is_explicit=true
             ;;
     esac
 done
 
 if [[ "${generator_is_explicit}" == false ]]; then
     idf_arguments=(-G Ninja "${idf_arguments[@]}")
+fi
+if [[ "${project_directory_is_explicit}" == false ]]; then
+    idf_arguments=(-C "${firmware_root}" "${idf_arguments[@]}")
 fi
 
 exec "${idf_command[@]}" "${idf_arguments[@]}"

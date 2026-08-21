@@ -1,12 +1,11 @@
-set(main_excluded_sources)
+set(main_source_directories "." "diagnostics")
 
-if(NOT CONFIG_AQI_SENSOR_STATION)
-    list(APPEND main_excluded_sources "sensor_station.cpp" "inventory_nvs.cpp")
+if(CONFIG_AQI_SENSOR_STATION)
+    list(APPEND main_source_directories "platform" "station")
 endif()
 
 idf_component_register(
-    SRC_DIRS "."
-    EXCLUDE_SRCS ${main_excluded_sources}
+    SRC_DIRS ${main_source_directories}
     INCLUDE_DIRS "."
     REQUIRES aqi_core bosch_env rgb_status scd30 scd4x sgp30 sps30 esp_app_format esp_driver_gpio
              esp_driver_i2c esp_psram esp_system esp_timer freertos log nvs_flash

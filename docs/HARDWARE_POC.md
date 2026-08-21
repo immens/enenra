@@ -33,7 +33,25 @@ The N16R8 memory configuration is confirmed by the [official Espressif module da
   unassigned (`DEC-096`).
 - The native ESP32-S3 USB connector is the verified flashing, monitoring, and ROM-recovery path. The CH343P connector is optional (`DEC-040`).
 
-## Active sensor bus
+## I2C controller allocation
+
+ESP32-S3 provides two equivalent general-purpose I2C controllers. They do not have intrinsic slow/fast
+roles: the [official ESP-IDF I2C guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/i2c.html)
+documents two master-capable controllers and Standard/Fast mode through 400 kHz, while the GPIO Matrix
+allows SDA/SCL routing to suitable free pins. The reference profile assigns them by physical fault and
+traffic domain:
+
+| Controller | Role | Current state |
+|---|---|---|
+| I2C0 | Environmental-sensor bus | Active on GPIO5/GPIO6 |
+| I2C1 | Local-system bus for selected RTC, ambient-light, touch-input, and similar peripherals | Controller role reserved; bus not instantiated until concrete hardware selects GPIOs and endpoints |
+
+This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
+local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
+endpoint. The local-system bus may use 400 kHz endpoints only when every selected device and its physical
+pull-up/capacitance profile support that rate.
+
+### Active sensor bus
 
 | Function | AI-S3 contact marking | Firmware GPIO |
 |---|---|---|
@@ -48,7 +66,9 @@ The N16R8 memory configuration is confirmed by the [official Espressif module da
 - The owner reports that the currently populated sensor modules are supplied from 5 V and each breakout
   has its own regulator. This does not permit a 5 V I2C logic level: every connected module must still
   expose open-drain SDA/SCL compatible with the 3.3 V bus reference.
-- The initial hardware-confidence probe uses 100 kHz and bounded transactions. Final clock, transaction timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy remain open in `Q-HW-005` and `Q-HW-008`.
+- I2C0 uses a 100 kHz default endpoint profile; SCD30 alone retains its accepted 50 kHz endpoint profile.
+  Final default timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy
+  remain open in `Q-HW-005` and `Q-HW-008`.
 
 ## Available sensor test matrix
 
@@ -69,6 +89,14 @@ termination, and shall use bounded communication/error evidence for the populate
 pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
+
+On 2026-08-21 the explicit two-controller target profile was rebuilt and flashed. Startup reported I2C0
+on GPIO5/GPIO6 with a 100 kHz default endpoint profile and the retained 50 kHz SCD30 exception. Accepted
+inventory generation 1 reconciled all five identities. BME280, SCD41, SGP30, and SPS30 reached
+`operational`; SCD30 continued successful acquisition within its expected 120-second initialization gate.
+No I2C, acquisition, recovery, inventory, watchdog, or reboot error occurred during the approximately
+41-second observation. I2C1 was not instantiated, so this proves unchanged sensor-bus operation and the
+explicit controller-0 selection, not future local-system wiring or controller-1 electrical behavior.
 
 On 2026-08-21 a bounded WS2812B probe drove the GPIO47 candidate red and the GPIO48 candidate green. The
 single on-board pixel showed green, while GPIO47 produced no visible response. The subsequent ordinary
@@ -232,7 +260,7 @@ acceptance, or software bus recovery.
 
 ## Next bring-up sequence
 
-1. Close the remaining common I2C electrical, default-endpoint timing, timeout, and software-recovery
+1. Close the remaining sensor-I2C electrical, default-endpoint timing, timeout, and software-recovery
    package before treating the working per-endpoint bench adapter as the final populated-bus service.
    SCD30's accepted exception is implemented and hardware-verified, but it does not answer those common
    questions.
@@ -246,7 +274,7 @@ No display or input module, wiring map, GUI runtime, orientation, or buffer stra
 ## Accepted future RTC boundary
 
 The final local PoC includes an external RTC capable of retaining civil time across controller reset and
-ordinary station power loss. It is not part of the active headless sensor wiring profile yet. The exact
-device/module (DS3231SN is a candidate), bus placement, backup source and charging compatibility,
-synchronization source, and invalid-time/trust criteria remain open under `Q-HW-014`. Monotonic time
-remains authoritative for runtime scheduling, freshness, retry, timeout, and hysteresis.
+ordinary station power loss. It belongs to the I2C1 local-system bus but is not wired or instantiated yet.
+The exact device/module (DS3231SN is a candidate), GPIOs, pull-ups, backup source and charging
+compatibility, synchronization source, and invalid-time/trust criteria remain open under `Q-HW-014`.
+Monotonic time remains authoritative for runtime scheduling, freshness, retry, timeout, and hysteresis.

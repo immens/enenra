@@ -7,11 +7,11 @@
 #include "sdkconfig.h"
 
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
-#include "system_diagnostics.h"
+#include "diagnostics/system_diagnostics.h"
 #endif
 
 #if CONFIG_AQI_SENSOR_STATION
-#include "sensor_station.h"
+#include "station/sensor_station.h"
 #endif
 
 namespace {

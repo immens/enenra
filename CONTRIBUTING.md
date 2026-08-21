@@ -35,15 +35,16 @@ ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventin
   narrow project-owned interfaces for replaceable/hardware behavior, preserve contract semantics in
   fakes, and keep concrete polymorphic implementations `final`. Do not add RTTI, heap-owned polymorphism,
   deep implementation hierarchies, or abstractions with no current variation point.
-- Put reusable mandatory code in `components/`, optional sensor components in `drivers/`, and product
-  composition in `main/`.
+- Keep firmware-owned code and build inputs below `firmware/`: reusable mandatory code in
+  `firmware/components/`, optional sensor components in `firmware/drivers/`, product composition in
+  `firmware/main/station/`, and private ESP-IDF adapters in `firmware/main/platform/`.
 - Use `.h` for headers and `.cpp` for implementations. Keep private driver headers beside their sources;
   expose only genuine cross-component contracts through `include/`.
 - Use fixed-capacity storage and explicit status handling. Production code may not introduce dynamic
   allocation or an unbounded task, queue, loop, retry, registry, or history.
 - Add a positive Kconfig option with an implemented optional feature and prove that disabling it removes
   its code from the target graph.
-- Use concise sensor-family component names under `drivers/`. Retain the `aqi` prefix for global C++
+- Use concise sensor-family component names under `firmware/drivers/`. Retain the `aqi` prefix for global C++
   namespaces, public include paths, and Kconfig symbols, but do not repeat it in component names/log tags.
 - Evaluate optional-feature size through `./tools/check-build-profiles.sh`; do not call the complete
   enabled-versus-disabled image delta the size of one driver.
@@ -53,14 +54,13 @@ ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventin
   behavior, or is required for final acceptance.
 - Add or update host tests, requirement traceability, decisions, and handoff documents in the same change.
 
-Host tests mirror the production tree at subsystem granularity: mandatory domain tests go in
-`tests/host/core/`, optional driver tests in `tests/host/drivers/<family>/`, and shared support code is
-created only after it is genuinely reused. The nested CMake file for the subsystem explicitly lists each
-test executable; production source discovery remains automatic.
+Put domain tests in `firmware/tests/host/core/` and optional driver tests in
+`firmware/tests/host/drivers/<family>/`. Share helpers only when another test uses them.
+List each test executable in the subsystem's CMake file. Production sources are discovered automatically.
 
 Write host tests as named doctest `TEST_CASE` entries. Prefer separate `CHECK`/`CHECK_EQ` observations over
 one compound boolean so failures identify the source line and compared values. Keep the framework
-host-only and use the pinned offline copy documented in `tests/host/third_party/doctest/README.md`; do not
+host-only and use the pinned offline copy documented in `firmware/tests/host/third_party/doctest/README.md`; do not
 add a package-manager fetch, a second test main, or framework types to production contracts.
 
 `SRC_DIRS` and host `CONFIGURE_DEPENDS` source discovery intentionally avoid per-file production lists.

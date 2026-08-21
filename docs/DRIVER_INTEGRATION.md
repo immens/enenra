@@ -32,7 +32,7 @@ Instead, validation remains linear:
    arbitrary flag permutation.
 
 The hidden `AQI_SENSOR_STATION` symbol is the scalable composition gate. Every enabled sensor driver
-selects it in Kconfig. `main/CMakeLists.txt` and `main/app_main.cpp` depend only on that derived symbol, so
+selects it in Kconfig. `firmware/main/CMakeLists.txt` and `firmware/main/app_main.cpp` depend only on that derived symbol, so
 adding a third driver cannot leave station orchestration disabled merely because those files were not
 given another model-specific Boolean expression.
 
@@ -41,20 +41,20 @@ given another model-specific Boolean expression.
 | Location | Required change | Enforced by |
 |---|---|---|
 | `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, priorities, timing, failure, maintenance, and verification boundary before implementation | Project review |
-| `drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, hidden conditional `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `AQI_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
-| `drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
-| `drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
-| `drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; map every known protocol/configuration/input/measurement failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
-| `main/sensor_station.cpp` | Under the same `CONFIG_AQI_DRIVER_*`, include the registration header, call its registration function, and add the current board-profile discovery endpoint/path. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery |
-| `sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
-| `profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
-| `tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
-| `drivers/<family>/README.md` and license/attribution files | Record the component boundary, manufacturer-code provenance, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
+| `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, hidden conditional `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `AQI_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
+| `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
+| `firmware/drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
+| `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; map every known protocol/configuration/input/measurement failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
+| `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_AQI_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
+| `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
+| `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
+| `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
+| `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, manufacturer-code provenance, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
 
-The endpoint entry in `main/sensor_station.cpp` is temporary ownership of the current fixed bench
+The endpoint entry in `firmware/main/station/station_profile.h` is temporary ownership of the current fixed bench
 adapter. When `REQ-I2C-01` produces the general discovery/bus service, this checklist and its analyzer
 shall move that responsibility to the resulting board-profile/catalog contract rather than preserving a
 second manual list.
@@ -64,7 +64,8 @@ second manual list.
 1. Close only the `Q-*` items that affect the new driver and update the normative/decision documents.
 2. Create the component, positive flag, six capacity-metadata entries, public registration interface, private
    implementation and metadata assertions, README, and any required third-party attribution.
-3. Add the conditional registration/discovery entry in `main/sensor_station.cpp` and explicit default/
+3. Add the conditional registration/discovery entry in `firmware/main/station/sensor_station.cpp`, the
+   endpoint/bus profile in `station_profile.h`, and explicit default/
    no-sensors selections.
 4. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
    non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, and either

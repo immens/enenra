@@ -63,7 +63,7 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 
 cmake --fresh \
-    -S "${project_root}/tests/host" \
+    -S "${project_root}/firmware/tests/host" \
     -B "${build_directory}" \
     -G Ninja \
     -D "AQI_HOST_SANITIZERS=${sanitizer_flag}"

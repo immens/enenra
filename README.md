@@ -71,7 +71,7 @@ aggregator, and evaluator sources used by the target application:
 The sanitized profile runs the same CTest registrations with AddressSanitizer and
 UndefinedBehaviorSanitizer. Host tests must not require ESP-IDF peripheral types, FreeRTOS handles, or
 physical hardware. They use a pinned offline doctest single header only in the host graph; dependency
-metadata and update rules live in `tests/host/third_party/doctest/README.md`.
+metadata and update rules live in `firmware/tests/host/third_party/doctest/README.md`.
 Host compilation and CTest execution request native parallel scheduling by default.
 
 ## Quality checks
@@ -128,10 +128,10 @@ the normal `./tools/idf.sh build` or maintained profile scripts for release/reso
 
 Component requirements live in the owning component's `idf_component.yml`. The initial manifest
 pins ESP-IDF itself to exactly 6.0.2 and currently contains no third-party display or sensor dependency.
-The resolved versions are checked into `dependencies.lock`; commit lock-file changes, but do not
-commit `managed_components/`.
+The resolved versions are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not
+commit `firmware/managed_components/`.
 
-Host-test-only dependencies are vendored separately below `tests/host/third_party/` with their license,
+Host-test-only dependencies are vendored separately below `firmware/tests/host/third_party/` with their license,
 source pin, integrity hashes, and update procedure. They never enter the ESP-IDF component graph.
 
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the repository-wide attribution register. It
@@ -140,7 +140,7 @@ Bosch SensorAPI-derived compensation formulas. Update that register and retain t
 text whenever third-party material is added, removed, or changed.
 
 Adding a registry component does not require maintaining a second package file. Run the command
-from the repository root to add it to `main/idf_component.yml`, then review the manifest and lock:
+from the repository root to add it to `firmware/main/idf_component.yml`, then review the manifest and lock:
 
 ```sh
 ./tools/idf.sh add-dependency "namespace/component^1.2.3"
@@ -154,31 +154,21 @@ To intentionally re-resolve dependencies after reviewing manifest changes:
 ./tools/idf.sh build
 ```
 
-Review the resulting `dependencies.lock` diff before accepting an update. Do not edit the lock file
+Review the resulting `firmware/dependencies.lock` diff before accepting an update. Do not edit the lock file
 or downloaded managed components manually.
 
 ## Repository layout
 
 ```text
-main/                 ESP-IDF application entry point and product-level build manifest
-components/aqi_core/  hardware-independent project code
-components/sensirion_i2c/ shared host-tested Sensirion CRC word codec
-drivers/scd4x/        optional host-tested SCD4x protocol and SCD41 driver
-drivers/scd30/        optional host-tested SCD30 protocol and runtime driver
-drivers/bosch_env/    optional host-tested BME280/BMP280 protocol and driver
-drivers/sgp30/        optional host-tested SGP30 protocol and runtime driver
-drivers/sps30/        optional host-tested SPS30 protocol and runtime driver
-profiles/             additive Kconfig defaults used to prove maintained build variants
-tests/host/           deterministic host-test root and shared host build policy
-  components/         shared component protocol tests
-  core/               mandatory core, aggregation, and evaluator tests
-  drivers/scd4x/      SCD4x protocol and SCD41 provider/driver tests
-  drivers/scd30/      SCD30 protocol/provider/driver tests
-  drivers/bosch_env/  Bosch protocol/driver and SCD41-input integration tests
-  drivers/sgp30/      SGP30 protocol/provider/driver tests
-  drivers/sps30/      SPS30 protocol/provider/driver tests
-  support/            shared host-test executable support
-  third_party/        pinned licensed host-only test dependencies
+firmware/             self-contained ESP-IDF project and its host tests
+  main/               application entry point and product composition
+    station/          startup/discovery, scheduler, and fixed composition profile
+    platform/         private ESP-IDF I2C and NVS adapters
+    diagnostics/      target resource diagnostics and cycle-log layout
+  components/         mandatory/shared and optional presentation components
+  drivers/<family>/   optional host-tested sensor-family components
+  profiles/           additive Kconfig defaults for maintained variants
+  tests/host/         deterministic host-test root mirroring production ownership
 tools/                staged and focused build, test, analysis, and size entry points
 docs/                 normative SRS, decisions, hardware record, and engineering guidance
   archive/             dated non-normative history excluded from default task context
@@ -188,7 +178,8 @@ Public cross-component API uses `include/`; private driver headers remain beside
 Project headers use `.h`. ESP-IDF production source directories are discovered through `SRC_DIRS`, so run
 `./tools/idf.sh reconfigure` if an existing build tree does not notice a newly added source file.
 Host-test executable entry points remain explicit in the owning nested CMake file; see
-`tests/host/README.md` for the layout contract.
+`firmware/tests/host/README.md` for the layout contract and
+[`firmware/README.md`](firmware/README.md) for the firmware source map.
 
 See [`docs/DRIVER_INTEGRATION.md`](docs/DRIVER_INTEGRATION.md) for the complete sensor-driver addition
 checklist and the deliberately non-combinatorial profile-test strategy.
@@ -196,7 +187,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the implemented startup/r
 driver-input feedback path, class hierarchy, and static/non-owning ownership map.
 
 The SCD41, SCD30, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5
-and SCL GPIO6. Product composition in `main` positively identifies all five through static registration seams,
+and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all five through static registration seams,
 schedules them with the bounded dependency graph, selects canonical sources by fixed priority, applies
 paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical BME280 temperature/RH
 and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presentation-neutral metrics,

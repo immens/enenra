@@ -4,7 +4,7 @@ Last updated: 2026-08-21
 
 Stage: phase 7 implementation
 
-Active item: `OUTPUT-RGB-01`
+Active item: none
 
 ## Current outcome
 
@@ -29,18 +29,22 @@ meaning across human-facing outputs while allowing modality-specific rendering. 
 must exercise those journeys full-scale on the selected physical panel; controller, layout, palette, icons,
 typography, enclosure, and visual identity remain unselected.
 
-`OUTPUT-RGB-01` remains in physical refinement. The actual AI-S3 board established GPIO48 as the
-on-board pixel data line and no visible response on GPIO47. The optional subscriber now consumes only
-complete `StationModel` generations, guarantees two perceptually shaped dim-blue startup breaths over
-6.4 seconds from zero to zero, services those deadlines during sensor discovery, and cross-fades
-environmental base changes directly over 1.2 seconds. Startup, first base transition, and queued overlay
-are serialized; recovery emits one pulse per 30 seconds and persistent fault two pulses per 60 seconds,
-with 400 ms direct edges. One private 10 ms cadence directly indexes a 320-entry physical 8-bit startup
-table and fixed progress tables, removing temporal dithering and keeping zero samples stable. Runtime
-transition work is limited to three integer endpoint blends, and the RMT adapter skips unchanged frames.
-The transport now uses a completion callback rather than treating an expected busy channel as a timeout.
-The adapter retains bounded master-brightness scaling, while the maintained open-bench profile is 100%.
-It introduces no display, RTC, or general settings scope.
+`OUTPUT-RGB-01` is owner-accepted for the current PoC. Its fixed-table two-breath startup, direct base and
+overlay transitions, calm recovery/fault cadence, GPIO48 mapping, and bounded transport remain subject to
+continued observation; a concrete visual or correlated lifecycle defect may reopen a focused correction.
+
+`ENG-CODE-STRUCTURE-01` is complete. `firmware/` now owns the self-contained ESP-IDF project, drivers,
+components, profiles, and host tests while root workflow commands remain stable. Existing component
+boundaries were retained; private application ownership is explicit under `main/station`, `main/platform`,
+and `main/diagnostics`. The fixed target profile, ESP-IDF I2C adapter, and immutable RGB timing tables were
+extracted from mixed-concern translation units without adding a task, allocation, virtual seam, or runtime
+dependency. Empty future hardware/PCB/enclosure directories were deliberately not created before they own
+maintained artifacts.
+
+`HW-I2C-ROLES-01` is complete. The maintained target explicitly assigns I2C0 to the verified GPIO5/GPIO6
+sensor bus and reserves equivalent controller I2C1 for a physically separate local-system bus. Endpoint
+profiles own speed; I2C1 remains uninstantiated until selected hardware defines its GPIO and electrical
+profile.
 
 ## Current verified baseline
 
@@ -49,7 +53,7 @@ It introduces no display, RTC, or general settings scope.
 - Maintained sensors: SCD41, SCD30, BME280, SGP30, and SPS30 on the current GPIO5/GPIO6 bench bus.
 - Host suite: sixteen CTest executables with normal and ASan/UBSan profiles.
 - Target composition: five providers, five instances, six endpoints, 21 sources, and three driver inputs.
-- Current physical-table RGB image: 276,128 bytes, 384 bytes smaller than the preceding fixed-point
+- Current physical-table RGB image: 276,032 bytes, 480 bytes smaller than the preceding fixed-point
   candidate; both 4 MiB app slots remain approximately 93% free. The preceding candidate's separate
   five-sensor/no-RGB attribution measured 25,968 bytes of linked closure, 539 bytes of static data/BSS,
   and 4,697 bytes of executable DIRAM; no new no-RGB variant was built merely to refresh that historical
@@ -64,7 +68,7 @@ It introduces no display, RTC, or general settings scope.
 - Display/input hardware and runtime remain unselected. The storage-recovery/rescan UI adapter therefore
   remains deferred even though its backend contracts exist.
 - The exact enabled runtime-setting registry remains open under `Q-CFG-002`.
-- RTC hardware/integration remains open under `Q-HW-014`; monotonic runtime behavior does not depend on it.
+- RTC hardware/integration remains open under `Q-HW-014`; this task selects only its I2C controller role.
 - Release still requires the accepted resource reserves, final actual-assembly checks, and 72-hour run.
 
 ## Current validation
@@ -89,16 +93,24 @@ It introduces no display, RTC, or general settings scope.
 - `UX-CONTRACT-01`: SRS/decision/open-question/architecture/memory consistency was reviewed; the quick gate
   and the 5,000-word live-context budget pass. This documentation-only slice changed no firmware or target
   composition and therefore did not require a target build or flash.
+- `ENG-CODE-STRUCTURE-01`: `./tools/check.sh full` passes after the move, including all 16 normal and
+  ASan/UBSan host executables, formatting, embedded/integration/context policy, Clang-Tidy, and fresh
+  default/no-sensors target graphs. The derived default capacities remain 5 providers, 5 instances,
+  6 endpoints, 21 sources, 3 inputs, and 5 accepted-inventory devices. The default image is 276,032 bytes;
+  the no-sensors image is 134,368 bytes. The default INFO image was later flashed.
 - Focused normal host tests pass after replacing the RGB quantizer. They verify monotonic/stable-zero
   startup samples, that one or two acquisition errors do not trigger cyan and only `degraded` lifecycle
   does, and that ten consecutive SPS30 `not_ready` polls leave the operational state and error count
   unchanged. The observed transient cyan was not captured with correlated logs, so its originating driver
   and trigger remain unknown rather than being attributed to SPS30 automatic cleaning.
-- Last firmware observation: inventory generation 1 loaded and reconciled 5/5 after reset; no storage or
-  inventory error observed.
+- `HW-I2C-ROLES-01`: the full gate rebuilt both maintained profiles and passes. The 276,192-byte default
+  image was flashed; startup reported sensor controller 0 on GPIO5/GPIO6, loaded inventory generation 1,
+  reconciled 5/5 identities, and produced successful acquisition from every driver. BME280, SCD41,
+  SGP30, and SPS30 reached `operational`; SCD30 remained in its expected 120-second initialization gate.
+  No I2C, acquisition, recovery, inventory, watchdog, or reboot error occurred in about 41 seconds.
 
 ## Exact next action
 
-Collect the owner's visual observation of stable near-zero behavior, two-breath startup, first base
-transition, and calm 30-/60-second overlays from the flashed physical-table candidate. If transient cyan
-recurs, capture the correlated lifecycle log before assigning it to a sensor or maintenance event.
+Select the next bounded phase-7 item only after checking its normative SRS IDs and open questions. The
+local-system I2C implementation remains blocked on concrete hardware choices under `Q-HW-014`; the final
+sensor-bus electrical/recovery contract remains blocked on `Q-HW-005` and `Q-HW-008`.

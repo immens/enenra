@@ -4,7 +4,8 @@ Status: accepted
 
 Last updated: 2026-08-19
 
-This contract applies to project-owned production code under `main/`, `components/`, and `drivers/`.
+This contract applies to project-owned production code under `firmware/main/`, `firmware/components/`,
+and `firmware/drivers/`.
 Host tests may use desktop-only conveniences when they do not leak into production contracts. Product
 behavior remains governed by `SRS.md`; release reserves and acceptance evidence are fixed by `DEC-090`.
 
@@ -96,9 +97,15 @@ needed; review template/static-polymorphism use for duplicated code size.
 - Public cross-component headers live under `<component>/include/<project namespace>/`.
 - Private headers live beside the `.cpp` files that implement the same bounded subsystem. Do not create an
   `include/`/`src/` split inside a private driver family merely for symmetry.
-- Reusable non-hardware core components remain under `components/`. An optional sensor-family component
-  lives under `drivers/<family>/`; do not add a redundant project prefix to that directory/component name.
-  `main/` is the product composition root.
+- `firmware/` is the single self-contained ESP-IDF project within the wider product monorepository.
+  Reusable non-hardware components remain under `firmware/components/`; an optional sensor-family
+  component lives under `firmware/drivers/<family>/`; do not add a redundant project prefix to that
+  directory/component name. `firmware/main/station/` owns product composition,
+  `firmware/main/platform/` owns private ESP-IDF adapters, and `firmware/main/diagnostics/` owns target-only
+  diagnostic facilities.
+- Do not create empty project-level hardware, enclosure, service, or asset directories. Add a new root
+  subtree when it owns maintained non-firmware artifacts, and keep firmware manifests/generated state
+  inside `firmware/`.
 - C++ headers use `.h`; implementations use `.cpp`. Header-only code is limited to templates, constexpr
   data/functions, and genuinely trivial inline accessors.
 - ESP-IDF components use `idf_component_register(SRC_DIRS ...)` for project source discovery. Standalone

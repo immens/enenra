@@ -3,6 +3,8 @@
 set -euo pipefail
 
 readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly firmware_root="${project_root}/firmware"
 
 if [[ -f "${eim_activation}" ]]; then
     idf_tool_path=""
@@ -29,8 +31,9 @@ fi
 source_files=()
 while IFS= read -r file; do
     source_files+=("${file}")
-done < <(find components drivers main tests -type f \
-    -not -path 'tests/host/third_party/*' \
+done < <(find "${firmware_root}/components" "${firmware_root}/drivers" \
+    "${firmware_root}/main" "${firmware_root}/tests" -type f \
+    -not -path '*/tests/host/third_party/*' \
     \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
     -print | sort)
 
