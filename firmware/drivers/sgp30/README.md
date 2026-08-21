@@ -12,6 +12,19 @@ selects canonical temperature and relative humidity, the versioned
 common input graph validates, coalesces, paces, and delivers it. The SGP30 driver therefore has no
 dependency on BME280 or any other physical source.
 
+## Manufacturer reference audit
+
+- **Official implementation:** [Sensirion embedded SGP](https://github.com/Sensirion/embedded-sgp)
+- **Reviewed revision:** `19fa58dcb428e7ddf2a8af56268e29d5880310b3` (2026-08-21)
+- **Compared surface:** serial/product/feature-set identity, CRC framing, IAQ initialization and exact
+  one-second cadence, measurement timing, absolute-humidity encoding, baseline operations, raw signals,
+  and self-test/reset behavior.
+- **Result and deliberate differences:** implemented commands, product-type/feature checks, outputs,
+  humidity conversion, and minimum timings match the official SGP30 implementation; the 1 ms serial
+  wait deliberately rounds its 500 us minimum upward. SGP30 has its own driver because
+  SGP40/SGP41 use different raw-signal, compensation, and gas-index contracts. Baseline persistence,
+  raw-signal output, General Call reset, and production self-test remain intentionally outside PoC.
+
 ## Requirement-linked evidence
 
 | Slice | Relevant requirements | Evidence |

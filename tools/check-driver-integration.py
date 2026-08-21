@@ -37,6 +37,12 @@ CAPACITY_RE = re.compile(
 )
 REGISTER_RE = re.compile(r"\b(register_[a-z0-9_]+_provider)\s*\(")
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
+REFERENCE_HEADING = "## Manufacturer reference audit"
+OFFICIAL_IMPLEMENTATION_FIELD = "- **Official implementation:**"
+REVIEWED_REVISION_RE = re.compile(
+    r"(?m)^- \*\*Reviewed revision:\*\* "
+    r"(?:`[0-9a-f]{40}`|not applicable(?:\s|$))"
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -191,8 +197,26 @@ def main() -> int:
         host_directory = FIRMWARE / "tests/host/drivers" / directory.name
         if not (host_directory / "CMakeLists.txt").is_file():
             fail(f"{host_directory.relative_to(ROOT)} must own a host-test CMakeLists.txt", failures)
-        if not (directory / "README.md").is_file():
+        readme_path = directory / "README.md"
+        if not readme_path.is_file():
             fail(f"{directory.relative_to(ROOT)} must document its integration and evidence", failures)
+        else:
+            readme = readme_path.read_text(encoding="utf-8")
+            if REFERENCE_HEADING not in readme:
+                fail(
+                    f"{readme_path.relative_to(ROOT)} must contain {REFERENCE_HEADING}",
+                    failures,
+                )
+            if OFFICIAL_IMPLEMENTATION_FIELD not in readme:
+                fail(
+                    f"{readme_path.relative_to(ROOT)} must record the official implementation or its absence",
+                    failures,
+                )
+            if REVIEWED_REVISION_RE.search(readme) is None:
+                fail(
+                    f"{readme_path.relative_to(ROOT)} must pin a full 40-hex reviewed revision or mark it not applicable",
+                    failures,
+                )
 
     if not drivers:
         fail("No optional sensor driver components were discovered", failures)

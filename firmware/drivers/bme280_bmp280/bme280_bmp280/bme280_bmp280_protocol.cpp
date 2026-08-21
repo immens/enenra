@@ -1,10 +1,10 @@
-#include "bosch_protocol.h"
+#include "bme280_bmp280_protocol.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 
-namespace aqi::sensors::bosch {
+namespace aqi::sensors::bme280_bmp280 {
 namespace {
 
 [[nodiscard]] constexpr std::uint16_t unsigned_word(const std::uint8_t low,
@@ -176,4 +176,4 @@ DecodeStatus compensate(const RawMeasurement& raw, const Calibration& calibratio
   return DecodeStatus::ok;
 }
 
-}  // namespace aqi::sensors::bosch
+}  // namespace aqi::sensors::bme280_bmp280

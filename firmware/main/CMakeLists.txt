@@ -7,7 +7,7 @@ endif()
 idf_component_register(
     SRC_DIRS ${main_source_directories}
     INCLUDE_DIRS "."
-    REQUIRES aqi_core bosch_env rgb_status scd30 scd4x sgp30 sps30 esp_app_format esp_driver_gpio
+    REQUIRES aqi_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 esp_app_format esp_driver_gpio
              esp_driver_i2c esp_psram esp_system esp_timer freertos log nvs_flash
 )
 

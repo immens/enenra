@@ -9,9 +9,9 @@ Usage: ./tools/idf-debug.sh <tag[,tag...]|all> <idf.py arguments...>
 Build or flash an isolated firmware profile that compiles DEBUG diagnostics for
 one or more project tags, or every project diagnostic call site. Examples:
 
-  ./tools/idf-debug.sh scd41 build
-  ./tools/idf-debug.sh scd41,aggregator build
-  ./tools/idf-debug.sh bosch_env -p <serial-port> flash monitor
+  ./tools/idf-debug.sh scd4x build
+  ./tools/idf-debug.sh scd4x,aggregator build
+  ./tools/idf-debug.sh bme280_bmp280 -p <serial-port> flash monitor
   ./tools/idf-debug.sh system -p <serial-port> flash monitor
   ./tools/idf-debug.sh all -p <serial-port> flash monitor
 

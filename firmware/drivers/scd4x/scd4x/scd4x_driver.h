@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief SCD41 provider and allocation-free runtime driver.
+/// @brief SCD4x provider and allocation-free variant-profiled runtime driver.
 
 #include <array>
 #include <cstdint>
@@ -11,12 +11,13 @@
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
 #include "aqi/sensors/scd4x_registration.h"
+#include "scd4x_protocol.h"
 
 namespace aqi::sensors {
 
-class Scd41Driver final : public core::ISensorDriver {
+class Scd4xDriver final : public core::ISensorDriver {
  public:
-  Scd41Driver() noexcept = default;
+  Scd4xDriver() noexcept = default;
 
   [[nodiscard]] const core::DriverIdentity& identity() const noexcept override;
   [[nodiscard]] std::span<const core::SourceCapabilityDescriptor> capabilities()
@@ -40,7 +41,7 @@ class Scd41Driver final : public core::ISensorDriver {
       core::MonotonicTimeMs now_ms) noexcept override;
 
  private:
-  friend class Scd41Provider;
+  friend class Scd4xProvider;
 
   enum class Phase : std::uint8_t {
     inactive,
@@ -58,7 +59,7 @@ class Scd41Driver final : public core::ISensorDriver {
     failed_wait,
   };
 
-  void configure(core::II2cBus& bus, core::DriverIdentity identity,
+  void configure(core::II2cBus& bus, core::DriverIdentity identity, scd4x::Variant variant,
                  bool automatic_self_calibration_enabled) noexcept;
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult service_normal(core::MonotonicTimeMs now_ms) noexcept;
@@ -76,6 +77,7 @@ class Scd41Driver final : public core::ISensorDriver {
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
   core::DriverLifecycle lifecycle_{};
+  scd4x::Variant variant_{scd4x::Variant::unknown};
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs warmup_started_ms_{};
@@ -86,7 +88,7 @@ class Scd41Driver final : public core::ISensorDriver {
   core::BoundedVector<core::Metric, 3> metrics_{};
 };
 
-class Scd41Provider final : public core::ISensorDriverProvider {
+class Scd4xProvider final : public core::ISensorDriverProvider {
  public:
   [[nodiscard]] std::span<const core::ProbeEndpoint> endpoints() const noexcept override;
   [[nodiscard]] core::ProbeResult begin_probe(core::ProbeEndpoint endpoint,
@@ -120,8 +122,8 @@ class Scd41Provider final : public core::ISensorDriverProvider {
   core::ProbeEndpoint endpoint_{};
   core::ProbeResult result_{};
   Phase phase_{Phase::idle};
-  std::uint16_t variant_{};
-  Scd41Driver driver_;
+  scd4x::Variant variant_{scd4x::Variant::unknown};
+  Scd4xDriver driver_;
 };
 
 }  // namespace aqi::sensors

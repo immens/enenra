@@ -98,8 +98,8 @@ all project-owned call sites at DEBUG without enabling runtime tag-level machine
 DEBUG:
 
 ```sh
-./tools/idf-debug.sh scd41 build
-./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh scd4x build
+./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
 ./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```

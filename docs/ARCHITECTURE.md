@@ -61,7 +61,7 @@ flowchart LR
     subgraph optional[build-time optional components]
         scd4x[firmware/drivers/scd4x]
         scd30[firmware/drivers/scd30]
-        bosch[firmware/drivers/bosch_env]
+        bosch[firmware/drivers/bme280_bmp280]
         sgp30[firmware/drivers/sgp30]
         sps30[firmware/drivers/sps30]
         rgb[rgb_status<br/>pure projection and RMT output]
@@ -101,9 +101,29 @@ already verified sensor wiring rather than expressing a hardware performance hie
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
 not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for
-SCD30, while a future system endpoint may use up to 400 kHz only under its device and electrical limits.
-I2C1 remains an explicit target-profile reservation rather than an allocated empty bus until selected
-hardware provides GPIO, pull-up, timing, capacity, and lifecycle requirements.
+SCD30. The accepted local-system profile uses SDA GPIO15/SCL GPIO7 and a 100 kHz DS3231 endpoint; a later
+touch endpoint may use up to 400 kHz only after the populated bus passes its device and electrical limits.
+I2C1 remains unallocated until the delivered RTC module passes its pull-up, backup, logic-level, and
+retention acceptance rather than consuming resources for a hardware candidate.
+
+### Wall-clock ownership
+
+The RTC is a configured system peripheral, not an environmental sensor, accepted-inventory member,
+canonical source, derived metric, or `StationModel` device. A project-owned RTC-device contract separates
+the generic wall-clock service from a concrete system-peripheral driver. The DS3231 driver validates its
+coherent block read, BCD fields, real month/day combinations including leap years, and `OSF`; the user-
+defined weekday register is not treated as independent truth. It emits only a normalized UTC sample with
+`unavailable`, `invalid`, or `valid`. A future RTC driver owns its own counter/register/status validation
+without changing the wall-clock service or presentation/scheduling consumers. `Valid` means operationally
+usable, not externally authenticated or accuracy-certified.
+
+A valid boot read seeds the MCU system wall clock in UTC. Display formatting and scheduled presentation
+apply a separate configured local time zone; sensor pacing and every timeout/freshness decision continue
+using monotonic time. If the RTC disappears after seeding, the current boot may retain usable system wall
+time while diagnostics independently report RTC unavailability. NTP or explicit manual synchronization
+updates the system clock through the common service, while the concrete driver writes its device, clears
+device-specific invalid status, and verifies normalized readback before success. No accepted-inventory
+dependency, NVS trust marker, periodic write, or firmware-build-time initialization is part of this path.
 
 ## Startup and topology construction
 
@@ -146,8 +166,8 @@ flowchart TD
     start --> loop[Enter common recurring scheduler loop]
 ```
 
-The currently enabled providers are `Scd41Provider`, `Scd30Provider`,
-`BoschEnvironmentalProvider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
+The currently enabled providers are `Scd4xProvider`, `Scd30Provider`,
+`Bme280Bmp280Provider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
 concrete driver object because PoC iteration 1 does not support multiple instances of one model.
 
 The resulting topology is immutable during ordinary operation. Core repository/reconciliation operations
@@ -239,11 +259,18 @@ The implemented feedback paths are:
 
 | Producer | Common metric | Consumer | Purpose |
 |---|---|---|---|
-| Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD41 | Ephemeral pressure compensation |
+| Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD4x | Ephemeral pressure compensation |
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
 | `AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 
-SPS30 and the Bosch environmental driver declare no runtime inputs in the current profile.
+SPS30 and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+
+Component names express the implemented hardware boundary. `scd4x` follows Sensirion's family taxonomy:
+one `Scd4xProvider` positively identifies SCD40/SCD41/SCD42/SCD43 at the single fixed `0x62` endpoint and
+creates one `Scd4xDriver` whose immutable variant profile supplies exact identity, provenance, evidence,
+and source priorities to the common periodic state machine. `bme280_bmp280` is instead an explicit
+combined-product component: positive chip identity selects the BME280 or BMP280 capability set, and the
+name deliberately does not imply a broader Bosch environmental-sensor family.
 
 ### RGB current-state output
 
@@ -406,14 +433,14 @@ classDiagram
         +create(bus) ISensorDriver*
         +reset()
     }
-    class Scd41Provider
+    class Scd4xProvider
     class Scd30Provider
-    class BoschEnvironmentalProvider
+    class Bme280Bmp280Provider
     class Sgp30Provider
     class Sps30Provider
-    ISensorDriverProvider <|.. Scd41Provider
+    ISensorDriverProvider <|.. Scd4xProvider
     ISensorDriverProvider <|.. Scd30Provider
-    ISensorDriverProvider <|.. BoschEnvironmentalProvider
+    ISensorDriverProvider <|.. Bme280Bmp280Provider
     ISensorDriverProvider <|.. Sgp30Provider
     ISensorDriverProvider <|.. Sps30Provider
 
@@ -428,14 +455,14 @@ classDiagram
         +diagnostics() DriverDiagnosticSnapshot
         +shutdown(now) DriverOperationResult
     }
-    class Scd41Driver
+    class Scd4xDriver
     class Scd30Driver
-    class BoschEnvironmentalDriver
+    class Bme280Bmp280Driver
     class Sgp30Driver
     class Sps30Driver
-    ISensorDriver <|.. Scd41Driver
+    ISensorDriver <|.. Scd4xDriver
     ISensorDriver <|.. Scd30Driver
-    ISensorDriver <|.. BoschEnvironmentalDriver
+    ISensorDriver <|.. Bme280Bmp280Driver
     ISensorDriver <|.. Sgp30Driver
     ISensorDriver <|.. Sps30Driver
 
@@ -563,7 +590,7 @@ because the current product has no accepted runtime substitution need at those s
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
-| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bosch_env`](../firmware/drivers/bosch_env), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
+| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
 

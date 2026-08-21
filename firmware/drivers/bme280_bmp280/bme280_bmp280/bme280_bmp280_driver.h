@@ -10,14 +10,14 @@
 #include "aqi/core/driver_lifecycle.h"
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
-#include "aqi/sensors/bosch_env_registration.h"
-#include "bosch_protocol.h"
+#include "aqi/sensors/bme280_bmp280_registration.h"
+#include "bme280_bmp280_protocol.h"
 
 namespace aqi::sensors {
 
-class BoschEnvironmentalDriver final : public core::ISensorDriver {
+class Bme280Bmp280Driver final : public core::ISensorDriver {
  public:
-  BoschEnvironmentalDriver() noexcept;
+  Bme280Bmp280Driver() noexcept;
 
   [[nodiscard]] const core::DriverIdentity& identity() const noexcept override;
   [[nodiscard]] std::span<const core::SourceCapabilityDescriptor> capabilities()
@@ -41,7 +41,7 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
       core::MonotonicTimeMs now_ms) noexcept override;
 
  private:
-  friend class BoschEnvironmentalProvider;
+  friend class Bme280Bmp280Provider;
 
   enum class Phase : std::uint8_t {
     inactive,
@@ -58,7 +58,7 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
   };
 
   void configure(core::II2cBus& bus, core::DriverIdentity identity,
-                 bosch::Variant variant) noexcept;
+                 bme280_bmp280::Variant variant) noexcept;
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult initialize_step(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquire_step(core::MonotonicTimeMs now_ms) noexcept;
@@ -77,8 +77,8 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
   core::DriverLifecycle lifecycle_{};
-  bosch::Variant variant_{bosch::Variant::unknown};
-  bosch::Calibration calibration_{};
+  bme280_bmp280::Variant variant_{bme280_bmp280::Variant::unknown};
+  bme280_bmp280::Calibration calibration_{};
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
@@ -86,7 +86,7 @@ class BoschEnvironmentalDriver final : public core::ISensorDriver {
   core::BoundedVector<core::Metric, 3> metrics_{};
 };
 
-class BoschEnvironmentalProvider final : public core::ISensorDriverProvider {
+class Bme280Bmp280Provider final : public core::ISensorDriverProvider {
  public:
   [[nodiscard]] std::span<const core::ProbeEndpoint> endpoints() const noexcept override;
   [[nodiscard]] core::ProbeResult begin_probe(core::ProbeEndpoint endpoint,
@@ -99,8 +99,8 @@ class BoschEnvironmentalProvider final : public core::ISensorDriverProvider {
  private:
   core::ProbeEndpoint endpoint_{};
   core::ProbeResult result_{};
-  bosch::Variant variant_{bosch::Variant::unknown};
-  BoschEnvironmentalDriver driver_;
+  bme280_bmp280::Variant variant_{bme280_bmp280::Variant::unknown};
+  Bme280Bmp280Driver driver_;
 };
 
 }  // namespace aqi::sensors

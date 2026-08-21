@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-21
 
-Plan status: phase 7 implementation is in progress; no task is active.
+Plan status: phase 7 implementation is in progress; no bounded implementation item is active.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,9 +24,12 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| HW-SCD4X-VERIFY-01 | `complete` | Flashed the audited default image, re-enrolled the renamed inventory identities, and verified the complete physical sensor path |
+| ENG-REFERENCE-AUDIT-01 | `complete` | Audited maintained drivers against pinned official implementations, made family naming precise, and extended the common SCD4x path to SCD40/SCD41/SCD42/SCD43 |
 | ENG-CODE-STRUCTURE-01 | `complete` | Firmware-owned monorepo subtree and lower-context source organization |
 | OUTPUT-RGB-01 | `complete` | Verified on-board RGB mapping and optional complete-model subscriber; later observations reopen defects only |
 | HW-I2C-ROLES-01 | `complete` | Separate sensor and local-system I2C controller roles in the reference profile |
+| HW-RTC-CONTRACT-01 | `complete` | DS3231/system-bus/wall-clock contract and physical arrival criteria |
 | UX-CONTRACT-01 | `complete` | Role-oriented local presentation scenarios and cross-output semantic consistency |
 | ENG-CONTEXT-01 | `complete` | Bounded human/AI documentation context with preserved history and traceability |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
@@ -35,14 +38,54 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Most recent completion
+## Most recent completion: `HW-SCD4X-VERIFY-01`
 
-`HW-I2C-ROLES-01` assigns the ESP32-S3's equivalent general-purpose I2C controllers by fault domain:
-I2C0 owns the verified GPIO5/GPIO6 environmental-sensor bus, while I2C1 is reserved for a physically
-separate local-system bus. Endpoint handles, not controller numbers, own clock rates. The target adapter
-now receives an explicit fixed hardware profile; no empty I2C1 instance, GPIO assignment, storage, or
-runtime work was added before selected local hardware requires it. Full gates and the populated target
-observation passed.
+Requirements: SCD4X-001 through SCD4X-003, LIFE-008, STORE-001 through STORE-004, TEST-002
+
+Objective: flash the already gated default target, confirm the expected five-device physical composition,
+erase only the project-owned `aqi_data` partition, enroll the renamed `scd4x`/`bme280_bmp280`
+identities, and verify a subsequent valid reload/reconciliation plus successful measurement publication.
+
+Acceptance evidence:
+
+1. The native USB target flashes and boots without watchdog, storage, or bus-initialization failure.
+2. Discovery positively identifies the physically expected SCD41, SCD30, BME280, SGP30, and SPS30 before
+   an empty inventory is accepted.
+3. Initial enrollment commits five devices; a controlled reset loads the committed generation and
+   reconciles five matches with no missing, replaced, or new devices.
+4. All five drivers reach their expected lifecycle path and publish measurements; no persistent
+   acquisition/recovery loop occurs during the bounded observation.
+
+Result: the 277,280-byte default image was flashed and verified through native USB. After erasing only
+`aqi_data`, generation 1 enrolled SCD41, SCD30, BME280, SGP30, and SPS30 under their current identities.
+A controlled reset loaded that generation and reconciled `matched=5`, `missing=0`, `replaced=0`, and
+`additional=0`. All five drivers published during the greater-than-two-minute first run; the second run
+again brought SCD41, BME280, SGP30, and SPS30 to `operational` within 46 seconds while SCD30 followed its
+expected 120-second initialization path. Neither run produced an acquisition, recovery, storage,
+watchdog, or reboot fault.
+
+## Previous completion: `ENG-REFERENCE-AUDIT-01`
+
+Requirements: ARCH-004, ARCH-006, ARCH-009, ARCH-011, SW-003, SW-006, TEST-002
+
+All five maintained sensor drivers were compared with pinned official Sensirion/Bosch implementations;
+no measurement-path mismatch was found. Every driver README now records the reviewed revision and scope,
+and the integration analyzer requires that evidence. The vague `bosch_env` component is now the explicit
+multi-product `bme280_bmp280` component. One allocation-free `scd4x` provider identifies
+SCD40/SCD41/SCD42/SCD43 and selects exact identity, evidence, and source priority while retaining one
+endpoint, driver instance, periodic state machine, and pressure-input path. SCD30 remains separate.
+
+Acceptance evidence:
+
+1. Each maintained driver has a recorded upstream repository/version or an explicit statement that no
+   official implementation was found.
+2. Command framing, CRC/compensation, ranges, timing, identity, status, and maintenance behavior are
+   compared; every material difference is fixed or documented as intentional project policy.
+3. `scd4x` positively identifies SCD40/SCD41/SCD42/SCD43, exposes the exact model and model-specific
+   source profile through one common periodic state machine, and keeps unsupported model-only commands
+   out of the current contract; the BME280/BMP280 component/provider name is unambiguous.
+4. All 16 host tests, sanitizers, Clang-Tidy, integration/context checks, and both target profiles pass
+   through `./tools/check.sh full`. The default image is 277,280 bytes; no-sensors is 134,368 bytes.
 
 ## Blocked task summary: `REQ-I2C-01`
 

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace aqi::sensors::bosch {
+namespace aqi::sensors::bme280_bmp280 {
 
 enum class Variant : std::uint8_t {
   unknown,
@@ -65,4 +65,4 @@ struct Measurement {
 [[nodiscard]] DecodeStatus compensate(const RawMeasurement& raw, const Calibration& calibration,
                                       Variant variant, Measurement& measurement) noexcept;
 
-}  // namespace aqi::sensors::bosch
+}  // namespace aqi::sensors::bme280_bmp280

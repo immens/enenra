@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-08-19
+Last updated: 2026-08-21
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -317,7 +317,7 @@ measured decision, hash/license review, and the full repository gate.
   non-volatile storage; an external development monitor may capture UART output during acceptance.
 - UART records use concise stable owner tags independently of their stable event IDs. Current orchestration
   tags are `station`, `aggregator`, `evaluator`, and `driver_input`; sensor-owned records use the driver's
-  stable family identifier such as `scd41` or `bosch_env`. Identity, raw source data, canonical selection,
+  stable family identifier such as `scd4x` or `bme280_bmp280`. Identity, raw source data, canonical selection,
   derived evaluation, and state transitions remain separate records rather than one mixed-source line.
 - Records produced by one orchestration pass carry the same zero-padded `cycle` correlation value and a
   fixed-width `phase` field (`raw`, `canonical`, `input`, `evaluation`, and similar). This is the visual
@@ -407,7 +407,14 @@ measured decision, hash/license review, and the full repository gate.
   and follow the [contribution terms](../CONTRIBUTING.md#distribution-status-and-third-party-material).
   Decide terms for future PCB and enclosure design files separately.
 - Every third-party runtime dependency is pinned through an ESP-IDF component manifest and resolved lock file or by an equally reproducible reviewed source pin.
-- Prefer a sensor manufacturer's maintained protocol driver or reference implementation when it fits ESP-IDF. A convenience wrapper is accepted only after reviewing its protocol coverage, blocking behavior, allocation model, error reporting, license, maintenance state, and testability.
+- Review a sensor manufacturer's maintained source repository alongside current product documentation
+  whenever one exists, and pin the exact audited revision in the driver README. Prefer the source
+  repository to a repackaged component-registry entry because it exposes history, tests, examples,
+  license, and generated protocol code. Compare identity, framing/checksums, conversion/compensation,
+  ranges, timing, lifecycle, status/error access, maintenance, and persistence; resolve or document every
+  material difference. An official implementation may be used directly only after its blocking behavior,
+  allocation model, error reporting, license, dependency closure, maintenance state, and testability fit
+  the project boundary.
 - Third-party sensor/display types shall not leak into core data or driver contracts. Project adapters own identification, lifecycle, capability mapping, quality semantics, and diagnostics even when a library performs wire-level transactions.
 - Generated dependency directories are not edited and are not committed; lock files are committed when they contain no machine-local paths.
 - The repository provides one verified EIM bootstrap path and exact target-build, host-test,
@@ -447,9 +454,14 @@ A later proposal to add PlatformIO must be a separate decision and demonstrate t
 
 - [Sensirion SCD4x embedded I2C reference driver](https://github.com/Sensirion/embedded-i2c-scd4x)
 - [Sensirion SCD4x datasheet](https://sensirion.com/media/documents/48C4B7FB/67FE0194/CD_DS_SCD4x_Datasheet_D1.pdf)
+- [Sensirion legacy SCD42 datasheet](https://sensirion.com/media/documents/BD775C74/623DE486/CD_DS_SCD42_Datasheet_D1.pdf)
+- [Sensirion SCD30 embedded I2C reference driver](https://github.com/Sensirion/embedded-i2c-scd30)
 - [Sensirion SCD30 datasheet](https://sensirion.com/en/media/documents/4EAF6AF8/61652C3C/Sensirion_CO2_Sensors_SCD30_Datasheet.pdf)
+- [Sensirion SPS30 embedded I2C reference driver](https://github.com/Sensirion/embedded-i2c-sps30)
 - [Sensirion SPS30 datasheet](https://sensirion.com/media/documents/8600FF88/64A3B8D6/Sensirion_PM_Sensors_Datasheet_SPS30.pdf)
+- [Sensirion SGP embedded reference driver](https://github.com/Sensirion/embedded-sgp)
 - [Sensirion SGP30 datasheet](https://sensirion.com/media/documents/984E0DD5/61644B8B/Sensirion_Gas_Sensors_Datasheet_SGP30.pdf)
+- [Bosch Sensortec BME280 SensorAPI](https://github.com/boschsensortec/BME280_SensorAPI)
 - [Bosch BME280 datasheet](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 - [Bosch BMP280 datasheet](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp280-ds001.pdf)
 - [UK HSE guidance on using CO2 monitors](https://www.hse.gov.uk/ventilation/using-co2-monitors.htm)

@@ -7,8 +7,8 @@
 
 #include "aqi/core/driver_input.h"
 #include "aqi/sensors/sensirion_i2c.h"
-#include "bosch_driver.h"
-#include "scd41_driver.h"
+#include "bme280_bmp280_driver.h"
+#include "scd4x_driver.h"
 #include "scd4x_protocol.h"
 
 namespace {
@@ -93,13 +93,13 @@ class IntegrationBus final : public aqi::core::II2cBus {
 };
 
 [[nodiscard]] aqi::core::ISensorDriver* identify_bme280(
-    aqi::sensors::BoschEnvironmentalProvider& provider, IntegrationBus& bus) {
+    aqi::sensors::Bme280Bmp280Provider& provider, IntegrationBus& bus) {
   auto result = provider.begin_probe({0, 0x76}, 0);
   result = provider.step_probe(bus, result.next_action_ms);
   return result.state == aqi::core::ProbeState::matched ? provider.create(bus) : nullptr;
 }
 
-[[nodiscard]] aqi::core::ISensorDriver* identify_scd41(aqi::sensors::Scd41Provider& provider,
+[[nodiscard]] aqi::core::ISensorDriver* identify_scd41(aqi::sensors::Scd4xProvider& provider,
                                                        IntegrationBus& bus) {
   auto result = provider.begin_probe({0, 0x62}, 0);
   for (std::size_t step = 0; step < 24 && result.state == aqi::core::ProbeState::pending; ++step) {
@@ -112,24 +112,24 @@ class IntegrationBus final : public aqi::core::II2cBus {
 
 TEST_CASE("BME280 pressure reaches SCD41 only through the canonical input graph") {
   IntegrationBus bus;
-  aqi::sensors::BoschEnvironmentalProvider bosch_provider;
-  aqi::sensors::Scd41Provider scd41_provider;
-  aqi::core::ISensorDriver* const bosch = identify_bme280(bosch_provider, bus);
+  aqi::sensors::Bme280Bmp280Provider bme280_bmp280_provider;
+  aqi::sensors::Scd4xProvider scd41_provider;
+  aqi::core::ISensorDriver* const bme280_bmp280 = identify_bme280(bme280_bmp280_provider, bus);
   aqi::core::ISensorDriver* const scd41 = identify_scd41(scd41_provider, bus);
-  CHECK_NE(bosch, nullptr);
+  CHECK_NE(bme280_bmp280, nullptr);
   CHECK_NE(scd41, nullptr);
-  if (bosch == nullptr || scd41 == nullptr) {
+  if (bme280_bmp280 == nullptr || scd41 == nullptr) {
     return;
   }
   CHECK_EQ(scd41->start(0).status, aqi::core::OperationStatus::ok);
 
   aqi::core::DriverInputGraph graph;
   CHECK_EQ(graph.register_driver(*scd41), aqi::core::DriverInputGraphStatus::ok);
-  CHECK_EQ(graph.register_driver(*bosch), aqi::core::DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.register_driver(*bme280_bmp280), aqi::core::DriverInputGraphStatus::ok);
   CHECK_EQ(graph.build().status, aqi::core::DriverInputGraphStatus::ok);
   CHECK_EQ(graph.ordered_drivers().size(), 2);
   if (graph.ordered_drivers().size() == 2) {
-    CHECK_EQ(graph.ordered_drivers()[0], bosch);
+    CHECK_EQ(graph.ordered_drivers()[0], bme280_bmp280);
     CHECK_EQ(graph.ordered_drivers()[1], scd41);
   }
 
@@ -140,7 +140,7 @@ TEST_CASE("BME280 pressure reaches SCD41 only through the canonical input graph"
       .quality = aqi::core::MetricQuality::valid,
       .reason = aqi::core::QualityReason::none,
       .kind = aqi::core::MetricKind::canonical,
-      .provenance = {"bme280", bosch->identity().instance_id,
+      .provenance = {"bme280", bme280_bmp280->identity().instance_id,
                      aqi::core::capability_bit(aqi::core::CapabilityId::atmospheric_pressure)},
       .has_value = true,
   };
@@ -151,5 +151,5 @@ TEST_CASE("BME280 pressure reaches SCD41 only through the canonical input graph"
   CHECK_EQ(bus.pressure_hpa(), 1'013);
   CHECK(bus.pressure_crc_valid());
   CHECK_EQ(scd41->input_diagnostics()[0].last_applied_provenance.source_instance_id,
-           bosch->identity().instance_id);
+           bme280_bmp280->identity().instance_id);
 }

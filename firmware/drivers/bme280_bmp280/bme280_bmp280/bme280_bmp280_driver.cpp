@@ -1,4 +1,4 @@
-#include "bosch_driver.h"
+#include "bme280_bmp280_driver.h"
 
 #if defined(ESP_PLATFORM)
 #include "sdkconfig.h"
@@ -55,12 +55,12 @@ constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor
 });
 
 #if defined(ESP_PLATFORM)
-static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_PROVIDERS == 1);
-static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INSTANCES == 1);
-static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_ENDPOINTS == kEndpoints.size());
-static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_SOURCES == kBmeCapabilities.size());
-static_assert(kBmpCapabilities.size() <= CONFIG_AQI_CAPACITY_BOSCH_ENV_SOURCES);
-static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
+static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_SOURCES == kBmeCapabilities.size());
+static_assert(kBmpCapabilities.size() <= CONFIG_AQI_CAPACITY_BME280_BMP280_SOURCES);
+static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_INPUTS == 0);
 #endif
 
 [[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
@@ -99,19 +99,20 @@ static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
          static_cast<std::uint64_t>(endpoint.address) << 8U | chip_id;
 }
 
-[[nodiscard]] constexpr std::string_view model_name(const bosch::Variant variant) noexcept {
-  return variant == bosch::Variant::bme280 ? "bme280" : "bmp280";
+[[nodiscard]] constexpr std::string_view model_name(const bme280_bmp280::Variant variant) noexcept {
+  return variant == bme280_bmp280::Variant::bme280 ? "bme280" : "bmp280";
 }
 
-[[nodiscard]] core::OperationStatus decode_status(const bosch::DecodeStatus status) noexcept {
+[[nodiscard]] core::OperationStatus decode_status(
+    const bme280_bmp280::DecodeStatus status) noexcept {
   switch (status) {
-    case bosch::DecodeStatus::ok:
+    case bme280_bmp280::DecodeStatus::ok:
       return core::OperationStatus::ok;
-    case bosch::DecodeStatus::size_mismatch:
+    case bme280_bmp280::DecodeStatus::size_mismatch:
       return core::OperationStatus::response_size_mismatch;
-    case bosch::DecodeStatus::invalid_calibration:
+    case bme280_bmp280::DecodeStatus::invalid_calibration:
       return core::OperationStatus::configuration_mismatch;
-    case bosch::DecodeStatus::invalid_measurement:
+    case bme280_bmp280::DecodeStatus::invalid_measurement:
       return core::OperationStatus::invalid_measurement;
   }
   return core::OperationStatus::malformed_response;
@@ -119,48 +120,45 @@ static_assert(CONFIG_AQI_CAPACITY_BOSCH_ENV_INPUTS == 0);
 
 }  // namespace
 
-BoschEnvironmentalDriver::BoschEnvironmentalDriver() noexcept { reset_instance(); }
+Bme280Bmp280Driver::Bme280Bmp280Driver() noexcept { reset_instance(); }
 
-const core::DriverIdentity& BoschEnvironmentalDriver::identity() const noexcept {
-  return identity_;
-}
+const core::DriverIdentity& Bme280Bmp280Driver::identity() const noexcept { return identity_; }
 
-std::span<const core::SourceCapabilityDescriptor> BoschEnvironmentalDriver::capabilities()
+std::span<const core::SourceCapabilityDescriptor> Bme280Bmp280Driver::capabilities()
     const noexcept {
-  if (variant_ == bosch::Variant::bme280) {
+  if (variant_ == bme280_bmp280::Variant::bme280) {
     return kBmeCapabilities;
   }
-  if (variant_ == bosch::Variant::bmp280) {
+  if (variant_ == bme280_bmp280::Variant::bmp280) {
     return kBmpCapabilities;
   }
   return {};
 }
 
-const core::DriverTimingProfile& BoschEnvironmentalDriver::timing_profile() const noexcept {
+const core::DriverTimingProfile& Bme280Bmp280Driver::timing_profile() const noexcept {
   return kTimingProfile;
 }
 
-std::span<const core::DriverInputDescriptor> BoschEnvironmentalDriver::input_descriptors()
+std::span<const core::DriverInputDescriptor> Bme280Bmp280Driver::input_descriptors()
     const noexcept {
   return {};
 }
 
-core::DriverInputResult BoschEnvironmentalDriver::update_input(
+core::DriverInputResult Bme280Bmp280Driver::update_input(
     const core::DriverInputUpdate& update, const core::MonotonicTimeMs now_ms) noexcept {
   static_cast<void>(update);
   static_cast<void>(now_ms);
   return {.status = core::OperationStatus::unsupported, .state = core::DriverInputState::rejected};
 }
 
-std::span<const core::DriverInputDiagnostic> BoschEnvironmentalDriver::input_diagnostics()
+std::span<const core::DriverInputDiagnostic> Bme280Bmp280Driver::input_diagnostics()
     const noexcept {
   return {};
 }
 
-core::DriverState BoschEnvironmentalDriver::state() const noexcept { return lifecycle_.state(); }
+core::DriverState Bme280Bmp280Driver::state() const noexcept { return lifecycle_.state(); }
 
-core::DriverOperationResult BoschEnvironmentalDriver::start(
-    const core::MonotonicTimeMs now_ms) noexcept {
+core::DriverOperationResult Bme280Bmp280Driver::start(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr || lifecycle_.state() != core::DriverState::detected) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
   }
@@ -168,7 +166,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::start(
   return start_initialization(now_ms, false);
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::service(
+core::DriverOperationResult Bme280Bmp280Driver::service(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr || phase_ == Phase::inactive || now_ms < next_action_ms_) {
     return {.status = phase_ == Phase::inactive ? core::OperationStatus::invalid_state
@@ -183,7 +181,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::service(
     core::OperationError error = core::map_io_error(read_registers(kChipIdRegister, chip_id),
                                                     core::OperationContext::recovery);
     if (error.status != core::OperationStatus::ok ||
-        bosch::variant_from_chip_id(chip_id[0]) != variant_) {
+        bme280_bmp280::variant_from_chip_id(chip_id[0]) != variant_) {
       if (error.status == core::OperationStatus::ok) {
         error = core::operation_error(core::OperationStatus::no_match,
                                       core::OperationContext::recovery);
@@ -201,23 +199,23 @@ core::DriverOperationResult BoschEnvironmentalDriver::service(
   return acquire_step(now_ms);
 }
 
-core::DriverDiagnosticSnapshot BoschEnvironmentalDriver::diagnostics() const noexcept {
+core::DriverDiagnosticSnapshot Bme280Bmp280Driver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
 }
 
-std::span<const core::MaintenanceOperation> BoschEnvironmentalDriver::maintenance_operations()
+std::span<const core::MaintenanceOperation> Bme280Bmp280Driver::maintenance_operations()
     const noexcept {
   return {};
 }
 
-core::OperationStatus BoschEnvironmentalDriver::maintain(
-    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms) noexcept {
+core::OperationStatus Bme280Bmp280Driver::maintain(const core::MaintenanceOperation operation,
+                                                   const core::MonotonicTimeMs now_ms) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::shutdown(
+core::DriverOperationResult Bme280Bmp280Driver::shutdown(
     const core::MonotonicTimeMs now_ms) noexcept {
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
@@ -228,8 +226,8 @@ core::DriverOperationResult BoschEnvironmentalDriver::shutdown(
   return result;
 }
 
-void BoschEnvironmentalDriver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
-                                         const bosch::Variant variant) noexcept {
+void Bme280Bmp280Driver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
+                                   const bme280_bmp280::Variant variant) noexcept {
   reset_instance();
   bus_ = &bus;
   identity_ = identity;
@@ -237,10 +235,10 @@ void BoschEnvironmentalDriver::configure(core::II2cBus& bus, const core::DriverI
   lifecycle_.detected();
 }
 
-void BoschEnvironmentalDriver::reset_instance() noexcept {
+void Bme280Bmp280Driver::reset_instance() noexcept {
   bus_ = nullptr;
   identity_ = {};
-  variant_ = bosch::Variant::unknown;
+  variant_ = bme280_bmp280::Variant::unknown;
   calibration_ = {};
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
@@ -249,7 +247,7 @@ void BoschEnvironmentalDriver::reset_instance() noexcept {
   lifecycle_.configure(kTimingProfile);
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::start_initialization(
+core::DriverOperationResult Bme280Bmp280Driver::start_initialization(
     const core::MonotonicTimeMs now_ms, const bool recovery) noexcept {
   const core::OperationContext context =
       recovery ? core::OperationContext::recovery : core::OperationContext::initialization;
@@ -268,7 +266,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::start_initialization(
   return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::initialize_step(
+core::DriverOperationResult Bme280Bmp280Driver::initialize_step(
     const core::MonotonicTimeMs now_ms) noexcept {
   const core::OperationContext context =
       recovering_ ? core::OperationContext::recovery : core::OperationContext::initialization;
@@ -282,17 +280,17 @@ core::DriverOperationResult BoschEnvironmentalDriver::initialize_step(
         core::map_io_error(read_registers(kTemperaturePressureCalibrationRegister, bytes), context);
     if (error.status == core::OperationStatus::ok) {
       error = core::operation_error(
-          decode_status(bosch::parse_temperature_pressure_calibration(bytes, calibration_)),
+          decode_status(bme280_bmp280::parse_temperature_pressure_calibration(bytes, calibration_)),
           context);
     }
-    phase_ =
-        variant_ == bosch::Variant::bme280 ? Phase::calibration_humidity : Phase::configure_filter;
+    phase_ = variant_ == bme280_bmp280::Variant::bme280 ? Phase::calibration_humidity
+                                                        : Phase::configure_filter;
   } else if (phase_ == Phase::calibration_humidity) {
     std::array<std::uint8_t, 7> bytes{};
     error = core::map_io_error(read_registers(kHumidityCalibrationRegister, bytes), context);
     if (error.status == core::OperationStatus::ok) {
       error = core::operation_error(
-          decode_status(bosch::parse_humidity_calibration(bytes, calibration_)), context);
+          decode_status(bme280_bmp280::parse_humidity_calibration(bytes, calibration_)), context);
     }
     phase_ = Phase::configure_humidity;
   } else if (phase_ == Phase::configure_humidity) {
@@ -319,7 +317,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::initialize_step(
   return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
+core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::trigger_measurement) {
     const core::OperationError error = core::map_io_error(
@@ -335,20 +333,20 @@ core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
   }
 
   std::array<std::uint8_t, 8> bytes{};
-  const std::size_t size = variant_ == bosch::Variant::bme280 ? 8U : 6U;
+  const std::size_t size = variant_ == bme280_bmp280::Variant::bme280 ? 8U : 6U;
   core::OperationError error =
       core::map_io_error(read_registers(kMeasurementRegister, {bytes.data(), size}),
                          core::OperationContext::measurement);
-  bosch::RawMeasurement raw{};
-  bosch::Measurement measurement{};
+  bme280_bmp280::RawMeasurement raw{};
+  bme280_bmp280::Measurement measurement{};
   if (error.status == core::OperationStatus::ok) {
     error = core::operation_error(
-        decode_status(bosch::parse_measurement({bytes.data(), size}, variant_, raw)),
+        decode_status(bme280_bmp280::parse_measurement({bytes.data(), size}, variant_, raw)),
         core::OperationContext::measurement);
   }
   if (error.status == core::OperationStatus::ok) {
     error = core::operation_error(
-        decode_status(bosch::compensate(raw, calibration_, variant_, measurement)),
+        decode_status(bme280_bmp280::compensate(raw, calibration_, variant_, measurement)),
         core::OperationContext::measurement);
   }
   const float temperature = static_cast<float>(measurement.temperature_centi_celsius) / 100.0F;
@@ -386,7 +384,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::acquire_step(
   return result;
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::handle_error(
+core::DriverOperationResult Bme280Bmp280Driver::handle_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error);
   core::DriverOperationResult result{.status = error.status};
@@ -407,7 +405,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::handle_error(
   return result;
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::initialization_error(
+core::DriverOperationResult Bme280Bmp280Driver::initialization_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective directive = lifecycle_.begin_recovery(error);
   phase_ = Phase::recovery_wait;
@@ -418,7 +416,7 @@ core::DriverOperationResult BoschEnvironmentalDriver::initialization_error(
   return result;
 }
 
-core::DriverOperationResult BoschEnvironmentalDriver::fail_recovery(
+core::DriverOperationResult Bme280Bmp280Driver::fail_recovery(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const bool reprobe = phase_ == Phase::reprobe;
   const core::RecoveryDirective directive = lifecycle_.recovery_failed(error, reprobe);
@@ -439,24 +437,24 @@ core::DriverOperationResult BoschEnvironmentalDriver::fail_recovery(
   return result;
 }
 
-core::IoResult BoschEnvironmentalDriver::write_register(const std::uint8_t reg,
-                                                        const std::uint8_t value) noexcept {
+core::IoResult Bme280Bmp280Driver::write_register(const std::uint8_t reg,
+                                                  const std::uint8_t value) noexcept {
   const std::array<std::uint8_t, 2> bytes{reg, value};
   return bus_->write(identity_.address, bytes);
 }
 
-core::IoResult BoschEnvironmentalDriver::read_registers(
-    const std::uint8_t reg, const std::span<std::uint8_t> bytes) noexcept {
+core::IoResult Bme280Bmp280Driver::read_registers(const std::uint8_t reg,
+                                                  const std::span<std::uint8_t> bytes) noexcept {
   const std::array<std::uint8_t, 1> request{reg};
   return bus_->write_read(identity_.address, request, bytes);
 }
 
-std::span<const core::ProbeEndpoint> BoschEnvironmentalProvider::endpoints() const noexcept {
+std::span<const core::ProbeEndpoint> Bme280Bmp280Provider::endpoints() const noexcept {
   return kEndpoints;
 }
 
-core::ProbeResult BoschEnvironmentalProvider::begin_probe(
-    const core::ProbeEndpoint endpoint, const core::MonotonicTimeMs now_ms) noexcept {
+core::ProbeResult Bme280Bmp280Provider::begin_probe(const core::ProbeEndpoint endpoint,
+                                                    const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if ((endpoint.address != 0x76U && endpoint.address != 0x77U) || endpoint.bus_id != 0U) {
     result_ = {.state = core::ProbeState::no_match, .status = core::OperationStatus::no_match};
@@ -469,8 +467,8 @@ core::ProbeResult BoschEnvironmentalProvider::begin_probe(
   return result_;
 }
 
-core::ProbeResult BoschEnvironmentalProvider::step_probe(
-    core::II2cBus& bus, const core::MonotonicTimeMs now_ms) noexcept {
+core::ProbeResult Bme280Bmp280Provider::step_probe(core::II2cBus& bus,
+                                                   const core::MonotonicTimeMs now_ms) noexcept {
   if (result_.state != core::ProbeState::pending || now_ms < result_.next_action_ms) {
     return result_;
   }
@@ -482,8 +480,8 @@ core::ProbeResult BoschEnvironmentalProvider::step_probe(
     result_.status = core::map_io_status(io_result.status);
     return result_;
   }
-  variant_ = bosch::variant_from_chip_id(response[0]);
-  if (variant_ == bosch::Variant::unknown) {
+  variant_ = bme280_bmp280::variant_from_chip_id(response[0]);
+  if (variant_ == bme280_bmp280::Variant::unknown) {
     result_.state = core::ProbeState::no_match;
     result_.status = core::OperationStatus::no_match;
     return result_;
@@ -491,7 +489,7 @@ core::ProbeResult BoschEnvironmentalProvider::step_probe(
   result_.state = core::ProbeState::matched;
   result_.status = core::OperationStatus::ok;
   result_.identity = {
-      .driver_type = "bosch_env",
+      .driver_type = "bme280_bmp280",
       .manufacturer = "Bosch Sensortec",
       .model = model_name(variant_),
       .manufacturer_serial = {},
@@ -502,24 +500,24 @@ core::ProbeResult BoschEnvironmentalProvider::step_probe(
   return result_;
 }
 
-core::ISensorDriver* BoschEnvironmentalProvider::create(core::II2cBus& bus) noexcept {
-  if (result_.state != core::ProbeState::matched || variant_ == bosch::Variant::unknown) {
+core::ISensorDriver* Bme280Bmp280Provider::create(core::II2cBus& bus) noexcept {
+  if (result_.state != core::ProbeState::matched || variant_ == bme280_bmp280::Variant::unknown) {
     return nullptr;
   }
   driver_.configure(bus, result_.identity, variant_);
   return &driver_;
 }
 
-void BoschEnvironmentalProvider::reset() noexcept {
+void Bme280Bmp280Provider::reset() noexcept {
   endpoint_ = {};
   result_ = {};
-  variant_ = bosch::Variant::unknown;
+  variant_ = bme280_bmp280::Variant::unknown;
   driver_.reset_instance();
 }
 
-core::ProviderRegistryStatus register_bosch_environmental_provider(
+core::ProviderRegistryStatus register_bme280_bmp280_provider(
     core::SensorProviderRegistry& registry) noexcept {
-  static BoschEnvironmentalProvider provider;
+  static Bme280Bmp280Provider provider;
   return registry.register_provider(provider);
 }
 

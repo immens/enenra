@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-21
 
-SRS baseline: draft v0.52, PoC-only, not approved
+SRS baseline: draft v0.53, PoC-only, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -18,10 +18,16 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   Their changing parallel pull-ups are not a product constant. Final common bus electrical/timing/recovery
   behavior remains blocked by `Q-HW-005` and `Q-HW-008`.
 - The equivalent ESP32-S3 I2C controllers have fixed roles: I2C0 owns the GPIO5/GPIO6 sensor bus; I2C1 is
-  reserved for a separate RTC/light/touch local-system bus. Clock rate is endpoint-owned through 400 kHz;
-  no empty I2C1 bus, GPIO assignment, or capacity exists before selected hardware needs it.
-- Display/input is deliberately unselected. RTC is required for final local civil-time behavior, but exact
-  hardware and trust/synchronization policy remain `Q-HW-014`; monotonic runtime behavior is independent.
+  the GPIO15/GPIO7 local-system bus for the ordered DS3231-family RTC and compatible future touch/light
+  endpoints. RTC uses 100 kHz; a 400 kHz endpoint still requires populated-bus electrical acceptance.
+- Display/input is not accepted; Waveshare 29318 is the current target candidate. Its touch example matches
+  GPIO15/GPIO7, while its example GPIO6 backlight must be remapped around sensor SCL.
+- RTC is a system peripheral, not sensor inventory. The concrete RTC driver owns device-format/status
+  validation and emits a normalized UTC sample; DS3231 requires a coherent structurally valid calendar
+  with `OSF=0`. The common wall-clock service knows no BCD/register details and stores no NVS trust marker.
+  NTP or explicit manual synchronization writes/read-verifies through that boundary. The delivered module's
+  IC, cell/charging, pull-ups, levels, and retention remain open under `Q-HW-014`; monotonic behavior remains
+  independent.
 - The actual AI-S3 carrier's single on-board WS2812B-compatible pixel is on GPIO48; a distinct GPIO47
   probe produced no response. It is an optional product `StationModel` output, not a debug-only LED. Its
   maintained animation cadence is controlled by one private 10 ms constant; 8 ms is the documented 125 Hz
@@ -57,7 +63,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - Cross-sensor compensation uses declared source-independent driver inputs resolved only from canonical or
   derived metrics. Drivers never call each other, consume another raw source directly, choose input
   provenance, or turn a runtime input into an implicit persistent write.
-- The maintained input paths are canonical BME280 pressure to SCD41/SCD30 and derived absolute humidity
+- The maintained input paths are canonical BME280 pressure to SCD4x/SCD30 and derived absolute humidity
   from canonical temperature/RH to SGP30. Missing optional input never blocks acquisition.
 - Missing/replaced/unsupported accepted hardware remains a device-health fault independently from
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
@@ -92,6 +98,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   timelines, and uses accepted 30-/60-second recovery/fault reminder periods. SPS30 `not_ready` during its
   internal-cleaning-length gap is not an error; cyan begins only after lifecycle enters `degraded`, not on
   the first or second acquisition error.
+- Software supports SCD40/SCD41/SCD42/SCD43 through one variant-profiled `scd4x` driver; only SCD41 has
+  been physically verified. SCD30 is a separate family and driver.
 - The ordinary profile builds one five-device, 16-capability current station view and persists the accepted
   five-device inventory. First enrollment and subsequent valid generation-1 reload/reconciliation were
   observed on target.
@@ -112,7 +120,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 ## Unresolved decisions worth checking first
 
 - `Q-HW-005`, `Q-HW-008`: final populated-bus electrical/timing/recovery package.
-- `Q-HW-014`: RTC device, local-system GPIO/pull-ups, backup, synchronization, and trust.
+- `Q-HW-014`: physical acceptance of the delivered RTC IC/module, backup/charging, pull-ups, levels, retention,
+  and later populated local-system bus.
 - `Q-CFG-002`: concrete enabled setting registry/defaults/ranges.
 - `Q-NFR-006`: final adapter blocking/watchdog values.
 - Display/input selection remains deferred; do not infer it from old mockups or research.

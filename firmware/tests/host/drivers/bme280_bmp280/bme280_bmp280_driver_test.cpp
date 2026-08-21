@@ -1,4 +1,4 @@
-#include "bosch_driver.h"
+#include "bme280_bmp280_driver.h"
 
 #include <doctest/doctest.h>
 
@@ -135,7 +135,7 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
   return bytes;
 }
 
-[[nodiscard]] aqi::core::ISensorDriver* identify(aqi::sensors::BoschEnvironmentalProvider& provider,
+[[nodiscard]] aqi::core::ISensorDriver* identify(aqi::sensors::Bme280Bmp280Provider& provider,
                                                  ScriptedBus& bus, const std::uint8_t chip_id,
                                                  const std::uint8_t address = 0x76) {
   const std::array<std::uint8_t, 1> response{chip_id};
@@ -168,7 +168,7 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
 }  // namespace
 
 TEST_CASE("Bosch provider requires positive chip identity and exposes fallback identity") {
-  aqi::sensors::BoschEnvironmentalProvider provider;
+  aqi::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
   CHECK_EQ(provider.endpoints().size(), 2);
   aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
@@ -188,7 +188,7 @@ TEST_CASE("Bosch provider requires positive chip identity and exposes fallback i
   CHECK(driver->maintenance_operations().empty());
   CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
 
-  aqi::sensors::BoschEnvironmentalProvider mismatch_provider;
+  aqi::sensors::Bme280Bmp280Provider mismatch_provider;
   ScriptedBus mismatch_bus;
   const std::array<std::uint8_t, 1> unknown{0x61};
   CHECK(mismatch_bus.expect_read(0x76, 0xD0, unknown));
@@ -199,7 +199,7 @@ TEST_CASE("Bosch provider requires positive chip identity and exposes fallback i
 }
 
 TEST_CASE("BME280 driver emits the accepted three-capability forced-mode sample") {
-  aqi::sensors::BoschEnvironmentalProvider provider;
+  aqi::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
   aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
   CHECK_NE(driver, nullptr);
@@ -230,7 +230,7 @@ TEST_CASE("BME280 driver emits the accepted three-capability forced-mode sample"
 }
 
 TEST_CASE("BMP280 driver never exposes or emits humidity") {
-  aqi::sensors::BoschEnvironmentalProvider provider;
+  aqi::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
   aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x58, 0x77);
   CHECK_NE(driver, nullptr);
@@ -256,7 +256,7 @@ TEST_CASE("BMP280 driver never exposes or emits humidity") {
 }
 
 TEST_CASE("Bosch driver enters bounded recovery after three acquisition errors") {
-  aqi::sensors::BoschEnvironmentalProvider provider;
+  aqi::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
   aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
   CHECK_NE(driver, nullptr);

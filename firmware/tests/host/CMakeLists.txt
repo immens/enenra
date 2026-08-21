@@ -115,17 +115,17 @@ target_include_directories(scd30_host PUBLIC
 target_link_libraries(scd30_host PUBLIC aqi_core_host sensirion_i2c_host)
 aqi_configure_host_target(scd30_host)
 
-file(GLOB bosch_env_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/bosch_env/bosch_env/*.cpp"
+file(GLOB bme280_bmp280_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/bme280_bmp280/bme280_bmp280/*.cpp"
 )
 
-add_library(bosch_env_host STATIC ${bosch_env_sources})
-target_include_directories(bosch_env_host PUBLIC
-    ../../drivers/bosch_env/bosch_env
-    ../../drivers/bosch_env/include
+add_library(bme280_bmp280_host STATIC ${bme280_bmp280_sources})
+target_include_directories(bme280_bmp280_host PUBLIC
+    ../../drivers/bme280_bmp280/bme280_bmp280
+    ../../drivers/bme280_bmp280/include
 )
-target_link_libraries(bosch_env_host PUBLIC aqi_core_host)
-aqi_configure_host_target(bosch_env_host)
+target_link_libraries(bme280_bmp280_host PUBLIC aqi_core_host)
+aqi_configure_host_target(bme280_bmp280_host)
 
 file(GLOB sgp30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/sgp30/sgp30/*.cpp"
@@ -154,7 +154,7 @@ aqi_configure_host_target(sps30_host)
 add_subdirectory(core)
 add_subdirectory(components/rgb_status)
 add_subdirectory(components/sensirion_i2c)
-add_subdirectory(drivers/bosch_env)
+add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)
 add_subdirectory(drivers/scd30)
 add_subdirectory(drivers/sgp30)

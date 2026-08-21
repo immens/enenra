@@ -7,8 +7,8 @@
 
 namespace aqi::sensors {
 
-/// Adds the statically owned SCD41 provider to the common registry.
-[[nodiscard]] core::ProviderRegistryStatus register_scd41_provider(
+/// Adds the statically owned SCD4x family provider to the common registry.
+[[nodiscard]] core::ProviderRegistryStatus register_scd4x_provider(
     core::SensorProviderRegistry& registry) noexcept;
 
 }  // namespace aqi::sensors

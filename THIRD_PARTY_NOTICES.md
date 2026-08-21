@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-08-19
+Last reviewed: 2026-08-21
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -29,12 +29,12 @@ license terms govern each item. See the [project license](README.md#license) for
 
 ## Bosch Sensortec BME280 SensorAPI-derived formulas
 
-- **Use:** BME280/BMP280 calibration and compensation formulas adapted in the optional `bosch_env`
+- **Use:** BME280/BMP280 calibration and compensation formulas adapted in the optional `bme280_bmp280`
   driver; no Bosch type is exposed through the project core contracts.
 - **Source:** Bosch Sensortec BME280 SensorAPI, as recorded in
-  [`firmware/drivers/bosch_env/README.md`](firmware/drivers/bosch_env/README.md).
+  [`firmware/drivers/bme280_bmp280/README.md`](firmware/drivers/bme280_bmp280/README.md).
 - **License:** BSD-3-Clause; the required attribution and disclaimer are retained in
-  [`firmware/drivers/bosch_env/LICENSE-BOSCH-SENSORAPI`](firmware/drivers/bosch_env/LICENSE-BOSCH-SENSORAPI).
+  [`firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI`](firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI).
 - **Copyright:** Copyright (c) 2020 Bosch Sensortec GmbH. All rights reserved.
 
 ## Maintenance rule

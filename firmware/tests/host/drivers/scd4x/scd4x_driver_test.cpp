@@ -1,4 +1,4 @@
-#include "scd41_driver.h"
+#include "scd4x_driver.h"
 
 #include <doctest/doctest.h>
 
@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "aqi/core/sensor_driver.h"
 #include "aqi/sensors/sensirion_i2c.h"
@@ -152,7 +153,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
          bus.expect_read(asc_words);
 }
 
-[[nodiscard]] aqi::core::ProbeResult run_probe(aqi::sensors::Scd41Provider& provider,
+[[nodiscard]] aqi::core::ProbeResult run_probe(aqi::sensors::Scd4xProvider& provider,
                                                ScriptedI2cBus& bus) {
   aqi::core::ProbeResult result = provider.begin_probe({0, 0x62}, 0);
   for (std::size_t step = 0; step < 24 && result.state == aqi::core::ProbeState::pending; ++step) {
@@ -161,7 +162,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   return result;
 }
 
-[[nodiscard]] aqi::core::ISensorDriver* identified_driver(aqi::sensors::Scd41Provider& provider,
+[[nodiscard]] aqi::core::ISensorDriver* identified_driver(aqi::sensors::Scd4xProvider& provider,
                                                           ScriptedI2cBus& bus) {
   if (!append_identity(bus)) {
     return nullptr;
@@ -194,8 +195,8 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   return result;
 }
 
-TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   CHECK_EQ(provider.endpoints().size(), 1);
   CHECK_EQ(provider.create(bus), nullptr);
@@ -216,6 +217,8 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
     return;
   }
   CHECK_EQ(driver->capabilities().size(), 3);
+  CHECK_EQ(driver->identity().driver_type, std::string_view{"scd4x"});
+  CHECK_EQ(driver->identity().model, "SCD41");
   CHECK_EQ(driver->identity().instance_id, kSerialNumber);
   CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
   CHECK_EQ(driver->input_descriptors().size(), 1);
@@ -255,9 +258,9 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   CHECK_EQ(timing.consecutive_errors_before_recovery, 3);
   CHECK_EQ(timing.failed_reprobe_ms, 300'000);
 
-  aqi::sensors::Scd41Provider mismatch_provider;
+  aqi::sensors::Scd4xProvider mismatch_provider;
   ScriptedI2cBus mismatch_bus;
-  CHECK(append_identity(mismatch_bus, 0x0000));
+  CHECK(append_identity(mismatch_bus, 0x3000));
   if (!mismatch_bus.matched()) {
     return;
   }
@@ -266,8 +269,60 @@ TEST_CASE("SCD41 provider exposes identity, capabilities, and timing") {
   CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
 }
 
-TEST_CASE("SCD41 applies optional canonical pressure without coupling it to acquisition health") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x provider runs every official family variant through the common periodic path") {
+  struct VariantCase {
+    std::uint16_t raw_variant;
+    std::string_view model;
+    std::string_view producer;
+    std::string_view source_id;
+    std::uint16_t co2_priority;
+  };
+  constexpr auto cases = std::to_array<VariantCase>({
+      {0x0440, "SCD40", "scd40", "scd40.carbon_dioxide", 20'000},
+      {0x1440, "SCD41", "scd41", "scd41.carbon_dioxide", 30'000},
+      {0x2440, "SCD42", "scd42", "scd42.carbon_dioxide", 25'000},
+      {0x5441, "SCD43", "scd43", "scd43.carbon_dioxide", 35'000},
+  });
+
+  for (const auto& expected : cases) {
+    aqi::sensors::Scd4xProvider provider;
+    ScriptedI2cBus bus;
+    CHECK(append_identity(bus, expected.raw_variant));
+    if (!bus.matched()) {
+      continue;
+    }
+    const auto probe = run_probe(provider, bus);
+    aqi::core::ISensorDriver* const driver = provider.create(bus);
+    CHECK_EQ(probe.state, aqi::core::ProbeState::matched);
+    CHECK_NE(driver, nullptr);
+    if (probe.state != aqi::core::ProbeState::matched || driver == nullptr) {
+      continue;
+    }
+    CHECK_EQ(driver->identity().driver_type, std::string_view{"scd4x"});
+    CHECK_EQ(driver->identity().model, expected.model);
+    CHECK_EQ(driver->capabilities().size(), 3);
+    if (driver->capabilities().size() != 3) {
+      continue;
+    }
+    CHECK_EQ(driver->capabilities()[0].source_id, expected.source_id);
+    CHECK_EQ(driver->capabilities()[0].priority, expected.co2_priority);
+
+    CHECK(bus.expect_write(kStart));
+    CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+    CHECK(append_measurement(bus));
+    const auto measurement = collect_measurement(*driver, 1'000);
+    CHECK_EQ(measurement.metrics.size(), 3);
+    if (measurement.metrics.size() != 3) {
+      continue;
+    }
+    CHECK_EQ(measurement.metrics[0].provenance.producer_id, expected.producer);
+    CHECK(bus.consumed());
+    CHECK(bus.matched());
+  }
+}
+
+TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acquisition health") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -330,8 +385,8 @@ TEST_CASE("SCD41 applies optional canonical pressure without coupling it to acqu
   CHECK(bus.matched());
 }
 
-TEST_CASE("SCD41 defers pressure while a measurement command is in flight") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x defers pressure while a measurement command is in flight") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -378,10 +433,10 @@ TEST_CASE("SCD41 defers pressure while a measurement command is in flight") {
   CHECK(bus.matched());
 }
 
-TEST_CASE("SCD41 provider has a static registry entry") {
+TEST_CASE("SCD4x provider has a static registry entry") {
   aqi::core::SensorProviderRegistry registry;
   ScriptedI2cBus bus;
-  CHECK_EQ(aqi::sensors::register_scd41_provider(registry), aqi::core::ProviderRegistryStatus::ok);
+  CHECK_EQ(aqi::sensors::register_scd4x_provider(registry), aqi::core::ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
   CHECK(append_identity(bus));
   if (registry.providers().size() != 1 || !bus.matched()) {
@@ -405,18 +460,18 @@ TEST_CASE("SCD41 provider has a static registry entry") {
   }
 }
 
-TEST_CASE("SCD41 provider maps transport and probe failures") {
+TEST_CASE("SCD4x provider maps transport and probe failures") {
   CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::nack), aqi::core::OperationStatus::nack);
   CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::timeout),
            aqi::core::OperationStatus::timeout);
   CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::bus_error),
            aqi::core::OperationStatus::bus_error);
 
-  aqi::sensors::Scd41Provider wrong_endpoint_provider;
+  aqi::sensors::Scd4xProvider wrong_endpoint_provider;
   const auto wrong_endpoint = wrong_endpoint_provider.begin_probe({0, 0x61}, 0);
   CHECK_EQ(wrong_endpoint.state, aqi::core::ProbeState::no_match);
 
-  aqi::sensors::Scd41Provider timeout_provider;
+  aqi::sensors::Scd4xProvider timeout_provider;
   ScriptedI2cBus timeout_bus;
   CHECK(timeout_bus.expect_write(kWake));
   CHECK(timeout_bus.expect_write(kStop));
@@ -428,8 +483,8 @@ TEST_CASE("SCD41 provider maps transport and probe failures") {
   CHECK(timeout_bus.matched());
 }
 
-TEST_CASE("SCD41 measurement quality transitions after warmup and shutdown") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x measurement quality transitions after warmup and shutdown") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -469,8 +524,8 @@ TEST_CASE("SCD41 measurement quality transitions after warmup and shutdown") {
          bus.expect_write(kReinit, aqi::core::IoStatus::timeout);
 }
 
-TEST_CASE("SCD41 successful recovery restarts warmup") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x successful recovery restarts warmup") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -512,8 +567,8 @@ TEST_CASE("SCD41 successful recovery restarts warmup") {
   CHECK(bus.matched());
 }
 
-TEST_CASE("SCD41 errors trigger bounded recovery and failed reprobe rate") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x errors trigger bounded recovery and failed reprobe rate") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -548,8 +603,8 @@ TEST_CASE("SCD41 errors trigger bounded recovery and failed reprobe rate") {
   CHECK(bus.matched());
 }
 
-TEST_CASE("SCD41 malformed measurement is not emitted") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x malformed measurement is not emitted") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -565,8 +620,8 @@ TEST_CASE("SCD41 malformed measurement is not emitted") {
   CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
 }
 
-TEST_CASE("SCD41 handles NACK, not-ready, and range rejection") {
-  aqi::sensors::Scd41Provider provider;
+TEST_CASE("SCD4x handles NACK, not-ready, and range rejection") {
+  aqi::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);

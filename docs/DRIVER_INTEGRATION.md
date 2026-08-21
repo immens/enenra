@@ -1,6 +1,6 @@
 # Sensor-driver integration contract
 
-Last updated: 2026-08-20
+Last updated: 2026-08-21
 
 [Architecture](ARCHITECTURE.md) shows how the station discovers drivers, reads sensors
 and sends compensation inputs back to them.
@@ -12,6 +12,38 @@ and documentation. See `SRS.md` for the required behavior.
 
 Test supported profiles. Exhaustively combining `N` driver flags (`AQI_DRIVER_*`)
 would require `2^N` builds.
+
+## Manufacturer reference workflow
+
+Review the datasheet and product documentation alongside the manufacturer's implementation
+when one exists. Prefer the upstream repository so you can check its revision history, tests,
+examples, issues, license and generated protocol code. Even an official package needs this
+review and must meet the project driver contract.
+
+Before implementing or materially changing a driver:
+
+1. Find the manufacturer's official repository/component and pin the exact reviewed commit or release.
+   If none exists, record where and when the search was performed rather than silently falling back to a
+   community wrapper.
+2. Compare positive identity, commands/registers, payload layout, checksums, unit conversion/compensation,
+   valid ranges/sentinels, minimum timing, lifecycle/modes, error/status access, maintenance, calibration,
+   and persistence behavior. A discrepancy between official code and current product documentation stops
+   implementation until it is resolved or bounded explicitly.
+3. Record the reference, revision, compared surface, result, and every deliberate project difference in
+   the component README. Research-only comparison does not make the upstream code a linked dependency;
+   copied/adapted material still requires license retention and `THIRD_PARTY_NOTICES.md`.
+4. Add protocol vectors and negative cases from independently usable published evidence without copying
+   test code blindly. The project still owns positive discovery, non-blocking lifecycle, fixed storage,
+   capability/priority mapping, input contracts, diagnostics, and error semantics.
+
+Component taxonomy follows the manufacturer's current product-family classification rather than the
+project's current SRS subset. A family component may therefore begin with one supported model, but it
+enumerates every positively supported variant and models its capabilities, timing, limits, identity, and
+maintenance explicitly. The family name alone never claims that all manufacturer variants are supported.
+Conversely, a common address, register map, marketing category, or reusable project helper does not invent
+a family absent from manufacturer taxonomy; such a component lists the supported products explicitly. A
+family-level protocol helper may coexist with a model-specific provider without registering the other
+family variants.
 
 Instead, validation remains linear:
 
@@ -49,7 +81,7 @@ given another model-specific Boolean expression.
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
 | `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
-| `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, manufacturer-code provenance, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
+| `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, official implementation/revision audit or explicit absence, compared surface, deliberate differences, manufacturer-code provenance, supported family variants, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |

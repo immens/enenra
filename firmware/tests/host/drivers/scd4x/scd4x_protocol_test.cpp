@@ -17,4 +17,16 @@ TEST_CASE("SCD4x raw measurement conversion uses fixed-point output") {
   CHECK_EQ(measurement.relative_humidity_milli_percent, 50000);
 }
 
+TEST_CASE("SCD4x variant decoding follows the manufacturer family identifiers") {
+  using aqi::sensors::scd4x::Variant;
+  CHECK_EQ(aqi::sensors::scd4x::variant_from_raw(0x0440), Variant::scd40);
+  CHECK_EQ(aqi::sensors::scd4x::variant_from_raw(0x1440), Variant::scd41);
+  CHECK_EQ(aqi::sensors::scd4x::variant_from_raw(0x2440), Variant::scd42);
+  CHECK_EQ(aqi::sensors::scd4x::variant_from_raw(0x5441), Variant::scd43);
+  CHECK_EQ(aqi::sensors::scd4x::variant_from_raw(0x3440), Variant::unknown);
+
+  CHECK_EQ(aqi::sensors::scd4x::model_name(Variant::scd43), "SCD43");
+  CHECK_EQ(aqi::sensors::scd4x::producer_id(Variant::scd42), "scd42");
+}
+
 }  // namespace

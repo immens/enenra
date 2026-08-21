@@ -15,6 +15,18 @@ Rejected complete frames distinguish non-finite, below-range, above-range, and i
 and retain only the failed output index and exact raw float bits. Runtime I2C failures preserve the
 adapter-native numeric result behind the common portable transport category.
 
+## Manufacturer reference audit
+
+- **Official implementation:** [Sensirion embedded I2C SPS30](https://github.com/Sensirion/embedded-i2c-sps30)
+- **Reviewed revision:** `2cae148fddea66b15e1725329a522ebc32860cb1` (2026-08-21)
+- **Compared surface:** product/serial identity, CRC and float word order, start/stop/readiness/measurement
+  commands, all ten outputs, device-status bits, fan-cleaning commands, sleep/wake/reset, and command
+  timing.
+- **Result and deliberate differences:** implemented commands, float output selector, payloads, CRC,
+  status decoding, and delays match the official implementation. Project code adds atomic finite/range/bin
+  consistency validation and bounded non-blocking lifecycle handling; manual cleaning, cleaning-interval
+  writes, sleep, and reset are intentionally absent from the current maintenance contract.
+
 ## Requirement-linked evidence
 
 | Slice | Relevant requirements | Evidence |

@@ -11,6 +11,19 @@ description and generated reference driver. The driver never writes the stored m
 calibration, ASC, temperature offset, altitude, or other persistent configuration and exposes no
 maintenance operation.
 
+## Manufacturer reference audit
+
+- **Official implementation:** [Sensirion embedded I2C SCD30](https://github.com/Sensirion/embedded-i2c-scd30)
+- **Reviewed revision:** `ebe6d25cff6b6f317b639fded3a68ec71d44e178` / release `1.1.1`
+  (2026-08-21)
+- **Compared surface:** firmware/text-serial identity, CRC framing, big-endian float decoding, periodic
+  start/stop, stored interval, readiness, measurement, pressure input, soft reset, clock-stretching
+  constraints, and calibration/configuration commands.
+- **Result and deliberate differences:** command values, payload sizes, CRC/float order, and required
+  delays match the official implementation. The project uses STOP-separated bounded asynchronous bus
+  operations, requires the existing two-second stored interval instead of writing it, and intentionally
+  omits ASC, FRC, altitude, temperature-offset, and other persistent configuration operations.
+
 ## Requirement-linked evidence
 
 | Slice | Relevant requirements | Evidence |

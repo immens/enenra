@@ -1,4 +1,4 @@
-#include "scd41_driver.h"
+#include "scd4x_driver.h"
 
 #if defined(ESP_PLATFORM)
 #include "sdkconfig.h"
@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include "aqi/sensors/sensirion_i2c.h"
 #include "scd4x_protocol.h"
@@ -27,8 +28,6 @@ constexpr std::uint16_t kStartPeriodicMeasurementCommand = 0x21B1;
 constexpr std::uint16_t kGetDataReadyStatusCommand = 0xE4B8;
 constexpr std::uint16_t kReadMeasurementCommand = 0xEC05;
 constexpr std::uint16_t kSetAmbientPressureCommand = 0xE000;
-constexpr std::uint16_t kSensorVariantMask = 0xF000;
-constexpr std::uint16_t kScd41Variant = 0x1000;
 constexpr std::uint16_t kDataReadyMask = 0x07FF;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 1;
 constexpr core::MonotonicTimeMs kWakeUpDelayMs = 30;
@@ -60,50 +59,87 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
 }});
 
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddress}});
-constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
-    {
-        .capability = core::CapabilityId::carbon_dioxide,
-        .source_id = "scd41.carbon_dioxide",
-        .value_type = core::ValueType::float32,
-        .minimum_value = 0.0F,
-        .maximum_value = 40'000.0F,
-        .freshness_ms = 15'000,
-        .priority = 30'000,
-        .evidence_id = "sensirion_scd4x_datasheet_d1",
-    },
-    {
-        .capability = core::CapabilityId::temperature,
-        .source_id = "scd41.temperature",
-        .value_type = core::ValueType::float32,
-        .minimum_value = -10.0F,
-        .maximum_value = 60.0F,
-        .freshness_ms = 15'000,
-        .priority = 10'000,
-        .evidence_id = "sensirion_scd4x_datasheet_d1",
-    },
-    {
-        .capability = core::CapabilityId::relative_humidity,
-        .source_id = "scd41.relative_humidity",
-        .value_type = core::ValueType::float32,
-        .minimum_value = 0.0F,
-        .maximum_value = 100.0F,
-        .freshness_ms = 15'000,
-        .priority = 10'000,
-        .evidence_id = "sensirion_scd4x_datasheet_d1",
-    },
-});
+
+[[nodiscard]] constexpr std::array<core::SourceCapabilityDescriptor, 3> make_capabilities(
+    const std::string_view co2_source_id, const std::string_view temperature_source_id,
+    const std::string_view humidity_source_id, const std::uint16_t co2_priority,
+    const std::string_view evidence_id) noexcept {
+  return {{
+      {
+          .capability = core::CapabilityId::carbon_dioxide,
+          .source_id = co2_source_id,
+          .value_type = core::ValueType::float32,
+          .minimum_value = 0.0F,
+          .maximum_value = 40'000.0F,
+          .freshness_ms = 15'000,
+          .priority = co2_priority,
+          .evidence_id = evidence_id,
+      },
+      {
+          .capability = core::CapabilityId::temperature,
+          .source_id = temperature_source_id,
+          .value_type = core::ValueType::float32,
+          .minimum_value = -10.0F,
+          .maximum_value = 60.0F,
+          .freshness_ms = 15'000,
+          .priority = 10'000,
+          .evidence_id = evidence_id,
+      },
+      {
+          .capability = core::CapabilityId::relative_humidity,
+          .source_id = humidity_source_id,
+          .value_type = core::ValueType::float32,
+          .minimum_value = 0.0F,
+          .maximum_value = 100.0F,
+          .freshness_ms = 15'000,
+          .priority = 10'000,
+          .evidence_id = evidence_id,
+      },
+  }};
+}
+
+constexpr auto kScd40Capabilities =
+    make_capabilities("scd40.carbon_dioxide", "scd40.temperature", "scd40.relative_humidity",
+                      20'000, "sensirion_scd4x_datasheet_d1");
+constexpr auto kScd41Capabilities =
+    make_capabilities("scd41.carbon_dioxide", "scd41.temperature", "scd41.relative_humidity",
+                      30'000, "sensirion_scd4x_datasheet_d1");
+constexpr auto kScd42Capabilities =
+    make_capabilities("scd42.carbon_dioxide", "scd42.temperature", "scd42.relative_humidity",
+                      25'000, "sensirion_scd42_datasheet_d1_2022");
+constexpr auto kScd43Capabilities =
+    make_capabilities("scd43.carbon_dioxide", "scd43.temperature", "scd43.relative_humidity",
+                      35'000, "sensirion_scd4x_datasheet_d1");
+
+[[nodiscard]] std::span<const core::SourceCapabilityDescriptor> capabilities_for(
+    const scd4x::Variant variant) noexcept {
+  switch (variant) {
+    case scd4x::Variant::scd40:
+      return kScd40Capabilities;
+    case scd4x::Variant::scd41:
+      return kScd41Capabilities;
+    case scd4x::Variant::scd42:
+      return kScd42Capabilities;
+    case scd4x::Variant::scd43:
+      return kScd43Capabilities;
+    case scd4x::Variant::unknown:
+      return {};
+  }
+  return {};
+}
 
 #if defined(ESP_PLATFORM)
-static_assert(CONFIG_AQI_CAPACITY_SCD41_PROVIDERS == 1);
-static_assert(CONFIG_AQI_CAPACITY_SCD41_INSTANCES == 1);
-static_assert(CONFIG_AQI_CAPACITY_SCD41_ENDPOINTS == kEndpoints.size());
-static_assert(CONFIG_AQI_CAPACITY_SCD41_SOURCES == kCapabilities.size());
-static_assert(CONFIG_AQI_CAPACITY_SCD41_INPUTS == kInputDescriptors.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD4X_PROVIDERS == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD4X_INSTANCES == 1);
+static_assert(CONFIG_AQI_CAPACITY_SCD4X_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD4X_SOURCES == kScd41Capabilities.size());
+static_assert(CONFIG_AQI_CAPACITY_SCD4X_INPUTS == kInputDescriptors.size());
 #endif
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::MetricQuality quality,
+                                      const std::string_view producer_id,
                                       const std::uint64_t instance_id) noexcept {
   return core::Metric{
       .capability = capability,
@@ -113,7 +149,7 @@ static_assert(CONFIG_AQI_CAPACITY_SCD41_INPUTS == kInputDescriptors.size());
       .reason = quality == core::MetricQuality::degraded ? core::QualityReason::warming_up
                                                          : core::QualityReason::none,
       .kind = core::MetricKind::raw,
-      .provenance = {"scd41", instance_id, core::capability_bit(capability)},
+      .provenance = {producer_id, instance_id, core::capability_bit(capability)},
       .has_value = true,
   };
 }
@@ -154,21 +190,21 @@ static_assert(CONFIG_AQI_CAPACITY_SCD41_INPUTS == kInputDescriptors.size());
 
 }  // namespace
 
-const core::DriverIdentity& Scd41Driver::identity() const noexcept { return identity_; }
+const core::DriverIdentity& Scd4xDriver::identity() const noexcept { return identity_; }
 
-std::span<const core::SourceCapabilityDescriptor> Scd41Driver::capabilities() const noexcept {
-  return kCapabilities;
+std::span<const core::SourceCapabilityDescriptor> Scd4xDriver::capabilities() const noexcept {
+  return capabilities_for(variant_);
 }
 
-const core::DriverTimingProfile& Scd41Driver::timing_profile() const noexcept {
+const core::DriverTimingProfile& Scd4xDriver::timing_profile() const noexcept {
   return kTimingProfile;
 }
 
-std::span<const core::DriverInputDescriptor> Scd41Driver::input_descriptors() const noexcept {
+std::span<const core::DriverInputDescriptor> Scd4xDriver::input_descriptors() const noexcept {
   return kInputDescriptors;
 }
 
-core::DriverInputResult Scd41Driver::update_input(const core::DriverInputUpdate& update,
+core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate& update,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
   pressure_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
   if (update.contract_version != core::kDriverInputContractVersion ||
@@ -235,13 +271,13 @@ core::DriverInputResult Scd41Driver::update_input(const core::DriverInputUpdate&
   return {.status = core::OperationStatus::ok, .state = core::DriverInputState::active};
 }
 
-std::span<const core::DriverInputDiagnostic> Scd41Driver::input_diagnostics() const noexcept {
+std::span<const core::DriverInputDiagnostic> Scd4xDriver::input_diagnostics() const noexcept {
   return {&pressure_input_, 1};
 }
 
-core::DriverState Scd41Driver::state() const noexcept { return lifecycle_.state(); }
+core::DriverState Scd4xDriver::state() const noexcept { return lifecycle_.state(); }
 
-core::DriverOperationResult Scd41Driver::start(const core::MonotonicTimeMs now_ms) noexcept {
+core::DriverOperationResult Scd4xDriver::start(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr || lifecycle_.state() != core::DriverState::detected) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
   }
@@ -264,7 +300,7 @@ core::DriverOperationResult Scd41Driver::start(const core::MonotonicTimeMs now_m
   return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
 }
 
-core::DriverOperationResult Scd41Driver::service(const core::MonotonicTimeMs now_ms) noexcept {
+core::DriverOperationResult Scd4xDriver::service(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr || phase_ == Phase::inactive) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
   }
@@ -278,22 +314,22 @@ core::DriverOperationResult Scd41Driver::service(const core::MonotonicTimeMs now
   return service_recovery(now_ms);
 }
 
-core::DriverDiagnosticSnapshot Scd41Driver::diagnostics() const noexcept {
+core::DriverDiagnosticSnapshot Scd4xDriver::diagnostics() const noexcept {
   return lifecycle_.diagnostics(automatic_self_calibration_enabled_);
 }
 
-std::span<const core::MaintenanceOperation> Scd41Driver::maintenance_operations() const noexcept {
+std::span<const core::MaintenanceOperation> Scd4xDriver::maintenance_operations() const noexcept {
   return {};
 }
 
-core::OperationStatus Scd41Driver::maintain(const core::MaintenanceOperation operation,
+core::OperationStatus Scd4xDriver::maintain(const core::MaintenanceOperation operation,
                                             const core::MonotonicTimeMs now_ms) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;
 }
 
-core::DriverOperationResult Scd41Driver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
+core::DriverOperationResult Scd4xDriver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr) {
     return {.status = core::OperationStatus::invalid_state};
   }
@@ -308,19 +344,22 @@ core::DriverOperationResult Scd41Driver::shutdown(const core::MonotonicTimeMs no
   return result;
 }
 
-void Scd41Driver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
+void Scd4xDriver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
+                            const scd4x::Variant variant,
                             const bool automatic_self_calibration_enabled) noexcept {
   reset_instance();
   bus_ = &bus;
   identity_ = identity;
+  variant_ = variant;
   automatic_self_calibration_enabled_ = automatic_self_calibration_enabled;
   lifecycle_.detected();
 }
 
-void Scd41Driver::reset_instance() noexcept {
+void Scd4xDriver::reset_instance() noexcept {
   lifecycle_.configure(kTimingProfile);
   bus_ = nullptr;
   identity_ = {};
+  variant_ = scd4x::Variant::unknown;
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
   warmup_started_ms_ = 0;
@@ -330,7 +369,7 @@ void Scd41Driver::reset_instance() noexcept {
   pressure_input_ = {.capability = core::CapabilityId::atmospheric_pressure};
 }
 
-core::DriverOperationResult Scd41Driver::service_normal(
+core::DriverOperationResult Scd4xDriver::service_normal(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::normal_poll) {
     const core::OperationError error = core::map_io_error(write_command(kGetDataReadyStatusCommand),
@@ -384,7 +423,7 @@ core::DriverOperationResult Scd41Driver::service_normal(
 
 // The recovery sequence is deliberately split into bounded scheduler steps.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-core::DriverOperationResult Scd41Driver::service_recovery(
+core::DriverOperationResult Scd4xDriver::service_recovery(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::failed_wait) {
     reprobe_mode_ = true;
@@ -434,7 +473,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
       return fail_recovery(
           core::operation_error(decode_status(decode), core::OperationContext::recovery), now_ms);
     }
-    if ((words[0] & kSensorVariantMask) != kScd41Variant) {
+    if (scd4x::variant_from_raw(words[0]) != variant_) {
       return fail_recovery(
           core::operation_error(core::OperationStatus::no_match, core::OperationContext::recovery),
           now_ms);
@@ -496,7 +535,7 @@ core::DriverOperationResult Scd41Driver::service_recovery(
   return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
 }
 
-core::DriverOperationResult Scd41Driver::acquisition_error(
+core::DriverOperationResult Scd4xDriver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
@@ -519,7 +558,7 @@ core::DriverOperationResult Scd41Driver::acquisition_error(
   return result;
 }
 
-core::DriverOperationResult Scd41Driver::fail_recovery(
+core::DriverOperationResult Scd4xDriver::fail_recovery(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective recovery = lifecycle_.recovery_failed(error, reprobe_mode_);
   core::DriverOperationResult result{.status = error.status};
@@ -542,7 +581,7 @@ core::DriverOperationResult Scd41Driver::fail_recovery(
   return result;
 }
 
-core::DriverOperationResult Scd41Driver::accepted_measurement(
+core::DriverOperationResult Scd4xDriver::accepted_measurement(
     const std::span<const std::uint8_t> frame, const core::MonotonicTimeMs now_ms) noexcept {
   std::array<std::uint16_t, 3> words{};
   const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
@@ -578,46 +617,47 @@ core::DriverOperationResult Scd41Driver::accepted_measurement(
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
   metrics_.clear();
+  const std::string_view producer_id = scd4x::producer_id(variant_);
   static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::carbon_dioxide,
                                                   static_cast<float>(measurement.co2_ppm), now_ms,
-                                                  quality, identity_.instance_id)));
+                                                  quality, producer_id, identity_.instance_id)));
   static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::temperature,
                  static_cast<float>(measurement.temperature_milli_celsius) / 1'000.0F, now_ms,
-                 quality, identity_.instance_id)));
+                 quality, producer_id, identity_.instance_id)));
   static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::relative_humidity,
                  static_cast<float>(measurement.relative_humidity_milli_percent) / 1'000.0F, now_ms,
-                 quality, identity_.instance_id)));
+                 quality, producer_id, identity_.instance_id)));
   result.metrics = metrics_.values();
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;
 }
 
-core::IoResult Scd41Driver::write_command(const std::uint16_t command) noexcept {
+core::IoResult Scd4xDriver::write_command(const std::uint16_t command) noexcept {
   const auto bytes = sensirion::command_bytes(command);
   return bus_->write(identity_.address, bytes);
 }
 
-core::OperationStatus Scd41Driver::write_ambient_pressure(
+core::OperationStatus Scd4xDriver::write_ambient_pressure(
     const std::uint16_t pressure_hpa) noexcept {
   const auto bytes = sensirion::command_with_word({kSetAmbientPressureCommand, pressure_hpa});
   return core::map_io_status(bus_->write(identity_.address, bytes).status);
 }
 
-bool Scd41Driver::accepts_runtime_input() const noexcept {
+bool Scd4xDriver::accepts_runtime_input() const noexcept {
   return bus_ != nullptr && phase_ == Phase::normal_poll &&
          (lifecycle_.state() == core::DriverState::initializing ||
           lifecycle_.state() == core::DriverState::operational ||
           lifecycle_.state() == core::DriverState::degraded);
 }
 
-std::span<const core::ProbeEndpoint> Scd41Provider::endpoints() const noexcept {
+std::span<const core::ProbeEndpoint> Scd4xProvider::endpoints() const noexcept {
   return kEndpoints;
 }
 
-core::ProbeResult Scd41Provider::begin_probe(const core::ProbeEndpoint endpoint,
+core::ProbeResult Scd4xProvider::begin_probe(const core::ProbeEndpoint endpoint,
                                              const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if (endpoint.address != kSensorAddress) {
@@ -630,7 +670,7 @@ core::ProbeResult Scd41Provider::begin_probe(const core::ProbeEndpoint endpoint,
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
+core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
                                             const core::MonotonicTimeMs now_ms) noexcept {
   if (result_.state != core::ProbeState::pending || now_ms < result_.next_action_ms) {
     return result_;
@@ -672,8 +712,8 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
     if (decode != sensirion::DecodeStatus::ok) {
       return terminal(core::ProbeState::failed, decode_status(decode));
     }
-    variant_ = words[0];
-    if ((variant_ & kSensorVariantMask) != kScd41Variant) {
+    variant_ = scd4x::variant_from_raw(words[0]);
+    if (variant_ == scd4x::Variant::unknown) {
       return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
     }
     phase_ = Phase::serial_command;
@@ -701,9 +741,9 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
     const std::uint64_t serial = static_cast<std::uint64_t>(words[0]) << 32U |
                                  static_cast<std::uint64_t>(words[1]) << 16U | words[2];
     result_.identity = {
-        .driver_type = "scd41",
+        .driver_type = "scd4x",
         .manufacturer = "Sensirion",
-        .model = "SCD41",
+        .model = scd4x::model_name(variant_),
         .manufacturer_serial = core::ManufacturerSerial::from_numeric(serial),
         .bus_id = endpoint_.bus_id,
         .address = endpoint_.address,
@@ -740,23 +780,23 @@ core::ProbeResult Scd41Provider::step_probe(core::II2cBus& bus,
   return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
 }
 
-core::ISensorDriver* Scd41Provider::create(core::II2cBus& bus) noexcept {
+core::ISensorDriver* Scd4xProvider::create(core::II2cBus& bus) noexcept {
   if (result_.state != core::ProbeState::matched) {
     return nullptr;
   }
-  driver_.configure(bus, result_.identity, result_.automatic_self_calibration_enabled);
+  driver_.configure(bus, result_.identity, variant_, result_.automatic_self_calibration_enabled);
   return &driver_;
 }
 
-void Scd41Provider::reset() noexcept {
+void Scd4xProvider::reset() noexcept {
   endpoint_ = {};
   result_ = {};
   phase_ = Phase::idle;
-  variant_ = 0;
+  variant_ = scd4x::Variant::unknown;
   driver_.reset_instance();
 }
 
-core::ProbeResult Scd41Provider::pending(
+core::ProbeResult Scd4xProvider::pending(
     const core::MonotonicTimeMs next_action_ms) const noexcept {
   core::ProbeResult result = result_;
   result.state = core::ProbeState::pending;
@@ -765,7 +805,7 @@ core::ProbeResult Scd41Provider::pending(
   return result;
 }
 
-core::ProbeResult Scd41Provider::terminal(const core::ProbeState state,
+core::ProbeResult Scd4xProvider::terminal(const core::ProbeState state,
                                           const core::OperationStatus status) noexcept {
   phase_ = Phase::terminal;
   result_.state = state;
@@ -774,15 +814,15 @@ core::ProbeResult Scd41Provider::terminal(const core::ProbeState state,
   return result_;
 }
 
-core::OperationStatus Scd41Provider::write_command(core::II2cBus& bus,
+core::OperationStatus Scd4xProvider::write_command(core::II2cBus& bus,
                                                    const std::uint16_t command) const noexcept {
   const auto bytes = sensirion::command_bytes(command);
   return core::map_io_status(bus.write(endpoint_.address, bytes).status);
 }
 
-core::ProviderRegistryStatus register_scd41_provider(
+core::ProviderRegistryStatus register_scd4x_provider(
     core::SensorProviderRegistry& registry) noexcept {
-  static Scd41Provider provider;
+  static Scd4xProvider provider;
   return registry.register_provider(provider);
 }
 

@@ -30,10 +30,10 @@
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
 #include "diagnostics/system_diagnostics.h"
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-#include "aqi/sensors/bosch_env_registration.h"
+#if CONFIG_AQI_DRIVER_BME280_BMP280
+#include "aqi/sensors/bme280_bmp280_registration.h"
 #endif
-#if CONFIG_AQI_DRIVER_SCD41
+#if CONFIG_AQI_DRIVER_SCD4X
 #include "aqi/sensors/scd4x_registration.h"
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
@@ -103,9 +103,9 @@ struct CycleId {
   return false;
 }
 
-static_assert(diagnostic_tag_selected("scd41,aggregator", "scd41"));
-static_assert(diagnostic_tag_selected("scd41,aggregator", "aggregator"));
-static_assert(!diagnostic_tag_selected("scd41,aggregator", "bosch_env"));
+static_assert(diagnostic_tag_selected("scd4x,aggregator", "scd4x"));
+static_assert(diagnostic_tag_selected("scd4x,aggregator", "aggregator"));
+static_assert(!diagnostic_tag_selected("scd4x,aggregator", "bme280_bmp280"));
 static_assert(diagnostic_tag_selected("all", "future_owner"));
 
 #if defined(AQI_DIAGNOSTIC_LOG_TAGS)
@@ -558,12 +558,12 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
                                               const core::AcceptedInventory* const accepted,
                                               const bool expose_all_compiled) noexcept {
   std::size_t expected_provider_count = 0U;
-#if CONFIG_AQI_DRIVER_SCD41
+#if CONFIG_AQI_DRIVER_SCD4X
   if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "scd41"))) {
-    const core::ProviderRegistryStatus status = sensors::register_scd41_provider(registry);
+      (accepted != nullptr && inventory_contains_family(*accepted, "scd4x"))) {
+    const core::ProviderRegistryStatus status = sensors::register_scd4x_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd41 status=%u",
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd4x status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -582,14 +582,13 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     ++expected_provider_count;
   }
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
+#if CONFIG_AQI_DRIVER_BME280_BMP280
   if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "bosch_env"))) {
-    const core::ProviderRegistryStatus status =
-        sensors::register_bosch_environmental_provider(registry);
+      (accepted != nullptr && inventory_contains_family(*accepted, "bme280_bmp280"))) {
+    const core::ProviderRegistryStatus status = sensors::register_bme280_bmp280_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
       ESP_LOGE(kStationLogTag,
-               "event=sensor.registry_registration_failed family=bosch_env status=%u",
+               "event=sensor.registry_registration_failed family=bme280_bmp280 status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -722,8 +721,8 @@ void log_optional_not_identified(const std::string_view family,
 void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool compiled_family_available(const std::string_view family) noexcept {
-#if CONFIG_AQI_DRIVER_SCD41
-  if (family == "scd41") {
+#if CONFIG_AQI_DRIVER_SCD4X
+  if (family == "scd4x") {
     return true;
   }
 #endif
@@ -732,8 +731,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     return true;
   }
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-  if (family == "bosch_env") {
+#if CONFIG_AQI_DRIVER_BME280_BMP280
+  if (family == "bme280_bmp280") {
     return true;
   }
 #endif
@@ -767,14 +766,14 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 }
 
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime) noexcept {
-#if CONFIG_AQI_DRIVER_SCD41
-  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd41Endpoint);
+#if CONFIG_AQI_DRIVER_SCD4X
+  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd4xEndpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
     }
   } else {
-    log_optional_not_identified("scd41", runtime.probe.probe.status);
+    log_optional_not_identified("scd4x", runtime.probe.probe.status);
   }
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
@@ -787,17 +786,17 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     log_optional_not_identified("scd30", runtime.probe.probe.status);
   }
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-  core::ISensorDriver* bosch = discover(runtime, profile::kBoschEndpoint);
-  if (bosch == nullptr) {
-    bosch = discover(runtime, {profile::kBoschEndpoint.bus_id, 0x77});
+#if CONFIG_AQI_DRIVER_BME280_BMP280
+  core::ISensorDriver* bme280_bmp280 = discover(runtime, profile::kBme280Bmp280Endpoint);
+  if (bme280_bmp280 == nullptr) {
+    bme280_bmp280 = discover(runtime, {profile::kBme280Bmp280Endpoint.bus_id, 0x77});
   }
-  if (bosch != nullptr) {
-    if (!record_discovered(runtime, *bosch)) {
+  if (bme280_bmp280 != nullptr) {
+    if (!record_discovered(runtime, *bme280_bmp280)) {
       return false;
     }
   } else {
-    log_optional_not_identified("bosch_env", runtime.probe.probe.status);
+    log_optional_not_identified("bme280_bmp280", runtime.probe.probe.status);
   }
 #endif
 #if CONFIG_AQI_DRIVER_SGP30
@@ -1217,7 +1216,7 @@ void log_driver_input_dispatch_failures(const core::DriverInputDispatchResult& r
 void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                             const CycleId cycle_id) noexcept {
   runtime.driver_inputs.clear();
-#if CONFIG_AQI_DRIVER_SCD41 || CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_AQI_DRIVER_SCD4X || CONFIG_AQI_DRIVER_SCD30
   if (!runtime.driver_inputs.push_back(runtime.pressure.metric)) {
     ESP_LOGE(kDriverInputLogTag,
              AQI_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,

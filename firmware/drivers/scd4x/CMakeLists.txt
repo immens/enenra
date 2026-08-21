@@ -1,6 +1,6 @@
 set(scd4x_source_directories)
 
-if(CONFIG_AQI_DRIVER_SCD41)
+if(CONFIG_AQI_DRIVER_SCD4X)
     list(APPEND scd4x_source_directories "scd4x")
 endif()
 
@@ -11,7 +11,7 @@ idf_component_register(
     REQUIRES aqi_core sensirion_i2c
 )
 
-if(CONFIG_AQI_DRIVER_SCD41)
+if(CONFIG_AQI_DRIVER_SCD4X)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

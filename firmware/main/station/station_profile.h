@@ -33,14 +33,14 @@ inline constexpr I2cBusHardwareProfile kSensorI2cBusHardware{
     .enable_internal_pullups = CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS,
 };
 
-#if CONFIG_AQI_DRIVER_SCD41
-inline constexpr core::ProbeEndpoint kScd41Endpoint{kSensorLogicalBusId, 0x62};
+#if CONFIG_AQI_DRIVER_SCD4X
+inline constexpr core::ProbeEndpoint kScd4xEndpoint{kSensorLogicalBusId, 0x62};
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
 inline constexpr core::ProbeEndpoint kScd30Endpoint{kSensorLogicalBusId, 0x61};
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
-inline constexpr core::ProbeEndpoint kBoschEndpoint{kSensorLogicalBusId, 0x76};
+#if CONFIG_AQI_DRIVER_BME280_BMP280
+inline constexpr core::ProbeEndpoint kBme280Bmp280Endpoint{kSensorLogicalBusId, 0x76};
 #endif
 #if CONFIG_AQI_DRIVER_SGP30
 inline constexpr core::ProbeEndpoint kSgp30Endpoint{kSensorLogicalBusId, 0x58};
@@ -61,7 +61,7 @@ inline constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
      .scl_wait_us = kScd30SclWaitUs,
      .transaction_timeout_ms = kScd30TransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_SCD41
+#if CONFIG_AQI_DRIVER_SCD4X
     {.address = 0x62,
      .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
@@ -71,7 +71,7 @@ inline constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
      .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_BOSCH_ENV
+#if CONFIG_AQI_DRIVER_BME280_BMP280
     {.address = 0x76,
      .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},

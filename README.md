@@ -1,10 +1,11 @@
 # ESP32 Indoor Air Quality Station
 
 Native ESP-IDF firmware for the standalone indoor air-quality station specified in
-[`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes hardware-verified SCD41,
-SCD30, BME280, SGP30, and SPS30 drivers, profile-derived fixed-capacity
+[`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes one SCD4x family driver
+for SCD40/SCD41/SCD42/SCD43 plus SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
+has verified SCD41, SCD30, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
 provider/input/lifecycle contracts, priority aggregation,
-canonical pressure compensation for SCD41 and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
+canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
 CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, and a bounded diagnostic
 profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
 independent of that UART rate. Display/input selection remains deferred.
@@ -106,14 +107,14 @@ call sites are omitted. To investigate one driver/subsystem or a related set, bu
 directory with one stable tag or a comma-separated tag set:
 
 ```sh
-./tools/idf-debug.sh scd41 build
-./tools/idf-debug.sh scd41,aggregator -p <serial-port> flash monitor
+./tools/idf-debug.sh scd4x build
+./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
 ./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
-Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `system`, `scd41`, `scd30`,
-`bosch_env`, `sgp30`, and `sps30`. The `system` owner adds startup platform/reset data and a bounded
+Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `system`, `scd4x`, `scd30`,
+`bme280_bmp280`, `sgp30`, and `sps30`. The `system` owner adds startup platform/reset data and a bounded
 30-second heap/PSRAM/station-stack/scheduler snapshot with byte counts and rounded utilization
 percentages. Its station-cycle wall timing and window share include waits and logging and are not
 presented as global CPU utilization.

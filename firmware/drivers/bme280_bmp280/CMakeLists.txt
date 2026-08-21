@@ -1,17 +1,17 @@
-set(bosch_env_source_directories)
+set(bme280_bmp280_source_directories)
 
-if(CONFIG_AQI_DRIVER_BOSCH_ENV)
-    list(APPEND bosch_env_source_directories "bosch_env")
+if(CONFIG_AQI_DRIVER_BME280_BMP280)
+    list(APPEND bme280_bmp280_source_directories "bme280_bmp280")
 endif()
 
 idf_component_register(
-    SRC_DIRS ${bosch_env_source_directories}
+    SRC_DIRS ${bme280_bmp280_source_directories}
     INCLUDE_DIRS "include"
-    PRIV_INCLUDE_DIRS "bosch_env"
+    PRIV_INCLUDE_DIRS "bme280_bmp280"
     REQUIRES aqi_core
 )
 
-if(CONFIG_AQI_DRIVER_BOSCH_ENV)
+if(CONFIG_AQI_DRIVER_BME280_BMP280)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

@@ -41,10 +41,10 @@ documents two master-capable controllers and Standard/Fast mode through 400 kHz,
 allows SDA/SCL routing to suitable free pins. The reference profile assigns them by physical fault and
 traffic domain:
 
-| Controller | Role | Current state |
-|---|---|---|
-| I2C0 | Environmental-sensor bus | Active on GPIO5/GPIO6 |
-| I2C1 | Local-system bus for selected RTC, ambient-light, touch-input, and similar peripherals | Controller role reserved; bus not instantiated until concrete hardware selects GPIOs and endpoints |
+| Controller | Role | SDA / SCL | Current state |
+|---|---|---|---|
+| I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
+| I2C1 | Local-system bus for selected RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Pins and controller role reserved; bus not instantiated until the delivered hardware passes acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -70,6 +70,23 @@ pull-up/capacitance profile support that rate.
   Final default timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy
   remain open in `Q-HW-005` and `Q-HW-008`.
 
+### Reserved local-system bus
+
+| Function | AI-S3 contact marking | Firmware GPIO / setting | Current use |
+|---|---|---|---|
+| I2C1 SDA | `15` | GPIO15 | Reserved for the local-system bus |
+| I2C1 SCL | `7` | GPIO7 | Reserved for the local-system bus |
+| Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
+| Ground | `G` / `GND` | Common ground | Required |
+| DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
+
+GPIO15/GPIO7 are an accepted pin assignment, not an indication that I2C1 currently exists at runtime.
+The firmware shall instantiate the second bus only after the delivered RTC module passes the electrical,
+backup-cell, retention, and fault-isolation checks in `Q-HW-014`/`TEST-027`. A selected compatible touch
+controller may later share this physical bus with its own endpoint speed up to 400 kHz after the complete
+populated bus passes that rate. The Waveshare 29318 example's GPIO6 backlight mapping cannot be used
+because GPIO6 is already the environmental-sensor SCL.
+
 ## Available sensor test matrix
 
 The table lists hardware for compatibility tests. There is no production BOM. Each run can use a subset.
@@ -80,7 +97,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SCD30 | Confirmed and positively identified | Current device reports text serial `<sensor-serial>`, firmware `3.66`, and instance `<sensor-instance>` at `0x61` |
 | Sensirion SPS30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x69`; ten particulate outputs |
 | Sensirion SGP30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
-| Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; future Bosch-family modules still require chip-ID matching |
+| Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
 encode one temporary parallel resistance or require it to be remeasured after every module change. It
@@ -89,6 +106,19 @@ termination, and shall use bounded communication/error evidence for the populate
 pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
+
+On 2026-08-21 the 277,280-byte post-reference-audit default image was flashed through native USB and the
+project-owned `aqi_data` partition alone was erased for the intentional persistent-identity rename. Empty
+storage enrolled generation 1 with five positively identified devices: SCD41
+`<sensor-serial>` at `0x62`, SCD30 `<sensor-instance>` at `0x61`, BME280 fallback identity
+`<fallback-instance>` at `0x76`, SGP30 `<sensor-serial>` at `0x58`, and SPS30
+`<sensor-serial>` at `0x69`. The greater-than-two-minute first run brought every driver to
+`operational` and published all enabled capabilities; canonical CO2 moved from SCD41 to the higher-priority
+SCD30 after the latter's expected initialization gate. A controlled reset then loaded valid generation 1
+and reconciled `matched=5`, `missing=0`, `replaced=0`, and `additional=0`. The 46-second post-reset window
+again brought SCD41, BME280, SGP30, and SPS30 to `operational` while SCD30 continued its expected
+initialization path. Neither observation produced an acquisition, recovery, inventory, watchdog, or
+unexpected reboot fault.
 
 On 2026-08-21 the explicit two-controller target profile was rebuilt and flashed. Startup reported I2C0
 on GPIO5/GPIO6 with a 100 kHz default endpoint profile and the retained 50 kHz SCD30 exception. Accepted
@@ -269,12 +299,45 @@ acceptance, or software bus recovery.
 
 ## Deferred presentation hardware
 
-No display or input module, wiring map, GUI runtime, orientation, or buffer strategy is selected for the active reference profile. Selection and acceptance of presentation hardware is a separate future task recorded in `ROADMAP.md`; sensor drivers, metrics, evaluators, and settings must remain independent of that choice.
+No display or input module, wiring map, GUI runtime, orientation, or buffer strategy is selected for the
+active reference profile. Waveshare product 29318 (3.5-inch 320x480 ST7796S with FT6336U touch) is the
+current target candidate, not accepted hardware. Its official ESP32-S3 example places touch SDA on GPIO15
+and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
+assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the eventual display profile
+shall remap that controllable header signal. Sensor drivers, metrics, evaluators, and settings remain
+independent of the display choice.
 
-## Accepted future RTC boundary
+## Accepted RTC contract pending hardware arrival
 
-The final local PoC includes an external RTC capable of retaining civil time across controller reset and
-ordinary station power loss. It belongs to the I2C1 local-system bus but is not wired or instantiated yet.
-The exact device/module (DS3231SN is a candidate), GPIOs, pull-ups, backup source and charging
-compatibility, synchronization source, and invalid-time/trust criteria remain open under `Q-HW-014`.
+The final local PoC targets the ordered DS3231-family mini-module at address `0x68` on I2C1 SDA GPIO15/SCL
+GPIO7. Power is 3.3 V, the RTC endpoint is 100 kHz, and GND/SDA/SCL/VCC are the only required module pins;
+the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output. The bus is not
+instantiated and the module is not accepted until the actual delivered board passes the checks below.
+
+The RTC stores UTC. These hardware-specific rules belong to the concrete DS3231 system-peripheral driver,
+not the common wall-clock service. A coherent DS3231 calendar read is structurally valid only when every
+used BCD nibble is decimal, seconds/minutes/hours are in their selected-mode ranges, the month is 1 through
+12, and the day exists in that month/year including leap-year handling. April 31, February 29 in 2025, or
+a field containing BCD digit `A` are invalid. The weekday register is only range-checked or ignored because
+DS3231 lets the writer define it; presentation derives weekday from the date. Clear `OSF` plus a
+structurally valid read means operationally valid, not externally proven accurate. A later RTC driver
+replaces these device rules behind the same normalized wall-clock contract.
+
+At boot a valid RTC seeds the ESP32 system wall clock. Manual or NTP synchronization writes both clocks,
+clears `OSF`, and verifies calendar readback. Display/local scheduling applies a separately configured time
+zone. RTC validity is independent of accepted inventory, and no NVS synchronization/trust marker exists.
 Monotonic time remains authoritative for runtime scheduling, freshness, retry, timeout, and hysteresis.
+
+Arrival acceptance records and verifies:
+
+1. actual IC marking and board revision;
+2. backup-cell marking/chemistry and whether any charging path is safe for that chemistry;
+3. module pull-ups and 3.3 V idle SDA/SCL levels;
+4. address `0x68`, coherent read, UTC write/readback, invalid-calendar rejection, and `OSF` behavior;
+5. retained elapsed time after main power removal and restoration;
+6. independent sensor acquisition while RTC is absent or invalid;
+7. continuity and observed drift during the eventual 72-hour run, without making a certified accuracy claim;
+8. fastest-endpoint populated-bus operation after a concrete touch/display assembly is accepted.
+
+Primary references are the [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf)
+and the [Waveshare 29318 hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD).

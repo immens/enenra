@@ -1,40 +1,41 @@
 menu "AQI sensor drivers"
 
-    config AQI_DRIVER_SCD41
-        bool "Enable the SCD41 driver"
+    config AQI_DRIVER_SCD4X
+        bool "Enable the SCD4x driver family"
         default y
         select AQI_SENSOR_STATION
         help
-            Compile the SCD41 provider, runtime driver, and current target
+            Compile the SCD40/SCD41/SCD42/SCD43 provider, shared runtime
+            driver, and current target
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
-    config AQI_CAPACITY_SCD41_PROVIDERS
+    config AQI_CAPACITY_SCD4X_PROVIDERS
         int
-        default 1 if AQI_DRIVER_SCD41
+        default 1 if AQI_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD41_INSTANCES
+    config AQI_CAPACITY_SCD4X_INSTANCES
         int
-        default 1 if AQI_DRIVER_SCD41
+        default 1 if AQI_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD41_ENDPOINTS
+    config AQI_CAPACITY_SCD4X_ENDPOINTS
         int
-        default 1 if AQI_DRIVER_SCD41
+        default 1 if AQI_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD41_SOURCES
+    config AQI_CAPACITY_SCD4X_SOURCES
         int
-        default 3 if AQI_DRIVER_SCD41
+        default 3 if AQI_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD41_INPUTS
+    config AQI_CAPACITY_SCD4X_INPUTS
         int
-        default 1 if AQI_DRIVER_SCD41
+        default 1 if AQI_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD41_INVENTORY_DEVICES
+    config AQI_CAPACITY_SCD4X_INVENTORY_DEVICES
         int
         default 1
 
