@@ -22,7 +22,6 @@ enum class MeasurementValidationStatus : std::uint8_t {
   ok,
   not_finite,
   below_range,
-  above_range,
   inconsistent_bins,
 };
 
@@ -65,5 +64,8 @@ enum class IdentityDecodeStatus : std::uint8_t {
                                                 std::uint32_t& status) noexcept;
 [[nodiscard]] MeasurementValidationResult validate_measurement(
     const Measurement& measurement) noexcept;
+/// Returns one bit per output whose value is outside the range for which the
+/// datasheet provides its stated measurement precision. Call after validation.
+[[nodiscard]] std::uint16_t accuracy_not_guaranteed_mask(const Measurement& measurement) noexcept;
 
 }  // namespace aqi::sensors::sps30

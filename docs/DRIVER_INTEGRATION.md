@@ -1,6 +1,6 @@
 # Sensor-driver integration contract
 
-Last updated: 2026-08-21
+Last updated: 2026-08-22
 
 [Architecture](ARCHITECTURE.md) shows how the station discovers drivers, reads sensors
 and sends compensation inputs back to them.
@@ -26,8 +26,10 @@ Before implementing or materially changing a driver:
    If none exists, record where and when the search was performed rather than silently falling back to a
    community wrapper.
 2. Compare positive identity, commands/registers, payload layout, checksums, unit conversion/compensation,
-   valid ranges/sentinels, minimum timing, lifecycle/modes, error/status access, maintenance, calibration,
-   and persistence behavior. A discrepancy between official code and current product documentation stops
+   technically admissible output domains, guaranteed accuracy/performance bands, saturation/clamping and
+   sentinel semantics, minimum timing, lifecycle/modes, error/status access, maintenance, calibration,
+   and persistence behavior. Do not infer that a guaranteed-performance interval is the complete output
+   domain. A discrepancy between official code and current product documentation stops
    implementation until it is resolved or bounded explicitly.
 3. Record the reference, revision, compared surface, result, and every deliberate project difference in
    the component README. Research-only comparison does not make the upstream code a linked dependency;
@@ -76,11 +78,11 @@ given another model-specific Boolean expression.
 | `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, hidden conditional `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `AQI_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
 | `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
 | `firmware/drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
-| `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; map every known protocol/configuration/input/measurement failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
+| `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; separate hard protocol/admissible-domain failures from accepted manufacturer accuracy/performance caveats; assign initial metric quality in the driver; map every known failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
 | `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_AQI_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
-| `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
+| `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
 | `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, official implementation/revision audit or explicit absence, compared surface, deliberate differences, manufacturer-code provenance, supported family variants, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |

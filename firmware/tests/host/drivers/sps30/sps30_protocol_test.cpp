@@ -73,7 +73,7 @@ TEST_CASE("SPS30 identity decoder requires exact product and hexadecimal serial"
            aqi::sensors::sps30::IdentityDecodeStatus::crc_mismatch);
 }
 
-TEST_CASE("SPS30 float decoder preserves all ten wire values and validates physical ranges") {
+TEST_CASE("SPS30 float decoder separates admissibility from guaranteed accuracy") {
   const std::array<float, 10> values{1.0F,  2.0F,  3.0F,  4.0F,   20.0F,
                                      40.0F, 60.0F, 80.0F, 100.0F, 0.5F};
   aqi::sensors::sps30::Measurement measurement{};
@@ -82,12 +82,19 @@ TEST_CASE("SPS30 float decoder preserves all ten wire values and validates physi
   CHECK_EQ(measurement.values, values);
   auto validation = aqi::sensors::sps30::validate_measurement(measurement);
   CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
 
-  measurement.values[4] = 3'000.1F;
+  measurement.values = {1'000.0F, 1'001.0F, 1'002.0F, 1'003.0F, 20.0F,
+                        40.0F,    60.0F,    80.0F,    100.0F,   0.5F};
   validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::above_range);
-  CHECK_EQ(validation.value_index, 4);
-  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(3'000.1F));
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x000FU);
+
+  measurement.values = {1.0F,     2.0F,     3.0F,     4.0F,     3'000.0F,
+                        3'001.0F, 3'002.0F, 3'003.0F, 3'004.0F, 0.5F};
+  validation = aqi::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x01F0U);
 
   measurement.values = values;
   measurement.values[1] = -0.1F;
@@ -104,12 +111,10 @@ TEST_CASE("SPS30 float decoder preserves all ten wire values and validates physi
   CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(measurement.values[6]));
 
   measurement.values = values;
-  measurement.values[4] = 100.0F;
-  measurement.values[9] = 10.1F;
+  measurement.values[9] = 100.0F;
   validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::above_range);
-  CHECK_EQ(validation.value_index, 9);
-  CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(10.1F));
+  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
 
   measurement.values = values;
   measurement.values[2] = 1.5F;

@@ -1,6 +1,7 @@
 #include "aqi/core/metric.h"
 
 #include <array>
+#include <cmath>
 
 namespace aqi::core {
 namespace {
@@ -62,6 +63,69 @@ const CapabilityDescriptor& capability_descriptor(const CapabilityId id) noexcep
 
 bool is_known_capability(const CapabilityId id) noexcept {
   return static_cast<std::size_t>(id) < kCatalog.size();
+}
+
+bool metric_value_is_valid_for_capability(const CapabilityId capability,
+                                          const MetricValue& value) noexcept {
+  if (!is_known_capability(capability) ||
+      value.type != capability_descriptor(capability).value_type) {
+    return false;
+  }
+
+  switch (value.type) {
+    case ValueType::float32: {
+      const float numeric = value.float32_value;
+      if (!std::isfinite(numeric)) {
+        return false;
+      }
+      switch (capability) {
+        case CapabilityId::temperature:
+          return true;
+        case CapabilityId::relative_humidity:
+          return numeric >= 0.0F && numeric <= 100.0F;
+        case CapabilityId::atmospheric_pressure:
+          return numeric > 0.0F;
+        case CapabilityId::carbon_dioxide:
+        case CapabilityId::pm_mass_concentration_1_0:
+        case CapabilityId::pm_mass_concentration_2_5:
+        case CapabilityId::pm_mass_concentration_4_0:
+        case CapabilityId::pm_mass_concentration_10:
+        case CapabilityId::pm_number_concentration_0_5:
+        case CapabilityId::pm_number_concentration_1_0:
+        case CapabilityId::pm_number_concentration_2_5:
+        case CapabilityId::pm_number_concentration_4_0:
+        case CapabilityId::pm_number_concentration_10:
+        case CapabilityId::typical_particle_size:
+        case CapabilityId::absolute_humidity:
+          return numeric >= 0.0F;
+        case CapabilityId::total_volatile_organic_compounds:
+        case CapabilityId::equivalent_carbon_dioxide:
+        case CapabilityId::co2_condition:
+        case CapabilityId::particulate_condition:
+        case CapabilityId::voc_condition:
+        case CapabilityId::comfort_condition:
+        case CapabilityId::overall_attention:
+        case CapabilityId::dominant_factor:
+        case CapabilityId::primary_action:
+        case CapabilityId::count:
+          return false;
+      }
+      return false;
+    }
+    case ValueType::uint32:
+      return capability == CapabilityId::total_volatile_organic_compounds ||
+             capability == CapabilityId::equivalent_carbon_dioxide;
+    case ValueType::condition_level:
+      return static_cast<std::uint8_t>(value.condition_value) <=
+             static_cast<std::uint8_t>(ConditionLevel::very_poor);
+    case ValueType::factor_id:
+      return static_cast<std::uint8_t>(value.factor_value) <=
+             static_cast<std::uint8_t>(FactorId::temperature_low);
+    case ValueType::action_id:
+      return static_cast<std::uint8_t>(value.action_value) <=
+             static_cast<std::uint8_t>(ActionId::reduce_humidity);
+  }
+  return false;
 }
 
 bool is_current(const MetricQuality quality) noexcept {
@@ -148,7 +212,7 @@ std::string_view to_string(const QualityReason value) noexcept {
       "no_current_input",
       "transport_error",
       "crc_error",
-      "value_out_of_range",
+      "accuracy_not_guaranteed",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : "input_unavailable";

@@ -33,6 +33,21 @@ inline constexpr I2cBusHardwareProfile kSensorI2cBusHardware{
     .enable_internal_pullups = CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS,
 };
 
+inline constexpr I2cBusHardwareProfile kSystemI2cBusHardware{
+    .controller = kSystemI2cController,
+    .sda_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SYSTEM_I2C_SDA_GPIO),
+    .scl_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SYSTEM_I2C_SCL_GPIO),
+    .enable_internal_pullups = CONFIG_AQI_SYSTEM_I2C_INTERNAL_PULLUPS,
+};
+
+#if CONFIG_AQI_OUTPUT_SSD1306
+inline constexpr I2cEndpointProfile kSsd1306Endpoint{
+    .address = 0x3C,
+    .scl_speed_hz = CONFIG_AQI_SYSTEM_I2C_CLOCK_HZ,
+    .transaction_timeout_ms = kDefaultTransactionTimeoutMs,
+};
+#endif
+
 #if CONFIG_AQI_DRIVER_SCD4X
 inline constexpr core::ProbeEndpoint kScd4xEndpoint{kSensorLogicalBusId, 0x62};
 #endif

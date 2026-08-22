@@ -37,6 +37,21 @@ license terms govern each item. See the [project license](README.md#license) for
   [`firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI`](firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI).
 - **Copyright:** Copyright (c) 2020 Bosch Sensortec GmbH. All rights reserved.
 
+## U8g2 a549a13b13b5fd568111557c1dd7ca3d06fbe21a
+
+- **Use:** pinned runtime renderer dependency for the optional temporary SSD1306-compatible 128x64
+  development output; third-party types remain inside the target adapter.
+- **Source:** <https://github.com/olikraus/u8g2/tree/a549a13b13b5fd568111557c1dd7ca3d06fbe21a>
+- **Pin:** `firmware/components/ssd1306_summary/idf_component.yml` and
+  `firmware/dependencies.lock` select the exact upstream git revision.
+- **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
+  component manager; upstream source is not committed.
+- **License:** BSD-2-Clause; the required binary-distribution text is retained in
+  [`firmware/components/ssd1306_summary/LICENSE-U8G2`](firmware/components/ssd1306_summary/LICENSE-U8G2).
+- **Copyright:** Copyright (c) 2016, olikraus@gmail.com. All rights reserved.
+- **Font:** the linked `u8g2_font_5x7_tr` upstream metadata identifies the Misc Fixed 5x7 source as
+  public domain.
+
 ## Maintenance rule
 
 When third-party code is added, removed, or updated, the same change shall update this register, retain

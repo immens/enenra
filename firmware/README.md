@@ -10,12 +10,13 @@ CMakeLists.txt, sdkconfig.defaults, partitions.csv
 main/
     app_main.cpp             minimal process entry point
     station/                 product composition, startup/discovery, scheduler, and fixed profile data
-    platform/                private ESP-IDF I2C and NVS adapters
+    platform/                private ESP-IDF I2C/NVS and physical-output adapters
     diagnostics/             target-only resource diagnostics and shared cycle-log layout
 components/
     aqi_core/                mandatory hardware-independent contracts and processing
     sensirion_i2c/           shared Sensirion word/CRC protocol support
     rgb_status/              optional presentation projection and physical RGB adapter
+    ssd1306_summary/         optional temporary 128x64 fixed-summary projection
 drivers/<family>/            optional sensor-family components and private protocol/runtime code
 profiles/                    additive maintained Kconfig variants
 tests/host/                  host graph using the same core, protocol, driver, and projection sources

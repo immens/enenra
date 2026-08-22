@@ -185,6 +185,27 @@ TEST_CASE("particulate window becomes valid after 300 seconds and resets after a
   CHECK_EQ(reset.particulate.reason, QualityReason::warming_window);
 }
 
+TEST_CASE("particulate evaluator uses values whose manufacturer accuracy is not guaranteed") {
+  AttentionEvaluator evaluator{{.co2_enabled = true,
+                                .voc_enabled = false,
+                                .comfort_enabled = true,
+                                .particulate_enabled = true}};
+  aqi::core::AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0; second < 300; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    AttentionInputs sample = particulate_inputs(3'541.34326F, 4'000.0F, timestamp);
+    sample.pm2_5.quality = MetricQuality::degraded;
+    sample.pm2_5.reason = QualityReason::accuracy_not_guaranteed;
+    sample.pm10.quality = MetricQuality::degraded;
+    sample.pm10.reason = QualityReason::accuracy_not_guaranteed;
+    snapshot = evaluator.evaluate(sample, timestamp);
+  }
+  CHECK_EQ(snapshot.particulate.level, ConditionLevel::very_poor);
+  CHECK_EQ(snapshot.particulate.quality, MetricQuality::degraded);
+  CHECK_EQ(snapshot.particulate.reason, QualityReason::input_degraded);
+  CHECK_EQ(snapshot.particulate.factor, FactorId::pm2_5);
+}
+
 TEST_CASE("particulate evaluator preserves a current partial input") {
   AttentionEvaluator evaluator{{.co2_enabled = true,
                                 .voc_enabled = false,

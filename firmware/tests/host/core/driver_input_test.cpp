@@ -18,8 +18,6 @@ using namespace aqi::core;
       .capability = capability,
       .source_id = source_id,
       .value_type = metadata.value_type,
-      .minimum_value = -1000.0F,
-      .maximum_value = 100000.0F,
       .freshness_ms = 1000,
       .priority = 10'000,
       .evidence_id = "test",

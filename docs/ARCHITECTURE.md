@@ -101,10 +101,12 @@ already verified sensor wiring rather than expressing a hardware performance hie
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
 not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for
-SCD30. The accepted local-system profile uses SDA GPIO15/SCL GPIO7 and a 100 kHz DS3231 endpoint; a later
-touch endpoint may use up to 400 kHz only after the populated bus passes its device and electrical limits.
-I2C1 remains unallocated until the delivered RTC module passes its pull-up, backup, logic-level, and
-retention acceptance rather than consuming resources for a hardware candidate.
+SCD30. The accepted local-system profile uses SDA GPIO15/SCL GPIO7. Its temporary SSD1306-compatible
+development endpoint uses 400 kHz; the later DS3231 endpoint uses 100 kHz, and a later touch endpoint may
+use up to 400 kHz only after the populated bus passes its device and electrical limits. `EspI2cMasterBus`
+owns one controller handle and creates fixed non-owning `EspI2cEndpoint` values with independent endpoint
+speeds/timeouts. I2C1 is instantiated only when a build-selected local-system peripheral uses it; the
+delivered RTC still requires its separate pull-up, backup, logic-level, and retention acceptance.
 
 ### Wall-clock ownership
 
@@ -240,7 +242,7 @@ flowchart LR
     inventory[Accepted inventory] --> stationView
     stationView --> diagnostics
     stationView --> publication[Bounded complete-generation publication]
-    publication --> display[Future display/UI subscriber]
+    publication --> display[Optional temporary SSD1306 subscriber]
     publication --> rgb[Optional on-board RGB LED subscriber]
     publication -. post-PoC .-> external[Future Web/MQTT subscribers]
 ```
@@ -315,6 +317,31 @@ steps more visible. The maintained AI-S3 profile maps one pixel to GPIO48. A con
 receives the same semantic state at every pixel; spatial zones/effects remain deferred until enclosure
 topology and power are selected.
 
+### Temporary SSD1306 current-state output
+
+The optional `ssd1306_summary` component is a deliberately temporary close-range presentation
+subscriber. Its host-tested `Ssd1306SummaryProjector` accepts only a complete `StationSnapshot` pointer
+and produces fixed content for eight exact 25-character ASCII rows. The pinned font advances five
+pixels, so these rows occupy 125 of 128 horizontal pixels. It ranks six bounded metric
+candidates by already-evaluated severity/factor plus one stable tie order and formats the first five; it
+does not own environmental thresholds. All resolution-specific abbreviations, rounding, fixed decimal
+and unit columns, independent attention/quality symbols, action aliases, PM2.5/PM10 selection,
+hardware-health reduction, and message priority remain inside this component. Nothing is added to
+`StationModel`, evaluator output, metric metadata, or sensor contracts for the display.
+
+The private `Ssd1306U8g2Output` target adapter owns the pinned U8g2 C API, one 128-byte page buffer, a
+bounded I2C transfer buffer, bounded projected content, and the latest rendered text frame. It probes
+7-bit endpoint `0x3C`, installs a 400 kHz endpoint on the shared local-system I2C1 bus, leaves the panel
+blank before the first complete model, coalesces superseded generations, and performs output I/O only
+from the existing station service loop. Display-local monotonic phase selects the four-second
+overall/action header and the overflow-only 500 ms character marquee; 1.5-second endpoint dwell and
+unchanged-frame suppression bound both behavior and traffic, and value-only updates preserve the phase.
+It creates no task, queue, RTOS timer, navigation, input path, or project-owned dynamic allocation. A
+probe or render failure withdraws only the display endpoint and is not sensor discovery, accepted
+inventory, metric unavailability, or environmental attention. The positive Kconfig option removes both
+projector and adapter sources when disabled; the profile gate additionally proves that no U8g2 symbol is
+linked into the disabled image.
+
 ## One recurring cycle
 
 The current target composition executes these stages in order. The cycle ID in DEBUG/INFO records groups
@@ -329,7 +356,7 @@ sequenceDiagram
     participant E as EvaluatorPipeline
     participant I as DriverInputGraph
     participant M as StationModel
-    participant O as Diagnostics / future display adapter
+    participant O as Diagnostics / current-state outputs
 
     S->>D: service(now_ms) for each due driver
     D-->>S: raw metrics, lifecycle state, events, next_action_ms
@@ -343,6 +370,7 @@ sequenceDiagram
     D-->>I: applied, pending, rejected, or failed result
     S->>M: begin + expected/live devices + available canonical metrics + attention + finish
     M-->>S: complete current StationSnapshot or no published generation
+    S->>O: publish latest complete model to enabled output adapters
     S->>O: bounded raw/canonical/derived/input/lifecycle records
     opt accepted sample and periodic snapshot deadline
         S->>O: records read from current StationSnapshot
@@ -399,6 +427,14 @@ static capability catalog and are not repeated in each metric instance.
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
 source identities, and contributor capabilities. Canonical selection preserves physical provenance;
 derivations merge it rather than replacing it with an untraceable value.
+
+Value validation has three deliberately separate levels. The capability catalog defines only the common
+semantic domain shared by every compatible source, such as finite temperature, 0 through 100 percent
+relative humidity, or non-negative particle concentration. A concrete driver owns its sensor's technically
+admissible output domain. Inside that domain it also classifies any narrower manufacturer-guaranteed
+accuracy/performance interval: a value outside that interval remains the original accepted value with
+`degraded/accuracy_not_guaranteed` quality. The aggregator neither reapplies device-specific ranges nor
+improves producer quality; it checks the common type/semantic domain and selects among usable sources.
 
 ## Interface inheritance
 
@@ -559,10 +595,14 @@ status read, raw register, and known fault mask. Only SPS30 currently exposes su
 status register. Other drivers report the capability unsupported; their production or disruptive self-test
 commands are not part of startup, acquisition, or automatic recovery.
 
-SPS30 source validation emits a bounded `measurement_rejected` event whose common status identifies
-non-finite, below-range, above-range, or inconsistent-bin data. Its numeric detail is the failed output
-index and the event payload stores the exact IEEE-754 bits. The frame is still rejected atomically and is
-not copied into a second diagnostic buffer.
+SPS30 hard validation emits a bounded `measurement_rejected` event for non-finite, negative, or
+internally inconsistent cumulative-bin data. Its numeric detail is the failed output index and the event
+payload stores the exact IEEE-754 bits; the complete frame is rejected atomically without a second
+diagnostic buffer. Finite non-negative internally consistent values outside the datasheet's guaranteed
+mass/number accuracy interval are instead published unchanged as `degraded/accuracy_not_guaranteed`.
+The first such episode, and a later change in its affected-channel mask, emits a bounded
+`measurement_accuracy_not_guaranteed` warning; identical contiguous repeats are suppressed using only
+volatile driver state and never enter lifecycle recovery.
 
 `Aggregator`, `SensorProviderRegistry`, `DriverInputGraph`, `EvaluatorPipeline`, and `StationRuntime` are
 also not subclasses of a framework base. They are cohesive fixed-storage services composed directly
@@ -615,10 +655,10 @@ device/metric-count mismatch leaves no current generation, and `finish()` publis
 replacement. The model receives the accepted expected-capability mask and represents every accepted
 identity, including missing/replaced/unsupported health, without owning enrollment or replacement.
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
-owning contracts. The RGB subscriber is implemented as a build-selected projection/output pair and is
-serviced after complete-model publication without taking ownership of that model. No display renderer,
-input runtime, external publisher, generic subscriber registry, or concurrent publication mechanism is
-implemented yet. A future output's notification path cannot perform unbounded output I/O inline or
+owning contracts. The RGB and temporary SSD1306 subscribers are implemented as build-selected
+projection/output pairs and are serviced after complete-model publication without taking ownership of
+that model. No input runtime, external publisher, generic subscriber registry, or concurrent publication
+mechanism is implemented. A future output's notification path cannot perform unbounded output I/O inline or
 transfer model ownership; a latest-state subscriber may coalesce superseded generations. Display pages
 normally remain projections owned inside one UI subscriber rather than becoming core-visible subscribers.
 The accepted presentation contract requires every enabled local presentation subscriber to observe a

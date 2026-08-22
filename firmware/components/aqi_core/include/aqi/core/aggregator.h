@@ -22,6 +22,7 @@ enum class AggregatorStatus : std::uint8_t {
   duplicate_source,
   unknown_source,
   type_mismatch,
+  invalid_value,
   invalid_quality,
   out_of_order,
 };

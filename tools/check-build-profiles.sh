@@ -138,6 +138,10 @@ assert_profile_contract() {
         echo "The default profile did not enable the RGB output." >&2
         exit 1
     fi
+    if ! rg -q '^CONFIG_AQI_OUTPUT_SSD1306=y$' "${default_config}"; then
+        echo "The default profile did not enable the temporary SSD1306 output." >&2
+        exit 1
+    fi
     if ! rg -q '^CONFIG_AQI_RGB_BRIGHTNESS_PERCENT=100$' "${default_config}"; then
         echo "The default profile did not retain the accepted 100% RGB bench brightness." >&2
         exit 1
@@ -148,6 +152,10 @@ assert_profile_contract() {
     fi
     if rg -q '^CONFIG_AQI_OUTPUT_RGB=y$' "${no_sensors_config}"; then
         echo "The minimal no-sensors profile unexpectedly enables the RGB output." >&2
+        exit 1
+    fi
+    if rg -q '^CONFIG_AQI_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
+        echo "The minimal no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
     assert_diagnostic_baud "${default_config}"
@@ -163,6 +171,21 @@ assert_profile_contract() {
     if rg -q 'components/rgb_status/rgb_status/(rgb_led|rgb_status)\.cpp' \
         "${no_sensors_build_directory}/build.ninja"; then
         echo "The minimal graph still compiles the disabled RGB implementation." >&2
+        exit 1
+    fi
+    if ! rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'main/platform/ssd1306_u8g2\.cpp' "${default_build_directory}/build.ninja"; then
+        echo "The default graph does not compile the temporary SSD1306 output." >&2
+        exit 1
+    fi
+    if rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
+        "${no_sensors_build_directory}/build.ninja"; then
+        echo "The minimal graph still compiles the disabled SSD1306 implementation." >&2
+        exit 1
+    fi
+    if rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/esp32_aqi_station.map"; then
+        echo "The minimal image still links U8g2 symbols." >&2
         exit 1
     fi
 

@@ -79,6 +79,7 @@ class Sps30Driver final : public core::ISensorDriver {
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
+  std::uint16_t accuracy_not_guaranteed_mask_{};
   bool reprobe_mode_{};
   core::DriverDiagnosticSnapshot::DeviceStatus device_status_{};
   core::BoundedVector<core::Metric, 10> metrics_{};

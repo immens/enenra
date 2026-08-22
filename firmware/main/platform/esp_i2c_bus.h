@@ -29,6 +29,46 @@ struct I2cEndpointProfile {
   int transaction_timeout_ms{};
 };
 
+class EspI2cMasterBus;
+
+/// One fixed ESP-IDF endpoint attached to an externally owned master bus.
+///
+/// The endpoint owns no bus and remains valid only until remove_endpoint() or master-bus shutdown.
+/// It exists so local-system peripherals can share I2C1 without exposing ESP-IDF handles outside
+/// the target adapter layer.
+class EspI2cEndpoint final {
+ public:
+  [[nodiscard]] core::IoResult write(std::span<const std::uint8_t> bytes) const noexcept;
+  [[nodiscard]] core::IoResult read(std::span<std::uint8_t> bytes) const noexcept;
+  [[nodiscard]] core::IoResult write_read(std::span<const std::uint8_t> write_bytes,
+                                          std::span<std::uint8_t> read_bytes) const noexcept;
+  [[nodiscard]] bool attached() const noexcept { return handle_ != nullptr; }
+
+ private:
+  friend class EspI2cMasterBus;
+
+  i2c_master_dev_handle_t handle_{};
+  int transaction_timeout_ms_{};
+};
+
+/// Owns one ESP-IDF I2C master controller shared by statically composed target endpoints.
+class EspI2cMasterBus final {
+ public:
+  explicit EspI2cMasterBus(I2cBusHardwareProfile hardware) noexcept : hardware_(hardware) {}
+
+  [[nodiscard]] bool initialize() noexcept;
+  [[nodiscard]] core::IoResult probe(std::uint8_t address, int timeout_ms) noexcept;
+  [[nodiscard]] bool add_endpoint(const I2cEndpointProfile& profile,
+                                  EspI2cEndpoint& endpoint) noexcept;
+  static void remove_endpoint(EspI2cEndpoint& endpoint) noexcept;
+  void shutdown() noexcept;
+  [[nodiscard]] bool initialized() const noexcept { return bus_ != nullptr; }
+
+ private:
+  I2cBusHardwareProfile hardware_{};
+  i2c_master_bus_handle_t bus_{};
+};
+
 /// Allocation-free ESP-IDF implementation of the public sensor I2C contract.
 ///
 /// The hardware and endpoint profile storage is copied during construction and remains fixed until
@@ -56,13 +96,13 @@ class EspI2cBus final : public core::II2cBus {
     std::uint32_t scl_speed_hz{};
     std::uint32_t scl_wait_us{};
     int transaction_timeout_ms{};
-    i2c_master_dev_handle_t handle{};
+    EspI2cEndpoint endpoint{};
   };
 
   [[nodiscard]] const DeviceSlot* find_device(std::uint8_t address) const noexcept;
 
   I2cBusHardwareProfile hardware_{};
-  i2c_master_bus_handle_t bus_{};
+  EspI2cMasterBus master_;
   std::array<DeviceSlot, core::kSensorEndpointCapacity> devices_{};
 };
 

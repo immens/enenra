@@ -147,12 +147,6 @@ DecodeStatus decode_device_status(const std::span<const std::uint8_t> frame,
 
 MeasurementValidationResult validate_measurement(const Measurement& measurement) noexcept {
   for (std::size_t index = 0; index < measurement.values.size(); ++index) {
-    float maximum = 10.0F;
-    if (index < 4) {
-      maximum = 1'000.0F;
-    } else if (index < 9) {
-      maximum = 3'000.0F;
-    }
     const float value = measurement.values[index];
     const std::uint32_t value_bits = std::bit_cast<std::uint32_t>(value);
     if (!std::isfinite(value)) {
@@ -161,10 +155,6 @@ MeasurementValidationResult validate_measurement(const Measurement& measurement)
     }
     if (value < 0.0F) {
       return {MeasurementValidationStatus::below_range, static_cast<std::uint8_t>(index),
-              value_bits};
-    }
-    if (value > maximum) {
-      return {MeasurementValidationStatus::above_range, static_cast<std::uint8_t>(index),
               value_bits};
     }
   }
@@ -182,6 +172,21 @@ MeasurementValidationResult validate_measurement(const Measurement& measurement)
     }
   }
   return {};
+}
+
+std::uint16_t accuracy_not_guaranteed_mask(const Measurement& measurement) noexcept {
+  std::uint16_t result{};
+  for (std::size_t index = 0; index < 4; ++index) {
+    if (measurement.values[index] >= 1'000.0F) {
+      result |= static_cast<std::uint16_t>(1U << index);
+    }
+  }
+  for (std::size_t index = 4; index < 9; ++index) {
+    if (measurement.values[index] >= 3'000.0F) {
+      result |= static_cast<std::uint16_t>(1U << index);
+    }
+  }
+  return result;
 }
 
 }  // namespace aqi::sensors::sps30

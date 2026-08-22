@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | ESP-IDF v6.0.2 |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | Optional on-board RGB status pixel plus bounded USB/UART diagnostics; no display or input module selected |
+| Current presentation | Optional on-board RGB status pixel, temporary SSD1306-compatible 128x64 OLED, and bounded USB/UART diagnostics; final display/input remains unselected |
 
 The N16R8 memory configuration is confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -44,7 +44,7 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Pins and controller role reserved; bus not instantiated until the delivered hardware passes acceptance |
+| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active when the temporary SSD1306 output is enabled; RTC remains pending physical acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -74,18 +74,20 @@ pull-up/capacitance profile support that rate.
 
 | Function | AI-S3 contact marking | Firmware GPIO / setting | Current use |
 |---|---|---|---|
-| I2C1 SDA | `15` | GPIO15 | Reserved for the local-system bus |
-| I2C1 SCL | `7` | GPIO7 | Reserved for the local-system bus |
+| I2C1 SDA | `15` | GPIO15 | Active temporary-OLED/local-system SDA |
+| I2C1 SCL | `7` | GPIO7 | Active temporary-OLED/local-system SCL |
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
+| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_AQI_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
-GPIO15/GPIO7 are an accepted pin assignment, not an indication that I2C1 currently exists at runtime.
-The firmware shall instantiate the second bus only after the delivered RTC module passes the electrical,
-backup-cell, retention, and fault-isolation checks in `Q-HW-014`/`TEST-027`. A selected compatible touch
-controller may later share this physical bus with its own endpoint speed up to 400 kHz after the complete
-populated bus passes that rate. The Waveshare 29318 example's GPIO6 backlight mapping cannot be used
-because GPIO6 is already the environmental-sensor SCL.
+GPIO15/GPIO7 are the accepted local-system pin assignment. The firmware instantiates I2C1 only when an
+enabled local-system peripheral uses it; the current temporary OLED owns that runtime use independently
+from the pending RTC. The delivered RTC must still pass the electrical, backup-cell, retention, and
+fault-isolation checks in `Q-HW-014`/`TEST-027` before its 100 kHz endpoint is added. A selected compatible
+touch controller may later share this physical bus with its own endpoint speed up to 400 kHz after the
+complete populated bus passes that rate. The Waveshare 29318 example's GPIO6 backlight mapping cannot be
+used because GPIO6 is already the environmental-sensor SCL.
 
 ## Available sensor test matrix
 
@@ -178,7 +180,7 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 
 | Address | Scan result | Identification status |
 |---|---|---|
-| `0x3C` | ACK | Owner-reported SSD1306-family or similar OLED module; exact controller unverified and outside the active sensor profile |
+| `0x3C` | ACK | Owner-reported SSD1306-compatible OLED, later moved to local-system I2C1 for the temporary output profile |
 | `0x58` | ACK | Positively identified SGP30, manufacturer serial `<sensor-serial>` |
 | `0x61` | ACK | Positively identified SCD30, text serial `<sensor-serial>`, firmware `3.66` |
 | `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
@@ -288,31 +290,46 @@ its 30-second gate. No acquisition, frame-rejection, device-fault, or recovery e
 the rebuilt ordinary composition, not the new fault rendering, long-duration stability, final electrical
 acceptance, or software bus recovery.
 
+On 2026-08-21 the temporary SSD1306-compatible OLED was moved to local-system I2C1 GPIO15/GPIO7 and
+positively probed at 7-bit address `0x3C` and 400 kHz. The owner physically accepted the eight-row
+geometry, stable value/unit columns, evaluator-ranked metric arrangement, alternating header,
+and overflow message behavior. That review changed the display-local token vocabulary: `>` now marks an
+environmental metric needing attention, while header `!` is reserved for accepted-device fault; metric
+quality retains its independent final column. The final 319,280-byte candidate was flashed and verified,
+then again probed/initialized the OLED and reconciled all five accepted devices without display, bus,
+inventory, watchdog, or reboot failure during the bounded startup observation. This accepts the temporary
+development adapter, not the final product display or populated local-system bus.
+
+On 2026-08-22 owner observation corrected the recorded horizontal capacity: the pinned fixed-width 5x7
+font advances five pixels, so the panel exposes 25 complete columns (125 pixels), not the originally
+calculated 21. The correction expands the message viewport and moves right-edge health/quality symbols;
+it does not change the accepted information hierarchy, meanings, timing, or final-display selection.
+
 ## Next bring-up sequence
 
 1. Close the remaining sensor-I2C electrical, default-endpoint timing, timeout, and software-recovery
    package before treating the working per-endpoint bench adapter as the final populated-bus service.
    SCD30's accepted exception is implemented and hardware-verified, but it does not answer those common
    questions.
-2. Leave the owner-reported OLED candidate at `0x3C` outside the active sensor profile until presentation
-   hardware is selected; an address ACK and family recollection are not controller identification.
 
 ## Deferred presentation hardware
 
-No display or input module, wiring map, GUI runtime, orientation, or buffer strategy is selected for the
-active reference profile. Waveshare product 29318 (3.5-inch 320x480 ST7796S with FT6336U touch) is the
+No final display/input module, GUI runtime, orientation, framebuffer strategy, or acceptance layout is
+selected. The connected 128x64 monochrome OLED is a temporary fixed-summary development output and does
+not alter that decision. Waveshare product 29318 (3.5-inch 320x480 ST7796S with FT6336U touch) is the
 current target candidate, not accepted hardware. Its official ESP32-S3 example places touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
 assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the eventual display profile
-shall remap that controllable header signal. Sensor drivers, metrics, evaluators, and settings remain
-independent of the display choice.
+shall remap that controllable header signal. Sensor drivers, metrics, evaluators, settings, and the common
+current model remain independent of either display.
 
 ## Accepted RTC contract pending hardware arrival
 
 The final local PoC targets the ordered DS3231-family mini-module at address `0x68` on I2C1 SDA GPIO15/SCL
 GPIO7. Power is 3.3 V, the RTC endpoint is 100 kHz, and GND/SDA/SCL/VCC are the only required module pins;
-the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output. The bus is not
-instantiated and the module is not accepted until the actual delivered board passes the checks below.
+the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output. I2C1 may already be
+instantiated by the temporary OLED, but the RTC endpoint is not added and the module is not accepted until
+the actual delivered board passes the checks below.
 
 The RTC stores UTC. These hardware-specific rules belong to the concrete DS3231 system-peripheral driver,
 not the common wall-clock service. A coherent DS3231 calendar read is structurally valid only when every

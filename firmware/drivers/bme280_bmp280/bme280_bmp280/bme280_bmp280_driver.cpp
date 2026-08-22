@@ -40,18 +40,18 @@ constexpr core::DriverTimingProfile kTimingProfile{
 };
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, 0x76}, {0, 0x77}});
 constexpr auto kBmeCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
-    {core::CapabilityId::temperature, "bme280.temperature", core::ValueType::float32, -40.0F, 85.0F,
-     kFreshnessMs, 50'000, "bosch_bme280_datasheet"},
+    {core::CapabilityId::temperature, "bme280.temperature", core::ValueType::float32, kFreshnessMs,
+     50'000, "bosch_bme280_datasheet"},
     {core::CapabilityId::relative_humidity, "bme280.relative_humidity", core::ValueType::float32,
-     0.0F, 100.0F, kFreshnessMs, 50'000, "bosch_bme280_datasheet"},
+     kFreshnessMs, 50'000, "bosch_bme280_datasheet"},
     {core::CapabilityId::atmospheric_pressure, "bme280.atmospheric_pressure",
-     core::ValueType::float32, 300.0F, 1'100.0F, kFreshnessMs, 30'000, "bosch_bme280_datasheet"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "bosch_bme280_datasheet"},
 });
 constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
-    {core::CapabilityId::temperature, "bmp280.temperature", core::ValueType::float32, -40.0F, 85.0F,
-     kFreshnessMs, 20'000, "bosch_bmp280_datasheet"},
+    {core::CapabilityId::temperature, "bmp280.temperature", core::ValueType::float32, kFreshnessMs,
+     20'000, "bosch_bmp280_datasheet"},
     {core::CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure",
-     core::ValueType::float32, 300.0F, 1'100.0F, kFreshnessMs, 40'000, "bosch_bmp280_datasheet"},
+     core::ValueType::float32, kFreshnessMs, 40'000, "bosch_bmp280_datasheet"},
 });
 
 #if defined(ESP_PLATFORM)

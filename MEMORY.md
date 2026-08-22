@@ -1,8 +1,8 @@
 # Project memory
 
-Last updated: 2026-08-21
+Last updated: 2026-08-22
 
-SRS baseline: draft v0.53, PoC-only, not approved
+SRS baseline: draft v0.60, PoC-only, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -13,7 +13,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - The reference controller is ESP32-S3-WROOM-1-N16R8 on the owner-identified AI-S3 carrier with
   ESP32-S3-DevKitC-1-compatible headers. Native USB is the verified flash/monitor/recovery path.
 - Current sensor hardware is SCD41 (`0x62`), SCD30 (`0x61`), BME280 (`0x76`), SGP30 (`0x58`), and SPS30
-  (`0x69`) on the GPIO5/GPIO6 breadboard I2C bus. The device at `0x3C` is outside the active headless profile.
+  (`0x69`) on GPIO5/GPIO6. The temporary 128x64 OLED at `0x3C` uses GPIO15/GPIO7 and a fixed 25-column
+  viewport from the pinned five-pixel-advance font; it does not select the final product display.
 - Breakout modules are currently powered from 5 V through their own regulators while I2C logic is 3.3 V.
   Their changing parallel pull-ups are not a product constant. Final common bus electrical/timing/recovery
   behavior remains blocked by `Q-HW-005` and `Q-HW-008`.
@@ -57,6 +58,11 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - Drivers acquire and validate physical data. The aggregator selects one canonical source per capability
   by fixed driver-owned priority. Evaluators create derived/attention results. Presentation consumes only
   complete `StationModel` generations plus bounded startup/system state when no model can exist.
+- Value contracts distinguish the capability-wide semantic domain, each sensor's technically admissible
+  output domain, and any narrower manufacturer-guaranteed accuracy/performance interval. Drivers own the
+  latter two and initial quality; an admissible value outside the guaranteed interval is preserved as
+  `degraded/accuracy_not_guaranteed`, while the aggregator checks only common semantics and preserves that
+  quality.
 - `ISensorDriverProvider` owns positive model-specific probing/construction; `ISensorDriver` owns device
   lifecycle, capabilities, scheduling, acquisition, diagnostics, optional inputs, and maintenance. Common
   layers contain no concrete sensor branches.

@@ -5,6 +5,7 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -43,34 +44,25 @@ constexpr core::DriverTimingProfile kTimingProfile{
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddress}});
 constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::pm_mass_concentration_1_0, "sps30.pm_mass_concentration_1_0",
-     core::ValueType::float32, 0.0F, 1'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_mass_concentration_2_5, "sps30.pm_mass_concentration_2_5",
-     core::ValueType::float32, 0.0F, 1'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_mass_concentration_4_0, "sps30.pm_mass_concentration_4_0",
-     core::ValueType::float32, 0.0F, 1'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_mass_concentration_10, "sps30.pm_mass_concentration_10",
-     core::ValueType::float32, 0.0F, 1'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_number_concentration_0_5, "sps30.pm_number_concentration_0_5",
-     core::ValueType::float32, 0.0F, 3'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_number_concentration_1_0, "sps30.pm_number_concentration_1_0",
-     core::ValueType::float32, 0.0F, 3'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_number_concentration_2_5, "sps30.pm_number_concentration_2_5",
-     core::ValueType::float32, 0.0F, 3'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_number_concentration_4_0, "sps30.pm_number_concentration_4_0",
-     core::ValueType::float32, 0.0F, 3'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::pm_number_concentration_10, "sps30.pm_number_concentration_10",
-     core::ValueType::float32, 0.0F, 3'000.0F, kFreshnessMs, 30'000,
-     "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
     {core::CapabilityId::typical_particle_size, "sps30.typical_particle_size",
-     core::ValueType::float32, 0.0F, 10.0F, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
+     core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
 });
 
 #if defined(ESP_PLATFORM)
@@ -84,14 +76,14 @@ static_assert(CONFIG_AQI_CAPACITY_SPS30_INPUTS == 0);
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::MetricQuality quality,
+                                      const core::QualityReason reason,
                                       const std::uint64_t instance_id) noexcept {
   return {
       .capability = capability,
       .value = core::MetricValue::from_float(value),
       .timestamp_ms = now_ms,
       .quality = quality,
-      .reason = quality == core::MetricQuality::degraded ? core::QualityReason::warming_up
-                                                         : core::QualityReason::none,
+      .reason = reason,
       .kind = core::MetricKind::raw,
       .provenance = {"sps30", instance_id, core::capability_bit(capability)},
       .has_value = true,
@@ -129,8 +121,6 @@ static_assert(CONFIG_AQI_CAPACITY_SPS30_INPUTS == 0);
       return core::OperationStatus::measurement_not_finite;
     case sps30::MeasurementValidationStatus::below_range:
       return core::OperationStatus::measurement_below_range;
-    case sps30::MeasurementValidationStatus::above_range:
-      return core::OperationStatus::measurement_above_range;
     case sps30::MeasurementValidationStatus::inconsistent_bins:
       return core::OperationStatus::inconsistent_measurement;
   }
@@ -214,6 +204,7 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
   }
   lifecycle_.initializing();
   measurement_started_ms_ = now_ms;
+  accuracy_not_guaranteed_mask_ = 0;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
   return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
@@ -279,6 +270,7 @@ void Sps30Driver::reset_instance() noexcept {
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
+  accuracy_not_guaranteed_mask_ = 0;
   reprobe_mode_ = false;
   device_status_ = {};
   device_status_.supported = true;
@@ -469,6 +461,7 @@ core::DriverOperationResult Sps30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     measurement_started_ms_ = now_ms;
+    accuracy_not_guaranteed_mask_ = 0;
     phase_ = Phase::recovery_complete;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
@@ -513,19 +506,41 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
 
-  const core::MetricQuality quality =
-      initializing ? core::MetricQuality::degraded : core::MetricQuality::valid;
+  const std::uint16_t accuracy_mask = sps30::accuracy_not_guaranteed_mask(measurement);
   metrics_.clear();
   for (std::size_t index = 0; index < measurement.values.size(); ++index) {
+    const bool accuracy_not_guaranteed = (accuracy_mask & (1U << index)) != 0U;
+    const core::MetricQuality quality = initializing || accuracy_not_guaranteed
+                                            ? core::MetricQuality::degraded
+                                            : core::MetricQuality::valid;
+    core::QualityReason reason = core::QualityReason::none;
+    if (initializing) {
+      reason = core::QualityReason::warming_up;
+    } else if (accuracy_not_guaranteed) {
+      reason = core::QualityReason::accuracy_not_guaranteed;
+    }
     static_cast<void>(
         metrics_.push_back(raw_metric(kCapabilities[index].capability, measurement.values[index],
-                                      now_ms, quality, identity_.instance_id)));
+                                      now_ms, quality, reason, identity_.instance_id)));
   }
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_,
                                      .metrics = metrics_.values()};
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  if (accuracy_mask != 0U && accuracy_mask != accuracy_not_guaranteed_mask_) {
+    std::size_t first_index{};
+    while ((accuracy_mask & (1U << first_index)) == 0U) {
+      ++first_index;
+    }
+    static_cast<void>(result.events.push_back(
+        error_event(now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
+                    core::operation_error(core::OperationStatus::accuracy_not_guaranteed,
+                                          core::OperationContext::measurement,
+                                          static_cast<std::uint32_t>(first_index)),
+                    std::bit_cast<std::uint32_t>(measurement.values[first_index]))));
+  }
+  accuracy_not_guaranteed_mask_ = accuracy_mask;
   return result;
 }
 

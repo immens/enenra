@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <limits>
 
 namespace {
 
@@ -23,8 +24,6 @@ using aqi::core::ValueType;
       .capability = CapabilityId::carbon_dioxide,
       .source_id = id,
       .value_type = ValueType::float32,
-      .minimum_value = 400.0F,
-      .maximum_value = 5'000.0F,
       .freshness_ms = 15'000,
       .priority = priority,
       .evidence_id = "test",
@@ -32,14 +31,16 @@ using aqi::core::ValueType;
 }
 
 [[nodiscard]] Metric sample(const std::uint64_t instance, const float value,
-                            const std::uint64_t timestamp, const MetricQuality quality) {
+                            const std::uint64_t timestamp, const MetricQuality quality,
+                            const QualityReason reason = QualityReason::none) {
   return Metric{
       .capability = CapabilityId::carbon_dioxide,
       .value = MetricValue::from_float(value),
       .timestamp_ms = timestamp,
       .quality = quality,
-      .reason =
-          quality == MetricQuality::degraded ? QualityReason::warming_up : QualityReason::none,
+      .reason = reason == QualityReason::none && quality == MetricQuality::degraded
+                    ? QualityReason::warming_up
+                    : reason,
       .kind = MetricKind::raw,
       .provenance = {"test_source", instance,
                      aqi::core::capability_bit(CapabilityId::carbon_dioxide)},
@@ -51,9 +52,6 @@ TEST_CASE("aggregator validates source profiles and uniqueness") {
   Aggregator aggregator;
   auto invalid_type = source("invalid_type", 20'000);
   invalid_type.value_type = ValueType::uint32;
-  auto invalid_range = source("invalid_range", 20'000);
-  invalid_range.minimum_value = 2.0F;
-  invalid_range.maximum_value = 1.0F;
   auto invalid_freshness = source("invalid_freshness", 20'000);
   invalid_freshness.freshness_ms = 0;
   CHECK_EQ(aggregator.add_source(source("invalid", 0), 1), AggregatorStatus::invalid_priority);
@@ -62,7 +60,6 @@ TEST_CASE("aggregator validates source profiles and uniqueness") {
   CHECK_EQ(aggregator.add_source(source("zero_instance", 20'000), 0),
            AggregatorStatus::invalid_source_id);
   CHECK_EQ(aggregator.add_source(invalid_type, 1), AggregatorStatus::invalid_descriptor);
-  CHECK_EQ(aggregator.add_source(invalid_range, 1), AggregatorStatus::invalid_descriptor);
   CHECK_EQ(aggregator.add_source(invalid_freshness, 1), AggregatorStatus::invalid_descriptor);
   CHECK_EQ(aggregator.add_source(source("low", 30'000), 1), AggregatorStatus::ok);
   CHECK_EQ(aggregator.add_source(source("duplicate_priority", 30'000), 2),
@@ -121,12 +118,31 @@ TEST_CASE("aggregator rejects invalid and out-of-order samples") {
   CHECK_EQ(aggregator.ingest(sample(1, 700.0F, 2'000, MetricQuality::valid)), AggregatorStatus::ok);
   CHECK_EQ(aggregator.ingest(sample(1, 700.0F, 3'000, MetricQuality::invalid)),
            AggregatorStatus::invalid_quality);
+  CHECK_EQ(aggregator.ingest(sample(1, -1.0F, 3'000, MetricQuality::valid)),
+           AggregatorStatus::invalid_value);
+  CHECK_EQ(aggregator.ingest(
+               sample(1, std::numeric_limits<float>::infinity(), 3'000, MetricQuality::valid)),
+           AggregatorStatus::invalid_value);
   CHECK_EQ(aggregator.ingest(sample(1, 700.0F, 1'000, MetricQuality::valid)),
            AggregatorStatus::out_of_order);
   aggregator.set_driver_state(1, DriverState::operational);
   const auto retained = aggregator.canonical(CapabilityId::carbon_dioxide, 2'001);
   CHECK_EQ(retained.metric.timestamp_ms, 2'000);
   CHECK_EQ(retained.metric.quality, MetricQuality::valid);
+}
+
+TEST_CASE("aggregator preserves producer-owned degraded accuracy classification") {
+  Aggregator aggregator;
+  CHECK_EQ(aggregator.add_source(source("source", 30'000), 1), AggregatorStatus::ok);
+  aggregator.set_driver_state(1, DriverState::operational);
+  CHECK_EQ(aggregator.ingest(sample(1, 3'541.34326F, 1'000, MetricQuality::degraded,
+                                    QualityReason::accuracy_not_guaranteed)),
+           AggregatorStatus::ok);
+  const auto selected = aggregator.canonical(CapabilityId::carbon_dioxide, 1'000);
+  CHECK(selected.metric.has_value);
+  CHECK_EQ(selected.metric.value.float32_value, 3'541.34326F);
+  CHECK_EQ(selected.metric.quality, MetricQuality::degraded);
+  CHECK_EQ(selected.metric.reason, QualityReason::accuracy_not_guaranteed);
 }
 
 }  // namespace

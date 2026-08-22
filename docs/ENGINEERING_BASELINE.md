@@ -290,7 +290,11 @@ measured decision, hash/license review, and the full repository gate.
 - Measurements, environmental trends/history, text logs, and diagnostic events remain volatile and are
   never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
   interrupted transaction selects either the previous or new complete generation after reboot.
-- The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate from source-specific range/freshness/performance evidence, and compares priorities only within one capability. `0` and `65535` are invalid sentinels; maintained-profile values come from SRS section 7.4 and are not compacted when a driver is disabled.
+- The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate
+  from source freshness/performance evidence, and compares priorities only within one capability. Concrete
+  producers own device-specific admissible domains and initial quality rather than exposing numeric ranges
+  for the aggregator to reapply. `0` and `65535` are invalid sentinels; maintained-profile values come from
+  SRS section 7.4 and are not compacted when a driver is disabled.
 - The first concrete interface implementation shall include a reusable conformance fixture. A driver is not conforming merely because it builds or returns measurements from real hardware.
 - The Bosch BME280/BMP280 component keeps the project driver/provider boundary and adapts the
   manufacturer SensorAPI's BSD-3-Clause integer compensation formulas as reviewed project-owned protocol
@@ -340,7 +344,9 @@ measured decision, hash/license review, and the full repository gate.
   formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
   It is nevertheless the sole current-state input of presentation; presentation does not poll or merge
   the owning upstream stages independently.
-- No display, input controller, GUI runtime, orientation, or buffer policy is selected for the active sensor-first profile.
+- No final display, input controller, GUI runtime, orientation, or framebuffer policy is selected. The
+  temporary 128x64 SSD1306-compatible development output is a build-selected fixed-summary adapter and
+  does not settle those product decisions.
 - Product current-state output adapters are build-selected `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, and future Web/MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
@@ -365,6 +371,13 @@ measured decision, hash/license review, and the full repository gate.
   35% physical trial made 8-bit steps more visible. These choices avoid runtime floating point and private
   scheduling objects; ordinary same-state model publication does not restart an effect.
   Environmental/recovery/fault projection and the mapping are fixed by `DEC-092`/`DEC-096`/`DEC-097`.
+- The temporary SSD1306 output follows the same complete-generation boundary but owns a separate pure
+  `Ssd1306SummaryProjector` and private U8g2 target adapter. Every abbreviation, rounding rule, quality
+  token, hardware-health reduction, and row choice stays inside that module; no display-oriented field or
+  transformation is added to `StationModel`, evaluator, metrics, or drivers. The adapter uses a 128-byte
+  page buffer, bounded transfer/latest-frame storage, the existing scheduler, at-most-1-Hz changed-frame
+  service, and no project-owned allocation/task/queue/timer. Missing or failed output hardware remains
+  non-fatal and independent of sensor inventory and environmental state.
 - Materializing every base/overlay color-pair frame would duplicate the same progress curve into roughly
   7 KiB of tables, while the retained endpoint blend performs only three small integer operations on sparse
   100 Hz transition frames. This estimate rejects the larger representation without running a build
@@ -407,6 +420,11 @@ measured decision, hash/license review, and the full repository gate.
   and follow the [contribution terms](../CONTRIBUTING.md#distribution-status-and-third-party-material).
   Decide terms for future PCB and enclosure design files separately.
 - Every third-party runtime dependency is pinned through an ESP-IDF component manifest and resolved lock file or by an equally reproducible reviewed source pin.
+- U8g2 is pinned to an exact upstream git revision for the temporary OLED adapter. ESP-IDF v6 project
+  configuration cannot reliably make first-time git dependency discovery conditional on a project Kconfig
+  symbol, so the managed component remains discoverable in both configured graphs. Conditional local
+  source registration and linker exclusion are the maintained firmware-cost contract: the disabled graph
+  compiles neither project OLED source and links no U8g2 symbol. The profile gate verifies both facts.
 - Review a sensor manufacturer's maintained source repository alongside current product documentation
   whenever one exists, and pin the exact audited revision in the driver README. Prefer the source
   repository to a repackaged component-registry entry because it exposes history, tests, examples,

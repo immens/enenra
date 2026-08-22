@@ -33,10 +33,116 @@ static_assert(map_esp_result(ESP_FAIL).detail == static_cast<std::uint32_t>(ESP_
 
 }  // namespace
 
+core::IoResult EspI2cEndpoint::write(const std::span<const std::uint8_t> bytes) const noexcept {
+  if (handle_ == nullptr) {
+    return core::IoStatus::bus_error;
+  }
+  return map_esp_result(
+      i2c_master_transmit(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_));
+}
+
+core::IoResult EspI2cEndpoint::read(const std::span<std::uint8_t> bytes) const noexcept {
+  if (handle_ == nullptr) {
+    return core::IoStatus::bus_error;
+  }
+  return map_esp_result(
+      i2c_master_receive(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_));
+}
+
+core::IoResult EspI2cEndpoint::write_read(const std::span<const std::uint8_t> write_bytes,
+                                          const std::span<std::uint8_t> read_bytes) const noexcept {
+  if (handle_ == nullptr) {
+    return core::IoStatus::bus_error;
+  }
+  return map_esp_result(i2c_master_transmit_receive(handle_, write_bytes.data(), write_bytes.size(),
+                                                    read_bytes.data(), read_bytes.size(),
+                                                    transaction_timeout_ms_));
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+bool EspI2cMasterBus::initialize() noexcept {
+  if (bus_ != nullptr) {
+    return true;
+  }
+  i2c_master_bus_config_t bus_config{};
+  bus_config.i2c_port = hardware_.controller;
+  bus_config.sda_io_num = static_cast<gpio_num_t>(hardware_.sda_gpio);
+  bus_config.scl_io_num = static_cast<gpio_num_t>(hardware_.scl_gpio);
+  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
+  bus_config.glitch_ignore_cnt = 7;
+  bus_config.flags.enable_internal_pullup = hardware_.enable_internal_pullups;
+
+  const esp_err_t status = i2c_new_master_bus(&bus_config, &bus_);
+  if (status != ESP_OK) {
+    ESP_LOGE(kLogTag, "I2C controller %u initialization failed: %s", hardware_.controller,
+             esp_err_to_name(status));
+    return false;
+  }
+  return true;
+}
+
+core::IoResult EspI2cMasterBus::probe(const std::uint8_t address, const int timeout_ms) noexcept {
+  if (bus_ == nullptr) {
+    return core::IoStatus::bus_error;
+  }
+  return map_esp_result(i2c_master_probe(bus_, address, timeout_ms));
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+bool EspI2cMasterBus::add_endpoint(const I2cEndpointProfile& profile,
+                                   EspI2cEndpoint& endpoint) noexcept {
+  if (bus_ == nullptr || endpoint.handle_ != nullptr) {
+    return false;
+  }
+  i2c_device_config_t device_config{};
+  device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+  device_config.device_address = profile.address;
+  device_config.scl_speed_hz = profile.scl_speed_hz;
+  device_config.scl_wait_us = profile.scl_wait_us;
+  const esp_err_t status = i2c_master_bus_add_device(bus_, &device_config, &endpoint.handle_);
+  if (status != ESP_OK) {
+    ESP_LOGE(kLogTag, "I2C endpoint 0x%02X initialization failed: %s", profile.address,
+             esp_err_to_name(status));
+    return false;
+  }
+  endpoint.transaction_timeout_ms_ = profile.transaction_timeout_ms;
+  return true;
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void EspI2cMasterBus::remove_endpoint(EspI2cEndpoint& endpoint) noexcept {
+  if (endpoint.handle_ == nullptr) {
+    return;
+  }
+  const esp_err_t status = i2c_master_bus_rm_device(endpoint.handle_);
+  if (status != ESP_OK) {
+    ESP_LOGW(kLogTag, "I2C endpoint cleanup failed: %s", esp_err_to_name(status));
+  }
+  endpoint.handle_ = nullptr;
+  endpoint.transaction_timeout_ms_ = 0;
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void EspI2cMasterBus::shutdown() noexcept {
+  if (bus_ == nullptr) {
+    return;
+  }
+  const esp_err_t status = i2c_del_master_bus(bus_);
+  if (status != ESP_OK) {
+    ESP_LOGW(kLogTag, "I2C controller %u cleanup failed: %s", hardware_.controller,
+             esp_err_to_name(status));
+  }
+  bus_ = nullptr;
+}
+
 EspI2cBus::EspI2cBus(
     const I2cBusHardwareProfile hardware,
-    const std::span<const I2cEndpointProfile, core::kSensorEndpointCapacity> profiles) noexcept {
-  hardware_ = hardware;
+    const std::span<const I2cEndpointProfile, core::kSensorEndpointCapacity> profiles) noexcept
+    : hardware_(hardware), master_(hardware) {
   for (std::size_t index = 0; index < profiles.size(); ++index) {
     const I2cEndpointProfile& profile = profiles[index];
     devices_[index] = {
@@ -51,30 +157,16 @@ EspI2cBus::EspI2cBus(
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool EspI2cBus::initialize() noexcept {
-  i2c_master_bus_config_t bus_config{};
-  bus_config.i2c_port = hardware_.controller;
-  bus_config.sda_io_num = static_cast<gpio_num_t>(hardware_.sda_gpio);
-  bus_config.scl_io_num = static_cast<gpio_num_t>(hardware_.scl_gpio);
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = hardware_.enable_internal_pullups;
-
-  esp_err_t status = i2c_new_master_bus(&bus_config, &bus_);
-  if (status != ESP_OK) {
-    ESP_LOGE(kLogTag, "I2C bus initialization failed: %s", esp_err_to_name(status));
+  if (!master_.initialize()) {
     return false;
   }
 
   for (DeviceSlot& slot : devices_) {
-    i2c_device_config_t device_config{};
-    device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    device_config.device_address = slot.address;
-    device_config.scl_speed_hz = slot.scl_speed_hz;
-    device_config.scl_wait_us = slot.scl_wait_us;
-    status = i2c_master_bus_add_device(bus_, &device_config, &slot.handle);
-    if (status != ESP_OK) {
-      ESP_LOGE(kLogTag, "I2C endpoint 0x%02X initialization failed: %s", slot.address,
-               esp_err_to_name(status));
+    if (!master_.add_endpoint({.address = slot.address,
+                               .scl_speed_hz = slot.scl_speed_hz,
+                               .scl_wait_us = slot.scl_wait_us,
+                               .transaction_timeout_ms = slot.transaction_timeout_ms},
+                              slot.endpoint)) {
       shutdown();
       return false;
     }
@@ -86,54 +178,37 @@ bool EspI2cBus::initialize() noexcept {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void EspI2cBus::shutdown() noexcept {
   for (DeviceSlot& slot : devices_) {
-    if (slot.handle != nullptr) {
-      const esp_err_t status = i2c_master_bus_rm_device(slot.handle);
-      if (status != ESP_OK) {
-        ESP_LOGW(kLogTag, "I2C endpoint 0x%02X cleanup failed: %s", slot.address,
-                 esp_err_to_name(status));
-      }
-      slot.handle = nullptr;
-    }
+    EspI2cMasterBus::remove_endpoint(slot.endpoint);
   }
-  if (bus_ != nullptr) {
-    const esp_err_t status = i2c_del_master_bus(bus_);
-    if (status != ESP_OK) {
-      ESP_LOGW(kLogTag, "I2C bus cleanup failed: %s", esp_err_to_name(status));
-    }
-    bus_ = nullptr;
-  }
+  master_.shutdown();
 }
 
 core::IoResult EspI2cBus::write(const std::uint8_t address,
                                 const std::span<const std::uint8_t> bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
-  if (device == nullptr || device->handle == nullptr) {
+  if (device == nullptr) {
     return core::IoStatus::bus_error;
   }
-  return map_esp_result(i2c_master_transmit(device->handle, bytes.data(), bytes.size(),
-                                            device->transaction_timeout_ms));
+  return device->endpoint.write(bytes);
 }
 
 core::IoResult EspI2cBus::read(const std::uint8_t address,
                                const std::span<std::uint8_t> bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
-  if (device == nullptr || device->handle == nullptr) {
+  if (device == nullptr) {
     return core::IoStatus::bus_error;
   }
-  return map_esp_result(i2c_master_receive(device->handle, bytes.data(), bytes.size(),
-                                           device->transaction_timeout_ms));
+  return device->endpoint.read(bytes);
 }
 
 core::IoResult EspI2cBus::write_read(const std::uint8_t address,
                                      const std::span<const std::uint8_t> write_bytes,
                                      const std::span<std::uint8_t> read_bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
-  if (device == nullptr || device->handle == nullptr) {
+  if (device == nullptr) {
     return core::IoStatus::bus_error;
   }
-  return map_esp_result(i2c_master_transmit_receive(
-      device->handle, write_bytes.data(), write_bytes.size(), read_bytes.data(), read_bytes.size(),
-      device->transaction_timeout_ms));
+  return device->endpoint.write_read(write_bytes, read_bytes);
 }
 
 const EspI2cBus::DeviceSlot* EspI2cBus::find_device(const std::uint8_t address) const noexcept {

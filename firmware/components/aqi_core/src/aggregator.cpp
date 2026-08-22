@@ -5,22 +5,6 @@
 namespace aqi::core {
 namespace {
 
-[[nodiscard]] bool value_is_in_range(const MetricValue& value,
-                                     const SourceCapabilityDescriptor& descriptor) noexcept {
-  if (value.type != descriptor.value_type) {
-    return false;
-  }
-  if (value.type == ValueType::float32) {
-    return value.float32_value >= descriptor.minimum_value &&
-           value.float32_value <= descriptor.maximum_value;
-  }
-  if (value.type == ValueType::uint32) {
-    const auto converted = static_cast<float>(value.uint32_value);
-    return converted >= descriptor.minimum_value && converted <= descriptor.maximum_value;
-  }
-  return true;
-}
-
 [[nodiscard]] Metric unavailable_metric(const CapabilityId capability,
                                         const MonotonicTimeMs now_ms) noexcept {
   return Metric{
@@ -41,7 +25,6 @@ AggregatorStatus Aggregator::add_source(const SourceCapabilityDescriptor& descri
                                         const std::uint64_t source_instance_id) noexcept {
   if (!is_known_capability(descriptor.capability) || descriptor.source_id.empty() ||
       descriptor.evidence_id.empty() || descriptor.freshness_ms == 0U ||
-      !(descriptor.minimum_value <= descriptor.maximum_value) ||
       descriptor.value_type != capability_descriptor(descriptor.capability).value_type) {
     return AggregatorStatus::invalid_descriptor;
   }
@@ -87,9 +70,11 @@ AggregatorStatus Aggregator::ingest(const Metric& raw_metric) noexcept {
     return AggregatorStatus::unknown_source;
   }
   if (raw_metric.kind != MetricKind::raw || !raw_metric.has_value ||
-      raw_metric.value.type != source->descriptor.value_type ||
-      !value_is_in_range(raw_metric.value, source->descriptor)) {
+      raw_metric.value.type != source->descriptor.value_type) {
     return AggregatorStatus::type_mismatch;
+  }
+  if (!metric_value_is_valid_for_capability(raw_metric.capability, raw_metric.value)) {
+    return AggregatorStatus::invalid_value;
   }
   if (!is_current(raw_metric.quality)) {
     return AggregatorStatus::invalid_quality;

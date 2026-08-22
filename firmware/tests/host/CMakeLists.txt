@@ -81,6 +81,15 @@ target_include_directories(rgb_status_host PUBLIC
 target_link_libraries(rgb_status_host PUBLIC aqi_core_host)
 aqi_configure_host_target(rgb_status_host)
 
+add_library(ssd1306_summary_host STATIC
+    ../../components/ssd1306_summary/ssd1306_summary/ssd1306_summary.cpp
+)
+target_include_directories(ssd1306_summary_host PUBLIC
+    ../../components/ssd1306_summary/include
+)
+target_link_libraries(ssd1306_summary_host PUBLIC aqi_core_host)
+aqi_configure_host_target(ssd1306_summary_host)
+
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
 )
@@ -153,6 +162,7 @@ aqi_configure_host_target(sps30_host)
 
 add_subdirectory(core)
 add_subdirectory(components/rgb_status)
+add_subdirectory(components/ssd1306_summary)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)

@@ -32,8 +32,6 @@ constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
     .capability = CapabilityId::temperature,
     .source_id = "test.temperature",
     .value_type = ValueType::float32,
-    .minimum_value = -40.0F,
-    .maximum_value = 85.0F,
     .freshness_ms = 5'000,
     .priority = 100,
     .evidence_id = "test",

@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-21
+Last updated: 2026-08-22
 
-Plan status: phase 7 implementation is in progress; no bounded implementation item is active.
+Plan status: phase 7 implementation is in progress; no implementation packet is active.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,6 +24,10 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| OUTPUT-SSD1306-WIDTH-01 | `complete` | Physically accepted 25-column OLED projection with expanded right-aligned value fields |
+| SPS30-RANGE-QUALITY-01 | `complete` | Preserve credible SPS30 values outside manufacturer-guaranteed ranges as explicitly degraded data without sensor recovery |
+| OUTPUT-SSD1306-UX-02 | `complete` | Physically accepted fixed-column, evaluator-ranked OLED summary with separate environmental/device/data tokens |
+| OUTPUT-SSD1306-01 | `complete` | Optional fixed 128x64 SSD1306 StationModel summary on local-system I2C1 |
 | HW-SCD4X-VERIFY-01 | `complete` | Flashed the audited default image, re-enrolled the renamed inventory identities, and verified the complete physical sensor path |
 | ENG-REFERENCE-AUDIT-01 | `complete` | Audited maintained drivers against pinned official implementations, made family naming precise, and extended the common SCD4x path to SCD40/SCD41/SCD42/SCD43 |
 | ENG-CODE-STRUCTURE-01 | `complete` | Firmware-owned monorepo subtree and lower-context source organization |
@@ -37,6 +41,41 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
+
+## Most recent completion: `OUTPUT-SSD1306-WIDTH-01`
+
+Requirements: UI-034 through UI-036, TEST-021
+
+Objective: use the 25 fixed-width cells of the pinned 5x7 font without changing upstream contracts or
+information hierarchy.
+
+Acceptance evidence:
+
+1. Every row contains 25 ASCII characters (125 of 128 pixels); target initialization verifies the
+   five-pixel font advance.
+2. Header/device health and metric quality remain right-aligned; the row-2 static/marquee viewport expands
+   to 25 characters while timing and all semantic meanings remain unchanged.
+3. Focused host tests, quick gate, target build, flash, and physical startup/render observation pass.
+
+## Previous completion: `SPS30-RANGE-QUALITY-01`
+
+Requirements: DRV-003, DRV-019, DRV-024, DRV-036, SPS30-003 through SPS30-005, DATA-002,
+DATA-006, DIAG-004, DIAG-016
+
+Objective: distinguish SPS30 protocol/plausibility failures from finite non-negative values outside the
+manufacturer-guaranteed measurement range, preserving the latter unchanged as degraded metrics without
+entering acquisition recovery.
+
+Result: the common contract now separates a capability's hard semantic domain from a producer's accuracy
+qualification. SPS30 preserves finite non-negative output unchanged; mass values at or above 1000 ug/m3
+and number values at or above 3000 #/cm3 become `degraded/accuracy_not_guaranteed`, produce a bounded
+diagnostic warning, and do not trigger acquisition recovery. Hard protocol/plausibility failures retain
+the previous rejection path. Aggregation preserves producer quality and evaluation still consumes the
+numeric value. All 17 host tests, sanitizers, Clang-Tidy, quick/full gates, and fresh default/no-sensors
+ESP32-S3 builds pass; no persistence, dynamic allocation, or sensor-specific upper-layer branch was added.
+The 319,920-byte current bench image was then flashed through native USB. A bounded run observed real
+SPS30 outputs above both thresholds being preserved with the new degraded reason while the driver remained
+`operational`, `last_error=ok`, `consecutive_errors=0`, and recovery-free.
 
 ## Most recent completion: `HW-SCD4X-VERIFY-01`
 

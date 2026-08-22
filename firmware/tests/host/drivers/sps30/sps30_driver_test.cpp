@@ -385,7 +385,58 @@ TEST_CASE("SPS30 diagnostic-read failure is retained without replacing recovery 
   CHECK(bus.matched());
 }
 
-TEST_CASE("SPS30 measurement validation errors remain consecutive across ready responses") {
+TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
+  aqi::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+  CHECK_EQ(driver->state(), DriverState::operational);
+
+  constexpr std::array<float, 10> outside_accuracy{
+      1'000.0F, 1'100.0F, 2'000.0F, 3'541.34326F, 20.0F, 40.0F, 60.0F, 80.0F, 100.0F, 0.5F};
+  DriverOperationResult result = collect_measurement(*driver, bus, 31'000, true, outside_accuracy);
+  CHECK_EQ(result.status, OperationStatus::ok);
+  CHECK_EQ(result.metrics.size(), 10);
+  for (std::size_t index = 0; index < 4; ++index) {
+    CHECK_EQ(result.metrics[index].quality, MetricQuality::degraded);
+    CHECK_EQ(result.metrics[index].reason, QualityReason::accuracy_not_guaranteed);
+    CHECK_EQ(result.metrics[index].value.float32_value, outside_accuracy[index]);
+  }
+  CHECK_EQ(result.metrics[4].quality, MetricQuality::valid);
+  CHECK_EQ(result.metrics[9].quality, MetricQuality::valid);
+  CHECK_EQ(result.events.size(), 2);
+  CHECK_EQ(result.events[1].id, DiagnosticEventId::measurement_accuracy_not_guaranteed);
+  CHECK_EQ(result.events[1].error.status, OperationStatus::accuracy_not_guaranteed);
+  CHECK_EQ(result.events[1].error.context, OperationContext::measurement);
+  CHECK_EQ(result.events[1].error.detail, 0);
+  CHECK_EQ(result.events[1].event_detail, std::bit_cast<std::uint32_t>(1'000.0F));
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+  CHECK_EQ(driver->diagnostics().last_error.status, OperationStatus::ok);
+  CHECK_EQ(driver->state(), DriverState::operational);
+
+  result = collect_measurement(*driver, bus, 32'000, true, outside_accuracy);
+  CHECK_EQ(result.status, OperationStatus::ok);
+  CHECK_EQ(result.events.size(), 1);
+  CHECK_EQ(driver->state(), DriverState::operational);
+
+  CHECK_EQ(collect_measurement(*driver, bus, 33'000).status, OperationStatus::ok);
+  result = collect_measurement(*driver, bus, 34'000, true, outside_accuracy);
+  CHECK_EQ(result.events.size(), 2);
+  CHECK_EQ(result.events[1].id, DiagnosticEventId::measurement_accuracy_not_guaranteed);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+  CHECK_EQ(driver->state(), DriverState::operational);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 hard validation errors remain consecutive across ready responses") {
   aqi::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
@@ -397,27 +448,20 @@ TEST_CASE("SPS30 measurement validation errors remain consecutive across ready r
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
   std::array<float, 10> invalid_values = kValues;
-  invalid_values[0] = 1'001.0F;
-  DriverOperationResult result = collect_measurement(*driver, bus, 1'000, true, invalid_values);
-  CHECK_EQ(result.status, OperationStatus::measurement_above_range);
-  CHECK_EQ(result.events[0].id, DiagnosticEventId::measurement_rejected);
-  CHECK_EQ(result.events[0].error.status, OperationStatus::measurement_above_range);
-  CHECK_EQ(result.events[0].error.context, OperationContext::measurement);
-  CHECK_EQ(result.events[0].error.detail, 0);
-  CHECK_EQ(result.events[0].event_detail, std::bit_cast<std::uint32_t>(1'001.0F));
-  CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
-  CHECK_EQ(driver->diagnostics().last_error.status, OperationStatus::measurement_above_range);
-  CHECK_EQ(driver->diagnostics().last_error.detail, 0);
-
-  result = collect_measurement(*driver, bus, 2'000, true, invalid_values);
-  CHECK_EQ(result.status, OperationStatus::measurement_above_range);
-  CHECK_EQ(driver->diagnostics().consecutive_errors, 2);
-
-  result = collect_measurement(*driver, bus, 3'000, true, invalid_values);
-  CHECK_EQ(result.status, OperationStatus::measurement_above_range);
+  invalid_values[0] = -0.1F;
+  for (const MonotonicTimeMs now_ms : {1'000U, 2'000U, 3'000U}) {
+    const DriverOperationResult result =
+        collect_measurement(*driver, bus, now_ms, true, invalid_values);
+    CHECK_EQ(result.status, OperationStatus::measurement_below_range);
+    CHECK_EQ(result.events[0].id, DiagnosticEventId::measurement_rejected);
+    CHECK_EQ(result.events[0].error.status, OperationStatus::measurement_below_range);
+    CHECK_EQ(result.events[0].error.context, OperationContext::measurement);
+    CHECK_EQ(result.events[0].error.detail, 0);
+    CHECK_EQ(result.events[0].event_detail, std::bit_cast<std::uint32_t>(-0.1F));
+  }
   CHECK_EQ(driver->diagnostics().consecutive_errors, 3);
+  CHECK_EQ(driver->diagnostics().last_error.status, OperationStatus::measurement_below_range);
   CHECK_EQ(driver->state(), DriverState::degraded);
-  CHECK_EQ(result.next_action_ms, 4'000);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

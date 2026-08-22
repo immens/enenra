@@ -26,6 +26,9 @@
 #include "diagnostics/cycle_log_format.h"
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
+#if CONFIG_AQI_OUTPUT_SSD1306
+#include "platform/ssd1306_u8g2.h"
+#endif
 #include "station/station_profile.h"
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
 #include "diagnostics/system_diagnostics.h"
@@ -166,6 +169,20 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
                status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
                static_cast<double>(std::bit_cast<float>(event.event_detail)), event.event_detail,
                diagnostics.consecutive_errors);
+      break;
+    case core::DiagnosticEventId::measurement_accuracy_not_guaranteed:
+      ESP_LOGW(identity.driver_type,
+               AQI_CYCLE_LOG_PREFIX
+               "event=sensor.measurement_accuracy_not_guaranteed model=%.*s"
+               " instance=0x%012" PRIX64 " event_ms=%" PRIu64
+               " status=%.*s context=%.*s value_index=%" PRIu32
+               " value=%.9g value_bits=0x%08" PRIX32 " lifecycle_state=%.*s",
+               cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
+               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
+               static_cast<double>(std::bit_cast<float>(event.event_detail)), event.event_detail,
+               static_cast<int>(core::to_string(diagnostics.state).size()),
+               core::to_string(diagnostics.state).data());
       break;
     case core::DiagnosticEventId::recovery_started:
       ESP_LOGW(identity.driver_type,
@@ -650,6 +667,10 @@ struct StationRuntime {
 #if CONFIG_AQI_OUTPUT_RGB
   presentation::RgbStatusOutput rgb_output{};
 #endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+  EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
+  Ssd1306U8g2Output ssd1306_output{};
+#endif
   core::ProviderProbeResult probe{};
 #if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
   diagnostics::SystemDiagnostics system_diagnostics{};
@@ -911,6 +932,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
   }
 #if CONFIG_AQI_OUTPUT_RGB
   deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
+#endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+  deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
 #endif
   return deadline;
 }
@@ -1421,6 +1445,15 @@ void run_sensor_station() noexcept {
 #if CONFIG_AQI_OUTPUT_RGB
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
 #endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+  if (runtime.system_bus.initialize()) {
+    static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
+                                                        profile::kSsd1306Endpoint, monotonic_ms()));
+  } else {
+    ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
+             profile::kSystemI2cBusHardware.controller);
+  }
+#endif
 
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
@@ -1428,6 +1461,14 @@ void run_sensor_station() noexcept {
            profile::kSensorI2cBusHardware.controller, profile::kSensorI2cBusHardware.sda_gpio,
            profile::kSensorI2cBusHardware.scl_gpio, CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
            profile::kSensorI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
+#if CONFIG_AQI_OUTPUT_SSD1306
+  ESP_LOGI(kStationLogTag,
+           "event=i2c.bus_profile role=local_system controller=%d SDA=GPIO%d SCL=GPIO%d "
+           "clock=%dHz internal_pullups=%s",
+           profile::kSystemI2cBusHardware.controller, profile::kSystemI2cBusHardware.sda_gpio,
+           profile::kSystemI2cBusHardware.scl_gpio, CONFIG_AQI_SYSTEM_I2C_CLOCK_HZ,
+           profile::kSystemI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
+#endif
 #if CONFIG_AQI_DRIVER_SCD30
   ESP_LOGI(kStationLogTag,
            "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32
@@ -1459,6 +1500,9 @@ void run_sensor_station() noexcept {
 #if CONFIG_AQI_OUTPUT_RGB
     runtime.rgb_output.service(now_ms);
 #endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+    runtime.ssd1306_output.service(now_ms);
+#endif
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     update_canonical(runtime, now_ms, runtime.cycle_id);
@@ -1475,6 +1519,9 @@ void run_sensor_station() noexcept {
       runtime.station_model.invalidate();
 #if CONFIG_AQI_OUTPUT_RGB
       runtime.rgb_output.publish(nullptr, now_ms);
+#endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+      runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
       ESP_LOGE(kEvaluatorLogTag, AQI_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
@@ -1503,6 +1550,9 @@ void run_sensor_station() noexcept {
     }
 #if CONFIG_AQI_OUTPUT_RGB
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
+#endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+    runtime.ssd1306_output.publish(runtime.station_model.current(), now_ms);
 #endif
 
     if (accepted_measurement) {

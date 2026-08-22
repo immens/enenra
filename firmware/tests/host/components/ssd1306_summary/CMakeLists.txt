@@ -1,0 +1,4 @@
+add_executable(ssd1306_summary_test ssd1306_summary_test.cpp)
+target_link_libraries(ssd1306_summary_test PRIVATE ssd1306_summary_host aqi_doctest_main)
+aqi_configure_host_target(ssd1306_summary_test)
+add_test(NAME ssd1306_summary_test COMMAND ssd1306_summary_test)

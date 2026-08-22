@@ -52,6 +52,8 @@ std::string_view to_string(const OperationStatus status) noexcept {
       return "measurement_above_range";
     case OperationStatus::inconsistent_measurement:
       return "inconsistent_measurement";
+    case OperationStatus::accuracy_not_guaranteed:
+      return "accuracy_not_guaranteed";
     case OperationStatus::configuration_mismatch:
       return "configuration_mismatch";
     case OperationStatus::device_fault:
@@ -99,6 +101,7 @@ OperationContext event_context(const DiagnosticEventId id) noexcept {
     case DiagnosticEventId::identified:
       return OperationContext::identity;
     case DiagnosticEventId::measurement_accepted:
+    case DiagnosticEventId::measurement_accuracy_not_guaranteed:
     case DiagnosticEventId::acquisition_error:
     case DiagnosticEventId::measurement_rejected:
       return OperationContext::measurement;

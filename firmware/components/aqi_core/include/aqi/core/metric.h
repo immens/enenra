@@ -107,7 +107,7 @@ enum class QualityReason : std::uint8_t {
   no_current_input,
   transport_error,
   crc_error,
-  value_out_of_range,
+  accuracy_not_guaranteed,
 };
 
 enum class ConditionLevel : std::uint8_t {
@@ -225,8 +225,6 @@ struct SourceCapabilityDescriptor {
   CapabilityId capability;
   std::string_view source_id;
   ValueType value_type;
-  float minimum_value;
-  float maximum_value;
   MonotonicTimeMs freshness_ms;
   std::uint16_t priority;
   std::string_view evidence_id;
@@ -327,6 +325,10 @@ struct DriverIdentity {
 
 [[nodiscard]] const CapabilityDescriptor& capability_descriptor(CapabilityId id) noexcept;
 [[nodiscard]] bool is_known_capability(CapabilityId id) noexcept;
+/// Applies only the versioned capability-wide semantic domain. Source-specific
+/// protocol validation and initial quality classification remain producer-owned.
+[[nodiscard]] bool metric_value_is_valid_for_capability(CapabilityId capability,
+                                                        const MetricValue& value) noexcept;
 [[nodiscard]] bool is_current(MetricQuality quality) noexcept;
 [[nodiscard]] bool is_driver_eligible(DriverState state) noexcept;
 [[nodiscard]] std::string_view to_string(CapabilityId value) noexcept;
