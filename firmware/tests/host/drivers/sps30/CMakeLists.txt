@@ -1,9 +1,9 @@
 add_executable(sps30_protocol_test sps30_protocol_test.cpp)
-target_link_libraries(sps30_protocol_test PRIVATE sps30_host aqi_doctest_main)
-aqi_configure_host_target(sps30_protocol_test)
+target_link_libraries(sps30_protocol_test PRIVATE sps30_host enenra_doctest_main)
+enenra_configure_host_target(sps30_protocol_test)
 add_test(NAME sps30_protocol_test COMMAND sps30_protocol_test)
 
 add_executable(sps30_driver_test sps30_driver_test.cpp)
-target_link_libraries(sps30_driver_test PRIVATE sps30_host aqi_doctest_main)
-aqi_configure_host_target(sps30_driver_test)
+target_link_libraries(sps30_driver_test PRIVATE sps30_host enenra_doctest_main)
+enenra_configure_host_target(sps30_driver_test)
 add_test(NAME sps30_driver_test COMMAND sps30_driver_test)

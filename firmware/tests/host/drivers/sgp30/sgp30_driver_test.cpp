@@ -7,14 +7,14 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/core/absolute_humidity.h"
-#include "aqi/core/driver_input.h"
-#include "aqi/core/evaluator.h"
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/core/absolute_humidity.h"
+#include "enenra/core/driver_input.h"
+#include "enenra/core/evaluator.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 constexpr std::uint16_t kSerialCommand = 0x3682;
 constexpr std::uint16_t kFeatureCommand = 0x202F;
@@ -37,7 +37,7 @@ class ScriptedI2cBus final : public II2cBus {
 
   [[nodiscard]] bool expect_write(const std::uint16_t command, const IoStatus status = IoStatus::ok,
                                   const std::uint32_t detail = 0) noexcept {
-    const auto command_data = aqi::sensors::sensirion::command_bytes(command);
+    const auto command_data = enenra::sensors::sensirion::command_bytes(command);
     return expect_raw_write(command_data, status, detail);
   }
 
@@ -64,7 +64,7 @@ class ScriptedI2cBus final : public II2cBus {
       return false;
     }
     for (std::size_t index = 0; index < words.size(); ++index) {
-      const auto encoded = aqi::sensors::sensirion::encode_word(words[index]);
+      const auto encoded = enenra::sensors::sensirion::encode_word(words[index]);
       const std::size_t offset = index * 3U;
       step.bytes[offset] = encoded[0];
       step.bytes[offset + 1] = encoded[1];
@@ -146,7 +146,7 @@ class ScriptedI2cBus final : public II2cBus {
          bus.expect_read(std::array<std::uint16_t, 1>{feature_set});
 }
 
-[[nodiscard]] ProbeResult run_probe(aqi::sensors::Sgp30Provider& provider,
+[[nodiscard]] ProbeResult run_probe(enenra::sensors::Sgp30Provider& provider,
                                     ScriptedI2cBus& bus) noexcept {
   ProbeResult result = provider.begin_probe({0, 0x58}, 0);
   for (std::size_t step = 0; step < 12 && result.state == ProbeState::pending; ++step) {
@@ -155,7 +155,7 @@ class ScriptedI2cBus final : public II2cBus {
   return result;
 }
 
-[[nodiscard]] ISensorDriver* identified_driver(aqi::sensors::Sgp30Provider& provider,
+[[nodiscard]] ISensorDriver* identified_driver(enenra::sensors::Sgp30Provider& provider,
                                                ScriptedI2cBus& bus) noexcept {
   if (!append_identity(bus) || run_probe(provider, bus).state != ProbeState::matched) {
     return nullptr;
@@ -192,7 +192,7 @@ class ScriptedI2cBus final : public II2cBus {
 }
 
 TEST_CASE("SGP30 provider positively identifies serial and feature set") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   CHECK_EQ(provider.endpoints().size(), 1);
   CHECK_EQ(provider.endpoints()[0].address, 0x58);
@@ -202,7 +202,7 @@ TEST_CASE("SGP30 provider positively identifies serial and feature set") {
   CHECK_EQ(probe.state, ProbeState::matched);
   CHECK_NE(driver, nullptr);
   CHECK_EQ(probe.identity.manufacturer_serial,
-           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
+           enenra::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (driver == nullptr) {
@@ -225,20 +225,20 @@ TEST_CASE("SGP30 provider positively identifies serial and feature set") {
 
 TEST_CASE("SGP30 provider rejects wrong product, old feature set, and zero serial") {
   SUBCASE("wrong product") {
-    aqi::sensors::Sgp30Provider provider;
+    enenra::sensors::Sgp30Provider provider;
     ScriptedI2cBus bus;
     CHECK(append_identity(bus, 0x1020));
     CHECK_EQ(run_probe(provider, bus).state, ProbeState::no_match);
     CHECK_EQ(provider.create(bus), nullptr);
   }
   SUBCASE("old feature set") {
-    aqi::sensors::Sgp30Provider provider;
+    enenra::sensors::Sgp30Provider provider;
     ScriptedI2cBus bus;
     CHECK(append_identity(bus, 0x001F));
     CHECK_EQ(run_probe(provider, bus).state, ProbeState::no_match);
   }
   SUBCASE("zero serial") {
-    aqi::sensors::Sgp30Provider provider;
+    enenra::sensors::Sgp30Provider provider;
     ScriptedI2cBus bus;
     CHECK(bus.expect_write(kSerialCommand));
     CHECK(bus.expect_read(serial_words(0)));
@@ -247,7 +247,7 @@ TEST_CASE("SGP30 provider rejects wrong product, old feature set, and zero seria
 }
 
 TEST_CASE("SGP30 keeps fifteen accepted initialization samples out of canonical eligibility") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -282,7 +282,7 @@ TEST_CASE("SGP30 keeps fifteen accepted initialization samples out of canonical 
 }
 
 TEST_CASE("SGP30 reports a measurement checksum failure specifically") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -302,7 +302,7 @@ TEST_CASE("SGP30 reports a measurement checksum failure specifically") {
 }
 
 TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input errors") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -314,7 +314,7 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
 
   const std::uint16_t humidity_word = 2'939;
   CHECK(bus.expect_raw_write(
-      aqi::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word})));
+      enenra::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word})));
   const DriverInputUpdate humidity{
       .capability = CapabilityId::absolute_humidity,
       .state = DriverInputState::pending,
@@ -345,7 +345,7 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
   DriverInputUpdate failed_input = humidity;
   failed_input.metric.timestamp_ms = 60'010;
   CHECK(bus.expect_raw_write(
-      aqi::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word}),
+      enenra::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word}),
       IoStatus::timeout));
   const DriverInputResult failed = driver->update_input(failed_input, 60'010);
   CHECK_EQ(failed.status, OperationStatus::timeout);
@@ -356,7 +356,7 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
 }
 
 TEST_CASE("canonical temperature and humidity reach SGP30 through evaluator and input graph") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -387,8 +387,8 @@ TEST_CASE("canonical temperature and humidity reach SGP30 through evaluator and 
   };
   CHECK_EQ(pipeline.evaluate(canonical_inputs, 10), PipelineStatus::ok);
   CHECK_EQ(pipeline.derived_outputs().size(), 1);
-  CHECK(
-      bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kHumidityCommand, 2'940})));
+  CHECK(bus.expect_raw_write(
+      enenra::sensors::sensirion::command_with_word({kHumidityCommand, 2'940})));
   const DriverInputDispatchResult dispatched = input_graph.dispatch(pipeline.derived_outputs(), 10);
   CHECK_EQ(dispatched.applied_count, 1);
   CHECK_EQ(dispatched.failed_count, 0);
@@ -400,7 +400,7 @@ TEST_CASE("canonical temperature and humidity reach SGP30 through evaluator and 
 }
 
 TEST_CASE("SGP30 uses shared bounded recovery and restarts initialization") {
-  aqi::sensors::Sgp30Provider provider;
+  enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -443,7 +443,7 @@ TEST_CASE("SGP30 uses shared bounded recovery and restarts initialization") {
 TEST_CASE("SGP30 provider exposes one static registry entry") {
   SensorProviderRegistry registry;
   ScriptedI2cBus bus;
-  CHECK_EQ(aqi::sensors::register_sgp30_provider(registry), ProviderRegistryStatus::ok);
+  CHECK_EQ(enenra::sensors::register_sgp30_provider(registry), ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
   CHECK(append_identity(bus));
   ProviderProbeResult result = registry.begin_probe({0, 0x58}, 0);

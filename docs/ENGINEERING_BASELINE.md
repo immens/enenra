@@ -79,18 +79,18 @@ materially easier to review.
 - `firmware/main/station/` owns product startup/composition/scheduling and immutable composition profile
   data; `firmware/main/platform/` owns private ESP-IDF adapters; `firmware/main/diagnostics/` owns target
   diagnostics. These private folders are responsibility boundaries, not new runtime layers.
-- The `aqi` prefix remains on global C++ namespaces, public include paths, Kconfig symbols, and mandatory
+- The `enenra` prefix remains on global C++ namespaces, public include paths, Kconfig symbols, and mandatory
   core components where it prevents collisions. It is not repeated in sensor-family component names or
   log tags whose repository and subsystem context are already unambiguous.
 - Project C++ headers use `.h` and implementations use `.cpp`.
 - ESP-IDF components use `SRC_DIRS` so production source additions do not require a per-file list. Host
   production libraries use CMake `CONFIGURE_DEPENDS`; test executable entry points remain explicit.
-- Optional features use positive Kconfig names by subsystem (`AQI_DRIVER_*`, `AQI_EVALUATOR_*`,
-  `AQI_SERVICE_*`). A flag is added with real implementation/profile code, not as an empty placeholder.
+- Optional features use positive Kconfig names by subsystem (`ENENRA_DRIVER_*`, `ENENRA_EVALUATOR_*`,
+  `ENENRA_SERVICE_*`). A flag is added with real implementation/profile code, not as an empty placeholder.
 - Disabling a feature removes its implementation directories, composition calls, and inactive
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
-  excluded. The hidden `AQI_SENSOR_STATION` composition flag is selected by every enabled driver, while a
+  excluded. The hidden `ENENRA_SENSOR_STATION` composition flag is selected by every enabled driver, while a
   project-owned analyzer verifies all driver integration points. Default-all and no-sensors target builds
   cover maintained integration and exclusion without an exponential flag matrix.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
@@ -260,8 +260,8 @@ measured decision, hash/license review, and the full repository gate.
   distinct recovery outcome and is never silently erased or replaced. Core rescan/reconciliation supports
   complete proposed replacement, but the local diagnostics/UI command that invokes accept/reject is not
   wired yet.
-- The current ESP-IDF adapter stores inventory in namespace `aqi_inventory`, keys `slot0`/`slot1`, in the
-  project-owned `aqi_data` NVS partition. Each complete NVS blob write is followed by `nvs_commit`; the
+- The current ESP-IDF adapter stores inventory in namespace `enenra_inv`, keys `slot0`/`slot1`, in the
+  project-owned `enenra_data` NVS partition. Each complete NVS blob write is followed by `nvs_commit`; the
   repository adds the domain-level A/B generation and verification semantics above that adapter.
   Initialization does not auto-erase NVS on incompatible/no-free-page errors because doing so would
   incorrectly turn a storage fault into first-enrollment absence. Only first enrollment, accepted
@@ -275,7 +275,16 @@ measured decision, hash/license review, and the full repository gate.
   encoded scratch buffer. A different future persistence domain shall select its transaction layout from
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
-- The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `aqi_data`, 8 KiB `otadata`,
+- The first user-configuration domain is a separate versioned, exact-length, CRC-protected record in the
+  `enenra_config` namespace, key `active`, on `enenra_data`. With the current RGB-only registry it is a
+  32-byte blob. Its capacity is the sum of enabled component setting contributions, not a hand-maintained
+  maximum. One NVS blob and `nvs_commit` provide the storage-level old-or-new record guarantee; this small,
+  explicitly changed domain does not copy the inventory A/B layout. Missing configuration is initialized
+  once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
+  validated safe defaults while reporting a storage fault and is never silently erased. A live update
+  validates and applies a complete candidate before writing it; a failed write reapplies the prior active
+  generation. Configuration writes occur only on first initialization or an explicit accepted change.
+- The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `enenra_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.
 - Project-owned persistent storage has versioned ownership domains for user configuration, accepted
@@ -348,7 +357,7 @@ measured decision, hash/license review, and the full repository gate.
   temporary 128x64 SSD1306-compatible development output is a build-selected fixed-summary adapter and
   does not settle those product decisions.
 - Product current-state output adapters are build-selected `StationModel` subscribers. A display/UI
-  subsystem, the on-board RGB LED, and future Web/MQTT publishers own different projections/transports
+  subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
   not perform output I/O inline. Subscribers that require only current state may coalesce older
   generations rather than queue/copy them. Static composition does not require runtime plugin discovery,
@@ -397,9 +406,15 @@ measured decision, hash/license review, and the full repository gate.
   percentage. Each additional configured pixel adds exactly three bytes to the fixed payload and about
   30 microseconds of WS2812 wire time per update; enclosure power is expected to dominate before compute
   or storage does.
-- PoC has no general-purpose local settings page. Minimal display controls call the common configuration
-  contract from system/diagnostics or a bounded quick panel. A future Web client may expose the broader
-  registry, but it does not own validation/persistence and cannot be the sole bootstrap/recovery route.
+- The local display has no general-purpose full settings page. Minimal display controls call the common
+  configuration contract from system/diagnostics or a bounded quick panel. The local Web client exposes
+  the complete enabled registry through both LAN and captive access, but it does not own validation or
+  persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
+  authentication, confirmation, and service contracts rather than become a reduced setup application.
+- The Web implementation shall use a pinned, locally served, MCU-appropriate framework/template strategy
+  with no runtime CDN dependency and shared project-owned semantic design tokens. Exact dependency and
+  authentication/security selections remain blocked by `Q-WEB-001`, `Q-SEC-001`, and `Q-SEC-002`; do not
+  add a UI stack or accept real persisted credentials before those choices are resolved.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade

@@ -1,6 +1,6 @@
 set(sps30_source_directories)
 
-if(CONFIG_AQI_DRIVER_SPS30)
+if(CONFIG_ENENRA_DRIVER_SPS30)
     list(APPEND sps30_source_directories "sps30")
 endif()
 
@@ -8,10 +8,10 @@ idf_component_register(
     SRC_DIRS ${sps30_source_directories}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "sps30"
-    REQUIRES aqi_core sensirion_i2c
+    REQUIRES enenra_core sensirion_i2c
 )
 
-if(CONFIG_AQI_DRIVER_SPS30)
+if(CONFIG_ENENRA_DRIVER_SPS30)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
     set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

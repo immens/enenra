@@ -11,16 +11,18 @@ Choose a starting point by task.
 | Change production code | [contributing guide](../CONTRIBUTING.md), [coding standard](CODING_STANDARD.md) | [firmware source map](../firmware/README.md), relevant SRS IDs and subsystem document |
 | Add or change a sensor | [driver integration guide](DRIVER_INTEGRATION.md) | Architecture driver sections, hardware profile, relevant SRS IDs |
 | See current progress | [status](../STATUS.md), current task in [plan](../PLAN.md) | Only task-specific documents routed by [AGENTS.md](../AGENTS.md) |
-| Evaluate post-PoC work | [roadmap](ROADMAP.md) | Relevant open questions and decisions |
+| Evaluate deferred work | [roadmap](ROADMAP.md) | Relevant open questions and decisions |
+| Review assessment/index research | [indoor-environment assessment note](research/INDOOR_ENVIRONMENT_ASSESSMENT.md) | Relevant evaluator/reference requirements and open questions |
 | Investigate project history | [archive](archive/README.md) | Dated snapshots; never use them as current requirements |
 
 ## Product requirements and decisions
 
-- [SRS.md](SRS.md) — the sole normative product requirements specification for the current PoC.
+- [SRS.md](SRS.md) — the sole normative product requirements specification for the current connected
+  standalone iteration, including its completed PoC foundation.
 - [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) — unresolved `Q-*` items; an unanswered question is not permission
   to invent behavior.
 - [DECISIONS.md](DECISIONS.md) — accepted rationale and traceability. It does not override the SRS.
-- [ROADMAP.md](ROADMAP.md) — non-normative post-PoC candidates until explicitly promoted.
+- [ROADMAP.md](ROADMAP.md) — non-normative candidates still deferred beyond the active iteration.
 - [DISCLAIMER.md](../DISCLAIMER.md) — non-certified-use, non-reliance, warranty, and liability warning.
 
 ## Design and engineering
@@ -36,6 +38,12 @@ Choose a starting point by task.
 - [firmware/README.md](../firmware/README.md) — concise ownership map for the self-contained firmware
   project and its private application subtrees.
 - [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) — incorporated dependencies and attribution.
+
+## Research and references
+
+- [research/INDOOR_ENVIRONMENT_ASSESSMENT.md](research/INDOOR_ENVIRONMENT_ASSESSMENT.md) — non-normative
+  review of indoor assessment models, formal named AQIs, WHO guideline comparisons, and the optional GO
+  IAQS compatibility path.
 
 ## Current work and agent context
 

@@ -1,4 +1,4 @@
-#include "aqi/presentation/ssd1306_summary.h"
+#include "enenra/presentation/ssd1306_summary.h"
 
 #include <doctest/doctest.h>
 
@@ -8,22 +8,22 @@
 
 namespace {
 
-using aqi::core::ActionId;
-using aqi::core::CapabilityId;
-using aqi::core::ConditionLevel;
-using aqi::core::ConditionResult;
-using aqi::core::DriverState;
-using aqi::core::FactorId;
-using aqi::core::Metric;
-using aqi::core::MetricKind;
-using aqi::core::MetricQuality;
-using aqi::core::MetricValue;
-using aqi::core::QualityReason;
-using aqi::core::StationDeviceSnapshot;
-using aqi::core::StationSnapshot;
-using aqi::presentation::Ssd1306SummaryContent;
-using aqi::presentation::Ssd1306SummaryProjector;
-using aqi::presentation::Ssd1306TextFrame;
+using enenra::core::ActionId;
+using enenra::core::CapabilityId;
+using enenra::core::ConditionLevel;
+using enenra::core::ConditionResult;
+using enenra::core::DriverState;
+using enenra::core::FactorId;
+using enenra::core::Metric;
+using enenra::core::MetricKind;
+using enenra::core::MetricQuality;
+using enenra::core::MetricValue;
+using enenra::core::QualityReason;
+using enenra::core::StationDeviceSnapshot;
+using enenra::core::StationSnapshot;
+using enenra::presentation::Ssd1306SummaryContent;
+using enenra::presentation::Ssd1306SummaryProjector;
+using enenra::presentation::Ssd1306TextFrame;
 
 [[nodiscard]] Metric float_metric(const CapabilityId capability, const float value,
                                   const MetricQuality quality = MetricQuality::valid,
@@ -62,7 +62,7 @@ using aqi::presentation::Ssd1306TextFrame;
 }
 
 void expect_capability(StationSnapshot& snapshot, const CapabilityId capability) {
-  snapshot.expected_capabilities |= aqi::core::capability_bit(capability);
+  snapshot.expected_capabilities |= enenra::core::capability_bit(capability);
 }
 
 [[nodiscard]] StationSnapshot complete_snapshot() {

@@ -1,6 +1,6 @@
 #include "scd4x_protocol.h"
 
-namespace aqi::sensors::scd4x {
+namespace enenra::sensors::scd4x {
 Measurement convert_measurement(const RawMeasurement raw) noexcept {
   const auto temperature = ((21875 * static_cast<std::int32_t>(raw.temperature)) >> 13) - 45000;
   const auto humidity = (12500 * static_cast<std::int32_t>(raw.relative_humidity)) >> 13;
@@ -11,4 +11,4 @@ Measurement convert_measurement(const RawMeasurement raw) noexcept {
   };
 }
 
-}  // namespace aqi::sensors::scd4x
+}  // namespace enenra::sensors::scd4x

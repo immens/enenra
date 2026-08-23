@@ -1,6 +1,8 @@
-# ESP32 Indoor Air Quality Station
+# Enenra
 
-Native ESP-IDF firmware for the standalone indoor air-quality station specified in
+**Indoor environment monitoring station.**
+
+Enenra is native ESP-IDF firmware for the standalone indoor-environment station specified in
 [`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes one SCD4x family driver
 for SCD40/SCD41/SCD42/SCD43 plus SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
 has verified SCD41, SCD30, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
@@ -9,6 +11,10 @@ canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-
 CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, and a bounded diagnostic
 profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
 independent of that UART rate. Display/input selection remains deferred.
+
+The station-owned ordinal `overall_attention` is presented as **Room condition**, not as a formal AQI,
+IAQI, GO IAQS, or WHO guideline result. Future named external references remain separate versioned
+projections.
 
 > [!WARNING]
 > This is an experimental DIY monitor, not a certified safety, medical, occupational, regulatory, or
@@ -196,6 +202,7 @@ attention, and device health through one complete current `StationSnapshot`; per
 diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
 paths, and SCD30 priority selection after its 120-second gate. The station-view composition is host-tested,
 target-built, and observed in the ordinary INFO profile on the reference hardware.
-See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence and boot-time
-reconciliation are implemented and verified; controlled rescan/recovery presentation, the final common
-I2C contract, configuration UI, and display/input remain later work.
+See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence, boot-time
+reconciliation, and the first fixed-capacity persisted runtime setting (`indicator.brightness_level`) are
+implemented; configuration clients and remaining setting families, controlled rescan/recovery
+presentation, the final common I2C contract, and final display/input remain later work.

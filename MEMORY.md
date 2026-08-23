@@ -1,15 +1,24 @@
 # Project memory
 
-Last updated: 2026-08-22
+Last updated: 2026-08-23
 
-SRS baseline: draft v0.60, PoC-only, not approved
+SRS baseline: draft v0.63, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
 ## Product and hardware
 
-- This is an open-source/personal DIY indoor air-quality station, not a certified, medical, regulatory,
-  commercial, or production instrument. It must remain locally useful without network integrations.
+- The project is named **Enenra** with the brief **Indoor environment monitoring station**. Current
+  technical namespaces, public include paths, build/configuration prefixes, and the project NVS label use
+  `enenra`; stable `AQI-*` requirement IDs and archived evidence retain their historical names.
+- This is an open-source/personal DIY indoor-environment station, not a certified, medical, regulatory,
+  commercial, or production instrument. Its `overall_attention` is presented as station-owned Room
+  condition, not AQI/IAQI. GO IAQS and WHO AQG are optional separate reference projections under
+  `Q-REF-001`. The station must remain locally useful without network integrations.
+- The active connected iteration adds optional Wi-Fi, one full local Web UI over LAN or captive access,
+  MQTT telemetry, and external weather. Captive access is not a reduced network wizard: it exposes the
+  same authenticated configuration, inventory, maintenance, and diagnostic services so the device remains
+  fully configurable with no external network.
 - The reference controller is ESP32-S3-WROOM-1-N16R8 on the owner-identified AI-S3 carrier with
   ESP32-S3-DevKitC-1-compatible headers. Native USB is the verified flash/monitor/recovery path.
 - Current sensor hardware is SCD41 (`0x62`), SCD30 (`0x61`), BME280 (`0x76`), SGP30 (`0x58`), and SPS30
@@ -75,35 +84,30 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
 - Measurements, trends, logs, and diagnostic events are volatile and never periodically persisted.
   Accepted inventory and future user configuration use separate versioned project-owned storage domains.
-- Inventory uses two complete CRC/schema/length/generation records in the 32 KiB `aqi_data` NVS partition.
+- One presentation-independent configuration registry owns every enabled runtime setting and its ordinary/
+  expert disclosure. Local display exposes a bounded subset; Web exposes the complete registry. Secrets
+  are write-only through product interfaces and need hardware-protected encrypted storage in a maintained
+  connected release; the exact irreversible ESP32-S3 security/provisioning profile remains unresolved.
+- Inventory uses two complete CRC/schema/length/generation records in the 32 KiB `enenra_data` NVS partition.
   Both at-most-834-byte records are read sequentially through one scratch blob; no active-slot marker is
   authoritative. First absence enrolls all positively identified compiled devices. Corrupt/incompatible/
   unreadable storage never silently re-enrolls.
 - Current presentation contracts require main, per-domain detail, and system/diagnostics groups, but no
-  renderer or display hardware exists. The main summary serves an ordinary room viewer without requiring
+  final renderer or display/input hardware is selected; the temporary SSD1306 output is only a bounded
+  diagnostic projection. The main summary serves an ordinary room viewer without requiring
   sensor knowledge; details and system/diagnostics serve the technical owner/maintainer through progressive
   disclosure. Five primary journeys cover glance status, reason/action, environmental-versus-device fault,
   technical inspection, and offline configuration/recovery. Human-facing outputs may omit unsupported
   detail but cannot contradict shared environmental, health, urgency, factor, or action semantics. Final
   display acceptance uses full-scale rendering on the selected physical panel rather than pixel mockups
-  alone. RGB/display/Web/MQTT are build-selected subscribers to complete model generations. The implemented
-  GPIO48 RGB subscriber guarantees two 3.2-second/320-sample
-  perceptually shaped dim-blue startup cycles serviced during discovery waits, then directly cross-fades
-  for 1.2 seconds to the environmental base. Startup, its first base transition, and any queued overlay
-  are serialized; recovery/fault overlays use direct 400 ms edges and calm 30-/60-second reminder cycles.
-  One 10 ms cadence directly indexes physical 8-bit tables without temporal dithering; ordinary same-state
-  generations do not restart animation. A bounded post-projection master-brightness mechanism remains,
-  while the maintained open-bench profile uses 100% because a 35% physical trial made 8-bit steps more
-  visible.
+  alone. RGB/display/Web/MQTT are build-selected subscribers to complete model generations; output-specific
+  behavior remains in each adapter.
 
 ## Current implementation snapshot
 
-- SCD41, SCD30, BME280, SGP30, SPS30, and the optional RGB output slice are integrated and observed on
-  the reference hardware. The host suite contains sixteen CTest executables. RGB projection uses direct
-  physical 8-bit table samples plus three bounded integer endpoint blends, serializes startup/base/overlay
-  timelines, and uses accepted 30-/60-second recovery/fault reminder periods. SPS30 `not_ready` during its
-  internal-cleaning-length gap is not an error; cyan begins only after lifecycle enters `degraded`, not on
-  the first or second acquisition error.
+- SCD41, SCD30, BME280, SGP30, SPS30, temporary OLED, and optional RGB output are integrated and observed
+  on the reference hardware. The host suite contains 17 CTest executables. SPS30 `not_ready` during its
+  internal-cleaning-length gap is not an error.
 - Software supports SCD40/SCD41/SCD42/SCD43 through one variant-profiled `scd4x` driver; only SCD41 has
   been physically verified. SCD30 is a separate family and driver.
 - The ordinary profile builds one five-device, 16-capability current station view and persists the accepted
@@ -111,11 +115,6 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   observed on target.
 - The selected N16R8 layout keeps 32 KiB system NVS, 32 KiB project NVS, 8 KiB OTA metadata, 128 KiB
   reserved coredump space, and two 4 MiB OTA app slots without a factory app.
-- The current physical-table RGB image is 276,032 bytes, 480 bytes smaller than the preceding fixed-point
-  candidate, with approximately 93% of either 4 MiB app slot free. The preceding candidate's separate
-  five-sensor/no-RGB attribution remains historical evidence; no new no-RGB variant is built solely to
-  refresh that comparison. The one-pixel payload is fixed, and later identical-state chain broadcast
-  costs three bytes per added pixel.
 - Resource proposals are estimated first from static storage, dependency closure, cadence/work, and
   ownership/stack. The full gate fingerprints profile-sensitive inputs, incrementally builds the default
   target when unchanged, and rebuilds both default/no-sensors profiles only when that contract changes;
@@ -128,7 +127,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - `Q-HW-005`, `Q-HW-008`: final populated-bus electrical/timing/recovery package.
 - `Q-HW-014`: physical acceptance of the delivered RTC IC/module, backup/charging, pull-ups, levels, retention,
   and later populated local-system bus.
-- `Q-CFG-002`: concrete enabled setting registry/defaults/ranges.
+- `Q-CFG-002`, `Q-CFG-005`: concrete enabled setting registry/defaults/ranges and evaluator override bounds.
+- `Q-SEC-001`, `Q-SEC-002`, `Q-NET-001`, `Q-WEB-001`: maintained hardware security, owner bootstrap,
+  captive behavior, and lightweight local Web implementation.
 - `Q-NFR-006`: final adapter blocking/watchdog values.
 - Display/input selection remains deferred; do not infer it from old mockups or research.
 

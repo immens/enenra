@@ -44,8 +44,9 @@ ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventin
   allocation or an unbounded task, queue, loop, retry, registry, or history.
 - Add a positive Kconfig option with an implemented optional feature and prove that disabling it removes
   its code from the target graph.
-- Use concise sensor-family component names under `firmware/drivers/`. Retain the `aqi` prefix for global C++
-  namespaces, public include paths, and Kconfig symbols, but do not repeat it in component names/log tags.
+- Use concise sensor-family component names under `firmware/drivers/`. Use the `enenra` project prefix for global C++
+  namespaces, public include paths, mandatory core names, and Kconfig symbols, but do not repeat it in
+  sensor-component names or log tags.
 - Evaluate optional-feature size through `./tools/check-build-profiles.sh`; do not call the complete
   enabled-versus-disabled image delta the size of one driver.
 - Before creating target variants for a resource hypothesis, estimate its order of magnitude from static

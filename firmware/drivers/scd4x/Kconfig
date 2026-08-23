@@ -1,41 +1,41 @@
-menu "AQI sensor drivers"
+menu "Indoor environment sensor drivers"
 
-    config AQI_DRIVER_SCD4X
+    config ENENRA_DRIVER_SCD4X
         bool "Enable the SCD4x driver family"
         default y
-        select AQI_SENSOR_STATION
+        select ENENRA_SENSOR_STATION
         help
             Compile the SCD40/SCD41/SCD42/SCD43 provider, shared runtime
             driver, and current target
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
-    config AQI_CAPACITY_SCD4X_PROVIDERS
+    config ENENRA_CAPACITY_SCD4X_PROVIDERS
         int
-        default 1 if AQI_DRIVER_SCD4X
+        default 1 if ENENRA_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD4X_INSTANCES
+    config ENENRA_CAPACITY_SCD4X_INSTANCES
         int
-        default 1 if AQI_DRIVER_SCD4X
+        default 1 if ENENRA_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD4X_ENDPOINTS
+    config ENENRA_CAPACITY_SCD4X_ENDPOINTS
         int
-        default 1 if AQI_DRIVER_SCD4X
+        default 1 if ENENRA_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD4X_SOURCES
+    config ENENRA_CAPACITY_SCD4X_SOURCES
         int
-        default 3 if AQI_DRIVER_SCD4X
+        default 3 if ENENRA_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD4X_INPUTS
+    config ENENRA_CAPACITY_SCD4X_INPUTS
         int
-        default 1 if AQI_DRIVER_SCD4X
+        default 1 if ENENRA_DRIVER_SCD4X
         default 0
 
-    config AQI_CAPACITY_SCD4X_INVENTORY_DEVICES
+    config ENENRA_CAPACITY_SCD4X_INVENTORY_DEVICES
         int
         default 1
 

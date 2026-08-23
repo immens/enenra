@@ -8,11 +8,11 @@
 #include <cstdint>
 #include <limits>
 
-#include "aqi/presentation/ssd1306_summary.h"
+#include "enenra/presentation/ssd1306_summary.h"
 #include "platform/esp_i2c_bus.h"
 #include "u8g2.h"
 
-namespace aqi::station {
+namespace enenra::station {
 
 /// Bounded U8g2 renderer using one page buffer and a shared local-system I2C endpoint.
 ///
@@ -64,4 +64,4 @@ class Ssd1306U8g2Output final {
   bool transfer_failed_{};
 };
 
-}  // namespace aqi::station
+}  // namespace enenra::station

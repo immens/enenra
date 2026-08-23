@@ -6,9 +6,9 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
-namespace aqi::sensors::sgp30 {
+namespace enenra::sensors::sgp30 {
 
 struct Measurement {
   std::uint16_t equivalent_co2_ppm{};
@@ -27,4 +27,4 @@ enum class HumidityEncodingStatus : std::uint8_t {
 [[nodiscard]] HumidityEncodingStatus encode_absolute_humidity(float grams_per_cubic_metre,
                                                               std::uint16_t& word) noexcept;
 
-}  // namespace aqi::sensors::sgp30
+}  // namespace enenra::sensors::sgp30

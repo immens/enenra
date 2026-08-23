@@ -1,4 +1,4 @@
-#include "aqi/core/aggregator.h"
+#include "enenra/core/aggregator.h"
 
 #include <doctest/doctest.h>
 
@@ -7,17 +7,17 @@
 
 namespace {
 
-using aqi::core::Aggregator;
-using aqi::core::AggregatorStatus;
-using aqi::core::CapabilityId;
-using aqi::core::DriverState;
-using aqi::core::Metric;
-using aqi::core::MetricKind;
-using aqi::core::MetricQuality;
-using aqi::core::MetricValue;
-using aqi::core::QualityReason;
-using aqi::core::SourceCapabilityDescriptor;
-using aqi::core::ValueType;
+using enenra::core::Aggregator;
+using enenra::core::AggregatorStatus;
+using enenra::core::CapabilityId;
+using enenra::core::DriverState;
+using enenra::core::Metric;
+using enenra::core::MetricKind;
+using enenra::core::MetricQuality;
+using enenra::core::MetricValue;
+using enenra::core::QualityReason;
+using enenra::core::SourceCapabilityDescriptor;
+using enenra::core::ValueType;
 
 [[nodiscard]] SourceCapabilityDescriptor source(const char* id, const std::uint16_t priority) {
   return SourceCapabilityDescriptor{
@@ -43,7 +43,7 @@ using aqi::core::ValueType;
                     : reason,
       .kind = MetricKind::raw,
       .provenance = {"test_source", instance,
-                     aqi::core::capability_bit(CapabilityId::carbon_dioxide)},
+                     enenra::core::capability_bit(CapabilityId::carbon_dioxide)},
       .has_value = true,
   };
 }

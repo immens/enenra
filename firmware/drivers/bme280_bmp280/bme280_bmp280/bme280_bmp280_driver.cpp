@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace aqi::sensors {
+namespace enenra::sensors {
 namespace {
 
 constexpr std::uint8_t kChipIdRegister = 0xD0;
@@ -55,12 +55,12 @@ constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor
 });
 
 #if defined(ESP_PLATFORM)
-static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_PROVIDERS == 1);
-static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_INSTANCES == 1);
-static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_ENDPOINTS == kEndpoints.size());
-static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_SOURCES == kBmeCapabilities.size());
-static_assert(kBmpCapabilities.size() <= CONFIG_AQI_CAPACITY_BME280_BMP280_SOURCES);
-static_assert(CONFIG_AQI_CAPACITY_BME280_BMP280_INPUTS == 0);
+static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_PROVIDERS == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INSTANCES == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_SOURCES == kBmeCapabilities.size());
+static_assert(kBmpCapabilities.size() <= CONFIG_ENENRA_CAPACITY_BME280_BMP280_SOURCES);
+static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
 #endif
 
 [[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
@@ -521,4 +521,4 @@ core::ProviderRegistryStatus register_bme280_bmp280_provider(
   return registry.register_provider(provider);
 }
 
-}  // namespace aqi::sensors
+}  // namespace enenra::sensors

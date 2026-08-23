@@ -9,11 +9,11 @@
 #include <span>
 #include <string_view>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 constexpr std::uint16_t kStartCommand = 0x0010;
 constexpr std::uint16_t kStopCommand = 0x0104;
@@ -33,7 +33,7 @@ template <std::size_t Size>
     const std::array<std::uint16_t, Size>& words) noexcept {
   std::array<std::uint8_t, Size * 3> frame{};
   for (std::size_t index = 0; index < words.size(); ++index) {
-    const auto encoded = aqi::sensors::sensirion::encode_word(words[index]);
+    const auto encoded = enenra::sensors::sensirion::encode_word(words[index]);
     frame[index * 3] = encoded[0];
     frame[(index * 3) + 1] = encoded[1];
     frame[(index * 3) + 2] = encoded[2];
@@ -79,7 +79,7 @@ class ScriptedI2cBus final : public II2cBus {
 
   [[nodiscard]] bool expect_write(const std::uint16_t command, const IoStatus status = IoStatus::ok,
                                   const std::uint32_t detail = 0) noexcept {
-    return expect_raw_write(aqi::sensors::sensirion::command_bytes(command), status, detail);
+    return expect_raw_write(enenra::sensors::sensirion::command_bytes(command), status, detail);
   }
 
   [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> bytes,
@@ -177,7 +177,7 @@ class ScriptedI2cBus final : public II2cBus {
           (bus.expect_write(kSerialCommand) && bus.expect_read(encode_text(kSerialText))));
 }
 
-[[nodiscard]] ProbeResult run_probe(aqi::sensors::Scd30Provider& provider,
+[[nodiscard]] ProbeResult run_probe(enenra::sensors::Scd30Provider& provider,
                                     ScriptedI2cBus& bus) noexcept {
   ProbeResult result = provider.begin_probe({0, 0x61}, 0);
   for (std::size_t step = 0; step < 8 && result.state == ProbeState::pending; ++step) {
@@ -186,7 +186,7 @@ class ScriptedI2cBus final : public II2cBus {
   return result;
 }
 
-[[nodiscard]] ISensorDriver* identified_driver(aqi::sensors::Scd30Provider& provider,
+[[nodiscard]] ISensorDriver* identified_driver(enenra::sensors::Scd30Provider& provider,
                                                ScriptedI2cBus& bus) noexcept {
   if (!append_identity(bus) || run_probe(provider, bus).state != ProbeState::matched) {
     return nullptr;
@@ -201,7 +201,7 @@ class ScriptedI2cBus final : public II2cBus {
   static_cast<void>(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{interval})));
   if (interval == 2U) {
     static_cast<void>(
-        bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0})));
+        bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0})));
   }
   result = driver.service(10);
   return result;
@@ -241,7 +241,7 @@ class ScriptedI2cBus final : public II2cBus {
 }
 
 TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   CHECK(append_identity(bus));
   const ProbeResult probe = run_probe(provider, bus);
@@ -275,7 +275,7 @@ TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence")
 }
 
 TEST_CASE("SCD30 provider reports malformed firmware evidence specifically") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   CHECK(append_identity(bus, 0));
   const ProbeResult probe = run_probe(provider, bus);
@@ -287,7 +287,7 @@ TEST_CASE("SCD30 provider reports malformed firmware evidence specifically") {
 }
 
 TEST_CASE("SCD30 requires the existing two-second interval without writing it") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -304,7 +304,7 @@ TEST_CASE("SCD30 requires the existing two-second interval without writing it") 
 }
 
 TEST_CASE("SCD30 publishes one atomic frame after readiness and the warm-up gate") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -344,7 +344,7 @@ TEST_CASE("SCD30 publishes one atomic frame after readiness and the warm-up gate
 }
 
 TEST_CASE("SCD30 rejects a complete out-of-domain frame without partial publication") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -361,7 +361,7 @@ TEST_CASE("SCD30 rejects a complete out-of-domain frame without partial publicat
 }
 
 TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundary") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -370,7 +370,8 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
   }
   CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
 
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 1'001})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 1'001})));
   const DriverInputUpdate update{
       .capability = CapabilityId::atmospheric_pressure,
       .state = DriverInputState::pending,
@@ -393,7 +394,7 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
 }
 
 TEST_CASE("SCD30 uses common three-error soft-reset recovery") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -427,7 +428,7 @@ TEST_CASE("SCD30 uses common three-error soft-reset recovery") {
   CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{2})));
   result = driver->service(6'020);
   CHECK_EQ(result.status, OperationStatus::pending);
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0})));
+  CHECK(bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0})));
   result = driver->service(6'020);
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
@@ -437,7 +438,7 @@ TEST_CASE("SCD30 uses common three-error soft-reset recovery") {
 }
 
 TEST_CASE("SCD30 revalidates complete identity after the failed-state delay") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -482,7 +483,7 @@ TEST_CASE("SCD30 revalidates complete identity after the failed-state delay") {
   CHECK_EQ(driver->service(341'030).status, OperationStatus::pending);
   CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{2})));
   CHECK_EQ(driver->service(341'040).status, OperationStatus::pending);
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0})));
+  CHECK(bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0})));
   result = driver->service(341'040);
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
@@ -493,7 +494,7 @@ TEST_CASE("SCD30 revalidates complete identity after the failed-state delay") {
 }
 
 TEST_CASE("SCD30 shutdown and static registration satisfy the common contract") {
-  aqi::sensors::Scd30Provider provider;
+  enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
@@ -510,7 +511,7 @@ TEST_CASE("SCD30 shutdown and static registration satisfy the common contract") 
   CHECK(bus.matched());
 
   SensorProviderRegistry registry;
-  CHECK_EQ(aqi::sensors::register_scd30_provider(registry), ProviderRegistryStatus::ok);
+  CHECK_EQ(enenra::sensors::register_scd30_provider(registry), ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
 }
 

@@ -1,11 +1,11 @@
 # Sensor station architecture
 
-Last updated: 2026-08-21
+Last updated: 2026-08-23
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
-The primary requirement anchors are `ARCH-001` through `ARCH-021`, `DISC-001` through `DISC-019`,
+The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` through `DISC-019`,
 `DRV-001` through `DRV-035`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
 `EVAL-001` through `EVAL-013`.
 
@@ -16,7 +16,7 @@ The primary requirement anchors are `ARCH-001` through `ARCH-021`, `DISC-001` th
 orchestration state. Fixed endpoint/capability composition data lives beside it in `station_profile.h`;
 private ESP-IDF I2C/NVS adapters live in `main/platform/`, and target resource diagnostics in
 `main/diagnostics/`. Hardware-independent contracts and processing live in
-`firmware/components/aqi_core`; optional physical-device implementations live in
+`firmware/components/enenra_core`; optional physical-device implementations live in
 `firmware/drivers/<family>` and are selected at build time.
 
 The components divide the work as follows.
@@ -43,12 +43,12 @@ The components divide the work as follows.
 flowchart LR
     subgraph platform[ESP-IDF target]
         idf[ESP-IDF I2C, monotonic time, NVS, and RMT]
-        nvs[ESP-IDF aqi_data NVS adapter]
+        nvs[ESP-IDF enenra_data NVS adapter]
         main[firmware/main/station<br/>StationRuntime composition root]
         system[system diagnostics<br/>focused DEBUG only]
     end
 
-    subgraph core[aqi_core mandatory component]
+    subgraph core[enenra_core mandatory component]
         contracts[metric and driver contracts]
         registry[SensorProviderRegistry]
         inventory[InventoryRepository<br/>codec and reconciliation]
@@ -87,7 +87,7 @@ flowchart LR
     sps30 --> sensirion
 ```
 
-Dependency arrows point toward a dependency. `aqi_core` does not depend on ESP-IDF or a concrete sensor.
+Dependency arrows point toward a dependency. `enenra_core` does not depend on ESP-IDF or a concrete sensor.
 The optional components expose only registration functions and the project-owned interfaces to `main`.
 Kconfig removes a disabled driver's implementation and registration from the configured target source
 graph.
@@ -208,7 +208,7 @@ existing station loop remains the sole executor:
 | Rescan, difference found | Keep the complete proposal and diff in RAM, then wait | None until acceptance |
 | Accept proposal | Recheck the authoritative generation, atomically write and verify the proposal, restart | Replace complete accepted inventory |
 | Reject proposal | Discard the RAM proposal and restart | None |
-| Confirmed factory reset | Stop acquisition, erase only project-owned `aqi_data`, restart | Remove all project application/settings records |
+| Confirmed factory reset | Stop acquisition, erase only project-owned `enenra_data`, restart | Remove all project application/settings records |
 
 There is intentionally no generic command bus, dynamically allocated transaction, additional RTOS task,
 or live topology-reconfiguration framework. The small explicit state is needed only because a rescan may
@@ -230,7 +230,7 @@ flowchart TD
     commit -- failure --> decision
     commit -- success --> restartNew[Restart and construct topology from new authority]
     request -- confirmed factory reset --> stopReset[Station task stops acquisition]
-    stopReset --> erase[Close NVS and erase only aqi_data]
+    stopReset --> erase[Close NVS and erase only enenra_data]
     erase --> restartEnroll[Restart; absent inventory triggers first enrollment]
 ```
 
@@ -243,7 +243,7 @@ checks that the authoritative generation has not changed, then commits the compl
 existing A/B repository; a failed commit leaves the RAM proposal available for retry or rejection.
 
 Factory reset requires an explicit typed confirmation. The target closes the project-NVS handle,
-deinitializes and erases only `aqi_data`, then restarts whether erase reports success or failure so no code
+deinitializes and erases only `enenra_data`, then restarts whether erase reports success or failure so no code
 continues using a closed or uncertain storage domain. It does not erase system NVS, OTA metadata,
 applications, coredump reservation, external RTC state, or manufacturer-owned sensor NVM. A successful
 erase is observed on the next boot as an absent inventory and therefore follows the normal first-enrollment
@@ -255,7 +255,7 @@ authoritative. There is no separately persisted active-slot key: a missing, stal
 still require scanning both records and would add another commit point. For this at-most-834-byte,
 boot-only domain, validating both records is bounded and preserves fallback after an interrupted update.
 
-The maintained N16R8 partition table isolates this domain in 32 KiB `aqi_data`. ESP-IDF and future Wi-Fi
+The maintained N16R8 partition table isolates this domain in 32 KiB `enenra_data`. ESP-IDF and future Wi-Fi
 state retain a separate 32 KiB `nvs`; 8 KiB `otadata`, a reserved 128 KiB coredump area, and two 4 MiB app
 slots are outside both state domains. No factory app is present, and unused flash remains deliberately
 unallocated.
@@ -306,7 +306,8 @@ flowchart LR
     stationView --> publication[Bounded complete-generation publication]
     publication --> display[Optional temporary SSD1306 subscriber]
     publication --> rgb[Optional on-board RGB LED subscriber]
-    publication -. post-PoC .-> external[Future Web/MQTT subscribers]
+    publication -. accepted, not implemented .-> web[Local Web status adapter]
+    publication -. accepted, not implemented .-> mqtt[MQTT telemetry adapter]
 ```
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
@@ -346,7 +347,7 @@ environmental base, recovery, device-status failure, missing/failed device state
 fault precedence.
 
 `RgbStatusOutput` owns one ESP-IDF RMT transmit channel, one simple encoder, and a compile-time-sized
-`3 * CONFIG_AQI_RGB_PIXEL_COUNT` GRB payload. It is initialized before inventory/discovery so no-model
+`3 * CONFIG_ENENRA_RGB_PIXEL_COUNT` GRB payload. It is initialized before inventory/discovery so no-model
 startup is visible and is serviced by the existing station scheduler. Pending sensor-discovery waits wake
 at the earlier of their acquisition deadline and the next RGB deadline, so slow probes cannot silently
 discard animation frames. The output creates no task, queue, timer, or project-owned dynamic allocation.
@@ -674,22 +675,24 @@ because the current product has no accepted runtime substitution need at those s
 
 | Responsibility | Primary source |
 |---|---|
-| Common metric, identity, provenance, quality, and bounded containers | [`firmware/components/aqi_core/include/aqi/core/metric.h`](../firmware/components/aqi_core/include/aqi/core/metric.h) |
-| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/components/aqi_core/include/aqi/core/sensor_driver.h`](../firmware/components/aqi_core/include/aqi/core/sensor_driver.h) |
-| Positive-match provider registry | [`firmware/components/aqi_core/include/aqi/core/sensor_registry.h`](../firmware/components/aqi_core/include/aqi/core/sensor_registry.h) |
-| Common lifecycle policy helper | [`firmware/components/aqi_core/include/aqi/core/driver_lifecycle.h`](../firmware/components/aqi_core/include/aqi/core/driver_lifecycle.h) |
-| Canonical source selection | [`firmware/components/aqi_core/include/aqi/core/aggregator.h`](../firmware/components/aqi_core/include/aqi/core/aggregator.h) |
-| Driver-input graph and dispatch | [`firmware/components/aqi_core/include/aqi/core/driver_input.h`](../firmware/components/aqi_core/include/aqi/core/driver_input.h) |
-| Evaluator interface and DAG | [`firmware/components/aqi_core/include/aqi/core/evaluator.h`](../firmware/components/aqi_core/include/aqi/core/evaluator.h) |
-| Absolute-humidity derivation | [`firmware/components/aqi_core/include/aqi/core/absolute_humidity.h`](../firmware/components/aqi_core/include/aqi/core/absolute_humidity.h) |
-| Indoor attention evaluation | [`firmware/components/aqi_core/include/aqi/core/attention.h`](../firmware/components/aqi_core/include/aqi/core/attention.h) |
-| Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/aqi_core/include/aqi/core/inventory.h`](../firmware/components/aqi_core/include/aqi/core/inventory.h) |
-| Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/aqi_core/include/aqi/core/system_control.h`](../firmware/components/aqi_core/include/aqi/core/system_control.h) |
-| Current multi-device station view | [`firmware/components/aqi_core/include/aqi/core/station_model.h`](../firmware/components/aqi_core/include/aqi/core/station_model.h) |
+| Common metric, identity, provenance, quality, and bounded containers | [`firmware/components/enenra_core/include/enenra/core/metric.h`](../firmware/components/enenra_core/include/enenra/core/metric.h) |
+| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/components/enenra_core/include/enenra/core/sensor_driver.h`](../firmware/components/enenra_core/include/enenra/core/sensor_driver.h) |
+| Positive-match provider registry | [`firmware/components/enenra_core/include/enenra/core/sensor_registry.h`](../firmware/components/enenra_core/include/enenra/core/sensor_registry.h) |
+| Common lifecycle policy helper | [`firmware/components/enenra_core/include/enenra/core/driver_lifecycle.h`](../firmware/components/enenra_core/include/enenra/core/driver_lifecycle.h) |
+| Canonical source selection | [`firmware/components/enenra_core/include/enenra/core/aggregator.h`](../firmware/components/enenra_core/include/enenra/core/aggregator.h) |
+| Driver-input graph and dispatch | [`firmware/components/enenra_core/include/enenra/core/driver_input.h`](../firmware/components/enenra_core/include/enenra/core/driver_input.h) |
+| Evaluator interface and DAG | [`firmware/components/enenra_core/include/enenra/core/evaluator.h`](../firmware/components/enenra_core/include/enenra/core/evaluator.h) |
+| Absolute-humidity derivation | [`firmware/components/enenra_core/include/enenra/core/absolute_humidity.h`](../firmware/components/enenra_core/include/enenra/core/absolute_humidity.h) |
+| Indoor attention evaluation | [`firmware/components/enenra_core/include/enenra/core/attention.h`](../firmware/components/enenra_core/include/enenra/core/attention.h) |
+| Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/enenra_core/include/enenra/core/inventory.h`](../firmware/components/enenra_core/include/enenra/core/inventory.h) |
+| Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/components/enenra_core/include/enenra/core/configuration.h`](../firmware/components/enenra_core/include/enenra/core/configuration.h) |
+| Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/enenra_core/include/enenra/core/system_control.h`](../firmware/components/enenra_core/include/enenra/core/system_control.h) |
+| Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
 | Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF NVS inventory adapter and confirmed project-partition erase | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
+| ESP-IDF NVS user-configuration adapter | [`firmware/main/platform/configuration_nvs.h`](../firmware/main/platform/configuration_nvs.h), [`configuration_nvs.cpp`](../firmware/main/platform/configuration_nvs.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
@@ -738,18 +741,58 @@ evaluation path. Shared presentation metadata preserves environmental level, dev
 factor, and action meaning across display, RGB, and future human-facing clients. Each adapter may omit
 unsupported detail or choose a modality-specific rendering, but cannot reinterpret those semantics.
 
+### Connected service and UI boundaries
+
+The accepted connected iteration adds services and adapters around the same domain boundaries; none is a
+second sensor pipeline or a new owner of station truth:
+
+- a presentation-independent configuration registry owns descriptors, validation, transactional apply,
+  persistence classification, secret classification, and active/pending/restart-required state;
+- the local display, LAN Web UI, and captive-access Web UI are clients of that registry and the existing
+  diagnostics, inventory, maintenance, and control services;
+- LAN and captive access serve one locally stored Web application through the same routes, handlers,
+  authentication, confirmation rules, and design tokens. Captive portal behavior changes reachability and
+  discovery only; it is not a reduced setup wizard or a duplicate configuration implementation;
+- a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
+  and IP diagnostics independently from acquisition and model publication;
+- the wall-clock service arbitrates explicit SNTP configuration, DHCP option 42 servers, the firmware
+  default, RTC synchronization, and diagnostic source state without using wall time for sensor scheduling;
+- an external-weather service owns request pacing, transport, parsing, cache/freshness, and one bounded
+  `WeatherSnapshot`. Weather is neither accepted sensor inventory nor a canonical local sensor source;
+- MQTT is a bounded output adapter over complete station generations and cannot own configuration,
+  evaluation, inventory, or maintenance;
+- public Web status is a read-only projection. Authenticated operations call the same owning services used
+  by local controls; Web handlers do not reproduce validation or mutate storage directly.
+
+Ordinary and expert Web modes are progressive disclosure over one owner authorization model and one
+registry. A setting's disclosure level does not change its validation, persistence, or authorization.
+Secret descriptors are write-only through every presentation contract: clients may observe only whether a
+secret is configured, never its stored plaintext or a recoverable representation.
+
+The implemented registry foundation currently has one component-contributed live enum:
+`indicator.brightness_level`. Its descriptor carries the exact stable option tokens
+`off|dim|normal|bright`, product default, mutability, sensitivity, and disclosure metadata. The enabled
+component contributes its fixed capacity through Kconfig; disabling RGB removes its descriptor and
+capacity. Startup loads one complete versioned generation, applies stored state before RGB initialization,
+or applies the validated product default. An absent record persists that default as generation one;
+corrupt, incompatible, or unreadable configuration remains a reported storage fault and is not silently
+overwritten. A live update is validated as a complete snapshot, applied, persisted, and rolled back in RAM
+if persistence fails. No settings presentation client, restart-required generation, secret storage, or
+evaluator override is implemented by this first slice.
+
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
 that set stable. Compile-time driver flags bound what the firmware can support; they are not themselves
 the visible product composition. A newly discovered but unaccepted identity therefore cannot reflow the
 layout, while a missing accepted device remains represented through its model health slot.
 
-PoC does not require a general-purpose local settings subscriber/page. System/diagnostics or a bounded
-quick panel invokes the same presentation-independent configuration transactions for minimal controls
-such as brightness/night mode; inventory acceptance and factory reset retain their existing dedicated
-service ownership. A future Web client may expose the broader registry but cannot become the only network
-bootstrap/recovery path. The RGB subscriber uses slow dim-blue breathing only while no complete current
-model exists and does not indicate ordinary publication activity.
+The local display remains deliberately narrower than Web. System/diagnostics or a bounded quick panel
+invokes presentation-independent configuration transactions for minimal controls such as brightness/night
+mode and selected local recovery actions. Web exposes the complete enabled registry, including the same
+settings while no external network exists through captive access. Inventory acceptance, maintenance, and
+factory reset retain their dedicated service ownership; a UI invokes them but cannot redefine them as
+ordinary settings. The RGB subscriber uses slow dim-blue breathing only while no complete current model
+exists and does not indicate ordinary publication activity.
 
 Measurements, trends/history, text logs, and the bounded diagnostic event ring remain volatile. The
 project does not periodically checkpoint them to non-volatile memory; loss of the complete volatile set on
@@ -757,21 +800,26 @@ reset or power failure is accepted. Persistent ownership is limited to explicit 
 inventory, migration/reset, and concretely enabled component-state transactions.
 
 The generated live profile supplies provider-registry, board-endpoint, runtime-driver, source,
-driver-input, and external-producer extents. Driver-owned Kconfig metadata is summed at configuration time
-and checked against local descriptor tables, so enabling another conforming driver expands the required
-fixed storage without editing a common numeric maximum. A separate unconditional supported-instance
+driver-input, external-producer, and enabled-setting extents. Component-owned Kconfig metadata is summed at
+configuration time and checked against local descriptor tables, so enabling another conforming driver or
+setting owner expands the required fixed storage without editing a common numeric maximum. A separate
+unconditional supported-instance
 contribution bounds accepted-inventory and station-device storage even when a formerly accepted driver is
 disabled in the current build; this is what permits a stable unsupported-device placeholder. Initial
 enrollment and future controlled rescan expose all compiled providers. A normal startup with valid
 accepted inventory registers only inventory-relevant compiled provider families.
 
-The following paths remain outside this implemented flow:
+The following accepted or deferred paths remain outside the currently implemented flow:
 
 - the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
   or confirmed factory-reset requests to the implemented station executor;
 - the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
-- generic user-configuration persistence and its enabled setting registry;
+- the remaining setting families, restart-required generations, secret-safe view, and configuration
+  presentation clients;
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
-- MQTT, Home Assistant, network services, and long-term measurement history.
+- Wi-Fi station/captive operation, IP/SNTP services, owner authentication, and the common local Web UI;
+- MQTT telemetry and the Open-Meteo-backed external-weather service;
+- deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term measurement
+  history.

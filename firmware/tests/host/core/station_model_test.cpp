@@ -1,4 +1,4 @@
-#include "aqi/core/station_model.h"
+#include "enenra/core/station_model.h"
 
 #include <doctest/doctest.h>
 
@@ -7,25 +7,25 @@
 
 namespace {
 
-using aqi::core::AttentionSnapshot;
-using aqi::core::CapabilityId;
-using aqi::core::DriverIdentity;
-using aqi::core::DriverState;
-using aqi::core::Metric;
-using aqi::core::MetricKind;
-using aqi::core::MetricProvenance;
-using aqi::core::MetricQuality;
-using aqi::core::MetricValue;
-using aqi::core::QualityReason;
-using aqi::core::StationModel;
-using aqi::core::StationModelStatus;
+using enenra::core::AttentionSnapshot;
+using enenra::core::CapabilityId;
+using enenra::core::DriverIdentity;
+using enenra::core::DriverState;
+using enenra::core::Metric;
+using enenra::core::MetricKind;
+using enenra::core::MetricProvenance;
+using enenra::core::MetricQuality;
+using enenra::core::MetricValue;
+using enenra::core::QualityReason;
+using enenra::core::StationModel;
+using enenra::core::StationModelStatus;
 
 [[nodiscard]] constexpr DriverIdentity identity(const std::uint64_t instance_id) noexcept {
   return {
       .driver_type = "fake_sensor",
       .manufacturer = "Test",
       .model = "Fake",
-      .manufacturer_serial = aqi::core::ManufacturerSerial::from_numeric(instance_id),
+      .manufacturer_serial = enenra::core::ManufacturerSerial::from_numeric(instance_id),
       .firmware_version = {},
       .bus_id = 0,
       .address = 0x40,
@@ -54,11 +54,11 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   attention.evaluated_at_ms = 1'000;
   attention.overall.has_level = true;
 
-  CHECK_EQ(
-      model.begin({.created_at_ms = 1'000,
-                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
-                  attention),
-      StationModelStatus::ok);
+  CHECK_EQ(model.begin(
+               {.created_at_ms = 1'000,
+                .expected_capabilities = enenra::core::capability_bit(CapabilityId::temperature)},
+               attention),
+           StationModelStatus::ok);
   CHECK_EQ(model.current(), nullptr);
   CHECK_EQ(model.add_device(identity(11), {.state = DriverState::operational}),
            StationModelStatus::ok);
@@ -67,7 +67,7 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   CHECK_EQ(model.add_canonical(canonical_temperature(23.5F)), StationModelStatus::ok);
   CHECK_EQ(model.finish(2U, 1U), StationModelStatus::ok);
 
-  const aqi::core::StationSnapshot* const snapshot = model.current();
+  const enenra::core::StationSnapshot* const snapshot = model.current();
   CHECK(snapshot != nullptr);
   if (snapshot == nullptr) {
     return;
@@ -76,7 +76,7 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   CHECK_EQ(snapshot->devices.size(), 2);
   CHECK_EQ(snapshot->canonical_metrics.size(), 1);
   CHECK(snapshot->attention.overall.has_level);
-  const aqi::core::StationDeviceSnapshot* const device = snapshot->find_device(22);
+  const enenra::core::StationDeviceSnapshot* const device = snapshot->find_device(22);
   CHECK(device != nullptr);
   const Metric* const temperature = snapshot->find_canonical(CapabilityId::temperature);
   CHECK(temperature != nullptr);
@@ -97,21 +97,21 @@ TEST_CASE("station model rejects duplicate and invalid input without publishing 
   CHECK_EQ(model.current(), nullptr);
   CHECK_EQ(model.finish(1U, 0U), StationModelStatus::invalid_state);
 
-  CHECK_EQ(
-      model.begin({.created_at_ms = 2'000,
-                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
-                  {}),
-      StationModelStatus::ok);
+  CHECK_EQ(model.begin(
+               {.created_at_ms = 2'000,
+                .expected_capabilities = enenra::core::capability_bit(CapabilityId::temperature)},
+               {}),
+           StationModelStatus::ok);
   Metric invalid = canonical_temperature(23.5F);
   invalid.kind = MetricKind::raw;
   CHECK_EQ(model.add_canonical(invalid), StationModelStatus::invalid_metric);
   CHECK_EQ(model.current(), nullptr);
 
-  CHECK_EQ(
-      model.begin({.created_at_ms = 3'000,
-                   .expected_capabilities = aqi::core::capability_bit(CapabilityId::temperature)},
-                  {}),
-      StationModelStatus::ok);
+  CHECK_EQ(model.begin(
+               {.created_at_ms = 3'000,
+                .expected_capabilities = enenra::core::capability_bit(CapabilityId::temperature)},
+               {}),
+           StationModelStatus::ok);
   CHECK_EQ(model.add_canonical(canonical_temperature(23.5F)), StationModelStatus::ok);
   CHECK_EQ(model.add_canonical(canonical_temperature(24.0F)), StationModelStatus::duplicate_metric);
   CHECK_EQ(model.current(), nullptr);
@@ -128,10 +128,10 @@ TEST_CASE("station model rejects an incomplete generation") {
 TEST_CASE("station model enforces the fixed device bound and replaces prior generations") {
   StationModel model;
   CHECK_EQ(model.begin({.created_at_ms = 1'000}, {}), StationModelStatus::ok);
-  for (std::size_t index = 0; index < aqi::core::kAcceptedInventoryCapacity; ++index) {
+  for (std::size_t index = 0; index < enenra::core::kAcceptedInventoryCapacity; ++index) {
     CHECK_EQ(model.add_device(identity(index + 1U), {}), StationModelStatus::ok);
   }
-  CHECK_EQ(model.add_device(identity(aqi::core::kAcceptedInventoryCapacity + 1U), {}),
+  CHECK_EQ(model.add_device(identity(enenra::core::kAcceptedInventoryCapacity + 1U), {}),
            StationModelStatus::device_capacity_exceeded);
   CHECK_EQ(model.current(), nullptr);
 
@@ -139,7 +139,7 @@ TEST_CASE("station model enforces the fixed device bound and replaces prior gene
   CHECK_EQ(model.add_device(identity(99), {.state = DriverState::operational}),
            StationModelStatus::ok);
   CHECK_EQ(model.finish(1U, 0U), StationModelStatus::ok);
-  const aqi::core::StationSnapshot* const snapshot = model.current();
+  const enenra::core::StationSnapshot* const snapshot = model.current();
   CHECK(snapshot != nullptr);
   if (snapshot == nullptr) {
     return;
@@ -154,13 +154,14 @@ TEST_CASE("station model enforces the fixed device bound and replaces prior gene
 
 TEST_CASE("station model retains accepted missing hardware and its expected capability") {
   StationModel model;
-  const aqi::core::CapabilityMask expected = aqi::core::capability_bit(CapabilityId::temperature);
+  const enenra::core::CapabilityMask expected =
+      enenra::core::capability_bit(CapabilityId::temperature);
   CHECK_EQ(model.begin({.created_at_ms = 1'000, .expected_capabilities = expected}, {}),
            StationModelStatus::ok);
-  aqi::core::DriverDiagnosticSnapshot unavailable{};
+  enenra::core::DriverDiagnosticSnapshot unavailable{};
   unavailable.state = DriverState::unavailable;
-  unavailable.last_error = aqi::core::operation_error(aqi::core::OperationStatus::no_match,
-                                                      aqi::core::OperationContext::identity);
+  unavailable.last_error = enenra::core::operation_error(enenra::core::OperationStatus::no_match,
+                                                         enenra::core::OperationContext::identity);
   CHECK_EQ(model.add_device(identity(11), unavailable), StationModelStatus::ok);
   Metric metric = canonical_temperature(0.0F);
   metric.has_value = false;
@@ -169,7 +170,7 @@ TEST_CASE("station model retains accepted missing hardware and its expected capa
   CHECK_EQ(model.add_canonical(metric), StationModelStatus::ok);
   CHECK_EQ(model.finish(1U, 1U), StationModelStatus::ok);
 
-  const aqi::core::StationSnapshot* const snapshot = model.current();
+  const enenra::core::StationSnapshot* const snapshot = model.current();
   CHECK(snapshot != nullptr);
   if (snapshot == nullptr) {
     return;
@@ -181,13 +182,14 @@ TEST_CASE("station model retains accepted missing hardware and its expected capa
 
 TEST_CASE("station model keeps a missing-device fault when a fallback source is current") {
   StationModel model;
-  const aqi::core::CapabilityMask expected = aqi::core::capability_bit(CapabilityId::temperature);
+  const enenra::core::CapabilityMask expected =
+      enenra::core::capability_bit(CapabilityId::temperature);
   CHECK_EQ(model.begin({.created_at_ms = 1'000, .expected_capabilities = expected}, {}),
            StationModelStatus::ok);
-  aqi::core::DriverDiagnosticSnapshot unavailable{};
+  enenra::core::DriverDiagnosticSnapshot unavailable{};
   unavailable.state = DriverState::unavailable;
-  unavailable.last_error = aqi::core::operation_error(aqi::core::OperationStatus::no_match,
-                                                      aqi::core::OperationContext::identity);
+  unavailable.last_error = enenra::core::operation_error(enenra::core::OperationStatus::no_match,
+                                                         enenra::core::OperationContext::identity);
   CHECK_EQ(model.add_device(identity(11), unavailable), StationModelStatus::ok);
   CHECK_EQ(model.add_device(identity(22), {.state = DriverState::operational}),
            StationModelStatus::ok);
@@ -198,7 +200,7 @@ TEST_CASE("station model keeps a missing-device fault when a fallback source is 
   CHECK_EQ(model.add_canonical(fallback), StationModelStatus::ok);
   CHECK_EQ(model.finish(2U, 1U), StationModelStatus::ok);
 
-  const aqi::core::StationSnapshot* const snapshot = model.current();
+  const enenra::core::StationSnapshot* const snapshot = model.current();
   CHECK(snapshot != nullptr);
   if (snapshot == nullptr) {
     return;

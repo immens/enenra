@@ -1,8 +1,8 @@
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
 #include <cstddef>
 
-namespace aqi::sensors::sensirion {
+namespace enenra::sensors::sensirion {
 namespace {
 
 constexpr std::uint8_t kPolynomial = 0x31;
@@ -62,4 +62,4 @@ std::array<std::uint8_t, 5> command_with_word(const CommandWithArgument value) n
   };
 }
 
-}  // namespace aqi::sensors::sensirion
+}  // namespace enenra::sensors::sensirion

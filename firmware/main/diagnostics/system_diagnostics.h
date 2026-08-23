@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace aqi::diagnostics {
+namespace enenra::diagnostics {
 
 /// Logs the reset/platform profile and an initial resource snapshot.
 void log_system_startup() noexcept;
@@ -38,4 +38,4 @@ class SystemDiagnostics final {
   std::uint32_t cycle_count_{};
 };
 
-}  // namespace aqi::diagnostics
+}  // namespace enenra::diagnostics

@@ -1,39 +1,39 @@
-menu "AQI sensor drivers"
+menu "Indoor environment sensor drivers"
 
-    config AQI_DRIVER_SPS30
+    config ENENRA_DRIVER_SPS30
         bool "Enable the SPS30 driver"
         default y
-        select AQI_SENSOR_STATION
+        select ENENRA_SENSOR_STATION
         help
             Compile the SPS30 provider, runtime driver, and current target
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
-    config AQI_CAPACITY_SPS30_PROVIDERS
+    config ENENRA_CAPACITY_SPS30_PROVIDERS
         int
-        default 1 if AQI_DRIVER_SPS30
+        default 1 if ENENRA_DRIVER_SPS30
         default 0
 
-    config AQI_CAPACITY_SPS30_INSTANCES
+    config ENENRA_CAPACITY_SPS30_INSTANCES
         int
-        default 1 if AQI_DRIVER_SPS30
+        default 1 if ENENRA_DRIVER_SPS30
         default 0
 
-    config AQI_CAPACITY_SPS30_ENDPOINTS
+    config ENENRA_CAPACITY_SPS30_ENDPOINTS
         int
-        default 1 if AQI_DRIVER_SPS30
+        default 1 if ENENRA_DRIVER_SPS30
         default 0
 
-    config AQI_CAPACITY_SPS30_SOURCES
+    config ENENRA_CAPACITY_SPS30_SOURCES
         int
-        default 10 if AQI_DRIVER_SPS30
+        default 10 if ENENRA_DRIVER_SPS30
         default 0
 
-    config AQI_CAPACITY_SPS30_INPUTS
+    config ENENRA_CAPACITY_SPS30_INPUTS
         int
         default 0
 
-    config AQI_CAPACITY_SPS30_INVENTORY_DEVICES
+    config ENENRA_CAPACITY_SPS30_INVENTORY_DEVICES
         int
         default 1
 

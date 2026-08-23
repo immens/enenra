@@ -6,9 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
-namespace aqi::sensors::scd30 {
+namespace enenra::sensors::scd30 {
 namespace {
 
 [[nodiscard]] DecodeStatus map_decode_status(const sensirion::DecodeStatus status) noexcept {
@@ -130,4 +130,4 @@ bool valid_measurement(const Measurement& measurement) noexcept {
          measurement.relative_humidity_percent <= 100.0F;
 }
 
-}  // namespace aqi::sensors::scd30
+}  // namespace enenra::sensors::scd30

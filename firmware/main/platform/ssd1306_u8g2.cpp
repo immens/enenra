@@ -11,7 +11,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
-namespace aqi::station {
+namespace enenra::station {
 namespace {
 
 constexpr char kLogTag[] = "ssd1306";
@@ -56,7 +56,7 @@ bool Ssd1306U8g2Output::initialize(EspI2cMasterBus& bus, const I2cEndpointProfil
   transfer_failed_ = false;
   u8g2_InitDisplay(&u8g2_);
   u8g2_SetPowerSave(&u8g2_, 0U);
-  u8g2_SetContrast(&u8g2_, CONFIG_AQI_SSD1306_CONTRAST);
+  u8g2_SetContrast(&u8g2_, CONFIG_ENENRA_SSD1306_CONTRAST);
   u8g2_SetFont(&u8g2_, u8g2_font_5x7_tr);
   u8g2_SetFontPosTop(&u8g2_);
   const std::uint8_t font_advance_pixels = u8g2_GetMaxCharWidth(&u8g2_);
@@ -87,7 +87,7 @@ bool Ssd1306U8g2Output::initialize(EspI2cMasterBus& bus, const I2cEndpointProfil
       kLogTag,
       "event=display.initialized controller=1 address=0x%02X width=128 height=64 clock=%" PRIu32
       "Hz contrast=%d page_buffer_bytes=128 columns=%zu font_advance_pixels=%u row_pixels=%zu",
-      endpoint.address, endpoint.scl_speed_hz, CONFIG_AQI_SSD1306_CONTRAST,
+      endpoint.address, endpoint.scl_speed_hz, CONFIG_ENENRA_SSD1306_CONTRAST,
       presentation::Ssd1306TextFrame::kMaximumCharactersPerRow, font_advance_pixels,
       row_width_pixels);
   return true;
@@ -243,4 +243,4 @@ bool Ssd1306U8g2Output::render(const presentation::Ssd1306TextFrame& frame) noex
   return !transfer_failed_;
 }
 
-}  // namespace aqi::station
+}  // namespace enenra::station

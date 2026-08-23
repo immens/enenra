@@ -4,67 +4,50 @@ Last updated: 2026-08-23
 
 Stage: phase 7 implementation
 
-Active item: none. `SYSTEM-CONTROL-01` is complete; the next bounded task is not selected.
+Active item: none. `CFG-REGISTRY-01` is complete; the next connected-product prerequisite remains to be
+selected.
 
 ## Current outcome
+
+The project is now **Enenra — Indoor environment monitoring station**. Current source namespaces and
+includes, Kconfig/build identifiers, component and test names, firmware artifacts, NVS namespace, and
+project-data partition label use `enenra`. Stable `AQI-*` requirement IDs and archived/historical evidence
+remain unchanged. The former `aqi_inventory` namespace has no compatibility alias: the renamed firmware
+performs a fresh inventory enrollment while old records remain inert until project storage is erased.
+
+The station-owned `overall_attention` is named **Room condition** and is explicitly not AQI/IAQI or a WHO
+result. GO IAQS and pollutant-specific WHO AQG comparisons remain optional external projections that
+cannot affect canonical data or Room condition and cannot be labelled until exact versioned contracts are
+accepted under `Q-REF-001`.
+
+The owner has promoted Wi-Fi, a local Web interface, MQTT telemetry, and external weather from deferred
+PoC candidates into the next connected standalone product iteration. The device remains fully useful
+offline. Local display remains the primary glance-oriented presentation and exposes only bounded local
+controls/diagnostics, while one local Web application becomes the complete configuration client plus a
+read-only main-status projection. It is served unchanged through LAN or captive access so the product
+remains fully configurable with no external network. Ordinary/expert Web modes are progressive disclosure,
+not separate authorization roles. The connected requirements baseline is complete; no networking
+implementation or target security provisioning has started.
 
 `SYSTEM-CONTROL-01` is complete. One fixed-capacity `SystemControl` contract holds a rescan proposal and
 typed state/results without owning I2C, NVS, presentation, or scheduling. The station task quiesces the
 pipeline, scans all compiled providers, keeps changed hardware non-authoritative until explicit verified
 A/B acceptance, and uses restart to rebuild one coherent topology after accept/reject/unchanged/failure.
-Confirmed factory reset closes and erases only project-owned `aqi_data`, then restarts. The command path is
+Confirmed factory reset closes and erases only project-owned `enenra_data`, then restarts. The command path is
 dormant until a future local system/diagnostics input adapter invokes it.
 
-`OUTPUT-SSD1306-WIDTH-01` is implemented and flashed. The pinned `5x7` font advances five pixels, so the
-projector now uses 25 complete columns/125 pixels rather than 21. Metric attention and labels retain their
-positions; the right-aligned numeric field grows from 7 to 11 characters, followed by shifted unit and
-quality columns. Header health and the message/marquee also use the recovered right edge. The target
-reported `columns=25 font_advance_pixels=5 row_pixels=125`, initialized OLED `0x3C` at 400 kHz, and
-continued normal publication without display or bus errors. The owner visually accepted the result.
+The maintained sensor set, source-range semantics, inventory/control contracts, temporary 25-column OLED,
+and RGB output remain complete and verified. Current details and historical evidence live in the task
+archive rather than this disposable status summary.
 
-`SPS30-RANGE-QUALITY-01` is complete. The source contract now distinguishes a hard semantic domain from
-manufacturer-guaranteed accuracy intervals. SPS30 retains finite non-negative values unchanged; mass
-values at or above 1000 ug/m3 and number values at or above 3000 #/cm3 are published as
-`degraded/accuracy_not_guaranteed`, generate a bounded diagnostic warning, and do not count as acquisition
-failures or start recovery. Protocol, CRC, non-finite, negative, malformed, and inconsistent data retain
-the hard rejection path. Aggregation preserves producer quality and evaluation still uses the numeric
-particulate value. No history, persistence, allocation, or SPS30-specific upper-layer policy was added.
-The current bench image was flashed and observed on hardware: SPS30 values above the number and mass
-thresholds remained visible with the new reason while lifecycle stayed `operational`, `last_error=ok`,
-`consecutive_errors=0`, and no recovery event occurred.
-
-`OUTPUT-SSD1306-UX-02` remains complete. The optional diagnostic summary alternates overall/action,
-retains accepted-device health and a higher-priority hardware message, ranks five metrics from evaluator
-output, and keeps environmental `>`, metric quality, and header `!` independent. Its bounded timing and
-formatting remain presentation-local without changing `StationModel` or adding runtime ownership.
-
-`OUTPUT-SSD1306-01` remains complete as the underlying optional U8g2 page-buffer adapter and local-system
-I2C integration. Missing display hardware remains non-fatal and the pre-model screen remains blank.
-
-`HW-SCD4X-VERIFY-01` is complete. The audited 277,280-byte default image was flashed through the native
-ESP32-S3 USB port. After erasing only the project-owned `aqi_data` partition, the firmware positively
-identified and enrolled the expected SCD41, SCD30, BME280, SGP30, and SPS30 as generation 1. A controlled
-reset loaded that generation and reconciled all five identities with no missing, replaced, or additional
-device. All five drivers published measurements during the greater-than-two-minute first observation;
-there was no acquisition, recovery, storage, watchdog, or reboot fault. The post-reset observation again
-showed the expected lifecycle and no errors through 46 seconds.
-
-All five maintained sensor implementations have been compared
-with pinned official Sensirion or Bosch repositories alongside their product documentation. No existing
-measurement-path protocol mismatch was found. Each driver component now records its reviewed upstream
-revision, compared surface, result, and deliberate project differences; the integration analyzer requires
-that record for future drivers.
-
-The vague `bosch_env` component, symbols, test owner, log tag, and persistent identity have been renamed
-to the explicit combined-product name `bme280_bmp280`. Sensirion's manufacturer-defined `scd4x`
-component now positively identifies SCD40/SCD41/SCD42/SCD43 and routes all four through one fixed-storage
-standard-periodic state machine with exact model/provenance and model-specific source profiles. SCD30
-remains a separate family and driver. SCD41 is physically verified; the other SCD4x variants are currently
-host/reference verified only.
-
-Both renamed persistent `driver_type` values intentionally invalidated the old accepted inventory. Active
-initial development used a one-time project-partition erase and clean enrollment rather than retaining a
-permanent alias or migration layer; the resulting current inventory now reloads normally.
+`CFG-REGISTRY-01` is complete. One fixed-capacity, presentation-independent configuration registry and
+service validates exact setting descriptors, applies live updates, rolls back failed persistence, and
+stores one complete versioned CRC record in project NVS. The first concrete setting is the optional RGB
+`indicator.brightness_level` with semantic values `off`, `dim`, `normal`, and `bright`. Each level uses a
+directly calibrated palette/curve before interpolation; percentage post-scaling is gone. RGB-off builds
+remove the descriptor, capacity, and linked configuration path. First boot persists defaults; later boots
+load the stored generation; corrupt or incompatible storage produces explicit safe defaults without
+destroying diagnostic evidence.
 
 The established station path remains otherwise unchanged: fixed-capacity orchestration publishes
 complete `StationModel` generations with canonical metrics, derived/input feedback, evaluator attention,
@@ -80,9 +63,9 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
 - Local-system I2C1 is active on GPIO15/GPIO7 at 400 kHz for the temporary OLED; RTC remains pending.
 - Maintained storage layout: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB
   application slots.
-- Fresh default image: 292,176 bytes, up 3,200 bytes from the preceding 288,976-byte baseline; 93% of each
-  4 MiB application slot remains free. No-sensors/OLED-off remains 134,368 bytes. The enabled
-  dependency-closure delta is 157,808 bytes; disabled images contain no sensor-driver symbols.
+- Fresh default image: 295,728 bytes, up 3,552 bytes from the preceding 292,176-byte baseline; 93% of each
+  4 MiB application slot remains free. No-sensors/RGB-off remains 134,368 bytes. The enabled
+  dependency-closure delta is 161,360 bytes; disabled images contain no sensor-driver/configuration symbols.
 
 ## Current blockers and limits
 
@@ -90,30 +73,31 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
   electrical/timing/recovery contract.
 - RTC implementation remains blocked on physical `Q-HW-014` acceptance of the delivered module.
 - Final display/input hardware and runtime remain unselected; the SSD1306 adapter is temporary.
-- The exact enabled runtime-setting registry remains open under `Q-CFG-002`.
+- The remaining network, Web, MQTT, weather, time/display, and evaluator setting registry remains open
+  under `Q-CFG-002`/`Q-CFG-005`; only indicator brightness is accepted for the current slice.
 - Release still requires final actual-assembly evidence, resource reserves, and a 72-hour run.
 
 ## Current validation
 
-- Normal host build and all 17 CTest executables pass, including exact SSD1306 layout, ranking, PM choice
-  and fallback, independent quality, hardware override, bounded timing, and animation identity; all four
-  official SCD4x variant IDs pass
-  through positive discovery, exact identity/capability profiles, and the common periodic measurement path.
-- `tools/check-driver-integration.py` passes for all five optional driver components.
-- `./tools/check.sh quick` passes host tests, integration, formatting, embedded/context policy, shell
-  syntax, and patch whitespace.
-- `./tools/check.sh full` passes normal and sanitized host tests, Clang-Tidy, the default target build,
-  fresh default/no-sensors profile checks, capacity derivation, and the resource report.
+- `./tools/check.sh quick` passes all 18 host executables, all five optional-driver integration checks,
+  formatting, embedded/context policy, shell syntax, and patch whitespace.
+- `./tools/check.sh full` passes normal and sanitized host tests, Clang-Tidy, fresh default/no-sensors
+  target builds, capacity derivation, and the resource report. The generated application is `enenra`, its
+  artifacts are `enenra.bin`/`enenra.elf`/`enenra.map`, and the partition table contains `enenra_data`.
 - SPS30 protocol/driver tests cover exact accuracy thresholds, unchanged value propagation, warning
   suppression and recurrence, absence of recovery for accepted degraded output, and retained recovery for
   hard failures. Aggregator/evaluator tests cover common-domain rejection and degraded numeric propagation.
-- Native-USB flash verification passes with the current 323,120-byte bench image (+2,928 bytes).
-  OLED `0x3C` initializes as 128x64 at 400 kHz with 25 columns/125 pixels; inventory
-  generation 1 reconciles 5/5 exact matches. All five drivers publish, SPS30
-  reaches `operational`, and an observed accuracy caveat preserves the original value without acquisition
-  error or recovery. No display/storage/watchdog/reboot fault is observed.
+- Native-USB target verification passes with the current 295,728-byte image. On clean project storage,
+  configuration defaults persist as generation 1 before RGB initialization; after reset, the same record
+  loads as stored and applies `brightness_level=3`. The Enenra inventory namespace is now `enenra_inv`
+  because the earlier renamed spelling exceeded ESP-IDF's 15-character NVS namespace limit; compile-time
+  checks protect both configuration and inventory namespace/key lengths. Inventory generation 1 then
+  reconciles 5/5 exact matches, the OLED initializes at 400 kHz, and all five sensor paths start without a
+  storage, watchdog, or reboot fault.
 
 ## Exact next action
 
-Select the next bounded phase-7 task. The system-control executor now waits for an accepted local
-system/diagnostics input adapter; RTC work still waits for the delivered module.
+Select the next bounded connected-product prerequisite. The recommended next task is to resolve the
+minimum security/bootstrap and UI-stack decisions needed for the first Wi-Fi/local-Web vertical slice;
+implementation must still exclude real saved secrets until the protected-at-rest release profile is
+accepted. RTC work remains blocked on the delivered module.

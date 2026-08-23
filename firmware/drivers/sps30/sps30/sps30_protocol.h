@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
-namespace aqi::sensors::sps30 {
+namespace enenra::sensors::sps30 {
 
 inline constexpr std::size_t kMeasurementValueCount = 10;
 
@@ -68,4 +68,4 @@ enum class IdentityDecodeStatus : std::uint8_t {
 /// datasheet provides its stated measurement precision. Call after validation.
 [[nodiscard]] std::uint16_t accuracy_not_guaranteed_mask(const Measurement& measurement) noexcept;
 
-}  // namespace aqi::sensors::sps30
+}  // namespace enenra::sensors::sps30

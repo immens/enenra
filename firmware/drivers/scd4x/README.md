@@ -54,8 +54,8 @@ driver still performs no calibration, ASC change, or sensor-persistent write.
 | Static provider registration | `ARCH-004`, `ARCH-006`, `ARCH-007`, `ARCH-009`, `ARCH-010`, `DISC-001`–`DISC-004`, `DRV-013`, `DRV-014`, `DRV-016`–`DRV-023`, `DRV-025`, `TEST-002`, `TEST-009`, `SCD4X-001` | `sensor_registry_test`, the real family registry case in `scd4x_driver_test`, default/no-sensors build graphs, and the target composition path |
 | Driver contract and lifecycle | `DRV-001`–`DRV-004`, `DRV-007`–`DRV-025`, `SCD41-001`–`SCD41-006`, `SCD4X-002`, `DATA-001`–`DATA-023` | Fake-I2C all-variant periodic acquisition plus lifecycle, timing, CRC/range, recovery, capacity, maintenance, and shutdown cases in `scd4x_driver_test` |
 | Canonical pressure input | `DRV-026`–`DRV-035`, `SCD41-007`, `SCD4X-002`, `DATA-024`, `DATA-025`, `MEAS-006`–`MEAS-010`, `DIAG-012`, `TEST-018` | Fake-I2C command/CRC, eligibility, pacing, coalescing, provenance, and failure cases plus selected SCD41 hardware applications at the 60-second cadence |
-| Canonical selection | `AGG-001`–`AGG-012` | Deterministic priority, eligibility, provenance, fallback/failback, and stale-history cases in `aqi_pipeline_test` |
-| Derived attention | `EVAL-001`–`EVAL-013`, applicable CO2/comfort portions of `AQI-001`–`AQI-018` | Evaluator DAG and exact attention boundary/hysteresis/quality/action cases in `aqi_pipeline_test` |
+| Canonical selection | `AGG-001`–`AGG-012` | Deterministic priority, eligibility, provenance, fallback/failback, and stale-history cases in `enenra_pipeline_test` |
+| Derived attention | `EVAL-001`–`EVAL-013`, applicable CO2/comfort portions of `AQI-001`–`AQI-018` | Evaluator DAG and exact attention boundary/hysteresis/quality/action cases in `enenra_pipeline_test` |
 | End-to-end test on hardware | `ARCH-001`, `ARCH-002`, `ARCH-006`, `ARCH-007`, `ARCH-013`, `DIAG-002`, `DIAG-004`, `DIAG-009` | ESP-IDF v6.0.2 target build plus uninterrupted hardware stream through the 120-second warm-up transition |
 
 The common family path is host/reference verified for SCD40/SCD42/SCD43 and physically verified only for

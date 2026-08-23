@@ -3,13 +3,17 @@
 #include "esp_err.h"
 #include "nvs_flash.h"
 
-namespace aqi::station {
+namespace enenra::station {
 namespace {
 
-constexpr char kInventoryNamespace[] = "aqi_inventory";
-constexpr char kApplicationPartition[] = "aqi_data";
+constexpr char kInventoryNamespace[] = "enenra_inv";
+constexpr char kApplicationPartition[] = "enenra_data";
 constexpr char kPrimarySlotKey[] = "slot0";
 constexpr char kSecondarySlotKey[] = "slot1";
+
+static_assert(sizeof(kInventoryNamespace) <= NVS_NS_NAME_MAX_SIZE);
+static_assert(sizeof(kPrimarySlotKey) <= NVS_KEY_NAME_MAX_SIZE);
+static_assert(sizeof(kSecondarySlotKey) <= NVS_KEY_NAME_MAX_SIZE);
 
 [[nodiscard]] constexpr std::uint32_t detail(const esp_err_t status) noexcept {
   return status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
@@ -115,4 +119,4 @@ const char* NvsInventoryStorage::slot_key(const std::size_t slot) noexcept {
   return nullptr;
 }
 
-}  // namespace aqi::station
+}  // namespace enenra::station

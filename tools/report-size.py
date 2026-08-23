@@ -177,7 +177,7 @@ def main() -> None:
     print("One-time dependency activation:")
     print_component(
         "shared core",
-        find_entry(component_report, "libaqi_core.a"),
+        find_entry(component_report, "libenenra_core.a"),
     )
     print_component(
         "ESP-IDF I2C driver",

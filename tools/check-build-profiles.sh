@@ -11,7 +11,7 @@ readonly no_sensors_build_directory="${project_root}/build-profile-no-sensors"
 readonly no_sensors_config="${no_sensors_build_directory}/sdkconfig"
 readonly default_defaults="${firmware_root}/sdkconfig.defaults"
 readonly no_sensors_defaults="${default_defaults};${firmware_root}/profiles/no-sensors.sdkconfig.defaults"
-readonly profile_stamp_name=".aqi-profile-contract.sha256"
+readonly profile_stamp_name=".enenra-profile-contract.sha256"
 
 usage() {
     cat <<'EOF'
@@ -40,8 +40,8 @@ case "${mode}" in
         ;;
 esac
 
-readonly components_report="$(mktemp "${TMPDIR:-/tmp}/aqi-size-components.XXXXXX.json")"
-readonly files_report="$(mktemp "${TMPDIR:-/tmp}/aqi-size-files.XXXXXX.json")"
+readonly components_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-components.XXXXXX.json")"
+readonly files_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-files.XXXXXX.json")"
 
 cleanup() {
     rm -f -- "${components_report}" "${files_report}"
@@ -101,7 +101,7 @@ profile_cache_valid() {
         if [[ "${recorded_fingerprint}" != "${profile_fingerprint}" ]]; then
             return 1
         fi
-        for required in sdkconfig build.ninja esp32_aqi_station.map esp32_aqi_station.bin; do
+        for required in sdkconfig build.ninja enenra.map enenra.bin; do
             if [[ ! -f "${build_directory}/${required}" ]]; then
                 return 1
             fi
@@ -130,31 +130,31 @@ assert_partition_profile() {
 }
 
 assert_profile_contract() {
-    if ! rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${default_config}"; then
-        echo "The default profile did not derive CONFIG_AQI_SENSOR_STATION." >&2
+    if ! rg -q '^CONFIG_ENENRA_SENSOR_STATION=y$' "${default_config}"; then
+        echo "The default profile did not derive CONFIG_ENENRA_SENSOR_STATION." >&2
         exit 1
     fi
-    if ! rg -q '^CONFIG_AQI_OUTPUT_RGB=y$' "${default_config}"; then
+    if ! rg -q '^CONFIG_ENENRA_OUTPUT_RGB=y$' "${default_config}"; then
         echo "The default profile did not enable the RGB output." >&2
         exit 1
     fi
-    if ! rg -q '^CONFIG_AQI_OUTPUT_SSD1306=y$' "${default_config}"; then
+    if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
         echo "The default profile did not enable the temporary SSD1306 output." >&2
         exit 1
     fi
-    if ! rg -q '^CONFIG_AQI_RGB_BRIGHTNESS_PERCENT=100$' "${default_config}"; then
-        echo "The default profile did not retain the accepted 100% RGB bench brightness." >&2
+    if ! rg -q '^CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3$' "${default_config}"; then
+        echo "The default profile did not retain the accepted bright RGB bench level." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_AQI_SENSOR_STATION=y$' "${no_sensors_config}"; then
-        echo "The no-sensors profile unexpectedly enables CONFIG_AQI_SENSOR_STATION." >&2
+    if rg -q '^CONFIG_ENENRA_SENSOR_STATION=y$' "${no_sensors_config}"; then
+        echo "The no-sensors profile unexpectedly enables CONFIG_ENENRA_SENSOR_STATION." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_AQI_OUTPUT_RGB=y$' "${no_sensors_config}"; then
+    if rg -q '^CONFIG_ENENRA_OUTPUT_RGB=y$' "${no_sensors_config}"; then
         echo "The minimal no-sensors profile unexpectedly enables the RGB output." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_AQI_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
+    if rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
         echo "The minimal no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
@@ -184,7 +184,7 @@ assert_profile_contract() {
         echo "The minimal graph still compiles the disabled SSD1306 implementation." >&2
         exit 1
     fi
-    if rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/esp32_aqi_station.map"; then
+    if rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/enenra.map"; then
         echo "The minimal image still links U8g2 symbols." >&2
         exit 1
     fi
@@ -223,15 +223,15 @@ clean_and_build_profiles() {
 report_profile_size() {
     "${project_root}/tools/idf.sh" -B "${default_build_directory}" size-components \
         --format json2 \
-        --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
+        --diff "${no_sensors_build_directory}/enenra.map" \
         --output-file "${components_report}"
     "${project_root}/tools/idf.sh" -B "${default_build_directory}" size-files \
         --format json2 \
-        --diff "${no_sensors_build_directory}/esp32_aqi_station.map" \
+        --diff "${no_sensors_build_directory}/enenra.map" \
         --output-file "${files_report}"
     python3 "${project_root}/tools/report-size.py" \
-        --enabled-bin "${default_build_directory}/esp32_aqi_station.bin" \
-        --disabled-bin "${no_sensors_build_directory}/esp32_aqi_station.bin" \
+        --enabled-bin "${default_build_directory}/enenra.bin" \
+        --disabled-bin "${no_sensors_build_directory}/enenra.bin" \
         --build-directory "${default_build_directory}" \
         --components "${components_report}" \
         --files "${files_report}"

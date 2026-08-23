@@ -5,7 +5,7 @@ only for its subtree.
 
 ## Mission
 
-Build the ESP32 Indoor Air Quality Station through small, reviewable, requirement-linked steps. Keep the
+Build Enenra, an indoor environment monitoring station, through small, reviewable, requirement-linked steps. Keep the
 workflow usable by people, cloud agents, and open local coding models without hidden chat context.
 
 ## Fast start and context routing
@@ -28,7 +28,7 @@ Then read only the context required by the task:
 | Toolchain/dependency/engineering policy | Relevant `docs/ENGINEERING_BASELINE.md` section and accepted decision |
 | Hardware/wiring/selected-target work | `docs/HARDWARE_POC.md` and relevant SRS/open-question entries |
 | Planning or task transition | `PLAN.md` phase/queue and packet template |
-| Post-PoC scope evaluation | `docs/ROADMAP.md` only when explicitly evaluating or promoting deferred work |
+| Deferred-scope evaluation | `docs/ROADMAP.md` only when explicitly evaluating or promoting deferred work |
 | Regression or historical evidence | Search `docs/archive/`; do not load archives during normal onboarding |
 
 Use `MEMORY.md` only for a cold start, ambiguous cross-cutting task, or when `STATUS.md` points to a
@@ -39,7 +39,7 @@ Do not read whole documents when a stable ID or named section bounds the require
 
 When documents disagree, use this order:
 
-1. `docs/SRS.md` — sole normative product requirements for the current PoC.
+1. `docs/SRS.md` — sole normative product requirements for the current iteration.
 2. Accepted owner answers already incorporated into the SRS.
 3. `docs/DECISIONS.md` — rationale and traceability.
 4. `docs/ENGINEERING_BASELINE.md` — accepted implementation constraints, not product behavior.
@@ -96,7 +96,7 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   `THIRD_PARTY_NOTICES.md` synchronized with incorporated material.
 - Use established UI facilities behind project boundaries; do not create a custom widget/event framework.
   Do not add runtime plugins, downloaded executable modules, non-I2C environmental buses, or unbounded
-  local history to PoC iteration 1.
+  local history to the current iteration.
 - Code, identifiers, schemas, logs, and commit-ready documentation are English. Owner clarification may be Russian.
 - Do not commit, push, rewrite history, or discard unrelated work unless explicitly requested.
 

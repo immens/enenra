@@ -9,7 +9,7 @@
 #include <span>
 #include <string_view>
 
-namespace aqi::sensors::scd30 {
+namespace enenra::sensors::scd30 {
 
 enum class DecodeStatus : std::uint8_t {
   ok,
@@ -50,4 +50,4 @@ struct Measurement {
                                               Measurement& measurement) noexcept;
 [[nodiscard]] bool valid_measurement(const Measurement& measurement) noexcept;
 
-}  // namespace aqi::sensors::scd30
+}  // namespace enenra::sensors::scd30

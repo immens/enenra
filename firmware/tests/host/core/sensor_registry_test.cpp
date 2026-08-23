@@ -1,4 +1,4 @@
-#include "aqi/core/sensor_registry.h"
+#include "enenra/core/sensor_registry.h"
 
 #include <doctest/doctest.h>
 
@@ -9,31 +9,31 @@
 
 namespace {
 
-using aqi::core::DriverDiagnosticSnapshot;
-using aqi::core::DriverIdentity;
-using aqi::core::DriverInputDescriptor;
-using aqi::core::DriverInputDiagnostic;
-using aqi::core::DriverInputResult;
-using aqi::core::DriverInputState;
-using aqi::core::DriverInputUpdate;
-using aqi::core::DriverOperationResult;
-using aqi::core::DriverState;
-using aqi::core::DriverTimingProfile;
-using aqi::core::II2cBus;
-using aqi::core::IoResult;
-using aqi::core::IoStatus;
-using aqi::core::ISensorDriver;
-using aqi::core::ISensorDriverProvider;
-using aqi::core::MaintenanceOperation;
-using aqi::core::ManufacturerSerial;
-using aqi::core::MonotonicTimeMs;
-using aqi::core::OperationStatus;
-using aqi::core::ProbeEndpoint;
-using aqi::core::ProbeResult;
-using aqi::core::ProbeState;
-using aqi::core::ProviderRegistryStatus;
-using aqi::core::SensorProviderRegistry;
-using aqi::core::SourceCapabilityDescriptor;
+using enenra::core::DriverDiagnosticSnapshot;
+using enenra::core::DriverIdentity;
+using enenra::core::DriverInputDescriptor;
+using enenra::core::DriverInputDiagnostic;
+using enenra::core::DriverInputResult;
+using enenra::core::DriverInputState;
+using enenra::core::DriverInputUpdate;
+using enenra::core::DriverOperationResult;
+using enenra::core::DriverState;
+using enenra::core::DriverTimingProfile;
+using enenra::core::II2cBus;
+using enenra::core::IoResult;
+using enenra::core::IoStatus;
+using enenra::core::ISensorDriver;
+using enenra::core::ISensorDriverProvider;
+using enenra::core::MaintenanceOperation;
+using enenra::core::ManufacturerSerial;
+using enenra::core::MonotonicTimeMs;
+using enenra::core::OperationStatus;
+using enenra::core::ProbeEndpoint;
+using enenra::core::ProbeResult;
+using enenra::core::ProbeState;
+using enenra::core::ProviderRegistryStatus;
+using enenra::core::SensorProviderRegistry;
+using enenra::core::SourceCapabilityDescriptor;
 
 class FakeBus final : public II2cBus {
  public:
@@ -226,12 +226,12 @@ TEST_CASE("sensor provider registry seals deterministic registration order") {
 
 TEST_CASE("sensor provider registry enforces fixed capacity") {
   SensorProviderRegistry registry;
-  std::array<FakeProvider, aqi::core::kSensorProviderCapacity + 1> providers{};
-  for (std::size_t index = 0; index < aqi::core::kSensorProviderCapacity; ++index) {
+  std::array<FakeProvider, enenra::core::kSensorProviderCapacity + 1> providers{};
+  for (std::size_t index = 0; index < enenra::core::kSensorProviderCapacity; ++index) {
     CAPTURE(index);
     CHECK_EQ(registry.register_provider(providers[index]), ProviderRegistryStatus::ok);
   }
-  CHECK_EQ(registry.providers().size(), aqi::core::kSensorProviderCapacity);
+  CHECK_EQ(registry.providers().size(), enenra::core::kSensorProviderCapacity);
   CHECK_EQ(registry.register_provider(providers.back()), ProviderRegistryStatus::capacity_exceeded);
 }
 

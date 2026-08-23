@@ -1,4 +1,4 @@
-#include "aqi/core/system_control.h"
+#include "enenra/core/system_control.h"
 
 #include <doctest/doctest.h>
 
@@ -10,25 +10,25 @@
 
 namespace {
 
-using aqi::core::AcceptedInventory;
-using aqi::core::CapabilityId;
-using aqi::core::DriverIdentity;
-using aqi::core::FactoryResetConfirmation;
-using aqi::core::InventoryBlob;
-using aqi::core::InventoryBuildStatus;
-using aqi::core::InventoryCommitStatus;
-using aqi::core::InventoryLoadStatus;
-using aqi::core::InventoryRepository;
-using aqi::core::InventoryStorageReadResult;
-using aqi::core::InventoryStorageResult;
-using aqi::core::InventoryStorageStatus;
-using aqi::core::ManufacturerSerial;
-using aqi::core::SourceCapabilityDescriptor;
-using aqi::core::SystemControl;
-using aqi::core::SystemControlAction;
-using aqi::core::SystemControlState;
-using aqi::core::SystemControlStatus;
-using aqi::core::ValueType;
+using enenra::core::AcceptedInventory;
+using enenra::core::CapabilityId;
+using enenra::core::DriverIdentity;
+using enenra::core::FactoryResetConfirmation;
+using enenra::core::InventoryBlob;
+using enenra::core::InventoryBuildStatus;
+using enenra::core::InventoryCommitStatus;
+using enenra::core::InventoryLoadStatus;
+using enenra::core::InventoryRepository;
+using enenra::core::InventoryStorageReadResult;
+using enenra::core::InventoryStorageResult;
+using enenra::core::InventoryStorageStatus;
+using enenra::core::ManufacturerSerial;
+using enenra::core::SourceCapabilityDescriptor;
+using enenra::core::SystemControl;
+using enenra::core::SystemControlAction;
+using enenra::core::SystemControlState;
+using enenra::core::SystemControlStatus;
+using enenra::core::ValueType;
 
 constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
     .capability = CapabilityId::temperature,
@@ -57,7 +57,7 @@ constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
     const std::span<const DriverIdentity> identities) noexcept {
   AcceptedInventory inventory{};
   for (const DriverIdentity& current : identities) {
-    if (aqi::core::append_inventory_device(inventory, current, kTemperatureCapability) !=
+    if (enenra::core::append_inventory_device(inventory, current, kTemperatureCapability) !=
         InventoryBuildStatus::ok) {
       return {};
     }
@@ -65,7 +65,7 @@ constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
   return inventory;
 }
 
-class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
+class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
  public:
   [[nodiscard]] InventoryStorageReadResult read_slot(
       const std::size_t slot, const std::span<std::uint8_t> output) noexcept override {
@@ -100,8 +100,8 @@ class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
   void fail_writes(const bool fail) noexcept { fail_writes_ = fail; }
 
  private:
-  std::array<InventoryBlob, aqi::core::kInventorySlotCount> slots_{};
-  std::array<bool, aqi::core::kInventorySlotCount> present_{};
+  std::array<InventoryBlob, enenra::core::kInventorySlotCount> slots_{};
+  std::array<bool, enenra::core::kInventorySlotCount> present_{};
   bool fail_writes_{};
 };
 
@@ -133,7 +133,7 @@ TEST_CASE("rescan proposal remains non-authoritative until explicit acceptance")
   CHECK(control.snapshot().has_proposal);
   CHECK_EQ(control.snapshot().replaced_count, 1);
   CHECK_EQ(control.snapshot().additional_count, 1);
-  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+  CHECK(enenra::core::equivalent_inventory(*repository.current(), accepted, false));
 
   CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
   CHECK_EQ(control.action(), SystemControlAction::commit_rescan_proposal);
@@ -153,7 +153,7 @@ TEST_CASE("rescan proposal remains non-authoritative until explicit acceptance")
   if (repository.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*repository.current(), proposed, false));
+  CHECK(enenra::core::equivalent_inventory(*repository.current(), proposed, false));
 }
 
 TEST_CASE("rescan rejection preserves accepted inventory and requests topology restore") {
@@ -178,7 +178,7 @@ TEST_CASE("rescan rejection preserves accepted inventory and requests topology r
   CHECK_EQ(control.request_reject(), SystemControlStatus::ok);
   CHECK_EQ(control.action(), SystemControlAction::restart);
   CHECK_FALSE(control.snapshot().has_proposal);
-  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+  CHECK(enenra::core::equivalent_inventory(*repository.current(), accepted, false));
 }
 
 TEST_CASE("unchanged rescan needs no decision and restores the runtime") {
@@ -238,7 +238,7 @@ TEST_CASE("failed proposal commit remains reviewable and preserves previous auth
   if (repository.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+  CHECK(enenra::core::equivalent_inventory(*repository.current(), accepted, false));
 }
 
 TEST_CASE("factory reset requires confirmation and reports reset work explicitly") {

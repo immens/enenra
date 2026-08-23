@@ -10,44 +10,48 @@
 #include <span>
 #include <string_view>
 
-#include "aqi/core/absolute_humidity.h"
-#include "aqi/core/aggregator.h"
-#include "aqi/core/attention.h"
-#include "aqi/core/driver_input.h"
-#include "aqi/core/evaluator.h"
-#include "aqi/core/inventory.h"
-#include "aqi/core/profile_capacity.h"
-#include "aqi/core/sensor_driver.h"
-#include "aqi/core/sensor_registry.h"
-#include "aqi/core/station_model.h"
-#include "aqi/core/system_control.h"
-#if CONFIG_AQI_OUTPUT_RGB
-#include "aqi/presentation/rgb_led.h"
+#include "enenra/core/absolute_humidity.h"
+#include "enenra/core/aggregator.h"
+#include "enenra/core/attention.h"
+#include "enenra/core/configuration.h"
+#include "enenra/core/driver_input.h"
+#include "enenra/core/evaluator.h"
+#include "enenra/core/inventory.h"
+#include "enenra/core/profile_capacity.h"
+#include "enenra/core/sensor_driver.h"
+#include "enenra/core/sensor_registry.h"
+#include "enenra/core/station_model.h"
+#include "enenra/core/system_control.h"
+#if CONFIG_ENENRA_OUTPUT_RGB
+#include "enenra/presentation/rgb_led.h"
 #endif
 #include "diagnostics/cycle_log_format.h"
+#if CONFIG_ENENRA_OUTPUT_RGB
+#include "platform/configuration_nvs.h"
+#endif
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
 #include "station/station_profile.h"
-#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#if defined(ENENRA_SYSTEM_DIAGNOSTICS_ENABLED)
 #include "diagnostics/system_diagnostics.h"
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
-#include "aqi/sensors/bme280_bmp280_registration.h"
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
+#include "enenra/sensors/bme280_bmp280_registration.h"
 #endif
-#if CONFIG_AQI_DRIVER_SCD4X
-#include "aqi/sensors/scd4x_registration.h"
+#if CONFIG_ENENRA_DRIVER_SCD4X
+#include "enenra/sensors/scd4x_registration.h"
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
-#include "aqi/sensors/scd30_registration.h"
+#if CONFIG_ENENRA_DRIVER_SCD30
+#include "enenra/sensors/scd30_registration.h"
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
-#include "aqi/sensors/sgp30_registration.h"
+#if CONFIG_ENENRA_DRIVER_SGP30
+#include "enenra/sensors/sgp30_registration.h"
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
-#include "aqi/sensors/sps30_registration.h"
+#if CONFIG_ENENRA_DRIVER_SPS30
+#include "enenra/sensors/sps30_registration.h"
 #endif
 #include "esp_log.h"
 #include "esp_system.h"
@@ -56,7 +60,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
-namespace aqi::station {
+namespace enenra::station {
 namespace {
 
 constexpr char kStationLogTag[] = "station";
@@ -113,8 +117,8 @@ static_assert(diagnostic_tag_selected("scd4x,aggregator", "aggregator"));
 static_assert(!diagnostic_tag_selected("scd4x,aggregator", "bme280_bmp280"));
 static_assert(diagnostic_tag_selected("all", "future_owner"));
 
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
-constexpr std::string_view kDiagnosticLogTags{AQI_DIAGNOSTIC_LOG_TAGS};
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+constexpr std::string_view kDiagnosticLogTags{ENENRA_DIAGNOSTIC_LOG_TAGS};
 constexpr bool kAggregatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kAggregatorLogTag);
 constexpr bool kEvaluatorDebugEnabled =
@@ -151,7 +155,7 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
   switch (event.id) {
     case core::DiagnosticEventId::acquisition_error:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.acquisition_error model=%.*s instance=0x%012" PRIX64
                " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32
                " consecutive_errors=%" PRIu32,
@@ -162,7 +166,7 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::measurement_rejected:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.measurement_rejected model=%.*s instance=0x%012" PRIX64
                " event_ms=%" PRIu64 " status=%.*s context=%.*s value_index=%" PRIu32
                " value=%.9g value_bits=0x%08" PRIX32 " consecutive_errors=%" PRIu32,
@@ -174,7 +178,7 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::measurement_accuracy_not_guaranteed:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.measurement_accuracy_not_guaranteed model=%.*s"
                " instance=0x%012" PRIX64 " event_ms=%" PRIu64
                " status=%.*s context=%.*s value_index=%" PRIu32
@@ -188,7 +192,7 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::recovery_started:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.recovery_started model=%.*s instance=0x%012" PRIX64
                " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
@@ -197,7 +201,7 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::recovery_succeeded:
       ESP_LOGI(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.recovery_succeeded model=%.*s instance=0x%012" PRIX64
                " event_ms=%" PRIu64,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
@@ -205,10 +209,10 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::recovery_failed:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX "event=sensor.recovery_failed model=%.*s instance=0x%012" PRIX64
-                                    " event_ms=%" PRIu64
-                                    " status=%.*s context=%.*s"
-                                    " detail=0x%08" PRIX32 " recovery_cycle=%" PRIu32,
+               ENENRA_CYCLE_LOG_PREFIX
+               "event=sensor.recovery_failed model=%.*s instance=0x%012" PRIX64 " event_ms=%" PRIu64
+               " status=%.*s context=%.*s"
+               " detail=0x%08" PRIX32 " recovery_cycle=%" PRIu32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
                status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
@@ -216,17 +220,17 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::driver_failed:
       ESP_LOGE(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX "event=sensor.driver_failed model=%.*s instance=0x%012" PRIX64
-                                    " event_ms=%" PRIu64
-                                    " status=%.*s context=%.*s"
-                                    " detail=0x%08" PRIX32 " reprobe=rate_limited",
+               ENENRA_CYCLE_LOG_PREFIX
+               "event=sensor.driver_failed model=%.*s instance=0x%012" PRIX64 " event_ms=%" PRIu64
+               " status=%.*s context=%.*s"
+               " detail=0x%08" PRIX32 " reprobe=rate_limited",
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
                status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::device_status_read_failed:
       ESP_LOGW(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.device_status_read_failed model=%.*s instance=0x%012" PRIX64
                " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
@@ -235,9 +239,9 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
       break;
     case core::DiagnosticEventId::device_fault:
       ESP_LOGE(identity.driver_type,
-               AQI_CYCLE_LOG_PREFIX "event=sensor.device_fault model=%.*s instance=0x%012" PRIX64
-                                    " event_ms=%" PRIu64
-                                    " status=%.*s context=%.*s raw_status=0x%08" PRIX32,
+               ENENRA_CYCLE_LOG_PREFIX "event=sensor.device_fault model=%.*s instance=0x%012" PRIX64
+                                       " event_ms=%" PRIu64
+                                       " status=%.*s context=%.*s raw_status=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
                status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
@@ -255,7 +259,7 @@ void log_source_change(const core::CanonicalResult& result, const CycleId cycle_
     return;
   }
   ESP_LOGI(kAggregatorLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=aggregator.source_changed capability=%.*s previous=0x%012" PRIX64
            " current=0x%012" PRIX64,
            cycle_id.value, kPhaseSource,
@@ -283,7 +287,7 @@ void log_source_change(const core::CanonicalResult& result, const CycleId cycle_
   return found == metrics.end() ? nullptr : &*found;
 }
 
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
 [[nodiscard]] bool should_log_derived_metric(const core::Metric& metric,
                                              const core::Metric& previous,
                                              const bool has_previous) noexcept {
@@ -308,7 +312,7 @@ void log_source_change(const core::CanonicalResult& result, const CycleId cycle_
 }
 #endif
 
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
@@ -326,7 +330,7 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
   if (!metric.has_value) {
     ESP_LOGD(
         kEvaluatorLogTag,
-        AQI_CYCLE_LOG_PREFIX
+        ENENRA_CYCLE_LOG_PREFIX
         "event=evaluator.derived capability=%.*s value=none unit=%.*s quality=%.*s reason=%.*s "
         "producer=%.*s",
         cycle_id.value, kPhaseEvaluation, static_cast<int>(descriptor.stable_id.size()),
@@ -337,7 +341,7 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
     return;
   }
   ESP_LOGD(kEvaluatorLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=evaluator.derived capability=%.*s value=%.3f unit=%.*s quality=%.*s reason=%.*s "
            "sample_ms=%" PRIu64 " age_ms=%" PRIu64 " producer=%.*s source_1=0x%012" PRIX64
            " source_2=0x%012" PRIX64,
@@ -360,7 +364,7 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_device_metric(const core::DriverIdentity& identity, const core::Metric& metric,
                        const core::MonotonicTimeMs now_ms, const CycleId cycle_id) noexcept {
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   if (!diagnostic_tag_selected(kDiagnosticLogTags, identity.driver_type)) {
     return;
   }
@@ -370,7 +374,7 @@ void log_device_metric(const core::DriverIdentity& identity, const core::Metric&
   const std::string_view quality = core::to_string(metric.quality);
   const std::string_view reason = core::to_string(metric.reason);
   ESP_LOGD(identity.driver_type,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=sensor.measurement model=%.*s instance=0x%012" PRIX64
            " capability=%.*s value=%.3f unit=%.*s quality=%.*s reason=%.*s sample_ms=%" PRIu64
            " age_ms=%" PRIu64,
@@ -392,7 +396,7 @@ void log_device_metric(const core::DriverIdentity& identity, const core::Metric&
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_debug_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
                                 const CycleId cycle_id) noexcept {
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   if constexpr (!kAggregatorDebugEnabled) {
     static_cast<void>(metric);
     static_cast<void>(now_ms);
@@ -406,7 +410,7 @@ void log_debug_canonical_metric(const core::Metric& metric, const core::Monotoni
   const std::string_view reason = core::to_string(metric.reason);
   if (!metric.has_value) {
     ESP_LOGD(kAggregatorLogTag,
-             AQI_CYCLE_LOG_PREFIX
+             ENENRA_CYCLE_LOG_PREFIX
              "event=aggregator.current.metric capability=%.*s value=none unit=%.*s quality=%.*s "
              "reason=%.*s source=none",
              cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()),
@@ -417,7 +421,7 @@ void log_debug_canonical_metric(const core::Metric& metric, const core::Monotoni
   }
   ESP_LOGD(
       kAggregatorLogTag,
-      AQI_CYCLE_LOG_PREFIX
+      ENENRA_CYCLE_LOG_PREFIX
       "event=aggregator.current.metric capability=%.*s value=%.3f unit=%.*s quality=%.*s "
       "reason=%.*s sample_ms=%" PRIu64 " age_ms=%" PRIu64 " source=0x%012" PRIX64 " producer=%.*s",
       cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()), capability.data(),
@@ -444,7 +448,7 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
   const std::string_view reason = core::to_string(metric.reason);
   if (!metric.has_value) {
     ESP_LOGI(kAggregatorLogTag,
-             AQI_CYCLE_LOG_PREFIX
+             ENENRA_CYCLE_LOG_PREFIX
              "event=aggregator.snapshot.metric capability=%.*s value=none unit=%.*s quality=%.*s "
              "reason=%.*s source=none",
              cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()),
@@ -455,7 +459,7 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
   }
   ESP_LOGI(
       kAggregatorLogTag,
-      AQI_CYCLE_LOG_PREFIX
+      ENENRA_CYCLE_LOG_PREFIX
       "event=aggregator.snapshot.metric capability=%.*s value=%.3f unit=%.*s quality=%.*s "
       "reason=%.*s sample_ms=%" PRIu64 " age_ms=%" PRIu64 " source=0x%012" PRIX64 " producer=%.*s",
       cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()), capability.data(),
@@ -485,11 +489,11 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   const std::string_view action_message = core::action_text(attention.primary_action);
   ESP_LOGI(
       kEvaluatorLogTag,
-      AQI_CYCLE_LOG_PREFIX "event=evaluator.snapshot profile=%.*s evaluated_ms=%" PRIu64
-                           " co2=%.*s/%.*s/%.*s particulate=%.*s/%.*s/%.*s "
-                           "voc=%.*s/%.*s/%.*s "
-                           "comfort=%.*s/%.*s/%.*s overall=%.*s/%.*s/%.*s factor=%.*s "
-                           "action_id=%.*s action_text=\"%.*s\"",
+      ENENRA_CYCLE_LOG_PREFIX "event=evaluator.snapshot profile=%.*s evaluated_ms=%" PRIu64
+                              " co2=%.*s/%.*s/%.*s particulate=%.*s/%.*s/%.*s "
+                              "voc=%.*s/%.*s/%.*s "
+                              "comfort=%.*s/%.*s/%.*s overall=%.*s/%.*s/%.*s factor=%.*s "
+                              "action_id=%.*s action_text=\"%.*s\"",
       cycle_id.value, kPhaseEvaluation,
       static_cast<int>(core::AttentionEvaluator::kProfileId.size()),
       core::AttentionEvaluator::kProfileId.data(), attention.evaluated_at_ms,
@@ -577,7 +581,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
                                               const core::AcceptedInventory* const accepted,
                                               const bool expose_all_compiled) noexcept {
   std::size_t expected_provider_count = 0U;
-#if CONFIG_AQI_DRIVER_SCD4X
+#if CONFIG_ENENRA_DRIVER_SCD4X
   if (expose_all_compiled ||
       (accepted != nullptr && inventory_contains_family(*accepted, "scd4x"))) {
     const core::ProviderRegistryStatus status = sensors::register_scd4x_provider(registry);
@@ -589,7 +593,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     ++expected_provider_count;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
   if (expose_all_compiled ||
       (accepted != nullptr && inventory_contains_family(*accepted, "scd30"))) {
     const core::ProviderRegistryStatus status = sensors::register_scd30_provider(registry);
@@ -601,7 +605,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     ++expected_provider_count;
   }
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
   if (expose_all_compiled ||
       (accepted != nullptr && inventory_contains_family(*accepted, "bme280_bmp280"))) {
     const core::ProviderRegistryStatus status = sensors::register_bme280_bmp280_provider(registry);
@@ -614,7 +618,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     ++expected_provider_count;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
   if (expose_all_compiled ||
       (accepted != nullptr && inventory_contains_family(*accepted, "sgp30"))) {
     const core::ProviderRegistryStatus status = sensors::register_sgp30_provider(registry);
@@ -626,7 +630,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     ++expected_provider_count;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SPS30
   if (expose_all_compiled ||
       (accepted != nullptr && inventory_contains_family(*accepted, "sps30"))) {
     const core::ProviderRegistryStatus status = sensors::register_sps30_provider(registry);
@@ -653,11 +657,45 @@ struct DriverSlot {
   core::DriverState last_logged_state{core::DriverState::unavailable};
 };
 
+#if CONFIG_ENENRA_OUTPUT_RGB
+class RgbConfigurationApplier final : public core::IConfigurationApplier {
+ public:
+  explicit RgbConfigurationApplier(presentation::RgbStatusOutput& output) noexcept
+      : output_(&output) {}
+
+  [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
+    const core::ConfigurationEntry* const entry =
+        core::find_configuration_entry(snapshot, core::SettingId::indicator_brightness_level);
+    if (entry == nullptr ||
+        entry->value.scalar >
+            static_cast<std::uint32_t>(presentation::IndicatorBrightnessLevel::bright)) {
+      return false;
+    }
+    output_->set_brightness_level(
+        static_cast<presentation::IndicatorBrightnessLevel>(entry->value.scalar), monotonic_ms());
+    return true;
+  }
+
+ private:
+  presentation::RgbStatusOutput* output_{};
+};
+#endif
+
 // The ESP-IDF main task has a deliberately small stack. Keep the bounded
 // orchestration state in static storage rather than on that task stack.
 struct StationRuntime {
   NvsInventoryStorage inventory_storage;
   core::InventoryRepository inventory_repository{inventory_storage};
+#if CONFIG_ENENRA_OUTPUT_RGB
+  presentation::RgbStatusOutput rgb_output{};
+  core::ConfigurationRegistry configuration_registry{};
+  NvsConfigurationStorage configuration_storage;
+  core::ConfigurationRepository configuration_repository{configuration_registry,
+                                                         configuration_storage};
+  RgbConfigurationApplier configuration_applier{rgb_output};
+  core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
+                                                   configuration_applier};
+#endif
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
   core::SensorProviderRegistry sensor_providers{};
   core::SensorProviderRegistry rescan_sensor_providers{};
@@ -668,15 +706,12 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
-#if CONFIG_AQI_OUTPUT_RGB
-  presentation::RgbStatusOutput rgb_output{};
-#endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Ssd1306U8g2Output ssd1306_output{};
 #endif
   core::ProviderProbeResult probe{};
-#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#if defined(ENENRA_SYSTEM_DIAGNOSTICS_ENABLED)
   diagnostics::SystemDiagnostics system_diagnostics{};
 #endif
   std::array<DriverSlot, core::kSensorDriverCapacity> drivers{};
@@ -694,14 +729,14 @@ struct StationRuntime {
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
   std::array<core::Metric, 6> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
 #endif
   core::MonotonicTimeMs input_next_action_ms{};
   core::MonotonicTimeMs last_snapshot_log_ms{};
   CycleId cycle_id{};
   bool has_input_next_action{};
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   bool has_logged_absolute_humidity{};
 #endif
 };
@@ -711,11 +746,11 @@ void wait_until_startup_deadline(StationRuntime& runtime,
                                  const core::MonotonicTimeMs deadline_ms) noexcept {
   while (monotonic_ms() < deadline_ms) {
     core::MonotonicTimeMs next_action_ms = deadline_ms;
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
     next_action_ms = std::min(next_action_ms, runtime.rgb_output.next_action_ms());
 #endif
     wait_until(next_action_ms);
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(monotonic_ms());
 #endif
   }
@@ -747,27 +782,27 @@ void log_optional_not_identified(const std::string_view family,
 void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool compiled_family_available(const std::string_view family) noexcept {
-#if CONFIG_AQI_DRIVER_SCD4X
+#if CONFIG_ENENRA_DRIVER_SCD4X
   if (family == "scd4x") {
     return true;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
   if (family == "scd30") {
     return true;
   }
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
   if (family == "bme280_bmp280") {
     return true;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
   if (family == "sgp30") {
     return true;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SPS30
   if (family == "sps30") {
     return true;
   }
@@ -793,7 +828,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime,
                                              core::SensorProviderRegistry& registry) noexcept {
-#if CONFIG_AQI_DRIVER_SCD4X
+#if CONFIG_ENENRA_DRIVER_SCD4X
   if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd4xEndpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
@@ -803,7 +838,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     log_optional_not_identified("scd4x", runtime.probe.probe.status);
   }
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
   if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
@@ -813,7 +848,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     log_optional_not_identified("scd30", runtime.probe.probe.status);
   }
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
   core::ISensorDriver* bme280_bmp280 = discover(runtime, registry, profile::kBme280Bmp280Endpoint);
   if (bme280_bmp280 == nullptr) {
     bme280_bmp280 = discover(runtime, registry, {profile::kBme280Bmp280Endpoint.bus_id, 0x77});
@@ -826,7 +861,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     log_optional_not_identified("bme280_bmp280", runtime.probe.probe.status);
   }
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
   if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSgp30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
@@ -836,7 +871,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     log_optional_not_identified("sgp30", runtime.probe.probe.status);
   }
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SPS30
   if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSps30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
@@ -917,10 +952,10 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.driver_count = 0U;
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
   runtime.rgb_output.publish(nullptr, now_ms);
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
 }
@@ -972,6 +1007,9 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
 
 void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
   quiesce_station_for_system_control(runtime, now_ms);
+#if CONFIG_ENENRA_OUTPUT_RGB
+  runtime.configuration_storage.close();
+#endif
   const core::InventoryStorageResult erased =
       runtime.inventory_storage.erase_application_partition();
   static_cast<void>(runtime.system_control.complete_factory_reset(
@@ -1054,10 +1092,10 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
   if (runtime.has_input_next_action) {
     deadline = std::min(deadline, runtime.input_next_action_ms);
   }
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
   deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
 #endif
   return deadline;
@@ -1074,12 +1112,12 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
   const std::string_view error_status = core::to_string(diagnostics.last_error.status);
   const std::string_view error_context = core::to_string(diagnostics.last_error.context);
   ESP_LOGI(identity.driver_type,
-           AQI_CYCLE_LOG_PREFIX "event=sensor.state_changed model=%.*s instance=0x%012" PRIX64
-                                " address=0x%02X transition_ms=%" PRIu64
-                                " previous=%.*s current=%.*s "
-                                "last_success_ms=%" PRIu64
-                                " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
-                                " consecutive_errors=%" PRIu32 " recovery_cycle=%u",
+           ENENRA_CYCLE_LOG_PREFIX "event=sensor.state_changed model=%.*s instance=0x%012" PRIX64
+                                   " address=0x%02X transition_ms=%" PRIu64
+                                   " previous=%.*s current=%.*s "
+                                   "last_success_ms=%" PRIu64
+                                   " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
+                                   " consecutive_errors=%" PRIu32 " recovery_cycle=%u",
            cycle_id.value, kPhaseLifecycle, static_cast<int>(identity.model.size()),
            identity.model.data(), identity.instance_id, identity.address, now_ms,
            static_cast<int>(core::to_string(slot.last_logged_state).size()),
@@ -1096,8 +1134,8 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId cycle_id) noexcept {
   ESP_LOGI(kStationLogTag,
-           AQI_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
-                                " devices=%u canonical_metrics=%u",
+           ENENRA_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
+                                   " devices=%u canonical_metrics=%u",
            cycle_id.value, kPhaseSnapshot, snapshot.created_at_ms,
            static_cast<unsigned>(snapshot.devices.size()),
            static_cast<unsigned>(snapshot.canonical_metrics.size()));
@@ -1114,15 +1152,15 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
             ? 0U
             : core::monotonic_elapsed(snapshot.created_at_ms, health.last_success_ms);
     ESP_LOGI(identity.driver_type,
-             AQI_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
-                                  " address=0x%02X state=%.*s last_success_ms=%" PRIu64
-                                  " success_age_ms=%" PRIu64
-                                  " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
-                                  " consecutive_errors=%" PRIu32
-                                  " recovery_cycle=%u"
-                                  " device_status_supported=%s device_status_available=%s"
-                                  " device_status_last_error=%.*s device_status_raw=0x%08" PRIX32
-                                  " device_fault_mask=0x%08" PRIX32,
+             ENENRA_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
+                                     " address=0x%02X state=%.*s last_success_ms=%" PRIu64
+                                     " success_age_ms=%" PRIu64
+                                     " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
+                                     " consecutive_errors=%" PRIu32
+                                     " recovery_cycle=%u"
+                                     " device_status_supported=%s device_status_available=%s"
+                                     " device_status_last_error=%.*s device_status_raw=0x%08" PRIX32
+                                     " device_fault_mask=0x%08" PRIX32,
              cycle_id.value, kPhaseSnapshot, static_cast<int>(identity.model.size()),
              identity.model.data(), identity.instance_id, identity.address,
              static_cast<int>(state.size()), state.data(), health.last_success_ms, success_age,
@@ -1161,7 +1199,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
       const core::AggregatorStatus status = runtime.aggregator.ingest(metric);
       if (status != core::AggregatorStatus::ok) {
         ESP_LOGE(kAggregatorLogTag,
-                 AQI_CYCLE_LOG_PREFIX
+                 ENENRA_CYCLE_LOG_PREFIX
                  "event=aggregator.metric_rejected capability=%.*s source=0x%012" PRIX64
                  " producer=%.*s status=%u",
                  cycle_id.value, kPhaseCanonical,
@@ -1320,7 +1358,7 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
           core::capability_descriptor(metric->capability);
       const std::string_view unit = core::to_string(descriptor.unit);
       ESP_LOGI(kDriverInputLogTag,
-               AQI_CYCLE_LOG_PREFIX
+               ENENRA_CYCLE_LOG_PREFIX
                "event=driver_input.applied capability=%.*s value=%.3f unit=%.*s "
                "target=0x%012" PRIX64 " producer=%.*s source_1=0x%012" PRIX64
                " source_2=0x%012" PRIX64,
@@ -1336,10 +1374,10 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
 void log_missing_absolute_humidity(const CycleId cycle_id) noexcept {
   ESP_LOGE(kDriverInputLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=driver_input.derived_metric_missing capability=absolute_humidity",
            cycle_id.value, kPhaseInput);
 }
@@ -1352,11 +1390,11 @@ void log_driver_input_dispatch_failures(const core::DriverInputDispatchResult& r
   if (result.failed_count == 0U && result.rejected_count == 0U) {
     return;
   }
-  ESP_LOGW(kDriverInputLogTag,
-           AQI_CYCLE_LOG_PREFIX "event=driver_input.not_applied failed=%u rejected=%u pending=%u",
-           cycle_id.value, kPhaseInput, static_cast<unsigned>(result.failed_count),
-           static_cast<unsigned>(result.rejected_count),
-           static_cast<unsigned>(result.pending_count));
+  ESP_LOGW(
+      kDriverInputLogTag,
+      ENENRA_CYCLE_LOG_PREFIX "event=driver_input.not_applied failed=%u rejected=%u pending=%u",
+      cycle_id.value, kPhaseInput, static_cast<unsigned>(result.failed_count),
+      static_cast<unsigned>(result.rejected_count), static_cast<unsigned>(result.pending_count));
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -1364,22 +1402,22 @@ void log_driver_input_dispatch_failures(const core::DriverInputDispatchResult& r
 void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                             const CycleId cycle_id) noexcept {
   runtime.driver_inputs.clear();
-#if CONFIG_AQI_DRIVER_SCD4X || CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30
   if (!runtime.driver_inputs.push_back(runtime.pressure.metric)) {
     ESP_LOGE(kDriverInputLogTag,
-             AQI_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
+             ENENRA_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
              kPhaseInput);
     return;
   }
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
   const core::Metric* const absolute_humidity = find_metric(
       runtime.evaluator_pipeline.derived_outputs(), core::CapabilityId::absolute_humidity);
   if (absolute_humidity == nullptr) {
     log_missing_absolute_humidity(cycle_id);
   } else if (!runtime.driver_inputs.push_back(*absolute_humidity)) {
     ESP_LOGE(kDriverInputLogTag,
-             AQI_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
+             ENENRA_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
              kPhaseInput);
     return;
   }
@@ -1395,11 +1433,6 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 // Keep one-time discovery/configuration outside the recurring scheduler frame.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[gnu::noinline]] [[nodiscard]] bool initialize_station(StationRuntime& runtime) noexcept {
-  if (!runtime.inventory_storage.initialize()) {
-    ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
-             runtime.inventory_storage.initialization_detail());
-    return false;
-  }
   const core::InventoryLoadStatus inventory_load = runtime.inventory_repository.load();
   const std::string_view inventory_load_name = core::to_string(inventory_load);
   ESP_LOGI(kStationLogTag,
@@ -1491,7 +1524,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     }
   }
 
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
   if (inventory_contains_family(*accepted, "sgp30")) {
     const core::DriverInputGraphStatus humidity_producer =
         runtime.input_graph.register_external_producer(core::CapabilityId::absolute_humidity);
@@ -1568,10 +1601,49 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 void run_sensor_station() noexcept {
   static StationRuntime runtime;
 
-#if CONFIG_AQI_OUTPUT_RGB
+  const bool application_storage_ready = runtime.inventory_storage.initialize();
+  if (!application_storage_ready) {
+    ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
+             runtime.inventory_storage.initialization_detail());
+  }
+#if CONFIG_ENENRA_OUTPUT_RGB
+  const auto product_brightness =
+      static_cast<presentation::IndicatorBrightnessLevel>(CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
+  runtime.rgb_output.set_brightness_level(product_brightness, monotonic_ms());
+  bool configuration_healthy = false;
+  if (application_storage_ready && runtime.configuration_storage.initialize()) {
+    const core::ConfigurationRegistryStatus registration = presentation::register_rgb_configuration(
+        runtime.configuration_registry, product_brightness);
+    if (registration == core::ConfigurationRegistryStatus::ok) {
+      const core::ConfigurationInitializeStatus configuration =
+          runtime.configuration_service.initialize();
+      configuration_healthy =
+          configuration == core::ConfigurationInitializeStatus::ready_stored ||
+          configuration == core::ConfigurationInitializeStatus::ready_defaults_persisted;
+      ESP_LOGI(kStationLogTag,
+               "event=configuration.initialized status=%u generation=%" PRIu64
+               " settings=%u detail=0x%08" PRIX32,
+               static_cast<unsigned>(configuration),
+               runtime.configuration_service.current() == nullptr
+                   ? 0U
+                   : runtime.configuration_service.current()->generation,
+               static_cast<unsigned>(runtime.configuration_registry.descriptors().size()),
+               runtime.configuration_repository.last_storage_detail());
+    } else {
+      ESP_LOGE(kStationLogTag, "event=configuration.registration_failed status=%u",
+               static_cast<unsigned>(registration));
+    }
+  } else if (application_storage_ready) {
+    ESP_LOGE(kStationLogTag,
+             "event=configuration.storage_initialization_failed detail=0x%08" PRIX32,
+             runtime.configuration_storage.initialization_detail());
+  }
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
+  if (!configuration_healthy) {
+    runtime.rgb_output.set_system_faults({.storage = true}, monotonic_ms());
+  }
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   if (runtime.system_bus.initialize()) {
     static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
                                                         profile::kSsd1306Endpoint, monotonic_ms()));
@@ -1585,28 +1657,28 @@ void run_sensor_station() noexcept {
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
            "internal_pullups=%s",
            profile::kSensorI2cBusHardware.controller, profile::kSensorI2cBusHardware.sda_gpio,
-           profile::kSensorI2cBusHardware.scl_gpio, CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+           profile::kSensorI2cBusHardware.scl_gpio, CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
            profile::kSensorI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=local_system controller=%d SDA=GPIO%d SCL=GPIO%d "
            "clock=%dHz internal_pullups=%s",
            profile::kSystemI2cBusHardware.controller, profile::kSystemI2cBusHardware.sda_gpio,
-           profile::kSystemI2cBusHardware.scl_gpio, CONFIG_AQI_SYSTEM_I2C_CLOCK_HZ,
+           profile::kSystemI2cBusHardware.scl_gpio, CONFIG_ENENRA_SYSTEM_I2C_CLOCK_HZ,
            profile::kSystemI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
   ESP_LOGI(kStationLogTag,
            "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32
            " transaction_timeout_ms=%d",
            profile::kScd30ClockHz, profile::kScd30SclWaitUs, profile::kScd30TransactionTimeoutMs);
 #endif
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
-  ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", AQI_DIAGNOSTIC_LOG_TAGS);
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", ENENRA_DIAGNOSTIC_LOG_TAGS);
 #endif
-  if (!initialize_station(runtime)) {
+  if (!application_storage_ready || !initialize_station(runtime)) {
     runtime.bus.shutdown();
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
     if (runtime.rgb_output.initialized()) {
       runtime.rgb_output.set_system_faults({.inventory = true, .storage = true}, monotonic_ms());
       while (true) {
@@ -1623,10 +1695,10 @@ void run_sensor_station() noexcept {
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(now_ms);
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);
 #endif
     if (!service_system_control(runtime, now_ms)) {
@@ -1646,21 +1718,22 @@ void run_sensor_station() noexcept {
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
       runtime.rgb_output.publish(nullptr, now_ms);
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
       runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
-      ESP_LOGE(kEvaluatorLogTag, AQI_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
+      ESP_LOGE(kEvaluatorLogTag,
+               ENENRA_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
-#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#if defined(ENENRA_SYSTEM_DIAGNOSTICS_ENABLED)
       runtime.system_diagnostics.observe_cycle(runtime.cycle_id.value, scheduled_deadline_ms,
                                                cycle_started_us, monotonic_us());
 #endif
       continue;
     }
-#if defined(AQI_DIAGNOSTIC_LOG_TAGS)
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
     const core::Metric* const absolute_humidity = find_metric(
         runtime.evaluator_pipeline.derived_outputs(), core::CapabilityId::absolute_humidity);
     if (absolute_humidity != nullptr &&
@@ -1674,13 +1747,13 @@ void run_sensor_station() noexcept {
     dispatch_driver_inputs(runtime, now_ms, runtime.cycle_id);
     const core::StationModelStatus station_model_status = rebuild_station_model(runtime, now_ms);
     if (station_model_status != core::StationModelStatus::ok) {
-      ESP_LOGE(kStationLogTag, AQI_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
+      ESP_LOGE(kStationLogTag, ENENRA_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
                runtime.cycle_id.value, kPhaseSnapshot, static_cast<unsigned>(station_model_status));
     }
-#if CONFIG_AQI_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
 #endif
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.publish(runtime.station_model.current(), now_ms);
 #endif
 
@@ -1705,11 +1778,11 @@ void run_sensor_station() noexcept {
         runtime.last_snapshot_log_ms = now_ms;
       }
     }
-#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#if defined(ENENRA_SYSTEM_DIAGNOSTICS_ENABLED)
     runtime.system_diagnostics.observe_cycle(runtime.cycle_id.value, scheduled_deadline_ms,
                                              cycle_started_us, monotonic_us());
 #endif
   }
 }
 
-}  // namespace aqi::station
+}  // namespace enenra::station

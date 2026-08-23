@@ -7,7 +7,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 
-namespace aqi::station {
+namespace enenra::station {
 namespace {
 
 constexpr char kLogTag[] = "station";
@@ -220,4 +220,4 @@ const EspI2cBus::DeviceSlot* EspI2cBus::find_device(const std::uint8_t address) 
   return nullptr;
 }
 
-}  // namespace aqi::station
+}  // namespace enenra::station

@@ -1,4 +1,4 @@
-#include "aqi/presentation/rgb_led.h"
+#include "enenra/presentation/rgb_led.h"
 
 #include <array>
 #include <cinttypes>
@@ -10,7 +10,7 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 
-namespace aqi::presentation {
+namespace enenra::presentation {
 namespace {
 
 constexpr char kLogTag[] = "rgb";
@@ -71,7 +71,7 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
     return true;
   }
   const rmt_tx_channel_config_t channel_config{
-      .gpio_num = static_cast<gpio_num_t>(CONFIG_AQI_RGB_DATA_GPIO),
+      .gpio_num = static_cast<gpio_num_t>(CONFIG_ENENRA_RGB_DATA_GPIO),
       .clk_src = RMT_CLK_SRC_DEFAULT,
       .resolution_hz = kResolutionHz,
       .mem_block_symbols = 64,
@@ -97,7 +97,7 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
   }
   if (status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=rgb.initialization_failed gpio=%d detail=0x%08" PRIX32,
-             CONFIG_AQI_RGB_DATA_GPIO, static_cast<std::uint32_t>(status));
+             CONFIG_ENENRA_RGB_DATA_GPIO, static_cast<std::uint32_t>(status));
     shutdown();
     return false;
   }
@@ -105,9 +105,16 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
   projector_.update(nullptr, {}, now_ms);
   next_action_ms_ = now_ms;
   service(now_ms);
-  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d brightness_percent=%d",
-           CONFIG_AQI_RGB_DATA_GPIO, CONFIG_AQI_RGB_PIXEL_COUNT, CONFIG_AQI_RGB_BRIGHTNESS_PERCENT);
+  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d brightness_level=%d",
+           CONFIG_ENENRA_RGB_DATA_GPIO, CONFIG_ENENRA_RGB_PIXEL_COUNT,
+           CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
   return true;
+}
+
+void RgbStatusOutput::set_brightness_level(const IndicatorBrightnessLevel level,
+                                           const core::MonotonicTimeMs now_ms) noexcept {
+  projector_.set_brightness_level(level, now_ms);
+  service(now_ms);
 }
 
 void RgbStatusOutput::publish(const core::StationSnapshot* const snapshot,
@@ -131,8 +138,7 @@ void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms) noexcept {
 
   const RgbStatusFrame current = projector_.frame(now_ms);
   next_action_ms_ = current.next_transition_ms;
-  const RgbChannels physical = scale_brightness(
-      current.channels, static_cast<std::uint8_t>(CONFIG_AQI_RGB_BRIGHTNESS_PERCENT));
+  const RgbChannels physical = current.channels;
   if (has_submitted_frame_ && physical == submitted_channels_) {
     return;
   }
@@ -203,4 +209,4 @@ bool RgbStatusOutput::submit(const RgbChannels channels) noexcept {
   return true;
 }
 
-}  // namespace aqi::presentation
+}  // namespace enenra::presentation

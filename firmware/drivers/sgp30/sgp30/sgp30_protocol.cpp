@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-namespace aqi::sensors::sgp30 {
+namespace enenra::sensors::sgp30 {
 
 sensirion::DecodeStatus decode_measurement(const std::span<const std::uint8_t> frame,
                                            Measurement& measurement) noexcept {
@@ -29,4 +29,4 @@ HumidityEncodingStatus encode_absolute_humidity(const float grams_per_cubic_metr
   return word == 0U ? HumidityEncodingStatus::out_of_range : HumidityEncodingStatus::ok;
 }
 
-}  // namespace aqi::sensors::sgp30
+}  // namespace enenra::sensors::sgp30

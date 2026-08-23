@@ -1,38 +1,38 @@
-menu "AQI BME280/BMP280 driver"
+menu "Indoor environment BME280/BMP280 driver"
 
-    config AQI_DRIVER_BME280_BMP280
+    config ENENRA_DRIVER_BME280_BMP280
         bool "Enable the BME280/BMP280 driver"
         default y
-        select AQI_SENSOR_STATION
+        select ENENRA_SENSOR_STATION
         help
             Compile the positive-ID BME280/BMP280 provider, protocol, and
             runtime driver and its static target registration.
 
-    config AQI_CAPACITY_BME280_BMP280_PROVIDERS
+    config ENENRA_CAPACITY_BME280_BMP280_PROVIDERS
         int
-        default 1 if AQI_DRIVER_BME280_BMP280
+        default 1 if ENENRA_DRIVER_BME280_BMP280
         default 0
 
-    config AQI_CAPACITY_BME280_BMP280_INSTANCES
+    config ENENRA_CAPACITY_BME280_BMP280_INSTANCES
         int
-        default 1 if AQI_DRIVER_BME280_BMP280
+        default 1 if ENENRA_DRIVER_BME280_BMP280
         default 0
 
-    config AQI_CAPACITY_BME280_BMP280_ENDPOINTS
+    config ENENRA_CAPACITY_BME280_BMP280_ENDPOINTS
         int
-        default 2 if AQI_DRIVER_BME280_BMP280
+        default 2 if ENENRA_DRIVER_BME280_BMP280
         default 0
 
-    config AQI_CAPACITY_BME280_BMP280_SOURCES
+    config ENENRA_CAPACITY_BME280_BMP280_SOURCES
         int
-        default 3 if AQI_DRIVER_BME280_BMP280
+        default 3 if ENENRA_DRIVER_BME280_BMP280
         default 0
 
-    config AQI_CAPACITY_BME280_BMP280_INPUTS
+    config ENENRA_CAPACITY_BME280_BMP280_INPUTS
         int
         default 0
 
-    config AQI_CAPACITY_BME280_BMP280_INVENTORY_DEVICES
+    config ENENRA_CAPACITY_BME280_BMP280_INVENTORY_DEVICES
         int
         default 1
 

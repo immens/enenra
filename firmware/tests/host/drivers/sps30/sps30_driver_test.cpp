@@ -9,11 +9,11 @@
 #include <span>
 #include <string_view>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 constexpr std::uint16_t kStartCommand = 0x0010;
 constexpr std::uint16_t kStopCommand = 0x0104;
@@ -31,7 +31,7 @@ template <std::size_t Size>
     const std::array<std::uint16_t, Size>& words) noexcept {
   std::array<std::uint8_t, Size * 3> frame{};
   for (std::size_t index = 0; index < words.size(); ++index) {
-    const auto encoded = aqi::sensors::sensirion::encode_word(words[index]);
+    const auto encoded = enenra::sensors::sensirion::encode_word(words[index]);
     frame[index * 3] = encoded[0];
     frame[index * 3 + 1] = encoded[1];
     frame[index * 3 + 2] = encoded[2];
@@ -74,7 +74,7 @@ class ScriptedI2cBus final : public II2cBus {
 
   [[nodiscard]] bool expect_write(const std::uint16_t command, const IoStatus status = IoStatus::ok,
                                   const std::uint32_t detail = 0) noexcept {
-    return expect_raw_write(aqi::sensors::sensirion::command_bytes(command), status, detail);
+    return expect_raw_write(enenra::sensors::sensirion::command_bytes(command), status, detail);
   }
 
   [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> bytes,
@@ -177,7 +177,7 @@ class ScriptedI2cBus final : public II2cBus {
                         : true);
 }
 
-[[nodiscard]] ProbeResult run_probe(aqi::sensors::Sps30Provider& provider,
+[[nodiscard]] ProbeResult run_probe(enenra::sensors::Sps30Provider& provider,
                                     ScriptedI2cBus& bus) noexcept {
   ProbeResult result = provider.begin_probe({0, 0x69}, 0);
   for (std::size_t step = 0; step < 8 && result.state == ProbeState::pending; ++step) {
@@ -186,7 +186,7 @@ class ScriptedI2cBus final : public II2cBus {
   return result;
 }
 
-[[nodiscard]] ISensorDriver* identified_driver(aqi::sensors::Sps30Provider& provider,
+[[nodiscard]] ISensorDriver* identified_driver(enenra::sensors::Sps30Provider& provider,
                                                ScriptedI2cBus& bus) noexcept {
   if (!append_identity(bus) || run_probe(provider, bus).state != ProbeState::matched) {
     return nullptr;
@@ -213,14 +213,14 @@ class ScriptedI2cBus final : public II2cBus {
 }
 
 TEST_CASE("SPS30 provider positively identifies product and serial") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   CHECK(append_identity(bus));
   const ProbeResult probe = run_probe(provider, bus);
   ISensorDriver* const driver = provider.create(bus);
   CHECK_EQ(probe.state, ProbeState::matched);
   CHECK_EQ(probe.identity.manufacturer_serial,
-           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
+           enenra::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK_NE(driver, nullptr);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -244,7 +244,7 @@ TEST_CASE("SPS30 provider positively identifies product and serial") {
 }
 
 TEST_CASE("SPS30 provider rejects a different product") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   CHECK(append_identity(bus, false));
   CHECK_EQ(run_probe(provider, bus).state, ProbeState::no_match);
@@ -254,14 +254,15 @@ TEST_CASE("SPS30 provider rejects a different product") {
 }
 
 TEST_CASE("SPS30 publishes ten metrics atomically after data-ready and gates startup") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
 
@@ -291,14 +292,15 @@ TEST_CASE("SPS30 publishes ten metrics atomically after data-ready and gates sta
 }
 
 TEST_CASE("SPS30 applies common three-error stop-start recovery") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
   constexpr std::uint32_t kNativeTimeoutDetail = 0xA501U;
@@ -337,7 +339,8 @@ TEST_CASE("SPS30 applies common three-error stop-start recovery") {
   result = driver->service(4'000);
   CHECK_EQ(result.status, OperationStatus::pending);
   CHECK_EQ(result.next_action_ms, 4'020);
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   result = driver->service(4'020);
   CHECK_EQ(result.status, OperationStatus::pending);
   CHECK_EQ(result.next_action_ms, 4'040);
@@ -350,14 +353,15 @@ TEST_CASE("SPS30 applies common three-error stop-start recovery") {
 }
 
 TEST_CASE("SPS30 diagnostic-read failure is retained without replacing recovery cause") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
   for (const MonotonicTimeMs now_ms : {1'000U, 2'000U, 3'000U}) {
@@ -386,14 +390,15 @@ TEST_CASE("SPS30 diagnostic-read failure is retained without replacing recovery 
 }
 
 TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
@@ -437,14 +442,15 @@ TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
 }
 
 TEST_CASE("SPS30 hard validation errors remain consecutive across ready responses") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
   std::array<float, 10> invalid_values = kValues;
@@ -467,14 +473,15 @@ TEST_CASE("SPS30 hard validation errors remain consecutive across ready response
 }
 
 TEST_CASE("SPS30 shutdown stops measurement and provider registers statically") {
-  aqi::sensors::Sps30Provider provider;
+  enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
   ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
-  CHECK(bus.expect_raw_write(aqi::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
   CHECK(bus.expect_write(kStopCommand));
   CHECK_EQ(driver->shutdown(1).status, OperationStatus::ok);
@@ -483,7 +490,7 @@ TEST_CASE("SPS30 shutdown stops measurement and provider registers statically") 
   CHECK(bus.matched());
 
   SensorProviderRegistry registry;
-  CHECK_EQ(aqi::sensors::register_sps30_provider(registry), ProviderRegistryStatus::ok);
+  CHECK_EQ(enenra::sensors::register_sps30_provider(registry), ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
 }
 

@@ -8,8 +8,8 @@
 #include <span>
 #include <string_view>
 
-#include "aqi/core/sensor_driver.h"
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/core/sensor_driver.h"
+#include "enenra/sensors/sensirion_i2c.h"
 #include "scd4x_protocol.h"
 
 namespace {
@@ -25,13 +25,13 @@ constexpr std::uint16_t kReady = 0xE4B8;
 constexpr std::uint16_t kMeasurement = 0xEC05;
 constexpr std::uint64_t kSerialNumber = 0x1234ABCDEF01ULL;
 
-class ScriptedI2cBus final : public aqi::core::II2cBus {
+class ScriptedI2cBus final : public enenra::core::II2cBus {
  public:
   enum class Kind : std::uint8_t { write, read };
 
   struct Step {
     Kind kind{Kind::write};
-    aqi::core::IoStatus status{aqi::core::IoStatus::ok};
+    enenra::core::IoStatus status{enenra::core::IoStatus::ok};
     std::uint32_t detail{};
     std::uint16_t command{};
     std::array<std::uint8_t, 5> request{};
@@ -41,7 +41,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   };
 
   [[nodiscard]] bool expect_write(const std::uint16_t command,
-                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                  const enenra::core::IoStatus status = enenra::core::IoStatus::ok,
                                   const std::uint32_t detail = 0) {
     Step step{.kind = Kind::write, .status = status, .detail = detail, .command = command};
     step.request[0] = static_cast<std::uint8_t>(command >> 8U);
@@ -50,9 +50,10 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] bool expect_raw_write(const std::span<const std::uint8_t> request,
-                                      const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
-                                      const std::uint32_t detail = 0) {
+  [[nodiscard]] bool expect_raw_write(
+      const std::span<const std::uint8_t> request,
+      const enenra::core::IoStatus status = enenra::core::IoStatus::ok,
+      const std::uint32_t detail = 0) {
     if (request.size() > 5) {
       return false;
     }
@@ -65,7 +66,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   }
 
   [[nodiscard]] bool expect_read(const std::span<const std::uint16_t> words,
-                                 const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                 const enenra::core::IoStatus status = enenra::core::IoStatus::ok,
                                  const bool corrupt_crc = false, const std::uint32_t detail = 0) {
     Step step{.kind = Kind::read, .status = status, .detail = detail};
     step.response_size = words.size() * 3U;
@@ -77,7 +78,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
       step.response[offset] = static_cast<std::uint8_t>(words[index] >> 8U);
       step.response[offset + 1] = static_cast<std::uint8_t>(words[index] & 0xFFU);
       const std::array<std::uint8_t, 2> bytes{step.response[offset], step.response[offset + 1]};
-      step.response[offset + 2] = aqi::sensors::sensirion::crc8(bytes);
+      step.response[offset + 2] = enenra::sensors::sensirion::crc8(bytes);
     }
     if (corrupt_crc && step.response_size > 0) {
       step.response[2] ^= 0xFFU;
@@ -85,38 +86,38 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] aqi::core::IoResult write(
+  [[nodiscard]] enenra::core::IoResult write(
       const std::uint8_t address, const std::span<const std::uint8_t> bytes) noexcept override {
     if (address != 0x62 || next_ >= steps_.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     const Step& step = steps_[next_++];
     if (step.kind != Kind::write || bytes.size() != step.request_size) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     for (std::size_t index = 0; index < bytes.size(); ++index) {
       if (bytes[index] != step.request[index]) {
         matched_ = false;
-        return aqi::core::IoStatus::bus_error;
+        return enenra::core::IoStatus::bus_error;
       }
     }
     return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoResult read(const std::uint8_t address,
-                                         const std::span<std::uint8_t> bytes) noexcept override {
+  [[nodiscard]] enenra::core::IoResult read(const std::uint8_t address,
+                                            const std::span<std::uint8_t> bytes) noexcept override {
     if (address != 0x62 || next_ >= steps_.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     const Step& step = steps_[next_++];
     if (step.kind != Kind::read || bytes.size() != step.response_size) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
-    if (step.status == aqi::core::IoStatus::ok) {
+    if (step.status == enenra::core::IoStatus::ok) {
       for (std::size_t index = 0; index < bytes.size(); ++index) {
         bytes[index] = step.response[index];
       }
@@ -124,17 +125,17 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
     return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
-                                               std::span<std::uint8_t>) noexcept override {
+  [[nodiscard]] enenra::core::IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
+                                                  std::span<std::uint8_t>) noexcept override {
     matched_ = false;
-    return aqi::core::IoStatus::bus_error;
+    return enenra::core::IoStatus::bus_error;
   }
 
   [[nodiscard]] bool consumed() const noexcept { return next_ == steps_.size(); }
   [[nodiscard]] bool matched() const noexcept { return matched_; }
 
  private:
-  aqi::core::BoundedVector<Step, 96> steps_{};
+  enenra::core::BoundedVector<Step, 96> steps_{};
   std::size_t next_{};
   bool matched_{true};
 };
@@ -153,22 +154,23 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
          bus.expect_read(asc_words);
 }
 
-[[nodiscard]] aqi::core::ProbeResult run_probe(aqi::sensors::Scd4xProvider& provider,
-                                               ScriptedI2cBus& bus) {
-  aqi::core::ProbeResult result = provider.begin_probe({0, 0x62}, 0);
-  for (std::size_t step = 0; step < 24 && result.state == aqi::core::ProbeState::pending; ++step) {
+[[nodiscard]] enenra::core::ProbeResult run_probe(enenra::sensors::Scd4xProvider& provider,
+                                                  ScriptedI2cBus& bus) {
+  enenra::core::ProbeResult result = provider.begin_probe({0, 0x62}, 0);
+  for (std::size_t step = 0; step < 24 && result.state == enenra::core::ProbeState::pending;
+       ++step) {
     result = provider.step_probe(bus, result.next_action_ms);
   }
   return result;
 }
 
-[[nodiscard]] aqi::core::ISensorDriver* identified_driver(aqi::sensors::Scd4xProvider& provider,
-                                                          ScriptedI2cBus& bus) {
+[[nodiscard]] enenra::core::ISensorDriver* identified_driver(
+    enenra::sensors::Scd4xProvider& provider, ScriptedI2cBus& bus) {
   if (!append_identity(bus)) {
     return nullptr;
   }
   const auto result = run_probe(provider, bus);
-  return result.state == aqi::core::ProbeState::matched ? provider.create(bus) : nullptr;
+  return result.state == enenra::core::ProbeState::matched ? provider.create(bus) : nullptr;
 }
 
 [[nodiscard]] bool append_measurement(ScriptedI2cBus& bus, const std::uint16_t co2 = 800,
@@ -179,15 +181,15 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
   const std::array<std::uint16_t, 3> measurement_words{co2, raw_temperature, raw_humidity};
   return bus.expect_write(kReady) && bus.expect_read(ready_words) &&
          bus.expect_write(kMeasurement) &&
-         bus.expect_read(measurement_words, aqi::core::IoStatus::ok, corrupt_crc);
+         bus.expect_read(measurement_words, enenra::core::IoStatus::ok, corrupt_crc);
 }
 
-[[nodiscard]] aqi::core::DriverOperationResult collect_measurement(
-    aqi::core::ISensorDriver& driver, aqi::core::MonotonicTimeMs now_ms) {
+[[nodiscard]] enenra::core::DriverOperationResult collect_measurement(
+    enenra::core::ISensorDriver& driver, enenra::core::MonotonicTimeMs now_ms) {
   auto result = driver.service(now_ms);
   for (std::size_t step = 0; step < 4 && result.metrics.empty(); ++step) {
-    if (result.status != aqi::core::OperationStatus::pending &&
-        result.status != aqi::core::OperationStatus::not_ready) {
+    if (result.status != enenra::core::OperationStatus::pending &&
+        result.status != enenra::core::OperationStatus::not_ready) {
       break;
     }
     result = driver.service(result.next_action_ms);
@@ -196,7 +198,7 @@ class ScriptedI2cBus final : public aqi::core::II2cBus {
 }
 
 TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
   CHECK_EQ(provider.endpoints().size(), 1);
   CHECK_EQ(provider.create(bus), nullptr);
@@ -205,11 +207,11 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
     return;
   }
   const auto result = run_probe(provider, bus);
-  aqi::core::ISensorDriver* const driver = provider.create(bus);
-  CHECK_EQ(result.state, aqi::core::ProbeState::matched);
+  enenra::core::ISensorDriver* const driver = provider.create(bus);
+  CHECK_EQ(result.state, enenra::core::ProbeState::matched);
   CHECK_NE(driver, nullptr);
   CHECK_EQ(result.identity.manufacturer_serial,
-           aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
+           enenra::core::ManufacturerSerial::from_numeric(kSerialNumber));
   CHECK(result.automatic_self_calibration_enabled);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -220,30 +222,30 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   CHECK_EQ(driver->identity().driver_type, std::string_view{"scd4x"});
   CHECK_EQ(driver->identity().model, "SCD41");
   CHECK_EQ(driver->identity().instance_id, kSerialNumber);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::detected);
   CHECK_EQ(driver->input_descriptors().size(), 1);
   CHECK_EQ(driver->input_diagnostics().size(), 1);
-  const aqi::core::DriverInputUpdate unsupported_input{};
-  const aqi::core::DriverInputResult unsupported_result =
+  const enenra::core::DriverInputUpdate unsupported_input{};
+  const enenra::core::DriverInputResult unsupported_result =
       driver->update_input(unsupported_input, 0);
-  CHECK_EQ(unsupported_result.status, aqi::core::OperationStatus::unsupported);
-  CHECK_EQ(unsupported_result.state, aqi::core::DriverInputState::rejected);
+  CHECK_EQ(unsupported_result.status, enenra::core::OperationStatus::unsupported);
+  CHECK_EQ(unsupported_result.state, enenra::core::DriverInputState::rejected);
   CHECK(driver->maintenance_operations().empty());
-  CHECK_EQ(driver->maintain(aqi::core::MaintenanceOperation::forced_recalibration, 0),
-           aqi::core::OperationStatus::unsupported);
+  CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::forced_recalibration, 0),
+           enenra::core::OperationStatus::unsupported);
 
   const auto capabilities = driver->capabilities();
   if (capabilities.size() != 3) {
     return;
   }
-  CHECK_EQ(capabilities[0].capability, aqi::core::CapabilityId::carbon_dioxide);
+  CHECK_EQ(capabilities[0].capability, enenra::core::CapabilityId::carbon_dioxide);
   CHECK_EQ(capabilities[0].priority, 30'000);
-  CHECK_EQ(capabilities[1].capability, aqi::core::CapabilityId::temperature);
+  CHECK_EQ(capabilities[1].capability, enenra::core::CapabilityId::temperature);
   CHECK_EQ(capabilities[1].priority, 10'000);
-  CHECK_EQ(capabilities[2].capability, aqi::core::CapabilityId::relative_humidity);
+  CHECK_EQ(capabilities[2].capability, enenra::core::CapabilityId::relative_humidity);
   CHECK_EQ(capabilities[2].priority, 10'000);
   for (const auto& capability : capabilities) {
-    const auto& catalog = aqi::core::capability_descriptor(capability.capability);
+    const auto& catalog = enenra::core::capability_descriptor(capability.capability);
     CHECK_EQ(capability.value_type, catalog.value_type);
     CHECK_EQ(capability.freshness_ms, 15'000);
   }
@@ -258,14 +260,14 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   CHECK_EQ(timing.consecutive_errors_before_recovery, 3);
   CHECK_EQ(timing.failed_reprobe_ms, 300'000);
 
-  aqi::sensors::Scd4xProvider mismatch_provider;
+  enenra::sensors::Scd4xProvider mismatch_provider;
   ScriptedI2cBus mismatch_bus;
   CHECK(append_identity(mismatch_bus, 0x3000));
   if (!mismatch_bus.matched()) {
     return;
   }
   const auto mismatch = run_probe(mismatch_provider, mismatch_bus);
-  CHECK_EQ(mismatch.state, aqi::core::ProbeState::no_match);
+  CHECK_EQ(mismatch.state, enenra::core::ProbeState::no_match);
   CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
 }
 
@@ -285,17 +287,17 @@ TEST_CASE("SCD4x provider runs every official family variant through the common 
   });
 
   for (const auto& expected : cases) {
-    aqi::sensors::Scd4xProvider provider;
+    enenra::sensors::Scd4xProvider provider;
     ScriptedI2cBus bus;
     CHECK(append_identity(bus, expected.raw_variant));
     if (!bus.matched()) {
       continue;
     }
     const auto probe = run_probe(provider, bus);
-    aqi::core::ISensorDriver* const driver = provider.create(bus);
-    CHECK_EQ(probe.state, aqi::core::ProbeState::matched);
+    enenra::core::ISensorDriver* const driver = provider.create(bus);
+    CHECK_EQ(probe.state, enenra::core::ProbeState::matched);
     CHECK_NE(driver, nullptr);
-    if (probe.state != aqi::core::ProbeState::matched || driver == nullptr) {
+    if (probe.state != enenra::core::ProbeState::matched || driver == nullptr) {
       continue;
     }
     CHECK_EQ(driver->identity().driver_type, std::string_view{"scd4x"});
@@ -308,7 +310,7 @@ TEST_CASE("SCD4x provider runs every official family variant through the common 
     CHECK_EQ(driver->capabilities()[0].priority, expected.co2_priority);
 
     CHECK(bus.expect_write(kStart));
-    CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+    CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
     CHECK(append_measurement(bus));
     const auto measurement = collect_measurement(*driver, 1'000);
     CHECK_EQ(measurement.metrics.size(), 3);
@@ -322,121 +324,122 @@ TEST_CASE("SCD4x provider runs every official family variant through the common 
 }
 
 TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acquisition health") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
 
   std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xF5, 0};
-  command[4] = aqi::sensors::sensirion::crc8({command.data() + 2, 2});
+  command[4] = enenra::sensors::sensirion::crc8({command.data() + 2, 2});
   CHECK(bus.expect_raw_write(command));
-  const aqi::core::DriverInputUpdate pressure{
-      .capability = aqi::core::CapabilityId::atmospheric_pressure,
-      .state = aqi::core::DriverInputState::pending,
+  const enenra::core::DriverInputUpdate pressure{
+      .capability = enenra::core::CapabilityId::atmospheric_pressure,
+      .state = enenra::core::DriverInputState::pending,
       .metric =
           {
-              .capability = aqi::core::CapabilityId::atmospheric_pressure,
-              .value = aqi::core::MetricValue::from_float(1'013.4F),
+              .capability = enenra::core::CapabilityId::atmospheric_pressure,
+              .value = enenra::core::MetricValue::from_float(1'013.4F),
               .timestamp_ms = 10,
-              .quality = aqi::core::MetricQuality::valid,
-              .reason = aqi::core::QualityReason::none,
-              .kind = aqi::core::MetricKind::canonical,
+              .quality = enenra::core::MetricQuality::valid,
+              .reason = enenra::core::QualityReason::none,
+              .kind = enenra::core::MetricKind::canonical,
               .provenance = {"bmp280", 0xB07658, 8},
               .has_value = true,
           },
   };
   const auto applied = driver->update_input(pressure, 10);
-  CHECK_EQ(applied.status, aqi::core::OperationStatus::ok);
-  CHECK_EQ(applied.state, aqi::core::DriverInputState::active);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+  CHECK_EQ(applied.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(applied.state, enenra::core::DriverInputState::active);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
 
   const auto diagnostics = driver->input_diagnostics();
   CHECK_EQ(diagnostics.size(), 1);
   if (diagnostics.empty()) {
     return;
   }
-  CHECK_EQ(diagnostics[0].state, aqi::core::DriverInputState::active);
+  CHECK_EQ(diagnostics[0].state, enenra::core::DriverInputState::active);
   CHECK_EQ(diagnostics[0].last_applied_ms, 10);
   CHECK_EQ(diagnostics[0].last_applied_provenance.source_instance_id, 0xB07658);
   CHECK(diagnostics[0].has_last_applied);
 
-  const aqi::core::DriverInputUpdate missing{
-      .capability = aqi::core::CapabilityId::atmospheric_pressure,
-      .state = aqi::core::DriverInputState::missing,
+  const enenra::core::DriverInputUpdate missing{
+      .capability = enenra::core::CapabilityId::atmospheric_pressure,
+      .state = enenra::core::DriverInputState::missing,
   };
   const auto unavailable = driver->update_input(missing, 20);
-  CHECK_EQ(unavailable.status, aqi::core::OperationStatus::ok);
-  CHECK_EQ(unavailable.state, aqi::core::DriverInputState::missing);
+  CHECK_EQ(unavailable.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(unavailable.state, enenra::core::DriverInputState::missing);
   CHECK(driver->input_diagnostics()[0].has_last_applied);
 
-  CHECK(bus.expect_raw_write(command, aqi::core::IoStatus::timeout));
-  aqi::core::DriverInputUpdate retry = pressure;
+  CHECK(bus.expect_raw_write(command, enenra::core::IoStatus::timeout));
+  enenra::core::DriverInputUpdate retry = pressure;
   retry.metric.timestamp_ms = 60'010;
   const auto failed = driver->update_input(retry, 60'010);
-  CHECK_EQ(failed.status, aqi::core::OperationStatus::timeout);
-  CHECK_EQ(failed.state, aqi::core::DriverInputState::apply_failed);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+  CHECK_EQ(failed.status, enenra::core::OperationStatus::timeout);
+  CHECK_EQ(failed.state, enenra::core::DriverInputState::apply_failed);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
 
 TEST_CASE("SCD4x defers pressure while a measurement command is in flight") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
   CHECK(bus.expect_write(kReady));
   auto service = driver->service(1'000);
-  CHECK_EQ(service.status, aqi::core::OperationStatus::pending);
+  CHECK_EQ(service.status, enenra::core::OperationStatus::pending);
 
-  const aqi::core::DriverInputUpdate pressure{
-      .capability = aqi::core::CapabilityId::atmospheric_pressure,
-      .state = aqi::core::DriverInputState::pending,
+  const enenra::core::DriverInputUpdate pressure{
+      .capability = enenra::core::CapabilityId::atmospheric_pressure,
+      .state = enenra::core::DriverInputState::pending,
       .metric =
           {
-              .capability = aqi::core::CapabilityId::atmospheric_pressure,
-              .value = aqi::core::MetricValue::from_float(1'000.0F),
+              .capability = enenra::core::CapabilityId::atmospheric_pressure,
+              .value = enenra::core::MetricValue::from_float(1'000.0F),
               .timestamp_ms = 1'000,
-              .quality = aqi::core::MetricQuality::valid,
-              .kind = aqi::core::MetricKind::canonical,
+              .quality = enenra::core::MetricQuality::valid,
+              .kind = enenra::core::MetricKind::canonical,
               .provenance = {"bme280", 0xB07660, 8},
               .has_value = true,
           },
   };
   const auto deferred = driver->update_input(pressure, 1'000);
-  CHECK_EQ(deferred.status, aqi::core::OperationStatus::pending);
-  CHECK_EQ(deferred.state, aqi::core::DriverInputState::pending);
+  CHECK_EQ(deferred.status, enenra::core::OperationStatus::pending);
+  CHECK_EQ(deferred.state, enenra::core::DriverInputState::pending);
   CHECK_EQ(deferred.next_action_ms, service.next_action_ms);
 
   const std::array<std::uint16_t, 1> not_ready{0};
   CHECK(bus.expect_read(not_ready));
   service = driver->service(service.next_action_ms);
-  CHECK_EQ(service.status, aqi::core::OperationStatus::not_ready);
+  CHECK_EQ(service.status, enenra::core::OperationStatus::not_ready);
 
   std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xE8, 0};
-  command[4] = aqi::sensors::sensirion::crc8({command.data() + 2, 2});
+  command[4] = enenra::sensors::sensirion::crc8({command.data() + 2, 2});
   CHECK(bus.expect_raw_write(command));
   const auto applied = driver->update_input(pressure, 1'001);
-  CHECK_EQ(applied.status, aqi::core::OperationStatus::ok);
-  CHECK_EQ(applied.state, aqi::core::DriverInputState::active);
+  CHECK_EQ(applied.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(applied.state, enenra::core::DriverInputState::active);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
 
 TEST_CASE("SCD4x provider has a static registry entry") {
-  aqi::core::SensorProviderRegistry registry;
+  enenra::core::SensorProviderRegistry registry;
   ScriptedI2cBus bus;
-  CHECK_EQ(aqi::sensors::register_scd4x_provider(registry), aqi::core::ProviderRegistryStatus::ok);
+  CHECK_EQ(enenra::sensors::register_scd4x_provider(registry),
+           enenra::core::ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
   CHECK(append_identity(bus));
   if (registry.providers().size() != 1 || !bus.matched()) {
@@ -444,63 +447,64 @@ TEST_CASE("SCD4x provider has a static registry entry") {
   }
 
   auto result = registry.begin_probe({0, 0x62}, 0);
-  for (std::size_t step = 0; step < 24 && result.probe.state == aqi::core::ProbeState::pending;
+  for (std::size_t step = 0; step < 24 && result.probe.state == enenra::core::ProbeState::pending;
        ++step) {
     result = registry.step_probe(bus, result.probe.next_action_ms);
   }
-  aqi::core::ISensorDriver* const driver = registry.create(bus);
-  CHECK_EQ(result.probe.state, aqi::core::ProbeState::matched);
+  enenra::core::ISensorDriver* const driver = registry.create(bus);
+  CHECK_EQ(result.probe.state, enenra::core::ProbeState::matched);
   CHECK_EQ(result.matched_provider, registry.providers()[0]);
   CHECK_NE(driver, nullptr);
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (driver != nullptr) {
     CHECK_EQ(driver->identity().manufacturer_serial,
-             aqi::core::ManufacturerSerial::from_numeric(kSerialNumber));
+             enenra::core::ManufacturerSerial::from_numeric(kSerialNumber));
   }
 }
 
 TEST_CASE("SCD4x provider maps transport and probe failures") {
-  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::nack), aqi::core::OperationStatus::nack);
-  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::timeout),
-           aqi::core::OperationStatus::timeout);
-  CHECK_EQ(aqi::core::map_io_status(aqi::core::IoStatus::bus_error),
-           aqi::core::OperationStatus::bus_error);
+  CHECK_EQ(enenra::core::map_io_status(enenra::core::IoStatus::nack),
+           enenra::core::OperationStatus::nack);
+  CHECK_EQ(enenra::core::map_io_status(enenra::core::IoStatus::timeout),
+           enenra::core::OperationStatus::timeout);
+  CHECK_EQ(enenra::core::map_io_status(enenra::core::IoStatus::bus_error),
+           enenra::core::OperationStatus::bus_error);
 
-  aqi::sensors::Scd4xProvider wrong_endpoint_provider;
+  enenra::sensors::Scd4xProvider wrong_endpoint_provider;
   const auto wrong_endpoint = wrong_endpoint_provider.begin_probe({0, 0x61}, 0);
-  CHECK_EQ(wrong_endpoint.state, aqi::core::ProbeState::no_match);
+  CHECK_EQ(wrong_endpoint.state, enenra::core::ProbeState::no_match);
 
-  aqi::sensors::Scd4xProvider timeout_provider;
+  enenra::sensors::Scd4xProvider timeout_provider;
   ScriptedI2cBus timeout_bus;
   CHECK(timeout_bus.expect_write(kWake));
   CHECK(timeout_bus.expect_write(kStop));
-  CHECK(timeout_bus.expect_write(kReinit, aqi::core::IoStatus::timeout));
+  CHECK(timeout_bus.expect_write(kReinit, enenra::core::IoStatus::timeout));
   const auto timeout = run_probe(timeout_provider, timeout_bus);
-  CHECK_EQ(timeout.state, aqi::core::ProbeState::failed);
-  CHECK_EQ(timeout.status, aqi::core::OperationStatus::timeout);
+  CHECK_EQ(timeout.state, enenra::core::ProbeState::failed);
+  CHECK_EQ(timeout.status, enenra::core::OperationStatus::timeout);
   CHECK(timeout_bus.consumed());
   CHECK(timeout_bus.matched());
 }
 
 TEST_CASE("SCD4x measurement quality transitions after warmup and shutdown") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(1'000).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(1'000).status, enenra::core::OperationStatus::ok);
   CHECK(append_measurement(bus));
 
   auto result = collect_measurement(*driver, 2'000);
   CHECK_EQ(result.metrics.size(), 3);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::operational);
   for (const auto& metric : result.metrics) {
-    CHECK_EQ(metric.quality, aqi::core::MetricQuality::degraded);
-    CHECK_EQ(metric.reason, aqi::core::QualityReason::warming_up);
+    CHECK_EQ(metric.quality, enenra::core::MetricQuality::degraded);
+    CHECK_EQ(metric.reason, enenra::core::QualityReason::warming_up);
     CHECK(metric.has_value);
   }
 
@@ -508,38 +512,38 @@ TEST_CASE("SCD4x measurement quality transitions after warmup and shutdown") {
   result = collect_measurement(*driver, result.next_action_ms + 120'000);
   CHECK_EQ(result.metrics.size(), 3);
   for (const auto& metric : result.metrics) {
-    CHECK_EQ(metric.quality, aqi::core::MetricQuality::valid);
+    CHECK_EQ(metric.quality, enenra::core::MetricQuality::valid);
   }
 
   CHECK(bus.expect_write(kStop));
   const auto shutdown = driver->shutdown(result.next_action_ms);
-  CHECK_EQ(shutdown.status, aqi::core::OperationStatus::ok);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::unavailable);
+  CHECK_EQ(shutdown.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::unavailable);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
 
 [[nodiscard]] bool append_failed_recovery_cycle(ScriptedI2cBus& bus) {
   return bus.expect_write(kWake) && bus.expect_write(kStop) &&
-         bus.expect_write(kReinit, aqi::core::IoStatus::timeout);
+         bus.expect_write(kReinit, enenra::core::IoStatus::timeout);
 }
 
 TEST_CASE("SCD4x successful recovery restarts warmup") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
 
-  aqi::core::DriverOperationResult result{};
+  enenra::core::DriverOperationResult result{};
   constexpr std::uint32_t kNativeTimeoutDetail = 0xA503U;
   for (std::size_t error = 0; error < 3; ++error) {
     CAPTURE(error);
-    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout,
+    CHECK(bus.expect_write(kReady, enenra::core::IoStatus::timeout,
                            error == 0 ? kNativeTimeoutDetail : 0U));
     result = driver->service(error == 0 ? 1'000 : result.next_action_ms);
     if (error == 0) {
@@ -554,37 +558,37 @@ TEST_CASE("SCD4x successful recovery restarts warmup") {
   for (std::size_t step = 0; step < 4; ++step) {
     result = driver->service(result.next_action_ms);
   }
-  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
   CHECK(append_measurement(bus, 850));
   result = collect_measurement(*driver, result.next_action_ms);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::operational);
   CHECK_EQ(result.metrics.size(), 3);
   if (result.metrics.size() == 3) {
-    CHECK_EQ(result.metrics[0].quality, aqi::core::MetricQuality::degraded);
+    CHECK_EQ(result.metrics[0].quality, enenra::core::MetricQuality::degraded);
   }
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
 
 TEST_CASE("SCD4x errors trigger bounded recovery and failed reprobe rate") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
 
-  aqi::core::DriverOperationResult result{};
+  enenra::core::DriverOperationResult result{};
   for (std::size_t error = 0; error < 3; ++error) {
     CAPTURE(error);
-    CHECK(bus.expect_write(kReady, aqi::core::IoStatus::timeout));
+    CHECK(bus.expect_write(kReady, enenra::core::IoStatus::timeout));
     result = driver->service(error == 0 ? 1'000 : result.next_action_ms);
   }
-  CHECK_EQ(driver->state(), aqi::core::DriverState::degraded);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::degraded);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 3);
   CHECK_EQ(result.next_action_ms, 4'000);
 
@@ -597,57 +601,58 @@ TEST_CASE("SCD4x errors trigger bounded recovery and failed reprobe rate") {
     result = driver->service(result.next_action_ms);
     CHECK_EQ(result.next_action_ms, expected_next[cycle]);
   }
-  CHECK_EQ(driver->state(), aqi::core::DriverState::failed);
-  CHECK_EQ(driver->service(result.next_action_ms - 1).status, aqi::core::OperationStatus::pending);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::failed);
+  CHECK_EQ(driver->service(result.next_action_ms - 1).status,
+           enenra::core::OperationStatus::pending);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
 
 TEST_CASE("SCD4x malformed measurement is not emitted") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
   CHECK(append_measurement(bus, 800, 26'214, 32'768, true));
   const auto result = collect_measurement(*driver, 1'000);
   CHECK(result.metrics.empty());
-  CHECK_EQ(result.status, aqi::core::OperationStatus::checksum_mismatch);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::checksum_mismatch);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
 }
 
 TEST_CASE("SCD4x handles NACK, not-ready, and range rejection") {
-  aqi::sensors::Scd4xProvider provider;
+  enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
-  aqi::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(bus.expect_write(kStart));
-  CHECK_EQ(driver->start(0).status, aqi::core::OperationStatus::ok);
-  CHECK(bus.expect_write(kReady, aqi::core::IoStatus::nack));
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
+  CHECK(bus.expect_write(kReady, enenra::core::IoStatus::nack));
   auto result = driver->service(1'000);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::nack);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::nack);
   CHECK(result.metrics.empty());
-  CHECK_EQ(driver->diagnostics().last_error.status, aqi::core::OperationStatus::nack);
-  CHECK_EQ(driver->diagnostics().last_error.context, aqi::core::OperationContext::measurement);
+  CHECK_EQ(driver->diagnostics().last_error.status, enenra::core::OperationStatus::nack);
+  CHECK_EQ(driver->diagnostics().last_error.context, enenra::core::OperationContext::measurement);
 
   const std::array<std::uint16_t, 1> not_ready_words{0};
   CHECK(bus.expect_write(kReady));
   CHECK(bus.expect_read(not_ready_words));
   result = driver->service(result.next_action_ms);
   result = driver->service(result.next_action_ms);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::not_ready);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
   CHECK(result.metrics.empty());
 
   CHECK(append_measurement(bus, 40'001));
   result = collect_measurement(*driver, result.next_action_ms);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::invalid_measurement);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::invalid_measurement);
   CHECK(result.metrics.empty());
   CHECK(bus.consumed());
   CHECK(bus.matched());

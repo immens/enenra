@@ -32,7 +32,7 @@ dependency on BME280 or any other physical source.
 | Positive identity and shared wire codec | `DISC-001`-`DISC-005`, `SGP30-001`, `TEST-004` | Official CRC/command vectors plus positive and negative serial/feature-set fake-I2C cases in `sensirion_i2c_test`, `sgp30_protocol_test`, and `sgp30_driver_test` |
 | Runtime acquisition and lifecycle | `DRV-001`-`DRV-005`, `DRV-007`-`DRV-009`, `SGP30-002`-`SGP30-005` | Deterministic command/read timing, 15-sample initialization, range validation, exact cadence, recovery, failed re-probe, maintenance rejection, and shutdown cases in `sgp30_driver_test` |
 | Derived humidity input | `DRV-026`-`DRV-035`, `SGP30-006`, `SGP30-007`, `DATA-024`-`DATA-026` | Formula/provenance evaluator tests, fixed-point command vectors, driver-input pacing/error cases, and generic reinitialization reapplication coverage |
-| TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `aqi_pipeline_test` |
+| TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `enenra_pipeline_test` |
 | Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
 
 Selected-hardware evidence positively identified manufacturer serial `<sensor-serial>` at `0x58`, kept

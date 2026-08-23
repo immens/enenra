@@ -13,7 +13,7 @@ main/
     platform/                private ESP-IDF I2C/NVS and physical-output adapters
     diagnostics/             target-only resource diagnostics and shared cycle-log layout
 components/
-    aqi_core/                mandatory hardware-independent contracts and processing
+    enenra_core/                mandatory hardware-independent contracts and processing
     sensirion_i2c/           shared Sensirion word/CRC protocol support
     rgb_status/              optional presentation projection and physical RGB adapter
     ssd1306_summary/         optional temporary 128x64 fixed-summary projection

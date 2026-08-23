@@ -1,9 +1,9 @@
 add_executable(scd4x_protocol_test scd4x_protocol_test.cpp)
-target_link_libraries(scd4x_protocol_test PRIVATE scd4x_host aqi_doctest_main)
-aqi_configure_host_target(scd4x_protocol_test)
+target_link_libraries(scd4x_protocol_test PRIVATE scd4x_host enenra_doctest_main)
+enenra_configure_host_target(scd4x_protocol_test)
 add_test(NAME scd4x_protocol_test COMMAND scd4x_protocol_test)
 
 add_executable(scd4x_driver_test scd4x_driver_test.cpp)
-target_link_libraries(scd4x_driver_test PRIVATE scd4x_host aqi_doctest_main)
-aqi_configure_host_target(scd4x_driver_test)
+target_link_libraries(scd4x_driver_test PRIVATE scd4x_host enenra_doctest_main)
+enenra_configure_host_target(scd4x_driver_test)
 add_test(NAME scd4x_driver_test COMMAND scd4x_driver_test)

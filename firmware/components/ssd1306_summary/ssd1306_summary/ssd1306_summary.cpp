@@ -1,4 +1,4 @@
-#include "aqi/presentation/ssd1306_summary.h"
+#include "enenra/presentation/ssd1306_summary.h"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace aqi::presentation {
+namespace enenra::presentation {
 namespace {
 
 using Row = Ssd1306TextFrame::Row;
@@ -550,4 +550,4 @@ bool Ssd1306SummaryProjector::same_animation_identity(const Ssd1306SummaryConten
          std::strcmp(left.message.data(), right.message.data()) == 0;
 }
 
-}  // namespace aqi::presentation
+}  // namespace enenra::presentation

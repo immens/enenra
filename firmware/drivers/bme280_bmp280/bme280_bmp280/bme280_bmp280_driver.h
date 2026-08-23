@@ -7,13 +7,13 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/core/driver_lifecycle.h"
-#include "aqi/core/sensor_driver.h"
-#include "aqi/core/sensor_registry.h"
-#include "aqi/sensors/bme280_bmp280_registration.h"
 #include "bme280_bmp280_protocol.h"
+#include "enenra/core/driver_lifecycle.h"
+#include "enenra/core/sensor_driver.h"
+#include "enenra/core/sensor_registry.h"
+#include "enenra/sensors/bme280_bmp280_registration.h"
 
-namespace aqi::sensors {
+namespace enenra::sensors {
 
 class Bme280Bmp280Driver final : public core::ISensorDriver {
  public:
@@ -103,4 +103,4 @@ class Bme280Bmp280Provider final : public core::ISensorDriverProvider {
   Bme280Bmp280Driver driver_;
 };
 
-}  // namespace aqi::sensors
+}  // namespace enenra::sensors

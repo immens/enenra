@@ -7,9 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "aqi/core/metric.h"
+#include "enenra/core/metric.h"
 
-namespace aqi::presentation::timing {
+namespace enenra::presentation::timing {
 
 inline constexpr core::MonotonicTimeMs kFaultPeriodMs = 60'000;
 inline constexpr core::MonotonicTimeMs kRecoveryPeriodMs = 30'000;
@@ -61,4 +61,4 @@ inline constexpr std::array<std::uint8_t, 121> kBaseTransitionProgress{
 inline constexpr core::MonotonicTimeMs kBaseTransitionDurationMs =
     kAnimationStepMs * (kBaseTransitionProgress.size() - 1U);
 
-}  // namespace aqi::presentation::timing
+}  // namespace enenra::presentation::timing

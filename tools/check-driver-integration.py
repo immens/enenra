@@ -20,20 +20,20 @@ MAIN_CMAKE = (FIRMWARE / "main/CMakeLists.txt").read_text(encoding="utf-8")
 APP_MAIN = (FIRMWARE / "main/app_main.cpp").read_text(encoding="utf-8")
 MAIN_KCONFIG = (FIRMWARE / "main/Kconfig.projbuild").read_text(encoding="utf-8")
 
-CONFIG_RE = re.compile(r"(?m)^\s*config\s+(AQI_DRIVER_[A-Z0-9_]+)\s*$")
+CONFIG_RE = re.compile(r"(?m)^\s*config\s+(ENENRA_DRIVER_[A-Z0-9_]+)\s*$")
 LIVE_CAPACITY_FIELDS = {
-    "PROVIDERS": "AQI_PROFILE_SENSOR_PROVIDER_COUNT",
-    "INSTANCES": "AQI_PROFILE_SENSOR_DRIVER_COUNT",
-    "ENDPOINTS": "AQI_PROFILE_SENSOR_ENDPOINT_COUNT",
-    "SOURCES": "AQI_PROFILE_SENSOR_SOURCE_COUNT",
-    "INPUTS": "AQI_PROFILE_DRIVER_INPUT_COUNT",
+    "PROVIDERS": "ENENRA_PROFILE_SENSOR_PROVIDER_COUNT",
+    "INSTANCES": "ENENRA_PROFILE_SENSOR_DRIVER_COUNT",
+    "ENDPOINTS": "ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT",
+    "SOURCES": "ENENRA_PROFILE_SENSOR_SOURCE_COUNT",
+    "INPUTS": "ENENRA_PROFILE_DRIVER_INPUT_COUNT",
 }
 CAPACITY_FIELDS = {
     **LIVE_CAPACITY_FIELDS,
-    "INVENTORY_DEVICES": "AQI_PROFILE_ACCEPTED_INVENTORY_COUNT",
+    "INVENTORY_DEVICES": "ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT",
 }
 CAPACITY_RE = re.compile(
-    rf"(?m)^\s*config\s+(AQI_CAPACITY_[A-Z0-9_]+_(?:{'|'.join(CAPACITY_FIELDS)}))\s*$"
+    rf"(?m)^\s*config\s+(ENENRA_CAPACITY_[A-Z0-9_]+_(?:{'|'.join(CAPACITY_FIELDS)}))\s*$"
 )
 REGISTER_RE = re.compile(r"\b(register_[a-z0-9_]+_provider)\s*\(")
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
@@ -86,14 +86,14 @@ def main() -> int:
     expected_capacity_symbols: set[str] = set()
     declared_capacity_symbols: set[str] = set()
 
-    if not re.search(r"(?m)^\s*config\s+AQI_SENSOR_STATION\s*$", MAIN_KCONFIG):
-        fail("firmware/main/Kconfig.projbuild must define hidden AQI_SENSOR_STATION", failures)
+    if not re.search(r"(?m)^\s*config\s+ENENRA_SENSOR_STATION\s*$", MAIN_KCONFIG):
+        fail("firmware/main/Kconfig.projbuild must define hidden ENENRA_SENSOR_STATION", failures)
     for path, text in (
         ("firmware/main/CMakeLists.txt", MAIN_CMAKE),
         ("firmware/main/app_main.cpp", APP_MAIN),
     ):
-        if "CONFIG_AQI_SENSOR_STATION" not in text:
-            fail(f"{path} must gate station composition with CONFIG_AQI_SENSOR_STATION", failures)
+        if "CONFIG_ENENRA_SENSOR_STATION" not in text:
+            fail(f"{path} must gate station composition with CONFIG_ENENRA_SENSOR_STATION", failures)
 
     for directory in sorted(path for path in DRIVERS.iterdir() if path.is_dir()):
         kconfig_path = directory / "Kconfig"
@@ -104,12 +104,12 @@ def main() -> int:
         kconfig = kconfig_path.read_text(encoding="utf-8")
         matches = list(CONFIG_RE.finditer(kconfig))
         if len(matches) != 1:
-            fail(f"{directory.relative_to(ROOT)} must declare exactly one AQI_DRIVER_* flag", failures)
+            fail(f"{directory.relative_to(ROOT)} must declare exactly one ENENRA_DRIVER_* flag", failures)
             continue
 
         config = matches[0].group(1)
         drivers.append((directory, config))
-        family = config.removeprefix("AQI_DRIVER_")
+        family = config.removeprefix("ENENRA_DRIVER_")
         config_token = f"CONFIG_{config}"
         block = config_block(kconfig, matches[0])
         cmake = cmake_path.read_text(encoding="utf-8")
@@ -120,7 +120,7 @@ def main() -> int:
         )
 
         component_capacity_symbols = {
-            f"AQI_CAPACITY_{family}_{field}" for field in CAPACITY_FIELDS
+            f"ENENRA_CAPACITY_{family}_{field}" for field in CAPACITY_FIELDS
         }
         expected_capacity_symbols.update(component_capacity_symbols)
         declared_capacity_symbols.update(CAPACITY_RE.findall(kconfig))
@@ -142,8 +142,8 @@ def main() -> int:
                     failures,
                 )
 
-        if not re.search(r"(?m)^\s*select\s+AQI_SENSOR_STATION\s*$", block):
-            fail(f"{kconfig_path.relative_to(ROOT)}: {config} must select AQI_SENSOR_STATION", failures)
+        if not re.search(r"(?m)^\s*select\s+ENENRA_SENSOR_STATION\s*$", block):
+            fail(f"{kconfig_path.relative_to(ROOT)}: {config} must select ENENRA_SENSOR_STATION", failures)
         if config_token not in cmake:
             fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
         if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
@@ -167,7 +167,7 @@ def main() -> int:
             )
 
         registration_headers = sorted(
-            (directory / "include/aqi/sensors").glob("*_registration.h")
+            (directory / "include/enenra/sensors").glob("*_registration.h")
         )
         if len(registration_headers) != 1:
             fail(
@@ -242,9 +242,9 @@ def main() -> int:
             if re.search(rf"(?m)^{re.escape(config_token)}=y$", no_sensors_config):
                 fail(f"no-sensors target config unexpectedly enables {config_token}", failures)
 
-            family = config.removeprefix("AQI_DRIVER_")
+            family = config.removeprefix("ENENRA_DRIVER_")
             for field in CAPACITY_FIELDS:
-                symbol = f"AQI_CAPACITY_{family}_{field}"
+                symbol = f"ENENRA_CAPACITY_{family}_{field}"
                 default_value = configured_integer(default_config, symbol)
                 no_sensors_value = configured_integer(no_sensors_config, symbol)
                 if default_value is None:

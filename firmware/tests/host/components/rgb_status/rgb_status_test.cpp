@@ -1,4 +1,4 @@
-#include "aqi/presentation/rgb_status.h"
+#include "enenra/presentation/rgb_status.h"
 
 #include <doctest/doctest.h>
 
@@ -7,15 +7,15 @@
 
 namespace {
 
-using aqi::core::ConditionLevel;
-using aqi::core::DriverState;
-using aqi::core::StationDeviceSnapshot;
-using aqi::core::StationSnapshot;
-using aqi::presentation::RgbChannels;
-using aqi::presentation::RgbStatusColor;
-using aqi::presentation::RgbStatusProjector;
-using aqi::presentation::RgbSystemFaults;
-using aqi::presentation::scale_brightness;
+using enenra::core::ConditionLevel;
+using enenra::core::DriverState;
+using enenra::core::StationDeviceSnapshot;
+using enenra::core::StationSnapshot;
+using enenra::presentation::IndicatorBrightnessLevel;
+using enenra::presentation::RgbChannels;
+using enenra::presentation::RgbStatusColor;
+using enenra::presentation::RgbStatusProjector;
+using enenra::presentation::RgbSystemFaults;
 
 [[nodiscard]] StationSnapshot snapshot(const ConditionLevel level,
                                        const DriverState state = DriverState::operational) {
@@ -128,12 +128,51 @@ TEST_CASE("RGB environmental transition is eased and same-state publication does
   CHECK_EQ(projector.frame(10'200U).channels, RgbChannels{.red = 20U});
 }
 
-TEST_CASE("RGB master brightness scales all physical channels with rounding and clamping") {
-  CHECK_EQ(scale_brightness(RgbChannels{.red = 20U, .green = 10U, .blue = 48U}, 35U),
-           RgbChannels{.red = 7U, .green = 4U, .blue = 17U});
-  CHECK_EQ(scale_brightness(RgbChannels{.red = 20U, .green = 10U, .blue = 48U}, 0U), RgbChannels{});
-  CHECK_EQ(scale_brightness(RgbChannels{.red = 20U, .green = 10U, .blue = 48U}, 150U),
-           RgbChannels{.red = 20U, .green = 10U, .blue = 48U});
+TEST_CASE("RGB brightness levels select direct calibrated output before interpolation") {
+  const StationSnapshot model = snapshot(ConditionLevel::very_poor);
+
+  RgbStatusProjector bright;
+  bright.update(nullptr, {}, 0U);
+  bright.update(&model, {}, 7'000U);
+  CHECK_EQ(bright.frame(8'200U).channels, RgbChannels{.red = 20U});
+
+  RgbStatusProjector normal;
+  normal.set_brightness_level(IndicatorBrightnessLevel::normal, 0U);
+  normal.update(nullptr, {}, 0U);
+  normal.update(&model, {}, 7'000U);
+  CHECK_EQ(normal.frame(8'200U).channels, RgbChannels{.red = 11U});
+
+  RgbStatusProjector dim;
+  dim.set_brightness_level(IndicatorBrightnessLevel::dim, 0U);
+  dim.update(nullptr, {}, 0U);
+  dim.update(&model, {}, 7'000U);
+  CHECK_EQ(dim.frame(8'200U).channels, RgbChannels{.red = 4U});
+
+  RgbStatusProjector off;
+  off.set_brightness_level(IndicatorBrightnessLevel::off, 0U);
+  off.update(nullptr, {}, 0U);
+  off.update(&model, {}, 7'000U);
+  CHECK_EQ(off.frame(8'200U).channels, RgbChannels{});
+}
+
+TEST_CASE("RGB contributes one exact ordinary live configuration descriptor") {
+  enenra::core::ConfigurationRegistry registry;
+  CHECK_EQ(enenra::presentation::register_rgb_configuration(registry),
+           enenra::core::ConfigurationRegistryStatus::ok);
+  CHECK_EQ(registry.descriptors().size(), 1U);
+  const auto& descriptor = registry.descriptors()[0];
+  CHECK_EQ(descriptor.key, "indicator.brightness_level");
+  CHECK_EQ(descriptor.default_value.scalar, 3U);
+  CHECK_EQ(descriptor.minimum.scalar, 0U);
+  CHECK_EQ(descriptor.maximum.scalar, 3U);
+  CHECK_EQ(descriptor.allowed_values.size(), 4U);
+  CHECK_EQ(descriptor.allowed_values[0].token, "off");
+  CHECK_EQ(descriptor.allowed_values[1].token, "dim");
+  CHECK_EQ(descriptor.allowed_values[2].token, "normal");
+  CHECK_EQ(descriptor.allowed_values[3].token, "bright");
+  CHECK_EQ(descriptor.mutability, enenra::core::SettingMutability::live);
+  CHECK_EQ(descriptor.sensitivity, enenra::core::SettingSensitivity::non_secret);
+  CHECK_EQ(descriptor.disclosure, enenra::core::SettingDisclosure::ordinary);
 }
 
 TEST_CASE("RGB recovery pulse returns to the environmental base without restart on publication") {

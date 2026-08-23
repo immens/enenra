@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <limits>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 
 namespace {
 
@@ -17,7 +17,7 @@ template <std::size_t Size>
     const std::array<std::uint16_t, Size>& words) noexcept {
   std::array<std::uint8_t, Size * 3> frame{};
   for (std::size_t index = 0; index < words.size(); ++index) {
-    const auto encoded = aqi::sensors::sensirion::encode_word(words[index]);
+    const auto encoded = enenra::sensors::sensirion::encode_word(words[index]);
     frame[index * 3] = encoded[0];
     frame[index * 3 + 1] = encoded[1];
     frame[index * 3 + 2] = encoded[2];
@@ -48,8 +48,8 @@ template <std::size_t Size>
 
 TEST_CASE("SPS30 identity decoder requires exact product and hexadecimal serial") {
   constexpr std::array<std::uint8_t, 8> product{'0', '0', '0', '8', '0', '0', '0', '0'};
-  CHECK_EQ(aqi::sensors::sps30::decode_product_type(encode_text(product)),
-           aqi::sensors::sps30::IdentityDecodeStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::decode_product_type(encode_text(product)),
+           enenra::sensors::sps30::IdentityDecodeStatus::ok);
 
   std::array<std::uint8_t, 32> serial{};
   constexpr std::array<std::uint8_t, 16> serial_text{'A', 'B', 'C', 'D', '0', '1', '2', '3',
@@ -58,74 +58,76 @@ TEST_CASE("SPS30 identity decoder requires exact product and hexadecimal serial"
     serial[index] = serial_text[index];
   }
   std::uint64_t decoded{};
-  CHECK_EQ(aqi::sensors::sps30::decode_serial_number(encode_text(serial), decoded),
-           aqi::sensors::sps30::IdentityDecodeStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::decode_serial_number(encode_text(serial), decoded),
+           enenra::sensors::sps30::IdentityDecodeStatus::ok);
   CHECK_EQ(decoded, 0xABCD0123456789EFULL);
 
   auto wrong_product = encode_text(product);
   wrong_product[1] = '1';
-  wrong_product[2] = aqi::sensors::sensirion::crc8({wrong_product.data(), 2});
-  CHECK_EQ(aqi::sensors::sps30::decode_product_type(wrong_product),
-           aqi::sensors::sps30::IdentityDecodeStatus::unexpected_product);
+  wrong_product[2] = enenra::sensors::sensirion::crc8({wrong_product.data(), 2});
+  CHECK_EQ(enenra::sensors::sps30::decode_product_type(wrong_product),
+           enenra::sensors::sps30::IdentityDecodeStatus::unexpected_product);
   auto bad_crc = encode_text(serial);
   bad_crc[2] ^= 0xFFU;
-  CHECK_EQ(aqi::sensors::sps30::decode_serial_number(bad_crc, decoded),
-           aqi::sensors::sps30::IdentityDecodeStatus::crc_mismatch);
+  CHECK_EQ(enenra::sensors::sps30::decode_serial_number(bad_crc, decoded),
+           enenra::sensors::sps30::IdentityDecodeStatus::crc_mismatch);
 }
 
 TEST_CASE("SPS30 float decoder separates admissibility from guaranteed accuracy") {
   const std::array<float, 10> values{1.0F,  2.0F,  3.0F,  4.0F,   20.0F,
                                      40.0F, 60.0F, 80.0F, 100.0F, 0.5F};
-  aqi::sensors::sps30::Measurement measurement{};
-  CHECK_EQ(aqi::sensors::sps30::decode_measurement(measurement_frame(values), measurement),
-           aqi::sensors::sps30::DecodeStatus::ok);
+  enenra::sensors::sps30::Measurement measurement{};
+  CHECK_EQ(enenra::sensors::sps30::decode_measurement(measurement_frame(values), measurement),
+           enenra::sensors::sps30::DecodeStatus::ok);
   CHECK_EQ(measurement.values, values);
-  auto validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
-  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
+  auto validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
 
   measurement.values = {1'000.0F, 1'001.0F, 1'002.0F, 1'003.0F, 20.0F,
                         40.0F,    60.0F,    80.0F,    100.0F,   0.5F};
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
-  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x000FU);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x000FU);
 
   measurement.values = {1.0F,     2.0F,     3.0F,     4.0F,     3'000.0F,
                         3'001.0F, 3'002.0F, 3'003.0F, 3'004.0F, 0.5F};
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
-  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x01F0U);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0x01F0U);
 
   measurement.values = values;
   measurement.values[1] = -0.1F;
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::below_range);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::below_range);
   CHECK_EQ(validation.value_index, 1);
   CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(-0.1F));
 
   measurement.values = values;
   measurement.values[6] = std::numeric_limits<float>::quiet_NaN();
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::not_finite);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::not_finite);
   CHECK_EQ(validation.value_index, 6);
   CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(measurement.values[6]));
 
   measurement.values = values;
   measurement.values[9] = 100.0F;
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::ok);
-  CHECK_EQ(aqi::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status, enenra::sensors::sps30::MeasurementValidationStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::accuracy_not_guaranteed_mask(measurement), 0U);
 
   measurement.values = values;
   measurement.values[2] = 1.5F;
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status,
+           enenra::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
   CHECK_EQ(validation.value_index, 2);
   CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(1.5F));
   measurement.values = values;
   measurement.values[7] = 50.0F;
-  validation = aqi::sensors::sps30::validate_measurement(measurement);
-  CHECK_EQ(validation.status, aqi::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
+  validation = enenra::sensors::sps30::validate_measurement(measurement);
+  CHECK_EQ(validation.status,
+           enenra::sensors::sps30::MeasurementValidationStatus::inconsistent_bins);
   CHECK_EQ(validation.value_index, 7);
   CHECK_EQ(validation.value_bits, std::bit_cast<std::uint32_t>(50.0F));
 }
@@ -133,31 +135,31 @@ TEST_CASE("SPS30 float decoder separates admissibility from guaranteed accuracy"
 TEST_CASE("SPS30 data-ready decoder rejects CRC corruption") {
   bool ready{};
   auto frame = encode_words(std::array<std::uint16_t, 1>{1});
-  CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
-           aqi::sensors::sps30::DecodeStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::decode_data_ready(frame, ready),
+           enenra::sensors::sps30::DecodeStatus::ok);
   CHECK(ready);
   frame[2] ^= 0x01U;
-  CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
-           aqi::sensors::sps30::DecodeStatus::crc_mismatch);
+  CHECK_EQ(enenra::sensors::sps30::decode_data_ready(frame, ready),
+           enenra::sensors::sps30::DecodeStatus::crc_mismatch);
 
   frame = encode_words(std::array<std::uint16_t, 1>{2});
-  CHECK_EQ(aqi::sensors::sps30::decode_data_ready(frame, ready),
-           aqi::sensors::sps30::DecodeStatus::invalid_value);
+  CHECK_EQ(enenra::sensors::sps30::decode_data_ready(frame, ready),
+           enenra::sensors::sps30::DecodeStatus::invalid_value);
 }
 
 TEST_CASE("SPS30 device status decoder preserves the complete CRC-protected register") {
-  constexpr std::uint32_t raw_status =
-      aqi::sensors::sps30::kDeviceStatusSpeedWarning | aqi::sensors::sps30::kDeviceStatusFanError;
+  constexpr std::uint32_t raw_status = enenra::sensors::sps30::kDeviceStatusSpeedWarning |
+                                       enenra::sensors::sps30::kDeviceStatusFanError;
   const auto frame = encode_words(std::array<std::uint16_t, 2>{
       static_cast<std::uint16_t>(raw_status >> 16U), static_cast<std::uint16_t>(raw_status)});
   std::uint32_t decoded{};
-  CHECK_EQ(aqi::sensors::sps30::decode_device_status(frame, decoded),
-           aqi::sensors::sps30::DecodeStatus::ok);
+  CHECK_EQ(enenra::sensors::sps30::decode_device_status(frame, decoded),
+           enenra::sensors::sps30::DecodeStatus::ok);
   CHECK_EQ(decoded, raw_status);
   auto bad_crc = frame;
   bad_crc[5] ^= 0x01U;
-  CHECK_EQ(aqi::sensors::sps30::decode_device_status(bad_crc, decoded),
-           aqi::sensors::sps30::DecodeStatus::crc_mismatch);
+  CHECK_EQ(enenra::sensors::sps30::decode_device_status(bad_crc, decoded),
+           enenra::sensors::sps30::DecodeStatus::crc_mismatch);
 }
 
 }  // namespace

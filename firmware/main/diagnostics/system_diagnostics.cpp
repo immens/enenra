@@ -1,6 +1,6 @@
 #include "diagnostics/system_diagnostics.h"
 
-#if defined(AQI_SYSTEM_DIAGNOSTICS_ENABLED)
+#if defined(ENENRA_SYSTEM_DIAGNOSTICS_ENABLED)
 
 #include <algorithm>
 #include <cinttypes>
@@ -18,7 +18,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
-namespace aqi::diagnostics {
+namespace enenra::diagnostics {
 namespace {
 
 constexpr char kSystemLogTag[] = "system";
@@ -104,7 +104,7 @@ void log_resource_snapshot(const std::uint64_t cycle_id, const char* const phase
       used_percent_hundredths(CONFIG_ESP_MAIN_TASK_STACK_SIZE, station_stack_min_free_bytes);
 
   ESP_LOGD(kSystemLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=system.resources uptime_ms=%" PRIu64
            " internal_total_bytes=%zu internal_free_bytes=%zu internal_used_pct=%" PRIu32
            ".%02" PRIu32 " internal_min_free_bytes=%zu internal_peak_used_pct=%" PRIu32
@@ -134,7 +134,7 @@ void log_system_startup() noexcept {
   const std::string_view reason_name = reset_reason_name(reason);
 
   ESP_LOGD(kSystemLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=system.platform target=esp32s3 cores=%u revision=%u configured_cpu_mhz=%u"
            " reset_reason=%.*s reset_code=%u internal_total_bytes=%zu psram_total_bytes=%zu"
            " cpu_load_monitoring=disabled",
@@ -182,7 +182,7 @@ void SystemDiagnostics::observe_cycle(const std::uint64_t cycle_id,
   const std::uint32_t wall_share_pct =
       share_percent_hundredths(accumulated_cycle_elapsed_us_, window_elapsed_us);
   ESP_LOGD(kSystemLogTag,
-           AQI_CYCLE_LOG_PREFIX
+           ENENRA_CYCLE_LOG_PREFIX
            "event=system.scheduler window_ms=%" PRIu64 " cycles=%" PRIu32
            " station_cycle_wall_total_us=%" PRIu64 " station_cycle_wall_max_us=%" PRIu64
            " station_cycle_wall_share_pct=%" PRIu32 ".%02" PRIu32 " scheduler_late_max_ms=%" PRIu64,
@@ -197,6 +197,6 @@ void SystemDiagnostics::observe_cycle(const std::uint64_t cycle_id,
   cycle_count_ = 0U;
 }
 
-}  // namespace aqi::diagnostics
+}  // namespace enenra::diagnostics
 
 #endif

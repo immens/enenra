@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace aqi::sensors::scd4x {
+namespace enenra::sensors::scd4x {
 
 enum class Variant : std::uint8_t {
   scd40,
@@ -77,4 +77,4 @@ struct Measurement {
 
 [[nodiscard]] Measurement convert_measurement(RawMeasurement raw) noexcept;
 
-}  // namespace aqi::sensors::scd4x
+}  // namespace enenra::sensors::scd4x

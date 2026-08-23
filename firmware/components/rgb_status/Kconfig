@@ -1,42 +1,45 @@
-menu "AQI presentation outputs"
+menu "Indoor environment presentation outputs"
 
-    config AQI_OUTPUT_RGB
+    config ENENRA_OUTPUT_RGB
         bool "Enable the on-board RGB status output"
         default y
         help
             Compile the complete-StationModel RGB projection and the bounded
             ESP-IDF RMT adapter for the reference board's on-board WS2812B.
 
-    config AQI_RGB_DATA_GPIO
+    config ENENRA_RGB_DATA_GPIO
         int "On-board RGB data GPIO"
         range 0 48
         default 48
-        depends on AQI_OUTPUT_RGB
+        depends on ENENRA_OUTPUT_RGB
         help
             Verified AI-S3 reference-board GPIO connected to the WS2812B data
             input. Keep this value in the board profile rather than in driver
             or presentation logic.
 
-    config AQI_RGB_PIXEL_COUNT
+    config ENENRA_RGB_PIXEL_COUNT
         int "Pixels in the status-light chain"
         range 1 64
         default 1
-        depends on AQI_OUTPUT_RGB
+        depends on ENENRA_OUTPUT_RGB
         help
             Number of serial WS2812-compatible pixels driven by this hardware
             profile. The current AI-S3 profile contains one on-board pixel;
             a later enclosure-lighting profile may select a bounded chain.
 
-    config AQI_RGB_BRIGHTNESS_PERCENT
-        int "RGB master brightness"
-        range 1 100
-        default 100
-        depends on AQI_OUTPUT_RGB
+    config ENENRA_RGB_BRIGHTNESS_LEVEL
+        int "RGB master brightness level"
+        range 0 3
+        default 3
+        depends on ENENRA_OUTPUT_RGB
         help
-            Physical master-brightness percentage applied after semantic color
-            and animation projection. The open reference board keeps the full
-            semantic range to minimize visible 8-bit quantization without a
-            diffuser. A later runtime configuration may replace this
-            build-profile value without changing semantics.
+            Product-profile default for the runtime levels off, dim, normal,
+            and bright. The open reference board uses bright. Each level owns
+            calibrated physical values rather than scaling a quantized frame.
+
+    config ENENRA_CAPACITY_RGB_SETTINGS
+        int
+        default 1 if ENENRA_OUTPUT_RGB
+        default 0
 
 endmenu

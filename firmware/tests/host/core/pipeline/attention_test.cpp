@@ -1,4 +1,4 @@
-#include "aqi/core/attention.h"
+#include "enenra/core/attention.h"
 
 #include <doctest/doctest.h>
 
@@ -7,17 +7,17 @@
 
 namespace {
 
-using aqi::core::ActionId;
-using aqi::core::AttentionEvaluator;
-using aqi::core::AttentionInputs;
-using aqi::core::CapabilityId;
-using aqi::core::ConditionLevel;
-using aqi::core::FactorId;
-using aqi::core::Metric;
-using aqi::core::MetricKind;
-using aqi::core::MetricQuality;
-using aqi::core::MetricValue;
-using aqi::core::QualityReason;
+using enenra::core::ActionId;
+using enenra::core::AttentionEvaluator;
+using enenra::core::AttentionInputs;
+using enenra::core::CapabilityId;
+using enenra::core::ConditionLevel;
+using enenra::core::FactorId;
+using enenra::core::Metric;
+using enenra::core::MetricKind;
+using enenra::core::MetricQuality;
+using enenra::core::MetricValue;
+using enenra::core::QualityReason;
 
 [[nodiscard]] Metric value(const CapabilityId capability, const float number,
                            const std::uint64_t timestamp = 0,
@@ -30,7 +30,7 @@ using aqi::core::QualityReason;
       .quality = quality,
       .reason = reason,
       .kind = MetricKind::canonical,
-      .provenance = {"test", 1, aqi::core::capability_bit(capability)},
+      .provenance = {"test", 1, enenra::core::capability_bit(capability)},
       .has_value = true,
   };
 }
@@ -56,7 +56,7 @@ using aqi::core::QualityReason;
       .quality = quality,
       .reason = reason,
       .kind = MetricKind::canonical,
-      .provenance = {"test", 2, aqi::core::capability_bit(capability)},
+      .provenance = {"test", 2, enenra::core::capability_bit(capability)},
       .has_value = true,
   };
 }
@@ -190,7 +190,7 @@ TEST_CASE("particulate evaluator uses values whose manufacturer accuracy is not 
                                 .voc_enabled = false,
                                 .comfort_enabled = true,
                                 .particulate_enabled = true}};
-  aqi::core::AttentionSnapshot snapshot{};
+  enenra::core::AttentionSnapshot snapshot{};
   for (std::uint64_t second = 0; second < 300; ++second) {
     const std::uint64_t timestamp = second * 1'000U;
     AttentionInputs sample = particulate_inputs(3'541.34326F, 4'000.0F, timestamp);
@@ -394,7 +394,7 @@ TEST_CASE("attention evaluator emits the derived metric contract") {
     CHECK_EQ(metric.kind, MetricKind::derived);
     CHECK_EQ(metric.timestamp_ms, 123);
     CHECK_EQ(metric.provenance.producer_id, AttentionEvaluator::kProfileId);
-    CHECK_EQ(metric.value.type, aqi::core::capability_descriptor(metric.capability).value_type);
+    CHECK_EQ(metric.value.type, enenra::core::capability_descriptor(metric.capability).value_type);
   }
 }
 

@@ -7,11 +7,11 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/core/profile_capacity.h"
-#include "aqi/core/sensor_driver.h"
 #include "driver/i2c_master.h"
+#include "enenra/core/profile_capacity.h"
+#include "enenra/core/sensor_driver.h"
 
-namespace aqi::station {
+namespace enenra::station {
 
 /// Target controller and GPIO assignment for one physically independent I2C bus.
 struct I2cBusHardwareProfile {
@@ -106,4 +106,4 @@ class EspI2cBus final : public core::II2cBus {
   std::array<DeviceSlot, core::kSensorEndpointCapacity> devices_{};
 };
 
-}  // namespace aqi::station
+}  // namespace enenra::station

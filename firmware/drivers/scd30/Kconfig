@@ -1,40 +1,40 @@
-menu "AQI sensor drivers"
+menu "Indoor environment sensor drivers"
 
-    config AQI_DRIVER_SCD30
+    config ENENRA_DRIVER_SCD30
         bool "Enable the SCD30 driver"
         default y
-        select AQI_SENSOR_STATION
+        select ENENRA_SENSOR_STATION
         help
             Compile the SCD30 provider, runtime driver, and current target
             composition path. Disable this option to remove their code and
             inactive registrations from the firmware image.
 
-    config AQI_CAPACITY_SCD30_PROVIDERS
+    config ENENRA_CAPACITY_SCD30_PROVIDERS
         int
-        default 1 if AQI_DRIVER_SCD30
+        default 1 if ENENRA_DRIVER_SCD30
         default 0
 
-    config AQI_CAPACITY_SCD30_INSTANCES
+    config ENENRA_CAPACITY_SCD30_INSTANCES
         int
-        default 1 if AQI_DRIVER_SCD30
+        default 1 if ENENRA_DRIVER_SCD30
         default 0
 
-    config AQI_CAPACITY_SCD30_ENDPOINTS
+    config ENENRA_CAPACITY_SCD30_ENDPOINTS
         int
-        default 1 if AQI_DRIVER_SCD30
+        default 1 if ENENRA_DRIVER_SCD30
         default 0
 
-    config AQI_CAPACITY_SCD30_SOURCES
+    config ENENRA_CAPACITY_SCD30_SOURCES
         int
-        default 3 if AQI_DRIVER_SCD30
+        default 3 if ENENRA_DRIVER_SCD30
         default 0
 
-    config AQI_CAPACITY_SCD30_INPUTS
+    config ENENRA_CAPACITY_SCD30_INPUTS
         int
-        default 1 if AQI_DRIVER_SCD30
+        default 1 if ENENRA_DRIVER_SCD30
         default 0
 
-    config AQI_CAPACITY_SCD30_INVENTORY_DEVICES
+    config ENENRA_CAPACITY_SCD30_INVENTORY_DEVICES
         int
         default 1
 

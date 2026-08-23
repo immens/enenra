@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(aqi_host_tests LANGUAGES CXX)
+project(enenra_host_tests LANGUAGES CXX)
 
 include(CTest)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-option(AQI_HOST_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(ENENRA_HOST_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-if(AQI_HOST_SANITIZERS AND NOT CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
+if(ENENRA_HOST_SANITIZERS AND NOT CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
     message(FATAL_ERROR
-        "AQI_HOST_SANITIZERS requires a supported Clang or GCC host compiler"
+        "ENENRA_HOST_SANITIZERS requires a supported Clang or GCC host compiler"
     )
 endif()
 
-function(aqi_configure_host_target target)
+function(enenra_configure_host_target target)
     set_property(TARGET ${target} PROPERTY CXX_STANDARD 20)
     set_property(TARGET ${target} PROPERTY CXX_STANDARD_REQUIRED ON)
     set_property(TARGET ${target} PROPERTY CXX_EXTENSIONS OFF)
@@ -26,7 +26,7 @@ function(aqi_configure_host_target target)
         -fno-rtti
     )
 
-    if(AQI_HOST_SANITIZERS)
+    if(ENENRA_HOST_SANITIZERS)
         target_compile_options(${target} PRIVATE
             -fsanitize=address,undefined
             -fno-sanitize-recover=undefined
@@ -39,38 +39,39 @@ function(aqi_configure_host_target target)
     endif()
 endfunction()
 
-add_library(aqi_doctest INTERFACE)
-target_include_directories(aqi_doctest SYSTEM INTERFACE
+add_library(enenra_doctest INTERFACE)
+target_include_directories(enenra_doctest SYSTEM INTERFACE
     third_party/doctest/include
 )
-target_compile_definitions(aqi_doctest INTERFACE
+target_compile_definitions(enenra_doctest INTERFACE
     DOCTEST_CONFIG_NO_EXCEPTIONS
 )
 
-add_library(aqi_doctest_main STATIC support/doctest_main.cpp)
-target_link_libraries(aqi_doctest_main PUBLIC aqi_doctest)
-aqi_configure_host_target(aqi_doctest_main)
+add_library(enenra_doctest_main STATIC support/doctest_main.cpp)
+target_link_libraries(enenra_doctest_main PUBLIC enenra_doctest)
+enenra_configure_host_target(enenra_doctest_main)
 
 # CONFIGURE_DEPENDS keeps the standalone host graph current without repeating
 # production source names. ESP-IDF target components use SRC_DIRS for the same
 # reason; test executable entry points remain explicit in the subsystem files.
-file(GLOB aqi_core_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/aqi_core/src/*.cpp"
+file(GLOB enenra_core_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/enenra_core/src/*.cpp"
 )
 
-add_library(aqi_core_host STATIC ${aqi_core_sources})
-target_include_directories(aqi_core_host PUBLIC
-    ../../components/aqi_core/include
+add_library(enenra_core_host STATIC ${enenra_core_sources})
+target_include_directories(enenra_core_host PUBLIC
+    ../../components/enenra_core/include
 )
-target_compile_definitions(aqi_core_host PUBLIC
-    AQI_PROFILE_SENSOR_PROVIDER_COUNT=5
-    AQI_PROFILE_SENSOR_DRIVER_COUNT=5
-    AQI_PROFILE_SENSOR_ENDPOINT_COUNT=6
-    AQI_PROFILE_SENSOR_SOURCE_COUNT=21
-    AQI_PROFILE_DRIVER_INPUT_COUNT=3
-    AQI_PROFILE_ACCEPTED_INVENTORY_COUNT=5
+target_compile_definitions(enenra_core_host PUBLIC
+    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=5
+    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=5
+    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=6
+    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
+    ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
+    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
+    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=1
 )
-aqi_configure_host_target(aqi_core_host)
+enenra_configure_host_target(enenra_core_host)
 
 add_library(rgb_status_host STATIC
     ../../components/rgb_status/rgb_status/rgb_status.cpp
@@ -78,8 +79,8 @@ add_library(rgb_status_host STATIC
 target_include_directories(rgb_status_host PUBLIC
     ../../components/rgb_status/include
 )
-target_link_libraries(rgb_status_host PUBLIC aqi_core_host)
-aqi_configure_host_target(rgb_status_host)
+target_link_libraries(rgb_status_host PUBLIC enenra_core_host)
+enenra_configure_host_target(rgb_status_host)
 
 add_library(ssd1306_summary_host STATIC
     ../../components/ssd1306_summary/ssd1306_summary/ssd1306_summary.cpp
@@ -87,8 +88,8 @@ add_library(ssd1306_summary_host STATIC
 target_include_directories(ssd1306_summary_host PUBLIC
     ../../components/ssd1306_summary/include
 )
-target_link_libraries(ssd1306_summary_host PUBLIC aqi_core_host)
-aqi_configure_host_target(ssd1306_summary_host)
+target_link_libraries(ssd1306_summary_host PUBLIC enenra_core_host)
+enenra_configure_host_target(ssd1306_summary_host)
 
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
@@ -98,7 +99,7 @@ add_library(sensirion_i2c_host STATIC ${sensirion_i2c_sources})
 target_include_directories(sensirion_i2c_host PUBLIC
     ../../components/sensirion_i2c/include
 )
-aqi_configure_host_target(sensirion_i2c_host)
+enenra_configure_host_target(sensirion_i2c_host)
 
 file(GLOB scd4x_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/scd4x/scd4x/*.cpp"
@@ -109,8 +110,8 @@ target_include_directories(scd4x_host PUBLIC
     ../../drivers/scd4x/scd4x
     ../../drivers/scd4x/include
 )
-target_link_libraries(scd4x_host PUBLIC aqi_core_host sensirion_i2c_host)
-aqi_configure_host_target(scd4x_host)
+target_link_libraries(scd4x_host PUBLIC enenra_core_host sensirion_i2c_host)
+enenra_configure_host_target(scd4x_host)
 
 file(GLOB scd30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/scd30/scd30/*.cpp"
@@ -121,8 +122,8 @@ target_include_directories(scd30_host PUBLIC
     ../../drivers/scd30/scd30
     ../../drivers/scd30/include
 )
-target_link_libraries(scd30_host PUBLIC aqi_core_host sensirion_i2c_host)
-aqi_configure_host_target(scd30_host)
+target_link_libraries(scd30_host PUBLIC enenra_core_host sensirion_i2c_host)
+enenra_configure_host_target(scd30_host)
 
 file(GLOB bme280_bmp280_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/bme280_bmp280/bme280_bmp280/*.cpp"
@@ -133,8 +134,8 @@ target_include_directories(bme280_bmp280_host PUBLIC
     ../../drivers/bme280_bmp280/bme280_bmp280
     ../../drivers/bme280_bmp280/include
 )
-target_link_libraries(bme280_bmp280_host PUBLIC aqi_core_host)
-aqi_configure_host_target(bme280_bmp280_host)
+target_link_libraries(bme280_bmp280_host PUBLIC enenra_core_host)
+enenra_configure_host_target(bme280_bmp280_host)
 
 file(GLOB sgp30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/sgp30/sgp30/*.cpp"
@@ -145,8 +146,8 @@ target_include_directories(sgp30_host PUBLIC
     ../../drivers/sgp30/sgp30
     ../../drivers/sgp30/include
 )
-target_link_libraries(sgp30_host PUBLIC aqi_core_host sensirion_i2c_host)
-aqi_configure_host_target(sgp30_host)
+target_link_libraries(sgp30_host PUBLIC enenra_core_host sensirion_i2c_host)
+enenra_configure_host_target(sgp30_host)
 
 file(GLOB sps30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/sps30/sps30/*.cpp"
@@ -157,8 +158,8 @@ target_include_directories(sps30_host PUBLIC
     ../../drivers/sps30/sps30
     ../../drivers/sps30/include
 )
-target_link_libraries(sps30_host PUBLIC aqi_core_host sensirion_i2c_host)
-aqi_configure_host_target(sps30_host)
+target_link_libraries(sps30_host PUBLIC enenra_core_host sensirion_i2c_host)
+enenra_configure_host_target(sps30_host)
 
 add_subdirectory(core)
 add_subdirectory(components/rgb_status)

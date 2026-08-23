@@ -1,4 +1,4 @@
-#include "aqi/presentation/rgb_status.h"
+#include "enenra/presentation/rgb_status.h"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +6,7 @@
 
 #include "rgb_status_timing.h"
 
-namespace aqi::presentation {
+namespace enenra::presentation {
 namespace {
 
 using timing::kAnimationStepMs;
@@ -24,30 +24,72 @@ using timing::kStartupMinimumMs;
 
 constexpr std::uint16_t kProgressMaximum = 255U;
 
+constexpr std::array<std::array<RgbChannels, 7>, 3> kCalibratedPalettes{{
+    // dim
+    {{{.blue = 1U},
+      {.green = 3U},
+      {.red = 3U, .green = 2U},
+      {.red = 4U, .green = 1U},
+      {.red = 4U},
+      {.green = 3U, .blue = 3U},
+      {.red = 4U, .blue = 4U}}},
+    // normal
+    {{{.blue = 1U},
+      {.green = 8U},
+      {.red = 8U, .green = 6U},
+      {.red = 10U, .green = 3U},
+      {.red = 11U},
+      {.green = 7U, .blue = 7U},
+      {.red = 10U, .blue = 10U}}},
+    // bright: physically identical to the accepted unscaled bench palette.
+    {{{.blue = 2U},
+      {.green = 14U},
+      {.red = 14U, .green = 10U},
+      {.red = 18U, .green = 4U},
+      {.red = 20U},
+      {.green = 12U, .blue = 12U},
+      {.red = 18U, .blue = 18U}}},
+}};
+
+constexpr std::array<std::uint8_t, 49> kDimStartupIntensity{
+    0U, 0U, 0U, 0U, 1U, 1U, 1U, 1U, 1U, 1U, 2U, 2U, 2U, 2U, 2U, 2U, 3U,
+    3U, 3U, 3U, 3U, 3U, 4U, 4U, 4U, 4U, 4U, 4U, 5U, 5U, 5U, 5U, 5U, 5U,
+    6U, 6U, 6U, 6U, 6U, 6U, 7U, 7U, 7U, 7U, 7U, 7U, 8U, 8U, 8U,
+};
+constexpr std::array<std::uint8_t, 49> kNormalStartupIntensity{
+    0U,  1U,  1U,  2U,  2U,  3U,  3U,  4U,  4U,  5U,  5U,  6U,  6U,  7U,  7U,  8U,  8U,
+    9U,  9U,  10U, 10U, 11U, 11U, 12U, 12U, 13U, 13U, 14U, 14U, 15U, 15U, 16U, 16U, 17U,
+    17U, 18U, 18U, 19U, 19U, 20U, 20U, 21U, 21U, 22U, 22U, 23U, 23U, 24U, 24U,
+};
+
 struct OverlayFadePosition {
   core::MonotonicTimeMs now_ms;
   core::MonotonicTimeMs elapsed_ms;
   bool reverse;
 };
 
-[[nodiscard]] constexpr RgbChannels palette(const RgbStatusColor color) noexcept {
-  switch (color) {
-    case RgbStatusColor::startup_blue:
-      return {.blue = 2U};
-    case RgbStatusColor::good_green:
-      return {.green = 14U};
-    case RgbStatusColor::fair_amber:
-      return {.red = 14U, .green = 10U};
-    case RgbStatusColor::poor_orange:
-      return {.red = 18U, .green = 4U};
-    case RgbStatusColor::very_poor_red:
-      return {.red = 20U};
-    case RgbStatusColor::recovery_cyan:
-      return {.green = 12U, .blue = 12U};
-    case RgbStatusColor::fault_magenta:
-      return {.red = 18U, .blue = 18U};
+[[nodiscard]] constexpr RgbChannels palette(const RgbStatusColor color,
+                                            const IndicatorBrightnessLevel level) noexcept {
+  if (level == IndicatorBrightnessLevel::off) {
+    return {};
   }
-  return {};
+  const std::size_t level_index = static_cast<std::size_t>(level) - 1U;
+  const std::size_t color_index = static_cast<std::size_t>(color);
+  return kCalibratedPalettes[level_index][color_index];
+}
+
+[[nodiscard]] constexpr std::uint8_t startup_intensity(
+    const std::uint8_t bright_intensity, const IndicatorBrightnessLevel level) noexcept {
+  if (level == IndicatorBrightnessLevel::off) {
+    return 0U;
+  }
+  if (level == IndicatorBrightnessLevel::dim) {
+    return kDimStartupIntensity[bright_intensity];
+  }
+  if (level == IndicatorBrightnessLevel::normal) {
+    return kNormalStartupIntensity[bright_intensity];
+  }
+  return bright_intensity;
 }
 
 [[nodiscard]] constexpr std::uint8_t mix_channel(const std::uint8_t from, const std::uint8_t to,
@@ -94,19 +136,41 @@ template <std::size_t Size>
 
 [[nodiscard]] RgbStatusFrame overlay_fade_frame(const RgbStatusFrame base,
                                                 const RgbStatusColor overlay_color,
-                                                const OverlayFadePosition position) noexcept {
+                                                const OverlayFadePosition position,
+                                                const IndicatorBrightnessLevel level) noexcept {
   const std::uint8_t forward = table_value(kOverlayTransitionProgress, position.elapsed_ms);
   const std::uint8_t progress =
       position.reverse ? static_cast<std::uint8_t>(kProgressMaximum - forward) : forward;
   return {
       .color = overlay_color,
-      .channels = mix(base.channels, palette(overlay_color), progress),
+      .channels = mix(base.channels, palette(overlay_color, level), progress),
       .next_transition_ms = std::min(base.next_transition_ms,
                                      next_frame_deadline(position.now_ms, position.elapsed_ms)),
   };
 }
 
 }  // namespace
+
+core::ConfigurationRegistryStatus register_rgb_configuration(
+    core::ConfigurationRegistry& registry,
+    const IndicatorBrightnessLevel product_default) noexcept {
+  core::SettingDescriptor descriptor = kIndicatorBrightnessDescriptor;
+  descriptor.default_value.scalar = static_cast<std::uint32_t>(product_default);
+  return registry.register_setting(descriptor);
+}
+
+void RgbStatusProjector::set_brightness_level(const IndicatorBrightnessLevel level,
+                                              const core::MonotonicTimeMs now_ms) noexcept {
+  if (level == brightness_level_) {
+    return;
+  }
+  const RgbChannels current = frame(now_ms).channels;
+  brightness_level_ = level;
+  if (has_complete_model_) {
+    transition_from_ = current;
+    base_transition_started_ms_ = now_ms;
+  }
+}
 
 void RgbStatusProjector::update(const core::StationSnapshot* const snapshot,
                                 const RgbSystemFaults system_faults,
@@ -166,19 +230,20 @@ RgbStatusFrame RgbStatusProjector::frame(const core::MonotonicTimeMs now_ms) con
         pattern_phase(now_ms, effective_pattern_started_ms, kRecoveryPeriodMs);
     if (phase < kOverlayFadeMs) {
       return overlay_fade_frame(base, RgbStatusColor::recovery_cyan,
-                                {.now_ms = now_ms, .elapsed_ms = phase, .reverse = false});
+                                {.now_ms = now_ms, .elapsed_ms = phase, .reverse = false},
+                                brightness_level_);
     }
     const core::MonotonicTimeMs hold_end = kOverlayFadeMs + kRecoveryHoldMs;
     if (phase < hold_end) {
       return {.color = RgbStatusColor::recovery_cyan,
-              .channels = palette(RgbStatusColor::recovery_cyan),
+              .channels = palette(RgbStatusColor::recovery_cyan, brightness_level_),
               .next_transition_ms = next_boundary(now_ms, phase, hold_end)};
     }
     const core::MonotonicTimeMs fade_end = hold_end + kOverlayFadeMs;
     if (phase < fade_end) {
-      return overlay_fade_frame(
-          base, RgbStatusColor::recovery_cyan,
-          {.now_ms = now_ms, .elapsed_ms = phase - hold_end, .reverse = true});
+      return overlay_fade_frame(base, RgbStatusColor::recovery_cyan,
+                                {.now_ms = now_ms, .elapsed_ms = phase - hold_end, .reverse = true},
+                                brightness_level_);
     }
     return {.color = base.color,
             .channels = base.channels,
@@ -196,17 +261,19 @@ RgbStatusFrame RgbStatusProjector::frame(const core::MonotonicTimeMs now_ms) con
   constexpr core::MonotonicTimeMs second_fade_end = second_hold_end + kOverlayFadeMs;
   if (phase < kOverlayFadeMs) {
     return overlay_fade_frame(base, RgbStatusColor::fault_magenta,
-                              {.now_ms = now_ms, .elapsed_ms = phase, .reverse = false});
+                              {.now_ms = now_ms, .elapsed_ms = phase, .reverse = false},
+                              brightness_level_);
   }
   if (phase < first_hold_end) {
     return {.color = RgbStatusColor::fault_magenta,
-            .channels = palette(RgbStatusColor::fault_magenta),
+            .channels = palette(RgbStatusColor::fault_magenta, brightness_level_),
             .next_transition_ms = next_boundary(now_ms, phase, first_hold_end)};
   }
   if (phase < first_fade_end) {
     return overlay_fade_frame(
         base, RgbStatusColor::fault_magenta,
-        {.now_ms = now_ms, .elapsed_ms = phase - first_hold_end, .reverse = true});
+        {.now_ms = now_ms, .elapsed_ms = phase - first_hold_end, .reverse = true},
+        brightness_level_);
   }
   if (phase < second_fade_start) {
     return {.color = base.color,
@@ -217,17 +284,19 @@ RgbStatusFrame RgbStatusProjector::frame(const core::MonotonicTimeMs now_ms) con
   if (phase < second_fade_start + kOverlayFadeMs) {
     return overlay_fade_frame(
         base, RgbStatusColor::fault_magenta,
-        {.now_ms = now_ms, .elapsed_ms = phase - second_fade_start, .reverse = false});
+        {.now_ms = now_ms, .elapsed_ms = phase - second_fade_start, .reverse = false},
+        brightness_level_);
   }
   if (phase < second_hold_end) {
     return {.color = RgbStatusColor::fault_magenta,
-            .channels = palette(RgbStatusColor::fault_magenta),
+            .channels = palette(RgbStatusColor::fault_magenta, brightness_level_),
             .next_transition_ms = next_boundary(now_ms, phase, second_hold_end)};
   }
   if (phase < second_fade_end) {
     return overlay_fade_frame(
         base, RgbStatusColor::fault_magenta,
-        {.now_ms = now_ms, .elapsed_ms = phase - second_hold_end, .reverse = true});
+        {.now_ms = now_ms, .elapsed_ms = phase - second_hold_end, .reverse = true},
+        brightness_level_);
   }
   return {.color = base.color,
           .channels = base.channels,
@@ -248,13 +317,14 @@ RgbStatusFrame RgbStatusProjector::base_frame(const core::MonotonicTimeMs now_ms
 
   const core::MonotonicTimeMs elapsed = now_ms - base_transition_started_ms_;
   if (elapsed >= kBaseTransitionDurationMs) {
-    return {
-        .color = target_base_, .channels = palette(target_base_), .next_transition_ms = maximum};
+    return {.color = target_base_,
+            .channels = palette(target_base_, brightness_level_),
+            .next_transition_ms = maximum};
   }
 
   return {
       .color = target_base_,
-      .channels = mix(transition_from_, palette(target_base_),
+      .channels = mix(transition_from_, palette(target_base_, brightness_level_),
                       table_value(kBaseTransitionProgress, elapsed)),
       .next_transition_ms = next_frame_deadline(now_ms, elapsed),
   };
@@ -268,7 +338,7 @@ RgbStatusFrame RgbStatusProjector::startup_frame(
       static_cast<std::size_t>((elapsed / kAnimationStepMs) % kBreathingBlueIntensity.size());
   return {
       .color = RgbStatusColor::startup_blue,
-      .channels = {.blue = kBreathingBlueIntensity[index]},
+      .channels = {.blue = startup_intensity(kBreathingBlueIntensity[index], brightness_level_)},
       .next_transition_ms = next_frame_deadline(now_ms, elapsed),
   };
 }
@@ -306,4 +376,4 @@ RgbStatusProjector::Overlay RgbStatusProjector::device_overlay(
   return recovery ? Overlay::recovery : Overlay::none;
 }
 
-}  // namespace aqi::presentation
+}  // namespace enenra::presentation

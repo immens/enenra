@@ -7,10 +7,10 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/core/inventory.h"
+#include "enenra/core/inventory.h"
 #include "nvs.h"
 
-namespace aqi::station {
+namespace enenra::station {
 
 /// Stores each complete A/B inventory generation in the project-owned NVS partition.
 class NvsInventoryStorage final : public core::IInventoryStorage {
@@ -43,4 +43,4 @@ class NvsInventoryStorage final : public core::IInventoryStorage {
   std::uint32_t initialization_detail_{};
 };
 
-}  // namespace aqi::station
+}  // namespace enenra::station

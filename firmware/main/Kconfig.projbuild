@@ -1,6 +1,6 @@
-menu "AQI station"
+menu "Indoor environment station"
 
-    config AQI_SENSOR_STATION
+    config ENENRA_SENSOR_STATION
         bool
         default n
         help
@@ -8,28 +8,28 @@ menu "AQI station"
             Do not set it directly; driver integration checks enforce the
             select contract.
 
-    config AQI_BOARD_PROFILE_NAME
+    config ENENRA_BOARD_PROFILE_NAME
         string "Reference board profile name"
         default "ai-s3-devkitc1-n16r8"
         help
             Stable identifier reported by the scaffold. Sensor-bus GPIO
             assignments remain owned by the board profile.
 
-    config AQI_SENSOR_I2C_SDA_GPIO
+    config ENENRA_SENSOR_I2C_SDA_GPIO
         int "Sensor I2C SDA GPIO"
         range 0 48
         default 5
         help
             AI-S3 contact marking used by the controller-0 sensor bus.
 
-    config AQI_SENSOR_I2C_SCL_GPIO
+    config ENENRA_SENSOR_I2C_SCL_GPIO
         int "Sensor I2C SCL GPIO"
         range 0 48
         default 6
         help
             AI-S3 contact marking used by the controller-0 sensor bus.
 
-    config AQI_SENSOR_I2C_CLOCK_HZ
+    config ENENRA_SENSOR_I2C_CLOCK_HZ
         int "Sensor I2C clock in Hz"
         range 10000 400000
         default 100000
@@ -38,7 +38,7 @@ menu "AQI station"
             SCD30 retains its independent 50 kHz endpoint profile.
             The final board-profile value remains subject to Q-HW-005.
 
-    config AQI_SENSOR_I2C_INTERNAL_PULLUPS
+    config ENENRA_SENSOR_I2C_INTERNAL_PULLUPS
         bool "Enable ESP32 internal I2C pull-ups"
         default y
         help
@@ -46,7 +46,7 @@ menu "AQI station"
             pull-up ownership is baselined. This does not replace validation of
             effective external pull-ups for the final populated bus.
 
-    config AQI_OUTPUT_SSD1306
+    config ENENRA_OUTPUT_SSD1306
         bool "Enable the temporary SSD1306 128x64 summary output"
         default n
         help
@@ -54,38 +54,38 @@ menu "AQI station"
             renderer for the temporary four-pin SSD1306-compatible OLED.
             This output is independent of the final display selection.
 
-    config AQI_SSD1306_CONTRAST
+    config ENENRA_SSD1306_CONTRAST
         int "SSD1306 contrast"
         range 1 255
         default 128
-        depends on AQI_OUTPUT_SSD1306
+        depends on ENENRA_OUTPUT_SSD1306
         help
             Fixed open-bench contrast for the temporary always-on OLED.
 
-    config AQI_SYSTEM_I2C_SDA_GPIO
+    config ENENRA_SYSTEM_I2C_SDA_GPIO
         int "Local-system I2C SDA GPIO"
         range 0 48
         default 15
         help
             AI-S3 contact marking reserved for controller-1 local-system SDA.
 
-    config AQI_SYSTEM_I2C_SCL_GPIO
+    config ENENRA_SYSTEM_I2C_SCL_GPIO
         int "Local-system I2C SCL GPIO"
         range 0 48
         default 7
         help
             AI-S3 contact marking reserved for controller-1 local-system SCL.
 
-    config AQI_SYSTEM_I2C_CLOCK_HZ
+    config ENENRA_SYSTEM_I2C_CLOCK_HZ
         int "Temporary OLED I2C clock in Hz"
         range 10000 400000
         default 400000
-        depends on AQI_OUTPUT_SSD1306
+        depends on ENENRA_OUTPUT_SSD1306
         help
             Endpoint clock for the temporary SSD1306 output. Future local-system
             endpoints retain their own device-specific clock profiles.
 
-    config AQI_SYSTEM_I2C_INTERNAL_PULLUPS
+    config ENENRA_SYSTEM_I2C_INTERNAL_PULLUPS
         bool "Enable ESP32 internal local-system I2C pull-ups"
         default y
         help

@@ -1,0 +1,260 @@
+#pragma once
+
+/// @file
+/// @brief Fixed-capacity runtime-configuration registry and transaction contracts.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+#include "enenra/core/metric.h"
+#include "enenra/core/profile_capacity.h"
+
+namespace enenra::core {
+
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 1;
+inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
+inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
+inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
+inline constexpr std::size_t kConfigurationBlobCapacity =
+    kConfigurationHeaderEncodedSize +
+    (kConfigurationSettingCapacity * kConfigurationEntryEncodedSize) +
+    kConfigurationChecksumEncodedSize;
+
+// Persisted setting IDs reserve a stable 16-bit namespace independent of the current small
+// registry. NOLINTNEXTLINE(performance-enum-size)
+enum class SettingId : std::uint16_t {
+  indicator_brightness_level = 1,
+};
+
+enum class SettingValueType : std::uint8_t {
+  enumerated_u8,
+};
+
+enum class SettingMutability : std::uint8_t {
+  live,
+  restart_required,
+};
+
+enum class SettingSensitivity : std::uint8_t {
+  non_secret,
+  secret,
+};
+
+enum class SettingDisclosure : std::uint8_t {
+  ordinary,
+  expert,
+};
+
+struct SettingValue {
+  std::uint32_t scalar{};
+  friend constexpr bool operator==(const SettingValue&, const SettingValue&) = default;
+};
+
+struct SettingOption {
+  SettingValue value{};
+  std::string_view token;
+};
+
+/// Static component-owned metadata. `key` and `allowed_values` storage shall outlive the registry.
+struct SettingDescriptor {
+  SettingId id{};
+  std::string_view key;
+  SettingValueType type{SettingValueType::enumerated_u8};
+  SettingValue default_value{};
+  SettingValue minimum{};
+  SettingValue maximum{};
+  std::span<const SettingOption> allowed_values;
+  SettingMutability mutability{SettingMutability::live};
+  SettingSensitivity sensitivity{SettingSensitivity::non_secret};
+  SettingDisclosure disclosure{SettingDisclosure::ordinary};
+};
+
+struct ConfigurationEntry {
+  SettingId id{};
+  SettingValueType type{SettingValueType::enumerated_u8};
+  SettingValue value{};
+  friend constexpr bool operator==(const ConfigurationEntry&, const ConfigurationEntry&) = default;
+};
+
+struct ConfigurationSnapshot {
+  std::uint64_t generation{};
+  BoundedVector<ConfigurationEntry, kConfigurationSettingCapacity> entries{};
+};
+
+enum class ConfigurationRegistryStatus : std::uint8_t {
+  ok,
+  invalid_descriptor,
+  duplicate_id,
+  duplicate_key,
+  capacity_exceeded,
+};
+
+enum class ConfigurationValidationStatus : std::uint8_t {
+  ok,
+  invalid_value,
+  missing_setting,
+  unknown_setting,
+  duplicate_setting,
+  capacity_exceeded,
+};
+
+/// Owns only copied descriptors; descriptor string storage remains component-owned static data.
+class ConfigurationRegistry final {
+ public:
+  [[nodiscard]] ConfigurationRegistryStatus register_setting(
+      const SettingDescriptor& descriptor) noexcept;
+  [[nodiscard]] const SettingDescriptor* find(SettingId id) const noexcept;
+  [[nodiscard]] std::span<const SettingDescriptor> descriptors() const noexcept {
+    return descriptors_.values();
+  }
+  [[nodiscard]] ConfigurationValidationStatus defaults(
+      ConfigurationSnapshot& output) const noexcept;
+  [[nodiscard]] ConfigurationValidationStatus validate(
+      const ConfigurationSnapshot& snapshot) const noexcept;
+
+ private:
+  BoundedVector<SettingDescriptor, kConfigurationSettingCapacity> descriptors_{};
+};
+
+[[nodiscard]] const ConfigurationEntry* find_configuration_entry(
+    const ConfigurationSnapshot& snapshot, SettingId id) noexcept;
+
+enum class ConfigurationCodecStatus : std::uint8_t {
+  ok,
+  invalid_record,
+  capacity_exceeded,
+  corrupt,
+  incompatible,
+};
+
+struct ConfigurationBlob {
+  std::array<std::uint8_t, kConfigurationBlobCapacity> bytes{};
+  std::size_t size{};
+};
+
+[[nodiscard]] ConfigurationCodecStatus encode_configuration(const ConfigurationSnapshot& snapshot,
+                                                            ConfigurationBlob& output) noexcept;
+[[nodiscard]] ConfigurationCodecStatus decode_configuration(std::span<const std::uint8_t> bytes,
+                                                            ConfigurationSnapshot& output) noexcept;
+
+enum class ConfigurationStorageStatus : std::uint8_t {
+  ok,
+  not_found,
+  capacity_exceeded,
+  io_error,
+};
+
+struct ConfigurationStorageReadResult {
+  ConfigurationStorageStatus status{ConfigurationStorageStatus::io_error};
+  std::size_t size{};
+  std::uint32_t detail{};
+};
+
+struct ConfigurationStorageResult {
+  ConfigurationStorageStatus status{ConfigurationStorageStatus::io_error};
+  std::uint32_t detail{};
+};
+
+class IConfigurationStorage {
+ public:
+  virtual ~IConfigurationStorage() = default;
+  [[nodiscard]] virtual ConfigurationStorageReadResult read(
+      std::span<std::uint8_t> output) noexcept = 0;
+  [[nodiscard]] virtual ConfigurationStorageResult write(
+      std::span<const std::uint8_t> bytes) noexcept = 0;
+  [[nodiscard]] virtual ConfigurationStorageResult erase_domain() noexcept = 0;
+};
+
+enum class ConfigurationLoadStatus : std::uint8_t {
+  not_loaded,
+  valid,
+  absent,
+  invalid,
+  corrupt,
+  incompatible,
+  storage_error,
+};
+
+enum class ConfigurationCommitStatus : std::uint8_t {
+  committed,
+  invalid_candidate,
+  generation_exhausted,
+  storage_error,
+};
+
+class ConfigurationRepository final {
+ public:
+  ConfigurationRepository(const ConfigurationRegistry& registry,
+                          IConfigurationStorage& storage) noexcept
+      : registry_(&registry), storage_(&storage) {}
+
+  [[nodiscard]] ConfigurationLoadStatus load() noexcept;
+  [[nodiscard]] ConfigurationCommitStatus commit(const ConfigurationSnapshot& candidate) noexcept;
+  [[nodiscard]] const ConfigurationSnapshot* current() const noexcept;
+  [[nodiscard]] ConfigurationLoadStatus load_status() const noexcept { return load_status_; }
+  [[nodiscard]] std::uint32_t last_storage_detail() const noexcept { return last_storage_detail_; }
+
+ private:
+  const ConfigurationRegistry* registry_{};
+  IConfigurationStorage* storage_{};
+  ConfigurationSnapshot current_{};
+  ConfigurationSnapshot candidate_{};
+  ConfigurationBlob scratch_{};
+  ConfigurationLoadStatus load_status_{ConfigurationLoadStatus::not_loaded};
+  std::uint32_t last_storage_detail_{};
+};
+
+class IConfigurationApplier {
+ public:
+  virtual ~IConfigurationApplier() = default;
+  [[nodiscard]] virtual bool apply(const ConfigurationSnapshot& snapshot) noexcept = 0;
+};
+
+struct SettingUpdate {
+  SettingId id{};
+  SettingValue value{};
+};
+
+enum class ConfigurationInitializeStatus : std::uint8_t {
+  ready_stored,
+  ready_defaults_persisted,
+  ready_safe_defaults,
+  apply_failed,
+};
+
+enum class ConfigurationTransactionStatus : std::uint8_t {
+  applied,
+  invalid_update,
+  apply_failed,
+  persistence_failed_rolled_back,
+  rollback_failed,
+};
+
+/// Applies a complete validated live generation before committing it. On persistence failure it
+/// reapplies the previous complete generation so active and committed authority remain aligned.
+class ConfigurationService final {
+ public:
+  ConfigurationService(const ConfigurationRegistry& registry, ConfigurationRepository& repository,
+                       IConfigurationApplier& applier) noexcept
+      : registry_(&registry), repository_(&repository), applier_(&applier) {}
+
+  [[nodiscard]] ConfigurationInitializeStatus initialize() noexcept;
+  [[nodiscard]] ConfigurationTransactionStatus update(
+      std::span<const SettingUpdate> updates) noexcept;
+  [[nodiscard]] const ConfigurationSnapshot* current() const noexcept {
+    return initialized_ ? &active_ : nullptr;
+  }
+
+ private:
+  const ConfigurationRegistry* registry_{};
+  ConfigurationRepository* repository_{};
+  IConfigurationApplier* applier_{};
+  ConfigurationSnapshot active_{};
+  ConfigurationSnapshot candidate_{};
+  bool initialized_{};
+};
+
+}  // namespace enenra::core

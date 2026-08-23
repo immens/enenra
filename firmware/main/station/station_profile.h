@@ -6,14 +6,14 @@
 #include <array>
 #include <cstdint>
 
-#include "aqi/core/metric.h"
-#include "aqi/core/profile_capacity.h"
-#include "aqi/core/sensor_driver.h"
+#include "enenra/core/metric.h"
+#include "enenra/core/profile_capacity.h"
+#include "enenra/core/sensor_driver.h"
 #include "platform/esp_i2c_bus.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 
-namespace aqi::station::profile {
+namespace enenra::station::profile {
 
 inline constexpr int kDefaultTransactionTimeoutMs = 100;
 inline constexpr int kScd30TransactionTimeoutMs = 250;
@@ -28,70 +28,70 @@ static_assert(kSensorI2cController != kSystemI2cController);
 
 inline constexpr I2cBusHardwareProfile kSensorI2cBusHardware{
     .controller = kSensorI2cController,
-    .sda_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SENSOR_I2C_SDA_GPIO),
-    .scl_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SENSOR_I2C_SCL_GPIO),
-    .enable_internal_pullups = CONFIG_AQI_SENSOR_I2C_INTERNAL_PULLUPS,
+    .sda_gpio = static_cast<std::uint8_t>(CONFIG_ENENRA_SENSOR_I2C_SDA_GPIO),
+    .scl_gpio = static_cast<std::uint8_t>(CONFIG_ENENRA_SENSOR_I2C_SCL_GPIO),
+    .enable_internal_pullups = CONFIG_ENENRA_SENSOR_I2C_INTERNAL_PULLUPS,
 };
 
 inline constexpr I2cBusHardwareProfile kSystemI2cBusHardware{
     .controller = kSystemI2cController,
-    .sda_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SYSTEM_I2C_SDA_GPIO),
-    .scl_gpio = static_cast<std::uint8_t>(CONFIG_AQI_SYSTEM_I2C_SCL_GPIO),
-    .enable_internal_pullups = CONFIG_AQI_SYSTEM_I2C_INTERNAL_PULLUPS,
+    .sda_gpio = static_cast<std::uint8_t>(CONFIG_ENENRA_SYSTEM_I2C_SDA_GPIO),
+    .scl_gpio = static_cast<std::uint8_t>(CONFIG_ENENRA_SYSTEM_I2C_SCL_GPIO),
+    .enable_internal_pullups = CONFIG_ENENRA_SYSTEM_I2C_INTERNAL_PULLUPS,
 };
 
-#if CONFIG_AQI_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306
 inline constexpr I2cEndpointProfile kSsd1306Endpoint{
     .address = 0x3C,
-    .scl_speed_hz = CONFIG_AQI_SYSTEM_I2C_CLOCK_HZ,
+    .scl_speed_hz = CONFIG_ENENRA_SYSTEM_I2C_CLOCK_HZ,
     .transaction_timeout_ms = kDefaultTransactionTimeoutMs,
 };
 #endif
 
-#if CONFIG_AQI_DRIVER_SCD4X
+#if CONFIG_ENENRA_DRIVER_SCD4X
 inline constexpr core::ProbeEndpoint kScd4xEndpoint{kSensorLogicalBusId, 0x62};
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
 inline constexpr core::ProbeEndpoint kScd30Endpoint{kSensorLogicalBusId, 0x61};
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
 inline constexpr core::ProbeEndpoint kBme280Bmp280Endpoint{kSensorLogicalBusId, 0x76};
 #endif
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
 inline constexpr core::ProbeEndpoint kSgp30Endpoint{kSensorLogicalBusId, 0x58};
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SPS30
 inline constexpr core::ProbeEndpoint kSps30Endpoint{kSensorLogicalBusId, 0x69};
 #endif
 
 inline constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
-#if CONFIG_AQI_DRIVER_SGP30
+#if CONFIG_ENENRA_DRIVER_SGP30
     {.address = 0x58,
-     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_SCD30
+#if CONFIG_ENENRA_DRIVER_SCD30
     {.address = 0x61,
      .scl_speed_hz = kScd30ClockHz,
      .scl_wait_us = kScd30SclWaitUs,
      .transaction_timeout_ms = kScd30TransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_SCD4X
+#if CONFIG_ENENRA_DRIVER_SCD4X
     {.address = 0x62,
-     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SPS30
     {.address = 0x69,
-     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
-#if CONFIG_AQI_DRIVER_BME280_BMP280
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
     {.address = 0x76,
-     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
     {.address = 0x77,
-     .scl_speed_hz = CONFIG_AQI_SENSOR_I2C_CLOCK_HZ,
+     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
      .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
 });
@@ -110,4 +110,4 @@ inline constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityI
     core::CapabilityId::typical_particle_size,
 });
 
-}  // namespace aqi::station::profile
+}  // namespace enenra::station::profile

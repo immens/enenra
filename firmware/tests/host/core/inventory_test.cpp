@@ -1,4 +1,4 @@
-#include "aqi/core/inventory.h"
+#include "enenra/core/inventory.h"
 
 #include <doctest/doctest.h>
 
@@ -11,22 +11,22 @@
 
 namespace {
 
-using aqi::core::AcceptedInventory;
-using aqi::core::CapabilityId;
-using aqi::core::DriverIdentity;
-using aqi::core::InventoryBlob;
-using aqi::core::InventoryBuildStatus;
-using aqi::core::InventoryCodecStatus;
-using aqi::core::InventoryCommitStatus;
-using aqi::core::InventoryDeviceMatch;
-using aqi::core::InventoryLoadStatus;
-using aqi::core::InventoryRepository;
-using aqi::core::InventoryStorageReadResult;
-using aqi::core::InventoryStorageResult;
-using aqi::core::InventoryStorageStatus;
-using aqi::core::ManufacturerSerial;
-using aqi::core::SourceCapabilityDescriptor;
-using aqi::core::ValueType;
+using enenra::core::AcceptedInventory;
+using enenra::core::CapabilityId;
+using enenra::core::DriverIdentity;
+using enenra::core::InventoryBlob;
+using enenra::core::InventoryBuildStatus;
+using enenra::core::InventoryCodecStatus;
+using enenra::core::InventoryCommitStatus;
+using enenra::core::InventoryDeviceMatch;
+using enenra::core::InventoryLoadStatus;
+using enenra::core::InventoryRepository;
+using enenra::core::InventoryStorageReadResult;
+using enenra::core::InventoryStorageResult;
+using enenra::core::InventoryStorageStatus;
+using enenra::core::ManufacturerSerial;
+using enenra::core::SourceCapabilityDescriptor;
+using enenra::core::ValueType;
 
 constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
     .capability = CapabilityId::temperature,
@@ -57,7 +57,7 @@ constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
   AcceptedInventory inventory{};
   for (const DriverIdentity& current : identities) {
     const InventoryBuildStatus status =
-        aqi::core::append_inventory_device(inventory, current, kTemperatureCapability);
+        enenra::core::append_inventory_device(inventory, current, kTemperatureCapability);
     if (status != InventoryBuildStatus::ok) {
       return {};
     }
@@ -71,7 +71,7 @@ enum class WriteBehavior : std::uint8_t {
   commit_then_report_error,
 };
 
-class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
+class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
  public:
   [[nodiscard]] InventoryStorageReadResult read_slot(
       const std::size_t slot, const std::span<std::uint8_t> output) noexcept override {
@@ -119,14 +119,14 @@ class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
   }
 
  private:
-  std::array<InventoryBlob, aqi::core::kInventorySlotCount> slots_{};
-  std::array<bool, aqi::core::kInventorySlotCount> present_{};
+  std::array<InventoryBlob, enenra::core::kInventorySlotCount> slots_{};
+  std::array<bool, enenra::core::kInventorySlotCount> present_{};
   WriteBehavior write_behavior_{WriteBehavior::success};
 };
 
 void rewrite_crc(InventoryBlob& blob) noexcept {
-  const std::size_t crc_offset = blob.size - aqi::core::kInventoryChecksumEncodedSize;
-  const std::uint32_t crc = aqi::core::inventory_crc32({blob.bytes.data(), crc_offset});
+  const std::size_t crc_offset = blob.size - enenra::core::kInventoryChecksumEncodedSize;
+  const std::uint32_t crc = enenra::core::inventory_crc32({blob.bytes.data(), crc_offset});
   blob.bytes[crc_offset] = static_cast<std::uint8_t>(crc);
   blob.bytes[crc_offset + 1U] = static_cast<std::uint8_t>(crc >> 8U);
   blob.bytes[crc_offset + 2U] = static_cast<std::uint8_t>(crc >> 16U);
@@ -140,20 +140,21 @@ TEST_CASE("accepted inventory codec preserves complete bounded identity") {
   AcceptedInventory source = inventory_with(identities);
   source.generation = 7;
   InventoryBlob encoded{};
-  CHECK_EQ(aqi::core::encode_inventory(source, encoded), InventoryCodecStatus::ok);
+  CHECK_EQ(enenra::core::encode_inventory(source, encoded), InventoryCodecStatus::ok);
   CHECK(encoded.size <= encoded.bytes.size());
 
   AcceptedInventory decoded{};
-  CHECK_EQ(aqi::core::decode_inventory({encoded.bytes.data(), encoded.size}, decoded),
+  CHECK_EQ(enenra::core::decode_inventory({encoded.bytes.data(), encoded.size}, decoded),
            InventoryCodecStatus::ok);
-  CHECK(aqi::core::equivalent_inventory(source, decoded));
+  CHECK(enenra::core::equivalent_inventory(source, decoded));
   CHECK_EQ(decoded.devices.size(), 1);
   if (decoded.devices.size() != 1U) {
     return;
   }
   CHECK_EQ(decoded.devices[0].driver_type.view(), std::string_view{"fake_a"});
   CHECK_EQ(decoded.devices[0].manufacturer_serial.numeric_value, 0x1234'5678'9ABC'DEF0ULL);
-  CHECK_EQ(decoded.expected_capabilities(), aqi::core::capability_bit(CapabilityId::temperature));
+  CHECK_EQ(decoded.expected_capabilities(),
+           enenra::core::capability_bit(CapabilityId::temperature));
 }
 
 TEST_CASE("repository distinguishes absence corruption and incompatible schema") {
@@ -165,13 +166,14 @@ TEST_CASE("repository distinguishes absence corruption and incompatible schema")
   CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
   CHECK_EQ(repository.load(), InventoryLoadStatus::valid);
 
-  storage.slot(0).bytes[aqi::core::kInventoryHeaderEncodedSize] ^= 0x01U;
+  storage.slot(0).bytes[enenra::core::kInventoryHeaderEncodedSize] ^= 0x01U;
   CHECK_EQ(repository.load(), InventoryLoadStatus::corrupt);
 
   storage.slot(0) = {};
   AcceptedInventory encoded_source = candidate;
   encoded_source.generation = 1;
-  CHECK_EQ(aqi::core::encode_inventory(encoded_source, storage.slot(0)), InventoryCodecStatus::ok);
+  CHECK_EQ(enenra::core::encode_inventory(encoded_source, storage.slot(0)),
+           InventoryCodecStatus::ok);
   if (storage.slot(0).size == 0U) {
     return;
   }
@@ -202,7 +204,7 @@ TEST_CASE("first enrollment interruption selects absence or the complete new gen
   if (rebooted_after_commit.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*rebooted_after_commit.current(), candidate, false));
+  CHECK(enenra::core::equivalent_inventory(*rebooted_after_commit.current(), candidate, false));
 }
 
 TEST_CASE("replacement interruption preserves the old or complete new generation") {
@@ -223,7 +225,7 @@ TEST_CASE("replacement interruption preserves the old or complete new generation
   if (rebooted_old.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*rebooted_old.current(), old_inventory, false));
+  CHECK(enenra::core::equivalent_inventory(*rebooted_old.current(), old_inventory, false));
 
   storage.set_write_behavior(WriteBehavior::commit_then_report_error);
   CHECK_EQ(rebooted_old.commit(new_inventory), InventoryCommitStatus::committed);
@@ -233,7 +235,7 @@ TEST_CASE("replacement interruption preserves the old or complete new generation
   if (rebooted_new.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*rebooted_new.current(), new_inventory, false));
+  CHECK(enenra::core::equivalent_inventory(*rebooted_new.current(), new_inventory, false));
   CHECK_EQ(rebooted_new.current()->generation, 2);
 }
 
@@ -249,7 +251,7 @@ TEST_CASE("a corrupt newest slot falls back to the previous complete generation"
   CHECK_EQ(repository.commit(old_inventory), InventoryCommitStatus::committed);
   CHECK_EQ(repository.commit(new_inventory), InventoryCommitStatus::committed);
 
-  storage.slot(1).bytes[aqi::core::kInventoryHeaderEncodedSize] ^= 0x01U;
+  storage.slot(1).bytes[enenra::core::kInventoryHeaderEncodedSize] ^= 0x01U;
   InventoryRepository rebooted(storage);
   CHECK_EQ(rebooted.load(), InventoryLoadStatus::valid);
   CHECK(rebooted.current() != nullptr);
@@ -257,7 +259,7 @@ TEST_CASE("a corrupt newest slot falls back to the previous complete generation"
     return;
   }
   CHECK_EQ(rebooted.current()->generation, 1);
-  CHECK(aqi::core::equivalent_inventory(*rebooted.current(), old_inventory, false));
+  CHECK(enenra::core::equivalent_inventory(*rebooted.current(), old_inventory, false));
 }
 
 TEST_CASE("reconciliation classifies unchanged missing replaced and new devices") {
@@ -268,8 +270,8 @@ TEST_CASE("reconciliation classifies unchanged missing replaced and new devices"
   const AcceptedInventory accepted = inventory_with(accepted_identities);
   const AcceptedInventory found = inventory_with(found_identities);
 
-  const auto result = aqi::core::reconcile_inventory(accepted, found.devices.values());
-  CHECK_EQ(result.status, aqi::core::InventoryReconciliationStatus::ok);
+  const auto result = enenra::core::reconcile_inventory(accepted, found.devices.values());
+  CHECK_EQ(result.status, enenra::core::InventoryReconciliationStatus::ok);
   CHECK_FALSE(result.unchanged());
   CHECK_EQ(result.matched_count, 1);
   CHECK_EQ(result.missing_count, 0);
@@ -279,7 +281,7 @@ TEST_CASE("reconciliation classifies unchanged missing replaced and new devices"
   CHECK_EQ(result.accepted_states[1], InventoryDeviceMatch::replaced);
 
   const std::array only_first{found.devices[0]};
-  const auto missing = aqi::core::reconcile_inventory(accepted, only_first);
+  const auto missing = enenra::core::reconcile_inventory(accepted, only_first);
   CHECK_EQ(missing.matched_count, 1);
   CHECK_EQ(missing.missing_count, 1);
   CHECK_EQ(missing.accepted_states[1], InventoryDeviceMatch::missing);
@@ -287,18 +289,18 @@ TEST_CASE("reconciliation classifies unchanged missing replaced and new devices"
 
 TEST_CASE("accepted device remains distinguishable when its provider is omitted") {
   const auto omitted =
-      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, false);
-  CHECK_EQ(omitted.state, aqi::core::DriverState::unavailable);
-  CHECK_EQ(omitted.last_error.status, aqi::core::OperationStatus::unsupported);
-  CHECK_EQ(omitted.last_error.context, aqi::core::OperationContext::identity);
+      enenra::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, false);
+  CHECK_EQ(omitted.state, enenra::core::DriverState::unavailable);
+  CHECK_EQ(omitted.last_error.status, enenra::core::OperationStatus::unsupported);
+  CHECK_EQ(omitted.last_error.context, enenra::core::OperationContext::identity);
 
   const auto physically_missing =
-      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, true);
-  CHECK_EQ(physically_missing.last_error.status, aqi::core::OperationStatus::no_match);
+      enenra::core::unavailable_inventory_device_health(InventoryDeviceMatch::missing, true);
+  CHECK_EQ(physically_missing.last_error.status, enenra::core::OperationStatus::no_match);
 
   const auto replaced =
-      aqi::core::unavailable_inventory_device_health(InventoryDeviceMatch::replaced, true);
-  CHECK_EQ(replaced.last_error.status, aqi::core::OperationStatus::configuration_mismatch);
+      enenra::core::unavailable_inventory_device_health(InventoryDeviceMatch::replaced, true);
+  CHECK_EQ(replaced.last_error.status, enenra::core::OperationStatus::configuration_mismatch);
 }
 
 TEST_CASE("controlled rescan changes authority only after explicit acceptance") {
@@ -317,7 +319,7 @@ TEST_CASE("controlled rescan changes authority only after explicit acceptance") 
     return;
   }
   const auto difference =
-      aqi::core::reconcile_inventory(*repository.current(), proposed.devices.values());
+      enenra::core::reconcile_inventory(*repository.current(), proposed.devices.values());
   CHECK_EQ(difference.replaced_count, 1);
   CHECK_EQ(difference.new_found_indices.size(), 1);
 
@@ -327,7 +329,7 @@ TEST_CASE("controlled rescan changes authority only after explicit acceptance") 
   if (after_rejection.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*after_rejection.current(), accepted, false));
+  CHECK(enenra::core::equivalent_inventory(*after_rejection.current(), accepted, false));
 
   CHECK_EQ(after_rejection.commit(proposed), InventoryCommitStatus::committed);
   InventoryRepository after_acceptance(storage);
@@ -336,7 +338,7 @@ TEST_CASE("controlled rescan changes authority only after explicit acceptance") 
   if (after_acceptance.current() == nullptr) {
     return;
   }
-  CHECK(aqi::core::equivalent_inventory(*after_acceptance.current(), proposed, false));
+  CHECK(enenra::core::equivalent_inventory(*after_acceptance.current(), proposed, false));
 }
 
 TEST_CASE("factory erase removes only the inventory storage domain") {
@@ -346,6 +348,6 @@ TEST_CASE("factory erase removes only the inventory storage domain") {
   InventoryRepository repository(storage);
   CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
   CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
-  CHECK_EQ(repository.erase(), aqi::core::InventoryEraseStatus::erased);
+  CHECK_EQ(repository.erase(), enenra::core::InventoryEraseStatus::erased);
   CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
 }

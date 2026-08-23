@@ -1,4 +1,4 @@
 add_executable(rgb_status_test rgb_status_test.cpp)
-target_link_libraries(rgb_status_test PRIVATE rgb_status_host aqi_doctest_main)
-aqi_configure_host_target(rgb_status_test)
+target_link_libraries(rgb_status_test PRIVATE rgb_status_host enenra_doctest_main)
+enenra_configure_host_target(rgb_status_test)
 add_test(NAME rgb_status_test COMMAND rgb_status_test)

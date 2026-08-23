@@ -1,10 +1,10 @@
-#include "aqi/core/driver_lifecycle.h"
+#include "enenra/core/driver_lifecycle.h"
 
 #include <doctest/doctest.h>
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 constexpr DriverTimingProfile kProfile{
     .readiness_poll_ms = 1000,

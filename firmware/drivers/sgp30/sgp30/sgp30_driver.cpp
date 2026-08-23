@@ -10,10 +10,10 @@
 #include <cstdint>
 #include <limits>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 #include "sgp30_protocol.h"
 
-namespace aqi::sensors {
+namespace enenra::sensors {
 namespace {
 
 constexpr std::uint8_t kSensorAddress = 0x58;
@@ -78,11 +78,11 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
 }});
 
 #if defined(ESP_PLATFORM)
-static_assert(CONFIG_AQI_CAPACITY_SGP30_PROVIDERS == 1);
-static_assert(CONFIG_AQI_CAPACITY_SGP30_INSTANCES == 1);
-static_assert(CONFIG_AQI_CAPACITY_SGP30_ENDPOINTS == kEndpoints.size());
-static_assert(CONFIG_AQI_CAPACITY_SGP30_SOURCES == kCapabilities.size());
-static_assert(CONFIG_AQI_CAPACITY_SGP30_INPUTS == kInputDescriptors.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SGP30_PROVIDERS == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_SGP30_INSTANCES == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_SGP30_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SGP30_SOURCES == kCapabilities.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SGP30_INPUTS == kInputDescriptors.size());
 #endif
 
 [[nodiscard]] bool feature_set_matches(const std::uint16_t feature_set) noexcept {
@@ -674,4 +674,4 @@ core::ProviderRegistryStatus register_sgp30_provider(
   return registry.register_provider(provider);
 }
 
-}  // namespace aqi::sensors
+}  // namespace enenra::sensors

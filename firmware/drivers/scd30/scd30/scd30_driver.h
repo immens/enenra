@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <span>
 
-#include "aqi/core/driver_lifecycle.h"
-#include "aqi/core/sensor_driver.h"
-#include "aqi/core/sensor_registry.h"
-#include "aqi/sensors/scd30_registration.h"
+#include "enenra/core/driver_lifecycle.h"
+#include "enenra/core/sensor_driver.h"
+#include "enenra/core/sensor_registry.h"
+#include "enenra/sensors/scd30_registration.h"
 
-namespace aqi::sensors {
+namespace enenra::sensors {
 
 class Scd30Driver final : public core::ISensorDriver {
  public:
@@ -119,4 +119,4 @@ class Scd30Provider final : public core::ISensorDriverProvider {
   Scd30Driver driver_;
 };
 
-}  // namespace aqi::sensors
+}  // namespace enenra::sensors

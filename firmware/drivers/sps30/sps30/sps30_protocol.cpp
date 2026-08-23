@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace aqi::sensors::sps30 {
+namespace enenra::sensors::sps30 {
 namespace {
 
 constexpr auto kProductType = std::to_array<std::uint8_t>({'0', '0', '0', '8', '0', '0', '0', '0'});
@@ -189,4 +189,4 @@ std::uint16_t accuracy_not_guaranteed_mask(const Measurement& measurement) noexc
   return result;
 }
 
-}  // namespace aqi::sensors::sps30
+}  // namespace enenra::sensors::sps30

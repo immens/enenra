@@ -35,16 +35,16 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
 }  // namespace
 
 TEST_CASE("Bosch chip IDs distinguish BME280 and BMP280") {
-  using aqi::sensors::bme280_bmp280::Variant;
-  CHECK_EQ(aqi::sensors::bme280_bmp280::variant_from_chip_id(0x60), Variant::bme280);
-  CHECK_EQ(aqi::sensors::bme280_bmp280::variant_from_chip_id(0x56), Variant::bmp280);
-  CHECK_EQ(aqi::sensors::bme280_bmp280::variant_from_chip_id(0x57), Variant::bmp280);
-  CHECK_EQ(aqi::sensors::bme280_bmp280::variant_from_chip_id(0x58), Variant::bmp280);
-  CHECK_EQ(aqi::sensors::bme280_bmp280::variant_from_chip_id(0x61), Variant::unknown);
+  using enenra::sensors::bme280_bmp280::Variant;
+  CHECK_EQ(enenra::sensors::bme280_bmp280::variant_from_chip_id(0x60), Variant::bme280);
+  CHECK_EQ(enenra::sensors::bme280_bmp280::variant_from_chip_id(0x56), Variant::bmp280);
+  CHECK_EQ(enenra::sensors::bme280_bmp280::variant_from_chip_id(0x57), Variant::bmp280);
+  CHECK_EQ(enenra::sensors::bme280_bmp280::variant_from_chip_id(0x58), Variant::bmp280);
+  CHECK_EQ(enenra::sensors::bme280_bmp280::variant_from_chip_id(0x61), Variant::unknown);
 }
 
 TEST_CASE("Bosch parser reproduces the datasheet temperature and pressure vector") {
-  using namespace aqi::sensors::bme280_bmp280;
+  using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};
   const auto bytes = datasheet_calibration();
   CHECK_EQ(parse_temperature_pressure_calibration(bytes, calibration), DecodeStatus::ok);
@@ -69,7 +69,7 @@ TEST_CASE("Bosch parser reproduces the datasheet temperature and pressure vector
 }
 
 TEST_CASE("Bosch humidity calibration uses the packed signed fields") {
-  using namespace aqi::sensors::bme280_bmp280;
+  using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};
   const std::array<std::uint8_t, 7> bytes{0x6A, 0x01, 0x00, 0x14, 0x2E, 0x03, 0xE2};
   CHECK_EQ(parse_humidity_calibration(bytes, calibration), DecodeStatus::ok);
@@ -81,7 +81,7 @@ TEST_CASE("Bosch humidity calibration uses the packed signed fields") {
 }
 
 TEST_CASE("Bosch parser rejects invalid sizes, calibration, and sentinel samples") {
-  using namespace aqi::sensors::bme280_bmp280;
+  using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};
   const std::array<std::uint8_t, 25> short_calibration{};
   CHECK_EQ(parse_temperature_pressure_calibration(short_calibration, calibration),

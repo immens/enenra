@@ -25,3 +25,15 @@ All maintained sensor drivers were compared with pinned official Sensirion/Bosch
 READMEs record upstream evidence; `bme280_bmp280` is explicit, and one allocation-free `scd4x` provider
 identifies SCD40/SCD41/SCD42/SCD43. Host tests, sanitizers, Clang-Tidy, context/integration checks, and both
 target profiles passed.
+
+## `REQ-CONNECTED-01`
+
+The obsolete PoC-only boundary was replaced by one connected standalone product baseline while preserving
+complete offline operation. Wi-Fi, local Web, MQTT telemetry, and Open-Meteo became active requirements.
+Display and Web are clients of shared presentation-independent models/services: the display keeps bounded
+local controls and diagnostics, while one LAN/captive Web application exposes the complete configuration
+surface through ordinary/expert progressive disclosure. DHCP/static IPv4, captive access, NTP precedence,
+transactional evaluator overrides, unauthenticated read-only status, authenticated state changes, and
+application-level secret non-disclosure are specified. Exact HTTP/authentication/bootstrap schemas and the
+irreversible release eFuse/flash/NVS protection profile remain explicit open decisions; no networking code,
+real credential persistence, or security eFuse change was made by this requirements task.

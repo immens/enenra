@@ -1,4 +1,4 @@
-#include "aqi/core/driver_input.h"
+#include "enenra/core/driver_input.h"
 
 #include <doctest/doctest.h>
 
@@ -9,7 +9,7 @@
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 [[nodiscard]] SourceCapabilityDescriptor output_descriptor(const CapabilityId capability,
                                                            const std::string_view source_id) {

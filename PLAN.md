@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-23
 
-Plan status: phase 7 implementation is in progress; no implementation packet is active.
+Plan status: the first runtime-configuration vertical slice is complete.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -10,20 +10,24 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | Phase | Status | Outcome or gate |
 |---|---|---|
-| 0. Requirements baseline | `complete` | PoC scope, controller, implementation policy, and initial decisions recorded |
+| 0. Requirements baseline | `complete` | Foundational scope, controller, implementation policy, and initial decisions recorded |
 | 1. Repository/toolchain | `complete` | Pinned ESP-IDF scaffold and reproducible build/test workflow |
 | 2. Sensor confidence | `complete` | SCD41 identity and CRC-checked hardware path |
 | 3. Walking skeleton | `complete` | Sensor-to-canonical-to-evaluator vertical slice |
 | 4. Core contracts | `complete` | Fixed-capacity driver, data, aggregation, evaluation, and input seams |
 | 5. Final common I2C contract | `blocked` | Requires accepted `Q-HW-005`/`Q-HW-008` electrical, timing, and recovery package |
 | 6. Maintained sensors | `complete` | SCD41, SCD30, BME280, SGP30, and SPS30 integrated and observed |
-| 7. Settings/local presentation | `in_progress` | Inventory persistence complete; display/input and configuration work remain |
-| 8. PoC system verification | `blocked` | Requires remaining PoC implementation plus final assembly evidence |
+| 7. Settings/presentation/connected foundation | `in_progress` | Inventory foundation complete; configuration, diagnostics, network, Web, and final local UI work remain |
+| 8. Connected product verification | `blocked` | Requires remaining implementation, resolved release-security choices, and final assembly evidence |
 
 ## Current work queue
 
 | ID | Status | Outcome |
 |---|---|---|
+| CFG-REGISTRY-01 | `complete` | Fixed-capacity configuration registry and transactional persisted indicator-brightness setting |
+| ENG-ENENRA-NAME-01 | `complete` | Adopted Enenra across public text and current technical project identifiers without rewriting historical requirement IDs |
+| REQ-ENV-ASSESSMENT-01 | `complete` | Separate Room condition from formal AQI/IAQI and make GO IAQS/WHO AQG optional external references |
+| REQ-CONNECTED-01 | `complete` | Promoted the connected standalone boundary, shared configuration ownership, full LAN/captive Web role, Wi-Fi/time policy, and secret-handling requirements into the active baseline |
 | SYSTEM-CONTROL-01 | `complete` | Presentation-independent controlled rescan, inventory proposal acceptance/rejection, and confirmed project-storage factory-reset orchestration |
 | OUTPUT-SSD1306-WIDTH-01 | `complete` | Physically accepted 25-column OLED projection with expanded right-aligned value fields |
 | SPS30-RANGE-QUALITY-01 | `complete` | Preserve credible SPS30 values outside manufacturer-guaranteed ranges as explicitly degraded data without sensor recovery |
@@ -43,7 +47,43 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Most recent completion: `SYSTEM-CONTROL-01`
+## Latest completion: `CFG-REGISTRY-01`
+
+Status: complete
+
+Requirements: ARCH-009, ARCH-023; CFG-001 through CFG-005, CFG-009, CFG-010, CFG-012;
+STORE-002, STORE-003, STORE-006, STORE-008; UI-025, UI-031
+
+Depends on: `OUTPUT-RGB-01`, `PERSIST-INVENTORY-01`, `REQ-CONNECTED-01`
+
+Blocked by: none.
+
+### Objective
+
+Implement the first concrete presentation-independent runtime setting from registry descriptor through
+validation, power-loss-tolerant project storage, live application, and RGB output.
+
+### Acceptance checks
+
+1. The enabled RGB component contributes one ordinary, non-secret, live setting named
+   `indicator.brightness_level` with values `off`, `dim`, `normal`, `bright`; the bench default is
+   `bright`, and disabling RGB removes the descriptor and capacity contribution.
+2. Stored runtime values override the product-profile default; validation, explicit updates, failure
+   rollback, version/CRC handling, and storage diagnostics are deterministic and host-tested.
+3. RGB levels select calibrated physical palettes/curves before interpolation and quantize each emitted
+   channel once; `bright` is physically identical to the accepted current 100-percent bench behavior.
+4. Quick/full repository gates pass; any target-only acceptance boundary and exact resource delta are
+   recorded without implementing Web, local settings UI, evaluator overrides, or network services.
+
+Result: one fixed-capacity registry, validated service, versioned CRC codec, and project-NVS repository
+now carry the optional RGB setting `indicator.brightness_level`. Its exact values are `off`, `dim`,
+`normal`, and `bright`; each non-zero level selects a separately calibrated physical palette before
+interpolation, so no percentage post-scaling or extra hot-loop quantization remains. Defaults persist on
+first boot, stored values win on later boots, writes roll back on persistence failure, and corrupt or
+incompatible storage yields explicit safe defaults without overwriting evidence. Host gates, paired build
+profiles, and a two-boot target test pass; disabling RGB removes the setting and its dependency closure.
+
+## Earlier completion: `SYSTEM-CONTROL-01`
 
 Requirements: DISC-007, DISC-009 through DISC-019, LIFE-006, LIFE-007, CFG-006, STORE-002, STORE-003,
 STORE-006 through STORE-008, TEST-014, TEST-021, TEST-022

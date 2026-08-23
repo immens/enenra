@@ -113,18 +113,22 @@ needed; review template/static-polymorphism use for duplicated code size.
   if the current build tree does not reconfigure automatically.
 - Test executable entry points and acceptance profiles remain explicitly listed so adding code cannot
   silently create or skip a test.
-- Global C++ namespaces, public include paths, and Kconfig symbols retain the `aqi` project prefix to avoid
+- Global C++ namespaces, public include paths, and Kconfig symbols use the `enenra` project prefix to avoid
   collisions. Driver component names and subsystem log tags use the concise sensor/family name.
 
 ## Build-time features
 
-- Optional production features are positive Kconfig booleans. Names use `AQI_DRIVER_*`, `AQI_EVALUATOR_*`,
-  `AQI_SERVICE_*`, or another reviewed subsystem prefix.
-- Every `AQI_DRIVER_*` sensor component selects the hidden `AQI_SENSOR_STATION` composition symbol and
-  declares all five hidden `AQI_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
+- Optional production features are positive Kconfig booleans. Names use `ENENRA_DRIVER_*`, `ENENRA_EVALUATOR_*`,
+  `ENENRA_SERVICE_*`, or another reviewed subsystem prefix.
+- Every `ENENRA_DRIVER_*` sensor component selects the hidden `ENENRA_SENSOR_STATION` composition symbol and
+  declares all five hidden `ENENRA_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
   profile. It satisfies every integration point in `DRIVER_INTEGRATION.md`. The project-owned analyzer
   enforces the mechanical portion; do not replace it with an exponential matrix of arbitrary flag
   combinations.
+- A component that owns runtime settings declares a hidden `ENENRA_CAPACITY_<COMPONENT>_SETTINGS`
+  contribution, statically owns every descriptor key/option token, and registers exactly that many
+  descriptors when enabled. The configured sum sizes core storage; disabling the component removes its
+  registration and contribution rather than leaving a dormant runtime entry.
 - Disabling an option excludes its implementation source directories, registrations, and product
   composition calls from the target image. ESP-IDF v1 discovers `REQUIRES` before Kconfig is loaded, so a
   disabled component may still make SDK dependency libraries part of the build graph; unreferenced code

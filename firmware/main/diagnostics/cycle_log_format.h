@@ -5,4 +5,4 @@
 
 #include <cinttypes>
 
-#define AQI_CYCLE_LOG_PREFIX "cycle=%010" PRIu64 " | phase=%-10s | "
+#define ENENRA_CYCLE_LOG_PREFIX "cycle=%010" PRIu64 " | phase=%-10s | "

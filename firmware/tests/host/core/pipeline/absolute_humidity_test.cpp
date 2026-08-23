@@ -1,4 +1,4 @@
-#include "aqi/core/absolute_humidity.h"
+#include "enenra/core/absolute_humidity.h"
 
 #include <doctest/doctest.h>
 
@@ -7,7 +7,7 @@
 
 namespace {
 
-using namespace aqi::core;
+using namespace enenra::core;
 
 [[nodiscard]] Metric canonical(const CapabilityId capability, const float value,
                                const MonotonicTimeMs timestamp_ms,

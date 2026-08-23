@@ -1,28 +1,32 @@
 # Software Requirements Specification
 
-## ESP32 Indoor Air Quality Station
+## Enenra — Indoor Environment Monitoring Station
 
 | Field | Value |
 |---|---|
-| Version | 0.60 |
+| Version | 0.64 |
+| Product | Enenra |
+| Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
-| Normative scope | PoC iteration 1 only |
-| Current milestone | PoC iteration 1 — sensor-first headless bring-up |
+| Normative scope | Connected standalone product iteration, including the completed PoC foundation |
+| Current milestone | Connected foundation — shared diagnostics, configuration, Wi-Fi, and LAN Web |
 | Platform | AI-S3 (ESP32-S3-DevKitC-1 header compatible) / ESP32-S3-WROOM-1-N16R8 / ESP-IDF v6.0.2 |
 | Hardware record | `HARDWARE_POC.md` |
 | Normative language | English |
 
 ## 1. Purpose
 
-This specification covers behavior, constraints, data contracts and acceptance tests for PoC
-iteration 1 of the ESP32-S3 indoor monitor.
+This specification covers behavior, constraints, data contracts and acceptance tests for
+**Enenra**, a standalone ESP32-S3 indoor monitor with network support. “PoC iteration 1” identifies
+earlier sensor and local operation requirements. They still
+apply unless a later requirement or revision note explicitly supersedes them.
 
-The station validates and normalizes local readings, selects one source for each quantity, assesses
-air quality and displays the results locally.
+The station validates and normalizes sensor readings and selects one source for each quantity.
+It evaluates indoor conditions independently and displays the results and overall Room condition locally.
 
 Only this specification defines product requirements. Other documents apply only where
-a requirement explicitly references them. Post-PoC candidates are preserved separately in
-`ROADMAP.md` and do not apply to this release.
+a requirement explicitly references them. This release includes Wi-Fi, LAN Web, MQTT telemetry and weather.
+The remaining proposals in `ROADMAP.md` are deferred.
 
 ## 2. Product scope
 
@@ -40,6 +44,8 @@ a requirement explicitly references them. Post-PoC candidates are preserved sepa
 | PROD-010 | Project documentation distributed with source or firmware shall state prominently that the station is an experimental, non-certified DIY informational monitor and shall not be relied upon as a safety, medical, occupational, emergency, regulatory-compliance, or automatic-control instrument. Any product information/about surface implemented for the PoC shall expose a concise equivalent notice or a direct reference to the complete notice. |
 | PROD-011 | Local presentation shall serve two interaction roles: an ordinary room viewer who need not understand sensor models, protocols, or source selection, and a technical owner/maintainer who needs access to measurements, provenance, quality, device health, configuration, and recovery. The same person may assume both roles. The main summary shall prioritize the viewer role, while details and system/diagnostics shall preserve the maintainer role. |
 | PROD-012 | The primary standalone local journeys shall let a user: determine the current overall condition and whether action is needed at a glance; identify the dominant reason and evaluator-produced action; distinguish environmental attention from device/data failure; inspect current measurements, age, quality, provenance, and device health; and reach the diagnostics, recovery, and configuration functions required for standalone operation. These journeys shall not require a working network or external service. |
+| PROD-013 | The connected product profile shall provide optional 2.4 GHz Wi-Fi, an MCU-appropriate LAN Web interface, MQTT telemetry, and freshness-aware external weather without making local acquisition, evaluation, display, diagnostics, or recovery depend on any network or external service. |
+| PROD-014 | The local display shall remain the primary glance-oriented room presentation and shall expose only bounded local controls plus diagnostics/recovery appropriate to the selected input hardware. LAN Web shall provide the complete enabled runtime-setting registry, inventory/maintenance/diagnostic workflows, and a read-only main-status page that preserves the same environmental and device-health semantics as the local main screen. |
 
 ### 2.2 Users and operating context
 
@@ -55,27 +61,34 @@ The [safety and use disclaimer](../DISCLAIMER.md) applies to the experimental st
 
 The codebase shall nevertheless be structured as maintainable, reusable product-quality firmware rather than a throwaway demonstration. It shall support build-time product and hardware profiles without becoming a runtime plugin platform.
 
-### 2.3 PoC boundary
+### 2.3 Current release boundary
 
-PoC iteration 1 includes:
+The current connected standalone iteration includes the completed PoC foundation plus:
 
 - conforming drivers and bring-up coverage for the available I2C sensor set;
 - local acquisition, validation, source selection, and evaluator algorithms;
 - local presentation through a display/input profile selected after the sensor pipeline is operational; bounded serial diagnostics are the temporary bring-up surface;
 - settings needed to exercise the standalone device; hardware/build selections use Kconfig and a board profile, while accepted inventory and every enabled user-configurable value use persistent application storage independently of RTC validity and the exact minimal runtime-settings set remains open;
 - diagnostics, bounded persistent state required by enabled drivers/settings, and USB development flashing/recovery; environmental measurements, trends, histories, logs, and diagnostic-event rings are never periodically persisted.
+- optional 2.4 GHz station-mode Wi-Fi with bounded first-time/recovery provisioning;
+- DHCP and static IPv4 configuration, configurable time synchronization, and network diagnostics;
+- a local Web status/configuration/diagnostic/maintenance client reachable through the configured LAN or
+  the device's captive-access network over the same presentation-independent contracts;
+- optional MQTT telemetry and an optional Open-Meteo weather provider behind project abstractions.
 
-PoC iteration 1 does not include Wi-Fi, MQTT, Home Assistant, an HTTP/web interface, external weather, network OTA distribution, a backup battery, or local trend/history features. Candidate behavior for those capabilities is non-normative and lives in `ROADMAP.md`.
+This iteration does not include Home Assistant discovery, network OTA distribution, a whole-station backup
+battery, local trend/history storage, a cloud management relay, automatic router/NAT configuration, or
+Internet-facing hosting. Candidate behavior for those capabilities remains non-normative in `ROADMAP.md`.
 
 Sensor-driver and pipeline work shall not depend on a selected display or touch controller. A later display/input choice shall remain replaceable through project-owned interfaces.
 
-### 2.4 Out of scope for PoC iteration 1
+### 2.4 Out of scope for the current iteration
 
 - industrial, outdoor, medical, or safety-certified measurement;
 - sensor interfaces other than I2C;
 - Zigbee and other alternative transports;
-- cloud service, MQTT broker, or home-automation server implementation;
-- Wi-Fi provisioning, MQTT, Home Assistant, web configuration, external weather, and network OTA firmware distribution;
+- cloud service, MQTT broker, home-automation server, remote-access relay, or dynamic-DNS service implementation;
+- Home Assistant discovery and network OTA firmware distribution;
 - battery/charger integration and sleep-oriented power profiles;
 - unbounded or long-term environmental history on the device;
 - persistent local environmental history, trend, log, or diagnostic-event storage;
@@ -103,9 +116,15 @@ Sensor-driver and pipeline work shall not depend on a selected display or touch 
 | Canonical metric | The selected device-level value for one capability. |
 | Derived metric | A value calculated from canonical or other derived metrics. |
 | Diagnostic metric | A value describing device/component health rather than the environment. |
+| Configuration registry | Presentation-independent catalog and transaction boundary for every enabled runtime setting, including type, validation, default, sensitivity, disclosure level, mutability, and restart semantics. |
+| Ordinary/Expert disclosure | Web presentation modes over the same owner authority: ordinary mode hides advanced settings by default, while expert mode reveals them. They are not separate user roles or permission levels. |
+| Secret | A credential or token whose value may be supplied or replaced by an authorized client but shall not be returned by configuration, diagnostic, log, export, or status interfaces. |
+| Weather snapshot | A bounded external-context record containing provider/source identity, values, acquisition time, freshness/expiry, and typed failure state; it is not a local sensor measurement. |
 | Quality | Machine-readable state describing whether a metric is valid, usable with a caveat, stale, invalid, or unavailable. |
 | Aggregator | Component that deterministically selects a canonical source for each capability. |
 | Evaluator | Component that consumes metrics and produces derived metrics or recommendations. |
+| Room condition | Human-facing meaning of the station-owned ordinal `overall_attention` result. It summarizes where attention is needed across enabled indoor-environment domains and is not an AQI, IAQI, safety score, exposure limit, guideline result, or compliance result. |
+| External reference projection | Optional separately identified result that follows a specific published index or pollutant-guideline scheme, revision, coverage, units, time bases, and calculation contract. |
 
 ## 4. System context and architecture constraints
 
@@ -120,6 +139,15 @@ physical sensor
   -> evaluators / derived metrics
   -> presentation adapters
 
+network service
+  -> external provider adapter
+  -> bounded external-context snapshot
+  -> presentation adapter or explicitly declared evaluator input
+
+authorized configuration client
+  -> shared configuration registry/transaction service
+  -> validated active or pending persistent generation
+
 canonical or derived metric
   -> bounded driver-input orchestration
   -> manufacturer-supported runtime compensation input
@@ -128,7 +156,7 @@ canonical or derived metric
 | ID | Requirement |
 |---|---|
 | ARCH-001 | Display and evaluator components shall not access sensor registers or concrete driver implementations directly. |
-| ARCH-002 | Drivers shall not implement UI rendering, downstream publication, cross-sensor source selection, or product-level air-quality assessment. |
+| ARCH-002 | Drivers shall not implement UI rendering, downstream publication, cross-sensor source selection, product-level indoor-environment assessment, or an external reference projection. |
 | ARCH-003 | Optional features and sensor drivers shall be selectable at build time through ESP-IDF configuration. |
 | ARCH-004 | Disabling an optional component shall exclude its code and inactive registry entries from the configured firmware image where supported by the toolchain. |
 | ARCH-005 | Firmware extensions shall be statically linked; the product shall not load executable modules at runtime. |
@@ -147,8 +175,11 @@ canonical or derived metric
 | ARCH-018 | The core shall expose one current, presentation-neutral, fixed-capacity station view containing its monotonic creation time, the capability set expected from the accepted inventory, an identity and current health record for every accepted device including an explicit missing/unavailable state, at most one canonical metric for each included capability, and evaluator-produced attention/action output. Assembly shall preserve metric quality, reason, timestamp, provenance, and catalog-resolved units; shall keep device health separate from environmental attention; and shall reject invalid, duplicate, or over-capacity input without publishing a partial view. Inventory enrollment/replacement transactions, display layout, navigation, formatting policy, raw competing measurements, settings, and maintenance actions shall remain outside this current-view contract. |
 | ARCH-019 | Each configured firmware build shall derive the compile-time capacities of its statically composed sensor path from machine-checked metadata owned by the enabled driver components. The derived profile shall cover provider references, possible runtime driver instances, registered source descriptors, driver-input bindings and external producers, and live-device records; it shall not reserve an unrelated product-wide maximum. The build shall reject missing or inconsistent driver metadata, and compilation/linking shall remain the final guard that the resulting fixed-storage image fits the selected target. A runtime topology exceeding the configured profile shall still produce an explicit capacity error rather than an out-of-bounds write or silent omission. Initial enrollment and explicit controlled rescan shall expose the complete compiled provider set. Ordinary startup with a valid accepted inventory shall register or activate only providers required by that inventory. |
 | ARCH-020 | Local presentation and any other product-level consumer of current station state shall consume the latest complete atomically published `StationModel` generation as the sole current-state boundary. It shall not independently join driver records, raw metrics, canonical metrics, or evaluator results. `StationModel` owns the assembled result and publication generation; acquisition, validation, source selection, and evaluation remain responsibilities of their existing stages. |
-| ARCH-021 | Product current-state output adapters shall be treated as build-selected subscribers to complete `StationModel` generations. Local display/UI, the on-board RGB LED, and future Web/MQTT publishers are examples of such subscribers; output-specific projection, formatting, transport, rate limiting, and retry remain adapter-owned. Notification shall not transfer model ownership, expose a partial generation, perform unbounded or blocking output inline with publication, or require runtime plugin discovery or dynamic allocation. A subscriber may coalesce superseded generations when its product contract requires only the latest current state. |
+| ARCH-021 | Product current-state output adapters shall be treated as build-selected subscribers to complete `StationModel` generations. Local display/UI, the on-board RGB LED, Web status, and MQTT publishers are examples of such subscribers; output-specific projection, formatting, transport, rate limiting, and retry remain adapter-owned. Notification shall not transfer model ownership, expose a partial generation, perform unbounded or blocking output inline with publication, or require runtime plugin discovery or dynamic allocation. A subscriber may coalesce superseded generations when its product contract requires only the latest current state. |
 | ARCH-022 | When a sensor manufacturer publishes an official maintained implementation, each supported driver shall record and review a pinned revision alongside current product documentation, covering identity, framing/checksums, conversion/compensation, ranges, timing, lifecycle, status/error access, maintenance, and persistence. Material differences shall be corrected or documented as deliberate project policy. Component taxonomy shall follow the manufacturer's current product-family classification even when the PoC initially supports only a positively identified subset of that family; the component shall enumerate the actually supported models and model every supported variant's capabilities, limits, timing, identity, and maintenance explicitly. Shared registers or project code reuse shall not invent a family absent from manufacturer taxonomy; such a component name shall identify the supported product or products. An official implementation used only as research evidence shall not become a linked dependency or incorporated code without the normal dependency, resource, and license review. |
+| ARCH-023 | Local display, LAN Web, and any later configuration client shall invoke one presentation-independent configuration registry and transaction service. No client shall duplicate defaults, validation, dependency rules, persistence, restart semantics, or secret classification. |
+| ARCH-024 | A remote weather implementation shall be an infrastructure input adapter behind a project-owned provider interface. It shall publish a bounded freshness- and provenance-bearing weather snapshot, shall not implement `ISensorDriver`, enter accepted hardware inventory, or replace a local canonical metric, and shall not put HTTP/provider types into core data contracts. |
+| ARCH-025 | LAN Web shall be both a current-state output subscriber and an authorized command/configuration client. Its status projection shall consume complete published models/snapshots; its state-changing handlers shall call the same owning configuration, inventory, maintenance, and recovery services used by local presentation rather than mutate subsystem state directly. |
 
 ## 5. Hardware and platform requirements
 
@@ -578,17 +609,21 @@ in every mechanical arrangement or environmental condition.
 | EVAL-008 | An evaluator shall create new metrics and shall not modify or delete canonical or previously derived metrics. |
 | EVAL-009 | An evaluator may retain only explicitly bounded state required for its own algorithm, such as a previous value or short sliding window; the core shall not provide a general environmental-history store. |
 | EVAL-010 | The evaluator dependency graph shall be built and validated during startup or an explicit pipeline rebuild, then reused during measurement processing without repeated graph construction. |
-| EVAL-011 | PoC iteration 1 shall use the versioned fixed evaluator profile `indoor_attention_v1`. Its thresholds, windows, hysteresis, factor order, and action mappings shall be firmware/profile contract data and shall not be user-configurable runtime settings. |
+| EVAL-011 | The product shall retain the immutable versioned factory evaluator profile `indoor_attention_v1`. An active expert-configured generation may override only the validated fields permitted by `AQI-019`; the factory generation itself shall remain unchanged and exactly restorable. |
 | EVAL-012 | Evaluator-specific smoothing or dwell state shall not replace or modify canonical measurements. Current unsmoothed canonical values and their quality/provenance shall remain available independently of assessment outputs. |
 | EVAL-013 | Evaluator state shall be bounded, shall use monotonic time, and shall not persist across reboot in PoC iteration 1. A reboot shall restart every evaluator window and transition candidate without changing sensor-persistent state. |
 
-### 7.6 Air-quality model
+### 7.6 Indoor-environment attention model
+
+The `AQI-*` requirement IDs below are retained as stable historical identifiers and shall not be
+interpreted as the name of a product output or a claim that the station implements an AQI. The normative
+human-facing concept is **Room condition**; its technical capability remains `overall_attention`.
 
 | ID | Requirement |
 |---|---|
 | AQI-001 | PoC iteration 1 shall provide independent CO2, particulate, TVOC-signal, and temperature/humidity comfort assessments when their required canonical inputs are enabled. |
-| AQI-002 | The PoC shall not calculate or label a numeric composite indoor AQI, exposure limit, safety score, or regulatory-compliance result. It shall provide an ordinal `overall_attention` derived from independent domain assessments. |
-| AQI-003 | The profile shall use exactly the ordered condition levels `good`, `fair`, `poor`, and `very_poor`, where `good < fair < poor < very_poor` for deterministic comparison. These labels describe product attention state, not a certified health category. |
+| AQI-002 | The product shall not calculate or label its station-owned result as AQI, IAQI, GO IAQS, a WHO guideline result, an exposure limit, a safety score, or a regulatory-compliance result. It shall provide an ordinal `overall_attention`, presented to people as Room condition, derived from independent domain assessments. |
+| AQI-003 | The profile shall use exactly the ordered condition levels `good`, `fair`, `poor`, and `very_poor`, where `good < fair < poor < very_poor` for deterministic comparison. These labels describe only the station-owned Room condition and domain attention states, not categories from a formal named index, external guideline, or certified health classification. |
 | AQI-004 | The initial derived catalog shall contain the outputs in the table below. Each output shall retain its evaluator profile version, evaluation time, quality/reason, and contributing metric provenance according to section 7.2. |
 | AQI-005 | `overall_attention` shall be the worst current level among the enabled domain assessments. It shall not average levels or hide a poor domain behind good domains. |
 | AQI-006 | `dominant_factor` shall identify the factor responsible for `overall_attention`. Equal-level ties shall use this fixed order: `pm2_5`, `pm10`, `carbon_dioxide`, `tvoc`, `humidity_high`, `humidity_low`, `temperature_high`, `temperature_low`. If all current domain assessments are `good`, the factor shall be `none`. |
@@ -602,7 +637,7 @@ in every mechanical arrangement or environmental condition.
 | `particulate_condition` | `condition_level` | none | Worse of the PM2.5 and PM10 mass-concentration conditions available. |
 | `voc_condition` | `condition_level` | none | Engineering signal band for `total_volatile_organic_compounds`; not a health-risk classification. |
 | `comfort_condition` | `condition_level` | none | Worse of the available temperature and relative-humidity comfort conditions. |
-| `overall_attention` | `condition_level` | none | Worst current enabled domain condition. |
+| `overall_attention` | `condition_level` | none | Station-owned Room condition: the worst current enabled domain condition, not a named AQI/IAQI or guideline result. |
 | `dominant_factor` | `factor_id` | none | Deterministic primary contributor to `overall_attention`. |
 | `primary_action` | `action_id` | none | Typed action selected from the dominant factor and rendered as presentation text. |
 
@@ -633,14 +668,18 @@ The `indoor_attention_v1` base bands are inclusive at the written outer boundary
 
 The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as the nominal adequate-ventilation boundary and sustained values above 1500 ppm as poor ventilation, while 800 ppm is a conservative product target. The PM values reuse WHO 2021 24-hour AQG/interim-target numbers only as early-attention anchors; the five-minute product assessment is not a WHO 24-hour result or compliance statement. The TVOC values are explicit engineering signal bands because an SGP30 ppb value for an unknown gas mixture has no universal health conversion. The comfort bands use the WHO 18 degrees Celsius cold-season minimum and the EPA recommendation to keep indoor RH below 60%, ideally 30-50%, together with explicit product comfort subdivisions.
 
+The tables in section 7.6 define the immutable factory profile `indoor_attention_v1`. The connected
+product may activate one validated persisted profile derived from that factory generation as specified by
+`AQI-019`; resetting the evaluator profile restores the exact factory values below.
+
 #### 7.6.2 Windows, hysteresis, and transitions
 
 | ID | Requirement |
 |---|---|
-| AQI-010 | PM2.5 and PM10 conditions shall use a trailing five-minute arithmetic mean of one-second monotonic buckets, with at most 300 buckets per capability. Multiple samples in one bucket shall be averaged into that bucket. The window shall be reset after reboot or an input discontinuity longer than that source's freshness deadline. |
+| AQI-010 | The factory profile shall use a trailing five-minute arithmetic mean of one-second monotonic buckets for PM2.5 and PM10, with at most 300 buckets per capability. Multiple samples in one bucket shall be averaged into that bucket. The active profile may select only a registry-validated bounded window/bucket configuration. The window shall be reset after reboot or an input discontinuity longer than that source's freshness deadline. |
 | AQI-011 | A provisional particulate condition may be emitted after the first current input, but it shall have quality `degraded` and reason `warming_window` until 300 seconds of continuous window coverage are available. Raw/canonical PM values shall remain current independently of this window. |
 | AQI-012 | CO2, TVOC, temperature, and humidity condition inputs shall use the latest current canonical value without arithmetic smoothing or evaluator outlier rejection. Producer validation remains authoritative; the transition hysteresis below prevents category flicker. No short-term trend metric is part of PoC iteration 1. |
-| AQI-013 | The first condition after startup or recovery from a non-current input state shall be classified immediately. Thereafter, a worse candidate level shall remain continuously satisfied for 30 seconds before commitment; a better candidate level shall remain continuously satisfied for 120 seconds and cross the relevant boundary by the recovery margin below. A candidate timer shall reset whenever its condition stops being satisfied, and a multi-level transition shall commit directly to the sustained candidate level. |
+| AQI-013 | The first condition after startup or recovery from a non-current input state shall be classified immediately. The factory profile shall then require a worse candidate for 30 seconds and a better candidate for 120 seconds plus the recovery margin below. The active profile may replace only the registry-validated dwell and recovery-margin values. A candidate timer shall reset whenever its condition stops being satisfied, and a multi-level transition shall commit directly to the sustained candidate level. |
 | AQI-014 | Loss of current input, transition to stale/invalid/unavailable, and propagation of a degraded reason shall take effect immediately and shall not wait for environmental dwell timers. Hysteresis state shall not delay or conceal a data-quality or device-health change. |
 
 | Quantity | Recovery margin into the better band |
@@ -659,7 +698,8 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | AQI-015 | A `valid` input shall produce a `valid` condition after any applicable PM window warm-up. A `degraded` input shall produce the same computed level with quality `degraded` and a chained reason. A stale input shall leave the last result explainable but `stale`; an invalid input shall produce `invalid`; and an unavailable or absent required input shall produce `unavailable`. |
 | AQI-016 | `particulate_condition` may use either PM2.5 or PM10 when only one is current, and `comfort_condition` may use either temperature or relative humidity when only one is current. Such a partial domain result shall have quality `degraded` with reason `partial_inputs`; if no domain input is current, that domain shall be unavailable. |
 | AQI-017 | `overall_attention` shall be current when at least one enabled domain condition is current. If another domain required by the active product profile is unavailable/stale/invalid, or any contributing current domain is degraded, the overall output shall be `degraded` with an appropriate coverage/input reason while retaining the worst level from current domains. A domain intentionally disabled by the build profile shall not count as missing. If no domain is current, overall attention shall be unavailable. |
-| AQI-018 | `primary_action` shall use the fixed mapping below whenever `overall_attention` is `fair`, `poor`, or `very_poor`; `good` shall map to `none`. The level conveys urgency, while the action ID remains stable. Presentation text shall preserve the stated outdoor-air caveat and shall not add emergency, medical, or regulatory claims. |
+| AQI-018 | The factory profile shall use the mapping below whenever `overall_attention` is `fair`, `poor`, or `very_poor`; `good` shall map to `none`. An active profile override shall map only to registered typed action IDs and shall preserve mandatory outdoor-air caveats and non-reliance constraints. The level conveys urgency, while the selected action ID remains stable for the published generation. Presentation shall not add emergency, medical, or regulatory claims. |
+| AQI-019 | One active evaluator-profile generation may override factory thresholds, bounded windows, dwell/hysteresis/recovery values, deterministic factor order, and factor-to-action mappings through expert configuration. The complete candidate shall be coherently validated and transactionally committed or rejected as one generation. It shall not change capability units/identity, sensor-domain validation, metric quality/device health semantics, build-time source priorities, or product non-reliance constraints. The current active profile identity, base factory version, and modified/default state shall be diagnostic and restorable to the factory profile. |
 
 | Dominant factor | Action ID | Default English presentation text |
 |---|---|---|
@@ -671,6 +711,16 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | `temperature_high` | `cool_room` | Reduce heat or cool the room. |
 | `humidity_low` | `increase_humidity_cautiously` | Increase humidity cautiously and avoid condensation. |
 | `humidity_high` | `reduce_humidity` | Reduce humidity and check moisture sources. |
+
+#### 7.6.4 External reference projections
+
+| ID | Requirement |
+|---|---|
+| REF-001 | An external reference projection shall be a separate derived output from Room condition and shall identify its publisher/scheme, exact document revision, tier or guideline scope, time basis, and result type. It shall not replace canonical measurements, independent domain assessments, `overall_attention`, metric quality, provenance, or device health. |
+| REF-002 | Firmware or presentation shall label a result with a named index or guideline only when the implementation satisfies the selected method's required pollutant coverage, units, preprocessing, averaging/completeness windows, breakpoints or limits, aggregation, categories, and quality behavior. Approximate threshold similarity, a partial sensor subset, or reuse of colors/labels shall not be presented as conformance. |
+| REF-003 | If a required input or method condition for an external reference is not satisfied, that result shall be unavailable or omitted according to its explicit contract; firmware shall not fabricate a partial score or guideline comparison under the publisher's name. The station-owned Room condition may remain available independently. |
+| REF-004 | GO IAQS and WHO AQG shall be treated only as auxiliary compatibility/reference candidates. Neither shall constrain canonical source selection, required product hardware, the `indoor_attention_v1` profile, Room condition, device health, or ordinary local operation. The current release shall not expose a result labelled GO IAQS or WHO AQG until `Q-REF-001` is resolved and a later SRS revision defines and verifies the exact contract. |
+| REF-005 | A future WHO AQG projection shall remain pollutant-specific and shall identify the exact guideline or interim target and averaging period. It shall not invent a composite WHO AQI or imply that the station-owned Room condition is a WHO result. |
 
 ## 8. Local user interface
 
@@ -704,7 +754,7 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | UI-028 | A numeric warm-up value may be shown when supplied, but shall carry a clock/progress cue and explicit degraded warm-up state. During recovery, the last accepted value may remain visible only while its metric has not become stale and shall carry a recovery cue. Once stale, the main screen shall show no numeric current value, shall show a dash plus age/time cue, and details may show the last accepted value only together with its age. An accepted missing/failed device shall retain its expected domain and persistent health indication; when an eligible fallback exists the card may show the current fallback canonical value without clearing that device fault, otherwise it shall show unavailable/dash and the reason. A pending inventory replacement shall remain diagnostic-only and shall not reflow the main screen until accepted. |
 | UI-029 | The system/diagnostics surface shall remain usable when startup cannot publish a `StationModel` because project-owned persistent storage is corrupt, incompatible, or unreadable. It shall identify the blocking storage/inventory state, shall not present sensor values as current, and shall offer only bounded retry plus confirmed reinitialization/factory-reset actions owned by the persistence service. This recovery surface consumes bounded startup/system diagnostic state independently from the normal `StationModel` current-state subscription; it shall not become an alternate sensor, metric, aggregation, or evaluator data path. |
 | UI-030 | Time-varying local presentation intended for people shall use bounded human-perception-oriented timing rather than merely producing technically distinct frames. A transient required state shall remain distinguishable for its intended viewing context; brightness animation shall use a perceptually shaped response where linear channel values would appear uneven, and ordinary state changes shall use bounded easing/transition where it improves legibility without delaying urgent fault indication or violating an explicit response deadline. Exact curves and durations remain output-specific and shall be verified on the physical output. |
-| UI-031 | The RGB output shall retain one post-projection physical master-brightness parameter so changing it does not alter state meaning or timing. The maintained undiffused open-bench profile shall use 100 percent because lower post-projection scaling visibly reduces the already bounded 8-bit channel resolution. Selection of a persisted runtime control remains part of `Q-CFG-002`. |
+| UI-031 | The RGB output shall expose one physical master-brightness level for the complete indicator-light chain so changing it does not alter state meaning or timing. The setting shall use the semantic values `off`, `dim`, `normal`, and `bright`; the maintained undiffused open-bench profile shall default to `bright`. Each non-off level shall select a product-profile-calibrated physical palette/curve before animation interpolation and each emitted 8-bit channel shall be quantized once; it shall not percentage-scale an already quantized frame. `off` is an explicit user choice rather than a device fault. |
 | UI-032 | Human-facing local presentation shall use progressive disclosure. The main summary shall answer what the current condition is, whether action is needed, and the dominant reason without requiring sensor-specific knowledge. Per-domain details shall expose the applicable measurements, age, quality, and source context. System/diagnostics shall own device identity, protocol/driver detail, inventory, configuration, maintenance, and recovery workflows. Diagnostic complexity shall not be duplicated on the main screen, but a device/data fault shall remain visible there at the level required by `UI-014` through `UI-017`. |
 | UI-033 | When two human-facing outputs represent the same environmental condition, device/data-health state, urgency, factor, or action, they shall preserve one project-owned semantic meaning. An adapter may omit information that its modality cannot express and may use output-specific color, icon, pattern, text, or timing, but shall not redefine evaluator thresholds, severity, action meaning, or fault meaning. Exact display artwork remains `Q-UI-003`. |
 | UI-034 | The temporary 128 by 64 development display shall consume only the latest complete `StationModel` generation and shall own every display-specific abbreviation, rounding rule, row selection, fixed ASCII layout, and bounded text timing inside its presentation adapter. It shall not add display-oriented fields, conversions, cached display state, or controller types to `StationModel`, evaluator, metric, or driver contracts. While no complete model exists it shall remain blank; afterward it shall present overall attention/action, an available evaluator-ranked subset of canonical CO2/PM/VOC/temperature/humidity/pressure context, metric quality, and a separate hardware-health cue. It shall create no navigation, input path, private task, or environmental assessment rule. |
@@ -722,10 +772,13 @@ The CO2 bands are a ventilation-oriented product profile: 1000 ppm is used as th
 | CFG-003 | Invalid stored configuration shall be reported and shall fall back to a documented safe value or recovery mode. |
 | CFG-004 | Multi-setting updates that must remain consistent shall be validated and applied transactionally. |
 | CFG-005 | The persisted schema shall be versioned and shall define migration and incompatible-version behavior. |
-| CFG-006 | PoC factory reset shall be a confirmed local operation on the system/diagnostics surface. It shall erase every project-owned record in the persistent application/settings storage domain, including accepted inventory, user configuration, and concrete component-owned state stored there, and shall then restart into automatic initial enrollment under `DISC-015`. It shall not perform a whole-flash erase or erase/rewrite the running firmware, bootloader, partition/update recovery data required to boot safely, external RTC hardware state, or manufacturer-owned non-volatile/factory calibration data inside sensors. PoC shall expose no remote factory-reset operation. |
-| CFG-009 | Every enabled user-configurable value shall be stored in project-owned persistent application storage and shall define its own type, validation, default, mutability, sensitivity, and restart semantics. Configuration validity shall not depend on RTC wall time. Build-time source priorities and the fixed `indoor_attention_v1` thresholds are not runtime settings. |
+| CFG-006 | Factory reset shall be a confirmed local operation on the system/diagnostics surface. It shall erase every project-owned record in the persistent application/settings storage domain, including accepted inventory, user configuration, and concrete component-owned state stored there, and shall then restart into automatic initial enrollment under `DISC-015`. It shall not perform a whole-flash erase or erase/rewrite the running firmware, bootloader, partition/update recovery data required to boot safely, external RTC hardware state, or manufacturer-owned non-volatile/factory calibration data inside sensors. A Web client may explain or stage the workflow but shall not complete factory reset without explicit local confirmation on the device. |
+| CFG-009 | Every enabled user-configurable value shall be stored in project-owned persistent application storage and shall define its own type, validation, default, mutability, sensitivity, disclosure level, and restart semantics. Configuration validity shall not depend on RTC wall time. Build-time source priorities, GPIO/bus/board mappings, compiled component selection, fixed-capacity limits, and hardware/protocol safety bounds are not runtime settings. Evaluator-profile parameters are expert runtime settings under `AQI-019`. |
 | CFG-010 | A live-applicable configuration transaction shall be fully validated before it changes active or persisted state. If validation, application, or persistence fails, both the previous active configuration and its committed persistent generation shall remain authoritative and the failure shall be diagnostic. |
 | CFG-011 | A validated transaction containing a restart-required setting shall be stored as a separate pending generation while the current generation remains active. Startup shall promote it only after complete validation and successful application; otherwise it shall retain or restore the previous committed generation and report the rejected pending update. |
+| CFG-012 | The registry shall classify each setting as ordinary or expert presentation disclosure without creating separate authorization roles. Ordinary mode shall hide expert settings by default; expert mode shall reveal them explicitly. Both modes shall use the same validation, transaction, persistence, and authorization contracts. |
+| CFG-013 | Secret settings shall be write-only at every configuration-client boundary. Reads shall return only bounded non-secret state such as configured/not-configured and replacement eligibility; a client shall supply a complete new secret to replace the old value. Secret values shall be excluded from configuration export, diagnostics, logs, status models, crash/support bundles, and Web page source or responses. |
+| CFG-014 | When RGB output is enabled, the registry shall contain the ordinary, non-secret, live-applicable enum setting `indicator.brightness_level` with exactly `off`, `dim`, `normal`, and `bright`. Its product-profile and firmware default shall be `bright`; a stored value shall override that default under `CFG-001`. The value applies to the complete indicator-light chain. Disabling RGB shall remove the descriptor and its fixed-capacity contribution from the configured source graph. |
 
 ### 9.2 Persistent state
 
@@ -798,20 +851,63 @@ The logical initialization order is:
 | MAINT-008 | PoC iteration 1 shall not implement a generic sensor algorithm-state persistence/checkpoint framework. Any future promotion shall first define compatible sensor identity and algorithm/version, export eligibility, maximum restore age, invalidation and integrity rules, and a controlled low-battery-shutdown checkpoint trigger. |
 | MAINT-009 | The SPS30 manufacturer's internal automatic fan cleaning shall remain enabled at its existing sensor setting and shall not be duplicated by a firmware scheduler. Manual fan cleaning, opt-in self-tests, device/factory reset, persistent ASC changes, and other sensor-persistent configuration operations are outside PoC iteration 1. |
 
-## 11. Security and privacy
+## 11. Connectivity and external services
 
-The PoC has no network-facing interface. These local input and development safeguards apply to the PoC; future network/update hardening candidates live in `ROADMAP.md`.
+### 11.1 Wi-Fi, IP, and time synchronization
+
+| ID | Requirement |
+|---|---|
+| NET-001 | Wi-Fi shall be an optional build-selected 2.4 GHz station service whose initialization, loss, reconnect, or disablement cannot stop local sensor acquisition, evaluation, display, diagnostics, or local recovery. Network work shall use bounded tasks, queues, buffers, retries, and timeouts included in the connected-profile resource evidence. |
+| NET-002 | When no valid Wi-Fi configuration exists, or when the owner explicitly requests network recovery through a locally confirmed system/diagnostics action, the device shall enter a resource-bounded captive-portal access-point mode. The captive portal shall provide the same complete Web status, configuration, inventory, maintenance, and diagnostic capabilities as LAN access, through the same handlers, registry, authorization, and confirmation rules; it shall not become a second reduced configuration implementation. The device shall therefore remain fully configurable where no external network exists, and an explicitly selected standalone captive mode shall not expire into an unreachable state merely because no station network is available. Committing station-network settings may initiate a station connection, but failure shall keep a locally reachable, diagnosable, explicitly controllable access path rather than discard the configuration UI. |
+| NET-003 | The network registry shall support DHCP and static IPv4 modes. Static mode shall transactionally validate and store address, prefix/netmask, gateway, and DNS configuration as one coherent generation; an invalid or incomplete generation shall not replace the previous working configuration. |
+| NET-004 | Ordinary station reconnect shall use bounded backoff and shall expose current link/IP state, last disconnect/failure reason, attempt counters, and provisioning availability to diagnostics. The device shall not automatically maintain an indefinite provisioning AP merely because a previously configured network is temporarily unavailable. |
+| NET-005 | Time synchronization shall support a bounded explicit user-configured SNTP server list, NTP servers obtained from DHCP option 42 when DHCP is active, and the firmware default `pool.ntp.org`. Selection/fallback priority shall be explicit configuration first, DHCP-provided servers second, and the firmware default last. The active source, last success/failure, and synchronization state shall be diagnostic. Static IPv4 mode cannot obtain an NTP server through DHCP. Successful synchronization shall update MCU wall time and the accepted RTC through the wall-clock service without changing monotonic scheduling semantics. |
+| NET-006 | The firmware shall not implement automatic router configuration, UPnP/NAT-PMP port mapping, dynamic-DNS registration, cloud relay, outbound remote-management tunnel, or public-exposure detection. The maintained product contract is local-network access; deliberate exposure by an owner is outside the supported deployment profile and does not relax authentication, secret handling, input validation, or bounded-resource requirements. |
+
+### 11.2 LAN Web interface
+
+| ID | Requirement |
+|---|---|
+| WEB-001 | The Web interface shall be an optional LAN-local presentation/control adapter. Its first page shall provide an unauthenticated read-only projection of the latest complete station status with the same environmental, action, device-health, quality, and freshness semantics as the local main display. It shall not expose secrets, raw competing sensor streams, expert diagnostics, or state-changing controls without authentication. |
+| WEB-002 | Every state-changing Web operation and every non-public configuration, inventory, maintenance, diagnostic-detail, or recovery surface shall require an authenticated owner session and shall invoke the applicable shared owning service. Read-only public status shall not grant or imply any state-changing authority. Session, request, body, URI, header, connection, and concurrency limits shall be bounded. |
+| WEB-003 | Web shall expose the complete enabled configuration registry. Ordinary mode shall show ordinary settings and hide expert settings by default; explicitly enabling expert disclosure shall reveal the same owner's advanced settings without creating a second account or permission role. Web shall show validation errors, active versus pending/restart-required state, and transaction outcome without reimplementing registry rules. |
+| WEB-004 | LAN and captive-portal access shall serve the same selected lightweight, locally hosted, reproducibly pinned Web UI implementation and shared project-owned design tokens. It shall preserve the local display's palette and semantic state meanings where appropriate, while meeting Web contrast/readability and responsive-layout needs rather than pixel-copying the display. Runtime operation shall require no CDN or external UI asset service; static assets, browser/API compatibility, compressed size, heap/stack/concurrency cost, and build integration shall be bounded and measured before selection. |
+
+### 11.3 MQTT and external weather
+
+| ID | Requirement |
+|---|---|
+| MQTT-001 | MQTT shall be an optional build-selected external telemetry publisher consuming complete published station generations. Broker loss, authentication failure, or reconnect shall not block or invalidate local operation, and the publisher may coalesce superseded current-state generations rather than retain unbounded offline history. |
+| MQTT-002 | MQTT connection, credential, topic, publication, and availability behavior shall be configured only through the shared registry. Credentials are secret settings under `CFG-013`; the exact versioned schema, QoS/retain/LWT, cadence, offline behavior, and command boundary remain release-blocking questions for MQTT implementation. |
+| MQTT-003 | MQTT shall not become an alternate sensor, aggregation, evaluator, configuration, inventory, or maintenance authority. Remote commands are disabled until an authenticated, authorized, replay-bounded command contract is separately accepted. |
+| WTHR-001 | Open-Meteo shall be the first optional weather-provider implementation behind a project-owned provider interface. Provider HTTP/JSON/TLS types shall remain inside its infrastructure adapter. |
+| WTHR-002 | The weather service shall publish a bounded snapshot containing provider/source identity, configured location representation, requested values, acquisition wall/monotonic time, freshness/expiry, and typed last-result state. Location, requested fields, cadence, cache lifetime, and usage/licensing profile shall be registry-owned settings or build policy as classified before implementation. |
+| WTHR-003 | Missing, failed, stale, or disabled weather shall be explicitly unavailable and shall not stop local monitoring or remain displayed as current. It shall never replace a local canonical sensor metric. Any future evaluator use shall require an explicit declared external input and deterministic freshness/failure behavior. |
+| WTHR-004 | Weather presentation may supplement the local display and LAN Web status using the shared weather snapshot, but neither presentation client may issue its own provider requests, own provider retry/cache state, or derive environmental recommendations independently. |
+
+## 12. Security and privacy
+
+The maintained connected profile is designed for a trusted local network, but local-network placement is
+not an authentication boundary. Deliberate Internet exposure is unsupported under `NET-006`; it does not
+waive the requirements below.
 
 | ID | Requirement |
 |---|---|
 | SEC-001 | Data received from peripherals and any developer/user input shall be length-bounded where applicable and validated before use. |
+| SEC-002 | Wi-Fi passphrases, Web owner credentials/verifiers, MQTT credentials, provider tokens, and equivalent secrets shall follow `CFG-013`: no product API, page, diagnostic, log, support/export path, or unauthenticated memory/status projection shall return their plaintext after submission. Secret-entry fields shall be blank/write-only on later views and shall expose at most configured/not-configured state. |
+| SEC-003 | Every persisted secret in the maintained connected release profile shall be encrypted at rest with device-specific hardware-protected key material. A release build shall not accept real persistent credentials until its NVS/flash/eFuse security profile and provisioning procedure have passed explicit target verification. Development profiles that retain unrestricted debug/readout capability shall be visibly classified as insecure and shall not claim physical secret-extraction resistance. |
+| SEC-004 | The selected provisioning protocol shall protect submitted network credentials and authenticate or prove possession of the intended device. An unprotected open access point plus plaintext credential submission is prohibited. Exact per-device bootstrap/PoP generation and recovery remain a blocking security choice. |
+| SEC-005 | Authentication verifiers shall use an accepted password-authentication construction and shall not store a recoverable Web password. Session identifiers and anti-forgery/replay controls shall use bounded lifetime and state. Exact HTTP transport, verifier, session, and certificate policy shall be selected before Web implementation. |
+| SEC-006 | State-changing endpoints shall enforce authentication and operation-specific authorization/confirmation before parsing is allowed to mutate product state. Factory reset and any operation classified as locally confirmed shall not be completed solely by a Web request. Failed authentication shall use bounded rate limiting and shall not disclose which secret or internal state was incorrect. |
+| SEC-007 | Connected release acceptance shall document the threat boundary and verify secret redaction, unauthorized request rejection, malformed/oversized input handling, bounded concurrent connections, provisioning exit/recovery, storage-at-rest protection, debug-interface policy, and dependency vulnerability review. Secure Boot, flash-encryption release mode, JTAG/download restrictions, OTA signing, and their DIY recovery consequences shall be selected together rather than enabled piecemeal. |
 
-## 12. Diagnostics and logging
+## 13. Diagnostics and logging
 
 | ID | Requirement |
 |---|---|
 | DIAG-001 | Diagnostics shall expose firmware/build identity, reset reason, uptime, memory/resource status, storage status, current configuration version, and health of each enabled subsystem. |
 | DIAG-002 | Every detected sensor shall expose identity, state, last successful measurement time, last error, retry count, and maintenance state where applicable. |
+| DIAG-003 | When enabled, diagnostics shall expose bounded Wi-Fi/IP, SNTP/RTC synchronization, Web, MQTT, weather-provider, authentication, and protected-storage health without exposing credentials, session secrets, provider tokens, or plaintext sensitive configuration. |
 | DIAG-004 | Logs shall include timestamp or monotonic time, severity, component, message/event ID, and bounded structured context. |
 | DIAG-005 | Log levels and sinks shall be build/runtime configurable within the production security policy. |
 | DIAG-006 | In-memory logs and event records shall be bounded and shall define overflow behavior. PoC iteration 1 shall not maintain a persistent log or diagnostic-event store. |
@@ -827,7 +923,7 @@ The PoC has no network-facing interface. These local input and development safeg
 | DIAG-016 | Sensor diagnostics shall render common operation statuses and contexts as stable symbolic English names. The maintained taxonomy shall distinguish transport NACK/timeout/bus failure, response-size and checksum failure, malformed response, non-finite/below-admissible-domain/above-admissible-domain/internally-inconsistent measurement, non-failure `accuracy_not_guaranteed`, configuration mismatch, invalid argument/state, unsupported operation, capacity exhaustion, and manufacturer-reported device fault. Bounded numeric protocol, adapter-native, affected-value-index, or manufacturer detail shall accompany the symbolic fields where available but shall not replace them. A driver with a recurring accuracy caveat may suppress identical consecutive warning records using only current volatile state, but the first report and a later recurrence after return to the guaranteed interval shall remain observable without DEBUG logging. |
 | DIAG-017 | A driver shall expose a bounded device-status diagnostic capability when the sensor provides a safe, non-persistent, non-disruptive status/error read usable in its current operating mode. A positive manufacturer-reported internal hardware fault shall be logged at ERROR level. Long-running, production-line, sleep-inducing, calibration-changing, persistent, or otherwise disruptive self-tests shall never be run implicitly by startup, acquisition, or automatic recovery; they require a separately accepted maintenance contract. |
 
-## 13. Non-functional requirements
+## 14. Non-functional requirements
 
 | ID | Requirement |
 |---|---|
@@ -844,8 +940,10 @@ The PoC has no network-facing interface. These local input and development safeg
 | NFR-012 | After an operation reports a configuration or accepted-inventory transaction committed, sudden power loss shall not lose that committed generation. An interrupted transaction may roll back completely to the previous committed generation but shall not become partially visible. Volatile measurements, trends, logs, and diagnostic events have no retention guarantee and may be lost completely. |
 | NFR-013 | PoC iteration 1 sets no numeric whole-device or per-core CPU-utilization target. Compliance is established through bounded work, the publication and presentation deadlines, stack/heap evidence, and the 72-hour run; debug station-cycle wall time shall not be relabeled as global CPU utilization. |
 | NFR-014 | The hardware acceptance matrix shall be the exact controller, bus/power arrangement, enabled build profile, display/input profile when selected, and positively identified physical devices actually assembled for the acceptance run. Supporting another compiled driver or seller revision shall not require testing the combinatorial cross-product of all alternatives. |
+| NFR-015 | Loss, unavailability, or persistent failure of Wi-Fi, IP configuration, DNS, SNTP, Web clients, MQTT, or the weather provider shall not stop local acquisition, evaluation, current-model publication, display, local diagnostics, or locally confirmed recovery. |
+| NFR-016 | The connected release profile shall retain the `NFR-008` image reserve and `NFR-009` heap/stack reserves after all enabled network, Web, MQTT, weather, authentication, and protected-storage dependencies are linked and exercised at their accepted bounded concurrency. |
 
-## 14. Verification and acceptance
+## 15. Verification and acceptance
 
 | ID | Requirement |
 |---|---|
@@ -853,7 +951,10 @@ The PoC has no network-facing interface. These local input and development safeg
 | TEST-002 | Pure data-model, aggregation, evaluator, configuration-validation, serialization, and migration logic shall have automated unit tests. |
 | TEST-003 | Each supported sensor driver shall have tests for matching, initialization, normal measurement, invalid response, timeout, disappearance, recovery, and capability mapping. |
 | TEST-004 | Hardware-in-the-loop acceptance shall use and record the exact `NFR-014` assembly present when acceptance is performed, including complete device identity/firmware evidence where available. Display/input hardware shall be added to that matrix only after selection. The result applies to that recorded assembly and is not evidence for every compiled alternative. |
-| TEST-008 | PoC sign-off shall require the checked-in full validation gate, forced clean paired target-profile builds and a current resource report, requirement traceability with every mandatory item verified or explicitly waived, hardware evidence for the recorded acceptance assembly, the 72-hour run, and owner approval. During ordinary iteration, the full gate may reuse previously validated alternate-profile exclusion evidence only while a machine-checked profile-sensitive configuration/composition/toolchain fingerprint remains unchanged; it shall still compile the current default target incrementally and shall not label cached attribution as a fresh exact delta. A future CI service shall invoke the same repository-owned gates rather than create a weaker parallel workflow. Network/update security scanning is not a PoC gate while those surfaces remain out of scope. |
+| TEST-005 | Network host/fake and target tests shall cover first-start captive access, explicit local re-entry, DHCP and static IPv4 validation/rollback, explicit/DHCP/default SNTP priority, bounded disconnect/reconnect, operation with no external network, and uninterrupted local monitoring throughout network failure. |
+| TEST-006 | Web tests shall cover unauthenticated read-only status, rejection of every unauthenticated mutation/detail route, ordinary/expert disclosure over one registry, LAN/captive handler equivalence, transaction and restart-pending behavior, bounded oversized/malformed/concurrent requests, session expiry/anti-forgery behavior, and absence of plaintext secrets from all responses/assets/logs/diagnostics/exports. |
+| TEST-007 | Connected-profile tests shall cover MQTT and weather outage/recovery, freshness/expiry, no unbounded offline history, no replacement of local metrics, protected credential persistence, provisioning credential confidentiality/device authentication, release debug/readout policy, dependency/security review, and current resource attribution at accepted concurrency. |
+| TEST-008 | Release sign-off shall require the checked-in full validation gate, forced clean paired target-profile builds and a current resource report, requirement traceability with every mandatory item verified or explicitly waived, hardware evidence for the recorded acceptance assembly, the 72-hour run, connected security evidence for enabled network surfaces, and owner approval. During ordinary iteration, the full gate may reuse previously validated alternate-profile exclusion evidence only while a machine-checked profile-sensitive configuration/composition/toolchain fingerprint remains unchanged; it shall still compile the current default target incrementally and shall not label cached attribution as a fresh exact delta. A future CI service shall invoke the same repository-owned gates rather than create a weaker parallel workflow. |
 | TEST-009 | Every driver shall be testable without physical hardware through a mock or simulated I2C service. |
 | TEST-010 | Evaluators shall be deterministic for the same ordered inputs, configuration, time basis, and retained evaluator state. |
 | TEST-011 | Capability, metric, quality, aggregation, evaluator, and policy components shall have host tests that do not require physical hardware or production ESP-IDF peripheral services. |
@@ -861,7 +962,7 @@ The PoC has no network-facing interface. These local input and development safeg
 | TEST-013 | Aggregator host tests shall cover fixed per-capability priority, `valid` and `degraded` eligibility, exclusion of stale/invalid/unavailable/failed sources, immediate fallback and recovery selection, provenance, source-change events, and rejection of duplicate priorities. |
 | TEST-014 | Discovery/storage tests shall cover first accepted inventory persistence, unchanged startup, missing/new/replaced reconciliation, preservation across power loss, fallback without fault suppression, and explicit inventory replacement. |
 | TEST-015 | Catalog/profile tests shall verify every enabled source-to-capability mapping, logical type and canonical unit, the exact maintained-profile priorities in section 7.4, rejection of reserved priority values, and stable priority values when other drivers are disabled. |
-| TEST-016 | `indoor_attention_v1` host tests shall cover every exact condition-band boundary, condition ordering, five-minute PM window warm-up/reset/capacity behavior, 30/120-second transition dwell, every recovery margin, input-quality and partial-domain propagation, dominant-factor tie order, action mapping, and evaluator-state reset after reboot. |
+| TEST-016 | Evaluator-profile host tests shall cover every exact factory `indoor_attention_v1` boundary/order/window/dwell/recovery/action mapping, input-quality and partial-domain propagation, evaluator-state reset after reboot, valid expert overrides of every configurable group, coherent rejection of malformed/crossing/over-capacity generations, transactional persistence/rollback, diagnostics, and exact restoration of factory defaults. |
 | TEST-017 | Driver-input orchestration host tests shall cover fixed graph construction, capability-based connections, cycle/self-dependency rejection, deterministic topological ordering, source fallback/failback without graph rebuild, stale/invalid/out-of-domain rejection, update coalescing/pacing, and non-blocking optional-input failure. |
 | TEST-018 | Every implemented compensation path shall have protocol-specific fake-bus tests for the manufacturer command/value semantics and selected hardware evidence that distinguishes successful measurement from successful input application. |
 | TEST-019 | Host tests shall cover monotonic duration addition and elapsed-time behavior at zero, ordinary values, and the representation boundary, including saturation instead of deadline wrap. Diagnostic-profile validation shall reject malformed tag sets, while target observation may verify cycle correlation and module selection without treating log prose or field order as a golden protocol. |
@@ -992,9 +1093,37 @@ The pinned `5x7` font advances five pixels, not the previously assumed six, so t
 25-character viewport with three unused edge pixels. The recovered width expands and right-aligns the
 metric numeric field while preserving its label position (`DEC-108`).
 
-## 15. Release baseline and traceability
+Revision note (2026-08-23): version 0.61 promotes the connected standalone profile into the active
+product boundary. It adds shared configuration, Wi-Fi/IP/SNTP, one full local Web UI available through
+both LAN and captive access, MQTT telemetry, an external-weather provider boundary, and connected
+security/diagnostic requirements while preserving complete offline sensor and local-presentation
+operation (`DEC-109` through `DEC-111`). Captive access is explicitly not a reduced network-only setup
+wizard. The immutable evaluator factory profile may be superseded by one validated persisted expert
+generation without making hardware/source priorities or safety bounds runtime settings (`DEC-110`).
 
-This draft cannot be baselined until all P0 questions applicable to PoC iteration 1 are answered and the resulting decisions are incorporated here. `ROADMAP.md` does not block the PoC baseline.
+Revision note (2026-08-23): version 0.62 renames the station-owned human-facing aggregate to Room
+condition and the evaluator section to the indoor-environment attention model. Stable `AQI-*` requirement
+IDs and technical `aqi` prefixes remain identifiers only and do not assert implementation of a formal AQI.
+`REF-001` through `REF-005` separate future external reference projections from the canonical station
+model and define GO IAQS plus pollutant-specific WHO AQG comparisons as auxiliary candidates that cannot
+be labelled or partially approximated before exact versioned contracts are accepted (`DEC-112`,
+`Q-REF-001`).
+
+Revision note (2026-08-23): version 0.63 adopts **Enenra** with the brief **Indoor environment monitoring
+station**. Current C++ namespaces/public includes, Kconfig/CMake/profile symbols, mandatory core/test
+targets, firmware image name, and project-owned NVS partition label use the `enenra` identity. Stable
+`AQI-*` requirement IDs and archived evidence remain unchanged and do not assert a formal AQI
+(`DEC-113`).
+
+Revision note (2026-08-23): version 0.64 accepts the first concrete runtime-setting descriptor,
+`indicator.brightness_level`, and replaces post-projection RGB percentage scaling with four semantic,
+profile-calibrated levels that quantize physical animation output once (`DEC-114`).
+
+## 16. Release baseline and traceability
+
+This draft cannot be baselined until all P0 questions applicable to the current connected standalone
+iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained
+in `ROADMAP.md` do not block this baseline.
 
 Requirements shall not reuse an existing ID. Changed semantics require either an explicit revision record or a new ID. Deleted requirements remain reserved in document history.
 

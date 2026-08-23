@@ -10,7 +10,7 @@ and documentation. See `SRS.md` for the required behavior.
 
 ## Verification strategy
 
-Test supported profiles. Exhaustively combining `N` driver flags (`AQI_DRIVER_*`)
+Test supported profiles. Exhaustively combining `N` driver flags (`ENENRA_DRIVER_*`)
 would require `2^N` builds.
 
 ## Manufacturer reference workflow
@@ -65,7 +65,7 @@ Instead, validation remains linear:
 6. A separate target profile is added only for a real maintained product/hardware variant, not for an
    arbitrary flag permutation.
 
-The hidden `AQI_SENSOR_STATION` symbol is the scalable composition gate. Every enabled sensor driver
+The hidden `ENENRA_SENSOR_STATION` symbol is the scalable composition gate. Every enabled sensor driver
 selects it in Kconfig. `firmware/main/CMakeLists.txt` and `firmware/main/app_main.cpp` depend only on that derived symbol, so
 adding a third driver cannot leave station orchestration disabled merely because those files were not
 given another model-specific Boolean expression.
@@ -75,11 +75,11 @@ given another model-specific Boolean expression.
 | Location | Required change | Enforced by |
 |---|---|---|
 | `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, priorities, timing, failure, maintenance, and verification boundary before implementation | Project review |
-| `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `AQI_DRIVER_*` flag, `select AQI_SENSOR_STATION`, hidden conditional `AQI_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `AQI_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
-| `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_AQI_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
-| `firmware/drivers/<family>/include/aqi/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
+| `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `ENENRA_DRIVER_*` flag, `select ENENRA_SENSOR_STATION`, hidden conditional `ENENRA_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `ENENRA_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
+| `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_ENENRA_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
+| `firmware/drivers/<family>/include/enenra/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
 | `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; separate hard protocol/admissible-domain failures from accepted manufacturer accuracy/performance caveats; assign initial metric quality in the driver; map every known failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
-| `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_AQI_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
+| `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_ENENRA_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
 | `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |

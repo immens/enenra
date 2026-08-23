@@ -45,5 +45,5 @@ exec "${project_root}/tools/idf.sh" \
     -B "${diagnostic_build_directory}" \
     -D "SDKCONFIG=${diagnostic_config}" \
     -D "SDKCONFIG_DEFAULTS=${project_root}/firmware/sdkconfig.defaults" \
-    -D "AQI_DIAGNOSTIC_LOG_TAGS=${diagnostic_tags}" \
+    -D "ENENRA_DIAGNOSTIC_LOG_TAGS=${diagnostic_tags}" \
     "$@"

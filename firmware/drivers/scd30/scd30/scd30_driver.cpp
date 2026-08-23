@@ -12,10 +12,10 @@
 #include <limits>
 #include <string_view>
 
-#include "aqi/sensors/sensirion_i2c.h"
+#include "enenra/sensors/sensirion_i2c.h"
 #include "scd30_protocol.h"
 
-namespace aqi::sensors {
+namespace enenra::sensors {
 namespace {
 
 constexpr std::uint8_t kSensorAddress = 0x61;
@@ -69,11 +69,11 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
 }});
 
 #if defined(ESP_PLATFORM)
-static_assert(CONFIG_AQI_CAPACITY_SCD30_PROVIDERS == 1);
-static_assert(CONFIG_AQI_CAPACITY_SCD30_INSTANCES == 1);
-static_assert(CONFIG_AQI_CAPACITY_SCD30_ENDPOINTS == kEndpoints.size());
-static_assert(CONFIG_AQI_CAPACITY_SCD30_SOURCES == kCapabilities.size());
-static_assert(CONFIG_AQI_CAPACITY_SCD30_INPUTS == kInputDescriptors.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SCD30_PROVIDERS == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_SCD30_INSTANCES == 1);
+static_assert(CONFIG_ENENRA_CAPACITY_SCD30_ENDPOINTS == kEndpoints.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SCD30_SOURCES == kCapabilities.size());
+static_assert(CONFIG_ENENRA_CAPACITY_SCD30_INPUTS == kInputDescriptors.size());
 #endif
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
@@ -769,4 +769,4 @@ core::ProviderRegistryStatus register_scd30_provider(
   return registry.register_provider(provider);
 }
 
-}  // namespace aqi::sensors
+}  // namespace enenra::sensors

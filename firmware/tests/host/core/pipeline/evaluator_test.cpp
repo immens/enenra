@@ -1,4 +1,4 @@
-#include "aqi/core/evaluator.h"
+#include "enenra/core/evaluator.h"
 
 #include <doctest/doctest.h>
 
@@ -7,24 +7,24 @@
 #include <span>
 #include <string_view>
 
-#include "aqi/core/attention.h"
+#include "enenra/core/attention.h"
 
 namespace {
 
-using aqi::core::BoundedVector;
-using aqi::core::CapabilityId;
-using aqi::core::ConditionLevel;
-using aqi::core::EvaluationStatus;
-using aqi::core::EvaluatorDescriptor;
-using aqi::core::EvaluatorPipeline;
-using aqi::core::EvaluatorTrigger;
-using aqi::core::IEvaluator;
-using aqi::core::Metric;
-using aqi::core::MetricKind;
-using aqi::core::MetricQuality;
-using aqi::core::MetricValue;
-using aqi::core::PipelineStatus;
-using aqi::core::QualityReason;
+using enenra::core::BoundedVector;
+using enenra::core::CapabilityId;
+using enenra::core::ConditionLevel;
+using enenra::core::EvaluationStatus;
+using enenra::core::EvaluatorDescriptor;
+using enenra::core::EvaluatorPipeline;
+using enenra::core::EvaluatorTrigger;
+using enenra::core::IEvaluator;
+using enenra::core::Metric;
+using enenra::core::MetricKind;
+using enenra::core::MetricQuality;
+using enenra::core::MetricValue;
+using enenra::core::PipelineStatus;
+using enenra::core::QualityReason;
 
 [[nodiscard]] Metric metric(const CapabilityId capability, const float value = 700.0F) {
   return Metric{
@@ -34,7 +34,7 @@ using aqi::core::QualityReason;
       .quality = MetricQuality::valid,
       .reason = QualityReason::none,
       .kind = MetricKind::canonical,
-      .provenance = {"test", 1, aqi::core::capability_bit(capability)},
+      .provenance = {"test", 1, enenra::core::capability_bit(capability)},
       .has_value = true,
   };
 }
@@ -59,8 +59,8 @@ class FakeEvaluator final : public IEvaluator {
   }
 
   [[nodiscard]] EvaluationStatus evaluate(
-      const std::span<const Metric> inputs, const aqi::core::MonotonicTimeMs now_ms,
-      BoundedVector<Metric, aqi::core::kMaximumEvaluatorOutputs>& outputs) noexcept override {
+      const std::span<const Metric> inputs, const enenra::core::MonotonicTimeMs now_ms,
+      BoundedVector<Metric, enenra::core::kMaximumEvaluatorOutputs>& outputs) noexcept override {
     if (inputs.size() != 1 || inputs[0].capability != required_[0] ||
         !execution_log_->push_back(execution_marker_)) {
       return EvaluationStatus::invalid_input;
@@ -74,7 +74,7 @@ class FakeEvaluator final : public IEvaluator {
         .reason = QualityReason::none,
         .kind = MetricKind::derived,
         .provenance = {descriptor_.evaluator_id, 0,
-                       aqi::core::capability_bit(inputs[0].capability)},
+                       enenra::core::capability_bit(inputs[0].capability)},
         .has_value = true,
     };
     return outputs.push_back(output) ? EvaluationStatus::ok : EvaluationStatus::capacity_exceeded;
@@ -164,7 +164,7 @@ TEST_CASE("evaluator pipeline rejects invalid dependency graphs") {
 }
 
 TEST_CASE("attention evaluator registers in the evaluator pipeline") {
-  aqi::core::AttentionEvaluator attention;
+  enenra::core::AttentionEvaluator attention;
   EvaluatorPipeline pipeline;
   constexpr std::array<CapabilityId, 3> external{
       CapabilityId::carbon_dioxide,

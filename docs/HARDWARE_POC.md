@@ -78,7 +78,7 @@ pull-up/capacitance profile support that rate.
 | I2C1 SCL | `7` | GPIO7 | Active temporary-OLED/local-system SCL |
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
-| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_AQI_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
+| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
 GPIO15/GPIO7 are the accepted local-system pin assignment. The firmware instantiates I2C1 only when an
@@ -110,7 +110,7 @@ pull-up/rise-time characterization is a diagnostic step when those checks fail, 
 ## Verified bring-up evidence
 
 On 2026-08-21 the 277,280-byte post-reference-audit default image was flashed through native USB and the
-project-owned `aqi_data` partition alone was erased for the intentional persistent-identity rename. Empty
+project-owned `enenra_data` partition alone was erased for the intentional persistent-identity rename. Empty
 storage enrolled generation 1 with five positively identified devices: SCD41
 `<sensor-serial>` at `0x62`, SCD30 `<sensor-instance>` at `0x61`, BME280 fallback identity
 `<fallback-instance>` at `0x76`, SGP30 `<sensor-serial>` at `0x58`, and SPS30

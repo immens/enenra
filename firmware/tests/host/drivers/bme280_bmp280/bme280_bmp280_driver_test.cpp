@@ -9,13 +9,13 @@
 
 namespace {
 
-class ScriptedBus final : public aqi::core::II2cBus {
+class ScriptedBus final : public enenra::core::II2cBus {
  public:
   enum class Kind : std::uint8_t { write, write_read };
 
   struct Step {
     Kind kind{Kind::write};
-    aqi::core::IoStatus status{aqi::core::IoStatus::ok};
+    enenra::core::IoStatus status{enenra::core::IoStatus::ok};
     std::uint32_t detail{};
     std::uint8_t address{};
     std::array<std::uint8_t, 2> request{};
@@ -26,7 +26,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
 
   [[nodiscard]] bool expect_write(const std::uint8_t address, const std::uint8_t reg,
                                   const std::uint8_t value,
-                                  const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                  const enenra::core::IoStatus status = enenra::core::IoStatus::ok,
                                   const std::uint32_t detail = 0) {
     Step step{.kind = Kind::write, .status = status, .detail = detail, .address = address};
     step.request = {reg, value};
@@ -37,7 +37,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
   template <std::size_t Size>
   [[nodiscard]] bool expect_read(const std::uint8_t address, const std::uint8_t reg,
                                  const std::array<std::uint8_t, Size>& response,
-                                 const aqi::core::IoStatus status = aqi::core::IoStatus::ok,
+                                 const enenra::core::IoStatus status = enenra::core::IoStatus::ok,
                                  const std::uint32_t detail = 0) {
     static_assert(Size <= 26);
     Step step{.kind = Kind::write_read, .status = status, .detail = detail, .address = address};
@@ -50,51 +50,52 @@ class ScriptedBus final : public aqi::core::II2cBus {
     return steps_.push_back(step);
   }
 
-  [[nodiscard]] aqi::core::IoResult write(
+  [[nodiscard]] enenra::core::IoResult write(
       const std::uint8_t address, const std::span<const std::uint8_t> bytes) noexcept override {
     if (next_ >= steps_.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     const Step& step = steps_[next_++];
     if (step.kind != Kind::write || step.address != address || step.request_size != bytes.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     for (std::size_t index = 0; index < bytes.size(); ++index) {
       if (step.request[index] != bytes[index]) {
         matched_ = false;
-        return aqi::core::IoStatus::bus_error;
+        return enenra::core::IoStatus::bus_error;
       }
     }
     return {step.status, step.detail};
   }
 
-  [[nodiscard]] aqi::core::IoResult read(std::uint8_t, std::span<std::uint8_t>) noexcept override {
+  [[nodiscard]] enenra::core::IoResult read(std::uint8_t,
+                                            std::span<std::uint8_t>) noexcept override {
     matched_ = false;
-    return aqi::core::IoStatus::bus_error;
+    return enenra::core::IoStatus::bus_error;
   }
 
-  [[nodiscard]] aqi::core::IoResult write_read(
+  [[nodiscard]] enenra::core::IoResult write_read(
       const std::uint8_t address, const std::span<const std::uint8_t> request,
       const std::span<std::uint8_t> response) noexcept override {
     if (next_ >= steps_.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     const Step& step = steps_[next_++];
     if (step.kind != Kind::write_read || step.address != address ||
         step.request_size != request.size() || step.response_size != response.size()) {
       matched_ = false;
-      return aqi::core::IoStatus::bus_error;
+      return enenra::core::IoStatus::bus_error;
     }
     for (std::size_t index = 0; index < request.size(); ++index) {
       if (step.request[index] != request[index]) {
         matched_ = false;
-        return aqi::core::IoStatus::bus_error;
+        return enenra::core::IoStatus::bus_error;
       }
     }
-    if (step.status == aqi::core::IoStatus::ok) {
+    if (step.status == enenra::core::IoStatus::ok) {
       for (std::size_t index = 0; index < response.size(); ++index) {
         response[index] = step.response[index];
       }
@@ -106,7 +107,7 @@ class ScriptedBus final : public aqi::core::II2cBus {
   [[nodiscard]] bool matched() const noexcept { return matched_; }
 
  private:
-  aqi::core::BoundedVector<Step, 64> steps_{};
+  enenra::core::BoundedVector<Step, 64> steps_{};
   std::size_t next_{};
   bool matched_{true};
 };
@@ -135,16 +136,16 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
   return bytes;
 }
 
-[[nodiscard]] aqi::core::ISensorDriver* identify(aqi::sensors::Bme280Bmp280Provider& provider,
-                                                 ScriptedBus& bus, const std::uint8_t chip_id,
-                                                 const std::uint8_t address = 0x76) {
+[[nodiscard]] enenra::core::ISensorDriver* identify(enenra::sensors::Bme280Bmp280Provider& provider,
+                                                    ScriptedBus& bus, const std::uint8_t chip_id,
+                                                    const std::uint8_t address = 0x76) {
   const std::array<std::uint8_t, 1> response{chip_id};
   if (!bus.expect_read(address, 0xD0, response)) {
     return nullptr;
   }
   auto result = provider.begin_probe({0, address}, 0);
   result = provider.step_probe(bus, result.next_action_ms);
-  return result.state == aqi::core::ProbeState::matched ? provider.create(bus) : nullptr;
+  return result.state == enenra::core::ProbeState::matched ? provider.create(bus) : nullptr;
 }
 
 [[nodiscard]] bool append_bme_measurement(ScriptedBus& bus) {
@@ -156,9 +157,9 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
          bus.expect_read(0x76, 0xF7, measurement);
 }
 
-[[nodiscard]] aqi::core::DriverOperationResult run_one_measurement(
-    aqi::core::ISensorDriver& driver) {
-  aqi::core::DriverOperationResult result = driver.start(0);
+[[nodiscard]] enenra::core::DriverOperationResult run_one_measurement(
+    enenra::core::ISensorDriver& driver) {
+  enenra::core::DriverOperationResult result = driver.start(0);
   for (std::size_t step = 0; step < 12 && result.metrics.empty(); ++step) {
     result = driver.service(result.next_action_ms);
   }
@@ -168,10 +169,10 @@ void put_word(std::array<std::uint8_t, 26>& bytes, const std::size_t offset,
 }  // namespace
 
 TEST_CASE("Bosch provider requires positive chip identity and exposes fallback identity") {
-  aqi::sensors::Bme280Bmp280Provider provider;
+  enenra::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
   CHECK_EQ(provider.endpoints().size(), 2);
-  aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
   CHECK_NE(driver, nullptr);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -186,53 +187,53 @@ TEST_CASE("Bosch provider requires positive chip identity and exposes fallback i
   CHECK(driver->input_descriptors().empty());
   CHECK(driver->input_diagnostics().empty());
   CHECK(driver->maintenance_operations().empty());
-  CHECK_EQ(driver->state(), aqi::core::DriverState::detected);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::detected);
 
-  aqi::sensors::Bme280Bmp280Provider mismatch_provider;
+  enenra::sensors::Bme280Bmp280Provider mismatch_provider;
   ScriptedBus mismatch_bus;
   const std::array<std::uint8_t, 1> unknown{0x61};
   CHECK(mismatch_bus.expect_read(0x76, 0xD0, unknown));
   auto mismatch = mismatch_provider.begin_probe({0, 0x76}, 0);
   mismatch = mismatch_provider.step_probe(mismatch_bus, 0);
-  CHECK_EQ(mismatch.state, aqi::core::ProbeState::no_match);
+  CHECK_EQ(mismatch.state, enenra::core::ProbeState::no_match);
   CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
 }
 
 TEST_CASE("BME280 driver emits the accepted three-capability forced-mode sample") {
-  aqi::sensors::Bme280Bmp280Provider provider;
+  enenra::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
-  aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(append_bme_measurement(bus));
   const auto result = run_one_measurement(*driver);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
   CHECK_EQ(result.metrics.size(), 3);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::operational);
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (result.metrics.size() != 3) {
     return;
   }
-  CHECK_EQ(result.metrics[0].capability, aqi::core::CapabilityId::temperature);
-  CHECK_EQ(result.metrics[1].capability, aqi::core::CapabilityId::relative_humidity);
-  CHECK_EQ(result.metrics[2].capability, aqi::core::CapabilityId::atmospheric_pressure);
-  CHECK_EQ(result.metrics[0].quality, aqi::core::MetricQuality::valid);
+  CHECK_EQ(result.metrics[0].capability, enenra::core::CapabilityId::temperature);
+  CHECK_EQ(result.metrics[1].capability, enenra::core::CapabilityId::relative_humidity);
+  CHECK_EQ(result.metrics[2].capability, enenra::core::CapabilityId::atmospheric_pressure);
+  CHECK_EQ(result.metrics[0].quality, enenra::core::MetricQuality::valid);
   CHECK(result.metrics[2].value.float32_value > 1'006.0F);
   CHECK(result.metrics[2].value.float32_value < 1'007.0F);
   CHECK_EQ(driver->timing_profile().expected_update_ms, 1'000);
   CHECK_EQ(driver->timing_profile().warmup_ms, 0);
   CHECK_EQ(driver->timing_profile().consecutive_errors_before_recovery, 3);
-  CHECK_EQ(driver->maintain(aqi::core::MaintenanceOperation::forced_recalibration, 0),
-           aqi::core::OperationStatus::unsupported);
+  CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::forced_recalibration, 0),
+           enenra::core::OperationStatus::unsupported);
 }
 
 TEST_CASE("BMP280 driver never exposes or emits humidity") {
-  aqi::sensors::Bme280Bmp280Provider provider;
+  enenra::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
-  aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x58, 0x77);
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x58, 0x77);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
@@ -251,30 +252,30 @@ TEST_CASE("BMP280 driver never exposes or emits humidity") {
   if (result.metrics.size() != 2) {
     return;
   }
-  CHECK_EQ(result.metrics[0].capability, aqi::core::CapabilityId::temperature);
-  CHECK_EQ(result.metrics[1].capability, aqi::core::CapabilityId::atmospheric_pressure);
+  CHECK_EQ(result.metrics[0].capability, enenra::core::CapabilityId::temperature);
+  CHECK_EQ(result.metrics[1].capability, enenra::core::CapabilityId::atmospheric_pressure);
 }
 
 TEST_CASE("Bosch driver enters bounded recovery after three acquisition errors") {
-  aqi::sensors::Bme280Bmp280Provider provider;
+  enenra::sensors::Bme280Bmp280Provider provider;
   ScriptedBus bus;
-  aqi::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
   CHECK_NE(driver, nullptr);
   if (driver == nullptr) {
     return;
   }
   CHECK(append_bme_measurement(bus));
   auto result = run_one_measurement(*driver);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
 
   const std::array<std::uint8_t, 8> ignored{};
   constexpr std::uint32_t kNativeTimeoutDetail = 0xA505U;
   for (std::size_t error = 0; error < 3; ++error) {
     CHECK(bus.expect_write(0x76, 0xF4, 0x25));
-    CHECK(bus.expect_read(0x76, 0xF7, ignored, aqi::core::IoStatus::timeout,
+    CHECK(bus.expect_read(0x76, 0xF7, ignored, enenra::core::IoStatus::timeout,
                           error == 0 ? kNativeTimeoutDetail : 0U));
     result = driver->service(result.next_action_ms);
-    const aqi::core::MonotonicTimeMs read_time_ms = result.next_action_ms;
+    const enenra::core::MonotonicTimeMs read_time_ms = result.next_action_ms;
     result = driver->service(result.next_action_ms);
     if (error == 0) {
       CHECK_EQ(result.events[0].error.detail, kNativeTimeoutDetail);
@@ -284,7 +285,7 @@ TEST_CASE("Bosch driver enters bounded recovery after three acquisition errors")
       CHECK_EQ(result.next_action_ms, read_time_ms + 1'000);
     }
   }
-  CHECK_EQ(driver->state(), aqi::core::DriverState::degraded);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::degraded);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 3);
 
   const std::array<std::uint8_t, 7> humidity_calibration{0x6A, 0x01, 0x00, 0x14, 0x2E, 0x03, 0xE2};
@@ -298,16 +299,16 @@ TEST_CASE("Bosch driver enters bounded recovery after three acquisition errors")
   CHECK(bus.expect_read(0x76, 0xF7, measurement));
 
   result = driver->service(result.next_action_ms);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::degraded);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::degraded);
   for (std::size_t step = 0; step < 4; ++step) {
     result = driver->service(result.next_action_ms);
   }
-  CHECK_EQ(driver->state(), aqi::core::DriverState::initializing);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
   result = driver->service(result.next_action_ms);
   result = driver->service(result.next_action_ms);
-  CHECK_EQ(result.status, aqi::core::OperationStatus::ok);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
   CHECK_EQ(result.metrics.size(), 3);
-  CHECK_EQ(driver->state(), aqi::core::DriverState::operational);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::operational);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
   CHECK(bus.consumed());
   CHECK(bus.matched());

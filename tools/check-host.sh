@@ -66,7 +66,7 @@ cmake --fresh \
     -S "${project_root}/firmware/tests/host" \
     -B "${build_directory}" \
     -G Ninja \
-    -D "AQI_HOST_SANITIZERS=${sanitizer_flag}"
+    -D "ENENRA_HOST_SANITIZERS=${sanitizer_flag}"
 cmake --build "${build_directory}" --parallel
 
 if [[ "${mode}" == sanitized ]]; then
