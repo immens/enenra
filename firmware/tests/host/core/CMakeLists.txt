@@ -27,7 +27,7 @@ target_link_libraries(station_model_test PRIVATE aqi_core_host aqi_doctest_main)
 aqi_configure_host_target(station_model_test)
 add_test(NAME station_model_test COMMAND station_model_test)
 
-add_executable(inventory_test inventory_test.cpp)
+add_executable(inventory_test inventory_test.cpp system_control_test.cpp)
 target_link_libraries(inventory_test PRIVATE aqi_core_host aqi_doctest_main)
 aqi_configure_host_target(inventory_test)
 add_test(NAME inventory_test COMMAND inventory_test)

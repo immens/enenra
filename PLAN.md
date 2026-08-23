@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-08-22
+Last updated: 2026-08-23
 
 Plan status: phase 7 implementation is in progress; no implementation packet is active.
 
@@ -24,6 +24,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| SYSTEM-CONTROL-01 | `complete` | Presentation-independent controlled rescan, inventory proposal acceptance/rejection, and confirmed project-storage factory-reset orchestration |
 | OUTPUT-SSD1306-WIDTH-01 | `complete` | Physically accepted 25-column OLED projection with expanded right-aligned value fields |
 | SPS30-RANGE-QUALITY-01 | `complete` | Preserve credible SPS30 values outside manufacturer-guaranteed ranges as explicitly degraded data without sensor recovery |
 | OUTPUT-SSD1306-UX-02 | `complete` | Physically accepted fixed-column, evaluator-ranked OLED summary with separate environmental/device/data tokens |
@@ -42,89 +43,30 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Most recent completion: `OUTPUT-SSD1306-WIDTH-01`
+## Most recent completion: `SYSTEM-CONTROL-01`
 
-Requirements: UI-034 through UI-036, TEST-021
+Requirements: DISC-007, DISC-009 through DISC-019, LIFE-006, LIFE-007, CFG-006, STORE-002, STORE-003,
+STORE-006 through STORE-008, TEST-014, TEST-021, TEST-022
 
-Objective: use the 25 fixed-width cells of the pinned 5x7 font without changing upstream contracts or
-information hierarchy.
-
-Acceptance evidence:
-
-1. Every row contains 25 ASCII characters (125 of 128 pixels); target initialization verifies the
-   five-pixel font advance.
-2. Header/device health and metric quality remain right-aligned; the row-2 static/marquee viewport expands
-   to 25 characters while timing and all semantic meanings remain unchanged.
-3. Focused host tests, quick gate, target build, flash, and physical startup/render observation pass.
-
-## Previous completion: `SPS30-RANGE-QUALITY-01`
-
-Requirements: DRV-003, DRV-019, DRV-024, DRV-036, SPS30-003 through SPS30-005, DATA-002,
-DATA-006, DIAG-004, DIAG-016
-
-Objective: distinguish SPS30 protocol/plausibility failures from finite non-negative values outside the
-manufacturer-guaranteed measurement range, preserving the latter unchanged as degraded metrics without
-entering acquisition recovery.
-
-Result: the common contract now separates a capability's hard semantic domain from a producer's accuracy
-qualification. SPS30 preserves finite non-negative output unchanged; mass values at or above 1000 ug/m3
-and number values at or above 3000 #/cm3 become `degraded/accuracy_not_guaranteed`, produce a bounded
-diagnostic warning, and do not trigger acquisition recovery. Hard protocol/plausibility failures retain
-the previous rejection path. Aggregation preserves producer quality and evaluation still consumes the
-numeric value. All 17 host tests, sanitizers, Clang-Tidy, quick/full gates, and fresh default/no-sensors
-ESP32-S3 builds pass; no persistence, dynamic allocation, or sensor-specific upper-layer branch was added.
-The 319,920-byte current bench image was then flashed through native USB. A bounded run observed real
-SPS30 outputs above both thresholds being preserved with the new degraded reason while the driver remained
-`operational`, `last_error=ok`, `consecutive_errors=0`, and recovery-free.
-
-## Most recent completion: `HW-SCD4X-VERIFY-01`
-
-Requirements: SCD4X-001 through SCD4X-003, LIFE-008, STORE-001 through STORE-004, TEST-002
-
-Objective: flash the already gated default target, confirm the expected five-device physical composition,
-erase only the project-owned `aqi_data` partition, enroll the renamed `scd4x`/`bme280_bmp280`
-identities, and verify a subsequent valid reload/reconciliation plus successful measurement publication.
+Result: one allocation-free core control object owns a bounded RAM proposal and typed state/results while
+the existing station task remains the only I2C/NVS/restart executor. Explicit rescan uses all compiled
+providers, withholds authority until an A/B commit is accepted and verified, and restores a coherent
+topology through restart after accept, reject, unchanged discovery, or failure. Typed confirmation gates
+project-partition factory reset. No command UI, generic command bus, additional RTOS task, hot-plug scan,
+or live topology-reconfiguration framework was added.
 
 Acceptance evidence:
 
-1. The native USB target flashes and boots without watchdog, storage, or bus-initialization failure.
-2. Discovery positively identifies the physically expected SCD41, SCD30, BME280, SGP30, and SPS30 before
-   an empty inventory is accepted.
-3. Initial enrollment commits five devices; a controlled reset loads the committed generation and
-   reconciles five matches with no missing, replaced, or new devices.
-4. All five drivers reach their expected lifecycle path and publish measurements; no persistent
-   acquisition/recovery loop occurs during the bounded observation.
-
-Result: the 277,280-byte default image was flashed and verified through native USB. After erasing only
-`aqi_data`, generation 1 enrolled SCD41, SCD30, BME280, SGP30, and SPS30 under their current identities.
-A controlled reset loaded that generation and reconciled `matched=5`, `missing=0`, `replaced=0`, and
-`additional=0`. All five drivers published during the greater-than-two-minute first run; the second run
-again brought SCD41, BME280, SGP30, and SPS30 to `operational` within 46 seconds while SCD30 followed its
-expected 120-second initialization path. Neither run produced an acquisition, recovery, storage,
-watchdog, or reboot fault.
-
-## Previous completion: `ENG-REFERENCE-AUDIT-01`
-
-Requirements: ARCH-004, ARCH-006, ARCH-009, ARCH-011, SW-003, SW-006, TEST-002
-
-All five maintained sensor drivers were compared with pinned official Sensirion/Bosch implementations;
-no measurement-path mismatch was found. Every driver README now records the reviewed revision and scope,
-and the integration analyzer requires that evidence. The vague `bosch_env` component is now the explicit
-multi-product `bme280_bmp280` component. One allocation-free `scd4x` provider identifies
-SCD40/SCD41/SCD42/SCD43 and selects exact identity, evidence, and source priority while retaining one
-endpoint, driver instance, periodic state machine, and pressure-input path. SCD30 remains separate.
-
-Acceptance evidence:
-
-1. Each maintained driver has a recorded upstream repository/version or an explicit statement that no
-   official implementation was found.
-2. Command framing, CRC/compensation, ranges, timing, identity, status, and maintenance behavior are
-   compared; every material difference is fixed or documented as intentional project policy.
-3. `scd4x` positively identifies SCD40/SCD41/SCD42/SCD43, exposes the exact model and model-specific
-   source profile through one common periodic state machine, and keeps unsupported model-only commands
-   out of the current contract; the BME280/BMP280 component/provider name is unambiguous.
-4. All 16 host tests, sanitizers, Clang-Tidy, integration/context checks, and both target profiles pass
-   through `./tools/check.sh full`. The default image is 277,280 bytes; no-sensors is 134,368 bytes.
+1. Rescan quiesces acquisition, exposes all compiled providers, retains a bounded proposal, and cannot
+   change canonical authority before explicit acceptance.
+2. Reject/abandon preserves the accepted inventory and restores the previous runtime topology; accept
+   atomically commits the complete proposal before rebuilding the runtime topology.
+3. Confirmed factory reset erases only the project-owned application domain and requests restart; an
+   unconfirmed request performs no write, a failed inventory commit preserves the previous authority, and
+   an erase failure is reported without claiming that storage was reset.
+4. Deterministic host/fake tests, normal/sanitized suites, Clang-Tidy, quick/full gates, fresh default and
+   no-sensors profiles, maintained build, flash, and normal-startup hardware smoke test pass. The fresh
+   default image is 292,176 bytes (+3,200); no-sensors remains 134,368 bytes.
 
 ## Blocked task summary: `REQ-I2C-01`
 

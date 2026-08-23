@@ -172,11 +172,14 @@ The currently enabled providers are `Scd4xProvider`, `Scd30Provider`,
 `Bme280Bmp280Provider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
 concrete driver object because PoC iteration 1 does not support multiple instances of one model.
 
-The resulting topology is immutable during ordinary operation. Core repository/reconciliation operations
-support complete rescan proposals, rejection, and atomic replacement, but the target has no local
-diagnostics/UI command wired to invoke that workflow yet. Once that presentation/control seam exists, the
-topology may be rebuilt only after explicit acceptance; periodic hot-plug scanning and automatic adoption
-relative to an existing inventory are not part of PoC.
+The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
+presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
+RAM-only complete rescan proposal and its reconciliation result; it does not own drivers, I2C, NVS, UI, or
+restart policy. A local adapter may request an operation, but only the serialized station task performs
+sensor shutdown, discovery, persistence, and restart. The current temporary OLED has no input path, so the
+implemented target executor remains dormant until a later local system/diagnostics adapter submits one of
+these requests. Periodic hot-plug scanning and automatic adoption relative to an existing inventory remain
+outside PoC.
 
 Initial enrollment is a distinct case. When the inventory domain contains no record, startup exposes all
 compiled providers, positively discovers the complete bounded set, atomically stores that result as the
@@ -186,6 +189,65 @@ With a valid record, normal startup exposes only provider families required by i
 A local system/diagnostics rescan quiesces affected acquisition, temporarily exposes the full compiled
 provider set, and presents the diff. New or replacement identities remain diagnostic-only until the
 complete proposed record is accepted atomically; rejection retains the previous topology and record.
+
+### Controlled rescan and reset flow
+
+The control path deliberately has one executor and three short user-visible flows. Its explicit states
+are not a second scheduler: they distinguish a request waiting for the station task, an I2C/NVS operation
+owned by that task, a proposal waiting for a local decision, and a required restart. This prevents a
+display callback from blocking on I2C/NVS and makes it impossible to use a newly found device before its
+complete inventory generation is committed.
+
+In ordinary operation `SystemControl` remains `idle`: it schedules no work, scans no bus, and performs no
+persistent access. A future local adapter only submits a typed request and reads the bounded snapshot; the
+existing station loop remains the sole executor:
+
+| User flow | What the station task does | Persistent effect |
+|---|---|---|
+| Rescan, no difference | Stop acquisition, scan all compiled providers, compare with authority, restart | None |
+| Rescan, difference found | Keep the complete proposal and diff in RAM, then wait | None until acceptance |
+| Accept proposal | Recheck the authoritative generation, atomically write and verify the proposal, restart | Replace complete accepted inventory |
+| Reject proposal | Discard the RAM proposal and restart | None |
+| Confirmed factory reset | Stop acquisition, erase only project-owned `aqi_data`, restart | Remove all project application/settings records |
+
+There is intentionally no generic command bus, dynamically allocated transaction, additional RTOS task,
+or live topology-reconfiguration framework. The small explicit state is needed only because a rescan may
+pause for a human accept/reject decision. Restart then reconstructs one coherent topology through the
+normal startup path.
+
+```mermaid
+flowchart TD
+    local[Local system/diagnostics adapter] --> request{Confirmed command}
+    request -- rescan --> quiesce[Station task stops acquisition<br/>withdraws current model]
+    quiesce --> scan[Probe all compiled providers]
+    scan --> proposal[Keep complete proposal and diff in RAM only]
+    proposal --> changed{Inventory changed?}
+    changed -- no --> restartOld[Restart and reconstruct accepted topology]
+    changed -- yes --> decision{Local accept or reject}
+    decision -- reject --> restartOld
+    decision -- accept --> guard[Verify authoritative generation still equals scan base]
+    guard --> commit[InventoryRepository atomically writes and verifies complete proposal]
+    commit -- failure --> decision
+    commit -- success --> restartNew[Restart and construct topology from new authority]
+    request -- confirmed factory reset --> stopReset[Station task stops acquisition]
+    stopReset --> erase[Close NVS and erase only aqi_data]
+    erase --> restartEnroll[Restart; absent inventory triggers first enrollment]
+```
+
+Restart is the bounded topology-reconstruction mechanism after a rescan result. Providers own one static
+driver instance and the aggregator/input/evaluator graphs are intentionally immutable during ordinary
+operation; restart reuses the already verified startup path instead of adding reset methods to every
+component and risking a partially rebuilt graph. Rescan and reset are explicit infrequent maintenance
+operations, not ordinary recovery. Reject and an unchanged result never write inventory. Accept first
+checks that the authoritative generation has not changed, then commits the complete proposal through the
+existing A/B repository; a failed commit leaves the RAM proposal available for retry or rejection.
+
+Factory reset requires an explicit typed confirmation. The target closes the project-NVS handle,
+deinitializes and erases only `aqi_data`, then restarts whether erase reports success or failure so no code
+continues using a closed or uncertain storage domain. It does not erase system NVS, OTA metadata,
+applications, coredump reservation, external RTC state, or manufacturer-owned sensor NVM. A successful
+erase is observed on the next boot as an absent inventory and therefore follows the normal first-enrollment
+path.
 
 The two complete inventory records are read sequentially through one scratch blob. Each record carries
 its own schema, exact length, CRC, and monotonic generation, so the highest valid complete generation is
@@ -622,11 +684,12 @@ because the current product has no accepted runtime substitution need at those s
 | Absolute-humidity derivation | [`firmware/components/aqi_core/include/aqi/core/absolute_humidity.h`](../firmware/components/aqi_core/include/aqi/core/absolute_humidity.h) |
 | Indoor attention evaluation | [`firmware/components/aqi_core/include/aqi/core/attention.h`](../firmware/components/aqi_core/include/aqi/core/attention.h) |
 | Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/aqi_core/include/aqi/core/inventory.h`](../firmware/components/aqi_core/include/aqi/core/inventory.h) |
+| Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/aqi_core/include/aqi/core/system_control.h`](../firmware/components/aqi_core/include/aqi/core/system_control.h) |
 | Current multi-device station view | [`firmware/components/aqi_core/include/aqi/core/station_model.h`](../firmware/components/aqi_core/include/aqi/core/station_model.h) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
 | Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
-| ESP-IDF NVS inventory adapter | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
+| ESP-IDF NVS inventory adapter and confirmed project-partition erase | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
@@ -704,9 +767,8 @@ accepted inventory registers only inventory-relevant compiled provider families.
 
 The following paths remain outside this implemented flow:
 
-- the local diagnostics/UI command that quiesces acquisition, invokes controlled rescan, accepts/rejects
-  replacement, or coordinates a project-wide confirmed factory reset; the inventory repository already
-  supplies complete replacement and inventory-domain erase operations;
+- the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
+  or confirmed factory-reset requests to the implemented station executor;
 - the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
 - generic user-configuration persistence and its enabled setting registry;
 - the final common populated-bus discovery/recovery service;

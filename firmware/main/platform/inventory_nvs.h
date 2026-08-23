@@ -29,6 +29,10 @@ class NvsInventoryStorage final : public core::IInventoryStorage {
       std::size_t slot, std::span<const std::uint8_t> bytes) noexcept override;
   [[nodiscard]] core::InventoryStorageResult erase_domain() noexcept override;
 
+  /// Closes and erases the complete project-owned NVS partition for confirmed factory reset.
+  /// A caller shall restart the MCU after this operation, regardless of its result.
+  [[nodiscard]] core::InventoryStorageResult erase_application_partition() noexcept;
+
  private:
   NvsInventoryStorage(const NvsInventoryStorage&) noexcept = delete;
   NvsInventoryStorage& operator=(const NvsInventoryStorage&) noexcept = delete;

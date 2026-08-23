@@ -1,0 +1,273 @@
+#include "aqi/core/system_control.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace {
+
+using aqi::core::AcceptedInventory;
+using aqi::core::CapabilityId;
+using aqi::core::DriverIdentity;
+using aqi::core::FactoryResetConfirmation;
+using aqi::core::InventoryBlob;
+using aqi::core::InventoryBuildStatus;
+using aqi::core::InventoryCommitStatus;
+using aqi::core::InventoryLoadStatus;
+using aqi::core::InventoryRepository;
+using aqi::core::InventoryStorageReadResult;
+using aqi::core::InventoryStorageResult;
+using aqi::core::InventoryStorageStatus;
+using aqi::core::ManufacturerSerial;
+using aqi::core::SourceCapabilityDescriptor;
+using aqi::core::SystemControl;
+using aqi::core::SystemControlAction;
+using aqi::core::SystemControlState;
+using aqi::core::SystemControlStatus;
+using aqi::core::ValueType;
+
+constexpr std::array<SourceCapabilityDescriptor, 1> kTemperatureCapability{{{
+    .capability = CapabilityId::temperature,
+    .source_id = "test.temperature",
+    .value_type = ValueType::float32,
+    .freshness_ms = 5'000,
+    .priority = 100,
+    .evidence_id = "test",
+}}};
+
+[[nodiscard]] constexpr DriverIdentity identity(const char* const driver_type,
+                                                const std::uint64_t serial,
+                                                const std::uint8_t address) noexcept {
+  return {
+      .driver_type = driver_type,
+      .manufacturer = "Test Manufacturer",
+      .model = "Test Model",
+      .manufacturer_serial = ManufacturerSerial::from_numeric(serial),
+      .bus_id = 0,
+      .address = address,
+      .instance_id = serial,
+  };
+}
+
+[[nodiscard]] AcceptedInventory inventory_with(
+    const std::span<const DriverIdentity> identities) noexcept {
+  AcceptedInventory inventory{};
+  for (const DriverIdentity& current : identities) {
+    if (aqi::core::append_inventory_device(inventory, current, kTemperatureCapability) !=
+        InventoryBuildStatus::ok) {
+      return {};
+    }
+  }
+  return inventory;
+}
+
+class FakeInventoryStorage final : public aqi::core::IInventoryStorage {
+ public:
+  [[nodiscard]] InventoryStorageReadResult read_slot(
+      const std::size_t slot, const std::span<std::uint8_t> output) noexcept override {
+    if (slot >= slots_.size()) {
+      return {.status = InventoryStorageStatus::io_error};
+    }
+    if (!present_[slot]) {
+      return {.status = InventoryStorageStatus::not_found};
+    }
+    std::copy_n(slots_[slot].bytes.begin(), slots_[slot].size, output.begin());
+    return {.status = InventoryStorageStatus::ok, .size = slots_[slot].size};
+  }
+
+  [[nodiscard]] InventoryStorageResult write_slot(
+      const std::size_t slot, const std::span<const std::uint8_t> bytes) noexcept override {
+    if (fail_writes_ || slot >= slots_.size() || bytes.size() > slots_[slot].bytes.size()) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0x1001U};
+    }
+    slots_[slot] = {};
+    std::copy(bytes.begin(), bytes.end(), slots_[slot].bytes.begin());
+    slots_[slot].size = bytes.size();
+    present_[slot] = true;
+    return {.status = InventoryStorageStatus::ok};
+  }
+
+  [[nodiscard]] InventoryStorageResult erase_domain() noexcept override {
+    slots_ = {};
+    present_ = {};
+    return {.status = InventoryStorageStatus::ok};
+  }
+
+  void fail_writes(const bool fail) noexcept { fail_writes_ = fail; }
+
+ private:
+  std::array<InventoryBlob, aqi::core::kInventorySlotCount> slots_{};
+  std::array<bool, aqi::core::kInventorySlotCount> present_{};
+  bool fail_writes_{};
+};
+
+}  // namespace
+
+TEST_CASE("rescan proposal remains non-authoritative until explicit acceptance") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array proposed_identities{identity("fake_a", 2, 0x40),
+                                           identity("fake_b", 3, 0x41)};
+  const AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory proposed = inventory_with(proposed_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(accepted), InventoryCommitStatus::committed);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+
+  SystemControl control;
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::perform_rescan);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::none);
+  CHECK_EQ(control.snapshot().state, SystemControlState::awaiting_rescan_decision);
+  CHECK(control.snapshot().has_proposal);
+  CHECK_EQ(control.snapshot().replaced_count, 1);
+  CHECK_EQ(control.snapshot().additional_count, 1);
+  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+
+  CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::commit_rescan_proposal);
+  CHECK(control.proposal() != nullptr);
+  if (control.proposal() == nullptr) {
+    return;
+  }
+  AcceptedInventory changed_base = *repository.current();
+  ++changed_base.generation;
+  CHECK(control.proposal_for_commit(&changed_base) == nullptr);
+  CHECK_EQ(control.proposal_for_commit(repository.current()), control.proposal());
+  CHECK_EQ(control.snapshot().base_generation, repository.current()->generation);
+  const InventoryCommitStatus commit = repository.commit(*control.proposal());
+  CHECK_EQ(control.complete_accept(commit), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*repository.current(), proposed, false));
+}
+
+TEST_CASE("rescan rejection preserves accepted inventory and requests topology restore") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array proposed_identities{identity("fake_a", 2, 0x40)};
+  const AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory proposed = inventory_with(proposed_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(accepted), InventoryCommitStatus::committed);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+
+  SystemControl control;
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.request_reject(), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK_FALSE(control.snapshot().has_proposal);
+  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+}
+
+TEST_CASE("unchanged rescan needs no decision and restores the runtime") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  const AcceptedInventory accepted = inventory_with(identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(accepted), InventoryCommitStatus::committed);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+
+  SystemControl control;
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(accepted, repository.current()), SystemControlStatus::unchanged);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK_FALSE(control.snapshot().has_proposal);
+  CHECK_EQ(control.snapshot().matched_count, 1);
+}
+
+TEST_CASE("failed proposal commit remains reviewable and preserves previous authority") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array proposed_identities{identity("fake_a", 2, 0x40)};
+  const AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory proposed = inventory_with(proposed_identities);
+
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(accepted), InventoryCommitStatus::committed);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+
+  SystemControl control;
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
+  CHECK(control.proposal() != nullptr);
+  if (control.proposal() == nullptr) {
+    return;
+  }
+
+  storage.fail_writes(true);
+  const InventoryCommitStatus commit = repository.commit(*control.proposal());
+  CHECK_EQ(commit, InventoryCommitStatus::storage_error);
+  CHECK_EQ(control.complete_accept(commit), SystemControlStatus::storage_error);
+  CHECK_EQ(control.snapshot().state, SystemControlState::awaiting_rescan_decision);
+  CHECK(control.snapshot().has_proposal);
+  CHECK(repository.current() != nullptr);
+  if (repository.current() == nullptr) {
+    return;
+  }
+  CHECK(aqi::core::equivalent_inventory(*repository.current(), accepted, false));
+}
+
+TEST_CASE("factory reset requires confirmation and reports reset work explicitly") {
+  SystemControl control;
+  CHECK_EQ(control.request_factory_reset(FactoryResetConfirmation::absent),
+           SystemControlStatus::confirmation_required);
+  CHECK_EQ(control.snapshot().state, SystemControlState::idle);
+  CHECK_EQ(control.action(), SystemControlAction::none);
+
+  CHECK_EQ(control.request_factory_reset(FactoryResetConfirmation::confirmed),
+           SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::erase_application_storage);
+  CHECK_EQ(control.complete_factory_reset(false), SystemControlStatus::storage_error);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+
+  SystemControl successful_control;
+  CHECK_EQ(successful_control.request_factory_reset(FactoryResetConfirmation::confirmed),
+           SystemControlStatus::ok);
+  CHECK_EQ(successful_control.complete_factory_reset(true), SystemControlStatus::ok);
+  CHECK_EQ(successful_control.action(), SystemControlAction::restart);
+}
+
+TEST_CASE("rescan failures and invalid command order retain typed outcomes") {
+  SystemControl control;
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.request_accept(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.request_reject(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.fail_rescan(), SystemControlStatus::discovery_failed);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+}

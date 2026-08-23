@@ -1,12 +1,19 @@
 # Project status
 
-Last updated: 2026-08-22
+Last updated: 2026-08-23
 
 Stage: phase 7 implementation
 
-Active item: none. `OUTPUT-SSD1306-WIDTH-01` is complete; the next bounded task is not selected.
+Active item: none. `SYSTEM-CONTROL-01` is complete; the next bounded task is not selected.
 
 ## Current outcome
+
+`SYSTEM-CONTROL-01` is complete. One fixed-capacity `SystemControl` contract holds a rescan proposal and
+typed state/results without owning I2C, NVS, presentation, or scheduling. The station task quiesces the
+pipeline, scans all compiled providers, keeps changed hardware non-authoritative until explicit verified
+A/B acceptance, and uses restart to rebuild one coherent topology after accept/reject/unchanged/failure.
+Confirmed factory reset closes and erases only project-owned `aqi_data`, then restarts. The command path is
+dormant until a future local system/diagnostics input adapter invokes it.
 
 `OUTPUT-SSD1306-WIDTH-01` is implemented and flashed. The pinned `5x7` font advances five pixels, so the
 projector now uses 25 complete columns/125 pixels rather than 21. Metric attention and labels retain their
@@ -73,9 +80,9 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
 - Local-system I2C1 is active on GPIO15/GPIO7 at 400 kHz for the temporary OLED; RTC remains pending.
 - Maintained storage layout: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB
   application slots.
-- Fresh default image: 288,976 bytes, up 1,936 bytes from the preceding 287,040-byte baseline; 93% of each
-  4 MiB application slot remains free. No-sensors/OLED-off image: 134,368 bytes. The enabled
-  dependency-closure delta is 154,608 bytes; disabled images contain no sensor-driver symbols.
+- Fresh default image: 292,176 bytes, up 3,200 bytes from the preceding 288,976-byte baseline; 93% of each
+  4 MiB application slot remains free. No-sensors/OLED-off remains 134,368 bytes. The enabled
+  dependency-closure delta is 157,808 bytes; disabled images contain no sensor-driver symbols.
 
 ## Current blockers and limits
 
@@ -100,13 +107,13 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
 - SPS30 protocol/driver tests cover exact accuracy thresholds, unchanged value propagation, warning
   suppression and recurrence, absence of recovery for accepted degraded output, and retained recovery for
   hard failures. Aggregator/evaluator tests cover common-domain rejection and degraded numeric propagation.
-- Native-USB flash verification passes with the current 320,192-byte bench image (272 bytes above the
-  preceding image). OLED `0x3C` initializes as 128x64 at 400 kHz with 25 columns/125 pixels; inventory
+- Native-USB flash verification passes with the current 323,120-byte bench image (+2,928 bytes).
+  OLED `0x3C` initializes as 128x64 at 400 kHz with 25 columns/125 pixels; inventory
   generation 1 reconciles 5/5 exact matches. All five drivers publish, SPS30
   reaches `operational`, and an observed accuracy caveat preserves the original value without acquisition
   error or recovery. No display/storage/watchdog/reboot fault is observed.
 
 ## Exact next action
 
-Select the next bounded phase-7 task from current SRS needs. Reopen the temporary OLED only for a concrete
-geometry or readability defect.
+Select the next bounded phase-7 task. The system-control executor now waits for an accepted local
+system/diagnostics input adapter; RTC work still waits for the delivered module.

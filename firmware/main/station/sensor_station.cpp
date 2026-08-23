@@ -20,6 +20,7 @@
 #include "aqi/core/sensor_driver.h"
 #include "aqi/core/sensor_registry.h"
 #include "aqi/core/station_model.h"
+#include "aqi/core/system_control.h"
 #if CONFIG_AQI_OUTPUT_RGB
 #include "aqi/presentation/rgb_led.h"
 #endif
@@ -49,6 +50,7 @@
 #include "aqi/sensors/sps30_registration.h"
 #endif
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -658,6 +660,8 @@ struct StationRuntime {
   core::InventoryRepository inventory_repository{inventory_storage};
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
   core::SensorProviderRegistry sensor_providers{};
+  core::SensorProviderRegistry rescan_sensor_providers{};
+  core::SystemControl system_control{};
   core::DriverInputGraph input_graph{};
   core::Aggregator aggregator{};
   core::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
@@ -718,16 +722,17 @@ void wait_until_startup_deadline(StationRuntime& runtime,
 }
 
 [[nodiscard]] core::ISensorDriver* discover(StationRuntime& runtime,
+                                            core::SensorProviderRegistry& registry,
                                             const core::ProbeEndpoint endpoint) noexcept {
-  runtime.probe = runtime.sensor_providers.begin_probe(endpoint, monotonic_ms());
+  runtime.probe = registry.begin_probe(endpoint, monotonic_ms());
   while (runtime.probe.probe.state == core::ProbeState::pending) {
     wait_until_startup_deadline(runtime, runtime.probe.probe.next_action_ms);
-    runtime.probe = runtime.sensor_providers.step_probe(runtime.bus, monotonic_ms());
+    runtime.probe = registry.step_probe(runtime.bus, monotonic_ms());
   }
   if (runtime.probe.probe.state != core::ProbeState::matched) {
     return nullptr;
   }
-  return runtime.sensor_providers.create(runtime.bus);
+  return registry.create(runtime.bus);
 }
 
 void log_optional_not_identified(const std::string_view family,
@@ -786,9 +791,10 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   return true;
 }
 
-[[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime) noexcept {
+[[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime,
+                                             core::SensorProviderRegistry& registry) noexcept {
 #if CONFIG_AQI_DRIVER_SCD4X
-  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd4xEndpoint);
+  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd4xEndpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
@@ -798,7 +804,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SCD30
-  if (core::ISensorDriver* const driver = discover(runtime, profile::kScd30Endpoint);
+  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
@@ -808,9 +814,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_BME280_BMP280
-  core::ISensorDriver* bme280_bmp280 = discover(runtime, profile::kBme280Bmp280Endpoint);
+  core::ISensorDriver* bme280_bmp280 = discover(runtime, registry, profile::kBme280Bmp280Endpoint);
   if (bme280_bmp280 == nullptr) {
-    bme280_bmp280 = discover(runtime, {profile::kBme280Bmp280Endpoint.bus_id, 0x77});
+    bme280_bmp280 = discover(runtime, registry, {profile::kBme280Bmp280Endpoint.bus_id, 0x77});
   }
   if (bme280_bmp280 != nullptr) {
     if (!record_discovered(runtime, *bme280_bmp280)) {
@@ -821,7 +827,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SGP30
-  if (core::ISensorDriver* const driver = discover(runtime, profile::kSgp30Endpoint);
+  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSgp30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
@@ -831,7 +837,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   }
 #endif
 #if CONFIG_AQI_DRIVER_SPS30
-  if (core::ISensorDriver* const driver = discover(runtime, profile::kSps30Endpoint);
+  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSps30Endpoint);
       driver != nullptr) {
     if (!record_discovered(runtime, *driver)) {
       return false;
@@ -846,6 +852,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool discover_accepted_profile(StationRuntime& runtime,
+                                             core::SensorProviderRegistry& registry,
                                              const core::AcceptedInventory& accepted) noexcept {
   for (const core::InventoryDevice& expected : accepted.devices.values()) {
     if (!compiled_family_available(expected.driver_type.view())) {
@@ -854,7 +861,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
                expected.driver_type.view().data(), expected.address);
       continue;
     }
-    core::ISensorDriver* const driver = discover(runtime, {expected.bus_id, expected.address});
+    core::ISensorDriver* const driver =
+        discover(runtime, registry, {expected.bus_id, expected.address});
     if (driver == nullptr) {
       log_optional_not_identified(expected.driver_type.view(), runtime.probe.probe.status);
       continue;
@@ -880,6 +888,122 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     return false;
   }
   return true;
+}
+
+void clear_discovery_result(StationRuntime& runtime) noexcept {
+  runtime.probe = {};
+  runtime.discovered_drivers.clear();
+  runtime.discovered_inventory = {};
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void quiesce_station_for_system_control(StationRuntime& runtime,
+                                        const core::MonotonicTimeMs now_ms) noexcept {
+  for (std::size_t index = 0; index < runtime.driver_count; ++index) {
+    DriverSlot& slot = runtime.drivers[index];
+    const core::DriverOperationResult result = slot.driver->shutdown(now_ms);
+    if (result.status != core::OperationStatus::ok) {
+      const core::DriverIdentity& identity = slot.driver->identity();
+      const std::string_view status = core::to_string(result.status);
+      ESP_LOGW(identity.driver_type,
+               "event=sensor.shutdown_incomplete model=%.*s instance=0x%012" PRIX64
+               " status=%.*s context=shutdown",
+               static_cast<int>(identity.model.size()), identity.model.data(), identity.instance_id,
+               static_cast<int>(status.size()), status.data());
+    }
+    slot = {};
+  }
+  runtime.driver_count = 0U;
+  runtime.has_input_next_action = false;
+  runtime.station_model.invalidate();
+#if CONFIG_AQI_OUTPUT_RGB
+  runtime.rgb_output.publish(nullptr, now_ms);
+#endif
+#if CONFIG_AQI_OUTPUT_SSD1306
+  runtime.ssd1306_output.publish(nullptr, now_ms);
+#endif
+}
+
+void log_system_control_snapshot(const core::SystemControl& control) noexcept {
+  const core::SystemControlSnapshot snapshot = control.snapshot();
+  const std::string_view state = core::to_string(snapshot.state);
+  const std::string_view status = core::to_string(snapshot.last_status);
+  ESP_LOGI(
+      kStationLogTag,
+      "event=system_control.state state=%.*s status=%.*s base_generation=%" PRIu64
+      " proposed=%u matched=%u missing=%u replaced=%u additional=%u",
+      static_cast<int>(state.size()), state.data(), static_cast<int>(status.size()), status.data(),
+      snapshot.base_generation, static_cast<unsigned>(snapshot.proposed_device_count),
+      static_cast<unsigned>(snapshot.matched_count), static_cast<unsigned>(snapshot.missing_count),
+      static_cast<unsigned>(snapshot.replaced_count),
+      static_cast<unsigned>(snapshot.additional_count));
+}
+
+void perform_controlled_rescan(StationRuntime& runtime,
+                               const core::MonotonicTimeMs now_ms) noexcept {
+  if (runtime.system_control.begin_rescan() != core::SystemControlStatus::ok) {
+    log_system_control_snapshot(runtime.system_control);
+    return;
+  }
+  quiesce_station_for_system_control(runtime, now_ms);
+  clear_discovery_result(runtime);
+  if (!discover_compiled_profile(runtime, runtime.rescan_sensor_providers)) {
+    static_cast<void>(runtime.system_control.fail_rescan());
+    log_system_control_snapshot(runtime.system_control);
+    return;
+  }
+  static_cast<void>(runtime.system_control.complete_rescan(runtime.discovered_inventory,
+                                                           runtime.inventory_repository.current()));
+  log_system_control_snapshot(runtime.system_control);
+}
+
+void commit_controlled_rescan(StationRuntime& runtime) noexcept {
+  const core::AcceptedInventory* const authoritative = runtime.inventory_repository.current();
+  const core::AcceptedInventory* const proposal =
+      runtime.system_control.proposal_for_commit(authoritative);
+  core::InventoryCommitStatus commit = core::InventoryCommitStatus::no_authoritative_base;
+  if (proposal != nullptr) {
+    commit = runtime.inventory_repository.commit(*proposal);
+  }
+  static_cast<void>(runtime.system_control.complete_accept(commit));
+  log_system_control_snapshot(runtime.system_control);
+}
+
+void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  quiesce_station_for_system_control(runtime, now_ms);
+  const core::InventoryStorageResult erased =
+      runtime.inventory_storage.erase_application_partition();
+  static_cast<void>(runtime.system_control.complete_factory_reset(
+      erased.status == core::InventoryStorageStatus::ok));
+  log_system_control_snapshot(runtime.system_control);
+  if (erased.status != core::InventoryStorageStatus::ok) {
+    ESP_LOGE(kStationLogTag, "event=system_control.factory_reset_failed detail=0x%08" PRIX32,
+             erased.detail);
+  }
+}
+
+[[nodiscard]] bool service_system_control(StationRuntime& runtime,
+                                          const core::MonotonicTimeMs now_ms) noexcept {
+  switch (runtime.system_control.action()) {
+    case core::SystemControlAction::none:
+      return runtime.system_control.snapshot().state == core::SystemControlState::idle;
+    case core::SystemControlAction::perform_rescan:
+      perform_controlled_rescan(runtime, now_ms);
+      return false;
+    case core::SystemControlAction::commit_rescan_proposal:
+      commit_controlled_rescan(runtime);
+      return false;
+    case core::SystemControlAction::erase_application_storage:
+      perform_factory_reset(runtime, now_ms);
+      return false;
+    case core::SystemControlAction::restart:
+      log_system_control_snapshot(runtime.system_control);
+      vTaskDelay(pdMS_TO_TICKS(20));
+      esp_restart();
+      return false;
+  }
+  return false;
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -1298,11 +1422,12 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   const bool initial_enrollment = inventory_load == core::InventoryLoadStatus::absent;
   const core::AcceptedInventory* accepted = runtime.inventory_repository.current();
   if (!runtime.bus.initialize() ||
-      !configure_sensor_providers(runtime.sensor_providers, accepted, initial_enrollment)) {
+      !configure_sensor_providers(runtime.sensor_providers, accepted, initial_enrollment) ||
+      !configure_sensor_providers(runtime.rescan_sensor_providers, nullptr, true)) {
     return false;
   }
   if (initial_enrollment) {
-    if (!discover_compiled_profile(runtime)) {
+    if (!discover_compiled_profile(runtime, runtime.sensor_providers)) {
       return false;
     }
     const core::InventoryCommitStatus commit =
@@ -1317,7 +1442,8 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
       return false;
     }
     accepted = runtime.inventory_repository.current();
-  } else if (accepted == nullptr || !discover_accepted_profile(runtime, *accepted)) {
+  } else if (accepted == nullptr ||
+             !discover_accepted_profile(runtime, runtime.sensor_providers, *accepted)) {
     return false;
   }
   if (accepted == nullptr) {
@@ -1503,6 +1629,9 @@ void run_sensor_station() noexcept {
 #if CONFIG_AQI_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);
 #endif
+    if (!service_system_control(runtime, now_ms)) {
+      continue;
+    }
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     update_canonical(runtime, now_ms, runtime.cycle_id);

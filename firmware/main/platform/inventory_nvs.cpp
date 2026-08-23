@@ -91,6 +91,20 @@ core::InventoryStorageResult NvsInventoryStorage::erase_domain() noexcept {
           .detail = detail(status)};
 }
 
+core::InventoryStorageResult NvsInventoryStorage::erase_application_partition() noexcept {
+  if (handle_ != 0U) {
+    nvs_close(handle_);
+    handle_ = 0U;
+  }
+  esp_err_t status = nvs_flash_deinit_partition(kApplicationPartition);
+  if (status == ESP_OK) {
+    status = nvs_flash_erase_partition(kApplicationPartition);
+  }
+  return {.status = status == ESP_OK ? core::InventoryStorageStatus::ok
+                                     : core::InventoryStorageStatus::io_error,
+          .detail = detail(status)};
+}
+
 const char* NvsInventoryStorage::slot_key(const std::size_t slot) noexcept {
   if (slot == 0U) {
     return kPrimarySlotKey;
