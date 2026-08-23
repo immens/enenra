@@ -14,23 +14,32 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 1;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 2;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
 inline constexpr std::size_t kConfigurationBlobCapacity =
     kConfigurationHeaderEncodedSize +
-    (kConfigurationSettingCapacity * kConfigurationEntryEncodedSize) +
+    (kConfigurationSettingCapacity * kConfigurationEntryEncodedSize) + kConfigurationValueCapacity +
     kConfigurationChecksumEncodedSize;
+
+static_assert(kConfigurationValueCapacity <= 0xFFFFU);
 
 // Persisted setting IDs reserve a stable 16-bit namespace independent of the current small
 // registry. NOLINTNEXTLINE(performance-enum-size)
 enum class SettingId : std::uint16_t {
   indicator_brightness_level = 1,
+  network_station_ssid = 100,
+  network_station_passphrase = 101,
+  network_station_hidden = 102,
+  network_station_profile = 103,
 };
 
 enum class SettingValueType : std::uint8_t {
   enumerated_u8,
+  boolean,
+  utf8_text,
+  structured,
 };
 
 enum class SettingMutability : std::uint8_t {
@@ -48,25 +57,23 @@ enum class SettingDisclosure : std::uint8_t {
   expert,
 };
 
-struct SettingValue {
-  std::uint32_t scalar{};
-  friend constexpr bool operator==(const SettingValue&, const SettingValue&) = default;
-};
-
 struct SettingOption {
-  SettingValue value{};
+  std::uint8_t value{};
   std::string_view token;
 };
+
+using SettingValueValidator = bool (*)(std::span<const std::uint8_t>) noexcept;
 
 /// Static component-owned metadata. `key` and `allowed_values` storage shall outlive the registry.
 struct SettingDescriptor {
   SettingId id{};
   std::string_view key;
   SettingValueType type{SettingValueType::enumerated_u8};
-  SettingValue default_value{};
-  SettingValue minimum{};
-  SettingValue maximum{};
+  std::span<const std::uint8_t> default_value;
+  std::uint16_t minimum_size{};
+  std::uint16_t maximum_size{};
   std::span<const SettingOption> allowed_values;
+  SettingValueValidator value_validator{};
   SettingMutability mutability{SettingMutability::live};
   SettingSensitivity sensitivity{SettingSensitivity::non_secret};
   SettingDisclosure disclosure{SettingDisclosure::ordinary};
@@ -75,20 +82,32 @@ struct SettingDescriptor {
 struct ConfigurationEntry {
   SettingId id{};
   SettingValueType type{SettingValueType::enumerated_u8};
-  SettingValue value{};
+  std::uint16_t value_offset{};
+  std::uint16_t value_size{};
   friend constexpr bool operator==(const ConfigurationEntry&, const ConfigurationEntry&) = default;
 };
 
 struct ConfigurationSnapshot {
   std::uint64_t generation{};
   BoundedVector<ConfigurationEntry, kConfigurationSettingCapacity> entries{};
+  std::array<std::uint8_t, kConfigurationValueCapacity> values{};
+  std::uint16_t value_size{};
+
+  void clear() noexcept;
+  [[nodiscard]] bool append(SettingId id, SettingValueType type,
+                            std::span<const std::uint8_t> value) noexcept;
+  [[nodiscard]] std::span<const std::uint8_t> value(const ConfigurationEntry& entry) const noexcept;
 };
+
+using ConfigurationCrossValidator = bool (*)(const ConfigurationSnapshot&) noexcept;
 
 enum class ConfigurationRegistryStatus : std::uint8_t {
   ok,
   invalid_descriptor,
   duplicate_id,
   duplicate_key,
+  invalid_validator,
+  duplicate_validator,
   capacity_exceeded,
 };
 
@@ -106,6 +125,8 @@ class ConfigurationRegistry final {
  public:
   [[nodiscard]] ConfigurationRegistryStatus register_setting(
       const SettingDescriptor& descriptor) noexcept;
+  [[nodiscard]] ConfigurationRegistryStatus register_cross_validator(
+      ConfigurationCrossValidator validator) noexcept;
   [[nodiscard]] const SettingDescriptor* find(SettingId id) const noexcept;
   [[nodiscard]] std::span<const SettingDescriptor> descriptors() const noexcept {
     return descriptors_.values();
@@ -117,10 +138,32 @@ class ConfigurationRegistry final {
 
  private:
   BoundedVector<SettingDescriptor, kConfigurationSettingCapacity> descriptors_{};
+  BoundedVector<ConfigurationCrossValidator, kConfigurationSettingCapacity> cross_validators_{};
 };
 
 [[nodiscard]] const ConfigurationEntry* find_configuration_entry(
     const ConfigurationSnapshot& snapshot, SettingId id) noexcept;
+[[nodiscard]] bool read_configuration_u8(const ConfigurationSnapshot& snapshot, SettingId id,
+                                         std::uint8_t& output) noexcept;
+
+enum class ConfigurationClientReadStatus : std::uint8_t {
+  value,
+  secret_configured,
+  secret_unconfigured,
+  not_found,
+  invalid_snapshot,
+};
+
+struct ConfigurationClientReadResult {
+  ConfigurationClientReadStatus status{ConfigurationClientReadStatus::not_found};
+  SettingValueType type{SettingValueType::enumerated_u8};
+  std::span<const std::uint8_t> value;
+};
+
+/// Returns a borrowed non-secret value or only configured/unconfigured state for a secret.
+[[nodiscard]] ConfigurationClientReadResult read_configuration_for_client(
+    const ConfigurationRegistry& registry, const ConfigurationSnapshot& snapshot,
+    SettingId id) noexcept;
 
 enum class ConfigurationCodecStatus : std::uint8_t {
   ok,
@@ -215,7 +258,7 @@ class IConfigurationApplier {
 
 struct SettingUpdate {
   SettingId id{};
-  SettingValue value{};
+  std::span<const std::uint8_t> value;
 };
 
 enum class ConfigurationInitializeStatus : std::uint8_t {

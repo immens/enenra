@@ -162,9 +162,10 @@ TEST_CASE("RGB contributes one exact ordinary live configuration descriptor") {
   CHECK_EQ(registry.descriptors().size(), 1U);
   const auto& descriptor = registry.descriptors()[0];
   CHECK_EQ(descriptor.key, "indicator.brightness_level");
-  CHECK_EQ(descriptor.default_value.scalar, 3U);
-  CHECK_EQ(descriptor.minimum.scalar, 0U);
-  CHECK_EQ(descriptor.maximum.scalar, 3U);
+  CHECK_EQ(descriptor.default_value.size(), 1U);
+  CHECK_EQ(descriptor.default_value.front(), 3U);
+  CHECK_EQ(descriptor.minimum_size, 1U);
+  CHECK_EQ(descriptor.maximum_size, 1U);
   CHECK_EQ(descriptor.allowed_values.size(), 4U);
   CHECK_EQ(descriptor.allowed_values[0].token, "off");
   CHECK_EQ(descriptor.allowed_values[1].token, "dim");

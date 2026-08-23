@@ -22,11 +22,14 @@
 #include "enenra/core/sensor_registry.h"
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_control.h"
+#if CONFIG_ENENRA_SERVICE_NETWORK
+#include "enenra/network/network_configuration.h"
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
 #include "enenra/presentation/rgb_led.h"
 #endif
 #include "diagnostics/cycle_log_format.h"
-#if CONFIG_ENENRA_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
 #include "platform/configuration_nvs.h"
 #endif
 #include "platform/esp_i2c_bus.h"
@@ -657,27 +660,36 @@ struct DriverSlot {
   core::DriverState last_logged_state{core::DriverState::unavailable};
 };
 
-#if CONFIG_ENENRA_OUTPUT_RGB
-class RgbConfigurationApplier final : public core::IConfigurationApplier {
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
+class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
-  explicit RgbConfigurationApplier(presentation::RgbStatusOutput& output) noexcept
+#if CONFIG_ENENRA_OUTPUT_RGB
+  explicit StationConfigurationApplier(presentation::RgbStatusOutput& output) noexcept
       : output_(&output) {}
+#else
+  StationConfigurationApplier() = default;
+#endif
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
-    const core::ConfigurationEntry* const entry =
-        core::find_configuration_entry(snapshot, core::SettingId::indicator_brightness_level);
-    if (entry == nullptr ||
-        entry->value.scalar >
-            static_cast<std::uint32_t>(presentation::IndicatorBrightnessLevel::bright)) {
+#if CONFIG_ENENRA_OUTPUT_RGB
+    std::uint8_t value{};
+    if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
+                                     value) ||
+        value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright)) {
       return false;
     }
-    output_->set_brightness_level(
-        static_cast<presentation::IndicatorBrightnessLevel>(entry->value.scalar), monotonic_ms());
+    output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
+                                  monotonic_ms());
+#else
+    static_cast<void>(snapshot);
+#endif
     return true;
   }
 
  private:
+#if CONFIG_ENENRA_OUTPUT_RGB
   presentation::RgbStatusOutput* output_{};
+#endif
 };
 #endif
 
@@ -688,11 +700,17 @@ struct StationRuntime {
   core::InventoryRepository inventory_repository{inventory_storage};
 #if CONFIG_ENENRA_OUTPUT_RGB
   presentation::RgbStatusOutput rgb_output{};
+#endif
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   core::ConfigurationRegistry configuration_registry{};
   NvsConfigurationStorage configuration_storage;
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-  RgbConfigurationApplier configuration_applier{rgb_output};
+#if CONFIG_ENENRA_OUTPUT_RGB
+  StationConfigurationApplier configuration_applier{rgb_output};
+#else
+  StationConfigurationApplier configuration_applier{};
+#endif
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
 #endif
@@ -1007,7 +1025,7 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
 
 void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
   quiesce_station_for_system_control(runtime, now_ms);
-#if CONFIG_ENENRA_OUTPUT_RGB
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   runtime.configuration_storage.close();
 #endif
   const core::InventoryStorageResult erased =
@@ -1606,14 +1624,24 @@ void run_sensor_station() noexcept {
     ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.inventory_storage.initialization_detail());
   }
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
 #if CONFIG_ENENRA_OUTPUT_RGB
   const auto product_brightness =
       static_cast<presentation::IndicatorBrightnessLevel>(CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
   runtime.rgb_output.set_brightness_level(product_brightness, monotonic_ms());
+#endif
   bool configuration_healthy = false;
   if (application_storage_ready && runtime.configuration_storage.initialize()) {
-    const core::ConfigurationRegistryStatus registration = presentation::register_rgb_configuration(
-        runtime.configuration_registry, product_brightness);
+    core::ConfigurationRegistryStatus registration = core::ConfigurationRegistryStatus::ok;
+#if CONFIG_ENENRA_OUTPUT_RGB
+    registration = presentation::register_rgb_configuration(runtime.configuration_registry,
+                                                            product_brightness);
+#endif
+#if CONFIG_ENENRA_SERVICE_NETWORK
+    if (registration == core::ConfigurationRegistryStatus::ok) {
+      registration = network::register_network_configuration(runtime.configuration_registry);
+    }
+#endif
     if (registration == core::ConfigurationRegistryStatus::ok) {
       const core::ConfigurationInitializeStatus configuration =
           runtime.configuration_service.initialize();
@@ -1638,10 +1666,14 @@ void run_sensor_station() noexcept {
              "event=configuration.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.configuration_storage.initialization_detail());
   }
+#if CONFIG_ENENRA_OUTPUT_RGB
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
   if (!configuration_healthy) {
     runtime.rgb_output.set_system_faults({.storage = true}, monotonic_ms());
   }
+#else
+  static_cast<void>(configuration_healthy);
+#endif
 #endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   if (runtime.system_bus.initialize()) {

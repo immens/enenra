@@ -1,0 +1,77 @@
+#pragma once
+
+/// @file
+/// @brief Private ESP-IDF Wi-Fi/netif implementation of the network platform seam.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+#include "enenra/network/network_runtime.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "freertos/FreeRTOS.h"
+
+namespace enenra::station {
+
+class EspNetworkEntropy final : public network::INetworkEntropy {
+ public:
+  [[nodiscard]] bool random_u32(std::uint32_t& value) noexcept override;
+};
+
+class EspWifiPlatform final : public network::INetworkPlatform {
+ public:
+  EspWifiPlatform() noexcept = default;
+  ~EspWifiPlatform() override;
+
+  [[nodiscard]] network::NetworkPlatformResult initialize(
+      const network::DeviceNetworkNames& names) noexcept override;
+  [[nodiscard]] network::NetworkPlatformResult start_captive(
+      const network::CaptiveAccessConfiguration& configuration) noexcept override;
+  [[nodiscard]] network::NetworkPlatformResult stop_captive() noexcept override;
+  [[nodiscard]] network::NetworkPlatformResult start_station(
+      const network::StationNetworkConfiguration& configuration,
+      bool keep_captive) noexcept override;
+  [[nodiscard]] network::NetworkPlatformResult stop_station() noexcept override;
+  [[nodiscard]] network::NetworkPlatformResult connect_station() noexcept override;
+  [[nodiscard]] bool poll_event(network::NetworkPlatformEvent& event) noexcept override;
+  [[nodiscard]] network::NetworkPlatformDiagnostics diagnostics() const noexcept override;
+
+ private:
+  EspWifiPlatform(const EspWifiPlatform&) noexcept = delete;
+  EspWifiPlatform& operator=(const EspWifiPlatform&) noexcept = delete;
+
+  [[nodiscard]] network::NetworkPlatformResult apply_station_ip(
+      const network::StationNetworkProfile& profile) noexcept;
+  [[nodiscard]] static network::NetworkPlatformResult set_mode(bool station_enabled,
+                                                               bool captive_enabled) noexcept;
+  [[nodiscard]] network::NetworkPlatformResult ensure_started() noexcept;
+  void suppress_next_disconnect() noexcept;
+  void cancel_suppressed_disconnect() noexcept;
+  void enqueue(network::NetworkPlatformEvent event) noexcept;
+  void shutdown() noexcept;
+
+  static void event_handler(void* argument, esp_event_base_t event_base, std::int32_t event_id,
+                            void* event_data) noexcept;
+
+  static constexpr std::size_t kEventQueueCapacity = 8U;
+
+  std::array<network::NetworkPlatformEvent, kEventQueueCapacity> events_{};
+  mutable portMUX_TYPE event_lock_ = portMUX_INITIALIZER_UNLOCKED;
+  std::size_t event_head_{};
+  std::size_t event_size_{};
+  std::uint32_t dropped_event_count_{};
+  std::uint8_t suppressed_disconnect_count_{};
+  esp_netif_t* station_netif_{};
+  esp_netif_t* captive_netif_{};
+  esp_event_handler_instance_t wifi_event_instance_{};
+  esp_event_handler_instance_t ip_event_instance_{};
+  bool initialized_{};
+  bool event_loop_owned_{};
+  bool wifi_initialized_{};
+  bool wifi_started_{};
+  bool station_enabled_{};
+  bool captive_enabled_{};
+};
+
+}  // namespace enenra::station

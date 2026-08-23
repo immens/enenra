@@ -10,7 +10,8 @@
     !defined(ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT) ||                                              \
     !defined(ENENRA_PROFILE_SENSOR_SOURCE_COUNT) || !defined(ENENRA_PROFILE_DRIVER_INPUT_COUNT) || \
     !defined(ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT) ||                                           \
-    !defined(ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT)
+    !defined(ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT) ||                                        \
+    !defined(ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT)
 #error "The build frontend must define the complete Enenra capacity profile"
 #endif
 
@@ -33,6 +34,9 @@ inline constexpr std::size_t kAcceptedInventoryCapacity = ENENRA_PROFILE_ACCEPTE
 /// Number of descriptors and values contributed by enabled runtime-configurable components.
 inline constexpr std::size_t kConfigurationSettingCapacity =
     ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT;
+/// Total owned value bytes contributed by enabled runtime-configurable components.
+inline constexpr std::size_t kConfigurationValueCapacity =
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT;
 
 // Every unique external producer must satisfy at least one input descriptor. The total descriptor
 // count is therefore a safe exact-profile upper bound without requiring a global capability union

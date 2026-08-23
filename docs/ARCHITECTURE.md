@@ -307,6 +307,8 @@ flowchart LR
     publication --> display[Optional temporary SSD1306 subscriber]
     publication --> rgb[Optional on-board RGB LED subscriber]
     publication -. accepted, not implemented .-> web[Local Web status adapter]
+    publication -. accepted, not implemented .-> history[Fixed volatile trend history]
+    history -. bounded snapshots .-> web
     publication -. accepted, not implemented .-> mqtt[MQTT telemetry adapter]
 ```
 
@@ -383,20 +385,27 @@ topology and power are selected.
 ### Temporary SSD1306 current-state output
 
 The optional `ssd1306_summary` component is a deliberately temporary close-range presentation
-subscriber. Its host-tested `Ssd1306SummaryProjector` accepts only a complete `StationSnapshot` pointer
-and produces fixed content for eight exact 25-character ASCII rows. The pinned font advances five
+subscriber. Its host-tested `Ssd1306SummaryProjector` accepts a complete `StationSnapshot` pointer and
+produces fixed content for eight exact 25-character ASCII rows. The separate
+`Ssd1306BootstrapProjector` accepts only the network-owned local bootstrap snapshot and temporarily
+replaces that summary with the exact active captive SSID/passphrase plus bounded available, trial,
+commit, handover, or failure guidance. The pinned font advances five
 pixels, so these rows occupy 125 of 128 horizontal pixels. It ranks six bounded metric
 candidates by already-evaluated severity/factor plus one stable tie order and formats the first five; it
 does not own environmental thresholds. All resolution-specific abbreviations, rounding, fixed decimal
 and unit columns, independent attention/quality symbols, action aliases, PM2.5/PM10 selection,
 hardware-health reduction, and message priority remain inside this component. Nothing is added to
-`StationModel`, evaluator output, metric metadata, or sensor contracts for the display.
+`StationModel`, evaluator output, metric metadata, sensor contracts, generic diagnostics, or client
+configuration reads for the display. Bootstrap credentials exist only in the network runtime and the
+local adapter's replaceable frame while captive access remains applicable.
 
 The private `Ssd1306U8g2Output` target adapter owns the pinned U8g2 C API, one 128-byte page buffer, a
 bounded I2C transfer buffer, bounded projected content, and the latest rendered text frame. It probes
 7-bit endpoint `0x3C`, installs a 400 kHz endpoint on the shared local-system I2C1 bus, leaves the panel
-blank before the first complete model, coalesces superseded generations, and performs output I/O only
-from the existing station service loop. Display-local monotonic phase selects the four-second
+blank before the first complete model, coalesces superseded generations, gives local bootstrap content
+priority when supplied, and performs output I/O only from the existing station service loop. Adding or
+withdrawing a secret-bearing bootstrap frame bypasses the ordinary 500 ms animation-rate bound; clearing
+it restores the latest retained StationModel summary. Display-local monotonic phase selects the four-second
 overall/action header and the overflow-only 500 ms character marquee; 1.5-second endpoint dwell and
 unchanged-frame suppression bound both behavior and traffic, and value-only updates preserve the phase.
 It creates no task, queue, RTOS timer, navigation, input path, or project-owned dynamic allocation. A
@@ -686,6 +695,7 @@ because the current product has no accepted runtime substitution need at those s
 | Indoor attention evaluation | [`firmware/components/enenra_core/include/enenra/core/attention.h`](../firmware/components/enenra_core/include/enenra/core/attention.h) |
 | Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/enenra_core/include/enenra/core/inventory.h`](../firmware/components/enenra_core/include/enenra/core/inventory.h) |
 | Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/components/enenra_core/include/enenra/core/configuration.h`](../firmware/components/enenra_core/include/enenra/core/configuration.h) |
+| Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/components/network_service/include/enenra/network/network_configuration.h`](../firmware/components/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/components/network_service/include/enenra/network/network_profile.h) |
 | Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/enenra_core/include/enenra/core/system_control.h`](../firmware/components/enenra_core/include/enenra/core/system_control.h) |
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
@@ -748,11 +758,16 @@ second sensor pipeline or a new owner of station truth:
 
 - a presentation-independent configuration registry owns descriptors, validation, transactional apply,
   persistence classification, secret classification, and active/pending/restart-required state;
+- one owner-authorization service owns the versioned verifier record, fixed password verification, and
+  single volatile global throttle. Web handlers call it before an owning service may mutate state; it
+  does not own configuration validation, operation confirmation, or product data;
 - the local display, LAN Web UI, and captive-access Web UI are clients of that registry and the existing
   diagnostics, inventory, maintenance, and control services;
-- LAN and captive access serve one locally stored Web application through the same routes, handlers,
-  authentication, confirmation rules, and design tokens. Captive portal behavior changes reachability and
-  discovery only; it is not a reduced setup wizard or a duplicate configuration implementation;
+- LAN and captive access serve one reproducibly built local Preact/TypeScript/Vite application through the
+  same private unversioned routes, handlers, per-transaction authorization, confirmation rules, and plain
+  CSS/design tokens. Captive portal behavior changes reachability and discovery only; it is not a reduced
+  setup wizard or a duplicate configuration implementation. Firmware handlers and the bundled client are
+  one release unit; no external API compatibility boundary is created;
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
 - the wall-clock service arbitrates explicit SNTP configuration, DHCP option 42 servers, the firmware
@@ -761,24 +776,115 @@ second sensor pipeline or a new owner of station truth:
   `WeatherSnapshot`. Weather is neither accepted sensor inventory nor a canonical local sensor source;
 - MQTT is a bounded output adapter over complete station generations and cannot own configuration,
   evaluation, inventory, or maintenance;
-- public Web status is a read-only projection. Authenticated operations call the same owning services used
-  by local controls; Web handlers do not reproduce validation or mutate storage directly.
+- a build-selected trend-history service consumes complete station generations after publication and owns
+  one fixed 24-hour/five-minute ring for seven canonical metrics. Web and a later display consume bounded
+  snapshots; the service does not enter core/evaluator state or persist measurements;
+- public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
+  configured and calls the same owning service used by local controls; Web handlers do not reproduce
+  validation or mutate storage directly.
 
-Ordinary and expert Web modes are progressive disclosure over one owner authorization model and one
-registry. A setting's disclosure level does not change its validation, persistence, or authorization.
+Captive access uses one small activation state rather than a general provisioning orchestrator. Missing
+station configuration or explicit local recovery starts AP; ordinary station loss does not. A candidate
+station profile is tried while AP remains available, becomes accepted only after association and usable
+IP configuration, and leaves the previous profile untouched on failure. Success begins a fixed 120-second
+handover before AP shutdown. An activation otherwise has no lifetime timer and ends only through confirmed
+stop or successful handover. AP+STA temporarily share the ESP32-S3 radio/channel and current passphrase.
+Two AP associations, six shared HTTP connections, and one serialized mutation bound the reachable work.
+
+The station profile is a bounded value contract, not an ESP-IDF structure. Pure validation rejects an
+invalid DHCP/static generation before any radio mutation. A syntactically valid candidate then has a
+30-second monotonic trial bound; explicit association, authentication, or IP rejection completes earlier.
+A usable IP makes the fixed candidate available to the configuration owner; only its successful atomic
+commit promotes it and starts the separate 120-second AP handover. Commit failure restores the former
+accepted profile and captive path. Ordinary reconnect uses the fixed immediate/1/2/4/8/16/30-second
+schedule and remains independent of captive activation. SNTP selects exactly one source tier—explicit,
+otherwise DHCP option 42, otherwise the firmware default—so a configured local-only policy cannot silently
+become an outbound public query.
+
+The implemented `NetworkRuntime` keeps station-link and captive-activation state as independent bounded
+dimensions and depends on project-owned `INetworkPlatform` and `INetworkEntropy` seams. It owns no task,
+timer, storage, Web handler, or ESP-IDF type. The private ESP-IDF adapter applies station/AP/AP+STA modes,
+RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events through an eight-entry static
+ring; one service step consumes at most eight events and reports saturating overflow. The adapter compiles
+behind `ENENRA_SERVICE_NETWORK`. A narrow network-owned local bootstrap snapshot and temporary SSD1306
+projection now exist, but ordinary product composition remains gated on protected secret storage and a
+later task that owns runtime/display wiring. Detailed integration flow and exclusions are documented in
+`NETWORK_RUNTIME.md`.
+
+Ordinary and expert Web modes are progressive disclosure over one owner authority and one registry, not
+login roles. A setting's disclosure level does not change its validation, persistence, or authorization.
 Secret descriptors are write-only through every presentation contract: clients may observe only whether a
 secret is configured, never its stored plaintext or a recoverable representation.
 
-The implemented registry foundation currently has one component-contributed live enum:
-`indicator.brightness_level`. Its descriptor carries the exact stable option tokens
-`off|dim|normal|bright`, product default, mutability, sensitivity, and disclosure metadata. The enabled
-component contributes its fixed capacity through Kconfig; disabling RGB removes its descriptor and
-capacity. Startup loads one complete versioned generation, applies stored state before RGB initialization,
-or applies the validated product default. An absent record persists that default as generation one;
-corrupt, incompatible, or unreadable configuration remains a reported storage fault and is not silently
-overwritten. A live update is validated as a complete snapshot, applied, persisted, and rolled back in RAM
-if persistence fails. No settings presentation client, restart-required generation, secret storage, or
-evaluator override is implemented by this first slice.
+The Web client keeps a bounded draft and submits the largest coherent dirty setting set with the expected
+configuration revision. One password prompt authorizes that complete request; the registry accepts and
+commits the complete validated generation or none of it. Network-disrupting changes, owner-password
+replacement, firmware update, maintenance/destructive actions, and locally confirmed controls remain
+separate transactions because their execution or confirmation semantics differ. No login, account name,
+cookie, bearer token, or server session exists. Before an owner password is set, mutation authority is
+intentionally open on the reachable local interface and every page keeps a prominent warning visible.
+State-changing routes still require bounded JSON, a project header, same-origin/host checks, and no
+permissive CORS so a foreign browser origin cannot silently exercise that open authority.
+
+The owner password is carried only in the bounded JSON body of the transaction that needs it. The
+authorization service interprets 8–64 valid UTF-8 bytes exactly, without trimming or normalization, and
+stores only the `SEC-005` versioned PBKDF2-HMAC-SHA-256 record in encrypted project NVS. Its fixed work
+factor is 3,200 iterations, measured at approximately 402 ms on the 160 MHz reference ESP32-S3. One
+verification may run at a time in the HTTP execution context, outside the station task; no separate
+recurring task is introduced. Busy/locked requests return `429 Retry-After` without KDF work. The global
+failure sequence and timer are fixed and volatile, so an attacker cannot create per-IP memory growth or
+flash wear. Password and derived buffers are fixed, request-scoped, and explicitly zeroized.
+
+Password creation, authenticated replacement/removal, and local recovery are different operations. An
+absent verifier permits creation with only the new password; a present verifier requires the current
+password for replacement/removal. A malformed record fails closed. Local diagnostics may clear only the
+verifier after a continuous three-second local confirmation followed by a second explicit confirmation;
+network, configuration, profile, and inventory state remain intact and the open-authority warning returns.
+Factory reset also clears it. This path discloses no old secret and creates no remote recovery backdoor. A
+build without accepted local input relies on owner-controlled project-data erase/reflash. The captive
+eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does not become Web mutation
+authority after association.
+
+Current station data is obtained through non-overlapping `fetch` polling at no more than 1 Hz while the
+page is visible, using the `StationModel` publication generation as an HTTP entity validator. Hidden pages
+suspend or substantially reduce polling, and failures use bounded backoff. The history endpoint streams a
+bounded representation of its 288 buckets rather than allocating the complete encoded body. Tiles and
+uPlot chart rendering run in the browser; the MCU retains only source-generated compressed assets, fixed
+HTTP buffers, and the accepted services.
+
+The connected release deliberately uses a narrow owner-controlled security boundary. Secret-setting NVS
+is initialized through the ESP32-S3 HMAC security provider with one device-unique read-protected eFuse key;
+no project key material or recoverable NVS encryption key is stored in external flash. This prevents a
+passive raw-flash dump from yielding plaintext secrets but is not an execution boundary: replacement
+firmware on the same owner-controlled MCU may use the hardware-backed NVS APIs or erase the data. General
+Flash Encryption, hardware Secure Boot, and permanent debug/download restrictions are absent. Captive
+discovery uses the public `Enenra-XXXXXX` MAC suffix only for identity, while a fresh eight-digit decimal
+WPA2 passphrase held in RAM for one AP activation provides physical PoP and radio-link protection. LAN and
+captive Web remain HTTP-only; a configured owner password protects ordinary mutation authority, not
+hostile-LAN traffic confidentiality, server identity, credential capture, or replay. Future signed OTA
+verification remains separable from hardware Secure Boot.
+
+The implemented registry owns variable-length setting values in one fixed byte arena. Every enabled
+component contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums
+the profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length.
+Disabling RGB or network support therefore removes both the implementation and its exact fixed-storage
+contribution without a hand-maintained product-wide maximum. Schema 2 persists one complete generation
+with explicit record/value lengths and CRC.
+
+RGB contributes the live `indicator.brightness_level` enum. Network support contributes exactly one
+coherent station profile through four settings: non-secret SSID, write-only Personal passphrase, hidden
+SSID flag, and an expert structured DHCP/static-IPv4/SNTP value. Component validation enforces the exact
+UTF-8 and cross-field credential rules before application or persistence. Internal station code can
+decode the secret-bearing snapshot into fixed caller-owned storage; presentation/client projection of a
+secret returns only configured/unconfigured state. No credential byte is returned through that boundary.
+
+Startup loads and validates one complete generation before enabled output initialization, or applies the
+validated product defaults. An absent record persists defaults as generation one; corrupt, incompatible,
+or unreadable configuration remains a reported storage fault and is not silently overwritten. A live
+update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
+generation if persistence fails. The current network slice has a compile-verified private ESP-IDF
+station/AP/IP applier and a host-tested coordinator, but deliberately has no product composition, Web
+client, real-credential acceptance, or HMAC/eFuse provisioning. Its defaults remain unconfigured/DHCP.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -794,10 +900,10 @@ factory reset retain their dedicated service ownership; a UI invokes them but ca
 ordinary settings. The RGB subscriber uses slow dim-blue breathing only while no complete current model
 exists and does not indicate ordinary publication activity.
 
-Measurements, trends/history, text logs, and the bounded diagnostic event ring remain volatile. The
-project does not periodically checkpoint them to non-volatile memory; loss of the complete volatile set on
-reset or power failure is accepted. Persistent ownership is limited to explicit configuration, accepted-
-inventory, migration/reset, and concretely enabled component-state transactions.
+Measurements, the bounded 24-hour trend ring, text logs, and the bounded diagnostic event ring remain
+volatile. The project does not periodically checkpoint them to non-volatile memory; loss of the complete
+volatile set on reset or power failure is accepted. Persistent ownership is limited to explicit
+configuration, accepted-inventory, migration/reset, and concretely enabled component-state transactions.
 
 The generated live profile supplies provider-registry, board-endpoint, runtime-driver, source,
 driver-input, external-producer, and enabled-setting extents. Component-owned Kconfig metadata is summed at
@@ -814,12 +920,12 @@ The following accepted or deferred paths remain outside the currently implemente
 - the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
   or confirmed factory-reset requests to the implemented station executor;
 - the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
-- the remaining setting families, restart-required generations, secret-safe view, and configuration
-  presentation clients;
+- the remaining setting families, restart-required generations, and configuration presentation clients;
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
-- Wi-Fi station/captive operation, IP/SNTP services, owner authentication, and the common local Web UI;
+- network product composition, the SNTP/wall-clock adapter, owner authorization, the common local Web UI,
+  and the fixed volatile trend-history service;
 - MQTT telemetry and the Open-Meteo-backed external-weather service;
-- deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term measurement
-  history.
+- deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
+  measurement history.

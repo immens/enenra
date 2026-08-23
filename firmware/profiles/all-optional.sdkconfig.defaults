@@ -1,0 +1,4 @@
+# This is a compile/analysis profile, not a product or release variant.
+# Keep every implemented optional component enabled so both GCC and
+# Clang-Tidy receive its real target flags, include paths, and dependencies.
+CONFIG_ENENRA_SERVICE_NETWORK=y

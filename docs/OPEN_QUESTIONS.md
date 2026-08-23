@@ -48,10 +48,11 @@
 
 ## P1 — конфигурация и хранение
 
-27. **Q-CFG-002.** Каков полный реестр реально включённых runtime settings с exact defaults, range,
+27. **Q-CFG-002.** Каков оставшийся реестр реально включённых runtime settings с exact defaults, range,
 mutability, sensitivity, restart requirement и ordinary/expert disclosure? Один presentation-independent
 registry используется локальным UI, LAN Web и captive access; inventory остаётся отдельным persistent
-system state. В реестр теперь входят network, Web, MQTT, weather, timezone/time, display и одна active
+system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT, weather,
+timezone/time, display и одна active
 evaluator-profile generation. Для evaluator нужны безопасные bounds и cross-field validation для
 thresholds, windows, factor order, dwell/hysteresis/recovery и action mappings. Build-time source
 priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
@@ -65,32 +66,6 @@ validated generation и может восстановить default. Нужно 
 требуют ли изменения window capacity restart/rebuild вместо live application.
 
 ## P0 — connected security и bootstrap
-
-44. **Q-SEC-001.** Какой exact maintained release profile обеспечивает hardware-protected secret storage
-на ESP32-S3: HMAC-based NVS encryption, flash-encryption-based NVS, или общий Flash Encryption + Secure
-Boot profile? Нужно совместно определить per-device key provisioning, irreversible eFuse operations,
-JTAG/USB/UART download policy, recovery/reflash/OTA path и различие release/development images. До этого
-connected release не принимает реальные persistent credentials и не заявляет physical extraction
-resistance.
-
-45. **Q-SEC-002.** Как создаётся/восстанавливается owner authentication и provisioning proof-of-possession:
-уникальная метка/пароль устройства, локально показанный одноразовый secret, или другой bounded mechanism?
-Нужно выбрать HTTP/HTTPS policy, password verifier, session/CSRF/replay behavior и recovery без выдачи
-старого секрета. Public read-only status уже принят; mutation и detailed diagnostics требуют auth.
-
-46. **Q-NET-001.** Какие exact SSID naming, AP credentials/PoP, captive lifetime/exit и STA/AP coexistence
-правила нужны? Captive access обязан предоставлять тот же полный Web UI и оставаться доступным как
-осознанно выбранный standalone mode без внешней сети; temporary loss ранее настроенной STA сам по себе не
-должен навсегда включать provisioning AP.
-
-47. **Q-WEB-001.** Какой lightweight locally served UI framework/template strategy выбрать для LAN и
-captive access? Нужно сравнить pinned dependency/build path, compressed flash size, request/runtime heap,
-browser support, no-CDN operation, responsive/accessibility behavior и пригодность общих design tokens с
-палитрой/семантикой дисплея.
-
-48. **Q-NET-002.** Нужны exact DHCP/static IPv4 defaults, validation, reconnect/backoff limits, DNS
-representation, maximum SNTP server count/timeouts и fallback policy. Source order уже принят:
-explicit configured servers, DHCP option 42, затем `pool.ntp.org`.
 
 49. **Q-MQTT-001.** Нужны versioned topics/schema, QoS/retain/LWT, cadence, offline/coalescing behavior,
 broker/TLS credential model и окончательное решение по remote commands; до отдельного acceptance команды
@@ -119,6 +94,11 @@ CO2 не считается реализацией или соответстви
 
 | Question | Resolution |
 |---|---|
+| Q-SEC-001 | Для сетевого выпуска выбрано шифрование NVS на основе HMAC. Уникальный ключ eFuse защищён от чтения. Защита рассчитана только на пассивное копирование внешней флеш-памяти. Flash Encryption, аппаратный Secure Boot и ограничения JTAG/USB/UART отключены. Владелец может перепрошивать и восстанавливать устройство. В будущем OTA может проверять подпись образа программно (`DEC-115`). |
+| Q-SEC-002 | Станция хранит только проверочное значение PBKDF2-HMAC-SHA-256 с указанием версии. Пароль обрабатывается как 8–64 байта UTF-8 без обрезки и нормализации. Соль случайная, 16 байт, результат 32 байта. По замерам на устройстве выбраны 3 200 итераций. Общий ограничитель в ОЗУ учитывает неудачные и одновременные попытки без записи во флеш-память и без учёта IP. Первичная установка не требует прежнего пароля. Для смены или удаления требуется действующий пароль. При повреждении записи доступ блокируется. Восстановление только пароля требует локального подтверждения. Эти операции отделены от подтверждения владения (PoP) для точки доступа WPA2 (`DEC-118`). |
+| Q-NET-001 | Точка доступа (AP) включается, только если нет действующего профиля станции или пользователь подтвердил восстановление на устройстве. Ограничений по времени работы и простоя нет. При неудачной настройке STA точка остаётся доступной. Она выключается по команде или через 120 с после получения IP в режиме STA. AP и STA используют один радиомодуль и канал. Допускаются два клиента AP, шесть HTTP-соединений суммарно и одна транзакция изменения состояния (`DEC-119`). |
+| Q-NET-002 | По умолчанию используется DHCP. Статический IPv4 требует адреса unicast с префиксом 1–30. Допустимы шлюз в той же подсети и до двух DNS. Имя устройства `enenra-XXXXXX.local`. Явный список из одного-трёх серверов SNTP заменяет источники DHCP и настройки по умолчанию. Станция переподключается сразу, затем через 1/2/4/8/16/30 с и далее каждые 30 с. Неверный профиль отклоняется до включения радио, явный сбой завершает попытку сразу, неопределённый результат — через 30 с. 120 с отводится только на переход после успешного подключения (`DEC-120`). |
+| Q-WEB-001 | Веб-клиент собирается локально на Preact/TypeScript/Vite с общими переменными CSS, необязательными графиками на закреплённой версии uPlot и воспроизводимым сжатием ресурсов без CDN. Опрос через `fetch` ограничен. Внутренний API без версий меняется вместе с клиентом, совместимость со сторонним кодом не гарантируется. Каждое изменение авторизуется одной атомарной транзакцией без входа и сессии (`DEC-116`). |
 | Q-PROD-001 | Для PoC нужен один автономный эталонный профиль. Будущие варианты выбираются при сборке (`DEC-022`). |
 | Q-PROD-002 | Владелец и сопровождающий — технический энтузиаст. Обычному наблюдателю в комнате не нужно разбираться в моделях сенсоров или архитектуре прошивки. Один человек может совмещать обе роли (`DEC-021`, `DEC-099`). |
 | Q-PROD-003 | Личный проект для самостоятельной сборки с намерением впоследствии опубликовать исходный код. Коммерция, серийное производство, сертификация и заявления о соответствии нормативным или медицинским требованиям не планируются. См. `DEC-021`, `DEC-077`. |

@@ -1,0 +1,769 @@
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+#include "enenra/network/network_configuration.h"
+#include "enenra/network/network_profile.h"
+#include "enenra/network/network_runtime.h"
+#include "enenra/network/network_transition.h"
+
+namespace {
+
+using enenra::network::CandidateFailure;
+using enenra::network::CandidateStartStatus;
+using enenra::network::CaptiveAccessConfiguration;
+using enenra::network::CaptiveNetworkTransition;
+using enenra::network::CaptiveTransitionState;
+using enenra::network::DeviceNetworkNames;
+using enenra::network::DhcpSntpServerList;
+using enenra::network::INetworkEntropy;
+using enenra::network::INetworkPlatform;
+using enenra::network::IpAssignmentMode;
+using enenra::network::Ipv4Address;
+using enenra::network::NetworkConfigurationStatus;
+using enenra::network::NetworkPlatformDiagnostics;
+using enenra::network::NetworkPlatformEvent;
+using enenra::network::NetworkPlatformEventId;
+using enenra::network::NetworkPlatformFailure;
+using enenra::network::NetworkPlatformResult;
+using enenra::network::NetworkPlatformStatus;
+using enenra::network::NetworkProfileStatus;
+using enenra::network::NetworkRuntime;
+using enenra::network::NetworkRuntimeStatus;
+using enenra::network::NetworkStationState;
+using enenra::network::SntpServerName;
+using enenra::network::SntpSourceTier;
+using enenra::network::StationNetworkConfiguration;
+using enenra::network::StationNetworkProfile;
+
+using namespace enenra::core;
+
+class FakeConfigurationStorage final : public IConfigurationStorage {
+ public:
+  [[nodiscard]] ConfigurationStorageReadResult read(
+      const std::span<std::uint8_t> output) noexcept override {
+    if (!present) {
+      return {.status = ConfigurationStorageStatus::not_found};
+    }
+    if (size > output.size()) {
+      return {.status = ConfigurationStorageStatus::capacity_exceeded, .size = size};
+    }
+    std::copy_n(bytes.begin(), size, output.begin());
+    return {.status = ConfigurationStorageStatus::ok, .size = size};
+  }
+
+  [[nodiscard]] ConfigurationStorageResult write(
+      const std::span<const std::uint8_t> input) noexcept override {
+    ++write_count;
+    if (fail_writes || input.size() > bytes.size()) {
+      return {.status = ConfigurationStorageStatus::io_error};
+    }
+    std::copy(input.begin(), input.end(), bytes.begin());
+    size = input.size();
+    present = true;
+    return {.status = ConfigurationStorageStatus::ok};
+  }
+
+  [[nodiscard]] ConfigurationStorageResult erase_domain() noexcept override {
+    present = false;
+    size = 0U;
+    return {.status = ConfigurationStorageStatus::ok};
+  }
+
+  std::array<std::uint8_t, kConfigurationBlobCapacity> bytes{};
+  std::size_t size{};
+  std::size_t write_count{};
+  bool present{};
+  bool fail_writes{};
+};
+
+class NetworkConfigurationApplier final : public IConfigurationApplier {
+ public:
+  [[nodiscard]] bool apply(const ConfigurationSnapshot& snapshot) noexcept override {
+    ++apply_count;
+    return enenra::network::read_network_configuration(snapshot, applied) ==
+           NetworkConfigurationStatus::ok;
+  }
+
+  StationNetworkConfiguration applied{};
+  std::size_t apply_count{};
+};
+
+class FakeNetworkEntropy final : public INetworkEntropy {
+ public:
+  [[nodiscard]] bool random_u32(std::uint32_t& value) noexcept override {
+    if (fail || position >= values.size()) {
+      return false;
+    }
+    value = values[position++];
+    return true;
+  }
+
+  std::array<std::uint32_t, 8> values{};
+  std::size_t position{};
+  bool fail{};
+};
+
+class FakeNetworkPlatform final : public INetworkPlatform {
+ public:
+  [[nodiscard]] NetworkPlatformResult initialize(
+      const DeviceNetworkNames& value) noexcept override {
+    ++initialize_count;
+    names = value;
+    return command_result;
+  }
+
+  [[nodiscard]] NetworkPlatformResult start_captive(
+      const CaptiveAccessConfiguration& value) noexcept override {
+    ++start_captive_count;
+    captive = value;
+    return command_result;
+  }
+
+  [[nodiscard]] NetworkPlatformResult stop_captive() noexcept override {
+    ++stop_captive_count;
+    return command_result;
+  }
+
+  [[nodiscard]] NetworkPlatformResult start_station(const StationNetworkConfiguration& value,
+                                                    const bool keep) noexcept override {
+    ++start_station_count;
+    station = value;
+    keep_captive = keep;
+    if (fail_next_start_station) {
+      fail_next_start_station = false;
+      return next_start_station_result;
+    }
+    return command_result;
+  }
+
+  [[nodiscard]] NetworkPlatformResult stop_station() noexcept override {
+    ++stop_station_count;
+    return command_result;
+  }
+
+  [[nodiscard]] NetworkPlatformResult connect_station() noexcept override {
+    ++connect_station_count;
+    return command_result;
+  }
+
+  [[nodiscard]] bool poll_event(NetworkPlatformEvent& event) noexcept override {
+    if (event_read == event_count) {
+      return false;
+    }
+    event = events[event_read++];
+    return true;
+  }
+
+  [[nodiscard]] NetworkPlatformDiagnostics diagnostics() const noexcept override {
+    return {.dropped_event_count = dropped_event_count};
+  }
+
+  void push_event(const NetworkPlatformEvent event) {
+    if (event_count < events.size()) {
+      events[event_count++] = event;
+    }
+  }
+
+  std::array<NetworkPlatformEvent, 16> events{};
+  std::size_t event_count{};
+  std::size_t event_read{};
+  DeviceNetworkNames names{};
+  CaptiveAccessConfiguration captive{};
+  StationNetworkConfiguration station{};
+  NetworkPlatformResult command_result{};
+  NetworkPlatformResult next_start_station_result{};
+  std::size_t initialize_count{};
+  std::size_t start_captive_count{};
+  std::size_t stop_captive_count{};
+  std::size_t start_station_count{};
+  std::size_t stop_station_count{};
+  std::size_t connect_station_count{};
+  std::uint32_t dropped_event_count{};
+  bool fail_next_start_station{};
+  bool keep_captive{};
+};
+
+[[nodiscard]] StationNetworkProfile valid_static_profile() {
+  StationNetworkProfile profile{};
+  profile.assignment = IpAssignmentMode::static_ipv4;
+  profile.static_ipv4.address = Ipv4Address::from_octets(192, 168, 10, 42);
+  profile.static_ipv4.prefix_length = 24;
+  profile.static_ipv4.gateway = {
+      .value = Ipv4Address::from_octets(192, 168, 10, 1),
+      .present = true,
+  };
+  static_cast<void>(
+      profile.static_ipv4.dns_servers.push_back(Ipv4Address::from_octets(192, 168, 10, 1)));
+  return profile;
+}
+
+[[nodiscard]] StationNetworkConfiguration configured_station(
+    const std::string_view ssid = "lab", const std::string_view passphrase = "test-password") {
+  StationNetworkConfiguration configuration{};
+  static_cast<void>(configuration.credentials.ssid.assign(ssid));
+  static_cast<void>(configuration.credentials.passphrase.assign(passphrase));
+  return configuration;
+}
+
+[[nodiscard]] SntpServerName sntp_name(const std::string_view text) {
+  SntpServerName output{};
+  static_cast<void>(output.assign(text));
+  return output;
+}
+
+[[nodiscard]] std::span<const std::uint8_t> text_bytes(const std::string_view text) {
+  return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+}
+
+[[nodiscard]] std::array<char, enenra::network::kMaximumSntpServerLength> maximum_sntp_name() {
+  std::array<char, enenra::network::kMaximumSntpServerLength> result{};
+  std::size_t position{};
+  for (const std::size_t label_size : std::array<std::size_t, 4>{63U, 63U, 63U, 61U}) {
+    std::fill_n(result.begin() + position, label_size, 'a');
+    position += label_size;
+    if (position < result.size()) {
+      result[position++] = '.';
+    }
+  }
+  return result;
+}
+
+}  // namespace
+
+TEST_CASE("network configuration defaults are unconfigured DHCP with redacted secret") {
+  ConfigurationRegistry registry;
+  CHECK_EQ(enenra::network::register_network_configuration(registry),
+           ConfigurationRegistryStatus::ok);
+  CHECK_EQ(registry.descriptors().size(), 4U);
+
+  ConfigurationSnapshot defaults;
+  CHECK_EQ(registry.defaults(defaults), ConfigurationValidationStatus::ok);
+  CHECK_EQ(registry.validate(defaults), ConfigurationValidationStatus::ok);
+  StationNetworkConfiguration decoded;
+  CHECK_EQ(enenra::network::read_network_configuration(defaults, decoded),
+           NetworkConfigurationStatus::ok);
+  CHECK_FALSE(decoded.credentials.configured());
+  CHECK_FALSE(decoded.credentials.hidden);
+  CHECK_EQ(decoded.profile.assignment, IpAssignmentMode::dhcp);
+  CHECK(decoded.profile.explicit_sntp_servers.empty());
+
+  const ConfigurationClientReadResult secret =
+      read_configuration_for_client(registry, defaults, SettingId::network_station_passphrase);
+  CHECK_EQ(secret.status, ConfigurationClientReadStatus::secret_unconfigured);
+  CHECK(secret.value.empty());
+}
+
+TEST_CASE("complete station credentials and profile transact and reload as one generation") {
+  ConfigurationRegistry registry;
+  CHECK_EQ(enenra::network::register_network_configuration(registry),
+           ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService service(registry, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+
+  StationNetworkProfile profile = valid_static_profile();
+  static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("time.example.local")));
+  std::array<std::uint8_t, enenra::network::kMaximumEncodedStationProfileSize> encoded_profile{};
+  std::size_t encoded_size{};
+  CHECK_EQ(enenra::network::encode_station_network_profile(profile, encoded_profile, encoded_size),
+           NetworkConfigurationStatus::ok);
+  const std::string_view ssid = "Enenra lab";
+  const std::string_view passphrase = "correct horse battery staple";
+  constexpr std::array<std::uint8_t, 1> hidden{1U};
+  const std::array updates{
+      SettingUpdate{.id = SettingId::network_station_ssid, .value = text_bytes(ssid)},
+      SettingUpdate{.id = SettingId::network_station_passphrase, .value = text_bytes(passphrase)},
+      SettingUpdate{.id = SettingId::network_station_hidden, .value = hidden},
+      SettingUpdate{.id = SettingId::network_station_profile,
+                    .value = std::span<const std::uint8_t>{encoded_profile.data(), encoded_size}},
+  };
+  CHECK_EQ(service.update(updates), ConfigurationTransactionStatus::applied);
+  CHECK_EQ(service.current()->generation, 2U);
+  CHECK_EQ(applier.applied.credentials.ssid.view(), ssid);
+  CHECK_EQ(applier.applied.credentials.passphrase.view(), passphrase);
+  CHECK(applier.applied.credentials.hidden);
+  CHECK_EQ(applier.applied.profile.static_ipv4.address, Ipv4Address::from_octets(192, 168, 10, 42));
+
+  const ConfigurationClientReadResult public_ssid =
+      read_configuration_for_client(registry, *service.current(), SettingId::network_station_ssid);
+  const ConfigurationClientReadResult public_secret = read_configuration_for_client(
+      registry, *service.current(), SettingId::network_station_passphrase);
+  CHECK_EQ(public_ssid.status, ConfigurationClientReadStatus::value);
+  CHECK_EQ(std::string_view{reinterpret_cast<const char*>(public_ssid.value.data()),
+                            public_ssid.value.size()},
+           ssid);
+  CHECK_EQ(public_secret.status, ConfigurationClientReadStatus::secret_configured);
+  CHECK(public_secret.value.empty());
+
+  ConfigurationRepository reloaded_repository(registry, storage);
+  NetworkConfigurationApplier reloaded_applier;
+  ConfigurationService reloaded(registry, reloaded_repository, reloaded_applier);
+  CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
+  CHECK_EQ(reloaded.current()->generation, 2U);
+  CHECK_EQ(reloaded_applier.applied.credentials.passphrase.view(), passphrase);
+}
+
+TEST_CASE("partial invalid and malformed UTF-8 credentials never reach an applier") {
+  ConfigurationRegistry registry;
+  CHECK_EQ(enenra::network::register_network_configuration(registry),
+           ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService service(registry, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+  CHECK_EQ(applier.apply_count, 1U);
+
+  const std::string_view ssid = "network";
+  const SettingUpdate partial{.id = SettingId::network_station_ssid, .value = text_bytes(ssid)};
+  CHECK_EQ(service.update({&partial, 1U}), ConfigurationTransactionStatus::invalid_update);
+  constexpr std::array<std::uint8_t, 2> malformed_utf8{0xC0U, 0xAFU};
+  const SettingUpdate malformed{.id = SettingId::network_station_ssid, .value = malformed_utf8};
+  CHECK_EQ(service.update({&malformed, 1U}), ConfigurationTransactionStatus::invalid_update);
+  const std::string_view short_passphrase = "short";
+  const std::array short_credentials{
+      SettingUpdate{.id = SettingId::network_station_ssid, .value = text_bytes(ssid)},
+      SettingUpdate{.id = SettingId::network_station_passphrase,
+                    .value = text_bytes(short_passphrase)},
+  };
+  CHECK_EQ(service.update(short_credentials), ConfigurationTransactionStatus::invalid_update);
+  constexpr std::array<std::uint8_t, 1> hidden{1U};
+  const SettingUpdate hidden_without_credentials{
+      .id = SettingId::network_station_hidden,
+      .value = hidden,
+  };
+  CHECK_EQ(service.update({&hidden_without_credentials, 1U}),
+           ConfigurationTransactionStatus::invalid_update);
+  CHECK_EQ(applier.apply_count, 1U);
+  CHECK_EQ(storage.write_count, 1U);
+}
+
+TEST_CASE("a variable network generation rolls back after persistence failure") {
+  ConfigurationRegistry registry;
+  CHECK_EQ(enenra::network::register_network_configuration(registry),
+           ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService service(registry, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+
+  const std::string_view initial_ssid = "initial network";
+  const std::string_view initial_passphrase = "initial password";
+  const std::array initial_updates{
+      SettingUpdate{.id = SettingId::network_station_ssid, .value = text_bytes(initial_ssid)},
+      SettingUpdate{.id = SettingId::network_station_passphrase,
+                    .value = text_bytes(initial_passphrase)},
+  };
+  CHECK_EQ(service.update(initial_updates), ConfigurationTransactionStatus::applied);
+  CHECK_EQ(applier.applied.credentials.ssid.view(), initial_ssid);
+
+  storage.fail_writes = true;
+  const std::string_view replacement_ssid = "replacement network";
+  const SettingUpdate replacement{.id = SettingId::network_station_ssid,
+                                  .value = text_bytes(replacement_ssid)};
+  CHECK_EQ(service.update({&replacement, 1U}),
+           ConfigurationTransactionStatus::persistence_failed_rolled_back);
+  CHECK_EQ(applier.applied.credentials.ssid.view(), initial_ssid);
+  CHECK_EQ(service.current()->generation, 2U);
+}
+
+TEST_CASE("maximum accepted station profile has an exact build-derived bound") {
+  StationNetworkProfile profile = valid_static_profile();
+  static_cast<void>(
+      profile.static_ipv4.dns_servers.push_back(Ipv4Address::from_octets(1, 1, 1, 1)));
+  const auto maximum_name = maximum_sntp_name();
+  const std::string_view server{maximum_name.data(), maximum_name.size()};
+  for (std::size_t index = 0U; index < enenra::network::kMaximumSntpServerCount; ++index) {
+    static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name(server)));
+  }
+
+  std::array<std::uint8_t, enenra::network::kMaximumEncodedStationProfileSize> encoded{};
+  std::size_t encoded_size{};
+  CHECK_EQ(enenra::network::encode_station_network_profile(profile, encoded, encoded_size),
+           NetworkConfigurationStatus::ok);
+  CHECK_EQ(encoded_size, enenra::network::kMaximumEncodedStationProfileSize);
+  StationNetworkProfile decoded;
+  CHECK_EQ(enenra::network::decode_station_network_profile({encoded.data(), encoded_size}, decoded),
+           NetworkConfigurationStatus::ok);
+  CHECK_EQ(decoded.static_ipv4.dns_servers.size(), 2U);
+  CHECK_EQ(decoded.explicit_sntp_servers.size(), 3U);
+  CHECK_EQ(decoded.explicit_sntp_servers[2].view(), server);
+}
+
+TEST_CASE("DHCP is valid by default and ignores inactive static fields") {
+  StationNetworkProfile profile{};
+  profile.static_ipv4.address = Ipv4Address::from_octets(255, 255, 255, 255);
+  profile.static_ipv4.prefix_length = 32;
+
+  CHECK_EQ(enenra::network::validate_network_profile(profile), NetworkProfileStatus::ok);
+}
+
+TEST_CASE("static IPv4 validates the host subnet gateway and DNS generation") {
+  StationNetworkProfile profile = valid_static_profile();
+  CHECK_EQ(enenra::network::validate_network_profile(profile), NetworkProfileStatus::ok);
+
+  profile.static_ipv4.prefix_length = 0;
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_prefix_length);
+  profile = valid_static_profile();
+  profile.static_ipv4.address = Ipv4Address::from_octets(192, 168, 10, 0);
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_static_address);
+  profile = valid_static_profile();
+  profile.static_ipv4.address = Ipv4Address::from_octets(192, 168, 10, 255);
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_static_address);
+  profile = valid_static_profile();
+  profile.static_ipv4.gateway.value = Ipv4Address::from_octets(192, 168, 11, 1);
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_gateway);
+  profile = valid_static_profile();
+  profile.static_ipv4.dns_servers.clear();
+  static_cast<void>(
+      profile.static_ipv4.dns_servers.push_back(Ipv4Address::from_octets(224, 0, 0, 1)));
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_dns_server);
+}
+
+TEST_CASE("SNTP endpoints are bounded hostnames or unicast IPv4 literals") {
+  StationNetworkProfile profile{};
+  static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("time.example.local")));
+  static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("192.168.10.2")));
+  CHECK_EQ(enenra::network::validate_network_profile(profile), NetworkProfileStatus::ok);
+
+  profile.explicit_sntp_servers.clear();
+  static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("bad_name.local")));
+  CHECK_EQ(enenra::network::validate_network_profile(profile),
+           NetworkProfileStatus::invalid_sntp_server);
+}
+
+TEST_CASE("SNTP selection never falls through a populated higher policy tier") {
+  StationNetworkProfile profile{};
+  DhcpSntpServerList dhcp{};
+  static_cast<void>(dhcp.push_back(Ipv4Address::from_octets(192, 168, 10, 1)));
+
+  auto selection = enenra::network::select_sntp_servers(profile, dhcp);
+  CHECK_EQ(selection.tier, SntpSourceTier::dhcp_option_42);
+  CHECK_EQ(selection.dhcp_servers.size(), 1U);
+  CHECK(selection.default_server.empty());
+
+  static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("time.example.local")));
+  selection = enenra::network::select_sntp_servers(profile, dhcp);
+  CHECK_EQ(selection.tier, SntpSourceTier::explicit_configuration);
+  CHECK_EQ(selection.configured_servers.size(), 1U);
+  CHECK(selection.dhcp_servers.empty());
+  CHECK(selection.default_server.empty());
+
+  profile.explicit_sntp_servers.clear();
+  profile.assignment = IpAssignmentMode::static_ipv4;
+  selection = enenra::network::select_sntp_servers(profile, dhcp);
+  CHECK_EQ(selection.tier, SntpSourceTier::firmware_default);
+  CHECK_EQ(selection.default_server, std::string_view{"pool.ntp.org"});
+}
+
+TEST_CASE("device names use the stable lowercase low-MAC suffix") {
+  const auto names = enenra::network::make_device_network_names(0x42A1B2C3U);
+  CHECK_EQ(names.hostname.view(), std::string_view{"enenra-a1b2c3"});
+  CHECK_EQ(names.mdns_name.view(), std::string_view{"enenra-a1b2c3.local"});
+}
+
+TEST_CASE("ordinary reconnect delay reaches and holds the thirty-second ceiling") {
+  constexpr std::array expected{0U,      1'000U,  2'000U,  4'000U, 8'000U,
+                                16'000U, 30'000U, 30'000U, 30'000U};
+  for (std::size_t attempt = 0U; attempt < expected.size(); ++attempt) {
+    CHECK_EQ(enenra::network::reconnect_delay_ms(attempt), expected[attempt]);
+  }
+}
+
+TEST_CASE("invalid captive candidate fails before a trial deadline exists") {
+  CaptiveNetworkTransition transition{};
+  transition.activate();
+  StationNetworkProfile invalid = valid_static_profile();
+  invalid.static_ipv4.prefix_length = 32;
+
+  CHECK_EQ(transition.begin_candidate(invalid, 1'000), CandidateStartStatus::invalid_profile);
+  CHECK_EQ(transition.state(), CaptiveTransitionState::captive_available);
+  CHECK_EQ(transition.last_failure(), CandidateFailure::invalid_profile);
+  CHECK(transition.captive_required());
+  CHECK_FALSE(transition.service(1'000'000));
+}
+
+TEST_CASE(
+    "candidate rejection is immediate and an inconclusive trial times out in thirty seconds") {
+  CaptiveNetworkTransition transition{};
+  transition.activate();
+  const StationNetworkProfile profile{};
+  CHECK_EQ(transition.begin_candidate(profile, 5'000), CandidateStartStatus::started);
+  CHECK_EQ(transition.next_action_ms(), 35'000U);
+  CHECK(transition.platform_rejected(CandidateFailure::authentication_rejected));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::captive_available);
+  CHECK_EQ(transition.last_failure(), CandidateFailure::authentication_rejected);
+
+  CHECK_EQ(transition.begin_candidate(profile, 10'000), CandidateStartStatus::started);
+  CHECK_FALSE(transition.service(39'999));
+  CHECK(transition.service(40'000));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::captive_available);
+  CHECK_EQ(transition.last_failure(), CandidateFailure::timed_out);
+}
+
+TEST_CASE("usable IP begins the separate successful handover grace period") {
+  CaptiveNetworkTransition transition{};
+  transition.activate();
+  const StationNetworkProfile profile{};
+  CHECK_EQ(transition.begin_candidate(profile, 1'000), CandidateStartStatus::started);
+  CHECK(transition.candidate_has_usable_ip(2'000));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::candidate_usable_ip);
+  CHECK_FALSE(transition.service(500'000));
+  CHECK(transition.candidate_committed(2'000));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::successful_handover);
+  CHECK_EQ(transition.next_action_ms(), 122'000U);
+  CHECK_FALSE(transition.service(121'999));
+  CHECK(transition.service(122'000));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::closed);
+  CHECK_FALSE(transition.captive_required());
+}
+
+TEST_CASE("captive access derives an uppercase identity and fixed-width unbiased decimal code") {
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 7U;
+  CaptiveAccessConfiguration configuration{};
+  CHECK_EQ(enenra::network::make_captive_access_configuration(0x42A1B2C3U, entropy, configuration),
+           enenra::network::CaptiveConfigurationStatus::ok);
+  CHECK_EQ(configuration.ssid.view(), std::string_view{"Enenra-A1B2C3"});
+  CHECK_EQ(configuration.passphrase.view(), std::string_view{"00000007"});
+  CHECK_EQ(configuration.maximum_clients, 2U);
+
+  entropy.position = 0U;
+  entropy.values[0] = 4'294'967'295U;
+  entropy.values[1] = 42U;
+  CHECK_EQ(enenra::network::make_captive_access_configuration(0U, entropy, configuration),
+           enenra::network::CaptiveConfigurationStatus::ok);
+  CHECK_EQ(configuration.passphrase.view(), std::string_view{"00000042"});
+  CHECK_EQ(entropy.position, 2U);
+}
+
+TEST_CASE("runtime starts captive access only when the accepted profile is unconfigured") {
+  CHECK(sizeof(NetworkRuntime) <= 2'048U);
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 1234U;
+  NetworkRuntime runtime(platform, entropy);
+  const StationNetworkConfiguration unconfigured{};
+
+  CHECK_EQ(runtime.initialize(unconfigured, 0xABCDEFU).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(platform.initialize_count, 1U);
+  CHECK_EQ(platform.start_captive_count, 1U);
+  CHECK_EQ(platform.start_station_count, 0U);
+  const CaptiveAccessConfiguration* captive = runtime.captive_configuration();
+  CHECK(captive != nullptr);
+  if (captive != nullptr) {
+    CHECK_EQ(captive->ssid.view(), std::string_view{"Enenra-ABCDEF"});
+  }
+  const auto& bootstrap = runtime.bootstrap_presentation();
+  CHECK(bootstrap.applicable());
+  CHECK_EQ(bootstrap.state, CaptiveTransitionState::captive_available);
+  CHECK(bootstrap.access != nullptr);
+  if (bootstrap.access != nullptr) {
+    CHECK_EQ(bootstrap.access->ssid.view(), std::string_view{"Enenra-ABCDEF"});
+    CHECK_EQ(bootstrap.access->passphrase.view(), std::string_view{"00001234"});
+  }
+  CHECK_EQ(bootstrap.last_failure, NetworkPlatformFailure::none);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::disabled);
+
+  FakeNetworkPlatform configured_platform;
+  FakeNetworkEntropy configured_entropy;
+  NetworkRuntime configured_runtime(configured_platform, configured_entropy);
+  const StationNetworkConfiguration accepted = configured_station();
+  CHECK_EQ(configured_runtime.initialize(accepted, 0x123456U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(configured_platform.start_station_count, 1U);
+  CHECK_EQ(configured_platform.start_captive_count, 0U);
+  CHECK_EQ(configured_runtime.snapshot().station_state, NetworkStationState::connecting);
+}
+
+TEST_CASE("candidate needs an explicit commit before the successful handover can close captive") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 1U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  const StationNetworkConfiguration candidate = configured_station("new-network", "new-password");
+  CHECK_EQ(runtime.begin_candidate(candidate, 1'000U).status, NetworkRuntimeStatus::ok);
+  CHECK(platform.keep_captive);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  CHECK(runtime.snapshot().candidate_ready_to_commit);
+  const StationNetworkConfiguration* pending = runtime.candidate_configuration();
+  CHECK(pending != nullptr);
+  if (pending != nullptr) {
+    CHECK_EQ(pending->credentials.ssid.view(), std::string_view{"new-network"});
+  }
+  runtime.service(500'000U);
+  CHECK_EQ(platform.stop_captive_count, 0U);
+
+  CHECK_EQ(runtime.complete_candidate(true, 500'000U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::successful_handover);
+  runtime.service(619'999U);
+  CHECK_EQ(platform.stop_captive_count, 0U);
+  runtime.service(620'000U);
+  CHECK_EQ(platform.stop_captive_count, 1U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::closed);
+  CHECK_FALSE(runtime.bootstrap_presentation().applicable());
+  CHECK(runtime.captive_configuration() == nullptr);
+}
+
+TEST_CASE("failed handover stop keeps captive access reported and retryable") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 1U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.begin_candidate(configured_station(), 1'000U).status, NetworkRuntimeStatus::ok);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  CHECK_EQ(runtime.complete_candidate(true, 3'000U).status, NetworkRuntimeStatus::ok);
+
+  platform.command_result = {
+      .status = NetworkPlatformStatus::command_failed,
+      .detail = 0x5678U,
+  };
+  runtime.service(123'000U);
+  CHECK_EQ(platform.stop_captive_count, 1U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::platform_error);
+  CHECK_EQ(runtime.snapshot().last_platform_detail, 0x5678U);
+  CHECK(runtime.captive_configuration() != nullptr);
+  CHECK(runtime.bootstrap_presentation().applicable());
+
+  platform.command_result = {};
+  CHECK_EQ(runtime.confirmed_stop_captive().status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(platform.stop_captive_count, 2U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::closed);
+  CHECK(runtime.captive_configuration() == nullptr);
+  CHECK_FALSE(runtime.bootstrap_presentation().applicable());
+}
+
+TEST_CASE("candidate rejection and timeout restore the previously accepted station") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 10U;
+  NetworkRuntime runtime(platform, entropy);
+  const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
+  CHECK_EQ(runtime.initialize(accepted, 0x102030U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::ok);
+  const StationNetworkConfiguration candidate = configured_station("rejected", "rejected-password");
+  CHECK_EQ(runtime.begin_candidate(candidate, 1'000U).status, NetworkRuntimeStatus::ok);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::authentication_rejected,
+                       .detail = 202U});
+  runtime.service(2'000U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::authentication_rejected);
+  CHECK(runtime.bootstrap_presentation().applicable());
+  CHECK_EQ(runtime.bootstrap_presentation().last_failure,
+           NetworkPlatformFailure::authentication_rejected);
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_EQ(platform.start_station_count, 3U);
+
+  CHECK_EQ(runtime.begin_candidate(candidate, 10'000U).status, NetworkRuntimeStatus::ok);
+  runtime.service(39'999U);
+  CHECK_EQ(platform.start_station_count, 4U);
+  runtime.service(40'000U);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::timed_out);
+  CHECK_EQ(runtime.bootstrap_presentation().last_failure, NetworkPlatformFailure::timed_out);
+  CHECK_EQ(platform.start_station_count, 5U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+}
+
+TEST_CASE("candidate command and persistence failures restore the previously accepted station") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 10U;
+  NetworkRuntime runtime(platform, entropy);
+  const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
+  CHECK_EQ(runtime.initialize(accepted, 0x102030U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::ok);
+  const StationNetworkConfiguration candidate =
+      configured_station("candidate", "candidate-password");
+
+  platform.fail_next_start_station = true;
+  platform.next_start_station_result = {
+      .status = NetworkPlatformStatus::command_failed,
+      .detail = 0x1234U,
+  };
+  const auto command_failure = runtime.begin_candidate(candidate, 1'000U);
+  CHECK_EQ(command_failure.status, NetworkRuntimeStatus::platform_error);
+  CHECK_EQ(command_failure.detail, 0x1234U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_EQ(platform.start_station_count, 3U);
+
+  CHECK_EQ(runtime.begin_candidate(candidate, 2'000U).status, NetworkRuntimeStatus::ok);
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(3'000U);
+  CHECK(runtime.snapshot().candidate_ready_to_commit);
+  CHECK_EQ(runtime.complete_candidate(false, 4'000U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::commit_failed);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_EQ(platform.start_station_count, 5U);
+}
+
+TEST_CASE("ordinary station loss follows the immediate then bounded reconnect schedule") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize(configured_station(), 0x010101U).status, NetworkRuntimeStatus::ok);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::disconnected,
+                       .detail = 200U});
+  runtime.service(100U);
+  CHECK_EQ(platform.connect_station_count, 1U);
+  CHECK_EQ(runtime.snapshot().reconnect_attempt_count, 1U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connecting);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::disconnected,
+                       .detail = 200U});
+  runtime.service(101U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::reconnect_wait);
+  CHECK_EQ(runtime.snapshot().next_action_ms, 1'101U);
+  runtime.service(1'100U);
+  CHECK_EQ(platform.connect_station_count, 1U);
+  runtime.service(1'101U);
+  CHECK_EQ(platform.connect_station_count, 2U);
+  CHECK_EQ(runtime.snapshot().reconnect_attempt_count, 2U);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(1'200U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connected);
+  CHECK_EQ(runtime.snapshot().reconnect_attempt_count, 0U);
+}
+
+TEST_CASE("platform command failure remains typed and does not claim a started interface") {
+  FakeNetworkPlatform platform;
+  platform.command_result = {
+      .status = NetworkPlatformStatus::initialization_failed,
+      .detail = 0x1234U,
+  };
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  const auto result = runtime.initialize(configured_station(), 0x010203U);
+  CHECK_EQ(result.status, NetworkRuntimeStatus::platform_error);
+  CHECK_EQ(result.detail, 0x1234U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::fault);
+  CHECK_EQ(platform.start_station_count, 0U);
+}

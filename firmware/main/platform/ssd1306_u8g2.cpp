@@ -117,6 +117,27 @@ void Ssd1306U8g2Output::publish(const core::StationSnapshot* const snapshot,
   scheduled_frame_ms_ = std::min(scheduled_frame_ms_, content_deadline);
 }
 
+#if CONFIG_ENENRA_SERVICE_NETWORK
+void Ssd1306U8g2Output::publish_bootstrap(
+    const network::NetworkBootstrapPresentationSnapshot* const snapshot,
+    const core::MonotonicTimeMs now_ms) noexcept {
+  if (!initialized_) {
+    return;
+  }
+  presentation::Ssd1306TextFrame next_frame{};
+  const bool has_next_bootstrap =
+      presentation::Ssd1306BootstrapProjector::project(snapshot, next_frame);
+  if (has_next_bootstrap == has_bootstrap_ && next_frame == bootstrap_frame_) {
+    return;
+  }
+  bootstrap_frame_ = has_next_bootstrap ? next_frame : presentation::Ssd1306TextFrame{};
+  has_bootstrap_ = has_next_bootstrap;
+  // Bootstrap changes are infrequent and may add or withdraw a displayed secret, so do not defer
+  // them behind the ordinary summary's animation-rate limit.
+  scheduled_frame_ms_ = std::min(scheduled_frame_ms_, now_ms);
+}
+#endif
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void Ssd1306U8g2Output::service(const core::MonotonicTimeMs now_ms) noexcept {
@@ -124,7 +145,12 @@ void Ssd1306U8g2Output::service(const core::MonotonicTimeMs now_ms) noexcept {
     return;
   }
   presentation::Ssd1306TextFrame frame{};
-  if (has_content_) {
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  if (has_bootstrap_) {
+    frame = bootstrap_frame_;
+  } else
+#endif
+      if (has_content_) {
     core::MonotonicTimeMs elapsed_ms = core::monotonic_elapsed(now_ms, animation_started_ms_);
     if (elapsed_ms == std::numeric_limits<core::MonotonicTimeMs>::max()) {
       animation_started_ms_ = now_ms;
@@ -143,15 +169,23 @@ void Ssd1306U8g2Output::service(const core::MonotonicTimeMs now_ms) noexcept {
     has_rendered_frame_ = true;
     last_frame_ms_ = now_ms;
   }
-  scheduled_frame_ms_ = has_content_ && presentation::Ssd1306SummaryProjector::animates(content_)
-                            ? core::monotonic_deadline_after(
-                                  now_ms, presentation::Ssd1306SummaryProjector::kMarqueeStepMs)
-                            : std::numeric_limits<core::MonotonicTimeMs>::max();
+  scheduled_frame_ms_ =
+#if CONFIG_ENENRA_SERVICE_NETWORK
+      !has_bootstrap_ &&
+#endif
+              has_content_ && presentation::Ssd1306SummaryProjector::animates(content_)
+          ? core::monotonic_deadline_after(now_ms,
+                                           presentation::Ssd1306SummaryProjector::kMarqueeStepMs)
+          : std::numeric_limits<core::MonotonicTimeMs>::max();
 }
 
 void Ssd1306U8g2Output::shutdown() noexcept {
   initialized_ = false;
   has_content_ = false;
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  has_bootstrap_ = false;
+  bootstrap_frame_ = {};
+#endif
   scheduled_frame_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
   if (bus_ != nullptr) {
     EspI2cMasterBus::remove_endpoint(endpoint_);

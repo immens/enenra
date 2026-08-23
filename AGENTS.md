@@ -25,6 +25,7 @@ Then read only the context required by the task:
 | Architecture/data flow/public contract | Relevant SRS IDs, `docs/ARCHITECTURE.md` sections, then implementation |
 | Production code or build change | `docs/CODING_STANDARD.md`, `CONTRIBUTING.md`, and affected component files |
 | Sensor driver change | Above plus `docs/DRIVER_INTEGRATION.md`, relevant driver/SRS sections, and hardware profile when target behavior matters |
+| Web/API/network-security change | Relevant `WEB-*`/`SEC-*`/`NET-*` SRS IDs, `docs/WEB_API.md`, matching architecture/baseline sections, then affected implementation |
 | Toolchain/dependency/engineering policy | Relevant `docs/ENGINEERING_BASELINE.md` section and accepted decision |
 | Hardware/wiring/selected-target work | `docs/HARDWARE_POC.md` and relevant SRS/open-question entries |
 | Planning or task transition | `PLAN.md` phase/queue and packet template |

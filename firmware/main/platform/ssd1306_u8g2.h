@@ -8,6 +8,11 @@
 #include <cstdint>
 #include <limits>
 
+#include "sdkconfig.h"
+
+#if CONFIG_ENENRA_SERVICE_NETWORK
+#include "enenra/presentation/ssd1306_bootstrap.h"
+#endif
 #include "enenra/presentation/ssd1306_summary.h"
 #include "platform/esp_i2c_bus.h"
 #include "u8g2.h"
@@ -16,15 +21,20 @@ namespace enenra::station {
 
 /// Bounded U8g2 renderer using one page buffer and a shared local-system I2C endpoint.
 ///
-/// publish() only projects and coalesces the newest complete model. service() performs bounded
-/// display transfers for changed content and the two accepted text effects. The object creates no
-/// task, queue, timer, or project-owned dynamic allocation. A missing or failed temporary display
-/// disables this output only.
+/// publish() coalesces the newest complete model; publish_bootstrap() temporarily replaces it with
+/// the local-only captive credentials/state and clears that secret-bearing frame when no longer
+/// applicable. service() performs bounded transfers for changed content and the two accepted
+/// summary effects. The object creates no task, queue, timer, or project-owned dynamic allocation.
+/// A missing or failed temporary display disables this output only.
 class Ssd1306U8g2Output final {
  public:
   [[nodiscard]] bool initialize(EspI2cMasterBus& bus, const I2cEndpointProfile& endpoint,
                                 core::MonotonicTimeMs now_ms) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms) noexcept;
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  void publish_bootstrap(const network::NetworkBootstrapPresentationSnapshot* snapshot,
+                         core::MonotonicTimeMs now_ms) noexcept;
+#endif
   void service(core::MonotonicTimeMs now_ms) noexcept;
   void shutdown() noexcept;
 
@@ -48,6 +58,9 @@ class Ssd1306U8g2Output final {
   [[nodiscard]] bool render(const presentation::Ssd1306TextFrame& frame) noexcept;
 
   presentation::Ssd1306SummaryContent content_{};
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  presentation::Ssd1306TextFrame bootstrap_frame_{};
+#endif
   presentation::Ssd1306TextFrame rendered_frame_{};
   u8g2_t u8g2_{};
   EspI2cMasterBus* bus_{};
@@ -60,6 +73,9 @@ class Ssd1306U8g2Output final {
   core::IoResult last_io_;
   bool initialized_{};
   bool has_content_{};
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  bool has_bootstrap_{};
+#endif
   bool has_rendered_frame_{};
   bool transfer_failed_{};
 };

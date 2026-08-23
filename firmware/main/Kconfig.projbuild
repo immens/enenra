@@ -92,4 +92,23 @@ menu "Indoor environment station"
             Supplements the temporary module/breadboard wiring. Final populated
             bus pull-up ownership remains an electrical acceptance item.
 
+    config ENENRA_SERVICE_NETWORK
+        bool "Enable the station-network policy service"
+        default n
+        help
+            Compile the allocation-free station/captive coordinator, profile
+            policy, and private ESP-IDF radio/IP adapter. Ordinary-image radio
+            composition remains disabled until protected credentials and local
+            captive-passphrase presentation are available.
+
+    config ENENRA_CAPACITY_NETWORK_SETTINGS
+        int
+        default 4 if ENENRA_SERVICE_NETWORK
+        default 0
+
+    config ENENRA_CAPACITY_NETWORK_SETTING_BYTES
+        int
+        default 880 if ENENRA_SERVICE_NETWORK
+        default 0
+
 endmenu

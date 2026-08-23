@@ -1,9 +1,8 @@
 set(main_source_directories "." "diagnostics")
 set(main_required_components
     enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 ssd1306_summary esp_app_format
-    esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log nvs_flash
+    esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log network_service nvs_flash
 )
-
 if(CONFIG_ENENRA_SENSOR_STATION)
     list(APPEND main_source_directories "platform" "station")
 endif()

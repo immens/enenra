@@ -24,6 +24,7 @@ enenra_sum_driver_capacity("SOURCES" enenra_sensor_source_count)
 enenra_sum_driver_capacity("INPUTS" enenra_driver_input_count)
 enenra_sum_driver_capacity("INVENTORY_DEVICES" enenra_accepted_inventory_count)
 enenra_sum_driver_capacity("SETTINGS" enenra_configuration_setting_count)
+enenra_sum_driver_capacity("SETTING_BYTES" enenra_configuration_value_byte_count)
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC
     ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=${enenra_sensor_provider_count}
@@ -33,6 +34,7 @@ target_compile_definitions(${COMPONENT_LIB} PUBLIC
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=${enenra_driver_input_count}
     ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=${enenra_accepted_inventory_count}
     ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=${enenra_configuration_setting_count}
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=${enenra_configuration_value_byte_count}
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

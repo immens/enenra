@@ -10,6 +10,8 @@ Choose a starting point by task.
 | Understand the implementation | [architecture](ARCHITECTURE.md), [firmware source map](../firmware/README.md) | [engineering baseline](ENGINEERING_BASELINE.md), [hardware profile](HARDWARE_POC.md) |
 | Change production code | [contributing guide](../CONTRIBUTING.md), [coding standard](CODING_STANDARD.md) | [firmware source map](../firmware/README.md), relevant SRS IDs and subsystem document |
 | Add or change a sensor | [driver integration guide](DRIVER_INTEGRATION.md) | Architecture driver sections, hardware profile, relevant SRS IDs |
+| Change LAN/captive Web or HTTP handlers | [private Web API](WEB_API.md), relevant Web/security SRS IDs | [architecture](ARCHITECTURE.md), [engineering baseline](ENGINEERING_BASELINE.md) |
+| Change Wi-Fi station/captive runtime | [network runtime integration](NETWORK_RUNTIME.md), relevant Network SRS IDs | [architecture](ARCHITECTURE.md), [engineering baseline](ENGINEERING_BASELINE.md) |
 | See current progress | [status](../STATUS.md), current task in [plan](../PLAN.md) | Only task-specific documents routed by [AGENTS.md](../AGENTS.md) |
 | Evaluate deferred work | [roadmap](ROADMAP.md) | Relevant open questions and decisions |
 | Review assessment/index research | [indoor-environment assessment note](research/INDOOR_ENVIRONMENT_ASSESSMENT.md) | Relevant evaluator/reference requirements and open questions |
@@ -35,6 +37,10 @@ Choose a starting point by task.
   build-profile rules.
 - [DRIVER_INTEGRATION.md](DRIVER_INTEGRATION.md) — optional-driver registration checklist and scalable
   validation strategy.
+- [WEB_API.md](WEB_API.md) — private unversioned firmware/bundled-client HTTP contract, polling,
+  authorization transactions, and volatile-history transport.
+- [NETWORK_RUNTIME.md](NETWORK_RUNTIME.md) — station/captive state ownership, platform seam, event bounds,
+  reconnect/candidate flow, and the target-composition gate.
 - [firmware/README.md](../firmware/README.md) — concise ownership map for the self-contained firmware
   project and its private application subtrees.
 - [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) — incorporated dependencies and attribution.

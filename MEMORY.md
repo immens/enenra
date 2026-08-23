@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-23
 
-SRS baseline: draft v0.63, connected standalone iteration, not approved
+SRS baseline: draft v0.68, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -15,10 +15,14 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   commercial, or production instrument. Its `overall_attention` is presented as station-owned Room
   condition, not AQI/IAQI. GO IAQS and WHO AQG are optional separate reference projections under
   `Q-REF-001`. The station must remain locally useful without network integrations.
-- The active connected iteration adds optional Wi-Fi, one full local Web UI over LAN or captive access,
-  MQTT telemetry, and external weather. Captive access is not a reduced network wizard: it exposes the
-  same authenticated configuration, inventory, maintenance, and diagnostic services so the device remains
-  fully configurable with no external network.
+- The active connected iteration adds Wi-Fi, one full local Preact Web UI over LAN/captive access, MQTT,
+  weather, and a fixed volatile 24-hour trend ring. Captive access is not a reduced network wizard.
+- Release secrets use HMAC-based NVS with one device eFuse key against passive flash dumps; owner
+  reflash/debug remains unrestricted, without Flash Encryption, Secure Boot, TLS, or debug lockdown.
+  Captive `Enenra-XXXXXX` uses a volatile eight-digit WPA2 PoP. Web uses a private unversioned API and
+  per-request password confirmation without a session. `DEC-118` fixes PBKDF2-HMAC-SHA-256 over 8–64
+  exact UTF-8 bytes, a 16-byte salt, 3,200 iterations, 32-byte result, volatile global throttle, and local
+  password-only recovery.
 - The reference controller is ESP32-S3-WROOM-1-N16R8 on the owner-identified AI-S3 carrier with
   ESP32-S3-DevKitC-1-compatible headers. Native USB is the verified flash/monitor/recovery path.
 - Current sensor hardware is SCD41 (`0x62`), SCD30 (`0x61`), BME280 (`0x76`), SGP30 (`0x58`), and SPS30
@@ -82,12 +86,13 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   from canonical temperature/RH to SGP30. Missing optional input never blocks acquisition.
 - Missing/replaced/unsupported accepted hardware remains a device-health fault independently from
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
-- Measurements, trends, logs, and diagnostic events are volatile and never periodically persisted.
-  Accepted inventory and future user configuration use separate versioned project-owned storage domains.
-- One presentation-independent configuration registry owns every enabled runtime setting and its ordinary/
-  expert disclosure. Local display exposes a bounded subset; Web exposes the complete registry. Secrets
-  are write-only through product interfaces and need hardware-protected encrypted storage in a maintained
-  connected release; the exact irreversible ESP32-S3 security/provisioning profile remains unresolved.
+- Measurements, the fixed 288-by-five-minute seven-metric trend ring, logs, and diagnostic events are
+  volatile and never periodically persisted. Trend storage is at most 36 KiB internal RAM, consumes only
+  complete `StationModel` generations, and remains outside core/evaluators.
+- One presentation-independent schema-2 configuration registry owns build-derived fixed entry/value
+  capacities and atomic generations. Network contributes one validated Personal station profile
+  (four settings/880 bytes); secret reads expose only configured state. Real credentials remain blocked
+  until the accepted HMAC-NVS release path is provisioned and verified.
 - Inventory uses two complete CRC/schema/length/generation records in the 32 KiB `enenra_data` NVS partition.
   Both at-most-834-byte records are read sequentially through one scratch blob; no active-slot marker is
   authoritative. First absence enrolls all positively identified compiled devices. Corrupt/incompatible/
@@ -106,7 +111,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 ## Current implementation snapshot
 
 - SCD41, SCD30, BME280, SGP30, SPS30, temporary OLED, and optional RGB output are integrated and observed
-  on the reference hardware. The host suite contains 17 CTest executables. SPS30 `not_ready` during its
+  on the reference hardware. The host suite contains 19 CTest executables. SPS30 `not_ready` during its
   internal-cleaning-length gap is not an error.
 - Software supports SCD40/SCD41/SCD42/SCD43 through one variant-profiled `scd4x` driver; only SCD41 has
   been physically verified. SCD30 is a separate family and driver.
@@ -119,8 +124,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   ownership/stack. The full gate fingerprints profile-sensitive inputs, incrementally builds the default
   target when unchanged, and rebuilds both default/no-sensors profiles only when that contract changes;
   `./tools/check-build-profiles.sh measure` forces clean paired attribution for final acceptance.
-- `PERSIST-INVENTORY-01` is complete. Local UI invocation of controlled rescan/replacement, coordinated
-  project-wide factory reset, and generic configuration persistence remain later work.
+- Inventory, variable-value configuration, the bounded network coordinator/ESP-IDF radio-IP adapter, and
+  local captive-credential projection are complete. Radio composition, Web, protected credentials, and history remain later.
 
 ## Unresolved decisions worth checking first
 
@@ -128,8 +133,6 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - `Q-HW-014`: physical acceptance of the delivered RTC IC/module, backup/charging, pull-ups, levels, retention,
   and later populated local-system bus.
 - `Q-CFG-002`, `Q-CFG-005`: concrete enabled setting registry/defaults/ranges and evaluator override bounds.
-- `Q-SEC-001`, `Q-SEC-002`, `Q-NET-001`, `Q-WEB-001`: maintained hardware security, owner bootstrap,
-  captive behavior, and lightweight local Web implementation.
 - `Q-NFR-006`: final adapter blocking/watchdog values.
 - Display/input selection remains deferred; do not infer it from old mockups or research.
 

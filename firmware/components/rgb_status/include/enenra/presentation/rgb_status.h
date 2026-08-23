@@ -4,6 +4,7 @@
 /// @brief Allocation-free StationModel to RGB status projection.
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "enenra/core/configuration.h"
@@ -42,23 +43,27 @@ enum class IndicatorBrightnessLevel : std::uint8_t {
 };
 
 inline constexpr std::array<core::SettingOption, 4> kIndicatorBrightnessOptions{{
-    {.value = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::off)},
-     .token = "off"},
-    {.value = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::dim)},
-     .token = "dim"},
-    {.value = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::normal)},
-     .token = "normal"},
-    {.value = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::bright)},
-     .token = "bright"},
+    {.value = static_cast<std::uint8_t>(IndicatorBrightnessLevel::off), .token = "off"},
+    {.value = static_cast<std::uint8_t>(IndicatorBrightnessLevel::dim), .token = "dim"},
+    {.value = static_cast<std::uint8_t>(IndicatorBrightnessLevel::normal), .token = "normal"},
+    {.value = static_cast<std::uint8_t>(IndicatorBrightnessLevel::bright), .token = "bright"},
+}};
+
+inline constexpr std::array<std::array<std::uint8_t, 1>, 4> kIndicatorBrightnessValues{{
+    {{static_cast<std::uint8_t>(IndicatorBrightnessLevel::off)}},
+    {{static_cast<std::uint8_t>(IndicatorBrightnessLevel::dim)}},
+    {{static_cast<std::uint8_t>(IndicatorBrightnessLevel::normal)}},
+    {{static_cast<std::uint8_t>(IndicatorBrightnessLevel::bright)}},
 }};
 
 inline constexpr core::SettingDescriptor kIndicatorBrightnessDescriptor{
     .id = core::SettingId::indicator_brightness_level,
     .key = "indicator.brightness_level",
     .type = core::SettingValueType::enumerated_u8,
-    .default_value = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::bright)},
-    .minimum = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::off)},
-    .maximum = {.scalar = static_cast<std::uint32_t>(IndicatorBrightnessLevel::bright)},
+    .default_value =
+        kIndicatorBrightnessValues[static_cast<std::size_t>(IndicatorBrightnessLevel::bright)],
+    .minimum_size = 1,
+    .maximum_size = 1,
     .allowed_values = kIndicatorBrightnessOptions,
     .mutability = core::SettingMutability::live,
     .sensitivity = core::SettingSensitivity::non_secret,

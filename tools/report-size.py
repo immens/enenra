@@ -45,6 +45,18 @@ def find_entry(report: dict[str, Any], suffix: str) -> dict[str, Any]:
     return matches[0]
 
 
+def find_optional_entry(report: dict[str, Any], suffix: str) -> dict[str, Any]:
+    """Find an optional diff entry, using zero when ESP-IDF omits an unchanged archive."""
+    matches = [
+        entry
+        for entry in report.values()
+        if isinstance(entry, dict) and str(entry.get("abbrev_name", "")).endswith(suffix)
+    ]
+    if len(matches) > 1:
+        raise ValueError(f"Expected at most one {suffix} entry, found {len(matches)}")
+    return matches[0] if matches else {}
+
+
 def memory_size(entry: dict[str, Any], memory_type: str) -> int:
     """Return one ESP-IDF memory-type delta, or zero when it is absent."""
     memory_types = entry.get("memory_types", {})
@@ -185,7 +197,7 @@ def main() -> None:
     )
     print_component(
         "linker-attributed pooled rodata",
-        find_entry(component_report, "libesp_app_format.a"),
+        find_optional_entry(component_report, "libesp_app_format.a"),
     )
 
 

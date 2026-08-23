@@ -155,7 +155,7 @@ core::ConfigurationRegistryStatus register_rgb_configuration(
     core::ConfigurationRegistry& registry,
     const IndicatorBrightnessLevel product_default) noexcept {
   core::SettingDescriptor descriptor = kIndicatorBrightnessDescriptor;
-  descriptor.default_value.scalar = static_cast<std::uint32_t>(product_default);
+  descriptor.default_value = kIndicatorBrightnessValues[static_cast<std::size_t>(product_default)];
   return registry.register_setting(descriptor);
 }
 

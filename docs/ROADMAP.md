@@ -16,6 +16,10 @@ connected diagnostics/security, and shared configuration ownership were promoted
 `DEC-109` through `DEC-111`. Their unresolved implementation choices now live in
 `OPEN_QUESTIONS.md`, not in this roadmap.
 
+One deliberately small local trend view was promoted into SRS v0.66 by `DEC-117`: a build-selected,
+RAM-only, 24-hour ring with 288 five-minute buckets for seven canonical metrics. It is not long-term
+storage and never writes measurement samples to NVS.
+
 ## Deferred external reference projections
 
 The station-owned Room condition remains the current product assessment. A later release may add
@@ -91,18 +95,17 @@ User calibration, forced calibration, and offset tuning that require controlled 
 not roadmap candidates by default; `DEC-084` remains authoritative unless the owner explicitly reopens
 that product boundary.
 
-## Deferred history and trends
+## Promoted bounded trends and deferred long-term history
 
 Long-term environmental history remains an external-system responsibility by default. MQTT or another
 selected external schema may expose current canonical/derived values and provenance to a time-series
 consumer without coupling acquisition to that consumer.
 
-A later local trend feature is a separate candidate, not permission to add a general history service to
-the PoC. It shall remain volatile: reset or power loss may discard it completely, and it shall not write
-measurements or trend samples to non-volatile memory. Before promotion it must define the exact user
-outcome, covered metrics, sample reduction, volatile retention duration, fixed RAM/PSRAM capacity,
-overflow policy, and rendering/publication consumers. Evaluator-local windows and the diagnostic event
-ring remain separate bounded owners and shall not be repurposed as measurement history (`DEC-090`).
+The promoted local service is limited to the exact `HIST-001` through `HIST-008` contract. Longer
+retention, another resolution/metric set, persistent storage, export archives, adaptive dashboards, or a
+general query engine remain separate candidates requiring their own user outcome, resource estimate, and
+acceptance. Evaluator-local windows and the diagnostic event ring remain separate bounded owners and
+shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
 
 ## Deferred external interfaces
 

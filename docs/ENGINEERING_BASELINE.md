@@ -275,15 +275,19 @@ measured decision, hash/license review, and the full repository gate.
   encoded scratch buffer. A different future persistence domain shall select its transaction layout from
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
-- The first user-configuration domain is a separate versioned, exact-length, CRC-protected record in the
-  `enenra_config` namespace, key `active`, on `enenra_data`. With the current RGB-only registry it is a
-  32-byte blob. Its capacity is the sum of enabled component setting contributions, not a hand-maintained
-  maximum. One NVS blob and `nvs_commit` provide the storage-level old-or-new record guarantee; this small,
-  explicitly changed domain does not copy the inventory A/B layout. Missing configuration is initialized
-  once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
-  validated safe defaults while reporting a storage fault and is never silently erased. A live update
-  validates and applies a complete candidate before writing it; a failed write reapplies the prior active
-  generation. Configuration writes occur only on first initialization or an explicit accepted change.
+- The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
+  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 2 stores fixed entry metadata followed
+  by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
+  and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
+  the current network component contributes four descriptors and 880 bytes, while RGB contributes one
+  descriptor and one byte. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
+  guarantee; this explicitly changed domain does not copy the inventory A/B layout. Missing configuration
+  is initialized once from the validated product profile and persisted. Corrupt, incompatible, or
+  unreadable state uses validated safe defaults while reporting a storage fault and is never silently
+  erased. A live update validates and applies a complete candidate before writing it; a failed write
+  reapplies the prior active generation. Configuration writes occur only on first initialization or an
+  explicit accepted change. Secret client reads expose only configured/unconfigured state; internal
+  decoding uses caller-owned fixed storage.
 - The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `enenra_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.
@@ -296,8 +300,8 @@ measured decision, hash/license review, and the full repository gate.
   enrollment. It does not erase executable/boot/recovery storage or write manufacturer-owned peripheral
   NVM. Configuration and inventory are independent of RTC validity; only a record with an explicit
   civil-age contract may depend on wall time.
-- Measurements, environmental trends/history, text logs, and diagnostic events remain volatile and are
-  never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
+- Measurements, the optional fixed 24-hour trend ring, text logs, and diagnostic events remain volatile
+  and are never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
   interrupted transaction selects either the previous or new complete generation after reboot.
 - The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate
   from source freshness/performance evidence, and compares priorities only within one capability. Concrete
@@ -411,10 +415,62 @@ measured decision, hash/license review, and the full repository gate.
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The Web implementation shall use a pinned, locally served, MCU-appropriate framework/template strategy
-  with no runtime CDN dependency and shared project-owned semantic design tokens. Exact dependency and
-  authentication/security selections remain blocked by `Q-WEB-001`, `Q-SEC-001`, and `Q-SEC-002`; do not
-  add a UI stack or accept real persisted credentials before those choices are resolved.
+- The Web implementation uses a pinned locally built Preact/TypeScript/Vite application, plain shared CSS
+  tokens, and a pinned uPlot component only for accepted trend charts. Human-readable sources,
+  configuration, and the lock file are authoritative; compressed embedded assets are generated with no
+  CDN dependency. The documented HTTP API is private and unversioned: firmware and bundled client are one
+  compatibility unit and unsupported external clients create no maintenance obligation.
+- Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
+  validation, hidden-page suspension, and bounded retry. HTTP responses larger than the fixed work buffer
+  are streamed/chunked and never assembled in one project-owned dynamic buffer.
+- The first optional network implementation slices are project-owned, host-testable value/policy and
+  configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
+  reconnect timing, captive candidate/handover state, and one bounded Personal station profile without
+  ESP-IDF types, tasks, queues, or radio I/O. Three maximum-length SNTP names dominate the exact 784-byte
+  encoded IP/time value; SSID, passphrase, hidden flag, and that value contribute 880 setting bytes total.
+  Validation is bounded to one complete settings transaction. Public reads redact the passphrase to only
+  configured/unconfigured. `ENENRA_SERVICE_NETWORK=n` excludes project network sources, direct Wi-Fi/IP
+  sources, Wi-Fi/IP dependency discovery/compilation/linking, runtime symbols, and all four descriptor/
+  arena contributions from maintained target images. One early project-level CMake helper reads the same
+  authoritative `sdkconfig`/ordered defaults solely to bridge legacy minimal-build discovery; it is not a
+  second user-facing flag. Real credentials remain prohibited until the accepted HMAC-NVS release path is
+  provisioned and verified.
+- The network runtime slice adds a fixed coordinator over `INetworkPlatform` and `INetworkEntropy`. Station
+  and captive state remain orthogonal; a usable candidate IP is not authoritative until the configuration
+  owner confirms its atomic commit. The ESP-IDF adapter keeps driver credentials in RAM, translates
+  DHCP/static IPv4 and typed link failures, and bridges the SDK event task through an eight-entry static
+  ring consumed at most eight records per service step. Project code adds no task, timer, or allocation.
+  The complete coordinator object remains below 2 KiB fixed storage; the target adapter adds the fixed
+  ring and SDK-owned Wi-Fi/netif allocation only when initialized. Ordinary composition stays gated on
+  local captive-passphrase presentation and the accepted HMAC-NVS secret path.
+- Clang-Tidy and the focused GCC optional-target check share one non-product profile that enables every
+  implemented optional component. Run the GCC profile after changes to optional production code, its
+  Kconfig/CMake or dependency boundary, and before release/sign-off; documentation, host-only, and
+  unrelated mandatory-code changes do not require it. This prevents disabled source files from being
+  checked without their real target flags/include paths while avoiding an exponential product matrix.
+- Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
+  session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
+  password, firmware, maintenance/destructive, and locally confirmed operations remain separate. An
+  unset password intentionally permits mutations but requires a persistent warning. JSON-only custom-
+  header/same-origin checks remain mandatory even in that state.
+- Owner-password verification uses the exact `SEC-005` PBKDF2-HMAC-SHA-256 record and the single fixed
+  volatile throttle from `SEC-006`. The password enters only a bounded JSON body. Project-owned password,
+  derived-key, and comparison buffers are fixed-capacity and explicitly zeroized; no project pepper,
+  per-client/IP table, flash-backed failure counter, or runtime work-factor calibration is permitted.
+  Salt generation occurs only after platform cryptographic entropy is ready. Verification runs in the
+  bounded HTTP execution context, never in the station task, and does not justify another recurring RTOS
+  task. A materially changed CPU frequency, ESP-IDF/PSA backend, or crypto implementation requires a
+  target timing check and an explicit versioned-record migration decision rather than silent recalibration.
+- The maintained release uses HTTP-only local Web plus HMAC-based NVS encryption and deliberately preserves
+  unrestricted owner reflash/debug access; do not add TLS, general Flash Encryption, hardware Secure Boot,
+  or debug-disable fuses to imply a stronger boundary. Do not accept real persisted credentials before the
+  HMAC NVS provisioning/readout path is verified. The 3,200-iteration setting is an embedded latency bound
+  measured at approximately 402 ms on the 160 MHz reference target under this narrow threat model, not a
+  substitute for generic server password-hashing guidance.
+- The optional history service is outside core/evaluators and consumes only complete `StationModel`
+  generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
+  uses at most 36 KiB fixed internal RAM including the active accumulator, has no per-client backlog or
+  PSRAM dependency, and is completely lost on reset. Long-term history remains external.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade

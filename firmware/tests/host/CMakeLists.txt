@@ -69,7 +69,8 @@ target_compile_definitions(enenra_core_host PUBLIC
     ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
     ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
-    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=1
+    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=5
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=881
 )
 enenra_configure_host_target(enenra_core_host)
 
@@ -82,14 +83,27 @@ target_include_directories(rgb_status_host PUBLIC
 target_link_libraries(rgb_status_host PUBLIC enenra_core_host)
 enenra_configure_host_target(rgb_status_host)
 
-add_library(ssd1306_summary_host STATIC
-    ../../components/ssd1306_summary/ssd1306_summary/ssd1306_summary.cpp
+file(GLOB ssd1306_summary_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/ssd1306_summary/ssd1306_summary/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/ssd1306_summary/ssd1306_bootstrap/*.cpp"
 )
+add_library(ssd1306_summary_host STATIC ${ssd1306_summary_sources})
 target_include_directories(ssd1306_summary_host PUBLIC
     ../../components/ssd1306_summary/include
 )
-target_link_libraries(ssd1306_summary_host PUBLIC enenra_core_host)
+target_link_libraries(ssd1306_summary_host PUBLIC enenra_core_host network_service_host)
 enenra_configure_host_target(ssd1306_summary_host)
+
+file(GLOB network_service_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/network_service/network_service/*.cpp"
+)
+
+add_library(network_service_host STATIC ${network_service_sources})
+target_include_directories(network_service_host PUBLIC
+    ../../components/network_service/include
+)
+target_link_libraries(network_service_host PUBLIC enenra_core_host)
+enenra_configure_host_target(network_service_host)
 
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
@@ -164,6 +178,7 @@ enenra_configure_host_target(sps30_host)
 add_subdirectory(core)
 add_subdirectory(components/rgb_status)
 add_subdirectory(components/ssd1306_summary)
+add_subdirectory(components/network_service)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)

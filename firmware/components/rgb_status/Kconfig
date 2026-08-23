@@ -42,4 +42,9 @@ menu "Indoor environment presentation outputs"
         default 1 if ENENRA_OUTPUT_RGB
         default 0
 
+    config ENENRA_CAPACITY_RGB_SETTING_BYTES
+        int
+        default 1 if ENENRA_OUTPUT_RGB
+        default 0
+
 endmenu

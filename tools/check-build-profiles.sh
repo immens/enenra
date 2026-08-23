@@ -188,6 +188,18 @@ assert_profile_contract() {
         echo "The minimal image still links U8g2 symbols." >&2
         exit 1
     fi
+    if rg -q 'components/network_service/network_service/network_(configuration|profile|runtime|transition)\.cpp|components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp|main/platform/network/esp_wifi_platform\.cpp' \
+        "${default_build_directory}/build.ninja" \
+        "${no_sensors_build_directory}/build.ninja"; then
+        echo "A maintained profile unexpectedly compiles the disabled network policy or bootstrap projection." >&2
+        exit 1
+    fi
+    if rg -q 'esp_wifi_init|esp_netif_init' \
+        "${default_build_directory}/enenra.map" \
+        "${no_sensors_build_directory}/enenra.map"; then
+        echo "A maintained profile unexpectedly links the disabled Wi-Fi/IP dependency closure." >&2
+        exit 1
+    fi
 
     python3 "${project_root}/tools/check-driver-integration.py" \
         --default-config "${default_config}" \

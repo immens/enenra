@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-23
 
-Plan status: the first runtime-configuration vertical slice is complete.
+Plan status: `NET-BOOTSTRAP-PRESENTATION-01` is complete; no new task is selected.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,6 +24,12 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| NET-BOOTSTRAP-PRESENTATION-01 | `complete` | Bounded local projection of the volatile captive SSID/passphrase and bootstrap state |
+| NET-RUNTIME-01 | `complete` | Bounded Wi-Fi coordinator and ESP-IDF station/captive radio/IP adapter |
+| NET-CONFIG-01 | `complete` | Fixed-capacity variable values, one secret-safe station profile, and transactional codec/storage behavior |
+| REQ-NETWORK-PROFILE-01 | `complete` | Exact DHCP/static, reconnect, DNS, and SNTP behavior before network implementation |
+| REQ-WEB-BOOTSTRAP-01 | `complete` | Bounded first-slice Web stack, owner-authentication/PoP, and captive-AP contracts |
+| DATA-HISTORY-01 | `pending` | Fixed-capacity 24-hour volatile trend history over complete StationModel generations for Web and later display charts |
 | CFG-REGISTRY-01 | `complete` | Fixed-capacity configuration registry and transactional persisted indicator-brightness setting |
 | ENG-ENENRA-NAME-01 | `complete` | Adopted Enenra across public text and current technical project identifiers without rewriting historical requirement IDs |
 | REQ-ENV-ASSESSMENT-01 | `complete` | Separate Room condition from formal AQI/IAQI and make GO IAQS/WHO AQG optional external references |
@@ -47,66 +53,11 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Latest completion: `CFG-REGISTRY-01`
+## Next task selection
 
-Status: complete
-
-Requirements: ARCH-009, ARCH-023; CFG-001 through CFG-005, CFG-009, CFG-010, CFG-012;
-STORE-002, STORE-003, STORE-006, STORE-008; UI-025, UI-031
-
-Depends on: `OUTPUT-RGB-01`, `PERSIST-INVENTORY-01`, `REQ-CONNECTED-01`
-
-Blocked by: none.
-
-### Objective
-
-Implement the first concrete presentation-independent runtime setting from registry descriptor through
-validation, power-loss-tolerant project storage, live application, and RGB output.
-
-### Acceptance checks
-
-1. The enabled RGB component contributes one ordinary, non-secret, live setting named
-   `indicator.brightness_level` with values `off`, `dim`, `normal`, `bright`; the bench default is
-   `bright`, and disabling RGB removes the descriptor and capacity contribution.
-2. Stored runtime values override the product-profile default; validation, explicit updates, failure
-   rollback, version/CRC handling, and storage diagnostics are deterministic and host-tested.
-3. RGB levels select calibrated physical palettes/curves before interpolation and quantize each emitted
-   channel once; `bright` is physically identical to the accepted current 100-percent bench behavior.
-4. Quick/full repository gates pass; any target-only acceptance boundary and exact resource delta are
-   recorded without implementing Web, local settings UI, evaluator overrides, or network services.
-
-Result: one fixed-capacity registry, validated service, versioned CRC codec, and project-NVS repository
-now carry the optional RGB setting `indicator.brightness_level`. Its exact values are `off`, `dim`,
-`normal`, and `bright`; each non-zero level selects a separately calibrated physical palette before
-interpolation, so no percentage post-scaling or extra hot-loop quantization remains. Defaults persist on
-first boot, stored values win on later boots, writes roll back on persistence failure, and corrupt or
-incompatible storage yields explicit safe defaults without overwriting evidence. Host gates, paired build
-profiles, and a two-boot target test pass; disabling RGB removes the setting and its dependency closure.
-
-## Earlier completion: `SYSTEM-CONTROL-01`
-
-Requirements: DISC-007, DISC-009 through DISC-019, LIFE-006, LIFE-007, CFG-006, STORE-002, STORE-003,
-STORE-006 through STORE-008, TEST-014, TEST-021, TEST-022
-
-Result: one allocation-free core control object owns a bounded RAM proposal and typed state/results while
-the existing station task remains the only I2C/NVS/restart executor. Explicit rescan uses all compiled
-providers, withholds authority until an A/B commit is accepted and verified, and restores a coherent
-topology through restart after accept, reject, unchanged discovery, or failure. Typed confirmation gates
-project-partition factory reset. No command UI, generic command bus, additional RTOS task, hot-plug scan,
-or live topology-reconfiguration framework was added.
-
-Acceptance evidence:
-
-1. Rescan quiesces acquisition, exposes all compiled providers, retains a bounded proposal, and cannot
-   change canonical authority before explicit acceptance.
-2. Reject/abandon preserves the accepted inventory and restores the previous runtime topology; accept
-   atomically commits the complete proposal before rebuilding the runtime topology.
-3. Confirmed factory reset erases only the project-owned application domain and requests restart; an
-   unconfirmed request performs no write, a failed inventory commit preserves the previous authority, and
-   an erase failure is reported without claiming that storage was reset.
-4. Deterministic host/fake tests, normal/sanitized suites, Clang-Tidy, quick/full gates, fresh default and
-   no-sensors profiles, maintained build, flash, and normal-startup hardware smoke test pass. The fresh
-   default image is 292,176 bytes (+3,200); no-sensors remains 134,368 bytes.
+No task packet is active. Select one bounded connected-product slice against its SRS IDs and unresolved
+questions. Do not compose ordinary radio or persist real credentials before the protected-secret storage
+path exists.
 
 ## Blocked task summary: `REQ-I2C-01`
 

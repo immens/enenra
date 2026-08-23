@@ -29,9 +29,15 @@ fi
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
+readonly analysis_config="${build_directory}/sdkconfig"
+readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/all-optional.sdkconfig.defaults"
 readonly project_header_filter="^${firmware_root}/(components|drivers|main)/"
 
-"${project_root}/tools/idf.sh" -B "${build_directory}" -D IDF_TOOLCHAIN=clang reconfigure
+"${project_root}/tools/idf.sh" -B "${build_directory}" \
+    -D IDF_TOOLCHAIN=clang \
+    -D "SDKCONFIG=${analysis_config}" \
+    -D "SDKCONFIG_DEFAULTS=${analysis_defaults}" \
+    reconfigure
 
 source_files=()
 while IFS= read -r file; do

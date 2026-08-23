@@ -1,0 +1,474 @@
+#include "esp_wifi_platform.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+#include "esp_err.h"
+#include "esp_random.h"
+#include "esp_wifi.h"
+#include "esp_wifi_default.h"
+
+namespace enenra::station {
+namespace {
+
+[[nodiscard]] network::NetworkPlatformResult failure(const network::NetworkPlatformStatus status,
+                                                     const esp_err_t detail) noexcept {
+  return {.status = status, .detail = static_cast<std::uint32_t>(detail)};
+}
+
+[[nodiscard]] bool accepted_disconnect_result(const esp_err_t status) noexcept {
+  return status == ESP_OK || status == ESP_ERR_WIFI_NOT_CONNECT ||
+         status == ESP_ERR_WIFI_NOT_STARTED;
+}
+
+[[nodiscard]] network::NetworkPlatformFailure disconnect_failure(
+    const std::uint8_t reason) noexcept {
+  switch (reason) {
+    case WIFI_REASON_AUTH_EXPIRE:
+    case WIFI_REASON_AUTH_LEAVE:
+    case WIFI_REASON_ASSOC_NOT_AUTHED:
+    case WIFI_REASON_MIC_FAILURE:
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_GROUP_KEY_UPDATE_TIMEOUT:
+    case WIFI_REASON_IE_IN_4WAY_DIFFERS:
+    case WIFI_REASON_GROUP_CIPHER_INVALID:
+    case WIFI_REASON_PAIRWISE_CIPHER_INVALID:
+    case WIFI_REASON_AKMP_INVALID:
+    case WIFI_REASON_UNSUPP_RSN_IE_VERSION:
+    case WIFI_REASON_INVALID_RSN_IE_CAP:
+    case WIFI_REASON_802_1X_AUTH_FAILED:
+    case WIFI_REASON_CIPHER_SUITE_REJECTED:
+    case WIFI_REASON_BAD_CIPHER_OR_AKM:
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+      return network::NetworkPlatformFailure::authentication_rejected;
+    case WIFI_REASON_ASSOC_TOOMANY:
+    case WIFI_REASON_DISASSOC_SUPCHAN_BAD:
+    case WIFI_REASON_BEACON_TIMEOUT:
+    case WIFI_REASON_NO_AP_FOUND:
+    case WIFI_REASON_ASSOC_FAIL:
+    case WIFI_REASON_CONNECTION_FAIL:
+    case WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG:
+    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD:
+      return network::NetworkPlatformFailure::association_rejected;
+    default:
+      return network::NetworkPlatformFailure::disconnected;
+  }
+}
+
+[[nodiscard]] std::uint32_t address_value(const network::Ipv4Address& address) noexcept {
+  return ESP_IP4TOADDR(address.octets[0], address.octets[1], address.octets[2], address.octets[3]);
+}
+
+}  // namespace
+
+bool EspNetworkEntropy::random_u32(std::uint32_t& value) noexcept {
+  esp_fill_random(&value, sizeof(value));
+  return true;
+}
+
+EspWifiPlatform::~EspWifiPlatform() { shutdown(); }
+
+network::NetworkPlatformResult EspWifiPlatform::initialize(
+    const network::DeviceNetworkNames& names) noexcept {
+  if (initialized_) {
+    return {};
+  }
+  esp_err_t status = esp_netif_init();
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::initialization_failed, status);
+  }
+  status = esp_event_loop_create_default();
+  if (status == ESP_OK) {
+    event_loop_owned_ = true;
+  } else if (status != ESP_ERR_INVALID_STATE) {
+    return failure(network::NetworkPlatformStatus::initialization_failed, status);
+  }
+
+  station_netif_ = esp_netif_create_default_wifi_sta();
+  captive_netif_ = esp_netif_create_default_wifi_ap();
+  if (station_netif_ == nullptr || captive_netif_ == nullptr) {
+    shutdown();
+    return failure(network::NetworkPlatformStatus::initialization_failed, ESP_ERR_NO_MEM);
+  }
+
+  wifi_init_config_t wifi_initialization = WIFI_INIT_CONFIG_DEFAULT();
+  status = esp_wifi_init(&wifi_initialization);
+  if (status != ESP_OK) {
+    shutdown();
+    return failure(network::NetworkPlatformStatus::initialization_failed, status);
+  }
+  wifi_initialized_ = true;
+  status = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+  if (status == ESP_OK) {
+    status = esp_netif_set_hostname(station_netif_, names.hostname.c_str());
+  }
+  if (status == ESP_OK) {
+    status = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, this,
+                                                 &wifi_event_instance_);
+  }
+  if (status == ESP_OK) {
+    status = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, event_handler, this,
+                                                 &ip_event_instance_);
+  }
+  if (status != ESP_OK) {
+    shutdown();
+    return failure(network::NetworkPlatformStatus::initialization_failed, status);
+  }
+  initialized_ = true;
+  return {};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::start_captive(
+    const network::CaptiveAccessConfiguration& configuration) noexcept {
+  if (!initialized_) {
+    return {.status = network::NetworkPlatformStatus::not_initialized};
+  }
+  if (configuration.ssid.empty() ||
+      configuration.passphrase.size() != network::kCaptivePassphraseLength ||
+      configuration.maximum_clients == 0U ||
+      configuration.maximum_clients > network::kMaximumCaptiveClientCount) {
+    return {.status = network::NetworkPlatformStatus::invalid_configuration};
+  }
+
+  wifi_config_t wifi_configuration{};
+  std::copy(configuration.ssid.view().begin(), configuration.ssid.view().end(),
+            wifi_configuration.ap.ssid);
+  std::copy(configuration.passphrase.view().begin(), configuration.passphrase.view().end(),
+            wifi_configuration.ap.password);
+  wifi_configuration.ap.ssid_len = static_cast<std::uint8_t>(configuration.ssid.size());
+  wifi_configuration.ap.channel = 0U;
+  wifi_configuration.ap.authmode = WIFI_AUTH_WPA2_PSK;
+  wifi_configuration.ap.max_connection = configuration.maximum_clients;
+  wifi_configuration.ap.beacon_interval = 100U;
+  wifi_configuration.ap.pmf_cfg.required = false;
+
+  network::NetworkPlatformResult result = set_mode(station_enabled_, true);
+  if (!result.succeeded()) {
+    return result;
+  }
+  const esp_err_t status = esp_wifi_set_config(WIFI_IF_AP, &wifi_configuration);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  result = ensure_started();
+  if (result.succeeded()) {
+    captive_enabled_ = true;
+  }
+  return result;
+}
+
+network::NetworkPlatformResult EspWifiPlatform::stop_captive() noexcept {
+  if (!initialized_) {
+    return {.status = network::NetworkPlatformStatus::not_initialized};
+  }
+  if (!captive_enabled_) {
+    return {};
+  }
+  if (station_enabled_) {
+    const network::NetworkPlatformResult result = set_mode(true, false);
+    if (!result.succeeded()) {
+      return result;
+    }
+  } else if (wifi_started_) {
+    const esp_err_t status = esp_wifi_stop();
+    if (status != ESP_OK) {
+      return failure(network::NetworkPlatformStatus::command_failed, status);
+    }
+    wifi_started_ = false;
+  }
+  captive_enabled_ = false;
+  return {};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::start_station(
+    const network::StationNetworkConfiguration& configuration, const bool keep_captive) noexcept {
+  if (!initialized_) {
+    return {.status = network::NetworkPlatformStatus::not_initialized};
+  }
+  if (network::validate_station_network_configuration(configuration) !=
+          network::NetworkConfigurationStatus::ok ||
+      !configuration.credentials.configured()) {
+    return {.status = network::NetworkPlatformStatus::invalid_configuration};
+  }
+
+  if (wifi_started_ && station_enabled_) {
+    suppress_next_disconnect();
+    const esp_err_t disconnect_status = esp_wifi_disconnect();
+    if (disconnect_status != ESP_OK) {
+      cancel_suppressed_disconnect();
+    }
+    if (!accepted_disconnect_result(disconnect_status)) {
+      return failure(network::NetworkPlatformStatus::command_failed, disconnect_status);
+    }
+  }
+
+  const bool retain_captive = keep_captive && captive_enabled_;
+  network::NetworkPlatformResult result = set_mode(true, retain_captive);
+  if (!result.succeeded()) {
+    return result;
+  }
+
+  wifi_config_t wifi_configuration{};
+  std::copy(configuration.credentials.ssid.view().begin(),
+            configuration.credentials.ssid.view().end(), wifi_configuration.sta.ssid);
+  std::copy(configuration.credentials.passphrase.view().begin(),
+            configuration.credentials.passphrase.view().end(), wifi_configuration.sta.password);
+  wifi_configuration.sta.scan_method =
+      configuration.credentials.hidden ? WIFI_ALL_CHANNEL_SCAN : WIFI_FAST_SCAN;
+  wifi_configuration.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+  wifi_configuration.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+  wifi_configuration.sta.pmf_cfg.required = false;
+  wifi_configuration.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+  wifi_configuration.sta.failure_retry_cnt = 0U;
+
+  esp_err_t status = esp_wifi_set_config(WIFI_IF_STA, &wifi_configuration);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  result = apply_station_ip(configuration.profile);
+  if (!result.succeeded()) {
+    return result;
+  }
+  result = ensure_started();
+  if (!result.succeeded()) {
+    return result;
+  }
+  station_enabled_ = true;
+  captive_enabled_ = retain_captive;
+  status = esp_wifi_connect();
+  return status == ESP_OK ? network::NetworkPlatformResult{}
+                          : failure(network::NetworkPlatformStatus::command_failed, status);
+}
+
+network::NetworkPlatformResult EspWifiPlatform::stop_station() noexcept {
+  if (!initialized_) {
+    return {.status = network::NetworkPlatformStatus::not_initialized};
+  }
+  if (!station_enabled_) {
+    return {};
+  }
+  suppress_next_disconnect();
+  const esp_err_t disconnect_status = esp_wifi_disconnect();
+  if (disconnect_status != ESP_OK) {
+    cancel_suppressed_disconnect();
+  }
+  if (!accepted_disconnect_result(disconnect_status)) {
+    return failure(network::NetworkPlatformStatus::command_failed, disconnect_status);
+  }
+  if (captive_enabled_) {
+    const network::NetworkPlatformResult result = set_mode(false, true);
+    if (!result.succeeded()) {
+      return result;
+    }
+  } else if (wifi_started_) {
+    const esp_err_t status = esp_wifi_stop();
+    if (status != ESP_OK) {
+      return failure(network::NetworkPlatformStatus::command_failed, status);
+    }
+    wifi_started_ = false;
+  }
+  station_enabled_ = false;
+  return {};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::connect_station() noexcept {
+  if (!initialized_ || !wifi_started_ || !station_enabled_) {
+    return {.status = network::NetworkPlatformStatus::not_initialized};
+  }
+  const esp_err_t status = esp_wifi_connect();
+  return status == ESP_OK ? network::NetworkPlatformResult{}
+                          : failure(network::NetworkPlatformStatus::command_failed, status);
+}
+
+bool EspWifiPlatform::poll_event(network::NetworkPlatformEvent& event) noexcept {
+  taskENTER_CRITICAL(&event_lock_);
+  if (event_size_ == 0U) {
+    taskEXIT_CRITICAL(&event_lock_);
+    return false;
+  }
+  event = events_[event_head_];
+  event_head_ = (event_head_ + 1U) % events_.size();
+  --event_size_;
+  taskEXIT_CRITICAL(&event_lock_);
+  return true;
+}
+
+network::NetworkPlatformDiagnostics EspWifiPlatform::diagnostics() const noexcept {
+  taskENTER_CRITICAL(&event_lock_);
+  const std::uint32_t dropped = dropped_event_count_;
+  taskEXIT_CRITICAL(&event_lock_);
+  return {.dropped_event_count = dropped};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
+    const network::StationNetworkProfile& profile) noexcept {
+  if (profile.assignment == network::IpAssignmentMode::dhcp) {
+    const esp_err_t status = esp_netif_dhcpc_start(station_netif_);
+    return status == ESP_OK || status == ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED
+               ? network::NetworkPlatformResult{}
+               : failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+
+  esp_err_t status = esp_netif_dhcpc_stop(station_netif_);
+  if (status != ESP_OK && status != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  const network::StaticIpv4Profile& profile_ip = profile.static_ipv4;
+  const std::uint32_t logical_netmask =
+      0xFFFF'FFFFU << static_cast<std::uint32_t>(32U - profile_ip.prefix_length);
+  esp_netif_ip_info_t ip{};
+  ip.ip.addr = address_value(profile_ip.address);
+  ip.netmask.addr = esp_netif_htonl(logical_netmask);
+  ip.gw.addr = profile_ip.gateway.present ? address_value(profile_ip.gateway.value) : 0U;
+  status = esp_netif_set_ip_info(station_netif_, &ip);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+
+  for (std::size_t index = 0U; index < network::kMaximumDnsServerCount; ++index) {
+    esp_netif_dns_info_t dns{};
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    if (index < profile_ip.dns_servers.size()) {
+      dns.ip.u_addr.ip4.addr = address_value(profile_ip.dns_servers[index]);
+    }
+    const esp_netif_dns_type_t type = index == 0U ? ESP_NETIF_DNS_MAIN : ESP_NETIF_DNS_BACKUP;
+    status = esp_netif_set_dns_info(station_netif_, type, &dns);
+    if (status != ESP_OK) {
+      return failure(network::NetworkPlatformStatus::command_failed, status);
+    }
+  }
+  return {};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::set_mode(const bool station_enabled,
+                                                         const bool captive_enabled) noexcept {
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  if (station_enabled && captive_enabled) {
+    mode = WIFI_MODE_APSTA;
+  } else if (station_enabled) {
+    mode = WIFI_MODE_STA;
+  } else if (captive_enabled) {
+    mode = WIFI_MODE_AP;
+  }
+  const esp_err_t status = esp_wifi_set_mode(mode);
+  return status == ESP_OK ? network::NetworkPlatformResult{}
+                          : failure(network::NetworkPlatformStatus::command_failed, status);
+}
+
+network::NetworkPlatformResult EspWifiPlatform::ensure_started() noexcept {
+  if (wifi_started_) {
+    return {};
+  }
+  const esp_err_t status = esp_wifi_start();
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  wifi_started_ = true;
+  return {};
+}
+
+void EspWifiPlatform::suppress_next_disconnect() noexcept {
+  taskENTER_CRITICAL(&event_lock_);
+  if (suppressed_disconnect_count_ < 0xFFU) {
+    ++suppressed_disconnect_count_;
+  }
+  taskEXIT_CRITICAL(&event_lock_);
+}
+
+void EspWifiPlatform::cancel_suppressed_disconnect() noexcept {
+  taskENTER_CRITICAL(&event_lock_);
+  if (suppressed_disconnect_count_ > 0U) {
+    --suppressed_disconnect_count_;
+  }
+  taskEXIT_CRITICAL(&event_lock_);
+}
+
+void EspWifiPlatform::enqueue(const network::NetworkPlatformEvent event) noexcept {
+  taskENTER_CRITICAL(&event_lock_);
+  if (event_size_ == events_.size()) {
+    if (dropped_event_count_ != std::numeric_limits<std::uint32_t>::max()) {
+      ++dropped_event_count_;
+    }
+  } else {
+    events_[(event_head_ + event_size_) % events_.size()] = event;
+    ++event_size_;
+  }
+  taskEXIT_CRITICAL(&event_lock_);
+}
+
+void EspWifiPlatform::shutdown() noexcept {
+  if (wifi_event_instance_ != nullptr) {
+    static_cast<void>(
+        esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_instance_));
+    wifi_event_instance_ = nullptr;
+  }
+  if (ip_event_instance_ != nullptr) {
+    static_cast<void>(
+        esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, ip_event_instance_));
+    ip_event_instance_ = nullptr;
+  }
+  if (wifi_started_) {
+    static_cast<void>(esp_wifi_stop());
+    wifi_started_ = false;
+  }
+  if (wifi_initialized_) {
+    static_cast<void>(esp_wifi_deinit());
+    wifi_initialized_ = false;
+  }
+  if (station_netif_ != nullptr) {
+    esp_netif_destroy_default_wifi(station_netif_);
+    station_netif_ = nullptr;
+  }
+  if (captive_netif_ != nullptr) {
+    esp_netif_destroy_default_wifi(captive_netif_);
+    captive_netif_ = nullptr;
+  }
+  if (event_loop_owned_) {
+    static_cast<void>(esp_event_loop_delete_default());
+    event_loop_owned_ = false;
+  }
+  initialized_ = false;
+  station_enabled_ = false;
+  captive_enabled_ = false;
+}
+
+void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t event_base,
+                                    const std::int32_t event_id, void* const event_data) noexcept {
+  auto& self = *static_cast<EspWifiPlatform*>(argument);
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    taskENTER_CRITICAL(&self.event_lock_);
+    if (self.suppressed_disconnect_count_ > 0U) {
+      --self.suppressed_disconnect_count_;
+      taskEXIT_CRITICAL(&self.event_lock_);
+      return;
+    }
+    taskEXIT_CRITICAL(&self.event_lock_);
+    const auto& disconnected = *static_cast<wifi_event_sta_disconnected_t*>(event_data);
+    self.enqueue({.id = network::NetworkPlatformEventId::station_disconnected,
+                  .failure = disconnect_failure(disconnected.reason),
+                  .detail = disconnected.reason});
+  } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STACONNECTED) {
+    const auto& connected = *static_cast<wifi_event_ap_staconnected_t*>(event_data);
+    self.enqueue(
+        {.id = network::NetworkPlatformEventId::captive_client_joined, .detail = connected.aid});
+  } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STADISCONNECTED) {
+    const auto& disconnected = *static_cast<wifi_event_ap_stadisconnected_t*>(event_data);
+    self.enqueue(
+        {.id = network::NetworkPlatformEventId::captive_client_left, .detail = disconnected.aid});
+  } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+    const auto& got_ip = *static_cast<ip_event_got_ip_t*>(event_data);
+    self.enqueue({.id = network::NetworkPlatformEventId::station_usable_ip,
+                  .detail = got_ip.ip_info.ip.addr});
+  } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_LOST_IP) {
+    self.enqueue({.id = network::NetworkPlatformEventId::station_ip_lost,
+                  .failure = network::NetworkPlatformFailure::ip_configuration_rejected});
+  }
+}
+
+}  // namespace enenra::station

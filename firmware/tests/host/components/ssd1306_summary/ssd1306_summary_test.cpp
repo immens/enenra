@@ -6,6 +6,8 @@
 #include <cstring>
 #include <string_view>
 
+#include "enenra/presentation/ssd1306_bootstrap.h"
+
 namespace {
 
 using enenra::core::ActionId;
@@ -21,6 +23,11 @@ using enenra::core::MetricValue;
 using enenra::core::QualityReason;
 using enenra::core::StationDeviceSnapshot;
 using enenra::core::StationSnapshot;
+using enenra::network::CaptiveAccessConfiguration;
+using enenra::network::CaptiveTransitionState;
+using enenra::network::NetworkBootstrapPresentationSnapshot;
+using enenra::network::NetworkPlatformFailure;
+using enenra::presentation::Ssd1306BootstrapProjector;
 using enenra::presentation::Ssd1306SummaryContent;
 using enenra::presentation::Ssd1306SummaryProjector;
 using enenra::presentation::Ssd1306TextFrame;
@@ -280,4 +287,82 @@ TEST_CASE("SSD1306 summary preserves animation phase across metric-only content 
 
   CHECK_NE(first, second);
   CHECK(Ssd1306SummaryProjector::same_animation_identity(first, second));
+}
+
+TEST_CASE("SSD1306 bootstrap is absent without an applicable captive activation") {
+  Ssd1306TextFrame frame{};
+  frame.rows[0][0] = 'X';
+  NetworkBootstrapPresentationSnapshot snapshot{};
+
+  CHECK_FALSE(Ssd1306BootstrapProjector::project(nullptr, frame));
+  CHECK_EQ(frame, Ssd1306TextFrame{});
+  CHECK_FALSE(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(frame, Ssd1306TextFrame{});
+}
+
+TEST_CASE("SSD1306 bootstrap shows the exact volatile captive credentials") {
+  CaptiveAccessConfiguration access{};
+  CHECK(access.ssid.assign("Enenra-ABCDEF"));
+  CHECK(access.passphrase.assign("01234567"));
+  const NetworkBootstrapPresentationSnapshot snapshot{
+      .access = &access,
+      .state = CaptiveTransitionState::captive_available,
+  };
+  Ssd1306TextFrame frame{};
+
+  CHECK(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(std::string_view{frame.rows[0].data()}, "NETWORK SETUP            ");
+  CHECK_EQ(std::string_view{frame.rows[1].data()}, "WiFi Enenra-ABCDEF       ");
+  CHECK_EQ(std::string_view{frame.rows[2].data()}, "Pass 01234567            ");
+  CHECK_EQ(std::string_view{frame.rows[3].data()}, "                         ");
+  CHECK_EQ(std::string_view{frame.rows[4].data()}, "Connect phone or laptop  ");
+  CHECK_EQ(std::string_view{frame.rows[5].data()}, "Open WiFi sign-in page   ");
+  CHECK_EQ(std::string_view{frame.rows[7].data()}, "Waiting for settings     ");
+  check_fixed_rows(frame);
+}
+
+TEST_CASE("SSD1306 bootstrap gives bounded actionable trial and failure states") {
+  CaptiveAccessConfiguration access{};
+  CHECK(access.ssid.assign("Enenra-010203"));
+  CHECK(access.passphrase.assign("76543210"));
+  NetworkBootstrapPresentationSnapshot snapshot{
+      .access = &access,
+      .state = CaptiveTransitionState::candidate_connecting,
+  };
+  Ssd1306TextFrame frame{};
+
+  CHECK(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(std::string_view{frame.rows[0].data()}, "TRYING NETWORK           ");
+  CHECK_EQ(std::string_view{frame.rows[4].data()}, "Testing WiFi settings    ");
+  CHECK_EQ(std::string_view{frame.rows[5].data()}, "Setup AP remains active  ");
+
+  snapshot.state = CaptiveTransitionState::candidate_usable_ip;
+  CHECK(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(std::string_view{frame.rows[0].data()}, "NETWORK REACHED          ");
+  CHECK_EQ(std::string_view{frame.rows[4].data()}, "IP configuration works   ");
+
+  snapshot.state = CaptiveTransitionState::captive_available;
+  snapshot.last_failure = NetworkPlatformFailure::authentication_rejected;
+  CHECK(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(std::string_view{frame.rows[0].data()}, "SETUP FAILED             ");
+  CHECK_EQ(std::string_view{frame.rows[4].data()}, "WiFi password rejected   ");
+  CHECK_EQ(std::string_view{frame.rows[5].data()}, "Correct settings, retry  ");
+  CHECK_EQ(std::string_view{frame.rows[7].data()}, "Setup AP stays available ");
+}
+
+TEST_CASE("SSD1306 bootstrap keeps credentials visible during successful handover") {
+  CaptiveAccessConfiguration access{};
+  CHECK(access.ssid.assign("Enenra-112233"));
+  CHECK(access.passphrase.assign("12345678"));
+  const NetworkBootstrapPresentationSnapshot snapshot{
+      .access = &access,
+      .state = CaptiveTransitionState::successful_handover,
+  };
+  Ssd1306TextFrame frame{};
+
+  CHECK(Ssd1306BootstrapProjector::project(&snapshot, frame));
+  CHECK_EQ(std::string_view{frame.rows[0].data()}, "NETWORK CONNECTED        ");
+  CHECK_EQ(std::string_view{frame.rows[1].data()}, "WiFi Enenra-112233       ");
+  CHECK_EQ(std::string_view{frame.rows[2].data()}, "Pass 12345678            ");
+  CHECK_EQ(std::string_view{frame.rows[5].data()}, "Setup AP closing soon    ");
 }

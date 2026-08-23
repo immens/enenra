@@ -90,6 +90,15 @@ exclusion evidence; when changed, it rebuilds both profiles and refreshes exact 
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
 output; do not replace the complete handoff gate with an undocumented subset.
 
+Run `./tools/check-optional-target.sh` after changing optional production code, its Kconfig/CMake or
+dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
+unrelated mandatory-code changes. The default mode reconfigures and incrementally GCC-builds one
+all-optional ESP32-S3 profile; use its `clean` mode only for release/sign-off or stale-profile diagnosis.
+
+Clang-Tidy and this focused GCC check share `firmware/profiles/all-optional.sdkconfig.defaults` so every
+implemented optional source receives its real target flags, include paths, and dependencies. Keep new
+optional components enabled there; it is a compile/analysis input, not another supported product profile.
+
 The checked-in ESP-IDF wrapper selects Ninja unless an explicit generator is supplied. Host CMake build
 and CTest steps also request native parallel scheduling. Do not hard-code a repository-wide job count;
 use the build tool's documented local override when a constrained machine needs one.
