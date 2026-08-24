@@ -31,3 +31,17 @@ Do not create a new top-level component root merely to mirror a C++ namespace. M
 optional device families, presentation components, product composition, and target adapters already have
 distinct build/dependency boundaries above. Split a file only when the extracted unit has a cohesive owner
 or reduces cross-concern context without exposing private state or adding runtime indirection.
+
+## Project NVS protection profiles
+
+The default development image opens `enenra_data` as plaintext and must not be used to claim at-rest
+credential protection. `ENENRA_STORAGE_HMAC_PROTECTION=y` compile-selects the fail-closed protected path;
+`ENENRA_STORAGE_HMAC_KEY_ID=0..5` identifies a key that must already exist as a read-protected `HMAC_UP`
+eFuse key. The firmware verifies and consumes that key but never creates or writes one. The maintained
+all-optional profile selects key ID 0 only to compile and link this path; do not treat that profile as a
+provisioning command or flash it to an unprovisioned board expecting storage to open.
+
+Production block selection, owner-run irreversible provisioning, project-data erase/enrollment, and
+readout evidence remain `Q-SEC-003`. Until that procedure is accepted, use only compile checks and never
+persist a real credential. Confirmed factory reset always erases `enenra_data` only; it cannot reset or
+replace an eFuse key.

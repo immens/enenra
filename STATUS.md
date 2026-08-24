@@ -1,27 +1,15 @@
 # Project status
 
-Last updated: 2026-08-23
+Last updated: 2026-08-24
 
 Stage: phase 7 implementation
 
-Active item: none. `NET-BOOTSTRAP-PRESENTATION-01` is complete.
+Active item: none. Next candidate: `DATA-HISTORY-01`.
 
 ## Current outcome
 
-The project is **Enenra — Indoor environment station**. Source namespaces and
-includes, Kconfig/build identifiers, component and test names, firmware artifacts, NVS namespace, and
-project-data partition label use `enenra`. Stable `AQI-*` requirement IDs and archived/historical evidence
-remain unchanged. The former `aqi_inventory` namespace has no compatibility alias: the renamed firmware
-performs a fresh inventory enrollment while old records remain inert until project storage is erased.
-
-The station-owned `overall_attention` is named **Room condition** and is explicitly not AQI/IAQI or a WHO
-result. GO IAQS and pollutant-specific WHO AQG comparisons remain optional external projections that
-cannot affect canonical data or Room condition and cannot be labelled until exact versioned contracts are
-accepted under `Q-REF-001`.
-
-The owner has promoted Wi-Fi, a local Web interface, MQTT telemetry, and external weather from deferred
-PoC candidates into the next connected standalone product iteration. The device remains fully useful
-offline. Local display remains the primary glance-oriented presentation and exposes only bounded local
+Wi-Fi, local Web, MQTT telemetry, and external weather are in the connected standalone iteration. The
+device remains fully useful offline. Local display remains the primary glance-oriented presentation with bounded local
 controls/diagnostics, while one local Web application becomes the complete configuration client plus a
 read-only main-status projection. It is served unchanged through LAN or captive access so the product
 remains fully configurable with no external network. Ordinary/expert Web modes are progressive disclosure,
@@ -30,10 +18,11 @@ one-profile transactional configuration, a fixed coordinator, and a private ESP-
 are implemented and host/compile tested. Invalid settings never start radio work, explicit association/
 authentication/IP rejection ends immediately, and only an inconclusive trial may consume 30 seconds.
 The 120-second interval begins only after a usable station IP and successful configuration commit. The
-network-owned local bootstrap snapshot and temporary SSD1306 projection now show the exact volatile
-captive identity/passphrase and bounded transition/failure guidance without exposing them through
-`StationModel`, diagnostics, logs, or configuration reads. The ordinary image still does not start radio:
-protected secret storage and runtime composition are not implemented.
+network-owned local bootstrap snapshot and temporary SSD1306 projector can render the exact volatile
+captive identity/passphrase and bounded transition/failure guidance when runtime composition supplies a
+snapshot, without exposing them through `StationModel`, diagnostics, logs, or configuration reads. That
+projector is scaffolded but has no ordinary-firmware caller. The ordinary image still does not start radio:
+protected storage provisioning and runtime composition are not implemented.
 
 The connected security boundary is owner-controlled. Release secrets use
 HMAC-based NVS encryption only against passive external-flash dumps; general Flash Encryption, hardware
@@ -44,6 +33,11 @@ session, and a warning while the password is unset. `DEC-118` fixes the target-m
 volatile throttle, and local recovery. AP capacity is two clients; shared HTTP capacity is six connections
 and one mutation. No eFuse has been changed.
 
+`SEC-PROTECTED-NVS-01` now has one project-partition owner and compile-verified plaintext/protected paths.
+The protected path only consumes a pre-provisioned read-protected `HMAC_UP` key and fails closed before
+namespace access; it cannot generate or write an eFuse. Production block selection, provisioning,
+project-data re-enrollment, and readout evidence remain open under `Q-SEC-003`.
+
 A fixed-capacity volatile trend-history contract is now in the connected scope: 288 five-minute buckets
 cover the latest 24 hours for seven canonical environmental metrics, consume a planned maximum of 36 KiB
 of internal RAM, and are discarded on reboot. It consumes only complete `StationModel` generations and is
@@ -51,10 +45,6 @@ independent of Web and display projection; no measurement or trend sample is wri
 
 `SYSTEM-CONTROL-01` is complete: bounded rescan proposals remain non-authoritative until explicit A/B
 acceptance, and confirmed factory reset erases only `enenra_data`. Invocation remains a future local UI task.
-
-The maintained sensors, source-range semantics, inventory/control contracts, temporary 25-column OLED,
-and RGB output remain verified. Current details and historical evidence live in the task
-archive rather than this disposable status summary.
 
 `NET-CONFIG-01` is complete: configuration schema 2 owns variable values in a build-derived fixed arena.
 The optional network component contributes one validated SSID/passphrase/hidden/IP-time profile as exactly
@@ -75,8 +65,8 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
 - Local-system I2C1 is active on GPIO15/GPIO7 at 400 kHz for the temporary OLED; RTC remains pending.
 - Maintained storage layout: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB
   application slots.
-- Fresh default image: 296,160 bytes with 93% of each 4 MiB slot free; fresh no-sensors/RGB-off image:
-  134,368 bytes. The all-optional network+RGB/bootstrap profile is 312,336 bytes with 93% free.
+- Fresh default image: 297,232 bytes with 93% of each 4 MiB slot free; fresh no-sensors/RGB-off image:
+  134,368 bytes. The all-optional protected/network+RGB/bootstrap profile is 326,864 bytes with 92% free.
 
 ## Current blockers and limits
 
@@ -96,6 +86,10 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
   builds, capacity derivation, and the resource report. Network-enabled target builds also pass: disabling
   RGB removes its graph and derives exactly four settings/880 bytes. Variable credentials/profile codec,
   validation, persistence reload, redaction, and rollback are covered without storing real credentials.
+- The all-optional GCC/Clang profile compiles and links the manual HMAC-provider path. The ordinary
+  `project_nvs_partition` object references only plaintext NVS init/deinit/erase, while the protected object
+  references eFuse preflight, HMAC derivation, and secure partition init. Source policy rejects implicit
+  HMAC-key generation and eFuse-write calls. No protected image was flashed and no eFuse was changed.
 - Network-runtime host cases cover first captive/station startup, candidate rejection/timeout/commit and
   restoration, handover closure, reconnect deadlines, platform-command failure, and fixed bounds. The
   all-optional Clang and GCC profiles compile the ESP-IDF adapter and its Wi-Fi/IP dependency graph;
@@ -119,5 +113,6 @@ questions. RGB current-state output remains owner-accepted and reopens only for 
 
 ## Exact next action
 
-Define the bounded protected-secret storage/provisioning task required before ordinary network runtime
-composition; do not write an eFuse, persist a real credential, or start the radio as part of planning.
+Create and implement the bounded `DATA-HISTORY-01` packet from `DATA-007` through `DATA-015`/`DEC-117`.
+Production HMAC key-block selection and provisioning/readout remain blocked on explicit `Q-SEC-003`
+acceptance and are not an automatic next action.

@@ -11,6 +11,7 @@ idf_component_register(
     SRC_DIRS ${main_source_directories}
     INCLUDE_DIRS "."
     REQUIRES ${main_required_components}
+    PRIV_REQUIRES efuse nvs_sec_provider
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

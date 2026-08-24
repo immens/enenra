@@ -21,6 +21,10 @@ static_assert(sizeof(kActiveKey) <= NVS_KEY_NAME_MAX_SIZE);
 NvsConfigurationStorage::~NvsConfigurationStorage() { close(); }
 
 bool NvsConfigurationStorage::initialize() noexcept {
+  if (partition_ == nullptr || !partition_->ready()) {
+    initialization_detail_ = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE);
+    return false;
+  }
   const esp_err_t status = nvs_open_from_partition(kApplicationPartition, kConfigurationNamespace,
                                                    NVS_READWRITE, &handle_);
   initialization_detail_ = detail(status);

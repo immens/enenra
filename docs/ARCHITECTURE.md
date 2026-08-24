@@ -260,6 +260,23 @@ state retain a separate 32 KiB `nvs`; 8 KiB `otadata`, a reserved 128 KiB coredu
 slots are outside both state domains. No factory app is present, and unused flash remains deliberately
 unallocated.
 
+`ProjectNvsPartition` is the single target-side initialization and erase owner for `enenra_data`.
+Configuration and inventory adapters receive it by non-owning reference and refuse to open a namespace
+until that owner reports `ready`; neither adapter initializes or erases the partition independently. The
+ordinary development profile opens the partition explicitly as plaintext and reports that mode. The
+protected profile first verifies that its build-selected key block is populated, has `HMAC_UP` purpose,
+and is read-protected. It then asks ESP-IDF's HMAC security provider to derive the transient XTS
+configuration, opens only `enenra_data` through `nvs_flash_secure_init_partition`, zeroizes the derived
+configuration, and deregisters the provider. Any preflight, derivation, provider, or partition failure is
+typed, logged, and fail-closed before a project namespace can open.
+
+The runtime path contains no key-generation or eFuse-write operation. Selecting and provisioning the
+device-unique key is a separate owner-controlled release operation under `Q-SEC-003`; the current adapter
+can only consume and verify a key that already exists. Entering protected mode does not reinterpret a
+plaintext `enenra_data` record: the later provisioning procedure must erase/re-enroll project data before
+accepting secrets. Factory reset still deinitializes and erases only the project partition and never
+changes eFuse state.
+
 ## Recurring sensor and data flow
 
 One scheduler loop may service zero or more due drivers. Sensor cadences remain independent; this is not
@@ -703,6 +720,7 @@ because the current product has no accepted runtime substitution need at those s
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF NVS inventory adapter and confirmed project-partition erase | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
 | ESP-IDF NVS user-configuration adapter | [`firmware/main/platform/configuration_nvs.h`](../firmware/main/platform/configuration_nvs.h), [`configuration_nvs.cpp`](../firmware/main/platform/configuration_nvs.cpp) |
+| Shared plaintext/protected project-NVS initialization and erase owner | [`firmware/main/platform/project_nvs_partition.h`](../firmware/main/platform/project_nvs_partition.h), [`project_nvs_partition.cpp`](../firmware/main/platform/project_nvs_partition.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
@@ -852,8 +870,9 @@ bounded representation of its 288 buckets rather than allocating the complete en
 uPlot chart rendering run in the browser; the MCU retains only source-generated compressed assets, fixed
 HTTP buffers, and the accepted services.
 
-The connected release deliberately uses a narrow owner-controlled security boundary. Secret-setting NVS
-is initialized through the ESP32-S3 HMAC security provider with one device-unique read-protected eFuse key;
+The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
+protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with
+one device-unique read-protected eFuse key;
 no project key material or recoverable NVS encryption key is stored in external flash. This prevents a
 passive raw-flash dump from yielding plaintext secrets but is not an execution boundary: replacement
 firmware on the same owner-controlled MCU may use the hardware-backed NVS APIs or erase the data. General
@@ -863,6 +882,10 @@ WPA2 passphrase held in RAM for one AP activation provides physical PoP and radi
 captive Web remain HTTP-only; a configured owner password protects ordinary mutation authority, not
 hostile-LAN traffic confidentiality, server identity, credential capture, or replay. Future signed OTA
 verification remains separable from hardware Secure Boot.
+
+The protected path is compile-verified but has not provisioned or consumed a key on reference hardware;
+real credentials and a release claim remain blocked by the explicit target procedure/evidence in
+`Q-SEC-003`. The default development image remains intentionally plaintext and identifies itself as such.
 
 The implemented registry owns variable-length setting values in one fixed byte arena. Every enabled
 component contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums

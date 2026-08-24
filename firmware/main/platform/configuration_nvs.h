@@ -9,6 +9,7 @@
 
 #include "enenra/core/configuration.h"
 #include "nvs.h"
+#include "platform/project_nvs_partition.h"
 
 namespace enenra::station {
 
@@ -16,7 +17,8 @@ namespace enenra::station {
 /// The application partition shall be initialized before initialize() is called.
 class NvsConfigurationStorage final : public core::IConfigurationStorage {
  public:
-  NvsConfigurationStorage() noexcept = default;
+  explicit NvsConfigurationStorage(ProjectNvsPartition& partition) noexcept
+      : partition_(&partition) {}
   ~NvsConfigurationStorage() override;
 
   [[nodiscard]] bool initialize() noexcept;
@@ -35,6 +37,7 @@ class NvsConfigurationStorage final : public core::IConfigurationStorage {
   NvsConfigurationStorage(const NvsConfigurationStorage&) noexcept = delete;
   NvsConfigurationStorage& operator=(const NvsConfigurationStorage&) noexcept = delete;
 
+  ProjectNvsPartition* partition_{};
   nvs_handle_t handle_{};
   std::uint32_t initialization_detail_{};
 };

@@ -2,3 +2,5 @@
 # Keep every implemented optional component enabled so both GCC and
 # Clang-Tidy receive its real target flags, include paths, and dependencies.
 CONFIG_ENENRA_SERVICE_NETWORK=y
+CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y
+CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0

@@ -267,6 +267,16 @@ measured decision, hash/license review, and the full repository gate.
   incorrectly turn a storage fault into first-enrollment absence. Only first enrollment, accepted
   replacement, and explicit domain erase write inventory; measurements, logs, trends, and diagnostic
   events never do.
+- `ProjectNvsPartition` exclusively initializes, deinitializes, and erases `enenra_data`; inventory and
+  configuration adapters require its ready state before opening a namespace. The ordinary development
+  profile uses explicit plaintext initialization. The positive `ENENRA_STORAGE_HMAC_PROTECTION` profile
+  selects one key ID in range 0..5, verifies that the corresponding block is populated, `HMAC_UP`, and
+  read-protected, derives a transient ESP-IDF XTS configuration, securely initializes only the project
+  partition, zeroizes the derived bytes, and fails closed on every mismatch/error. Project production
+  sources are mechanically rejected if they call NVS HMAC-key generation or eFuse-write APIs. ESP-IDF
+  `efuse`/`nvs_sec_provider` are private build dependencies because component dependencies are resolved
+  before Kconfig-conditioned source compilation; linker section elimination keeps unused protected calls
+  out of the ordinary image.
 - Inventory load reads the two bounded records sequentially through one 834-byte scratch blob, validates
   their internal schema/length/CRC, and selects the highest complete generation. There is no separate
   active-slot key: such a key would be another independently mutable commit point and could only be a
@@ -467,6 +477,11 @@ measured decision, hash/license review, and the full repository gate.
   HMAC NVS provisioning/readout path is verified. The 3,200-iteration setting is an embedded latency bound
   measured at approximately 402 ms on the 160 MHz reference target under this narrow threat model, not a
   substitute for generic server password-hashing guidance.
+- No automated build, boot, factory-reset, test, or flash command provisions an eFuse key. The protected
+  adapter consumes only a previously provisioned key and the current target has not been provisioned.
+  Exact block selection, owner-run burn command, pre/post readout, plaintext project-data erase/enrollment,
+  and passive-flash evidence remain `Q-SEC-003`; no real persistent credential may be accepted before that
+  procedure passes. Factory reset erases project data only and never alters eFuse state.
 - The optional history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
   uses at most 36 KiB fixed internal RAM including the active accumulator, has no per-client backlog or

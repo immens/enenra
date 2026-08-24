@@ -51,6 +51,15 @@ if ! rg -q '^CONFIG_ENENRA_SERVICE_NETWORK=y$' "${profile_config}"; then
     echo "The all-optional profile did not enable the network service." >&2
     exit 1
 fi
+if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
+    ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then
+    echo "The all-optional profile did not compile the protected project-NVS path." >&2
+    exit 1
+fi
+if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then
+    echo "The project HMAC profile must not enable implicit/default NVS encryption." >&2
+    exit 1
+fi
 if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
     "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' "${build_directory}/build.ninja"; then
@@ -65,6 +74,12 @@ fi
 if ! rg -q 'esp-idf/esp_wifi/libesp_wifi\.a' "${build_directory}/build.ninja" ||
     ! rg -q 'esp-idf/esp_netif/libesp_netif\.a' "${build_directory}/build.ninja"; then
     echo "The all-optional target graph does not contain the expected Wi-Fi/IP dependencies." >&2
+    exit 1
+fi
+if ! rg -q 'main/platform/project_nvs_partition\.cpp' "${build_directory}/build.ninja" ||
+    ! rg -q 'nvs_sec_provider_register_hmac' "${build_directory}/enenra.map" ||
+    ! rg -q 'nvs_flash_secure_init_partition' "${build_directory}/enenra.map"; then
+    echo "The all-optional target graph does not contain protected project-NVS initialization." >&2
     exit 1
 fi
 

@@ -35,6 +35,7 @@ readonly forbidden_stl_pattern="${forbidden_stl_sequence_pattern}|${forbidden_st
 readonly forbidden_language_pattern="${forbidden_allocation_pattern}|${forbidden_stl_pattern}"
 readonly forbidden_pattern="${forbidden_language_pattern}|${forbidden_task_pattern}|${forbidden_rtos_pattern}"
 readonly forbidden_runtime_type_pattern='\bdynamic_cast\s*<|\btypeid\s*\('
+readonly forbidden_irreversible_security_pattern='\b(nvs_flash_generate_keys(_v2)?|esp_efuse_(write|set_key|write_key|write_keys))\s*\('
 
 if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}" \
     | rg -v '=\s*delete\s*;' ; then
@@ -46,6 +47,12 @@ fi
 if rg -n --pcre2 "${forbidden_runtime_type_pattern}" "${production_files[@]}"; then
     echo "Project production code violates the runtime type-dispatch policy." >&2
     echo "Use a narrow virtual contract, tagged value, or compile-time dispatch without RTTI." >&2
+    exit 1
+fi
+
+if rg -n --pcre2 "${forbidden_irreversible_security_pattern}" "${production_files[@]}"; then
+    echo "Production firmware may not generate NVS HMAC keys or write security eFuses." >&2
+    echo "Provisioning remains an explicit owner-run tool and acceptance operation." >&2
     exit 1
 fi
 

@@ -1,7 +1,6 @@
 #include "platform/inventory_nvs.h"
 
 #include "esp_err.h"
-#include "nvs_flash.h"
 
 namespace enenra::station {
 namespace {
@@ -21,18 +20,22 @@ static_assert(sizeof(kSecondarySlotKey) <= NVS_KEY_NAME_MAX_SIZE);
 
 }  // namespace
 
-NvsInventoryStorage::~NvsInventoryStorage() {
+NvsInventoryStorage::~NvsInventoryStorage() { close(); }
+
+void NvsInventoryStorage::close() noexcept {
   if (handle_ != 0U) {
     nvs_close(handle_);
+    handle_ = 0U;
   }
 }
 
 bool NvsInventoryStorage::initialize() noexcept {
-  esp_err_t status = nvs_flash_init_partition(kApplicationPartition);
-  if (status == ESP_OK) {
-    status = nvs_open_from_partition(kApplicationPartition, kInventoryNamespace, NVS_READWRITE,
-                                     &handle_);
+  if (partition_ == nullptr || !partition_->ready()) {
+    initialization_detail_ = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE);
+    return false;
   }
+  const esp_err_t status =
+      nvs_open_from_partition(kApplicationPartition, kInventoryNamespace, NVS_READWRITE, &handle_);
   initialization_detail_ = detail(status);
   return status == ESP_OK;
 }
@@ -89,20 +92,6 @@ core::InventoryStorageResult NvsInventoryStorage::erase_domain() noexcept {
   esp_err_t status = nvs_erase_all(handle_);
   if (status == ESP_OK) {
     status = nvs_commit(handle_);
-  }
-  return {.status = status == ESP_OK ? core::InventoryStorageStatus::ok
-                                     : core::InventoryStorageStatus::io_error,
-          .detail = detail(status)};
-}
-
-core::InventoryStorageResult NvsInventoryStorage::erase_application_partition() noexcept {
-  if (handle_ != 0U) {
-    nvs_close(handle_);
-    handle_ = 0U;
-  }
-  esp_err_t status = nvs_flash_deinit_partition(kApplicationPartition);
-  if (status == ESP_OK) {
-    status = nvs_flash_erase_partition(kApplicationPartition);
   }
   return {.status = status == ESP_OK ? core::InventoryStorageStatus::ok
                                      : core::InventoryStorageStatus::io_error,

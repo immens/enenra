@@ -101,6 +101,27 @@ menu "Indoor environment station"
             composition remains disabled until protected credentials and local
             captive-passphrase presentation are available.
 
+    config ENENRA_STORAGE_HMAC_PROTECTION
+        bool "Protect project NVS with a pre-provisioned HMAC eFuse key"
+        default n
+        depends on IDF_TARGET_ESP32S3
+        help
+            Initialize only the project-owned enenra_data partition with
+            HMAC-derived NVS encryption keys. This option never generates or
+            burns an eFuse key; startup fails closed unless the selected key
+            block already contains a read-protected HMAC_UP key. Keep this off
+            for explicitly plaintext development builds.
+
+    config ENENRA_STORAGE_HMAC_KEY_ID
+        int "Pre-provisioned HMAC eFuse key ID"
+        range -1 5
+        default -1
+        depends on ENENRA_STORAGE_HMAC_PROTECTION
+        help
+            ESP32-S3 eFuse key ID 0 through 5 provisioned outside firmware.
+            The -1 default deliberately makes a protected build fail at
+            compilation until a build profile selects a concrete block.
+
     config ENENRA_CAPACITY_NETWORK_SETTINGS
         int
         default 4 if ENENRA_SERVICE_NETWORK

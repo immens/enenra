@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.70 |
+| Version | 0.71 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -767,6 +767,7 @@ product may activate one validated persisted profile derived from that factory g
 | UI-034 | The temporary 128 by 64 development display shall consume only the latest complete `StationModel` generation and shall own every display-specific abbreviation, rounding rule, row selection, fixed ASCII layout, and bounded text timing inside its presentation adapter. It shall not add display-oriented fields, conversions, cached display state, or controller types to `StationModel`, evaluator, metric, or driver contracts. While no complete model exists it shall remain blank; afterward it shall present overall attention/action, an available evaluator-ranked subset of canonical CO2/PM/VOC/temperature/humidity/pressure context, metric quality, and a separate hardware-health cue. It shall create no navigation, input path, private task, or environmental assessment rule. |
 | UI-035 | Every visible temporary-OLED row shall contain exactly 25 ASCII columns. The pinned fixed-width `5x7` font advances five pixels, so 25 complete cells use 125 of the 128 horizontal pixels; the target adapter shall verify this font metric during initialization. Row 1 shall alternate the overall condition token and a compact display-specific token for a non-`none` `primary_action`, while keeping the operational/accepted device count and worst device symbol right-aligned. Its device symbols `+`, `.`, `^`, and `!` shall mean all accepted devices operational, ordinary detection/wait, initialization/warm-up, and a degraded/failed/unavailable/manufacturer-fault device respectively. Row 2 shall show the complete default English action text from `AQI-018`, except that such a faulty device shall replace it with that device's model and reason. Row 3 shall remain blank. Rows 4 through 8 shall show up to five expected metrics as fixed-position `attention`, label, right-aligned `IIIIIIII.FF` value, unit, and quality symbol. The attention and label columns shall retain their original positions; the recovered width shall expand the numeric field from seven to eleven characters and shift its decimal anchor, unit, and quality symbol four columns right. `>` means the evaluator reports a non-good current condition for that metric/domain; the final metric symbols `+`, `.`, `^`, and `-` mean valid, temporarily pending/degraded, required warm-up/window, and invalid/stale/unavailable/error respectively. Device, environmental-attention, and metric-quality meanings shall remain independent. Metric rows shall rank by current evaluator severity, then dominant factor, then the stable tie order PM, CO2, TVOC, relative humidity, temperature, pressure; presentation shall not recreate evaluator thresholds. The PM row shall show PM10 when `particulate_condition.factor=pm10`, otherwise PM2.5, falling back to the one present input. |
 | UI-036 | The temporary OLED shall show the overall header phase first and alternate overall/action phases every four seconds only while `primary_action` is non-`none`. A row-2 message of at most 25 characters shall remain static; a longer message shall hold each endpoint for 1.5 seconds and advance by one character every 500 ms. Ordinary metric-value publication shall not restart either phase. The adapter shall retain only bounded display-local value state, service deadlines through the existing station loop, skip unchanged physical frames, and create no private task, queue, dynamically allocated storage, or upstream timing state. |
+| UI-037 | The local system/diagnostics screen shall include a secret-free network-status projection. It shall distinguish networking excluded by the build, no configured station profile with captive access available, captive-only operation, station connection trial, connected station operation, temporary reconnect/degraded operation, AP+STA handover, and a typed network failure. When applicable it shall show bounded non-secret identity/address context such as the configured SSID, `enenra-XXXXXX.local` hostname, and current IPv4 address, plus a suitable recovery/configuration action. It shall never show a station passphrase, owner credential/verifier, or captive passphrase on the ordinary status surface; the volatile captive passphrase remains owned only by the dedicated bootstrap/recovery presentation required by `NET-007`. Exact layout, icons, abbreviations, and signal-strength presentation remain display-specific work under `Q-UI-001`/`Q-UI-003`. |
 
 ## 9. Configuration and persistence
 
@@ -1184,6 +1185,10 @@ before radio work; the 120-second interval is only a successful handover grace p
 Revision note (2026-08-23): version 0.70 fixes one stored WPA2/WPA3-Personal station profile, bounded UTF-8
 credential semantics, hidden-SSID configuration, unsupported security modes, and secret-redacted reads
 (`DEC-121`).
+
+Revision note (2026-08-24): version 0.71 adds `UI-037`, requiring the local system/diagnostics screen to
+show the bounded secret-free network state and applicable non-secret identity/address/failure context while
+keeping captive credentials confined to the dedicated bootstrap/recovery presentation (`DEC-122`).
 
 ## 16. Release baseline and traceability
 

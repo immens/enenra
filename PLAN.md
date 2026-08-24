@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-23
+Last updated: 2026-08-24
 
-Plan status: `NET-BOOTSTRAP-PRESENTATION-01` is complete; no new task is selected.
+Plan status: no task is active; `DATA-HISTORY-01` is the next bounded candidate.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,6 +24,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| SEC-PROTECTED-NVS-01 | `complete` | Build-selected fail-closed HMAC protection for the project NVS partition without implicit eFuse writes |
 | NET-BOOTSTRAP-PRESENTATION-01 | `complete` | Bounded local projection of the volatile captive SSID/passphrase and bootstrap state |
 | NET-RUNTIME-01 | `complete` | Bounded Wi-Fi coordinator and ESP-IDF station/captive radio/IP adapter |
 | NET-CONFIG-01 | `complete` | Fixed-capacity variable values, one secret-safe station profile, and transactional codec/storage behavior |
@@ -53,11 +54,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
 
-## Next task selection
-
-No task packet is active. Select one bounded connected-product slice against its SRS IDs and unresolved
-questions. Do not compose ordinary radio or persist real credentials before the protected-secret storage
-path exists.
+No active task packet. Before starting `DATA-HISTORY-01`, instantiate one bounded packet from its accepted
+`DATA-007` through `DATA-015`/`DEC-117` contract and keep Web/display projection outside that storage task.
 
 ## Blocked task summary: `REQ-I2C-01`
 

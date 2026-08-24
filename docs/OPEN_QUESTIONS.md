@@ -42,7 +42,7 @@
 единственный presentation input и сроки его наблюдения, но не выбирают внешний вид или взаимодействие.
 Поэтому вопросы ниже остаются открытыми до реализации presentation adapter.
 
-17. **Q-UI-001.** Main, per-domain detail и system/diagnostics screen groups, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys и progressive disclosure уже приняты (`DEC-092`, `DEC-099`). После выбора физического дисплея остаются точная content hierarchy внутри этих границ и resolution-specific arrangement.
+17. **Q-UI-001.** Main, per-domain detail и system/diagnostics screen groups, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content для system/diagnostics уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). После выбора физического дисплея остаются точная content hierarchy внутри этих границ и resolution-specific arrangement.
 19. **Q-UI-003.** Общая environmental/device/action semantics между human-facing outputs уже обязательна, и color-only encoding запрещён (`DEC-092`, `DEC-099`). Остаются exact colors, icons, categories, short texts, typography и другие display-specific visual tokens для каждого quality/attention state.
 21. **Q-UI-006.** Manual brightness и night mode приняты через local system/diagnostics или bounded quick panel; ambient auto-dim без выбранного light sensor исключён, scheduled transition требует valid wall clock и valid local time-zone configuration (`DEC-092`, `DEC-093`, `DEC-102`). Остаются defaults/ranges и optional screen-off.
 
@@ -66,6 +66,15 @@ validated generation и может восстановить default. Нужно 
 требуют ли изменения window capacity restart/rebuild вместо live application.
 
 ## P0 — connected security и bootstrap
+
+48. **Q-SEC-003.** Какой конкретный ESP32-S3 eFuse key block резервируем для device-unique `HMAC_UP` key
+и как выглядит owner-run provisioning/acceptance procedure: проверка свободного блока, генерация и
+необратимая запись, подтверждение purpose/read-protection без раскрытия key material, очистка plaintext
+`enenra_data`, первый encrypted enrollment, reboot/readback и passive external-flash evidence? Runtime
+adapter уже умеет только проверить и использовать заранее записанный key и fail-closed при несовпадении;
+никакой build/boot/test/factory-reset flow не должен автоматически писать eFuse. Ответ блокирует
+production provisioning, сохранение реальных credentials и release claim, но не compile-only проверку
+защищённой ветки.
 
 49. **Q-MQTT-001.** Нужны versioned topics/schema, QoS/retain/LWT, cadence, offline/coalescing behavior,
 broker/TLS credential model и окончательное решение по remote commands; до отдельного acceptance команды

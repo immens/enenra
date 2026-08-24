@@ -34,6 +34,7 @@
 #endif
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
+#include "platform/project_nvs_partition.h"
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
@@ -696,14 +697,15 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
 // The ESP-IDF main task has a deliberately small stack. Keep the bounded
 // orchestration state in static storage rather than on that task stack.
 struct StationRuntime {
-  NvsInventoryStorage inventory_storage;
+  ProjectNvsPartition project_storage;
+  NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
 #if CONFIG_ENENRA_OUTPUT_RGB
   presentation::RgbStatusOutput rgb_output{};
 #endif
 #if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   core::ConfigurationRegistry configuration_registry{};
-  NvsConfigurationStorage configuration_storage;
+  NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
 #if CONFIG_ENENRA_OUTPUT_RGB
@@ -1028,14 +1030,13 @@ void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs 
 #if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   runtime.configuration_storage.close();
 #endif
-  const core::InventoryStorageResult erased =
-      runtime.inventory_storage.erase_application_partition();
-  static_cast<void>(runtime.system_control.complete_factory_reset(
-      erased.status == core::InventoryStorageStatus::ok));
+  runtime.inventory_storage.close();
+  const bool erased = runtime.project_storage.erase();
+  static_cast<void>(runtime.system_control.complete_factory_reset(erased));
   log_system_control_snapshot(runtime.system_control);
-  if (erased.status != core::InventoryStorageStatus::ok) {
+  if (!erased) {
     ESP_LOGE(kStationLogTag, "event=system_control.factory_reset_failed detail=0x%08" PRIX32,
-             erased.detail);
+             runtime.project_storage.snapshot().detail);
   }
 }
 
@@ -1619,8 +1620,28 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 void run_sensor_station() noexcept {
   static StationRuntime runtime;
 
-  const bool application_storage_ready = runtime.inventory_storage.initialize();
-  if (!application_storage_ready) {
+  const bool project_storage_ready = runtime.project_storage.initialize();
+  const ProjectNvsSnapshot& project_storage = runtime.project_storage.snapshot();
+  const std::string_view protection = to_string(project_storage.protection);
+  const std::string_view storage_status = to_string(project_storage.status);
+  if (project_storage_ready) {
+    ESP_LOGI(kStationLogTag,
+             "event=storage.project_partition protection=%.*s status=%.*s hmac_key_id=%d",
+             static_cast<int>(protection.size()), protection.data(),
+             static_cast<int>(storage_status.size()), storage_status.data(),
+             static_cast<int>(project_storage.hmac_key_id));
+  } else {
+    ESP_LOGE(
+        kStationLogTag,
+        "event=storage.project_partition_failed protection=%.*s status=%.*s detail=0x%08" PRIX32
+        " hmac_key_id=%d",
+        static_cast<int>(protection.size()), protection.data(),
+        static_cast<int>(storage_status.size()), storage_status.data(), project_storage.detail,
+        static_cast<int>(project_storage.hmac_key_id));
+  }
+  const bool application_storage_ready =
+      project_storage_ready && runtime.inventory_storage.initialize();
+  if (project_storage_ready && !application_storage_ready) {
     ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.inventory_storage.initialization_detail());
   }

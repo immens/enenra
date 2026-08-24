@@ -48,13 +48,14 @@ on later boots, writes roll back on persistence failure, and corrupt or incompat
 explicit safe defaults without overwriting evidence. Host gates, paired build profiles, and a two-boot
 target test passed; disabling RGB removed the setting and its dependency closure.
 
-## `NET-BOOTSTRAP-PRESENTATION-01`
+## `NET-BOOTSTRAP-PRESENTATION-01` (scaffold)
 
-The network runtime now exposes one local-only, non-owning captive-bootstrap snapshot and erases its
+The network runtime exposes one local-only, non-owning captive-bootstrap snapshot and erases its
 runtime-owned activation credential when captive access closes. A separate allocation-free SSD1306
 projector temporarily replaces the retained environmental summary with the exact active SSID/eight-digit
 passphrase plus bounded available, trial, usable-IP, handover, or typed-failure guidance; withdrawal is
 immediate and secrets do not enter `StationModel`, logs, diagnostics, or configuration reads. Focused host
 tests, sanitizers, Clang-Tidy, quick/full gates, default/no-sensors exclusion checks, and the all-optional
-GCC/Clang target graph pass. The 326,080-byte ordinary image was flashed and observed through all five
-sensor warm-up transitions without radio composition, recovery, watchdog, or reboot faults.
+GCC/Clang target graph pass. This is a presentation scaffold, not an end-to-end feature: ordinary firmware
+has no caller that supplies the snapshot. The 326,080-byte ordinary image was flashed and observed through
+all five sensor warm-up transitions without radio composition, recovery, watchdog, or reboot faults.

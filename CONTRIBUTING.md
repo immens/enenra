@@ -90,6 +90,11 @@ exclusion evidence; when changed, it rebuilds both profiles and refreshes exact 
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
 output; do not replace the complete handoff gate with an undocumented subset.
 
+The all-optional profile compile-checks the protected project-NVS path but does not authorize or perform
+eFuse provisioning. Never add an automated key-generation/eFuse-write call to build, boot, test, flash,
+factory-reset, or recovery flow. Any real key provisioning requires the separately accepted owner-run
+`Q-SEC-003` procedure and explicit hardware authorization.
+
 Run `./tools/check-optional-target.sh` after changing optional production code, its Kconfig/CMake or
 dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
 unrelated mandatory-code changes. The default mode reconfigures and incrementally GCC-builds one
