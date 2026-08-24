@@ -120,6 +120,14 @@ assert_diagnostic_baud() {
     done
 }
 
+assert_main_task_stack() {
+    local config="$1"
+    if ! rg -q '^CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192$' "${config}"; then
+        echo "${config} does not retain the measured 8192-byte station/main-task stack." >&2
+        exit 1
+    fi
+}
+
 assert_partition_profile() {
     local config="$1"
     if ! rg -q '^CONFIG_PARTITION_TABLE_CUSTOM=y$' "${config}" ||
@@ -158,18 +166,25 @@ assert_profile_contract() {
         echo "The minimal no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_ENENRA_SERVICE_HISTORY=y$' \
-        "${default_config}" "${no_sensors_config}"; then
-        echo "A maintained non-connected profile unexpectedly enables trend history." >&2
-        exit 1
-    fi
-    if rg -q '^CONFIG_ENENRA_SERVICE_WEB_STATUS=y$' \
-        "${default_config}" "${no_sensors_config}"; then
-        echo "A maintained non-connected profile unexpectedly enables the Web status service." >&2
+    local connected_symbol
+    for connected_symbol in ENENRA_SERVICE_NETWORK ENENRA_SERVICE_HISTORY ENENRA_SERVICE_WEB_STATUS; do
+        if ! rg -q "^CONFIG_${connected_symbol}=y$" "${default_config}"; then
+            echo "The default development profile did not enable CONFIG_${connected_symbol}." >&2
+            exit 1
+        fi
+        if rg -q "^CONFIG_${connected_symbol}=y$" "${no_sensors_config}"; then
+            echo "The minimal no-sensors profile unexpectedly enables CONFIG_${connected_symbol}." >&2
+            exit 1
+        fi
+    done
+    if rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${default_config}"; then
+        echo "The ordinary development profile unexpectedly enables HMAC protection." >&2
         exit 1
     fi
     assert_diagnostic_baud "${default_config}"
     assert_diagnostic_baud "${no_sensors_config}"
+    assert_main_task_stack "${default_config}"
+    assert_main_task_stack "${no_sensors_config}"
     assert_partition_profile "${default_config}"
     assert_partition_profile "${no_sensors_config}"
 
@@ -198,34 +213,74 @@ assert_profile_contract() {
         echo "The minimal image still links U8g2 symbols." >&2
         exit 1
     fi
-    if rg -q 'components/network_service/network_service/network_(configuration|profile|runtime|transition)\.cpp|components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp|main/platform/network/esp_wifi_platform\.cpp' \
-        "${default_build_directory}/build.ninja" \
+    if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'components/network_service/network_service/captive_dns\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'main/platform/network/captive_dns_responder\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' \
+        "${default_build_directory}/build.ninja"; then
+        echo "The default development graph does not compile network runtime, captive DNS, bootstrap, and adapter." >&2
+        exit 1
+    fi
+    if rg -q 'components/network_service/network_service/(captive_dns|network_(configuration|profile|runtime|transition))\.cpp|components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp|main/platform/network/(captive_dns_responder|esp_wifi_platform)\.cpp' \
         "${no_sensors_build_directory}/build.ninja"; then
-        echo "A maintained profile unexpectedly compiles the disabled network policy or bootstrap projection." >&2
+        echo "The minimal graph still compiles the disabled network policy or bootstrap projection." >&2
+        exit 1
+    fi
+    if ! rg -q 'esp_wifi_init|esp_netif_init|esp_netif_sntp_init|mdns_init' \
+        "${default_build_directory}/enenra.map"; then
+        echo "The default development image does not link the Wi-Fi/IP/discovery dependency closure." >&2
+        exit 1
+    fi
+    if ! rg -q '_ZN6enenra7network14NetworkRuntime10initialize' \
+        "${default_build_directory}/enenra.map" ||
+        ! rg -q '_ZN6enenra7station15EspWifiPlatform10initialize' \
+        "${default_build_directory}/enenra.map"; then
+        echo "The default development image does not compose the network runtime and target adapter." >&2
         exit 1
     fi
     if rg -q 'esp_wifi_init|esp_netif_init|esp_netif_sntp_init|mdns_init' \
-        "${default_build_directory}/enenra.map" \
         "${no_sensors_build_directory}/enenra.map"; then
-        echo "A maintained profile unexpectedly links the disabled Wi-Fi/IP/discovery dependency closure." >&2
+        echo "The minimal image still links the disabled Wi-Fi/IP/discovery dependency closure." >&2
+        exit 1
+    fi
+    if rg -q '_ZN6enenra7network14NetworkRuntime10initialize|_ZN6enenra7station15EspWifiPlatform10initialize' \
+        "${no_sensors_build_directory}/enenra.map"; then
+        echo "The minimal image still composes the disabled network runtime or target adapter." >&2
+        exit 1
+    fi
+    if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q '_ZN6enenra7history19TrendHistoryService' \
+        "${default_build_directory}/enenra.map"; then
+        echo "The default development graph does not compile and link trend history." >&2
         exit 1
     fi
     if rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
-        "${default_build_directory}/build.ninja" \
         "${no_sensors_build_directory}/build.ninja" ||
         rg -q '_ZN6enenra7history19TrendHistoryService' \
-        "${default_build_directory}/enenra.map" \
         "${no_sensors_build_directory}/enenra.map"; then
-        echo "A maintained non-connected profile still contains disabled trend history." >&2
+        echo "The minimal image still contains disabled trend history." >&2
+        exit 1
+    fi
+    if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
+        "${default_build_directory}/build.ninja" ||
+        ! rg -q 'main/platform/web/web_status_http\.cpp' "${default_build_directory}/build.ninja" ||
+        ! rg -q 'build-web-assets/web_assets\.cpp' "${default_build_directory}/build.ninja" ||
+        ! rg -q 'httpd_start|httpd_register_err_handler|stream_station_json|_ZN6enenra3web19start_status_server' \
+        "${default_build_directory}/enenra.map"; then
+        echo "The default development graph does not compile and link the Web status/HTTP captive graph." >&2
         exit 1
     fi
     if rg -q 'components/web_status/web_status/status_api\.cpp|main/platform/web/web_status_http\.cpp|build-web-assets/web_assets\.cpp' \
-        "${default_build_directory}/build.ninja" \
         "${no_sensors_build_directory}/build.ninja" ||
-        rg -q 'httpd_start|stream_station_json' \
-        "${default_build_directory}/enenra.map" \
+        rg -q 'httpd_start|httpd_register_err_handler|stream_station_json|_ZN6enenra3web19start_status_server' \
         "${no_sensors_build_directory}/enenra.map"; then
-        echo "A maintained non-connected profile still contains the disabled Web status/HTTP graph." >&2
+        echo "The minimal image still contains the disabled Web status/HTTP graph." >&2
         exit 1
     fi
 

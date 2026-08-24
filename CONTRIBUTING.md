@@ -25,6 +25,11 @@ ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventin
 
 ### Assess existing components before implementing infrastructure
 
+For ESP32 platform, protocol, driver, UI-runtime, storage, security, and build-infrastructure work, the
+minimum mandatory first check is the relevant official Espressif Component Registry entries plus the
+exact pinned ESP-IDF source and examples. Record the result in the active task packet before writing
+production code. An empty or post-hoc assessment means the task is not ready for implementation.
+
 Before writing reusable infrastructure or a protocol that is likely to have an established implementation,
 complete the existing-component assessment defined in `docs/ENGINEERING_BASELINE.md`. Check the pinned
 standard-library/ESP-IDF graph first, then official Espressif or manufacturer repositories/components,

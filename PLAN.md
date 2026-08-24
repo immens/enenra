@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-24
+Last updated: 2026-08-25
 
-Plan status: no implementation task is active.
+Plan status: no implementation task is active; the next bounded slice requires selection.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,10 +24,10 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| NET-WEB-BRINGUP-01 | `ready` | Compose and target-verify captive/LAN Web in the ordinary plaintext development build |
+| NET-WEB-BRINGUP-01 | `complete` | Composed and target-verified captive/LAN Web in the ordinary plaintext development build |
 | SYSTEM-DIAGNOSTICS-DETAIL-01 | `complete` | Read-only build/reset/on-demand resource details and a dedicated Web diagnostics view |
 | SYSTEM-DIAGNOSTICS-STATE-01 | `complete` | Read-only system/startup diagnostics contract, Web route, and Status-page fault disclosure |
-| NET-STANDARD-SERVICES-01 | `complete` | ESP-IDF captive option 114, pinned mDNS, and explicit/default SNTP policy without DHCP option 42 |
+| NET-STANDARD-SERVICES-01 | `complete` | Pinned mDNS and explicit/default SNTP policy without DHCP option 42; the superseded option-114 path was removed by the active task |
 | ENG-CORE-CRC32-01 | `complete` | One shared allocation-free IEEE CRC32 implementation without changing persisted bytes |
 | ENG-COMPONENT-ASSESSMENT-01 | `complete` | Require an existing-component assessment before implementing reusable infrastructure |
 | SEC-PROTECTED-NVS-01 | `complete` | Build-selected fail-closed HMAC protection for the project NVS partition without implicit eFuse writes |
@@ -64,25 +64,10 @@ and open `Q-*` items first.
 
 ## Active task
 
-None. `NET-WEB-BRINGUP-01` is ready and is the next implementation item.
-
-### Ready packet: `NET-WEB-BRINGUP-01`
-
-Requirements: `NET-001`, `NET-002`, `NET-007` through `NET-011`, `WEB-001`, `WEB-004` through `WEB-006`,
-`SEC-002` through `SEC-004`, `DIAG-003`, `TEST-005`; depends on `NET-RUNTIME-01`,
-`NET-STANDARD-SERVICES-01`, `NET-BOOTSTRAP-PRESENTATION-01`, `WEB-STATUS-01`, and
-`SYSTEM-DIAGNOSTICS-DETAIL-01`; blocked by none.
-
-Objective: make the existing read-only connected slice observable on the reference target without HMAC
-provisioning. Reuse the existing coordinator, ESP-IDF Wi-Fi/mDNS/SNTP/HTTP adapters, bootstrap projection,
-history service, and generated Web assets; no new protocol or reusable infrastructure is justified.
-
-Acceptance: the ordinary build enables the existing connected graph with plaintext project NVS and an
-explicit no-protection status; an unconfigured target starts `Enenra-XXXXXX` with the volatile locally
-displayed WPA2 passphrase; captive URI/direct address serves Status, Settings, and Diagnostics with live
-station/history data; credentials never appear in logs or read APIs; local monitoring continues; focused
-host checks, quick gate, target build/flash, and captive smoke test pass. Web mutations, HMAC provisioning,
-RTC, MQTT, weather, and `DIAG-010` remain out of scope.
+No implementation task is active. `NET-WEB-BRINGUP-01` completed with repository gates, target startup,
+iOS captive auto-opening, direct-address access, and unknown-path redirect evidence; its packet is archived
+in [`docs/archive/NET_WEB_BRINGUP_01.md`](docs/archive/NET_WEB_BRINGUP_01.md). Before selecting the next
+slice, check whether `Q-CFG-002`/`Q-CFG-005` block a bounded Web configuration-mutation task.
 
 ## Blocked task summary: `REQ-I2C-01`
 
@@ -120,7 +105,9 @@ Blocked by: none
 - <hardware, memory, interface, and compatibility constraints>
 
 ## Existing-component assessment
-- <strongest candidates and exact reviewed sources/versions, or why this task is exempt>
+- Official Espressif check (mandatory for applicable ESP32 work): <Component Registry and pinned ESP-IDF
+  candidates with exact reviewed sources/versions, or why no official facility applies>
+- Other candidates: <manufacturer/upstream/third-party candidates when warranted>
 - <use/adapt/reject result and material fitness reason>
 
 ## Acceptance checks

@@ -21,8 +21,10 @@ function(enenra_kconfig_symbol_enabled symbol result)
     else()
         set(configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
     endif()
-    if(DEFINED SDKCONFIG AND EXISTS "${SDKCONFIG}")
-        list(APPEND configuration_files "${SDKCONFIG}")
+    if(DEFINED SDKCONFIG)
+        if(EXISTS "${SDKCONFIG}")
+            list(APPEND configuration_files "${SDKCONFIG}")
+        endif()
     elseif(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
         list(APPEND configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
     endif()
@@ -53,6 +55,11 @@ set(ENENRA_NETWORK_COMPONENT_GRAPH ${ENENRA_NETWORK_COMPONENT_GRAPH} CACHE INTER
 enenra_kconfig_symbol_enabled(ENENRA_SERVICE_WEB_STATUS ENENRA_WEB_STATUS_COMPONENT_GRAPH)
 set(ENENRA_WEB_STATUS_COMPONENT_GRAPH ${ENENRA_WEB_STATUS_COMPONENT_GRAPH} CACHE INTERNAL
     "Early Web-status component-graph selection derived from Kconfig inputs" FORCE)
+# Legacy component discovery evaluates component CMake files in a child process before the
+# generated Kconfig variables exist there. Export the already derived selectors so optional
+# target adapters can also become explicit main-component dependencies in that same pass.
+set(ENV{ENENRA_NETWORK_COMPONENT_GRAPH} ${ENENRA_NETWORK_COMPONENT_GRAPH})
+set(ENV{ENENRA_WEB_STATUS_COMPONENT_GRAPH} ${ENENRA_WEB_STATUS_COMPONENT_GRAPH})
 if(ENENRA_NETWORK_COMPONENT_GRAPH)
     set(COMPONENTS main network)
 endif()

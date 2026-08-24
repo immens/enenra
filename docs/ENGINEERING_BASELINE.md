@@ -113,21 +113,24 @@ materially easier to review.
   UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
   generated configuration. Native USB Serial/JTAG remains the preferred secondary path and is
   independent of this UART rate.
-- The target-side `system` diagnostic owner is compiled only by focused/all DEBUG profiles. It uses one
-  statically owned, rate-limited sampler and direct ESP-IDF resource queries; it does not enter sensor or
-  evaluator contracts and does not create a task or allocate. Internal heap, PSRAM, current station-task
-  stack high-water mark, scheduler lateness, and station-cycle wall elapsed time provide bring-up
-  evidence. Direct byte counts are accompanied by rounded current/peak utilization percentages, and the
-  cycle wall total by its rounded observation-window share. Wall elapsed time includes bounded waits and
-  diagnostic work and is never reported as global dual-core CPU utilization; enabling FreeRTOS run-time
-  tracing requires a separate measured decision.
+- Platform/resource diagnostics are presentation-neutral and available on demand through enabled
+  diagnostics clients rather than a serial-only DEBUG sampler. Request-time ESP-IDF queries report
+  internal heap, PSRAM, and requesting-task stack evidence; one allocation-free 30-second station-loop
+  accumulator reports scheduler lateness, serialized station-pass wall time, and station/main-task stack
+  high-water evidence. This creates no sampler task or timer and does not enter sensor/evaluator contracts.
+  Direct byte counts include bounded utilization percentages, while cycle wall share is never reported as
+  global dual-core CPU utilization; enabling FreeRTOS run-time tracing requires a separate measured
+  decision.
 - Release resource checks use the smallest deployable application slot, not total flash: the ordinary
   image is limited to 75% of either 4 MiB slot. The maintained N16R8 partition profile reserves two
   complete OTA app slots plus selection/rollback metadata, but PoC still does not implement OTA
   transport or distribution.
 - After full initialization, configured internal heap and every recurring project-task stack retain at
-  least 25% reserve. Core acquisition, aggregation, evaluation, persistence, and station publication do
-  not depend on PSRAM for correctness; a selected display profile may own bounded PSRAM separately.
+  least 25% reserve. The ordinary connected composition configures the lifetime station/main task at
+  8,192 bytes because nested system-NVS/netif/Wi-Fi/mDNS bring-up overflowed ESP-IDF's 3,584-byte default;
+  the completed reference startup retained 4,976 bytes. Its 6,144-byte Web task retained 2,896 bytes.
+  Core acquisition, aggregation, evaluation, persistence, and station publication do not depend on PSRAM
+  for correctness; a selected display profile may own bounded PSRAM separately.
 - The final actual hardware composition must complete a 72-hour run without an automatic MCU reboot,
   watchdog, deadlock, or progressive resource exhaustion. Repeated component recovery remains bounded;
   a peripheral fault is not a whole-device reboot policy. A seven-day run is useful additional evidence,
@@ -462,8 +465,11 @@ measured decision, hash/license review, and the full repository gate.
   owner confirms its atomic commit. The ESP-IDF adapter keeps driver credentials in RAM, translates
   DHCP/static IPv4 and typed link failures, and bridges the SDK event task through an eight-entry static
   ring consumed at most eight records per service step. Project code adds no task, timer, or allocation.
-  The target adapter now also owns fixed captive-URI and SNTP-name storage, uses ESP-IDF DHCP option 114,
-  and pins official `espressif/mdns` 1.11.3. The managed mDNS responder retains its default 4,096-byte
+  The target adapter now also owns fixed captive-URI and SNTP-name storage, advertises its AP address as
+  DNS, and services bounded wildcard IPv4 DNS plus an unknown-HTTP redirect while captive access is
+  active. It deliberately does not advertise the HTTP root through DHCP option 114 because that option
+  identifies an authenticated HTTPS CAPPORT API, which Enenra does not provide. The adapter pins official
+  `espressif/mdns` 1.11.3. The managed mDNS responder retains its default 4,096-byte
   internal task stack and SDK-owned heap; ESP-IDF SNTP owns its small service allocation without a project
   wait semaphore. These costs exist only when the optional adapter is linked and initialized. Ordinary
   development composition requires local captive-passphrase presentation but is independent from the
@@ -517,6 +523,12 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Dependencies and reproducibility
 
+- **Mandatory official-component gate:** before applicable ESP32 platform, protocol, driver, UI-runtime,
+  storage, security, or build-infrastructure implementation, inspect the relevant official Espressif
+  Component Registry entries and the exact pinned ESP-IDF source/examples. The active task packet records
+  the exact candidates and `use`/`adapt`/`reject` result before production code begins. A missing or
+  post-hoc entry is a workflow failure. Broader manufacturer and third-party search remains proportional
+  to the likelihood and consequence of an established alternative.
 - ESP-IDF remains pinned to v6.0.2 unless a later explicit decision changes it.
 - `THIRD_PARTY_NOTICES.md` is the repository-wide attribution register. Adding, removing, or updating
   incorporated third-party material updates that file in the same change and retains every required

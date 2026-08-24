@@ -51,9 +51,12 @@ credentials and may be shared as a development artifact, but it provides no at-r
 Confirmed factory reset always erases `enenra_data` only; it cannot reset or replace an eFuse key.
 
 Connected feature selection is orthogonal to this storage choice. The ordinary development composition
-may enable the complete implemented Network/History/Web graph with plaintext project NVS; the maintained
-release selects the same product behavior with HMAC protection. `all-optional` and `no-sensors` remain
-engineering verification profiles rather than additional user-facing product variants.
+enables the complete implemented Network/History/Web graph with plaintext project NVS; the maintained
+release selects the same product behavior with HMAC protection. The network adapter manages
+ESP-IDF's default `nvs` partition for
+Wi-Fi. Project settings stay in a separate partition.
+`all-optional` and `no-sensors` remain engineering verification profiles rather than additional
+user-facing product variants.
 
 ## Read-only Web status profile
 
@@ -61,6 +64,11 @@ engineering verification profiles rather than additional user-facing product var
 ESP-IDF HTTP adapter under `main/platform/web/`. The checked-in client sources live under `web/`; Vite
 distribution files, npm packages, and generated C++ byte arrays are ignored outputs. Use the root command
 to validate the lock file, types, and byte-identical double build:
+
+When captive access is active, the network adapter advertises the AP as DNS and services a bounded
+wildcard IPv4 responder from the shared network loop. The Web adapter redirects otherwise unknown HTTP
+paths to `/`; it does not intercept HTTPS or add a second provisioning server. Client auto-opening is
+best effort, while the AP address remains the supported fallback.
 
 ```sh
 ./tools/check-web-assets.sh

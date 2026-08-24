@@ -97,9 +97,9 @@ menu "Indoor environment station"
         default n
         help
             Compile the allocation-free station/captive coordinator, profile
-            policy, and private ESP-IDF radio/IP adapter. Ordinary-image radio
-            composition remains disabled until protected credentials and local
-            captive-passphrase presentation are available.
+            policy, and private ESP-IDF radio/IP adapter. The ordinary
+            development composition uses explicitly plaintext project NVS;
+            maintained releases select HMAC protection independently.
 
     config ENENRA_SERVICE_HISTORY
         bool "Enable the volatile 24-hour trend-history service"

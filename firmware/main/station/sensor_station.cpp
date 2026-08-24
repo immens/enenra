@@ -34,6 +34,7 @@
 #endif
 #if CONFIG_ENENRA_SERVICE_NETWORK
 #include "enenra/network/network_configuration.h"
+#include "enenra/network/network_runtime.h"
 #endif
 #if CONFIG_ENENRA_OUTPUT_RGB
 #include "enenra/presentation/rgb_led.h"
@@ -45,6 +46,9 @@
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
 #include "platform/project_nvs_partition.h"
+#if CONFIG_ENENRA_SERVICE_NETWORK
+#include "platform/network/esp_wifi_platform.h"
+#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
@@ -81,6 +85,9 @@ constexpr char kDriverInputLogTag[] = "driver_input";
 #if CONFIG_ENENRA_SERVICE_HISTORY
 constexpr char kHistoryLogTag[] = "history";
 #endif
+#if CONFIG_ENENRA_SERVICE_NETWORK
+constexpr char kNetworkLogTag[] = "network";
+#endif
 constexpr char kPhaseCanonical[] = "canonical";
 constexpr char kPhaseEvaluation[] = "evaluation";
 constexpr char kPhaseInput[] = "input";
@@ -90,6 +97,9 @@ constexpr char kPhaseSnapshot[] = "snapshot";
 constexpr char kPhaseSource[] = "source";
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
+#if CONFIG_ENENRA_SERVICE_NETWORK
+constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
+#endif
 
 // Monotonic scheduling and compile-time diagnostic selection.
 struct CycleId {
@@ -137,6 +147,9 @@ constexpr bool kAggregatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kAggregatorLogTag);
 constexpr bool kEvaluatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kEvaluatorLogTag);
+#if CONFIG_ENENRA_SERVICE_NETWORK
+constexpr bool kNetworkDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kNetworkLogTag);
+#endif
 #endif
 
 [[nodiscard]] core::MonotonicTimeMs monotonic_ms() noexcept {
@@ -704,8 +717,10 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
 };
 #endif
 
-// The ESP-IDF main task has a deliberately small stack. Keep the bounded
-// orchestration state in static storage rather than on that task stack.
+// Keep the bounded lifetime orchestration state in static storage rather than on the station/main
+// stack. Declaration order also preserves the non-owning constructor dependencies between adjacent
+// members; minimizing padding by reordering those owners would make their lifetime contract less
+// explicit. NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 struct StationRuntime {
   ProjectNvsPartition project_storage;
   NvsInventoryStorage inventory_storage{project_storage};
@@ -738,6 +753,14 @@ struct StationRuntime {
   core::StationModel station_model{};
 #if CONFIG_ENENRA_SERVICE_HISTORY
   history::TrendHistoryService trend_history{};
+#endif
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  EspWifiPlatform network_platform;
+  EspNetworkEntropy network_entropy{};
+  network::NetworkRuntime network_runtime{network_platform, network_entropy};
+  network::StationNetworkConfiguration network_configuration{};
+  core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
+  bool network_started{};
 #endif
 #if CONFIG_ENENRA_SERVICE_WEB_STATUS
   core::SystemHealthSnapshot system_health{};
@@ -775,6 +798,79 @@ struct StationRuntime {
   bool has_logged_absolute_humidity{};
 #endif
 };
+
+#if CONFIG_ENENRA_SERVICE_NETWORK
+void publish_network_bootstrap(StationRuntime& runtime,
+                               const core::MonotonicTimeMs now_ms) noexcept {
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+  const network::NetworkBootstrapPresentationSnapshot& bootstrap =
+      runtime.network_runtime.bootstrap_presentation();
+  runtime.ssd1306_output.publish_bootstrap(&bootstrap, now_ms);
+#else
+  static_cast<void>(runtime);
+  static_cast<void>(now_ms);
+#endif
+}
+
+void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  if (!runtime.network_started || now_ms < runtime.network_next_service_ms) {
+    return;
+  }
+  runtime.network_runtime.service(now_ms);
+  runtime.network_next_service_ms =
+      std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
+               runtime.network_runtime.snapshot().next_action_ms);
+  publish_network_bootstrap(runtime, now_ms);
+}
+
+// ESP-IDF logging macros expand to nested level checks; the source-level startup flow remains
+// bounded. NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] bool initialize_network(StationRuntime& runtime) noexcept {
+  const core::ConfigurationSnapshot* const snapshot = runtime.configuration_service.current();
+  if (snapshot == nullptr ||
+      network::read_network_configuration(*snapshot, runtime.network_configuration) !=
+          network::NetworkConfigurationStatus::ok) {
+    ESP_LOGE(kStationLogTag, "event=network.configuration_unavailable");
+    return false;
+  }
+
+  std::uint32_t mac_suffix{};
+  if (!EspWifiPlatform::read_station_mac_suffix(mac_suffix)) {
+    ESP_LOGE(kStationLogTag, "event=network.identity_unavailable");
+    return false;
+  }
+  const network::NetworkRuntimeResult result =
+      runtime.network_runtime.initialize(runtime.network_configuration, mac_suffix);
+  if (!result.succeeded()) {
+    ESP_LOGE(kStationLogTag, "event=network.start_failed status=%u detail=0x%08" PRIX32,
+             static_cast<unsigned>(result.status), result.detail);
+    return false;
+  }
+
+  runtime.network_started = true;
+  runtime.network_next_service_ms = monotonic_ms();
+  const std::string_view protection = to_string(runtime.project_storage.snapshot().protection);
+  const network::CaptiveAccessConfiguration* const captive =
+      runtime.network_runtime.captive_configuration();
+  if (captive != nullptr) {
+    ESP_LOGI(kStationLogTag, "event=network.started mode=captive ssid=%.*s protection=%.*s",
+             static_cast<int>(captive->ssid.view().size()), captive->ssid.view().data(),
+             static_cast<int>(protection.size()), protection.data());
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+    if constexpr (kNetworkDebugEnabled) {
+      ESP_LOGD(kNetworkLogTag, "event=network.captive_access passphrase=%.*s sensitive=true",
+               static_cast<int>(captive->passphrase.view().size()),
+               captive->passphrase.view().data());
+    }
+#endif
+  } else {
+    ESP_LOGI(kStationLogTag, "event=network.started mode=station protection=%.*s",
+             static_cast<int>(protection.size()), protection.data());
+  }
+  service_network(runtime, monotonic_ms());
+  return true;
+}
+#endif
 
 #if CONFIG_ENENRA_SERVICE_WEB_STATUS
 void observe_station_loop(StationRuntime& runtime,
@@ -838,12 +934,26 @@ void wait_until_startup_deadline(StationRuntime& runtime,
                                  const core::MonotonicTimeMs deadline_ms) noexcept {
   while (monotonic_ms() < deadline_ms) {
     core::MonotonicTimeMs next_action_ms = deadline_ms;
+#if CONFIG_ENENRA_SERVICE_NETWORK
+    if (runtime.network_started) {
+      next_action_ms = std::min(next_action_ms, runtime.network_next_service_ms);
+    }
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
     next_action_ms = std::min(next_action_ms, runtime.rgb_output.next_action_ms());
 #endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+    next_action_ms = std::min(next_action_ms, runtime.ssd1306_output.next_action_ms());
+#endif
     wait_until(next_action_ms);
+#if CONFIG_ENENRA_SERVICE_NETWORK
+    service_network(runtime, monotonic_ms());
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(monotonic_ms());
+#endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+    runtime.ssd1306_output.service(monotonic_ms());
 #endif
   }
 }
@@ -1191,6 +1301,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
 #endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
+#endif
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  if (runtime.network_started) {
+    deadline = std::min(deadline, runtime.network_next_service_ms);
+  }
 #endif
   return deadline;
 }
@@ -1829,8 +1944,12 @@ void run_sensor_station() noexcept {
              profile::kSystemI2cBusHardware.controller);
   }
 #endif
+#if CONFIG_ENENRA_SERVICE_NETWORK
+  const bool network_ready = initialize_network(runtime);
+#endif
 #if CONFIG_ENENRA_SERVICE_WEB_STATUS
-  if (!web::start_status_server(runtime.trend_history, runtime.configuration_registry,
+  if (!network_ready ||
+      !web::start_status_server(runtime.trend_history, runtime.configuration_registry,
                                 runtime.configuration_service.current(), runtime.system_health)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
@@ -1865,13 +1984,37 @@ void run_sensor_station() noexcept {
 #endif
   if (!station_ready) {
     runtime.bus.shutdown();
+#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_SERVICE_NETWORK
 #if CONFIG_ENENRA_OUTPUT_RGB
     if (runtime.rgb_output.initialized()) {
       runtime.rgb_output.set_system_faults({.inventory = true, .storage = true}, monotonic_ms());
-      while (true) {
-        wait_until(runtime.rgb_output.next_action_ms());
-        runtime.rgb_output.service(monotonic_ms());
+    }
+#endif
+    while (true) {
+      const core::MonotonicTimeMs now_ms = monotonic_ms();
+      core::MonotonicTimeMs deadline = core::monotonic_deadline_after(now_ms, 1'000U);
+#if CONFIG_ENENRA_SERVICE_NETWORK
+      if (runtime.network_started) {
+        deadline = std::min(deadline, runtime.network_next_service_ms);
       }
+#endif
+#if CONFIG_ENENRA_OUTPUT_RGB
+      deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
+#endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+      deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
+#endif
+      wait_until(deadline);
+      const core::MonotonicTimeMs service_ms = monotonic_ms();
+#if CONFIG_ENENRA_SERVICE_NETWORK
+      service_network(runtime, service_ms);
+#endif
+#if CONFIG_ENENRA_OUTPUT_RGB
+      runtime.rgb_output.service(service_ms);
+#endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+      runtime.ssd1306_output.service(service_ms);
+#endif
     }
 #endif
     return;
@@ -1882,6 +2025,9 @@ void run_sensor_station() noexcept {
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
+#if CONFIG_ENENRA_SERVICE_NETWORK
+    service_network(runtime, now_ms);
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(now_ms);
 #endif
@@ -1946,7 +2092,8 @@ void run_sensor_station() noexcept {
       if (published_model != nullptr) {
 #if CONFIG_ENENRA_SERVICE_WEB_STATUS
         const history::TrendHistoryStatus history_status =
-            web::ingest_status_history(*published_model);
+            web::status_server_running() ? web::ingest_status_history(*published_model)
+                                         : runtime.trend_history.ingest(*published_model);
 #else
         const history::TrendHistoryStatus history_status =
             runtime.trend_history.ingest(*published_model);

@@ -1,13 +1,13 @@
 # Network runtime integration
 
-Status: implemented foundation and standard target services; product composition intentionally gated
+The default development build includes the network coordinator.
 
-Requirements: `NET-001` through `NET-005`, `NET-007` through `NET-011`, `NFR-001`, `TEST-005`
+Requirements: `NET-001` through `NET-005`, `NET-007` through `NET-012`, `NFR-001`, `TEST-005`
 
-This note explains the allocation-free network coordinator and the private ESP-IDF adapter. Product
-behavior remains normative only in `SRS.md`; shared captive/LAN HTTP, optional legacy captive-DNS
-compatibility, RTC propagation, protected secret storage, and local bootstrap rendering remain separate
-owners.
+This note explains the allocation-free network coordinator, its private ESP-IDF adapter, and ordinary
+station composition. Product behavior remains normative only in `SRS.md`; Web handlers, RTC propagation,
+protected secret storage, and local bootstrap rendering remain separate owners. Bounded legacy captive
+discovery reuses the same AP and Web service; it is not a second provisioning implementation.
 
 ## Ownership
 
@@ -22,9 +22,14 @@ event loop/netifs/Wi-Fi driver, and exposes their events through an eight-entry 
 Each `service()` call handles up to eight queued events. A saturating counter in the runtime
 snapshot records overflow. The adapter never allocates a second queue or blocks sensor work.
 
-The coordinator owns no task or timer. Its eventual product composer calls `service(monotonic_ms)` from a
-bounded network execution context and schedules the next monotonic deadline returned in the snapshot.
-ESP-IDF's internal event task only copies small typed events into the fixed ring.
+While captive access is active, the private adapter also owns one non-blocking UDP socket and one
+528-byte fixed packet buffer. Each network service pass processes a bounded number of DNS datagrams on
+the existing station/main task. It creates no task, semaphore, timer, forwarding path, or project-owned
+allocation.
+
+The coordinator owns no task or timer. `StationRuntime` calls `service(monotonic_ms)` from the existing
+station/main task at a bounded 100 ms maximum cadence and includes the next monotonic network deadline in
+the common scheduler. ESP-IDF's internal event task only copies small typed events into the fixed ring.
 
 ## Independent state dimensions
 
@@ -81,9 +86,12 @@ the runtime object's fixed RAM only until captive access closes.
 
 The target adapter:
 
+- initializes ESP-IDF's default 32 KiB system `nvs` partition before Wi-Fi and owns its matching
+  deinitialization independently from project-owned `enenra_data`; the standard ESP-IDF
+  no-free-pages/new-version recovery erases and reinitializes only this system partition;
 - creates station and AP netifs once and selects `STA`, `AP`, or `APSTA` mode as commanded;
-- publishes the application-owned AP URI through DHCP captive-portal option 114 without a DNS-redirect
-  task or heap-owned URI;
+- advertises the AP address as the DHCP DNS server and starts/stops the bounded wildcard IPv4 responder
+  with captive access;
 - sets one WPA2/WPA3-capable Personal station configuration without driver-owned retries;
 - applies DHCP or the already validated static address, prefix, gateway, and two DNS slots;
 - initializes the pinned official Espressif mDNS responder as `enenra-XXXXXX.local`;
@@ -101,16 +109,31 @@ ESP-IDF's SNTP service updates MCU wall time directly after a successful respons
 time to the external RTC remains the wall-clock service's responsibility. A transport that has not yet
 synchronized remains `synchronizing`; this adapter does not invent a competing retry timer around lwIP's
 standard bounded polling. HTTP connection limits and configuration commit wiring remain with their own
-service/adapters. Option 114 is the standard captive-discovery hint; a separate legacy DNS interception
-fallback is intentionally not implied.
+service/adapters. DHCP option 114 is deliberately absent because the accepted HTTP-only root is not an
+HTTPS RFC 8908 CAPPORT API.
+
+## Legacy captive discovery
+
+The DNS parser accepts one bounded, uncompressed Internet-class question. An IPv4 `A` query receives one
+authoritative answer containing the captive AP address; another valid type receives a successful response
+without an invented answer, and malformed, compressed, multi-question, or oversized input is discarded.
+The responder never forwards traffic and closes its socket when captive access ends.
+
+The shared HTTP server installs one ESP-IDF 404 error handler after its ordinary asset/API routes.
+Otherwise unknown requests receive `302 Found`, `Location: /`, a non-empty local HTML body, and explicit
+`no-store`/`no-cache` headers. The known root and API routes remain unchanged, HTTPS is not intercepted,
+and direct AP-address access remains the deterministic fallback when an OS declines to open its portal
+assistant.
 
 ## Local bootstrap presentation
 
 `NetworkRuntime::bootstrap_presentation()` is the only secret-bearing presentation contract. It exposes
 a non-owning view of the current captive configuration together with the captive state and one typed
 failure category only while that activation remains applicable. It is separate from `NetworkRuntimeSnapshot`,
-`StationModel`, configuration-client reads, logs, diagnostics, and future generic Web projections. Closing
-the AP clears the runtime-owned captive configuration and withdraws the view.
+`StationModel`, configuration-client reads, ordinary logs, diagnostics, and future generic Web projections.
+A deliberately selected `network` DEBUG build may copy the current volatile passphrase into one sensitive
+UART record for local bring-up; INFO builds and every API remain secret-free. Closing the AP clears the
+runtime-owned captive configuration and withdraws the view.
 
 The temporary SSD1306 adapter copies this view only into one replaceable 25-column local frame. It shows
 the exact SSID/eight digits during available, candidate trial, ready-to-commit, and 120-second handover
@@ -119,13 +142,20 @@ and platform failures. Bootstrap content has display priority over the retained 
 withdrawal immediately schedules replacement by that summary. The projector owns wording and geometry,
 not network policy, persistence, or state transitions.
 
-## Composition gate
+## Composition and exclusion
 
-`ENENRA_SERVICE_NETWORK` compiles the coordinator and target adapter but defaults off. The ordinary
-firmware must not initialize it yet. The local passphrase projection is now implemented, but product
-composition and acceptance of real persisted credentials remain separate work gated by the required
-HMAC-NVS provisioning/readout path. Host fakes and the network-enabled target build validate this
-foundation without storing a real secret or changing eFuses.
+`ENENRA_SERVICE_NETWORK` compiles the coordinator and target adapter. The ordinary development profile
+enables it together with volatile history and the read-only Web service while explicitly keeping project
+NVS plaintext. Captive versus station mode follows the validated stored profile; it is not another build
+variant. Maintained release artifacts select HMAC-backed project storage independently and remain gated by
+the provisioning/readout acceptance in `Q-SEC-003`. No development or network startup path changes an
+eFuse.
+
+Network initialization precedes sensor discovery so captive status is available during longer sensor
+warm-up. Web starts only after network initialization succeeds. The same scheduler continues to service
+network/bootstrap output during discovery waits, ordinary acquisition, and a sensor-pipeline startup
+fault. A complete published `StationModel` is ingested into the same fixed trend service whether or not
+the HTTP adapter is currently available.
 
 The optional target graph pins `espressif/mdns` 1.11.3. Its managed runtime owns the standard responder
 task and heap; project-owned network policy, URI/server strings, events, and snapshots remain fixed
@@ -137,6 +167,13 @@ are available to component CMake code. A small project-level CMake helper theref
 `sdkconfig` or ordered `SDKCONFIG_DEFAULTS` inputs before `project()`. It selects the optional component
 graph from the same `ENENRA_SERVICE_NETWORK` setting; there is no second user-facing build flag. When the
 setting is off, neither the project network sources nor the ESP Wi-Fi/IP dependency closure is discovered,
-compiled, or linked. Maintained profile maps additionally reject Wi-Fi/netif runtime symbols in disabled
-images. `./tools/check-optional-target.sh` is the canonical GCC network-on check and is required after
-network source/Kconfig/CMake/dependency changes and before release/sign-off, not after unrelated work.
+compiled, or linked. The paired default/no-sensors profile gate proves positive composition and negative
+source/map exclusion without enumerating every optional-feature combination.
+
+The reference target run on 2026-08-24 started captive AP `Enenra-XXXXXX`, DHCP, mDNS, the eight-route Web
+server, OLED bootstrap projection, and all five accepted sensor paths without reset or stack overflow.
+On-demand diagnostics after complete initialization reported 4,976 of 8,192 station/main-task stack bytes
+free (39.26% peak use), 2,896 of 6,144 Web-task bytes free (52.86% peak use), and 166,515 of 303,771 internal
+heap bytes free. These bounded observations satisfy the current 25% reserve requirement; the 72-hour run
+and final connected-release profile remain separate acceptance evidence. That run predates the bounded
+legacy DNS/redirect compatibility path, which requires a new owner captive-popup smoke test.

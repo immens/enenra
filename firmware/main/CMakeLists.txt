@@ -4,6 +4,12 @@ set(main_required_components
     esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log network_service nvs_flash
     diagnostics trend_history web_status
 )
+if("$ENV{ENENRA_NETWORK_COMPONENT_GRAPH}" STREQUAL "TRUE")
+    list(APPEND main_required_components network)
+endif()
+if("$ENV{ENENRA_WEB_STATUS_COMPONENT_GRAPH}" STREQUAL "TRUE")
+    list(APPEND main_required_components web)
+endif()
 if(CONFIG_ENENRA_SENSOR_STATION)
     list(APPEND main_source_directories "platform" "station")
 endif()

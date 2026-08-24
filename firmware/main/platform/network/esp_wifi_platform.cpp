@@ -4,18 +4,22 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 
 #include "esp_err.h"
+#include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
 #include "mdns.h"
+#include "nvs_flash.h"
 
 namespace enenra::station {
 namespace {
+
+constexpr char kLogTag[] = "network";
 
 [[nodiscard]] network::NetworkPlatformResult failure(const network::NetworkPlatformStatus status,
                                                      const esp_err_t detail) noexcept {
@@ -68,6 +72,22 @@ namespace {
   return ESP_IP4TOADDR(address.octets[0], address.octets[1], address.octets[2], address.octets[3]);
 }
 
+// ESP-IDF logging macros expand to nested level checks; the source-level recovery flow has two
+// branches. NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] esp_err_t initialize_system_nvs(bool& initialized) noexcept {
+  esp_err_t status = nvs_flash_init();
+  if (status == ESP_ERR_NVS_NO_FREE_PAGES || status == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    ESP_LOGW(kLogTag, "event=network.system_nvs_reinitialized reason=0x%08lX",
+             static_cast<unsigned long>(status));
+    status = nvs_flash_erase();
+    if (status == ESP_OK) {
+      status = nvs_flash_init();
+    }
+  }
+  initialized = status == ESP_OK;
+  return status;
+}
+
 }  // namespace
 
 bool EspNetworkEntropy::random_u32(std::uint32_t& value) noexcept {
@@ -77,12 +97,27 @@ bool EspNetworkEntropy::random_u32(std::uint32_t& value) noexcept {
 
 EspWifiPlatform::~EspWifiPlatform() { shutdown(); }
 
+bool EspWifiPlatform::read_station_mac_suffix(std::uint32_t& output) noexcept {
+  std::array<std::uint8_t, 6> address{};
+  if (esp_read_mac(address.data(), ESP_MAC_WIFI_STA) != ESP_OK) {
+    output = 0U;
+    return false;
+  }
+  output = (static_cast<std::uint32_t>(address[3]) << 16U) |
+           (static_cast<std::uint32_t>(address[4]) << 8U) | static_cast<std::uint32_t>(address[5]);
+  return true;
+}
+
 network::NetworkPlatformResult EspWifiPlatform::initialize(
     const network::DeviceNetworkNames& names) noexcept {
   if (initialized_) {
     return {};
   }
-  esp_err_t status = esp_netif_init();
+  esp_err_t status = initialize_system_nvs(system_nvs_initialized_);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::initialization_failed, status);
+  }
+  status = esp_netif_init();
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::initialization_failed, status);
   }
@@ -173,15 +208,26 @@ network::NetworkPlatformResult EspWifiPlatform::start_captive(
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
   }
-  result = configure_captive_portal_uri();
+  result = configure_captive_dns_offer();
   if (!result.succeeded()) {
     return result;
   }
   result = ensure_started();
-  if (result.succeeded()) {
-    captive_enabled_ = true;
+  if (!result.succeeded()) {
+    return result;
   }
-  return result;
+  const esp_err_t dns_status = captive_dns_responder_.start(*captive_netif_);
+  if (dns_status != ESP_OK) {
+    if (station_enabled_) {
+      static_cast<void>(set_mode(true, false));
+    } else if (wifi_started_) {
+      static_cast<void>(esp_wifi_stop());
+      wifi_started_ = false;
+    }
+    return failure(network::NetworkPlatformStatus::command_failed, dns_status);
+  }
+  captive_enabled_ = true;
+  return {};
 }
 
 network::NetworkPlatformResult EspWifiPlatform::stop_captive() noexcept {
@@ -203,6 +249,7 @@ network::NetworkPlatformResult EspWifiPlatform::stop_captive() noexcept {
     }
     wifi_started_ = false;
   }
+  captive_dns_responder_.stop();
   captive_enabled_ = false;
   return {};
 }
@@ -233,6 +280,9 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
   network::NetworkPlatformResult result = set_mode(true, retain_captive);
   if (!result.succeeded()) {
     return result;
+  }
+  if (!retain_captive) {
+    captive_dns_responder_.stop();
   }
 
   wifi_config_t wifi_configuration{};
@@ -311,6 +361,7 @@ network::NetworkPlatformResult EspWifiPlatform::connect_station() noexcept {
 }
 
 bool EspWifiPlatform::poll_event(network::NetworkPlatformEvent& event) noexcept {
+  captive_dns_responder_.service();
   taskENTER_CRITICAL(&event_lock_);
   if (event_size_ == 0U) {
     taskEXIT_CRITICAL(&event_lock_);
@@ -376,24 +427,27 @@ network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
   return {};
 }
 
-network::NetworkPlatformResult EspWifiPlatform::configure_captive_portal_uri() noexcept {
+network::NetworkPlatformResult EspWifiPlatform::configure_captive_dns_offer() noexcept {
   esp_netif_ip_info_t ip{};
   esp_err_t status = esp_netif_get_ip_info(captive_netif_, &ip);
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
-  }
-  const int length = std::snprintf(captive_portal_uri_.data(), captive_portal_uri_.size(),
-                                   "http://" IPSTR, IP2STR(&ip.ip));
-  if (length <= 0 || static_cast<std::size_t>(length) >= captive_portal_uri_.size()) {
-    return {.status = network::NetworkPlatformStatus::invalid_configuration};
   }
 
   status = esp_netif_dhcps_stop(captive_netif_);
   if (status != ESP_OK && status != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
   }
-  status = esp_netif_dhcps_option(captive_netif_, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI,
-                                  captive_portal_uri_.data(), static_cast<std::uint32_t>(length));
+
+  esp_netif_dns_info_t dns{};
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  dns.ip.u_addr.ip4.addr = ip.ip.addr;
+  status = esp_netif_set_dns_info(captive_netif_, ESP_NETIF_DNS_MAIN, &dns);
+  std::uint8_t offer_dns = 1U;
+  if (status == ESP_OK) {
+    status = esp_netif_dhcps_option(captive_netif_, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER,
+                                    &offer_dns, sizeof(offer_dns));
+  }
   const esp_err_t start_status = esp_netif_dhcps_start(captive_netif_);
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
@@ -511,6 +565,7 @@ void EspWifiPlatform::enqueue(const network::NetworkPlatformEvent event) noexcep
 
 void EspWifiPlatform::shutdown() noexcept {
   stop_sntp();
+  captive_dns_responder_.stop();
   if (sntp_event_instance_ != nullptr) {
     static_cast<void>(esp_event_handler_instance_unregister(NETIF_SNTP_EVENT, ESP_EVENT_ANY_ID,
                                                             sntp_event_instance_));
@@ -549,6 +604,10 @@ void EspWifiPlatform::shutdown() noexcept {
   if (event_loop_owned_) {
     static_cast<void>(esp_event_loop_delete_default());
     event_loop_owned_ = false;
+  }
+  if (system_nvs_initialized_) {
+    static_cast<void>(nvs_flash_deinit());
+    system_nvs_initialized_ = false;
   }
   initialized_ = false;
   station_enabled_ = false;

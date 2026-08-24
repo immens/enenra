@@ -261,6 +261,13 @@ state retain a separate 32 KiB `nvs`; 8 KiB `otadata`, a reserved 128 KiB coredu
 slots are outside both state domains. No factory app is present, and unused flash remains deliberately
 unallocated.
 
+The private network adapter is the lifecycle owner of ESP-IDF's default system `nvs`: it initializes that
+partition before netif/Wi-Fi, applies ESP-IDF's standard erase-and-reinitialize recovery only for
+no-free-pages or incompatible-version errors, and deinitializes it with the network platform. This path
+never opens, erases, migrates, or changes the protection mode of `enenra_data`. Project factory reset
+therefore remains scoped to project state, while an incompatible system partition may independently lose
+only ESP-IDF-owned state needed to rebuild the radio stack.
+
 `ProjectNvsPartition` is the single target-side initialization and erase owner for `enenra_data`.
 Configuration and inventory adapters receive it by non-owning reference and refuse to open a namespace
 until that owner reports `ready`; neither adapter initializes or erases the partition independently. The
@@ -861,12 +868,15 @@ dimensions and depends on project-owned `INetworkPlatform` and `INetworkEntropy`
 timer, storage, Web handler, or ESP-IDF type. The private ESP-IDF adapter applies station/AP/AP+STA modes,
 RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events through an eight-entry static
 ring; one service step consumes at most eight events and reports saturating overflow. The adapter compiles
-behind `ENENRA_SERVICE_NETWORK`. A narrow network-owned local bootstrap snapshot and temporary SSD1306
-projection exist. The all-optional compile profile also starts the read-only HTTP adapter, but no current
-ordinary profile starts the radio. This is an incomplete composition slice rather than a security-policy
-gate: an explicitly plaintext development build may persist development credentials and shall report that
-it provides no at-rest protection. HMAC provisioning remains an independent maintained-release concern.
-Detailed network integration flow and exclusions are documented in `NETWORK_RUNTIME.md`.
+behind `ENENRA_SERVICE_NETWORK`. During captive access it also advertises the AP as DNS and services a
+bounded wildcard IPv4 responder from the same scheduler using one non-blocking socket and one fixed
+528-byte packet buffer. The ordinary development profile composes the adapter before sensor discovery
+and starts the read-only HTTP adapter after successful network initialization. A narrow network-owned
+local bootstrap snapshot drives the temporary SSD1306 projection during captive operation. The same
+default profile ingests complete station generations into volatile trend history and serves them over the
+private Web API while explicitly reporting plaintext project storage. HMAC provisioning remains an
+independent maintained-release concern. Detailed network integration flow, system-NVS ownership,
+resource evidence, and exclusions are documented in `NETWORK_RUNTIME.md`.
 
 Ordinary and expert Web modes are progressive disclosure over one owner authority and one registry, not
 login roles. A setting's disclosure level does not change its validation, persistence, or authorization.
@@ -908,9 +918,10 @@ The implemented read-only Web slice has three boundaries. `web_status` contains 
 allocation-free station/history/configuration/system-health/platform-diagnostics JSON encoders and a target-neutral runtime
 seam. Generic setting types are projected from registry descriptors, while the network owner decodes its
 structured IP/SNTP value; opaque persisted bytes are never a Web contract. The target-only `web`
-component owns ESP-IDF HTTP configuration, eight handlers, four static mutexes, and bounded latest/request
-copies for station, configuration, and system-health snapshots; it is absent with the positive Kconfig
-option. Human-readable Preact sources under `firmware/web` consume `/api/station`, `/api/history`,
+component owns ESP-IDF HTTP configuration, eight ordinary handlers, one 404-to-root captive fallback,
+four static mutexes, and bounded latest/request copies for station, configuration, and system-health
+snapshots; it is absent with the positive Kconfig option. Human-readable Preact sources under
+`firmware/web` consume `/api/station`, `/api/history`,
 `/api/config`, `/api/diagnostics/system`, and `/api/diagnostics/platform`; deterministic generated gzip
 arrays enter flash but not source control.
 
@@ -969,11 +980,10 @@ or unreadable configuration remains a reported storage fault and is not silently
 condition is retained in the independent `SystemHealthSnapshot` even though a usable safe-default
 configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
 update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
-generation if persistence fails. The current network slice has a compile-verified private ESP-IDF
-station/AP/IP applier and a host-tested coordinator. The separate read-only Web client/HTTP slice is
-composed only in the all-optional verification profile; ordinary radio startup/composition, Web
-mutations, and HMAC/eFuse provisioning remain absent. Plaintext development credential persistence is
-permitted but not yet connected to an ordinary running radio. Network defaults remain unconfigured/DHCP.
+generation if persistence fails. The ordinary development profile now composes the private ESP-IDF
+station/AP/IP adapter, host-tested coordinator, read-only Web client/HTTP adapter, and volatile history
+with explicitly plaintext project storage. Network defaults remain unconfigured/DHCP and therefore start
+captive access on a clean generation. Web mutations and HMAC/eFuse provisioning remain absent.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -1013,8 +1023,8 @@ The following accepted or deferred paths remain outside the currently implemente
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
-- network product composition, RTC propagation from synchronized MCU wall time, owner authorization,
-  configuration mutations in the common local Web UI, and the history HTTP/JSON projection;
+- RTC propagation from synchronized MCU wall time, owner authorization, and configuration mutations in
+  the common local Web UI;
 - MQTT telemetry and the Open-Meteo-backed external-weather service;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.

@@ -124,6 +124,24 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   return httpd_resp_send(request, body.data(), body.size());
 }
 
+[[nodiscard]] esp_err_t captive_fallback_handler(httpd_req_t* const request,
+                                                 const httpd_err_code_t error) noexcept {
+  if (error != HTTPD_404_NOT_FOUND) {
+    return ESP_FAIL;
+  }
+  constexpr std::string_view body{
+      "<!doctype html><meta charset=utf-8><title>Enenra</title>"
+      "<p><a href=\"/\">Open Enenra</a></p>"};
+  if (httpd_resp_set_status(request, "302 Found") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Location", "/") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Cache-Control", "no-store, max-age=0") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Pragma", "no-cache") != ESP_OK ||
+      httpd_resp_set_type(request, "text/html; charset=utf-8") != ESP_OK) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send(request, body.data(), body.size());
+}
+
 [[nodiscard]] bool copy_station(TargetState& state, core::StationSnapshot& output,
                                 bool& available) noexcept {
   if (!take(state.station_mutex, kRequestLockWaitTicks)) {
@@ -416,11 +434,13 @@ void give(const SemaphoreHandle_t mutex) noexcept {
       return false;
     }
   }
-  return true;
+  return httpd_register_err_handler(state.server, HTTPD_404_NOT_FOUND, captive_fallback_handler) ==
+         ESP_OK;
 }
 
 void log_server_started() noexcept {
-  ESP_LOGI(kLogTag, "event=web_status.started connections=6 routes=8 mutations=0");
+  ESP_LOGI(kLogTag,
+           "event=web_status.started connections=6 routes=8 captive_fallback=redirect mutations=0");
 }
 
 }  // namespace

@@ -17,6 +17,11 @@ LAN and captive access use the same application, routes, validation, authorizati
 The API never exposes drivers, raw competing sensor values, evaluator internals, NVS records, or ESP-IDF
 objects directly.
 
+While captive access is active, an unknown HTTP path receives a non-cacheable `302` to `/` with a
+non-empty HTML fallback. This is legacy client-discovery compatibility, not an API route: known Web/API
+handlers retain their normal semantics, HTTPS is not intercepted, and direct access to the AP address
+remains the deterministic fallback when a client OS does not open its portal UI.
+
 ## Common HTTP rules
 
 - Routes use the private `/api/` prefix without `/v1` or another compatibility version.
@@ -29,7 +34,9 @@ objects directly.
 - `GET`, `HEAD`, and `OPTIONS` never mutate product state.
 - Mutation routes accept only `application/json` plus `X-Enenra-Request: 1`, reject simple
   form/text/multipart content, expose no permissive CORS policy, and validate `Origin`/`Host` when supplied.
-- Secrets never appear in URLs, response bodies, page source, browser storage, or logs.
+- Secrets never appear in URLs, response bodies, page source, browser storage, or ordinary logs. The sole
+  current exception is the volatile captive passphrase in an explicitly selected local `network` DEBUG
+  build under `NET-007`; no Web route can request or return it.
 
 The implemented read-only routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health copy or platform capture cannot be obtained.

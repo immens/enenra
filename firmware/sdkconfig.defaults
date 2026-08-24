@@ -18,6 +18,11 @@ CONFIG_ESP_CONSOLE_UART_TX_GPIO=43
 CONFIG_ESP_CONSOLE_UART_RX_GPIO=44
 CONFIG_ESP_CONSOLE_UART_BAUDRATE=576000
 
+# The station loop owns the ESP-IDF main task for the process lifetime. Network bring-up nests
+# system-NVS, netif, Wi-Fi, and mDNS initialization; retain a measured post-start reserve instead
+# of relying on ESP-IDF's 3584-byte non-network default.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
 # Project-owned C++ uses explicit status handling rather than exceptions or RTTI.
 CONFIG_COMPILER_CXX_EXCEPTIONS=n
 CONFIG_COMPILER_CXX_RTTI=n
@@ -50,3 +55,11 @@ CONFIG_ENENRA_DRIVER_SCD30=y
 CONFIG_ENENRA_DRIVER_BME280_BMP280=y
 CONFIG_ENENRA_DRIVER_SGP30=y
 CONFIG_ENENRA_DRIVER_SPS30=y
+
+# Ordinary local-development composition: all currently implemented connected services are enabled,
+# while project NVS remains explicitly plaintext. Maintained release artifacts select HMAC protection
+# through their separate release configuration and provisioning procedure.
+CONFIG_ENENRA_SERVICE_NETWORK=y
+CONFIG_ENENRA_SERVICE_HISTORY=y
+CONFIG_ENENRA_SERVICE_WEB_STATUS=y
+# CONFIG_ENENRA_STORAGE_HMAC_PROTECTION is not set

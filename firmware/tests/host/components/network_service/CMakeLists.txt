@@ -1,4 +1,4 @@
-add_executable(network_service_test network_service_test.cpp)
+add_executable(network_service_test captive_dns_test.cpp network_service_test.cpp)
 target_link_libraries(network_service_test PRIVATE network_service_host enenra_doctest_main)
 enenra_configure_host_target(network_service_test)
 add_test(NAME network_service_test COMMAND network_service_test)

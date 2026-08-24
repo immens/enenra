@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "captive_dns_responder.h"
 #include "enenra/network/network_runtime.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -23,6 +24,9 @@ class EspWifiPlatform final : public network::INetworkPlatform {
  public:
   EspWifiPlatform() noexcept = default;
   ~EspWifiPlatform() override;
+
+  /// Reads the public station-MAC suffix used only for device naming.
+  [[nodiscard]] static bool read_station_mac_suffix(std::uint32_t& output) noexcept;
 
   [[nodiscard]] network::NetworkPlatformResult initialize(
       const network::DeviceNetworkNames& names) noexcept override;
@@ -43,7 +47,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
 
   [[nodiscard]] network::NetworkPlatformResult apply_station_ip(
       const network::StationNetworkProfile& profile) noexcept;
-  [[nodiscard]] network::NetworkPlatformResult configure_captive_portal_uri() noexcept;
+  [[nodiscard]] network::NetworkPlatformResult configure_captive_dns_offer() noexcept;
   void configure_sntp(const network::StationNetworkProfile& profile) noexcept;
   void stop_sntp() noexcept;
   [[nodiscard]] static network::NetworkPlatformResult set_mode(bool station_enabled,
@@ -70,8 +74,8 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   esp_event_handler_instance_t wifi_event_instance_{};
   esp_event_handler_instance_t ip_event_instance_{};
   esp_event_handler_instance_t sntp_event_instance_{};
+  CaptiveDnsResponder captive_dns_responder_{};
   network::SntpServerList active_sntp_servers_{};
-  std::array<char, 32> captive_portal_uri_{};
   network::SntpSourceTier sntp_source_{network::SntpSourceTier::firmware_default};
   network::SntpSynchronizationState sntp_state_{network::SntpSynchronizationState::inactive};
   std::int64_t last_sntp_success_unix_seconds_{};
@@ -79,6 +83,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   bool initialized_{};
   bool event_loop_owned_{};
   bool mdns_initialized_{};
+  bool system_nvs_initialized_{};
   bool sntp_initialized_{};
   bool wifi_initialized_{};
   bool wifi_started_{};

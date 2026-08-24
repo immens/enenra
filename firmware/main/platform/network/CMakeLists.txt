@@ -3,9 +3,9 @@
 # ENENRA_SERVICE_NETWORK is enabled, so its Wi-Fi/netif dependency closure is
 # absent from disabled builds.
 idf_component_register(
-    SRCS "esp_wifi_platform.cpp"
+    SRC_DIRS "."
     INCLUDE_DIRS "."
-    REQUIRES network_service esp_event esp_hw_support esp_netif esp_wifi mdns
+    REQUIRES network_service esp_event esp_hw_support esp_netif esp_wifi lwip mdns nvs_flash
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

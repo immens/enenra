@@ -56,12 +56,16 @@ it can materially change interfaces, hardware, stored data, security, or accepta
 Work on one bounded `PLAN.md` item at a time.
 
 1. Identify the task, SRS IDs, dependencies, and blocking `Q-*` items.
-2. Put the item in progress in `PLAN.md`/`STATUS.md` before substantive implementation.
-3. Define observable acceptance checks.
-4. Implement the smallest coherent vertical slice without unrelated cleanup or speculative framework.
-5. Run narrow checks while iterating and the required broader gate before handoff.
-6. Update traceability and every document made stale by the change.
-7. Record outcome, checks, remaining risks, and exact next action in `STATUS.md`.
+2. Before platform, protocol, driver, UI-runtime, storage, security, or build infrastructure code, inspect
+   the exact pinned ESP-IDF sources/examples and relevant official Espressif Component Registry entries.
+   Record candidates and `use`/`adapt`/`reject` in the task packet; do not begin implementation without
+   this official-component check. Search manufacturer and third-party sources when the task warrants it.
+3. Put the item in progress in `PLAN.md`/`STATUS.md` before substantive implementation.
+4. Define observable acceptance checks.
+5. Implement the smallest coherent vertical slice without unrelated cleanup or speculative framework.
+6. Run narrow checks while iterating and the required broader gate before handoff.
+7. Update traceability and every document made stale by the change.
+8. Record outcome, checks, remaining risks, and exact next action in `STATUS.md`.
 
 For local-model delegation, supply exactly one task packet using the `PLAN.md` template. Require changed
 files, checks/results, unresolved assumptions, risks, and a short handoff; review it against the SRS.
@@ -95,12 +99,11 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   diagnostics live under `firmware/main/{station,platform,diagnostics}` respectively.
 - Pin dependencies reproducibly; do not edit or commit generated dependency directories. Keep
   `THIRD_PARTY_NOTICES.md` synchronized with incorporated material.
-- Before substantively implementing reusable infrastructure or a protocol that could reasonably have an
-  established implementation, complete the existing-component assessment in `docs/ENGINEERING_BASELINE.md`:
-  inspect the pinned ESP-IDF/toolchain, official Espressif/manufacturer sources, then mature third-party
-  candidates; record exact candidates and a use/adapt/reject result in the task packet. Official provenance
-  does not override bounded-memory, error, streaming, testability, dependency, license, or exclusion fit.
-  Project-owned code requires a concrete recorded mismatch, not an unsearched assumption.
+- The official-component check in the execution workflow is a mandatory pre-implementation gate, not a
+  post-hoc review. Apply the complete assessment in `docs/ENGINEERING_BASELINE.md` when reusable
+  infrastructure or an established protocol is involved. Official provenance does not override
+  bounded-memory, error, streaming, testability, dependency, license, or exclusion fit. Project-owned
+  code requires a concrete recorded mismatch, not an unsearched assumption.
 - Use established UI facilities behind project boundaries; do not create a custom widget/event framework.
   Do not add runtime plugins, downloaded executable modules, non-I2C environmental buses, or unbounded
   local history to the current iteration.

@@ -305,6 +305,36 @@ font advances five pixels, so the panel exposes 25 complete columns (125 pixels)
 calculated 21. The correction expands the message viewport and moves right-edge health/quality symbols;
 it does not change the accepted information hierarchy, meanings, timing, or final-display selection.
 
+On 2026-08-24 the 999,824-byte `network` DEBUG image first composed the ordinary captive/history/Web graph
+on the reference target. Initial attempts exposed two real integration faults: ESP-IDF Wi-Fi required its
+separate default system NVS to be initialized, and nested system-NVS/netif/Wi-Fi/mDNS startup overflowed
+the 3,584-byte ESP-IDF main-task default. The corrected image initialized only the system `nvs` through the
+network adapter, retained plaintext project `enenra_data`, configured the lifetime station/main task for
+8,192 bytes, and then started `Enenra-XXXXXX`, DHCP, mDNS, all eight read-only HTTP routes, the OLED
+bootstrap projection, and all five accepted sensor paths without reboot or watchdog failure. The volatile
+eight-digit captive passphrase appeared only in the explicitly selected network DEBUG record.
+
+The owner reached `/api/diagnostics/platform` through the captive AP after complete initialization. It
+reported 166,515 of 303,771 internal-heap bytes free (54.19% peak use), 4,976 of 8,192 station/main-task
+stack bytes free (39.26% peak use), and 2,896 of 6,144 Web-task stack bytes free (52.86% peak use). PSRAM
+use remained 0.06%; enabled-feature facts reported the complete five-driver station, network, history,
+read-only Web, RGB, and SSD1306 graph with protected storage disabled. This passes the current 25% target
+reserve check and verifies captive HTTP reachability, not Web mutations, HMAC provisioning, concurrent
+six-client limits, final release composition, or the required 72-hour run.
+
+On 2026-08-25 the ordinary 1,000,336-byte image with bounded legacy captive discovery was flashed on the
+same target. UART-observed cold initialization started SoftAP and DHCP, advertised the AP as DNS, logged
+`network.captive_dns_started address=192.168.4.1 port=53 task=shared`, registered the eight ordinary Web
+routes plus `captive_fallback=redirect`, reconciled all five accepted devices, and entered normal sensor
+acquisition without reboot or watchdog failure. Quick/full gates also passed, including fresh default and
+no-sensors builds. This verifies target composition and startup only; phone OS auto-opening remains a
+best-effort owner smoke test, with direct `http://192.168.4.1/` access as the deterministic fallback.
+
+An iOS device then connected to `Enenra-XXXXXX`. The operating system opened its captive Web view
+automatically after a short detection delay; direct `http://192.168.4.1/` access also loaded the same
+application, and an unknown path redirected to the main page. This closes the current captive-discovery
+smoke check while retaining best-effort wording across other clients and OS versions.
+
 ## Next bring-up sequence
 
 1. Close the remaining sensor-I2C electrical, default-endpoint timing, timeout, and software-recovery
