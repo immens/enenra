@@ -101,6 +101,24 @@ menu "Indoor environment station"
             composition remains disabled until protected credentials and local
             captive-passphrase presentation are available.
 
+    config ENENRA_SERVICE_HISTORY
+        bool "Enable the volatile 24-hour trend-history service"
+        default n
+        help
+            Compile the allocation-free ring of 288 five-minute buckets for
+            the seven accepted canonical trend capabilities. The complete
+            history is volatile and consumes less than 36 KiB internal RAM.
+
+    config ENENRA_SERVICE_WEB_STATUS
+        bool "Enable the read-only local Web status/configuration service"
+        default n
+        depends on ENENRA_SERVICE_NETWORK && ENENRA_SERVICE_HISTORY
+        help
+            Compile the private current-station, streamed trend-history, and
+            secret-redacted configuration JSON projections plus their HTTP
+            adapter and generated bundled client. Every state-changing route
+            remains a separate task.
+
     config ENENRA_STORAGE_HMAC_PROTECTION
         bool "Protect project NVS with a pre-provisioned HMAC eFuse key"
         default n

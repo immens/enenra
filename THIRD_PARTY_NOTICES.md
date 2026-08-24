@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-08-21
+Last reviewed: 2026-08-24
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -51,6 +51,36 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Copyright:** Copyright (c) 2016, olikraus@gmail.com. All rights reserved.
 - **Font:** the linked `u8g2_font_5x7_tr` upstream metadata identifies the Misc Fixed 5x7 source as
   public domain.
+
+## Preact 10.29.8
+
+- **Use:** runtime component/rendering library incorporated into the optional locally served Web client.
+- **Source:** <https://github.com/preactjs/preact/tree/10.29.8>
+- **Pin:** exact direct dependency in `firmware/web/package.json` and resolved `firmware/web/package-lock.json`.
+- **License:** MIT; the required text is retained in
+  [`firmware/web/licenses/PREACT.txt`](firmware/web/licenses/PREACT.txt).
+- **Copyright:** Copyright (c) 2015-present Jason Miller.
+
+## uPlot 1.6.32
+
+- **Use:** runtime chart renderer incorporated behind the optional Web client's one history-chart component.
+- **Source:** <https://github.com/leeoniya/uPlot/tree/1.6.32>
+- **Pin:** exact direct dependency in `firmware/web/package.json` and resolved `firmware/web/package-lock.json`.
+- **License:** MIT; the required text is retained in
+  [`firmware/web/licenses/UPLOT.txt`](firmware/web/licenses/UPLOT.txt).
+- **Copyright:** Copyright (c) 2022 Leon Sorokin.
+
+## Web build toolchain
+
+- **Use:** development/build-only TypeScript checking and deterministic client bundling; these packages do
+  not become ESP-IDF APIs or project runtime services.
+- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.2.2 are exact direct development
+  dependencies in `firmware/web/package.json` and the resolved lock file fixes their complete npm graph.
+- **Sources and terms:** [@preact/preset-vite](https://github.com/preactjs/preset-vite/tree/2.10.6)
+  and [Vite](https://github.com/vitejs/vite/tree/v8.2.2) use MIT terms;
+  [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
+  licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
+  is not embedded into the firmware image merely by running those tools.
 
 ## Maintenance rule
 

@@ -4,115 +4,88 @@ Last updated: 2026-08-24
 
 Stage: phase 7 implementation
 
-Active item: none. Next candidate: `DATA-HISTORY-01`.
+Active item: none; select the next bounded phase-7 slice before implementation.
 
 ## Current outcome
 
-Wi-Fi, local Web, MQTT telemetry, and external weather are in the connected standalone iteration. The
-device remains fully useful offline. Local display remains the primary glance-oriented presentation with bounded local
-controls/diagnostics, while one local Web application becomes the complete configuration client plus a
-read-only main-status projection. It is served unchanged through LAN or captive access so the product
-remains fully configurable with no external network. Ordinary/expert Web modes are progressive disclosure,
-not separate authorization roles. The connected requirements baseline is complete. Network policy,
-one-profile transactional configuration, a fixed coordinator, and a private ESP-IDF station/AP/IP adapter
-are implemented and host/compile tested. Invalid settings never start radio work, explicit association/
-authentication/IP rejection ends immediately, and only an inconclusive trial may consume 30 seconds.
-The 120-second interval begins only after a usable station IP and successful configuration commit. The
-network-owned local bootstrap snapshot and temporary SSD1306 projector can render the exact volatile
-captive identity/passphrase and bounded transition/failure guidance when runtime composition supplies a
-snapshot, without exposing them through `StationModel`, diagnostics, logs, or configuration reads. That
-projector is scaffolded but has no ordinary-firmware caller. The ordinary image still does not start radio:
-protected storage provisioning and runtime composition are not implemented.
+Enenra is a standalone connected indoor-environment station that remains useful offline. The production
+flow publishes complete `StationModel` generations containing canonical metrics, derived/input feedback,
+environmental assessment/action, and independent accepted-device health. Maintained sensor support covers
+SCD40/SCD41/SCD42/SCD43, SCD30, BME280/BMP280, SGP30, and SPS30. The reference hardware has physically
+observed SCD41, SCD30, BME280, SGP30, and SPS30 on sensor I2C0 GPIO5/GPIO6; local-system I2C1 GPIO15/GPIO7
+runs the temporary SSD1306 output at 400 kHz. RTC and final display/input remain pending hardware work.
 
-The connected security boundary is owner-controlled. Release secrets use
-HMAC-based NVS encryption only against passive external-flash dumps; general Flash Encryption, hardware
-Secure Boot, TLS, and permanent debug/download restrictions are excluded. Captive access identifies as
-`Enenra-XXXXXX` and uses one volatile random eight-digit WPA2 passphrase shown locally as physical PoP.
-Web uses locally built Preact and a private API with per-transaction owner-password confirmation, no
-session, and a warning while the password is unset. `DEC-118` fixes the target-measured PBKDF2 verifier,
-volatile throttle, and local recovery. AP capacity is two clients; shared HTTP capacity is six connections
-and one mutation. No eFuse has been changed.
+The fixed-capacity configuration registry and project NVS owner implement transactional persisted values,
+secret-redacted reads, one station-network profile, and optional RGB brightness. Inventory enrollment,
+reconciliation, bounded rescan proposals, and confirmed project-storage factory reset are implemented.
+The optional network coordinator and ESP-IDF adapter implement station/captive modes, bounded retry and
+immediate explicit-failure handling. Captive access uses `Enenra-XXXXXX` and one volatile random eight-digit
+WPA2 passphrase shown only through local bootstrap presentation. Ordinary firmware still does not start the
+radio or accept real credentials pending protected-storage provisioning.
 
-`SEC-PROTECTED-NVS-01` now has one project-partition owner and compile-verified plaintext/protected paths.
-The protected path only consumes a pre-provisioned read-protected `HMAC_UP` key and fails closed before
-namespace access; it cannot generate or write an eFuse. Production block selection, provisioning,
-project-data re-enrollment, and readout evidence remain open under `Q-SEC-003`.
+The optional trend service retains 288 five-minute buckets for seven canonical metrics: 24 hours of
+mean/minimum/maximum/count, worst quality/reason, source changes, and explicit gaps in 32,256 bytes of
+columnar static storage. It never persists measurements or history.
 
-A fixed-capacity volatile trend-history contract is now in the connected scope: 288 five-minute buckets
-cover the latest 24 hours for seven canonical environmental metrics, consume a planned maximum of 36 KiB
-of internal RAM, and are discarded on reboot. It consumes only complete `StationModel` generations and is
-independent of Web and display projection; no measurement or trend sample is written to NVS.
+The optional read-only Web vertical slice exposes the latest station projection, revision-bound streamed
+history, and the complete enabled configuration registry with entity validation and bounded errors. The
+configuration route validates and copies one fixed snapshot, owner-decodes the network IP/SNTP profile,
+and returns only configured/unconfigured state for secrets. The ESP-IDF adapter holds no mutex during
+socket I/O and is bounded to six handlers, six sockets, a 6,144-byte server stack, and 5-second timeouts.
+The locally served Preact client renders data tiles, one uPlot chart, and a read-only Settings view with
+ordinary/expert progressive disclosure. Checked-in human-readable sources and exact lock/configuration
+files are authoritative; generated gzip/C++ arrays remain ignored and reproducible.
 
-`SYSTEM-CONTROL-01` is complete: bounded rescan proposals remain non-authoritative until explicit A/B
-acceptance, and confirmed factory reset erases only `enenra_data`. Invocation remains a future local UI task.
+The engineering workflow now requires a bounded existing-component assessment before reusable
+infrastructure or protocol implementation. Human, agent, and delegated-task instructions share one
+search order, fitness review, and recorded use/adapt/reject outcome without treating reuse as a goal.
 
-`NET-CONFIG-01` is complete: configuration schema 2 owns variable values in a build-derived fixed arena.
-The optional network component contributes one validated SSID/passphrase/hidden/IP-time profile as exactly
-four settings/880 bytes; the passphrase is write-only through client reads. Optional RGB still contributes
-only its calibrated `off|dim|normal|bright` byte when enabled.
-
-The established station path remains otherwise unchanged: fixed-capacity orchestration publishes
-complete `StationModel` generations with canonical metrics, derived/input feedback, evaluator attention,
-and independent accepted-device health. Final display/input remains deferred under the existing hardware/UI
-questions. RGB current-state output remains owner-accepted and reopens only for a correlated defect.
+Release secrets use HMAC-based NVS encryption only against passive external-flash dumps. General Flash
+Encryption, hardware Secure Boot, TLS, and permanent owner/debug restrictions are deliberately excluded.
+The protected path consumes only a pre-provisioned read-protected `HMAC_UP` key and cannot generate or burn
+an eFuse. Concrete key-block selection, provisioning, project-data re-enrollment, and readout evidence
+remain open under `Q-SEC-003`; no eFuse has been changed.
 
 ## Current verified baseline
 
-- Toolchain: native ESP-IDF v6.0.2, ESP32-S3 target, project C++20 without exceptions or RTTI.
-- Reference controller: ESP32-S3-WROOM-1-N16R8 on the AI-S3/DevKitC-1-compatible carrier.
-- Physically observed sensors: SCD41, SCD30, BME280, SGP30, and SPS30 on I2C0 GPIO5/GPIO6.
-- Supported software families/products: SCD40/SCD41/SCD42/SCD43, SCD30, BME280/BMP280, SGP30, SPS30.
-- Local-system I2C1 is active on GPIO15/GPIO7 at 400 kHz for the temporary OLED; RTC remains pending.
-- Maintained storage layout: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB
-  application slots.
-- Fresh default image: 297,232 bytes with 93% of each 4 MiB slot free; fresh no-sensors/RGB-off image:
-  134,368 bytes. The all-optional protected/network+RGB/bootstrap profile is 326,864 bytes with 92% free.
+- Toolchain: native ESP-IDF v6.0.2, ESP32-S3, project C++20 without exceptions or RTTI.
+- Storage: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB application slots.
+- Fresh default image: 297,232 bytes; fresh no-sensors/RGB-off image: 134,368 bytes.
+- Complete all-optional protected/network/RGB/bootstrap/history/Web image: 478,448 bytes with 89% of either
+  application slot free. Embedded Web assets are 32,724 bytes; fixed project-owned Web-adapter state is
+  10,000 bytes. Runtime SDK-owned HTTP heap and browser concurrency still require target evidence.
+- Web runtime dependencies incorporated into firmware are exact Preact 10.29.8 and uPlot 1.6.32. Exact
+  TypeScript 7.0.2, Vite 8.2.2, and `@preact/preset-vite` 2.10.6 pins are build-only.
 
 ## Current blockers and limits
 
-- `REQ-I2C-01` remains blocked on `Q-HW-005`/`Q-HW-008`; endpoint profiles are not the final populated-bus
-  electrical/timing/recovery contract.
-- RTC implementation remains blocked on physical `Q-HW-014` acceptance of the delivered module.
-- Final display/input hardware and runtime remain unselected; the SSD1306 adapter is temporary.
-- The remaining Web, MQTT, weather, time/display, and evaluator settings remain open under
-  `Q-CFG-002`/`Q-CFG-005`; indicator brightness and one station-network profile are implemented.
-- Release still requires final actual-assembly evidence, resource reserves, and a 72-hour run.
+- `REQ-I2C-01` is blocked on `Q-HW-005`/`Q-HW-008`; a breadboard pull-up combination is not the final
+  populated-bus electrical/timing/recovery contract.
+- RTC implementation is blocked on physical `Q-HW-014` acceptance of the delivered module.
+- Final display/input hardware remains unselected; the SSD1306 adapter is temporary.
+- Remaining settings and evaluator overrides require `Q-CFG-002`/`Q-CFG-005`; release provisioning requires
+  `Q-SEC-003`.
+- Release acceptance still needs final-assembly resource/concurrency evidence and a 72-hour run.
 
 ## Current validation
 
-- `./tools/check.sh quick` passes all 19 host executables, all five optional-driver integration checks,
+- `./tools/check.sh quick` passes all 21 host executables, five optional-driver integration checks,
   formatting, embedded/context policy, shell syntax, and patch whitespace.
-- `./tools/check.sh full` passes normal/sanitized host tests, Clang-Tidy, fresh default/no-sensors target
-  builds, capacity derivation, and the resource report. Network-enabled target builds also pass: disabling
-  RGB removes its graph and derives exactly four settings/880 bytes. Variable credentials/profile codec,
-  validation, persistence reload, redaction, and rollback are covered without storing real credentials.
-- The all-optional GCC/Clang profile compiles and links the manual HMAC-provider path. The ordinary
-  `project_nvs_partition` object references only plaintext NVS init/deinit/erase, while the protected object
-  references eFuse preflight, HMAC derivation, and secure partition init. Source policy rejects implicit
-  HMAC-key generation and eFuse-write calls. No protected image was flashed and no eFuse was changed.
-- Network-runtime host cases cover first captive/station startup, candidate rejection/timeout/commit and
-  restoration, handover closure, reconnect deadlines, platform-command failure, and fixed bounds. The
-  all-optional Clang and GCC profiles compile the ESP-IDF adapter and its Wi-Fi/IP dependency graph;
-  disabled profile maps reject Wi-Fi/netif runtime symbols.
-- SPS30 protocol/driver tests cover exact accuracy thresholds, unchanged value propagation, warning
-  suppression and recurrence, absence of recovery for accepted degraded output, and retained recovery for
-  hard failures. Aggregator/evaluator tests cover common-domain rejection and degraded numeric propagation.
-- Native-USB hardware verification passed with the flashed 326,080-byte ordinary image. On clean project storage,
-  configuration defaults persist as generation 1 before RGB initialization; after reset, the same record
-  loads as stored and applies `brightness_level=3`. The Enenra inventory namespace is now `enenra_inv`
-  because the earlier renamed spelling exceeded ESP-IDF's 15-character NVS namespace limit; compile-time
-  checks protect both configuration and inventory namespace/key lengths. Inventory generation 1 then
-  reconciles 5/5 exact matches, the OLED initializes at 400 kHz, and all five sensor paths start without a
-  storage, watchdog, or reboot fault.
-- Bootstrap host tests cover exact credentials, available/trial/usable-IP/handover/failure projection,
-  immediate secret withdrawal, and restoration of the retained station summary. Fresh default/no-sensors
-  graphs exclude the projector and Wi-Fi closure; the all-optional GCC/Clang graph includes both.
-- An out-of-repository PSA benchmark measured 3,200 PBKDF2 iterations at approximately 402 ms on the
-  160 MHz target; 10,000–100,000 took 1.26–12.60 seconds and repeated long calls reached the watchdog
-  boundary. The ordinary image was restored and passed 5/5 startup; no NVS/eFuse provisioning occurred.
+- `./tools/check.sh full` passes normal/sanitized host tests, Clang-Tidy, reproducible double-built Web
+  assets, fresh default/no-sensors target builds, source-graph exclusion, capacity derivation, and the
+  all-optional profile. The current Web output is byte-identical across two independent build roots.
+- Network runtime tests cover first captive/station startup, candidate rejection/timeout/commit,
+  restoration, handover closure, reconnect deadlines, platform failure, and fixed bounds. Trend tests
+  cover aggregation, degraded samples, gaps, duplicate suppression, source changes, rollover,
+  discontinuity reset, range reads, and mutation rejection. Web tests cover startup/current station
+  output, full/gap/expired chunked history, complete five-setting projection, structured IP/SNTP output,
+  secret redaction, malformed snapshots, entity tags, chunk bounds, and sink failure.
+- The last flashed ordinary native-USB image remains the pre-Web 326,080-byte build. It restored stored
+  configuration, reconciled 5/5 inventory matches, initialized the OLED, and started all five sensor paths.
+  The protected/Web all-optional image was not flashed.
 
 ## Exact next action
 
-Create and implement the bounded `DATA-HISTORY-01` packet from `DATA-007` through `DATA-015`/`DEC-117`.
-Production HMAC key-block selection and provisioning/readout remain blocked on explicit `Q-SEC-003`
-acceptance and are not an automatic next action.
+Select the next unblocked phase-7 packet against the SRS and open questions. Configuration mutation,
+owner-password persistence, remaining setting families/evaluator overrides, and production HMAC-key
+provisioning remain separate and shall not be inferred from the completed read-only slice.

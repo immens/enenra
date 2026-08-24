@@ -10,7 +10,7 @@ usage() {
 Usage: ./tools/check.sh [quick|full]
 
   quick   Host tests, formatting, embedded/context policy, shell syntax, and diff checks.
-  full    Quick checks plus ASan/UBSan, Clang-Tidy, and cached/fresh target profile validation.
+  full    Quick checks plus ASan/UBSan, Clang-Tidy, reproducible Web assets, and cached/fresh target validation.
 EOF
 }
 
@@ -50,6 +50,7 @@ case "${mode}" in
         run_quick
         "${project_root}/tools/check-host.sh" sanitized
         "${project_root}/tools/check-static.sh"
+        "${project_root}/tools/check-web-assets.sh"
         "${project_root}/tools/check-build-profiles.sh"
         ;;
     -h | --help)

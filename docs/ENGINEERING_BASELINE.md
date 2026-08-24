@@ -425,14 +425,22 @@ measured decision, hash/license review, and the full repository gate.
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The Web implementation uses a pinned locally built Preact/TypeScript/Vite application, plain shared CSS
-  tokens, and a pinned uPlot component only for accepted trend charts. Human-readable sources,
-  configuration, and the lock file are authoritative; compressed embedded assets are generated with no
-  CDN dependency. The documented HTTP API is private and unversioned: firmware and bundled client are one
-  compatibility unit and unsupported external clients create no maintenance obligation.
+- The implemented read-only Web slice uses exact Preact 10.29.8, uPlot 1.6.32, TypeScript 7.0.2, Vite
+  8.2.2, and `@preact/preset-vite` 2.10.6 pins. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
+  and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
+  deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
+  builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime
+  external asset service exists. The documented HTTP API is private and unversioned: firmware and bundled
+  client are one compatibility unit and unsupported external clients create no maintenance obligation.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
-  validation, hidden-page suspension, and bounded retry. HTTP responses larger than the fixed work buffer
-  are streamed/chunked and never assembled in one project-owned dynamic buffer.
+  validation, hidden-page abort/suspension, and capped retry. History refreshes every five minutes; the
+  read-only Settings page fetches the active enabled registry when entered. The allocation-free encoder
+  owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
+  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to six handlers, six
+  sockets, a 6,144-byte stack, and 5-second send/receive timeouts. The generated three-asset gzip payload
+  is 32,724 bytes and project-owned target-adapter state is 10,000 bytes. The complete all-optional image
+  is 478,448 bytes;
+  final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
 - The first optional network implementation slices are project-owned, host-testable value/policy and
   configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
   reconnect timing, captive candidate/handover state, and one bounded Personal station profile without
@@ -458,6 +466,8 @@ measured decision, hash/license review, and the full repository gate.
   Kconfig/CMake or dependency boundary, and before release/sign-off; documentation, host-only, and
   unrelated mandatory-code changes do not require it. This prevents disabled source files from being
   checked without their real target flags/include paths while avoiding an exponential product matrix.
+  That gate also requires the Web JSON, generated assets, target HTTP adapter, and ESP-IDF HTTP symbols in
+  the enabled graph. The default/no-sensors profile gate rejects those sources and symbols when disabled.
 - Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
   session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
   password, firmware, maintenance/destructive, and locally confirmed operations remain separate. An
@@ -484,8 +494,10 @@ measured decision, hash/license review, and the full repository gate.
   procedure passes. Factory reset erases project data only and never alters eFuse state.
 - The optional history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
-  uses at most 36 KiB fixed internal RAM including the active accumulator, has no per-client backlog or
-  PSRAM dependency, and is completely lost on reset. Long-term history remains external.
+  uses a 112-byte columnar bucket (32,256 bytes for the ring) and stays below the 36 KiB compile-time
+  object guard including active metadata. It has no project allocation, per-client backlog, or PSRAM
+  dependency and is completely lost on reset. `ENENRA_SERVICE_HISTORY` removes its source, static storage,
+  and station-composition call when disabled. Long-term history remains external.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
@@ -506,11 +518,36 @@ measured decision, hash/license review, and the full repository gate.
   and follow the [contribution terms](../CONTRIBUTING.md#distribution-status-and-third-party-material).
   Decide terms for future PCB and enclosure design files separately.
 - Every third-party runtime dependency is pinned through an ESP-IDF component manifest and resolved lock file or by an equally reproducible reviewed source pin.
+- Web npm runtime/build dependencies are exact direct pins with one lockfile-resolved transitive graph.
+  `npm ci` is the only maintained installation path; ignored `node_modules` and generated assets are not
+  edited or committed. Runtime Preact/uPlot license texts are retained beside the Web sources and every
+  direct dependency is registered in `THIRD_PARTY_NOTICES.md`.
 - U8g2 is pinned to an exact upstream git revision for the temporary OLED adapter. ESP-IDF v6 project
   configuration cannot reliably make first-time git dependency discovery conditional on a project Kconfig
   symbol, so the managed component remains discoverable in both configured graphs. Conditional local
   source registration and linker exclusion are the maintained firmware-cost contract: the disabled graph
   compiles neither project OLED source and links no U8g2 symbol. The profile gate verifies both facts.
+- Before substantively implementing reusable infrastructure or a protocol for which an established
+  implementation could reasonably exist, perform a bounded existing-component assessment. This includes
+  serializers/parsers, cryptography, compression, protocol codecs, hardware drivers, UI/runtime
+  facilities, and build tooling; it does not include local product policy, a one-use value transformation,
+  or a trivial adapter around an already selected API.
+- Search in this order: the pinned language/toolchain and ESP-IDF graph; official Espressif components and
+  maintained upstream/manufacturer repositories; then mature maintained third-party components. Prefer
+  the original maintained repository over a repackaged registry entry when it provides better source,
+  history, tests, examples, and license evidence. A registry listing or official publisher is evidence of
+  provenance, not automatic evidence of project fitness.
+- Complete the assessment before choosing project-owned implementation. Record the strongest relevant
+  candidates, exact reviewed versions/sources, and a concise use/adapt/reject result in the active task
+  packet. Evaluate required behavior and edge cases, standards compliance, bounded-memory/allocation and
+  blocking model, stack and dependency closure, error propagation/cancellation, streaming and input
+  ownership, host testability, maintenance state, security exposure, license/attribution, reproducible
+  pinning, and optional-feature exclusion. Estimate target cost before creating measurement variants.
+- Reuse is not a goal by itself. Select an existing component when it reduces correctness or lifecycle
+  risk without violating project contracts. A narrow project-owned implementation is acceptable when the
+  strongest candidate has a concrete material mismatch; record that mismatch and test the behavior that
+  justified ownership. Do not wrap most of an unsuitable component merely to claim reuse, and do not
+  introduce a dependency whose closure and adapter are less cohesive than the required implementation.
 - Review a sensor manufacturer's maintained source repository alongside current product documentation
   whenever one exists, and pin the exact audited revision in the driver README. Prefer the source
   repository to a repackaged component-registry entry because it exposes history, tests, examples,
@@ -518,7 +555,8 @@ measured decision, hash/license review, and the full repository gate.
   ranges, timing, lifecycle, status/error access, maintenance, and persistence; resolve or document every
   material difference. An official implementation may be used directly only after its blocking behavior,
   allocation model, error reporting, license, dependency closure, maintenance state, and testability fit
-  the project boundary.
+  the project boundary. This driver-specific audit specializes rather than replaces the general
+  existing-component assessment above.
 - Third-party sensor/display types shall not leak into core data or driver contracts. Project adapters own identification, lifecycle, capability mapping, quality semantics, and diagnostics even when a library performs wire-level transactions.
 - Generated dependency directories are not edited and are not committed; lock files are committed when they contain no machine-local paths.
 - The repository provides one verified EIM bootstrap path and exact target-build, host-test,

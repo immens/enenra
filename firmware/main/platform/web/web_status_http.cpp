@@ -1,0 +1,406 @@
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+#include "enenra/web/configuration_api.h"
+#include "enenra/web/status_api.h"
+#include "enenra/web/status_runtime.h"
+#include "enenra/web/web_assets.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+namespace enenra::web {
+namespace {
+
+constexpr char kLogTag[] = "web_status";
+constexpr std::size_t kMaximumEntityHeaderBytes = 40U;
+constexpr std::size_t kMaximumStaticAdapterBytes = 16U * 1'024U;
+constexpr TickType_t kStationLockWaitTicks = 1U;
+constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
+
+struct TargetState {
+  history::TrendHistoryService* history{};
+  httpd_handle_t server{};
+  StaticSemaphore_t station_mutex_storage{};
+  StaticSemaphore_t history_mutex_storage{};
+  StaticSemaphore_t configuration_mutex_storage{};
+  SemaphoreHandle_t station_mutex{};
+  SemaphoreHandle_t history_mutex{};
+  SemaphoreHandle_t configuration_mutex{};
+  const core::ConfigurationRegistry* configuration_registry{};
+  core::StationSnapshot latest_station{};
+  core::StationSnapshot request_station{};
+  core::ConfigurationSnapshot latest_configuration{};
+  core::ConfigurationSnapshot request_configuration{};
+  bool has_station{};
+  bool has_configuration{};
+};
+
+static_assert(sizeof(TargetState) <= kMaximumStaticAdapterBytes,
+              "The Web status adapter exceeded its fixed static-RAM bound");
+
+struct HistoryRequestContext {
+  TargetState* state{};
+  history::TrendHistorySnapshot snapshot{};
+};
+
+TargetState target_state;
+
+[[nodiscard]] core::MonotonicTimeMs monotonic_ms() noexcept {
+  return static_cast<core::MonotonicTimeMs>(esp_timer_get_time() / 1'000);
+}
+
+[[nodiscard]] bool take(const SemaphoreHandle_t mutex, const TickType_t wait_ticks) noexcept {
+  return mutex != nullptr && xSemaphoreTake(mutex, wait_ticks) == pdTRUE;
+}
+
+void give(const SemaphoreHandle_t mutex) noexcept {
+  if (mutex != nullptr) {
+    static_cast<void>(xSemaphoreGive(mutex));
+  }
+}
+
+[[nodiscard]] bool request_matches(httpd_req_t* const request,
+                                   const WebEntityTag& current) noexcept {
+  const std::size_t length = httpd_req_get_hdr_value_len(request, "If-None-Match");
+  if (length == 0U || length >= kMaximumEntityHeaderBytes) {
+    return false;
+  }
+  std::array<char, kMaximumEntityHeaderBytes> value{};
+  if (httpd_req_get_hdr_value_str(request, "If-None-Match", value.data(), value.size()) != ESP_OK) {
+    return false;
+  }
+  return entity_tag_matches(std::string_view{value.data(), length}, current);
+}
+
+[[nodiscard]] esp_err_t begin_json(httpd_req_t* const request,
+                                   const WebEntityTag& entity) noexcept {
+  if (httpd_resp_set_type(request, "application/json; charset=utf-8") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
+      httpd_resp_set_hdr(request, "ETag", entity.value.data()) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  return ESP_OK;
+}
+
+[[nodiscard]] esp_err_t send_not_modified(httpd_req_t* const request,
+                                          const WebEntityTag& entity) noexcept {
+  if (httpd_resp_set_status(request, "304 Not Modified") != ESP_OK ||
+      httpd_resp_set_hdr(request, "ETag", entity.value.data()) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t send_temporarily_unavailable(httpd_req_t* const request) noexcept {
+  constexpr std::string_view body{"Status snapshot temporarily unavailable"};
+  if (httpd_resp_set_status(request, "503 Service Unavailable") != ESP_OK ||
+      httpd_resp_set_type(request, "text/plain; charset=utf-8") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Retry-After", "1") != ESP_OK) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send(request, body.data(), body.size());
+}
+
+[[nodiscard]] bool copy_station(TargetState& state, core::StationSnapshot& output,
+                                bool& available) noexcept {
+  if (!take(state.station_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  available = state.has_station;
+  if (available) {
+    output = state.latest_station;
+  }
+  give(state.station_mutex);
+  return true;
+}
+
+[[nodiscard]] bool capture_history(TargetState& state,
+                                   history::TrendHistorySnapshot& output) noexcept {
+  if (!take(state.history_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  if (state.history == nullptr) {
+    give(state.history_mutex);
+    return false;
+  }
+  output = state.history->snapshot();
+  give(state.history_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_configuration(TargetState& state, core::ConfigurationSnapshot& output,
+                                      bool& available) noexcept {
+  if (!take(state.configuration_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  available = state.has_configuration;
+  if (available) {
+    output = state.latest_configuration;
+  }
+  give(state.configuration_mutex);
+  return true;
+}
+
+[[nodiscard]] history::TrendHistoryStatus read_history(
+    TargetState& state, const history::TrendHistorySnapshot& snapshot, const std::size_t offset,
+    history::TrendBucket& output) noexcept {
+  if (!take(state.history_mutex, kRequestLockWaitTicks)) {
+    return history::TrendHistoryStatus::snapshot_expired;
+  }
+  if (state.history == nullptr) {
+    give(state.history_mutex);
+    return history::TrendHistoryStatus::snapshot_expired;
+  }
+  const history::TrendHistoryStatus status = state.history->read_bucket(snapshot, offset, output);
+  give(state.history_mutex);
+  return status;
+}
+
+[[nodiscard]] bool response_chunk(void* const context, const std::string_view chunk) noexcept {
+  return httpd_resp_send_chunk(static_cast<httpd_req_t*>(context), chunk.data(),
+                               static_cast<ssize_t>(chunk.size())) == ESP_OK;
+}
+
+[[nodiscard]] bool history_snapshot(void* const context,
+                                    history::TrendHistorySnapshot& output) noexcept {
+  output = static_cast<HistoryRequestContext*>(context)->snapshot;
+  return true;
+}
+
+[[nodiscard]] history::TrendHistoryStatus history_bucket(
+    void* const context, const history::TrendHistorySnapshot& snapshot, const std::size_t offset,
+    history::TrendBucket& output) noexcept {
+  return read_history(*static_cast<HistoryRequestContext*>(context)->state, snapshot, offset,
+                      output);
+}
+
+[[nodiscard]] esp_err_t asset_handler(httpd_req_t* const request) noexcept {
+  for (const EmbeddedWebAsset& asset : embedded_web_assets()) {
+    if (asset.route != request->uri) {
+      continue;
+    }
+    if (httpd_resp_set_type(request, asset.content_type) != ESP_OK ||
+        httpd_resp_set_hdr(request, "Content-Encoding", asset.content_encoding) != ESP_OK ||
+        httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK) {
+      return ESP_FAIL;
+    }
+    return httpd_resp_send(request, reinterpret_cast<const char*>(asset.body.data()),
+                           static_cast<ssize_t>(asset.body.size()));
+  }
+  return httpd_resp_send_404(request);
+}
+
+[[nodiscard]] esp_err_t station_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  // ESP-IDF's synchronous server dispatches registered handlers on its one server task. The
+  // shared request copy is therefore bounded static work storage, not per-connection state.
+  bool available = false;
+  if (!copy_station(state, state.request_station, available)) {
+    return send_temporarily_unavailable(request);
+  }
+  const std::uint64_t generation = available ? state.request_station.generation : 0U;
+  const WebEntityTag entity = station_entity_tag(generation);
+  if (request_matches(request, entity)) {
+    return send_not_modified(request, entity);
+  }
+  if (begin_json(request, entity) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_station_json(available ? &state.request_station : nullptr, monotonic_ms(),
+                          {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t history_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  HistoryRequestContext context{.state = &state};
+  if (!capture_history(state, context.snapshot)) {
+    return send_temporarily_unavailable(request);
+  }
+  const WebEntityTag entity = history_entity_tag(context.snapshot.revision);
+  if (request_matches(request, entity)) {
+    return send_not_modified(request, entity);
+  }
+  if (begin_json(request, entity) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_history_json(
+      {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
+      {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t configuration_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  bool available = false;
+  if (!copy_configuration(state, state.request_configuration, available) ||
+      state.configuration_registry == nullptr) {
+    return send_temporarily_unavailable(request);
+  }
+  const std::uint64_t generation = available ? state.request_configuration.generation : 0U;
+  const WebEntityTag entity = configuration_entity_tag(generation);
+  if (request_matches(request, entity)) {
+    return send_not_modified(request, entity);
+  }
+  if (begin_json(request, entity) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebConfigurationApiStatus status = stream_configuration_json(
+      *state.configuration_registry, available ? &state.request_configuration : nullptr,
+      {.context = request, .write = response_chunk});
+  if (status != WebConfigurationApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] bool ensure_mutexes(TargetState& state) noexcept {
+  if (state.station_mutex == nullptr) {
+    state.station_mutex = xSemaphoreCreateMutexStatic(&state.station_mutex_storage);
+  }
+  if (state.history_mutex == nullptr) {
+    state.history_mutex = xSemaphoreCreateMutexStatic(&state.history_mutex_storage);
+  }
+  if (state.configuration_mutex == nullptr) {
+    state.configuration_mutex = xSemaphoreCreateMutexStatic(&state.configuration_mutex_storage);
+  }
+  return state.station_mutex != nullptr && state.history_mutex != nullptr &&
+         state.configuration_mutex != nullptr;
+}
+
+[[nodiscard]] bool start_http_transport(
+    TargetState& state, history::TrendHistoryService& history,
+    const core::ConfigurationRegistry& registry,
+    const core::ConfigurationSnapshot* const snapshot) noexcept {
+  state.history = &history;
+  state.configuration_registry = &registry;
+  state.has_configuration = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    state.latest_configuration = *snapshot;
+  }
+  httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
+  configuration.max_open_sockets = 6U;
+  configuration.max_uri_handlers = 6U;
+  configuration.stack_size = 6'144U;
+  configuration.recv_wait_timeout = 5U;
+  configuration.send_wait_timeout = 5U;
+  configuration.lru_purge_enable = false;
+  if (httpd_start(&state.server, &configuration) == ESP_OK) {
+    return true;
+  }
+  state.server = nullptr;
+  state.history = nullptr;
+  state.configuration_registry = nullptr;
+  state.has_configuration = false;
+  return false;
+}
+
+[[nodiscard]] bool register_routes(TargetState& state) noexcept {
+  const std::array<httpd_uri_t, 6> routes{{
+      {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
+      {.uri = "/assets/index.css",
+       .method = HTTP_GET,
+       .handler = asset_handler,
+       .user_ctx = &state},
+      {.uri = "/assets/index.js", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
+      {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
+      {.uri = "/api/history", .method = HTTP_GET, .handler = history_handler, .user_ctx = &state},
+      {.uri = "/api/config",
+       .method = HTTP_GET,
+       .handler = configuration_handler,
+       .user_ctx = &state},
+  }};
+  for (const httpd_uri_t& route : routes) {
+    if (httpd_register_uri_handler(state.server, &route) != ESP_OK) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void log_server_started() noexcept {
+  ESP_LOGI(kLogTag, "event=web_status.started connections=6 routes=6 mutations=0");
+}
+
+}  // namespace
+
+bool start_status_server(history::TrendHistoryService& history,
+                         const core::ConfigurationRegistry& registry,
+                         const core::ConfigurationSnapshot* const configuration) noexcept {
+  if (target_state.server != nullptr) {
+    return target_state.history == &history && target_state.configuration_registry == &registry;
+  }
+  if (!ensure_mutexes(target_state) ||
+      !start_http_transport(target_state, history, registry, configuration)) {
+    return false;
+  }
+  if (!register_routes(target_state)) {
+    stop_status_server();
+    return false;
+  }
+  log_server_started();
+  return true;
+}
+
+void stop_status_server() noexcept {
+  if (target_state.server != nullptr) {
+    static_cast<void>(httpd_stop(target_state.server));
+    target_state.server = nullptr;
+  }
+  target_state.history = nullptr;
+  target_state.configuration_registry = nullptr;
+  target_state.has_configuration = false;
+}
+
+bool status_server_running() noexcept { return target_state.server != nullptr; }
+
+void publish_status(const core::StationSnapshot* const snapshot) noexcept {
+  // Publication may wait for at most one scheduler tick while a handler copies the previous model;
+  // it never waits for socket I/O and keeps no per-client backlog.
+  if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.has_station = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    target_state.latest_station = *snapshot;
+  }
+  give(target_state.station_mutex);
+}
+
+void publish_configuration(const core::ConfigurationSnapshot* const snapshot) noexcept {
+  if (!take(target_state.configuration_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.has_configuration = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    target_state.latest_configuration = *snapshot;
+  }
+  give(target_state.configuration_mutex);
+}
+
+history::TrendHistoryStatus ingest_status_history(const core::StationSnapshot& snapshot) noexcept {
+  if (!take(target_state.history_mutex, kStationLockWaitTicks)) {
+    return history::TrendHistoryStatus::invalid_model;
+  }
+  if (target_state.history == nullptr) {
+    give(target_state.history_mutex);
+    return history::TrendHistoryStatus::invalid_model;
+  }
+  const history::TrendHistoryStatus status = target_state.history->ingest(snapshot);
+  give(target_state.history_mutex);
+  return status;
+}
+
+}  // namespace enenra::web

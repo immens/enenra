@@ -1,0 +1,243 @@
+#include "enenra/web/status_api.h"
+
+#include <cstdio>
+#include <limits>
+
+#include "enenra/core/metric.h"
+#include "enenra/core/sensor_driver.h"
+#include "json_writer.h"
+
+namespace enenra::web {
+namespace {
+
+using detail::JsonWriter;
+
+[[nodiscard]] bool append_age(JsonWriter& writer, const core::MonotonicTimeMs now_ms,
+                              const core::MonotonicTimeMs timestamp_ms) noexcept {
+  const core::MonotonicTimeMs age = core::monotonic_elapsed(now_ms, timestamp_ms);
+  return age == std::numeric_limits<core::MonotonicTimeMs>::max() ? writer.append("null")
+                                                                  : writer.unsigned_value(age);
+}
+
+[[nodiscard]] bool append_metric_value(JsonWriter& writer, const core::Metric& metric) noexcept {
+  if (!metric.has_value) {
+    return writer.append("null");
+  }
+  switch (metric.value.type) {
+    case core::ValueType::float32:
+      return writer.float_value(metric.value.float32_value);
+    case core::ValueType::uint32:
+      return writer.unsigned_value(metric.value.uint32_value);
+    case core::ValueType::condition_level:
+      return writer.quoted(core::to_string(metric.value.condition_value));
+    case core::ValueType::factor_id:
+      return writer.quoted(core::to_string(metric.value.factor_value));
+    case core::ValueType::action_id:
+      return writer.quoted(core::to_string(metric.value.action_value));
+  }
+  return false;
+}
+
+[[nodiscard]] bool append_condition(JsonWriter& writer,
+                                    const core::ConditionResult& condition) noexcept {
+  if (!writer.append("{\"available\":")) {
+    return false;
+  }
+  if (!writer.append(condition.has_level ? "true,\"level\":" : "false,\"level\":null")) {
+    return false;
+  }
+  if (condition.has_level && !writer.quoted(core::to_string(condition.level))) {
+    return false;
+  }
+  return writer.append(",\"quality\":") && writer.quoted(core::to_string(condition.quality)) &&
+         writer.append(",\"reason\":") && writer.quoted(core::to_string(condition.reason)) &&
+         writer.append("}");
+}
+
+[[nodiscard]] bool append_device(JsonWriter& writer, const core::StationDeviceSnapshot& device,
+                                 const core::MonotonicTimeMs now_ms) noexcept {
+  const core::DriverIdentity& identity = device.identity;
+  const core::DriverDiagnosticSnapshot& health = device.health;
+  return writer.append("{\"instance\":") && writer.hex_identity(identity.instance_id) &&
+         writer.append(",\"family\":") && writer.quoted(identity.driver_type) &&
+         writer.append(",\"manufacturer\":") && writer.quoted(identity.manufacturer) &&
+         writer.append(",\"model\":") && writer.quoted(identity.model) &&
+         writer.append(",\"bus\":") && writer.unsigned_value(identity.bus_id) &&
+         writer.append(",\"address\":") && writer.unsigned_value(identity.address) &&
+         writer.append(",\"state\":") && writer.quoted(core::to_string(health.state)) &&
+         writer.append(",\"last_success_ms\":") && writer.unsigned_value(health.last_success_ms) &&
+         writer.append(",\"last_success_age_ms\":") &&
+         append_age(writer, now_ms, health.last_success_ms) &&
+         writer.append(",\"last_error\":{\"status\":") &&
+         writer.quoted(core::to_string(health.last_error.status)) &&
+         writer.append(",\"context\":") &&
+         writer.quoted(core::to_string(health.last_error.context)) &&
+         writer.append(",\"detail\":") && writer.unsigned_value(health.last_error.detail) &&
+         writer.append("},\"consecutive_errors\":") &&
+         writer.unsigned_value(health.consecutive_errors) && writer.append("}");
+}
+
+[[nodiscard]] bool append_metric(JsonWriter& writer, const core::Metric& metric,
+                                 const core::MonotonicTimeMs now_ms) noexcept {
+  const core::CapabilityDescriptor& descriptor = core::capability_descriptor(metric.capability);
+  return writer.append("{\"id\":") && writer.quoted(descriptor.stable_id) &&
+         writer.append(",\"value\":") && append_metric_value(writer, metric) &&
+         writer.append(",\"unit\":") && writer.quoted(core::to_string(descriptor.unit)) &&
+         writer.append(",\"acquired_ms\":") && writer.unsigned_value(metric.timestamp_ms) &&
+         writer.append(",\"age_ms\":") && append_age(writer, now_ms, metric.timestamp_ms) &&
+         writer.append(",\"quality\":") && writer.quoted(core::to_string(metric.quality)) &&
+         writer.append(",\"reason\":") && writer.quoted(core::to_string(metric.reason)) &&
+         writer.append(",\"source\":") &&
+         writer.hex_identity(metric.provenance.source_instance_id) && writer.append("}");
+}
+
+[[nodiscard]] bool append_history_metric(JsonWriter& writer,
+                                         const history::TrendMetricAggregate& metric) noexcept {
+  if (!metric.has_samples) {
+    return writer.append("null");
+  }
+  return writer.append("{\"mean\":") && writer.float_value(metric.mean) &&
+         writer.append(",\"min\":") && writer.float_value(metric.minimum) &&
+         writer.append(",\"max\":") && writer.float_value(metric.maximum) &&
+         writer.append(",\"count\":") && writer.unsigned_value(metric.sample_count) &&
+         writer.append(",\"quality\":") && writer.quoted(core::to_string(metric.worst_quality)) &&
+         writer.append(",\"reason\":") && writer.quoted(core::to_string(metric.worst_reason)) &&
+         writer.append(",\"source_changed\":") &&
+         writer.append(metric.source_changed ? "true}" : "false}");
+}
+
+}  // namespace
+
+WebEntityTag station_entity_tag(const std::uint64_t generation) noexcept {
+  WebEntityTag result{};
+  const int length = std::snprintf(result.value.data(), result.value.size(), "\"station-%llu\"",
+                                   static_cast<unsigned long long>(generation));
+  if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
+    result.length = static_cast<std::uint8_t>(length);
+  }
+  return result;
+}
+
+WebEntityTag history_entity_tag(const std::uint64_t revision) noexcept {
+  WebEntityTag result{};
+  const int length = std::snprintf(result.value.data(), result.value.size(), "\"history-%llu\"",
+                                   static_cast<unsigned long long>(revision));
+  if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
+    result.length = static_cast<std::uint8_t>(length);
+  }
+  return result;
+}
+
+bool entity_tag_matches(const std::string_view request_value,
+                        const WebEntityTag& current) noexcept {
+  return !current.view().empty() && request_value == current.view();
+}
+
+WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapshot,
+                                       const core::MonotonicTimeMs now_ms,
+                                       const JsonChunkSink sink) noexcept {
+  JsonWriter writer{sink};
+  if (snapshot == nullptr) {
+    return writer.append(
+               "{\"state\":\"starting\",\"generation\":0,\"created_ms\":null,"
+               "\"age_ms\":null,\"attention\":null,\"devices\":[],\"metrics\":[]}") &&
+                   writer.finish()
+               ? WebStatusApiStatus::ok
+               : WebStatusApiStatus::write_failed;
+  }
+
+  bool encoded = writer.append("{\"state\":\"ready\",\"generation\":") &&
+                 writer.unsigned_value(snapshot->generation) && writer.append(",\"created_ms\":") &&
+                 writer.unsigned_value(snapshot->created_at_ms) && writer.append(",\"age_ms\":") &&
+                 append_age(writer, now_ms, snapshot->created_at_ms) &&
+                 writer.append(",\"attention\":{\"overall\":") &&
+                 append_condition(writer, snapshot->attention.overall) &&
+                 writer.append(",\"factor\":") &&
+                 writer.quoted(core::to_string(snapshot->attention.dominant_factor)) &&
+                 writer.append(",\"action\":") &&
+                 writer.quoted(core::to_string(snapshot->attention.primary_action)) &&
+                 writer.append(",\"action_text\":") &&
+                 writer.quoted(core::action_text(snapshot->attention.primary_action)) &&
+                 writer.append("},\"devices\":[");
+  for (std::size_t index = 0U; encoded && index < snapshot->devices.size(); ++index) {
+    encoded = (index == 0U || writer.append(",")) &&
+              append_device(writer, snapshot->devices[index], now_ms);
+  }
+  encoded = encoded && writer.append("],\"metrics\":[");
+  for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {
+    encoded = (index == 0U || writer.append(",")) &&
+              append_metric(writer, snapshot->canonical_metrics[index], now_ms);
+  }
+  encoded = encoded && writer.append("]}") && writer.finish();
+  return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
+}
+
+WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
+                                       const JsonChunkSink sink) noexcept {
+  if (reader.snapshot == nullptr || reader.read_bucket == nullptr) {
+    return WebStatusApiStatus::invalid_argument;
+  }
+  history::TrendHistorySnapshot snapshot{};
+  if (!reader.snapshot(reader.context, snapshot)) {
+    return WebStatusApiStatus::history_unavailable;
+  }
+
+  JsonWriter writer{sink};
+  bool encoded =
+      writer.append("{\"revision\":") && writer.unsigned_value(snapshot.revision) &&
+      writer.append(",\"bucket_duration_ms\":") &&
+      writer.unsigned_value(snapshot.bucket_duration_ms) &&
+      writer.append(",\"oldest_start_ms\":") &&
+      writer.unsigned_value(snapshot.oldest_bucket_number * snapshot.bucket_duration_ms) &&
+      writer.append(",\"bucket_count\":") && writer.unsigned_value(snapshot.bucket_count) &&
+      writer.append(",\"wall_time\":null,\"metrics\":[");
+  for (std::size_t index = 0U; encoded && index < history::kTrendCapabilities.size(); ++index) {
+    const core::CapabilityDescriptor& descriptor =
+        core::capability_descriptor(history::kTrendCapabilities[index]);
+    encoded = (index == 0U || writer.append(",")) && writer.append("{\"id\":") &&
+              writer.quoted(descriptor.stable_id) && writer.append(",\"unit\":") &&
+              writer.quoted(core::to_string(descriptor.unit)) && writer.append("}");
+  }
+  encoded = encoded && writer.append("],\"buckets\":[");
+  for (std::size_t bucket_index = 0U; encoded && bucket_index < snapshot.bucket_count;
+       ++bucket_index) {
+    history::TrendBucket bucket{};
+    const history::TrendHistoryStatus status =
+        reader.read_bucket(reader.context, snapshot, bucket_index, bucket);
+    if (status == history::TrendHistoryStatus::snapshot_expired) {
+      return WebStatusApiStatus::history_snapshot_expired;
+    }
+    if (status != history::TrendHistoryStatus::ok) {
+      return WebStatusApiStatus::history_unavailable;
+    }
+    encoded = (bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
+              writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
+              writer.unsigned_value(bucket.end_ms) && writer.append(",\"values\":[");
+    for (std::size_t metric_index = 0U; encoded && metric_index < bucket.metrics.size();
+         ++metric_index) {
+      encoded = (metric_index == 0U || writer.append(",")) &&
+                append_history_metric(writer, bucket.metrics[metric_index]);
+    }
+    encoded = encoded && writer.append("]}");
+  }
+  encoded = encoded && writer.append("]}") && writer.finish();
+  return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
+}
+
+const char* to_string(const WebStatusApiStatus status) noexcept {
+  switch (status) {
+    case WebStatusApiStatus::ok:
+      return "ok";
+    case WebStatusApiStatus::invalid_argument:
+      return "invalid_argument";
+    case WebStatusApiStatus::write_failed:
+      return "write_failed";
+    case WebStatusApiStatus::history_unavailable:
+      return "history_unavailable";
+    case WebStatusApiStatus::history_snapshot_expired:
+      return "history_snapshot_expired";
+  }
+  return "invalid_status";
+}
+
+}  // namespace enenra::web

@@ -55,7 +55,8 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   attention.overall.has_level = true;
 
   CHECK_EQ(model.begin(
-               {.created_at_ms = 1'000,
+               {.generation = 7U,
+                .created_at_ms = 1'000,
                 .expected_capabilities = enenra::core::capability_bit(CapabilityId::temperature)},
                attention),
            StationModelStatus::ok);
@@ -72,6 +73,7 @@ TEST_CASE("station model publishes one complete multi-device generation") {
   if (snapshot == nullptr) {
     return;
   }
+  CHECK_EQ(snapshot->generation, 7U);
   CHECK_EQ(snapshot->created_at_ms, 1'000);
   CHECK_EQ(snapshot->devices.size(), 2);
   CHECK_EQ(snapshot->canonical_metrics.size(), 1);

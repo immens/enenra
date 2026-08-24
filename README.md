@@ -3,12 +3,13 @@
 **Indoor environment monitoring station.**
 
 Enenra is native ESP-IDF firmware for the standalone indoor-environment station specified in
-[`docs/SRS.md`](docs/SRS.md). The current sensor-first headless profile includes one SCD4x family driver
+[`docs/SRS.md`](docs/SRS.md). The current sensor-first development profile includes one SCD4x family driver
 for SCD40/SCD41/SCD42/SCD43 plus SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
 has verified SCD41, SCD30, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
 provider/input/lifecycle contracts, priority aggregation,
 canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
-CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, and a bounded diagnostic
+CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
+volatile trends, an optional generated read-only local Web status page, and a bounded diagnostic
 profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
 independent of that UART rate. Display/input selection remains deferred.
 
@@ -133,17 +134,18 @@ the normal `./tools/idf.sh build` or maintained profile scripts for release/reso
 
 ## Dependencies
 
-Component requirements live in the owning component's `idf_component.yml`. The initial manifest
-pins ESP-IDF itself to exactly 6.0.2 and currently contains no third-party display or sensor dependency.
-The resolved versions are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not
-commit `firmware/managed_components/`.
+ESP-IDF component requirements live in the owning component's `idf_component.yml`. The manifests pin
+ESP-IDF itself to exactly 6.0.2 and U8g2 to one exact revision for the temporary OLED. Resolved versions
+are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not commit
+`firmware/managed_components/`. The separate Web toolchain/runtime graph is pinned by
+`firmware/web/package.json` and `package-lock.json`; generated npm and Web output remains ignored.
 
 Host-test-only dependencies are vendored separately below `firmware/tests/host/third_party/` with their license,
 source pin, integrity hashes, and update procedure. They never enter the ESP-IDF component graph.
 
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the repository-wide attribution register. It
-currently covers the external ESP-IDF 6.0.2 dependency, the vendored host-only doctest header, and the
-Bosch SensorAPI-derived compensation formulas. Update that register and retain the applicable license
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the repository-wide attribution register. It covers
+external target/runtime/build dependencies, the vendored host-only doctest header, and the Bosch
+SensorAPI-derived compensation formulas. Update that register and retain the applicable license
 text whenever third-party material is added, removed, or changed.
 
 Adding a registry component does not require maintaining a second package file. Run the command
@@ -174,6 +176,7 @@ firmware/             self-contained ESP-IDF project and its host tests
     diagnostics/      target resource diagnostics and cycle-log layout
   components/         mandatory/shared and optional presentation components
   drivers/<family>/   optional host-tested sensor-family components
+  web/                human-readable Preact/uPlot client and deterministic asset generator
   profiles/           additive Kconfig defaults for maintained variants
   tests/host/         deterministic host-test root mirroring production ownership
 tools/                staged and focused build, test, analysis, and size entry points
@@ -204,5 +207,6 @@ paths, and SCD30 priority selection after its 120-second gate. The station-view 
 target-built, and observed in the ordinary INFO profile on the reference hardware.
 See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence, boot-time
 reconciliation, and the first fixed-capacity persisted runtime setting (`indicator.brightness_level`) are
-implemented; configuration clients and remaining setting families, controlled rescan/recovery
+implemented; the Web client also exposes the complete currently enabled registry through a secret-redacted
+read-only ordinary/expert Settings view. Configuration mutation and remaining setting families, controlled rescan/recovery
 presentation, the final common I2C contract, and final display/input remain later work.

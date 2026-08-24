@@ -8,22 +8,16 @@ Thumbs.db
 Desktop.ini
 
 # ESP-IDF generated state
-/build/
-/build-*/
-/managed_components/
-/sdkconfig
-/sdkconfig.old
-/sdkconfig.old.*
-/firmware/build/
-/firmware/build-*/
-/firmware/managed_components/
-/firmware/sdkconfig
-/firmware/sdkconfig.old
-/firmware/sdkconfig.old.*
+build/
+build-*/
+managed_components/
+sdkconfig
+sdkconfig.old
+sdkconfig.old.*
 
 # CMake, Ninja, and compiler output (also protects against accidental in-source builds)
-/cmake-build-*/
-/out/
+cmake-build-*/
+out/
 CMakeCache.txt
 CMakeFiles/
 CTestTestfile.cmake
@@ -47,17 +41,17 @@ compile_commands.json
 *.su
 
 # Test, analysis, and coverage output
-/.quality-spike/
-/.cache/
-/.clangd/
-/.ccls-cache/
-/.pytest_cache/
-/.mypy_cache/
-/.ruff_cache/
-/.coverage
-/.coverage.*
-/coverage/
-/htmlcov/
+.quality-spike/
+.cache/
+.clangd/
+.ccls-cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
 *.gcda
 *.gcno
 *.profraw
@@ -67,23 +61,33 @@ compile_commands.json
 # Python and JavaScript local environments/caches used by auxiliary tooling
 __pycache__/
 *.py[cod]
-/.venv/
-/venv/
-/node_modules/
+.venv/
+venv/
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/
+.vite/
+.parcel-cache/
+.turbo/
+.eslintcache
+*.tsbuildinfo
+dist/
+build-web-assets/
 
 # IDE and editor-local state
-/.idea/
+.idea/
 *.iml
 *.ipr
 *.iws
-/.vscode/
-/.vscode-test/
+.vscode/
+.vscode-test/
 *.code-workspace
-/.vs/
-/.fleet/
-/.zed/
-/.history/
-/.settings/
+.vs/
+.fleet/
+.zed/
+.history/
+.settings/
 .project
 .classpath
 *.swp
@@ -104,17 +108,17 @@ __pycache__/
 *.dmp
 *.stackdump
 core.[0-9]*
-/.tmp/
-/tmp/
-/.temp/
-/temp/
-/logs/
-/log
+.tmp/
+tmp/
+.temp/
+temp/
+logs/
+log
 
 # Local secrets and environment overrides; examples remain committable
-/.env
-/.env.*
-!/.env.example
-!/.env.*.example
-/.secrets/
-/secrets/
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets/
+secrets/

@@ -14,7 +14,8 @@ The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` th
 `firmware/` is the repository's one self-contained ESP-IDF project. Its
 `main/station/sensor_station.cpp` is the current product composition root and owns all long-lived bounded
 orchestration state. Fixed endpoint/capability composition data lives beside it in `station_profile.h`;
-private ESP-IDF I2C/NVS adapters live in `main/platform/`, and target resource diagnostics in
+private ESP-IDF I2C/NVS adapters live in `main/platform/`, build-selected network/Web adapters live in
+their `main/platform/<service>/` target components, and target resource diagnostics live in
 `main/diagnostics/`. Hardware-independent contracts and processing live in
 `firmware/components/enenra_core`; optional physical-device implementations live in
 `firmware/drivers/<family>` and are selected at build time.
@@ -323,9 +324,10 @@ flowchart LR
     stationView --> publication[Bounded complete-generation publication]
     publication --> display[Optional temporary SSD1306 subscriber]
     publication --> rgb[Optional on-board RGB LED subscriber]
-    publication -. accepted, not implemented .-> web[Local Web status adapter]
-    publication -. accepted, not implemented .-> history[Fixed volatile trend history]
-    history -. bounded snapshots .-> web
+    publication --> history[Fixed volatile trend history]
+    publication --> web[Local Web current-status adapter]
+    history --> web
+    web --> http[Private HTTP routes and bundled client]
     publication -. accepted, not implemented .-> mqtt[MQTT telemetry adapter]
 ```
 
@@ -445,6 +447,7 @@ sequenceDiagram
     participant E as EvaluatorPipeline
     participant I as DriverInputGraph
     participant M as StationModel
+    participant H as TrendHistoryService
     participant O as Diagnostics / current-state outputs
 
     S->>D: service(now_ms) for each due driver
@@ -459,6 +462,7 @@ sequenceDiagram
     D-->>I: applied, pending, rejected, or failed result
     S->>M: begin + expected/live devices + available canonical metrics + attention + finish
     M-->>S: complete current StationSnapshot or no published generation
+    S->>H: ingest complete generation
     S->>O: publish latest complete model to enabled output adapters
     S->>O: bounded raw/canonical/derived/input/lifecycle records
     opt accepted sample and periodic snapshot deadline
@@ -715,6 +719,10 @@ because the current product has no accepted runtime substitution need at those s
 | Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/components/network_service/include/enenra/network/network_configuration.h`](../firmware/components/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/components/network_service/include/enenra/network/network_profile.h) |
 | Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/enenra_core/include/enenra/core/system_control.h`](../firmware/components/enenra_core/include/enenra/core/system_control.h) |
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
+| Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
+| Allocation-free current/history JSON projection and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
+| Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
+| Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
 | Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
@@ -735,7 +743,8 @@ evaluator-owned `AttentionSnapshot`. A missing/replaced device or omitted driver
 device fault; independently, an expected canonical metric can contain current fallback data or an
 unavailable value when no eligible source exists. Capability units remain catalog metadata; metric
 timestamp, quality, reason, and provenance are copied unchanged. The same current object supplies the
-periodic structured snapshot log and is the future display adapter's input boundary.
+periodic structured snapshot log, current presentation adapters, and the optional trend-history input
+boundary.
 
 Normal environmental presentation does not independently join driver, raw, aggregator, or evaluator
 state: it consumes the latest complete generation, and absence of one is itself the ordinary startup/
@@ -751,7 +760,9 @@ identity, including missing/replaced/unsupported health, without owning enrollme
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
 owning contracts. The RGB and temporary SSD1306 subscribers are implemented as build-selected
 projection/output pairs and are serviced after complete-model publication without taking ownership of
-that model. No input runtime, external publisher, generic subscriber registry, or concurrent publication
+that model. When `ENENRA_SERVICE_HISTORY` is enabled, station composition calls the fixed trend service
+at the same post-publication boundary; disabling it removes both the call and its complete storage/source
+graph. No input runtime, external publisher, generic subscriber registry, or concurrent publication
 mechanism is implemented. A future output's notification path cannot perform unbounded output I/O inline or
 transfer model ownership; a latest-state subscriber may coalesce superseded generations. Display pages
 normally remain projections owned inside one UI subscriber rather than becoming core-visible subscribers.
@@ -795,8 +806,11 @@ second sensor pipeline or a new owner of station truth:
 - MQTT is a bounded output adapter over complete station generations and cannot own configuration,
   evaluation, inventory, or maintenance;
 - a build-selected trend-history service consumes complete station generations after publication and owns
-  one fixed 24-hour/five-minute ring for seven canonical metrics. Web and a later display consume bounded
-  snapshots; the service does not enter core/evaluator state or persist measurements;
+  one fixed 24-hour/five-minute ring for seven canonical metrics. Its compact column storage uses 112 bytes
+  per bucket (32,256 bytes for the ring), keeps duplicate-observation and source-transition metadata in
+  the same statically owned service, and remains below the 36 KiB construction guard. Web and a later
+  display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
+  persist measurements;
 - public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
   configured and calls the same owning service used by local controls; Web handlers do not reproduce
   validation or mutate storage directly.
@@ -819,15 +833,35 @@ schedule and remains independent of captive activation. SNTP selects exactly one
 otherwise DHCP option 42, otherwise the firmware default—so a configured local-only policy cannot silently
 become an outbound public query.
 
+The implemented trend flow is deliberately shorter than the presentation flow. A successful
+`StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
+to `TrendHistoryService::ingest()`. Publication monotonic time advances the ring and creates bounded empty
+buckets, while each usable canonical metric is placed by its own acquisition timestamp. Only `valid` and
+`degraded` observations contribute numerically. The service suppresses repeated timestamp/source
+observations, aggregates min/mean/max/count, retains the worst accepted quality/reason, and marks a
+canonical source transition even when it occurs exactly at a bucket boundary. Missing, stale, invalid, or
+unavailable input therefore leaves a gap instead of copying an old value or inventing zero.
+
+The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. A jump advances
+at most one fixed ring, overwriting the oldest entries; a backward discontinuity, including theoretical
+64-bit wrap, discards the volatile epoch and starts safely from the new monotonic value. Wall time is not
+an ingest parameter, so RTC/SNTP corrections cannot rebucket existing data. `snapshot()` returns a
+revision/range descriptor plus an immutable copy of the active bucket, and `read_bucket()` copies one
+completed bucket into caller-owned storage. The implemented Web adapter briefly serializes each
+individual copy, releases the mutex before encoding/network I/O, and retains no per-client history. An
+overwritten or reset snapshot closes the in-progress chunked response; the browser later requests the
+current revision instead of forcing publication to wait or creating a backlog.
+
 The implemented `NetworkRuntime` keeps station-link and captive-activation state as independent bounded
 dimensions and depends on project-owned `INetworkPlatform` and `INetworkEntropy` seams. It owns no task,
 timer, storage, Web handler, or ESP-IDF type. The private ESP-IDF adapter applies station/AP/AP+STA modes,
 RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events through an eight-entry static
 ring; one service step consumes at most eight events and reports saturating overflow. The adapter compiles
 behind `ENENRA_SERVICE_NETWORK`. A narrow network-owned local bootstrap snapshot and temporary SSD1306
-projection now exist, but ordinary product composition remains gated on protected secret storage and a
-later task that owns runtime/display wiring. Detailed integration flow and exclusions are documented in
-`NETWORK_RUNTIME.md`.
+projection exist. The all-optional compile profile also starts the read-only HTTP adapter, but no current
+ordinary profile starts the radio or accepts real persisted credentials; protected-storage provisioning
+and the network-composition slice remain separate. Detailed network integration flow and exclusions are
+documented in `NETWORK_RUNTIME.md`.
 
 Ordinary and expert Web modes are progressive disclosure over one owner authority and one registry, not
 login roles. A setting's disclosure level does not change its validation, persistence, or authorization.
@@ -863,12 +897,25 @@ build without accepted local input relies on owner-controlled project-data erase
 eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does not become Web mutation
 authority after association.
 
-Current station data is obtained through non-overlapping `fetch` polling at no more than 1 Hz while the
-page is visible, using the `StationModel` publication generation as an HTTP entity validator. Hidden pages
-suspend or substantially reduce polling, and failures use bounded backoff. The history endpoint streams a
-bounded representation of its 288 buckets rather than allocating the complete encoded body. Tiles and
-uPlot chart rendering run in the browser; the MCU retains only source-generated compressed assets, fixed
-HTTP buffers, and the accepted services.
+The implemented read-only Web slice has three boundaries. `web_status` contains host-tested,
+allocation-free station/history/configuration JSON encoders and a target-neutral runtime seam. Generic
+setting types are projected from registry descriptors, while the network owner decodes its structured
+IP/SNTP value; opaque persisted bytes are never a Web contract. The target-only `web` component owns
+ESP-IDF HTTP configuration, six handlers, three static mutexes, and bounded latest/request copies for
+station and configuration snapshots; it is absent with the positive Kconfig option. Human-readable
+Preact sources under `firmware/web` consume `/api/station`, `/api/history`, and `/api/config`;
+deterministic generated gzip arrays enter flash but not source control.
+
+Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
+with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
+exponential backoff. History refreshes no more often than every five minutes and resumes on visibility.
+The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the full
+288-bucket body. The configuration endpoint uses the same chunk and iterates the immutable enabled
+registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
+unconfigured state. Target locks cover fixed copies only, use bounded waits, and are never held across
+socket I/O. Preact tiles, the one uPlot chart, and the read-only ordinary/expert Settings projection render
+in the browser; firmware retains compressed assets and fixed adapter/service state. Exact payload schemas
+and resource evidence are in `WEB_API.md`.
 
 The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
 protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with
@@ -906,8 +953,9 @@ validated product defaults. An absent record persists defaults as generation one
 or unreadable configuration remains a reported storage fault and is not silently overwritten. A live
 update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
 generation if persistence fails. The current network slice has a compile-verified private ESP-IDF
-station/AP/IP applier and a host-tested coordinator, but deliberately has no product composition, Web
-client, real-credential acceptance, or HMAC/eFuse provisioning. Its defaults remain unconfigured/DHCP.
+station/AP/IP applier and a host-tested coordinator. The separate read-only Web client/HTTP slice is
+composed only in the all-optional profile; ordinary radio startup, real-credential acceptance, Web
+mutations, and HMAC/eFuse provisioning remain absent. Network defaults remain unconfigured/DHCP.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -948,7 +996,7 @@ The following accepted or deferred paths remain outside the currently implemente
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
 - network product composition, the SNTP/wall-clock adapter, owner authorization, the common local Web UI,
-  and the fixed volatile trend-history service;
+  and the history HTTP/JSON projection;
 - MQTT telemetry and the Open-Meteo-backed external-weather service;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.

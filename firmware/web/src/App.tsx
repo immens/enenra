@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+
+import { fetchConfiguration, fetchHistory, fetchStation } from './api';
+import { HistoryChart } from './HistoryChart';
+import { SettingsView } from './SettingsView';
+import type {
+  ConfigurationResponse, HistoryResponse, StationMetric, StationResponse,
+} from './types';
+
+const metricOrder = [
+  'carbon_dioxide', 'pm_mass_concentration_2_5', 'pm_mass_concentration_10',
+  'total_volatile_organic_compounds', 'temperature', 'relative_humidity',
+  'atmospheric_pressure',
+];
+
+const metricRank = (id: string) => {
+  const rank = metricOrder.indexOf(id);
+  return rank < 0 ? metricOrder.length : rank;
+};
+
+const labels: Record<string, string> = {
+  carbon_dioxide: 'CO₂',
+  pm_mass_concentration_2_5: 'PM2.5',
+  pm_mass_concentration_10: 'PM10',
+  total_volatile_organic_compounds: 'tVOC',
+  temperature: 'Temperature',
+  relative_humidity: 'Humidity',
+  atmospheric_pressure: 'Pressure',
+};
+
+const units: Record<string, string> = {
+  ppm: 'ppm', ppb: 'ppb', degC: '°C', percent_rh: '% RH', hPa: 'hPa', ug_per_m3: 'µg/m³',
+};
+
+const valueText = (metric: StationMetric) => {
+  if (metric.value === null) return '—';
+  if (typeof metric.value !== 'number') return metric.value;
+  if (metric.id === 'temperature' || metric.id === 'relative_humidity') return metric.value.toFixed(1);
+  return metric.value.toFixed(metric.value < 100 ? 1 : 0);
+};
+
+export function App() {
+  const [page, setPage] = useState<'status' | 'settings'>('status');
+  const [station, setStation] = useState<StationResponse>();
+  const [history, setHistory] = useState<HistoryResponse>();
+  const [configuration, setConfiguration] = useState<ConfigurationResponse>();
+  const [error, setError] = useState<string>();
+  const [configurationError, setConfigurationError] = useState<string>();
+  const [expert, setExpert] = useState(false);
+  const [selectedMetric, setSelectedMetric] = useState(0);
+  const stationEtag = useRef<string>();
+  const historyEtag = useRef<string>();
+  const configurationEtag = useRef<string>();
+
+  useEffect(() => {
+    let stopped = false;
+    let timer = 0;
+    let failures = 0;
+    let request: AbortController | undefined;
+    const poll = async () => {
+      if (stopped || document.hidden) return;
+      request = new AbortController();
+      try {
+        const update = await fetchStation(stationEtag.current, request.signal);
+        if (!update.unchanged && update.value) setStation(update.value);
+        stationEtag.current = update.etag;
+        failures = 0;
+        setError(undefined);
+      } catch (reason) {
+        if (!request.signal.aborted) {
+          ++failures;
+          setError(reason instanceof Error ? reason.message : 'Status unavailable');
+        }
+      } finally {
+        request = undefined;
+        if (!stopped && !document.hidden) {
+          const delay = failures === 0 ? 1_000 : Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
+          timer = window.setTimeout(poll, delay);
+        }
+      }
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      request?.abort();
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (page !== 'settings') return;
+    const request = new AbortController();
+    const load = async () => {
+      try {
+        const update = await fetchConfiguration(configurationEtag.current, request.signal);
+        if (!update.unchanged && update.value) setConfiguration(update.value);
+        configurationEtag.current = update.etag;
+        setConfigurationError(undefined);
+      } catch (reason) {
+        if (!request.signal.aborted) {
+          setConfigurationError(
+            reason instanceof Error ? reason.message : 'Configuration unavailable',
+          );
+        }
+      }
+    };
+    void load();
+    return () => request.abort();
+  }, [page]);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer = 0;
+    let request: AbortController | undefined;
+    const poll = async () => {
+      if (stopped || document.hidden) return;
+      request = new AbortController();
+      try {
+        const update = await fetchHistory(historyEtag.current, request.signal);
+        if (!update.unchanged && update.value) setHistory(update.value);
+        historyEtag.current = update.etag;
+      } catch {
+        // Current status remains useful when trend export is temporarily unavailable.
+      } finally {
+        request = undefined;
+        if (!stopped && !document.hidden) timer = window.setTimeout(poll, 300_000);
+      }
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      request?.abort();
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+
+  const metrics = useMemo(() => [...(station?.metrics ?? [])]
+    .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
+  const healthyDevices = station?.devices.filter((device) => device.state === 'operational').length ?? 0;
+  const condition = station?.attention?.overall.level ?? 'starting';
+
+  return <main>
+    <header>
+      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{condition.replace('_', ' ')}</h1></div>
+      <div class={`connection ${error ? 'fault' : ''}`}>{error ? 'Disconnected' : station ? 'Live' : 'Connecting'}</div>
+    </header>
+
+    <nav class="primary-nav" aria-label="Primary">
+      <button class={page === 'status' ? 'active' : ''} type="button" onClick={() => setPage('status')}>Status</button>
+      <button class={page === 'settings' ? 'active' : ''} type="button" onClick={() => setPage('settings')}>Settings</button>
+    </nav>
+
+    {page === 'status' ? <><section class="recommendation">
+      <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
+      <small>{station?.attention?.factor ?? 'no current factor'}</small>
+    </section>
+
+    <section class="tiles" aria-label="Current measurements">
+      {metrics.map((metric) => <article class={`tile ${metric.quality}`} key={metric.id}>
+        <div class="tile-label"><span>{labels[metric.id] ?? metric.id}</span><i>{metric.quality}</i></div>
+        <div class="reading">{valueText(metric)} <small>{units[metric.unit] ?? metric.unit}</small></div>
+        <div class="tile-meta">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
+      </article>)}
+      {metrics.length === 0 && <article class="tile waiting">Waiting for sensor data…</article>}
+    </section>
+
+    {history && history.bucket_count > 0 && <section class="history-panel">
+      <div class="panel-heading">
+        <div><p class="eyebrow">Volatile history</p><h2>Last 24 hours</h2></div>
+        <select aria-label="Trend metric" value={selectedMetric} onChange={(event) => setSelectedMetric(Number(event.currentTarget.value))}>
+          {history.metrics.map((metric, index) => <option value={index} key={metric.id}>{labels[metric.id] ?? metric.id}</option>)}
+        </select>
+      </div>
+      <HistoryChart history={history} metricIndex={selectedMetric} />
+    </section>}
+
+    <section class="hardware">
+      <div class="panel-heading"><div><p class="eyebrow">Hardware</p><h2>{healthyDevices}/{station?.devices.length ?? 0} operational</h2></div></div>
+      <div class="device-list">{station?.devices.map((device) => <div class="device" key={device.instance}>
+        <span>{device.model}</span><strong class={device.state}>{device.state}</strong>
+      </div>)}</div>
+    </section>
+    </> : <SettingsView
+      configuration={configuration}
+      error={configurationError}
+      expert={expert}
+      onExpertChange={setExpert}
+    />}
+  </main>;
+}

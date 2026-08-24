@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-24
 
-Plan status: no task is active; `DATA-HISTORY-01` is the next bounded candidate.
+Plan status: no task is active; the next bounded phase-7 slice requires selection.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,13 +24,16 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| ENG-COMPONENT-ASSESSMENT-01 | `complete` | Require an existing-component assessment before implementing reusable infrastructure |
 | SEC-PROTECTED-NVS-01 | `complete` | Build-selected fail-closed HMAC protection for the project NVS partition without implicit eFuse writes |
 | NET-BOOTSTRAP-PRESENTATION-01 | `complete` | Bounded local projection of the volatile captive SSID/passphrase and bootstrap state |
 | NET-RUNTIME-01 | `complete` | Bounded Wi-Fi coordinator and ESP-IDF station/captive radio/IP adapter |
 | NET-CONFIG-01 | `complete` | Fixed-capacity variable values, one secret-safe station profile, and transactional codec/storage behavior |
 | REQ-NETWORK-PROFILE-01 | `complete` | Exact DHCP/static, reconnect, DNS, and SNTP behavior before network implementation |
 | REQ-WEB-BOOTSTRAP-01 | `complete` | Bounded first-slice Web stack, owner-authentication/PoP, and captive-AP contracts |
-| DATA-HISTORY-01 | `pending` | Fixed-capacity 24-hour volatile trend history over complete StationModel generations for Web and later display charts |
+| WEB-STATUS-01 | `complete` | Optional read-only status/history HTTP routes and the reproducibly generated bundled status page |
+| WEB-CONFIG-READ-01 | `complete` | Secret-redacted enabled-registry API and read-only ordinary/expert settings presentation |
+| DATA-HISTORY-01 | `complete` | Fixed-capacity 24-hour volatile trend history over complete StationModel generations for Web and later display charts |
 | CFG-REGISTRY-01 | `complete` | Fixed-capacity configuration registry and transactional persisted indicator-brightness setting |
 | ENG-ENENRA-NAME-01 | `complete` | Adopted Enenra across public text and current technical project identifiers without rewriting historical requirement IDs |
 | REQ-ENV-ASSESSMENT-01 | `complete` | Separate Room condition from formal AQI/IAQI and make GO IAQS/WHO AQG optional external references |
@@ -53,9 +56,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
 and open `Q-*` items first.
-
-No active task packet. Before starting `DATA-HISTORY-01`, instantiate one bounded packet from its accepted
-`DATA-007` through `DATA-015`/`DEC-117` contract and keep Web/display projection outside that storage task.
 
 ## Blocked task summary: `REQ-I2C-01`
 
@@ -91,6 +91,10 @@ Blocked by: none
 
 ## Constraints
 - <hardware, memory, interface, and compatibility constraints>
+
+## Existing-component assessment
+- <strongest candidates and exact reviewed sources/versions, or why this task is exempt>
+- <use/adapt/reject result and material fitness reason>
 
 ## Acceptance checks
 1. <observable or automated check>

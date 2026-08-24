@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly web_root="${project_root}/firmware/web"
+readonly first_root="$(mktemp -d "${TMPDIR:-/tmp}/enenra-web-first.XXXXXX")"
+readonly second_root="$(mktemp -d "${TMPDIR:-/tmp}/enenra-web-second.XXXXXX")"
+
+cleanup() {
+    rm -rf -- "${first_root}" "${second_root}"
+}
+trap cleanup EXIT
+
+build_assets() {
+    local output_root="$1"
+    ENENRA_WEB_DIST="${output_root}/dist" \
+        ENENRA_WEB_EMBED_CPP="${output_root}/web_assets.cpp" \
+        npm run bundle >/dev/null
+}
+
+cd "${web_root}"
+npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+npm run check
+build_assets "${first_root}"
+build_assets "${second_root}"
+
+if ! cmp -s "${first_root}/web_assets.cpp" "${second_root}/web_assets.cpp" ||
+    ! diff -qr "${first_root}/dist" "${second_root}/dist" >/dev/null; then
+    echo "The pinned Web build did not produce byte-identical assets twice." >&2
+    exit 1
+fi
+
+embedded_bytes="$(rg -o 'std::array<std::uint8_t, [0-9]+' \
+    "${first_root}/web_assets.cpp" | awk '{sum += $2} END {print sum + 0}')"
+echo "Web checks passed (byte-identical double build, embedded=${embedded_bytes} B)."

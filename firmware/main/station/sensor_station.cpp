@@ -22,6 +22,12 @@
 #include "enenra/core/sensor_registry.h"
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_control.h"
+#if CONFIG_ENENRA_SERVICE_HISTORY
+#include "enenra/history/trend_history.h"
+#endif
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+#include "enenra/web/status_runtime.h"
+#endif
 #if CONFIG_ENENRA_SERVICE_NETWORK
 #include "enenra/network/network_configuration.h"
 #endif
@@ -71,6 +77,9 @@ constexpr char kStationLogTag[] = "station";
 constexpr char kAggregatorLogTag[] = "aggregator";
 constexpr char kEvaluatorLogTag[] = "evaluator";
 constexpr char kDriverInputLogTag[] = "driver_input";
+#if CONFIG_ENENRA_SERVICE_HISTORY
+constexpr char kHistoryLogTag[] = "history";
+#endif
 constexpr char kPhaseCanonical[] = "canonical";
 constexpr char kPhaseEvaluation[] = "evaluation";
 constexpr char kPhaseInput[] = "input";
@@ -726,6 +735,9 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
+#if CONFIG_ENENRA_SERVICE_HISTORY
+  history::TrendHistoryService trend_history{};
+#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Ssd1306U8g2Output ssd1306_output{};
@@ -972,6 +984,9 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.driver_count = 0U;
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+  web::publish_status(nullptr);
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
   runtime.rgb_output.publish(nullptr, now_ms);
 #endif
@@ -1285,14 +1300,17 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 }
 
 [[nodiscard]] core::StationModelStatus rebuild_station_model(
-    StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+    StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
+    const std::uint64_t generation) noexcept {
   const core::AcceptedInventory* const accepted = runtime.inventory_repository.current();
   if (accepted == nullptr) {
     return core::StationModelStatus::invalid_state;
   }
-  core::StationModelStatus status = runtime.station_model.begin(
-      {.created_at_ms = now_ms, .expected_capabilities = runtime.expected_capabilities},
-      runtime.attention_evaluator.last_snapshot());
+  core::StationModelStatus status =
+      runtime.station_model.begin({.generation = generation,
+                                   .created_at_ms = now_ms,
+                                   .expected_capabilities = runtime.expected_capabilities},
+                                  runtime.attention_evaluator.last_snapshot());
   if (status != core::StationModelStatus::ok) {
     return status;
   }
@@ -1705,6 +1723,12 @@ void run_sensor_station() noexcept {
              profile::kSystemI2cBusHardware.controller);
   }
 #endif
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+  if (!web::start_status_server(runtime.trend_history, runtime.configuration_registry,
+                                runtime.configuration_service.current())) {
+    ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
+  }
+#endif
 
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
@@ -1771,6 +1795,9 @@ void run_sensor_station() noexcept {
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+      web::publish_status(nullptr);
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
       runtime.rgb_output.publish(nullptr, now_ms);
 #endif
@@ -1798,11 +1825,37 @@ void run_sensor_station() noexcept {
     }
 #endif
     dispatch_driver_inputs(runtime, now_ms, runtime.cycle_id);
-    const core::StationModelStatus station_model_status = rebuild_station_model(runtime, now_ms);
+    const core::StationModelStatus station_model_status =
+        rebuild_station_model(runtime, now_ms, runtime.cycle_id.value);
     if (station_model_status != core::StationModelStatus::ok) {
       ESP_LOGE(kStationLogTag, ENENRA_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
                runtime.cycle_id.value, kPhaseSnapshot, static_cast<unsigned>(station_model_status));
     }
+#if CONFIG_ENENRA_SERVICE_HISTORY
+    if (station_model_status == core::StationModelStatus::ok) {
+      const core::StationSnapshot* const published_model = runtime.station_model.current();
+      if (published_model != nullptr) {
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+        const history::TrendHistoryStatus history_status =
+            web::ingest_status_history(*published_model);
+#else
+        const history::TrendHistoryStatus history_status =
+            runtime.trend_history.ingest(*published_model);
+#endif
+        if (history_status == history::TrendHistoryStatus::restarted_after_time_discontinuity) {
+          ESP_LOGW(kHistoryLogTag,
+                   ENENRA_CYCLE_LOG_PREFIX "event=history.time_discontinuity action=reset",
+                   runtime.cycle_id.value, kPhaseSnapshot);
+        } else if (history_status != history::TrendHistoryStatus::ok) {
+          ESP_LOGE(kHistoryLogTag, ENENRA_CYCLE_LOG_PREFIX "event=history.ingest_failed status=%s",
+                   runtime.cycle_id.value, kPhaseSnapshot, history::to_string(history_status));
+        }
+      }
+    }
+#endif
+#if CONFIG_ENENRA_SERVICE_WEB_STATUS
+    web::publish_status(runtime.station_model.current());
+#endif
 #if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
 #endif

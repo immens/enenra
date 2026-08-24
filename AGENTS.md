@@ -95,6 +95,12 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   diagnostics live under `firmware/main/{station,platform,diagnostics}` respectively.
 - Pin dependencies reproducibly; do not edit or commit generated dependency directories. Keep
   `THIRD_PARTY_NOTICES.md` synchronized with incorporated material.
+- Before substantively implementing reusable infrastructure or a protocol that could reasonably have an
+  established implementation, complete the existing-component assessment in `docs/ENGINEERING_BASELINE.md`:
+  inspect the pinned ESP-IDF/toolchain, official Espressif/manufacturer sources, then mature third-party
+  candidates; record exact candidates and a use/adapt/reject result in the task packet. Official provenance
+  does not override bounded-memory, error, streaming, testability, dependency, license, or exclusion fit.
+  Project-owned code requires a concrete recorded mismatch, not an unsearched assumption.
 - Use established UI facilities behind project boundaries; do not create a custom widget/event framework.
   Do not add runtime plugins, downloaded executable modules, non-I2C environmental buses, or unbounded
   local history to the current iteration.

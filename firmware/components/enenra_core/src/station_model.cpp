@@ -27,6 +27,7 @@ StationModelStatus StationModel::begin(const StationGenerationContext& generatio
                                        const AttentionSnapshot& attention) noexcept {
   current_ = false;
   building_ = true;
+  snapshot_.generation = generation.generation;
   snapshot_.created_at_ms = generation.created_at_ms;
   snapshot_.expected_capabilities = generation.expected_capabilities;
   snapshot_.devices.clear();

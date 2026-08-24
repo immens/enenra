@@ -105,6 +105,28 @@ target_include_directories(network_service_host PUBLIC
 target_link_libraries(network_service_host PUBLIC enenra_core_host)
 enenra_configure_host_target(network_service_host)
 
+file(GLOB trend_history_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/trend_history/trend_history/*.cpp"
+)
+
+add_library(trend_history_host STATIC ${trend_history_sources})
+target_include_directories(trend_history_host PUBLIC
+    ../../components/trend_history/include
+)
+target_link_libraries(trend_history_host PUBLIC enenra_core_host)
+enenra_configure_host_target(trend_history_host)
+
+file(GLOB web_status_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/web_status/web_status/*.cpp"
+)
+
+add_library(web_status_host STATIC ${web_status_sources})
+target_include_directories(web_status_host PUBLIC
+    ../../components/web_status/include
+)
+target_link_libraries(web_status_host PUBLIC enenra_core_host network_service_host trend_history_host)
+enenra_configure_host_target(web_status_host)
+
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
 )
@@ -179,6 +201,8 @@ add_subdirectory(core)
 add_subdirectory(components/rgb_status)
 add_subdirectory(components/ssd1306_summary)
 add_subdirectory(components/network_service)
+add_subdirectory(components/trend_history)
+add_subdirectory(components/web_status)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)

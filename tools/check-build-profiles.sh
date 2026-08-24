@@ -158,6 +158,16 @@ assert_profile_contract() {
         echo "The minimal no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
+    if rg -q '^CONFIG_ENENRA_SERVICE_HISTORY=y$' \
+        "${default_config}" "${no_sensors_config}"; then
+        echo "A maintained non-connected profile unexpectedly enables trend history." >&2
+        exit 1
+    fi
+    if rg -q '^CONFIG_ENENRA_SERVICE_WEB_STATUS=y$' \
+        "${default_config}" "${no_sensors_config}"; then
+        echo "A maintained non-connected profile unexpectedly enables the Web status service." >&2
+        exit 1
+    fi
     assert_diagnostic_baud "${default_config}"
     assert_diagnostic_baud "${no_sensors_config}"
     assert_partition_profile "${default_config}"
@@ -198,6 +208,24 @@ assert_profile_contract() {
         "${default_build_directory}/enenra.map" \
         "${no_sensors_build_directory}/enenra.map"; then
         echo "A maintained profile unexpectedly links the disabled Wi-Fi/IP dependency closure." >&2
+        exit 1
+    fi
+    if rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
+        "${default_build_directory}/build.ninja" \
+        "${no_sensors_build_directory}/build.ninja" ||
+        rg -q '_ZN6enenra7history19TrendHistoryService' \
+        "${default_build_directory}/enenra.map" \
+        "${no_sensors_build_directory}/enenra.map"; then
+        echo "A maintained non-connected profile still contains disabled trend history." >&2
+        exit 1
+    fi
+    if rg -q 'components/web_status/web_status/status_api\.cpp|main/platform/web/web_status_http\.cpp|build-web-assets/web_assets\.cpp' \
+        "${default_build_directory}/build.ninja" \
+        "${no_sensors_build_directory}/build.ninja" ||
+        rg -q 'httpd_start|stream_station_json' \
+        "${default_build_directory}/enenra.map" \
+        "${no_sensors_build_directory}/enenra.map"; then
+        echo "A maintained non-connected profile still contains the disabled Web status/HTTP graph." >&2
         exit 1
     fi
 

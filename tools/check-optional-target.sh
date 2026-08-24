@@ -51,6 +51,14 @@ if ! rg -q '^CONFIG_ENENRA_SERVICE_NETWORK=y$' "${profile_config}"; then
     echo "The all-optional profile did not enable the network service." >&2
     exit 1
 fi
+if ! rg -q '^CONFIG_ENENRA_SERVICE_HISTORY=y$' "${profile_config}"; then
+    echo "The all-optional profile did not enable the trend-history service." >&2
+    exit 1
+fi
+if ! rg -q '^CONFIG_ENENRA_SERVICE_WEB_STATUS=y$' "${profile_config}"; then
+    echo "The all-optional profile did not enable the read-only Web service." >&2
+    exit 1
+fi
 if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
     ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then
     echo "The all-optional profile did not compile the protected project-NVS path." >&2
@@ -71,6 +79,28 @@ if ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp'
     echo "The all-optional target graph does not compile the local bootstrap projection." >&2
     exit 1
 fi
+if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
+    "${build_directory}/build.ninja" ||
+    ! rg -q '_ZN6enenra7history19TrendHistoryService' "${build_directory}/enenra.map"; then
+    echo "The all-optional target graph does not compile and link trend history." >&2
+    exit 1
+fi
+if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
+    "${build_directory}/build.ninja" ||
+    ! rg -q 'components/web_status/web_status/configuration_api\.cpp' \
+        "${build_directory}/build.ninja" ||
+    ! rg -q 'main/platform/web/web_status_http\.cpp' "${build_directory}/build.ninja" ||
+    ! rg -q 'build-web-assets/web_assets\.cpp' "${build_directory}/build.ninja" ||
+    ! rg -q 'httpd_start' "${build_directory}/enenra.map" ||
+    ! rg -q 'stream_station_json' "${build_directory}/enenra.map" ||
+    ! rg -q 'stream_configuration_json' "${build_directory}/enenra.map"; then
+    echo "The all-optional target graph does not compile and link the Web API, assets, and HTTP adapter." >&2
+    exit 1
+fi
+if [[ ! -f "${project_root}/build-web-assets/web_assets.cpp" ]]; then
+    echo "The all-optional target graph did not generate the embedded Web assets." >&2
+    exit 1
+fi
 if ! rg -q 'esp-idf/esp_wifi/libesp_wifi\.a' "${build_directory}/build.ninja" ||
     ! rg -q 'esp-idf/esp_netif/libesp_netif\.a' "${build_directory}/build.ninja"; then
     echo "The all-optional target graph does not contain the expected Wi-Fi/IP dependencies." >&2
@@ -84,4 +114,6 @@ if ! rg -q 'main/platform/project_nvs_partition\.cpp' "${build_directory}/build.
 fi
 
 image_bytes="$(wc -c < "${build_directory}/enenra.bin" | tr -d ' ')"
-echo "All-optional target profile passed (${mode}, image=${image_bytes} B)."
+web_asset_bytes="$(rg -o 'std::array<std::uint8_t, [0-9]+' \
+    "${project_root}/build-web-assets/web_assets.cpp" | awk '{sum += $2} END {print sum + 0}')"
+echo "All-optional target profile passed (${mode}, image=${image_bytes} B, embedded_web=${web_asset_bytes} B)."

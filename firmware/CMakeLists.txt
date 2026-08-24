@@ -4,6 +4,7 @@ set(PROJECT_VER "0.1.0-dev")
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/drivers"
     "${CMAKE_CURRENT_LIST_DIR}/main/platform/network"
+    "${CMAKE_CURRENT_LIST_DIR}/main/platform/web"
 )
 
 # ESP-IDF's legacy minimal-build dependency discovery runs before Kconfig is
@@ -11,20 +12,18 @@ set(EXTRA_COMPONENT_DIRS
 # early so an optional service can remove its complete component graph instead
 # of requiring a second user-facing build flag.
 function(enenra_kconfig_symbol_enabled symbol result)
-    if(DEFINED SDKCONFIG)
-        if(EXISTS "${SDKCONFIG}")
-            set(configuration_files "${SDKCONFIG}")
-        elseif(DEFINED SDKCONFIG_DEFAULTS)
-            set(configuration_files ${SDKCONFIG_DEFAULTS})
-        else()
-            set(configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
-        endif()
-    elseif(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
-        set(configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
-    elseif(DEFINED SDKCONFIG_DEFAULTS)
+    # Apply defaults first and an existing generated/user sdkconfig last, matching
+    # ESP-IDF precedence. A stale sdkconfig may not contain a newly introduced
+    # symbol, in which case the applicable defaults must still select its graph.
+    if(DEFINED SDKCONFIG_DEFAULTS)
         set(configuration_files ${SDKCONFIG_DEFAULTS})
     else()
         set(configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
+    endif()
+    if(DEFINED SDKCONFIG AND EXISTS "${SDKCONFIG}")
+        list(APPEND configuration_files "${SDKCONFIG}")
+    elseif(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
+        list(APPEND configuration_files "${CMAKE_CURRENT_LIST_DIR}/sdkconfig")
     endif()
 
     set(enabled FALSE)
@@ -50,8 +49,14 @@ endfunction()
 enenra_kconfig_symbol_enabled(ENENRA_SERVICE_NETWORK ENENRA_NETWORK_COMPONENT_GRAPH)
 set(ENENRA_NETWORK_COMPONENT_GRAPH ${ENENRA_NETWORK_COMPONENT_GRAPH} CACHE INTERNAL
     "Early network component-graph selection derived from Kconfig inputs" FORCE)
+enenra_kconfig_symbol_enabled(ENENRA_SERVICE_WEB_STATUS ENENRA_WEB_STATUS_COMPONENT_GRAPH)
+set(ENENRA_WEB_STATUS_COMPONENT_GRAPH ${ENENRA_WEB_STATUS_COMPONENT_GRAPH} CACHE INTERNAL
+    "Early Web-status component-graph selection derived from Kconfig inputs" FORCE)
 if(ENENRA_NETWORK_COMPONENT_GRAPH)
     set(COMPONENTS main network)
+endif()
+if(ENENRA_WEB_STATUS_COMPONENT_GRAPH)
+    list(APPEND COMPONENTS web)
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
@@ -62,4 +67,9 @@ if(CONFIG_ENENRA_SERVICE_NETWORK AND NOT ENENRA_NETWORK_COMPONENT_GRAPH)
     message(FATAL_ERROR "Network Kconfig is enabled but its early component graph is disabled")
 elseif(NOT CONFIG_ENENRA_SERVICE_NETWORK AND ENENRA_NETWORK_COMPONENT_GRAPH)
     message(FATAL_ERROR "Network Kconfig is disabled but its early component graph is enabled")
+endif()
+if(CONFIG_ENENRA_SERVICE_WEB_STATUS AND NOT ENENRA_WEB_STATUS_COMPONENT_GRAPH)
+    message(FATAL_ERROR "Web-status Kconfig is enabled but its early component graph is disabled")
+elseif(NOT CONFIG_ENENRA_SERVICE_WEB_STATUS AND ENENRA_WEB_STATUS_COMPONENT_GRAPH)
+    message(FATAL_ERROR "Web-status Kconfig is disabled but its early component graph is enabled")
 endif()

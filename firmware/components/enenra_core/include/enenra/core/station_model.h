@@ -44,6 +44,7 @@ struct StationDeviceSnapshot {
 /// provenance; units remain resolved through capability_descriptor(). Raw competing metrics are
 /// intentionally absent.
 struct StationSnapshot {
+  std::uint64_t generation{};
   MonotonicTimeMs created_at_ms{};
   CapabilityMask expected_capabilities{};
   BoundedVector<StationDeviceSnapshot, kAcceptedInventoryCapacity> devices{};
@@ -56,6 +57,7 @@ struct StationSnapshot {
 
 /// Named generation inputs prevent swapping the two underlying uint64_t values at call sites.
 struct StationGenerationContext {
+  std::uint64_t generation{};
   MonotonicTimeMs created_at_ms{};
   CapabilityMask expected_capabilities{};
 };

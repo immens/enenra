@@ -23,6 +23,22 @@ packet in `PLAN.md`. Then follow the task-specific route in `AGENTS.md`: product
 require loading every project document. Use `MEMORY.md` only for a cold start or when the current task is
 ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventing product behavior.
 
+### Assess existing components before implementing infrastructure
+
+Before writing reusable infrastructure or a protocol that is likely to have an established implementation,
+complete the existing-component assessment defined in `docs/ENGINEERING_BASELINE.md`. Check the pinned
+standard-library/ESP-IDF graph first, then official Espressif or manufacturer repositories/components,
+then mature maintained third-party alternatives. Do this before substantive implementation, not as a
+post-hoc justification for code that already exists.
+
+The active task packet must name the strongest relevant candidates and exact reviewed versions/sources,
+then record `use`, `adapt`, or `reject` with the material reason. Check behavior and edge cases, allocation
+and blocking, error propagation, streaming/ownership, target dependency cost, testability, maintenance,
+security, license, pinning, and optional-build exclusion. Official provenance does not waive this fitness
+review, and the existence of a component does not require adopting it. If project-owned code is selected,
+state the concrete gap it fills and test that behavior. Tiny local transformations and trivial adapters do
+not require a ceremonial search.
+
 ## Source changes
 
 - Follow the architecture boundaries and resource rules in `docs/SRS.md` and
@@ -82,8 +98,8 @@ Run the complete maintained handoff gate before declaring a task complete:
 ```
 
 The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
-Clang-Tidy, shell syntax, patch whitespace, the static sensor-driver integration contract, and the target
-profile contract. Profile-sensitive Kconfig/CMake/composition/toolchain inputs are fingerprinted. When
+Clang-Tidy, shell syntax, patch whitespace, byte-identical generated Web assets, the static sensor-driver
+integration contract, and the target profile contract. Profile-sensitive Kconfig/CMake/composition/toolchain inputs are fingerprinted. When
 unchanged, the gate incrementally builds the default profile and reuses previously validated no-sensors
 exclusion evidence; when changed, it rebuilds both profiles and refreshes exact size attribution. Run
 `./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
@@ -99,6 +115,17 @@ Run `./tools/check-optional-target.sh` after changing optional production code, 
 dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
 unrelated mandatory-code changes. The default mode reconfigures and incrementally GCC-builds one
 all-optional ESP32-S3 profile; use its `clean` mode only for release/sign-off or stale-profile diagnosis.
+
+After changing `firmware/web/` sources, dependencies, or build configuration, run the focused check while
+iterating. It installs exactly from the lock file, type-checks, performs two independent production
+bundles, and requires byte-identical distribution and embedded output:
+
+```sh
+./tools/check-web-assets.sh
+```
+
+Node.js must satisfy the exact engine range in `firmware/web/package.json`. Do not edit or commit
+`node_modules`, `dist`, `build-web-assets`, or generated C++ arrays.
 
 Clang-Tidy and this focused GCC check share `firmware/profiles/all-optional.sdkconfig.defaults` so every
 implemented optional source receives its real target flags, include paths, and dependencies. Keep new
