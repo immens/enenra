@@ -3,12 +3,12 @@
 /// @file
 /// @brief Fixed-capacity accepted-inventory, reconciliation, and storage contracts.
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
 
+#include "enenra/core/bounded_text.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra/core/sensor_driver.h"
 
@@ -25,37 +25,9 @@ inline constexpr std::size_t kInventoryBlobCapacity =
     kInventoryChecksumEncodedSize;
 inline constexpr std::size_t kNoInventoryIndex = static_cast<std::size_t>(-1);
 
-/// Self-owned, NUL-terminated bounded text used by persistent identity records.
+/// Compatibility name for persistent identity text; storage is owned by the common bounded value.
 template <std::size_t Capacity>
-class InventoryText final {
- public:
-  [[nodiscard]] constexpr bool assign(const std::string_view value) noexcept {
-    if (value.size() > Capacity) {
-      return false;
-    }
-    storage_ = {};
-    for (std::size_t index = 0; index < value.size(); ++index) {
-      storage_[index] = value[index];
-    }
-    length_ = static_cast<std::uint8_t>(value.size());
-    return true;
-  }
-
-  [[nodiscard]] constexpr std::string_view view() const noexcept {
-    return {storage_.data(), length_};
-  }
-  [[nodiscard]] constexpr const char* c_str() const noexcept { return storage_.data(); }
-  [[nodiscard]] constexpr std::uint8_t size() const noexcept { return length_; }
-  [[nodiscard]] constexpr const std::array<char, Capacity + 1>& storage() const noexcept {
-    return storage_;
-  }
-
-  friend constexpr bool operator==(const InventoryText&, const InventoryText&) noexcept = default;
-
- private:
-  std::array<char, Capacity + 1> storage_{};
-  std::uint8_t length_{};
-};
+using InventoryText = BoundedText<Capacity>;
 
 using InventoryIdentityText = InventoryText<kInventoryIdentityTextCapacity>;
 
@@ -122,8 +94,6 @@ struct InventoryBlob {
 /// Validates magic, schema, exact length, content, and CRC before publishing a record.
 [[nodiscard]] InventoryCodecStatus decode_inventory(std::span<const std::uint8_t> bytes,
                                                     AcceptedInventory& output) noexcept;
-[[nodiscard]] std::uint32_t inventory_crc32(std::span<const std::uint8_t> bytes) noexcept;
-
 enum class InventoryStorageStatus : std::uint8_t {
   ok,
   not_found,
@@ -239,5 +209,6 @@ struct InventoryReconciliation {
 
 [[nodiscard]] std::string_view to_string(InventoryLoadStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(InventoryCommitStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(InventoryReconciliationStatus status) noexcept;
 
 }  // namespace enenra::core

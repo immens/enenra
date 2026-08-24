@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <limits>
 
+#include "enenra/core/crc32.h"
+
 namespace enenra::core {
 namespace {
 
@@ -332,18 +334,6 @@ bool same_inventory_association(const InventoryDevice& accepted,
          accepted.instance_id == found.instance_id;
 }
 
-std::uint32_t inventory_crc32(const std::span<const std::uint8_t> bytes) noexcept {
-  std::uint32_t crc = 0xFFFF'FFFFU;
-  for (const std::uint8_t byte : bytes) {
-    crc ^= byte;
-    for (std::uint8_t bit = 0U; bit < 8U; ++bit) {
-      const std::uint32_t mask = 0U - (crc & 1U);
-      crc = (crc >> 1U) ^ (0xEDB8'8320U & mask);
-    }
-  }
-  return ~crc;
-}
-
 InventoryCodecStatus encode_inventory(const AcceptedInventory& inventory,
                                       InventoryBlob& output) noexcept {
   output = {};
@@ -363,7 +353,7 @@ InventoryCodecStatus encode_inventory(const AcceptedInventory& inventory,
       return InventoryCodecStatus::capacity_exceeded;
     }
   }
-  const std::uint32_t checksum = inventory_crc32({output.bytes.data(), output.size});
+  const std::uint32_t checksum = crc32_ieee({output.bytes.data(), output.size});
   if (!writer.write_u32(checksum)) {
     output = {};
     return InventoryCodecStatus::capacity_exceeded;
@@ -380,8 +370,7 @@ InventoryCodecStatus decode_inventory(const std::span<const std::uint8_t> bytes,
   if (!std::equal(kInventoryMagic.begin(), kInventoryMagic.end(), bytes.begin())) {
     return InventoryCodecStatus::corrupt;
   }
-  if (inventory_crc32(bytes.first(bytes.size() - kInventoryChecksumEncodedSize)) !=
-      stored_crc(bytes)) {
+  if (crc32_ieee(bytes.first(bytes.size() - kInventoryChecksumEncodedSize)) != stored_crc(bytes)) {
     return InventoryCodecStatus::corrupt;
   }
 
@@ -681,6 +670,20 @@ std::string_view to_string(const InventoryCommitStatus status) noexcept {
       return "generation_exhausted";
     case InventoryCommitStatus::storage_error:
       return "storage_error";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const InventoryReconciliationStatus status) noexcept {
+  switch (status) {
+    case InventoryReconciliationStatus::ok:
+      return "ok";
+    case InventoryReconciliationStatus::invalid_accepted:
+      return "invalid_accepted";
+    case InventoryReconciliationStatus::invalid_found:
+      return "invalid_found";
+    case InventoryReconciliationStatus::capacity_exceeded:
+      return "capacity_exceeded";
   }
   return "unknown";
 }

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-import { fetchConfiguration, fetchHistory, fetchStation } from './api';
+import {
+  fetchConfiguration, fetchHistory, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
+} from './api';
+import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
 import { SettingsView } from './SettingsView';
 import type {
-  ConfigurationResponse, HistoryResponse, StationMetric, StationResponse,
+  ConfigurationResponse, HistoryResponse, PlatformDiagnosticsResponse, StationMetric,
+  StationResponse, SystemHealthResponse,
 } from './types';
 
 const metricOrder = [
@@ -39,18 +43,52 @@ const valueText = (metric: StationMetric) => {
   return metric.value.toFixed(metric.value < 100 ? 1 : 0);
 };
 
+const systemIssueText = (health: SystemHealthResponse) => {
+  switch (health.issue) {
+    case 'project_storage_unavailable':
+      return 'Persistent application storage is unavailable. Configuration and hardware inventory may not be reliable.';
+    case 'configuration_unavailable':
+      return 'Configuration could not be initialized. Review diagnostics before changing settings.';
+    case 'configuration_safe_defaults': {
+      const reason: Record<string, string> = {
+        invalid: 'failed validation',
+        corrupt: 'is corrupt',
+        incompatible: 'uses an incompatible schema',
+        storage_error: 'could not be read',
+      };
+      return `Saved configuration ${reason[health.subsystems.configuration.load] ?? 'was rejected'}; safe defaults are active.`;
+    }
+    case 'inventory_unavailable':
+      return 'Accepted hardware inventory is unavailable. Sensor topology could not be trusted.';
+    case 'inventory_mismatch': {
+      const inventory = health.subsystems.inventory;
+      return `Accepted hardware differs from discovery: ${inventory.missing} missing, ${inventory.replaced} replaced, ${inventory.additional} additional.`;
+    }
+    case 'station_unavailable':
+      return 'Station initialization failed. Environmental data may be unavailable.';
+    case 'none':
+      return health.status === 'starting' ? 'System services are still starting.' : '';
+  }
+};
+
 export function App() {
-  const [page, setPage] = useState<'status' | 'settings'>('status');
+  const [page, setPage] = useState<'status' | 'diagnostics' | 'settings'>('status');
   const [station, setStation] = useState<StationResponse>();
   const [history, setHistory] = useState<HistoryResponse>();
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
+  const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
+  const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
   const [error, setError] = useState<string>();
   const [configurationError, setConfigurationError] = useState<string>();
+  const [platformError, setPlatformError] = useState<string>();
+  const [platformLoading, setPlatformLoading] = useState(false);
+  const [diagnosticRefresh, setDiagnosticRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState(0);
   const stationEtag = useRef<string>();
   const historyEtag = useRef<string>();
   const configurationEtag = useRef<string>();
+  const systemHealthEtag = useRef<string>();
 
   useEffect(() => {
     let stopped = false;
@@ -93,6 +131,69 @@ export function App() {
       document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
+
+  useEffect(() => {
+    if (page !== 'diagnostics') return;
+    const request = new AbortController();
+    const load = async () => {
+      setPlatformLoading(true);
+      try {
+        const update = await fetchPlatformDiagnostics(request.signal);
+        if (update.value) setPlatformDiagnostics(update.value);
+        setPlatformError(undefined);
+      } catch (reason) {
+        if (!request.signal.aborted) {
+          setPlatformError(
+            reason instanceof Error ? reason.message : 'Platform diagnostics unavailable',
+          );
+        }
+      } finally {
+        if (!request.signal.aborted) setPlatformLoading(false);
+      }
+    };
+    void load();
+    return () => request.abort();
+  }, [page, diagnosticRefresh]);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer = 0;
+    let failures = 0;
+    let request: AbortController | undefined;
+    const poll = async () => {
+      if (stopped || document.hidden) return;
+      request = new AbortController();
+      let nextDelay = 30_000;
+      try {
+        const update = await fetchSystemHealth(systemHealthEtag.current, request.signal);
+        if (!update.unchanged && update.value) {
+          setSystemHealth(update.value);
+          nextDelay = update.value.status === 'starting' ? 1_000 : 30_000;
+        }
+        systemHealthEtag.current = update.etag;
+        failures = 0;
+      } catch {
+        if (!request.signal.aborted) ++failures;
+        nextDelay = Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
+      } finally {
+        request = undefined;
+        if (!stopped && !document.hidden) timer = window.setTimeout(poll, nextDelay);
+      }
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      request?.abort();
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [diagnosticRefresh]);
 
   useEffect(() => {
     if (page !== 'settings') return;
@@ -161,10 +262,17 @@ export function App() {
 
     <nav class="primary-nav" aria-label="Primary">
       <button class={page === 'status' ? 'active' : ''} type="button" onClick={() => setPage('status')}>Status</button>
+      <button class={page === 'diagnostics' ? 'active' : ''} type="button" onClick={() => setPage('diagnostics')}>Diagnostics</button>
       <button class={page === 'settings' ? 'active' : ''} type="button" onClick={() => setPage('settings')}>Settings</button>
     </nav>
 
-    {page === 'status' ? <><section class="recommendation">
+    {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
+    <section class={`system-alert ${systemHealth.status}`} role="alert">
+      <div><p class="eyebrow">System health</p><strong>{systemHealth.issue.replaceAll('_', ' ')}</strong></div>
+      <span>{systemIssueText(systemHealth)}</span>
+    </section>}
+
+    <section class="recommendation">
       <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
       <small>{station?.attention?.factor ?? 'no current factor'}</small>
     </section>
@@ -194,11 +302,17 @@ export function App() {
         <span>{device.model}</span><strong class={device.state}>{device.state}</strong>
       </div>)}</div>
     </section>
-    </> : <SettingsView
+    </> : page === 'settings' ? <SettingsView
       configuration={configuration}
       error={configurationError}
       expert={expert}
       onExpertChange={setExpert}
+    /> : <DiagnosticsView
+      platform={platformDiagnostics}
+      system={systemHealth}
+      error={platformError}
+      loading={platformLoading}
+      onRefresh={() => setDiagnosticRefresh((value) => value + 1)}
     />}
   </main>;
 }

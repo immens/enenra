@@ -45,9 +45,15 @@ all-optional profile selects key ID 0 only to compile and link this path; do not
 provisioning command or flash it to an unprovisioned board expecting storage to open.
 
 Production block selection, owner-run irreversible provisioning, project-data erase/enrollment, and
-readout evidence remain `Q-SEC-003`. Until that procedure is accepted, use only compile checks and never
-persist a real credential. Confirmed factory reset always erases `enenra_data` only; it cannot reset or
-replace an eFuse key.
+readout evidence remain `Q-SEC-003`. Until that procedure is accepted, do not designate a credential-bearing
+build as a maintained release. An explicitly plaintext local-development build may persist development
+credentials and may be shared as a development artifact, but it provides no at-rest secret protection.
+Confirmed factory reset always erases `enenra_data` only; it cannot reset or replace an eFuse key.
+
+Connected feature selection is orthogonal to this storage choice. The ordinary development composition
+may enable the complete implemented Network/History/Web graph with plaintext project NVS; the maintained
+release selects the same product behavior with HMAC protection. `all-optional` and `no-sensors` remain
+engineering verification profiles rather than additional user-facing product variants.
 
 ## Read-only Web status profile
 

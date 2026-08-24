@@ -142,7 +142,6 @@ Focused target DEBUG is build-time selected without runtime tag machinery:
 ```sh
 ./tools/idf-debug.sh scd4x build
 ./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
-./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 

@@ -204,10 +204,10 @@ assert_profile_contract() {
         echo "A maintained profile unexpectedly compiles the disabled network policy or bootstrap projection." >&2
         exit 1
     fi
-    if rg -q 'esp_wifi_init|esp_netif_init' \
+    if rg -q 'esp_wifi_init|esp_netif_init|esp_netif_sntp_init|mdns_init' \
         "${default_build_directory}/enenra.map" \
         "${no_sensors_build_directory}/enenra.map"; then
-        echo "A maintained profile unexpectedly links the disabled Wi-Fi/IP dependency closure." >&2
+        echo "A maintained profile unexpectedly links the disabled Wi-Fi/IP/discovery dependency closure." >&2
         exit 1
     fi
     if rg -q 'components/trend_history/trend_history/trend_history\.cpp' \

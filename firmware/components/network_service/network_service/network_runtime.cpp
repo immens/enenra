@@ -378,7 +378,12 @@ void NetworkRuntime::refresh_snapshot() noexcept {
       candidate_present_ &&
       captive_transition_.state() == CaptiveTransitionState::candidate_usable_ip;
   snapshot_.next_action_ms = std::min(reconnect_deadline_ms_, captive_transition_.next_action_ms());
-  snapshot_.dropped_platform_event_count = platform_.diagnostics().dropped_event_count;
+  const NetworkPlatformDiagnostics diagnostics = platform_.diagnostics();
+  snapshot_.dropped_platform_event_count = diagnostics.dropped_event_count;
+  snapshot_.sntp_source = diagnostics.sntp_source;
+  snapshot_.sntp_state = diagnostics.sntp_state;
+  snapshot_.last_sntp_success_unix_seconds = diagnostics.last_sntp_success_unix_seconds;
+  snapshot_.last_sntp_failure_detail = diagnostics.last_sntp_failure_detail;
 
   bootstrap_presentation_ = {};
   if (captive_configuration_present_ && captive_transition_.captive_required()) {

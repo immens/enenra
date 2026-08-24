@@ -48,6 +48,114 @@ export interface StationResponse {
   metrics: StationMetric[];
 }
 
+export type SystemSubsystemStatus = 'starting' | 'healthy' | 'degraded' | 'failed';
+export type SystemHealthIssue =
+  | 'none'
+  | 'project_storage_unavailable'
+  | 'configuration_unavailable'
+  | 'configuration_safe_defaults'
+  | 'inventory_unavailable'
+  | 'inventory_mismatch'
+  | 'station_unavailable';
+
+export interface SystemHealthResponse {
+  revision: number;
+  uptime_ms: number;
+  status: SystemSubsystemStatus;
+  issue: SystemHealthIssue;
+  subsystems: {
+    project_storage: { status: SystemSubsystemStatus; detail: number };
+    configuration: {
+      status: SystemSubsystemStatus;
+      initialization: string | null;
+      load: string;
+      generation: number;
+      storage_detail: number;
+    };
+    inventory: {
+      status: SystemSubsystemStatus;
+      load: string;
+      reconciliation: string | null;
+      generation: number;
+      storage_detail: number;
+      accepted: number;
+      found: number;
+      matched: number;
+      missing: number;
+      replaced: number;
+      additional: number;
+    };
+    station: { status: SystemSubsystemStatus };
+  };
+}
+
+export type DiagnosticHeadroomStatus = 'healthy' | 'degraded' | 'not_present';
+
+export interface MemoryPoolDiagnostics {
+  present: boolean;
+  headroom_status: DiagnosticHeadroomStatus;
+  total_bytes: number;
+  free_bytes: number;
+  minimum_free_bytes: number;
+  largest_free_block_bytes: number;
+  used_percent: number;
+  peak_used_percent: number;
+}
+
+export interface PlatformDiagnosticsResponse {
+  uptime_ms: number;
+  build: {
+    project: string;
+    version: string;
+    idf_version: string;
+    app_elf_sha256: string;
+    board_profile: string;
+  };
+  platform: {
+    target: 'esp32s3';
+    core_count: number;
+    silicon_revision: number;
+    configured_cpu_mhz: number;
+    reset: { reason: string; code: number };
+  };
+  resources: {
+    internal_heap: MemoryPoolDiagnostics;
+    psram: MemoryPoolDiagnostics;
+    web_task_stack: {
+      headroom_status: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
+      total_bytes: number;
+      minimum_free_bytes: number;
+      peak_used_percent: number;
+    };
+    station_loop: {
+      available: boolean;
+      window_duration_ms?: number;
+      cycle_count?: number;
+      cycle_wall_total_us?: number;
+      cycle_wall_max_us?: number;
+      cycle_wall_share_percent?: number;
+      scheduler_late_max_ms?: number;
+      station_task_stack?: {
+        available: boolean;
+        headroom_status?: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
+        total_bytes?: number;
+        minimum_free_bytes?: number;
+        peak_used_percent?: number;
+      };
+    };
+  };
+  features: {
+    sensor_driver_capacity: number;
+    sensor_station: boolean;
+    network: boolean;
+    trend_history: boolean;
+    web_status: boolean;
+    rgb_output: boolean;
+    ssd1306_output: boolean;
+    protected_storage: boolean;
+  };
+}
+
 export interface HistoryAggregate {
   mean: number;
   min: number;

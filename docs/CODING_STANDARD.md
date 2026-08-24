@@ -157,9 +157,10 @@ needed; review template/static-polymorphism use for duplicated code size.
   orchestration uses subsystem tags such as `station`, `aggregator`, `evaluator`, and `driver_input`.
   Sensor-owned records use the statically stored `DriverIdentity::driver_type`; common code does not branch
   on a concrete sensor model merely to choose a tag.
-- Target platform/resource records use the `system` owner and remain outside sensor discovery,
-  aggregation, and evaluator metrics. Station-cycle wall elapsed time includes bounded waits and logging;
-  it may not be renamed or interpreted as global or per-core CPU utilization.
+- Target platform/resource evidence uses the fixed presentation-neutral diagnostics contract and remains
+  outside sensor discovery, aggregation, evaluator metrics, and serial-only periodic logging.
+  Station-cycle wall elapsed time includes bounded waits and logging; it may not be renamed or interpreted
+  as global or per-core CPU utilization.
 - INFO is reserved for bounded lifecycle, source-selection, input-application, and current summary records
   needed during ordinary headless bring-up. WARN/ERROR report actionable faults. Raw competing
   measurements and high-rate implementation detail use DEBUG and shall not be promoted to INFO to make a

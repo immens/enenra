@@ -4,7 +4,9 @@
 /// @brief Target composition seam for optional read-only Web status/configuration services.
 
 #include "enenra/core/configuration.h"
+#include "enenra/core/platform_diagnostics.h"
 #include "enenra/core/station_model.h"
+#include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
 
 namespace enenra::web {
@@ -18,7 +20,8 @@ namespace enenra::web {
 /// socket I/O.
 [[nodiscard]] bool start_status_server(history::TrendHistoryService& history,
                                        const core::ConfigurationRegistry& registry,
-                                       const core::ConfigurationSnapshot* configuration) noexcept;
+                                       const core::ConfigurationSnapshot* configuration,
+                                       const core::SystemHealthSnapshot& system_health) noexcept;
 void stop_status_server() noexcept;
 [[nodiscard]] bool status_server_running() noexcept;
 
@@ -33,6 +36,14 @@ void publish_status(const core::StationSnapshot* snapshot) noexcept;
 /// A null snapshot explicitly publishes configuration startup/unavailable state. Descriptor storage
 /// belongs to the immutable registry supplied at server start and shall outlive the server.
 void publish_configuration(const core::ConfigurationSnapshot* snapshot) noexcept;
+
+/// Replaces the latest complete startup/persistent-subsystem health snapshot copied by the Web
+/// adapter. This contract remains independent from StationModel and contains no stored values.
+void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
+
+/// Replaces the latest completed station-loop observation window used by diagnostics clients.
+void publish_station_loop_diagnostics(
+    const core::StationLoopDiagnosticsSnapshot& snapshot) noexcept;
 
 /// Serializes history mutation against bounded HTTP snapshot/range reads.
 [[nodiscard]] history::TrendHistoryStatus ingest_status_history(

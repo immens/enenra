@@ -11,7 +11,9 @@
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/status_api.h"
+#include "enenra/web/system_health_api.h"
 
 namespace {
 
@@ -209,13 +211,136 @@ TEST_CASE("entity tags are fixed and compare without hidden compatibility parsin
   const web::WebEntityTag station = web::station_entity_tag(42U);
   const web::WebEntityTag trend = web::history_entity_tag(99U);
   const web::WebEntityTag configuration = web::configuration_entity_tag(7U);
+  const web::WebEntityTag system = web::system_health_entity_tag(3U);
   CHECK_EQ(station.view(), "\"station-42\"");
   CHECK_EQ(trend.view(), "\"history-99\"");
   CHECK_EQ(configuration.view(), "\"config-7\"");
+  CHECK_EQ(system.view(), "\"system-3\"");
   CHECK(web::entity_tag_matches("\"station-42\"", station));
   CHECK(web::entity_tag_matches("\"config-7\"", configuration));
   CHECK_FALSE(web::entity_tag_matches("W/\"station-42\"", station));
   CHECK_FALSE(web::entity_tag_matches("\"station-41\"", station));
+}
+
+TEST_CASE("system health JSON exposes safe-default storage fallback without stored values") {
+  core::SystemHealthSnapshot health{};
+  health.revision = 3U;
+  health.project_storage.status = core::SystemSubsystemStatus::healthy;
+  health.configuration.status = core::SystemSubsystemStatus::degraded;
+  health.configuration.initialization = core::ConfigurationInitializeStatus::ready_safe_defaults;
+  health.configuration.initialization_available = true;
+  health.configuration.load = core::ConfigurationLoadStatus::incompatible;
+  health.configuration.storage_detail = 0x108U;
+  health.inventory.status = core::SystemSubsystemStatus::healthy;
+  health.inventory.load = core::InventoryLoadStatus::valid;
+  health.inventory.reconciliation = core::InventoryReconciliationStatus::ok;
+  health.inventory.reconciliation_available = true;
+  health.inventory.generation = 4U;
+  health.inventory.accepted_count = 5U;
+  health.inventory.found_count = 5U;
+  health.inventory.matched_count = 5U;
+  health.station = core::SystemSubsystemStatus::healthy;
+
+  Capture capture;
+  CHECK_EQ(web::stream_system_health_json(health, 12'345U, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"revision\":3,\"uptime_ms\":12345") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"degraded\",\"issue\":"
+                          "\"configuration_safe_defaults\"") != std::string::npos);
+  CHECK(capture.body.find("\"initialization\":\"ready_safe_defaults\"") != std::string::npos);
+  CHECK(capture.body.find("\"load\":\"incompatible\"") != std::string::npos);
+  CHECK(capture.body.find("\"storage_detail\":264") != std::string::npos);
+  CHECK(capture.body.find("\"accepted\":5,\"found\":5,\"matched\":5") != std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("system health JSON reports unavailable typed phases and bounded sink failure") {
+  core::SystemHealthSnapshot health{};
+  Capture capture;
+  CHECK_EQ(web::stream_system_health_json(health, 0U, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"status\":\"starting\",\"issue\":\"none\"") != std::string::npos);
+  CHECK(capture.body.find("\"initialization\":null") != std::string::npos);
+  CHECK(capture.body.find("\"reconciliation\":null") != std::string::npos);
+
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_system_health_json(health, 0U, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
+  core::PlatformDiagnosticsSnapshot snapshot{};
+  CHECK(snapshot.build.project.assign("enenra"));
+  CHECK(snapshot.build.version.assign("0.1.0-dev"));
+  CHECK(snapshot.build.idf_version.assign("v6.0.2"));
+  CHECK(snapshot.build.app_elf_sha256.assign(
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+  CHECK(snapshot.build.board_profile.assign("ai-s3-devkitc1-n16r8"));
+  snapshot.platform = {.core_count = 2U, .silicon_revision = 1U, .configured_cpu_mhz = 240U};
+  snapshot.reset_reason = core::PlatformResetReason::brownout;
+  snapshot.reset_code = 9U;
+  snapshot.uptime_ms = 123'456U;
+  snapshot.resources.internal_heap = {
+      .total_bytes = 400'000U,
+      .free_bytes = 300'000U,
+      .minimum_free_bytes = 200'000U,
+      .largest_free_block_bytes = 100'000U,
+      .used_percent_hundredths = 2'500U,
+      .peak_used_percent_hundredths = 5'000U,
+  };
+  snapshot.resources.current_task_stack = {
+      .total_bytes = 6'144U,
+      .minimum_free_bytes = 2'048U,
+      .peak_used_percent_hundredths = 6'667U,
+  };
+  snapshot.station_loop = {
+      .available = true,
+      .station_task_stack_available = true,
+      .cycle_count = 120U,
+      .window_duration_ms = 30'000U,
+      .cycle_wall_total_us = 2'000'000U,
+      .cycle_wall_max_us = 30'000U,
+      .scheduler_late_max_ms = 4U,
+      .cycle_wall_share_percent_hundredths = 667U,
+      .station_task_stack =
+          {
+              .total_bytes = 8'192U,
+              .minimum_free_bytes = 4'096U,
+              .peak_used_percent_hundredths = 5'000U,
+          },
+  };
+  snapshot.features = {
+      .sensor_driver_capacity = 5U,
+      .sensor_station = true,
+      .network = true,
+      .trend_history = true,
+      .web_status = true,
+      .rgb_output = true,
+      .ssd1306_output = false,
+      .protected_storage = false,
+  };
+
+  Capture capture;
+  CHECK_EQ(web::stream_platform_diagnostics_json(snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"uptime_ms\":123456") != std::string::npos);
+  CHECK(capture.body.find("\"version\":\"0.1.0-dev\"") != std::string::npos);
+  CHECK(capture.body.find("\"reset\":{\"reason\":\"brownout\",\"code\":9}") != std::string::npos);
+  CHECK(capture.body.find("\"headroom_status\":\"healthy\"") != std::string::npos);
+  CHECK(capture.body.find("\"used_percent\":25") != std::string::npos);
+  CHECK(capture.body.find("\"psram\":{\"present\":false") != std::string::npos);
+  CHECK(capture.body.find("\"station_loop\":{\"available\":true") != std::string::npos);
+  CHECK(capture.body.find("\"cycle_wall_share_percent\":6.67") != std::string::npos);
+  CHECK(capture.body.find("\"station_task_stack\":{\"available\":true") != std::string::npos);
+  CHECK(capture.body.find("\"minimum_free_bytes\":4096") != std::string::npos);
+  CHECK(capture.body.find("\"sensor_driver_capacity\":5") != std::string::npos);
+  CHECK(capture.body.find("passphrase") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_platform_diagnostics_json(snapshot, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
 }
 
 TEST_CASE("configuration JSON exposes explicit startup state and generation entity tag") {

@@ -163,28 +163,17 @@ NetworkProfileStatus validate_network_profile(const StationNetworkProfile& profi
   return NetworkProfileStatus::ok;
 }
 
-SntpSelection select_sntp_servers(const StationNetworkProfile& profile,
-                                  const DhcpSntpServerList& dhcp_servers) noexcept {
+SntpSelection select_sntp_servers(const StationNetworkProfile& profile) noexcept {
   if (!profile.explicit_sntp_servers.empty()) {
     return {
         .tier = SntpSourceTier::explicit_configuration,
         .configured_servers = profile.explicit_sntp_servers.values(),
-        .dhcp_servers = {},
-        .default_server = {},
-    };
-  }
-  if (profile.assignment == IpAssignmentMode::dhcp && !dhcp_servers.empty()) {
-    return {
-        .tier = SntpSourceTier::dhcp_option_42,
-        .configured_servers = {},
-        .dhcp_servers = dhcp_servers.values(),
         .default_server = {},
     };
   }
   return {
       .tier = SntpSourceTier::firmware_default,
       .configured_servers = {},
-      .dhcp_servers = {},
       .default_server = kDefaultSntpServer,
   };
 }

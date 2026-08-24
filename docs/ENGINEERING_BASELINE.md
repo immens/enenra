@@ -260,6 +260,9 @@ measured decision, hash/license review, and the full repository gate.
   distinct recovery outcome and is never silently erased or replaced. Core rescan/reconciliation supports
   complete proposed replacement, but the local diagnostics/UI command that invokes accept/reject is not
   wired yet.
+- Inventory and configuration codecs share one allocation-free CRC-32/ISO-HDLC primitive and retain their
+  existing little-endian checksum bytes. The helper is target-neutral and covered by the standard
+  `123456789 -> 0xCBF43926` check value; record-specific codecs continue to own framing and validation.
 - The current ESP-IDF adapter stores inventory in namespace `enenra_inv`, keys `slot0`/`slot1`, in the
   project-owned `enenra_data` NVS partition. Each complete NVS blob write is followed by `nvs_commit`; the
   repository adds the domain-level A/B generation and verification semantics above that adapter.
@@ -439,7 +442,7 @@ measured decision, hash/license review, and the full repository gate.
   releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to six handlers, six
   sockets, a 6,144-byte stack, and 5-second send/receive timeouts. The generated three-asset gzip payload
   is 32,724 bytes and project-owned target-adapter state is 10,000 bytes. The complete all-optional image
-  is 478,448 bytes;
+  is 478,384 bytes;
   final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
 - The first optional network implementation slices are project-owned, host-testable value/policy and
   configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
@@ -451,16 +454,20 @@ measured decision, hash/license review, and the full repository gate.
   sources, Wi-Fi/IP dependency discovery/compilation/linking, runtime symbols, and all four descriptor/
   arena contributions from maintained target images. One early project-level CMake helper reads the same
   authoritative `sdkconfig`/ordered defaults solely to bridge legacy minimal-build discovery; it is not a
-  second user-facing flag. Real credentials remain prohibited until the accepted HMAC-NVS release path is
-  provisioned and verified.
+  second user-facing flag. The ordinary development profile may persist credentials in explicitly
+  reported plaintext project NVS; only a maintained release credential/protection claim remains prohibited
+  until the accepted HMAC-NVS path is provisioned and verified.
 - The network runtime slice adds a fixed coordinator over `INetworkPlatform` and `INetworkEntropy`. Station
   and captive state remain orthogonal; a usable candidate IP is not authoritative until the configuration
   owner confirms its atomic commit. The ESP-IDF adapter keeps driver credentials in RAM, translates
   DHCP/static IPv4 and typed link failures, and bridges the SDK event task through an eight-entry static
   ring consumed at most eight records per service step. Project code adds no task, timer, or allocation.
-  The complete coordinator object remains below 2 KiB fixed storage; the target adapter adds the fixed
-  ring and SDK-owned Wi-Fi/netif allocation only when initialized. Ordinary composition stays gated on
-  local captive-passphrase presentation and the accepted HMAC-NVS secret path.
+  The target adapter now also owns fixed captive-URI and SNTP-name storage, uses ESP-IDF DHCP option 114,
+  and pins official `espressif/mdns` 1.11.3. The managed mDNS responder retains its default 4,096-byte
+  internal task stack and SDK-owned heap; ESP-IDF SNTP owns its small service allocation without a project
+  wait semaphore. These costs exist only when the optional adapter is linked and initialized. Ordinary
+  development composition requires local captive-passphrase presentation but is independent from the
+  HMAC-NVS release provisioning path.
 - Clang-Tidy and the focused GCC optional-target check share one non-product profile that enables every
   implemented optional component. Run the GCC profile after changes to optional production code, its
   Kconfig/CMake or dependency boundary, and before release/sign-off; documentation, host-only, and
@@ -483,15 +490,17 @@ measured decision, hash/license review, and the full repository gate.
   target timing check and an explicit versioned-record migration decision rather than silent recalibration.
 - The maintained release uses HTTP-only local Web plus HMAC-based NVS encryption and deliberately preserves
   unrestricted owner reflash/debug access; do not add TLS, general Flash Encryption, hardware Secure Boot,
-  or debug-disable fuses to imply a stronger boundary. Do not accept real persisted credentials before the
-  HMAC NVS provisioning/readout path is verified. The 3,200-iteration setting is an embedded latency bound
+  or debug-disable fuses to imply a stronger boundary. Do not designate a build accepting persisted secrets
+  as a maintained release before the HMAC NVS provisioning/readout path is verified. An explicitly labelled
+  plaintext development build may persist development credentials without an at-rest protection claim.
+  The 3,200-iteration setting is an embedded latency bound
   measured at approximately 402 ms on the 160 MHz reference target under this narrow threat model, not a
   substitute for generic server password-hashing guidance.
 - No automated build, boot, factory-reset, test, or flash command provisions an eFuse key. The protected
   adapter consumes only a previously provisioned key and the current target has not been provisioned.
   Exact block selection, owner-run burn command, pre/post readout, plaintext project-data erase/enrollment,
-  and passive-flash evidence remain `Q-SEC-003`; no real persistent credential may be accepted before that
-  procedure passes. Factory reset erases project data only and never alters eFuse state.
+  and passive-flash evidence remain `Q-SEC-003`; no maintained release may accept persistent credentials
+  before that procedure passes. Factory reset erases project data only and never alters eFuse state.
 - The optional history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
   uses a 112-byte columnar bucket (32,256 bytes for the ring) and stays below the 36 KiB compile-time

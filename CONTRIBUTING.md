@@ -111,6 +111,11 @@ eFuse provisioning. Never add an automated key-generation/eFuse-write call to bu
 factory-reset, or recovery flow. Any real key provisioning requires the separately accepted owner-run
 `Q-SEC-003` procedure and explicit hardware authorization.
 
+HMAC selection does not gate ordinary connected development. A local development build may enable the
+complete Network/History/Web graph and persist credentials in explicitly reported plaintext project NVS;
+it must not be described as providing at-rest protection or as a maintained release. Verification profiles
+such as `all-optional` and `no-sensors` are build evidence, not product variants.
+
 Run `./tools/check-optional-target.sh` after changing optional production code, its Kconfig/CMake or
 dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
 unrelated mandatory-code changes. The default mode reconfigures and incrementally GCC-builds one
@@ -142,7 +147,6 @@ DEBUG:
 ```sh
 ./tools/idf-debug.sh scd4x build
 ./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
-./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 

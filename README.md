@@ -116,15 +116,12 @@ directory with one stable tag or a comma-separated tag set:
 ```sh
 ./tools/idf-debug.sh scd4x build
 ./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
-./tools/idf-debug.sh system -p <serial-port> flash monitor
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
-Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `system`, `scd4x`, `scd30`,
-`bme280_bmp280`, `sgp30`, and `sps30`. The `system` owner adds startup platform/reset data and a bounded
-30-second heap/PSRAM/station-stack/scheduler snapshot with byte counts and rounded utilization
-percentages. Its station-cycle wall timing and window share include waits and logging and are not
-presented as global CPU utilization.
+Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd4x`, `scd30`,
+`bme280_bmp280`, `sgp30`, and `sps30`. Platform/resource evidence is available through the typed Web
+Diagnostics view rather than a serial-only DEBUG owner.
 Only tags with DEBUG call sites produce additional records; selecting a set does not raise unrelated
 owners above their ordinary level. The special `all` selector cannot be combined with other tags and
 enables every project-owned DEBUG call site, but intentionally does not enable noisy ESP-IDF subsystem

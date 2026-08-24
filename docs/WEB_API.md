@@ -1,7 +1,8 @@
 # Private Web API
 
-Status: the read-only station/history/configuration slice is implemented; authorization, diagnostics,
-inventory, maintenance, and every mutation route remain accepted contracts for later slices.
+Status: the read-only station/history/configuration and startup/system-health slice is implemented;
+authorization, remaining diagnostics, inventory, maintenance, and every mutation route remain accepted
+contracts for later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
 `WEB-010`, `HIST-001` through `HIST-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
@@ -31,11 +32,11 @@ objects directly.
 - Secrets never appear in URLs, response bodies, page source, browser storage, or logs.
 
 The implemented read-only routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
-plus `Retry-After: 1` when a bounded station/history/configuration copy cannot be obtained. Once a chunked history body
-has started, an overwritten/reset snapshot or disconnected peer terminates that response; the client
-retries from a new snapshot and the server retains no per-client backlog. Later mutation routes retain the
-accepted `400`, `401`, `403`, `409`, `413`, and `429` outcomes described below and shall not expose secret
-or verifier state.
+plus `Retry-After: 1` when a bounded station/history/configuration/system-health copy or platform capture cannot be obtained.
+Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
+that response; the client retries from a new snapshot and the server retains no per-client backlog. Later
+mutation routes retain the accepted `400`, `401`, `403`, `409`, `413`, and `429` outcomes described below
+and shall not expose secret or verifier state.
 
 ## Read routes
 
@@ -44,8 +45,10 @@ or verifier state.
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
 | `GET /api/history` | Implemented | Public bounded projection of the current volatile trend ring. Its entity tag is exactly `"history-<revision>"`; the body is streamed and represents gaps as JSON `null`. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
+| `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
+| `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
 | `/api/inventory/*` | Planned | Public bounded accepted/current/proposal identity and health views owned by inventory/control services. |
-| `/api/diagnostics/*` | Planned | Public bounded secret-redacted system/component diagnostics. |
+| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted network/component diagnostics not covered by the two implemented routes. |
 | `/api/maintenance/*` | Planned | Public supported-operation/state/result descriptions; reading capability does not authorize execution. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
@@ -97,6 +100,55 @@ The current Settings page is read-only. It displays ordinary descriptors by defa
 descriptors only through an explicit local disclosure toggle. It provides no editing, draft, password,
 authorization, or mutation affordance.
 
+## Implemented startup/system-health representation
+
+`GET /api/diagnostics/system` exposes one fixed `SystemHealthSnapshot`. Its top-level `revision` changes
+only when the published startup/system state changes; `uptime_ms` is sampled from target monotonic time at
+request serialization. `status` is `starting`, `healthy`, `degraded`, or `failed`; `issue` is the stable
+worst actionable reason, currently one of `none`, `project_storage_unavailable`,
+`configuration_unavailable`, `configuration_safe_defaults`, `inventory_unavailable`,
+`inventory_mismatch`, or `station_unavailable`.
+
+`subsystems` has these fixed members:
+
+| Member | Fields and meaning |
+|---|---|
+| `project_storage` | Symbolic status plus bounded adapter-native `detail`; no partition contents or key material. |
+| `configuration` | Status, exact initialization outcome or `null`, repository load result, active generation, and bounded storage detail. A usable in-RAM default generation does not hide a rejected stored record: `ready_safe_defaults` remains degraded with `configuration_safe_defaults`. |
+| `inventory` | Status, load/reconciliation result, accepted generation, storage detail, and accepted/found/matched/missing/replaced/additional counts. It carries no encoded inventory record. |
+| `station` | Startup status only. Sensor/device lifecycle remains in `/api/station`; this member does not reinterpret metric or environmental health. |
+
+Failed project storage outranks dependent configuration/inventory/station failures. A blocking subsystem
+failure outranks a degraded but usable configuration or inventory; otherwise configuration fallback
+outranks an inventory mismatch. The Web Status page renders every non-healthy summary as a prominent
+system alert above the independent environmental recommendation. It explains the exact configuration
+load category (`invalid`, `corrupt`, `incompatible`, or `storage_error`) without exposing stored data.
+This read-only interface cannot start recovery or reinitialization.
+
+## Implemented platform/resource representation
+
+`GET /api/diagnostics/platform` captures one fixed `PlatformDiagnosticsSnapshot` in the HTTP task only
+when requested. It has no entity tag because heap and task-stack evidence can change without a published
+domain revision. `Cache-Control: no-store` prevents a browser or intermediary from substituting stale
+resource data. The route performs no persisted read, sensor operation, allocation, recurring sampling,
+or mutation and exposes no credential, verifier, key material, network profile, or raw memory contents.
+
+The top-level members are:
+
+| Member | Fields and meaning |
+|---|---|
+| `uptime_ms` | Request-time monotonic uptime. |
+| `build` | Project/version, exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. |
+| `platform` | Fixed ESP32-S3 target, core count, silicon revision, configured CPU clock, and symbolic plus native numeric reset reason. |
+| `resources.internal_heap`, `resources.psram` | Presence, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages, and `healthy`/`degraded` headroom against the accepted 25% reserve. An absent PSRAM pool is explicit `not_present`; core correctness does not depend on it. |
+| `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |
+| `resources.station_loop` | `available:false` until the first completed 30-second window; otherwise window duration, cycle count, total/maximum serialized pass wall time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water evidence captured when the window closed. It is explicitly not CPU utilization. |
+| `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, RGB, temporary SSD1306, and protected project storage. |
+
+The dedicated Diagnostics page loads this route when opened and on explicit Refresh. System health keeps
+its independent revision polling so stable storage/configuration/inventory faults remain visible on both
+Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
+
 ## Current-state polling
 
 The visible client polls `GET /api/station` no more often than once per second. It sends the previous
@@ -104,6 +156,15 @@ entity tag and accepts `304 Not Modified`; it never starts another poll while on
 page suspends or substantially reduces polling. Network/server failure uses bounded backoff and returns to
 the ordinary cadence after success. SSE, WebSocket, and long-polling are outside this release because
 polling already matches the current-model publication contract and needs less server state.
+
+System health is fetched independently so a temporarily unavailable diagnostic route cannot suppress a
+fresh station generation. It polls once per second only while startup is incomplete, then every 30
+seconds, uses its own entity tag, never overlaps itself, suspends while hidden, and applies the same capped
+retry backoff. This state is small and changes rarely; it is not folded into the 1 Hz station payload.
+
+Platform diagnostics is not polled in the background. The client performs one non-overlapping request
+when Diagnostics is opened and another only after explicit Refresh; that action also restarts the
+independent system-health read so the two panels converge without merging their cache semantics.
 
 ## Configuration transaction
 
@@ -175,9 +236,8 @@ checking, Vite minification, deterministic gzip compression, and C++ embedding. 
 
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full
-repository gate. The current generated payload is three gzip assets totaling 32,724 bytes. The enabled
-target owns 10,000 bytes of fixed adapter state plus the separately bounded history service; ESP-IDF owns
-the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and six handlers. The
-all-optional image is 478,448 bytes and leaves 89% of either 4 MiB OTA slot free. Runtime HTTP heap and
-concurrent browser behavior still require final connected-hardware evidence; these compile/build numbers
-are not that claim.
+repository gate. The current generated payload is three gzip assets totaling 35,607 bytes. The enabled
+target keeps its adapter state below the compile-time 16 KiB bound plus the separately bounded history
+service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
+eight handlers. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
+evidence; build-size numbers remain validation evidence rather than an API guarantee.

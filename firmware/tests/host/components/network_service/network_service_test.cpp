@@ -20,7 +20,6 @@ using enenra::network::CaptiveAccessConfiguration;
 using enenra::network::CaptiveNetworkTransition;
 using enenra::network::CaptiveTransitionState;
 using enenra::network::DeviceNetworkNames;
-using enenra::network::DhcpSntpServerList;
 using enenra::network::INetworkEntropy;
 using enenra::network::INetworkPlatform;
 using enenra::network::IpAssignmentMode;
@@ -448,25 +447,22 @@ TEST_CASE("SNTP endpoints are bounded hostnames or unicast IPv4 literals") {
 
 TEST_CASE("SNTP selection never falls through a populated higher policy tier") {
   StationNetworkProfile profile{};
-  DhcpSntpServerList dhcp{};
-  static_cast<void>(dhcp.push_back(Ipv4Address::from_octets(192, 168, 10, 1)));
-
-  auto selection = enenra::network::select_sntp_servers(profile, dhcp);
-  CHECK_EQ(selection.tier, SntpSourceTier::dhcp_option_42);
-  CHECK_EQ(selection.dhcp_servers.size(), 1U);
-  CHECK(selection.default_server.empty());
+  auto selection = enenra::network::select_sntp_servers(profile);
+  CHECK_EQ(selection.tier, SntpSourceTier::firmware_default);
+  CHECK(selection.configured_servers.empty());
+  CHECK_EQ(selection.default_server, std::string_view{"pool.ntp.org"});
 
   static_cast<void>(profile.explicit_sntp_servers.push_back(sntp_name("time.example.local")));
-  selection = enenra::network::select_sntp_servers(profile, dhcp);
+  selection = enenra::network::select_sntp_servers(profile);
   CHECK_EQ(selection.tier, SntpSourceTier::explicit_configuration);
   CHECK_EQ(selection.configured_servers.size(), 1U);
-  CHECK(selection.dhcp_servers.empty());
   CHECK(selection.default_server.empty());
 
   profile.explicit_sntp_servers.clear();
   profile.assignment = IpAssignmentMode::static_ipv4;
-  selection = enenra::network::select_sntp_servers(profile, dhcp);
+  selection = enenra::network::select_sntp_servers(profile);
   CHECK_EQ(selection.tier, SntpSourceTier::firmware_default);
+  CHECK(selection.configured_servers.empty());
   CHECK_EQ(selection.default_server, std::string_view{"pool.ntp.org"});
 }
 

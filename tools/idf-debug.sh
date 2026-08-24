@@ -12,7 +12,6 @@ one or more project tags, or every project diagnostic call site. Examples:
   ./tools/idf-debug.sh scd4x build
   ./tools/idf-debug.sh scd4x,aggregator build
   ./tools/idf-debug.sh bme280_bmp280 -p <serial-port> flash monitor
-  ./tools/idf-debug.sh system -p <serial-port> flash monitor
   ./tools/idf-debug.sh all -p <serial-port> flash monitor
 
 The ordinary ./tools/idf.sh build remains the resource-minimized INFO profile.

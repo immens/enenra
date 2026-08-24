@@ -67,8 +67,19 @@ struct NetworkPlatformEvent {
   std::uint32_t detail{};
 };
 
+enum class SntpSynchronizationState : std::uint8_t {
+  inactive,
+  synchronizing,
+  synchronized,
+  failed,
+};
+
 struct NetworkPlatformDiagnostics {
   std::uint32_t dropped_event_count{};
+  SntpSourceTier sntp_source{SntpSourceTier::firmware_default};
+  SntpSynchronizationState sntp_state{SntpSynchronizationState::inactive};
+  std::int64_t last_sntp_success_unix_seconds{};
+  std::uint32_t last_sntp_failure_detail{};
 };
 
 /// Narrow non-owning seam implemented by the target Wi-Fi/IP adapter and host fakes.
@@ -137,6 +148,10 @@ struct NetworkRuntimeSnapshot {
   std::uint32_t reconnect_attempt_count{};
   core::MonotonicTimeMs next_action_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   std::uint32_t dropped_platform_event_count{};
+  SntpSourceTier sntp_source{SntpSourceTier::firmware_default};
+  SntpSynchronizationState sntp_state{SntpSynchronizationState::inactive};
+  std::int64_t last_sntp_success_unix_seconds{};
+  std::uint32_t last_sntp_failure_detail{};
   std::uint8_t captive_client_count{};
   bool candidate_ready_to_commit{};
 };

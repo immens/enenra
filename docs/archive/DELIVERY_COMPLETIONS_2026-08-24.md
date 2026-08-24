@@ -92,3 +92,22 @@ captures the accepted rationale, including the reviewed `json_generator` mismatc
 production code changed. `git diff --check`, `./tools/check.sh quick`, and the complete repository gate
 passed; the first sandboxed full-gate attempt failed only because `psutil` could not read the macOS process
 list, and the unrestricted rerun passed.
+
+## `SYSTEM-DIAGNOSTICS-DETAIL-01`
+
+One fixed-capacity presentation-neutral diagnostics contract now carries build/platform/reset identity,
+uptime, enabled-feature facts, request-time internal-heap/PSRAM/Web-task stack evidence, and the latest
+completed 30-second station-loop timing/stack window. Target capture wraps official ESP-IDF 6.0.2 APIs;
+the station loop adds no sampler task, timer, allocation, periodic heap scan, or CPU-utilization claim.
+The former focused serial-only system sampler and its special DEBUG profile are removed.
+
+The optional Web service adds non-cacheable `GET /api/diagnostics/platform` and a dedicated read-only
+Diagnostics view while leaving the event-driven `/api/diagnostics/system` and Status fault alert intact.
+The completed temporary SSD1306 projection is unchanged. Host tests cover accumulation, rollover,
+bounded JSON failure, and secret-free platform output. The generated client was checked in wide and
+390-pixel viewports, with working manual refresh, no horizontal overflow, and no console errors.
+
+All 22 normal and sanitized host executables, Clang-Tidy, reproducible Web assets, fresh default and
+no-sensors builds, optional-source exclusion, capacity derivation, the all-optional profile, and
+`./tools/check.sh full` passed. The all-optional image is 490,000 bytes, generated Web assets total
+35,661 bytes, and 88% of either 4 MiB application slot remains free. No firmware was flashed.

@@ -4,12 +4,15 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 
 #include "esp_err.h"
+#include "esp_netif_sntp.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
+#include "mdns.h"
 
 namespace enenra::station {
 namespace {
@@ -109,12 +112,26 @@ network::NetworkPlatformResult EspWifiPlatform::initialize(
     status = esp_netif_set_hostname(station_netif_, names.hostname.c_str());
   }
   if (status == ESP_OK) {
+    status = mdns_init();
+  }
+  if (status == ESP_OK) {
+    mdns_initialized_ = true;
+    status = mdns_hostname_set(names.hostname.c_str());
+  }
+  if (status == ESP_OK) {
+    status = mdns_instance_name_set("Enenra");
+  }
+  if (status == ESP_OK) {
     status = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, this,
                                                  &wifi_event_instance_);
   }
   if (status == ESP_OK) {
     status = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, event_handler, this,
                                                  &ip_event_instance_);
+  }
+  if (status == ESP_OK) {
+    status = esp_event_handler_instance_register(NETIF_SNTP_EVENT, ESP_EVENT_ANY_ID, event_handler,
+                                                 this, &sntp_event_instance_);
   }
   if (status != ESP_OK) {
     shutdown();
@@ -155,6 +172,10 @@ network::NetworkPlatformResult EspWifiPlatform::start_captive(
   const esp_err_t status = esp_wifi_set_config(WIFI_IF_AP, &wifi_configuration);
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  result = configure_captive_portal_uri();
+  if (!result.succeeded()) {
+    return result;
   }
   result = ensure_started();
   if (result.succeeded()) {
@@ -235,6 +256,7 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
   if (!result.succeeded()) {
     return result;
   }
+  configure_sntp(configuration.profile);
   result = ensure_started();
   if (!result.succeeded()) {
     return result;
@@ -251,6 +273,7 @@ network::NetworkPlatformResult EspWifiPlatform::stop_station() noexcept {
     return {.status = network::NetworkPlatformStatus::not_initialized};
   }
   if (!station_enabled_) {
+    stop_sntp();
     return {};
   }
   suppress_next_disconnect();
@@ -274,6 +297,7 @@ network::NetworkPlatformResult EspWifiPlatform::stop_station() noexcept {
     wifi_started_ = false;
   }
   station_enabled_ = false;
+  stop_sntp();
   return {};
 }
 
@@ -301,9 +325,15 @@ bool EspWifiPlatform::poll_event(network::NetworkPlatformEvent& event) noexcept 
 
 network::NetworkPlatformDiagnostics EspWifiPlatform::diagnostics() const noexcept {
   taskENTER_CRITICAL(&event_lock_);
-  const std::uint32_t dropped = dropped_event_count_;
+  const network::NetworkPlatformDiagnostics diagnostics{
+      .dropped_event_count = dropped_event_count_,
+      .sntp_source = sntp_source_,
+      .sntp_state = sntp_state_,
+      .last_sntp_success_unix_seconds = last_sntp_success_unix_seconds_,
+      .last_sntp_failure_detail = last_sntp_failure_detail_,
+  };
   taskEXIT_CRITICAL(&event_lock_);
-  return {.dropped_event_count = dropped};
+  return diagnostics;
 }
 
 network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
@@ -344,6 +374,83 @@ network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
     }
   }
   return {};
+}
+
+network::NetworkPlatformResult EspWifiPlatform::configure_captive_portal_uri() noexcept {
+  esp_netif_ip_info_t ip{};
+  esp_err_t status = esp_netif_get_ip_info(captive_netif_, &ip);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  const int length = std::snprintf(captive_portal_uri_.data(), captive_portal_uri_.size(),
+                                   "http://" IPSTR, IP2STR(&ip.ip));
+  if (length <= 0 || static_cast<std::size_t>(length) >= captive_portal_uri_.size()) {
+    return {.status = network::NetworkPlatformStatus::invalid_configuration};
+  }
+
+  status = esp_netif_dhcps_stop(captive_netif_);
+  if (status != ESP_OK && status != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  status = esp_netif_dhcps_option(captive_netif_, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI,
+                                  captive_portal_uri_.data(), static_cast<std::uint32_t>(length));
+  const esp_err_t start_status = esp_netif_dhcps_start(captive_netif_);
+  if (status != ESP_OK) {
+    return failure(network::NetworkPlatformStatus::command_failed, status);
+  }
+  return start_status == ESP_OK || start_status == ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED
+             ? network::NetworkPlatformResult{}
+             : failure(network::NetworkPlatformStatus::command_failed, start_status);
+}
+
+void EspWifiPlatform::configure_sntp(const network::StationNetworkProfile& profile) noexcept {
+  stop_sntp();
+  active_sntp_servers_.clear();
+
+  const network::SntpSelection selection = network::select_sntp_servers(profile);
+  if (selection.tier == network::SntpSourceTier::explicit_configuration) {
+    for (const network::SntpServerName& server : selection.configured_servers) {
+      static_cast<void>(active_sntp_servers_.push_back(server));
+    }
+  } else {
+    network::SntpServerName server{};
+    static_cast<void>(server.assign(selection.default_server));
+    static_cast<void>(active_sntp_servers_.push_back(server));
+  }
+
+  static_assert(CONFIG_LWIP_SNTP_MAX_SERVERS >= network::kMaximumSntpServerCount);
+  esp_sntp_config_t configuration{};
+  configuration.smooth_sync = false;
+  configuration.server_from_dhcp = false;
+  configuration.wait_for_sync = false;
+  configuration.start = true;
+  configuration.sync_cb = nullptr;
+  configuration.renew_servers_after_new_IP = false;
+  configuration.ip_event_to_renew = IP_EVENT_STA_GOT_IP;
+  configuration.index_of_first_server = 0U;
+  configuration.num_of_servers = active_sntp_servers_.size();
+  for (std::size_t index = 0U; index < active_sntp_servers_.size(); ++index) {
+    configuration.servers[index] = active_sntp_servers_[index].c_str();
+  }
+
+  const esp_err_t status = esp_netif_sntp_init(&configuration);
+  taskENTER_CRITICAL(&event_lock_);
+  sntp_source_ = selection.tier;
+  sntp_initialized_ = status == ESP_OK;
+  sntp_state_ = status == ESP_OK ? network::SntpSynchronizationState::synchronizing
+                                 : network::SntpSynchronizationState::failed;
+  last_sntp_failure_detail_ = status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
+  taskEXIT_CRITICAL(&event_lock_);
+}
+
+void EspWifiPlatform::stop_sntp() noexcept {
+  if (sntp_initialized_) {
+    esp_netif_sntp_deinit();
+  }
+  taskENTER_CRITICAL(&event_lock_);
+  sntp_initialized_ = false;
+  sntp_state_ = network::SntpSynchronizationState::inactive;
+  taskEXIT_CRITICAL(&event_lock_);
 }
 
 network::NetworkPlatformResult EspWifiPlatform::set_mode(const bool station_enabled,
@@ -403,6 +510,12 @@ void EspWifiPlatform::enqueue(const network::NetworkPlatformEvent event) noexcep
 }
 
 void EspWifiPlatform::shutdown() noexcept {
+  stop_sntp();
+  if (sntp_event_instance_ != nullptr) {
+    static_cast<void>(esp_event_handler_instance_unregister(NETIF_SNTP_EVENT, ESP_EVENT_ANY_ID,
+                                                            sntp_event_instance_));
+    sntp_event_instance_ = nullptr;
+  }
   if (wifi_event_instance_ != nullptr) {
     static_cast<void>(
         esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_instance_));
@@ -420,6 +533,10 @@ void EspWifiPlatform::shutdown() noexcept {
   if (wifi_initialized_) {
     static_cast<void>(esp_wifi_deinit());
     wifi_initialized_ = false;
+  }
+  if (mdns_initialized_) {
+    mdns_free();
+    mdns_initialized_ = false;
   }
   if (station_netif_ != nullptr) {
     esp_netif_destroy_default_wifi(station_netif_);
@@ -468,6 +585,13 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_LOST_IP) {
     self.enqueue({.id = network::NetworkPlatformEventId::station_ip_lost,
                   .failure = network::NetworkPlatformFailure::ip_configuration_rejected});
+  } else if (event_base == NETIF_SNTP_EVENT && event_id == NETIF_SNTP_TIME_SYNC) {
+    const auto& synchronized = *static_cast<esp_netif_sntp_time_sync_t*>(event_data);
+    taskENTER_CRITICAL(&self.event_lock_);
+    self.sntp_state_ = network::SntpSynchronizationState::synchronized;
+    self.last_sntp_success_unix_seconds_ = synchronized.tv.tv_sec;
+    self.last_sntp_failure_detail_ = 0U;
+    taskEXIT_CRITICAL(&self.event_lock_);
   }
 }
 

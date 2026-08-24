@@ -1,12 +1,13 @@
 # Network runtime integration
 
-Status: implemented foundation; target composition intentionally gated
+Status: implemented foundation and standard target services; product composition intentionally gated
 
-Requirements: `NET-001` through `NET-004`, `NET-007` through `NET-011`, `NFR-001`, `TEST-005`
+Requirements: `NET-001` through `NET-005`, `NET-007` through `NET-011`, `NFR-001`, `TEST-005`
 
 This note explains the allocation-free network coordinator and the private ESP-IDF adapter. Product
-behavior remains normative only in `SRS.md`; Web, captive DNS/HTTP, SNTP, mDNS, protected secret storage,
-and local bootstrap rendering are separate owners.
+behavior remains normative only in `SRS.md`; shared captive/LAN HTTP, optional legacy captive-DNS
+compatibility, RTC propagation, protected secret storage, and local bootstrap rendering remain separate
+owners.
 
 ## Ownership
 
@@ -81,16 +82,27 @@ the runtime object's fixed RAM only until captive access closes.
 The target adapter:
 
 - creates station and AP netifs once and selects `STA`, `AP`, or `APSTA` mode as commanded;
+- publishes the application-owned AP URI through DHCP captive-portal option 114 without a DNS-redirect
+  task or heap-owned URI;
 - sets one WPA2/WPA3-capable Personal station configuration without driver-owned retries;
 - applies DHCP or the already validated static address, prefix, gateway, and two DNS slots;
+- initializes the pinned official Espressif mDNS responder as `enenra-XXXXXX.local`;
+- configures ESP-IDF SNTP from the complete explicit list, or from `pool.ntp.org` only when that list is
+  empty; DHCP option 42 is disabled and never participates in time-source selection;
+- owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
+  synchronizing/synchronized/failed state, last successful Unix time, and initialization error into the
+  target-neutral runtime snapshot;
 - suppresses only disconnect events caused by its own deliberate profile replacement/stop;
 - classifies ESP-IDF authentication, association, IP-loss, and generic disconnect events into project
   statuses while retaining the raw reason/error as diagnostic detail;
 - preserves the captive AP and its passphrase while a station candidate changes the shared radio channel.
 
-SNTP selection is already pure policy but its ESP-IDF/wall-clock adapter is not part of this slice. mDNS,
-HTTP connection limits, captive interception, and configuration commit wiring likewise belong to their
-own service/adapters.
+ESP-IDF's SNTP service updates MCU wall time directly after a successful response. Applying that accepted
+time to the external RTC remains the wall-clock service's responsibility. A transport that has not yet
+synchronized remains `synchronizing`; this adapter does not invent a competing retry timer around lwIP's
+standard bounded polling. HTTP connection limits and configuration commit wiring remain with their own
+service/adapters. Option 114 is the standard captive-discovery hint; a separate legacy DNS interception
+fallback is intentionally not implied.
 
 ## Local bootstrap presentation
 
@@ -114,6 +126,11 @@ firmware must not initialize it yet. The local passphrase projection is now impl
 composition and acceptance of real persisted credentials remain separate work gated by the required
 HMAC-NVS provisioning/readout path. Host fakes and the network-enabled target build validate this
 foundation without storing a real secret or changing eFuses.
+
+The optional target graph pins `espressif/mdns` 1.11.3. Its managed runtime owns the standard responder
+task and heap; project-owned network policy, URI/server strings, events, and snapshots remain fixed
+capacity. This cost exists only when the optional network adapter is linked and initialized and must be
+included in final connected-hardware heap/stack evidence.
 
 ESP-IDF's legacy minimal-build discovery resolves component requirements before project Kconfig values
 are available to component CMake code. A small project-level CMake helper therefore reads the authoritative

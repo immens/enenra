@@ -43,6 +43,9 @@ class EspWifiPlatform final : public network::INetworkPlatform {
 
   [[nodiscard]] network::NetworkPlatformResult apply_station_ip(
       const network::StationNetworkProfile& profile) noexcept;
+  [[nodiscard]] network::NetworkPlatformResult configure_captive_portal_uri() noexcept;
+  void configure_sntp(const network::StationNetworkProfile& profile) noexcept;
+  void stop_sntp() noexcept;
   [[nodiscard]] static network::NetworkPlatformResult set_mode(bool station_enabled,
                                                                bool captive_enabled) noexcept;
   [[nodiscard]] network::NetworkPlatformResult ensure_started() noexcept;
@@ -66,8 +69,17 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   esp_netif_t* captive_netif_{};
   esp_event_handler_instance_t wifi_event_instance_{};
   esp_event_handler_instance_t ip_event_instance_{};
+  esp_event_handler_instance_t sntp_event_instance_{};
+  network::SntpServerList active_sntp_servers_{};
+  std::array<char, 32> captive_portal_uri_{};
+  network::SntpSourceTier sntp_source_{network::SntpSourceTier::firmware_default};
+  network::SntpSynchronizationState sntp_state_{network::SntpSynchronizationState::inactive};
+  std::int64_t last_sntp_success_unix_seconds_{};
+  std::uint32_t last_sntp_failure_detail_{};
   bool initialized_{};
   bool event_loop_owned_{};
+  bool mdns_initialized_{};
+  bool sntp_initialized_{};
   bool wifi_initialized_{};
   bool wifi_started_{};
   bool station_enabled_{};

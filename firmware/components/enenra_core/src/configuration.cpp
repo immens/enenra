@@ -4,6 +4,8 @@
 #include <array>
 #include <limits>
 
+#include "enenra/core/crc32.h"
+
 namespace enenra::core {
 namespace {
 
@@ -123,18 +125,6 @@ class BlobReader final {
   std::span<const std::uint8_t> bytes_;
   std::size_t position_{};
 };
-
-[[nodiscard]] std::uint32_t record_crc32(const std::span<const std::uint8_t> bytes) noexcept {
-  std::uint32_t crc = 0xFFFF'FFFFU;
-  for (const std::uint8_t byte : bytes) {
-    crc ^= byte;
-    for (std::uint8_t bit = 0U; bit < 8U; ++bit) {
-      const std::uint32_t mask = 0U - (crc & 1U);
-      crc = (crc >> 1U) ^ (0xEDB8'8320U & mask);
-    }
-  }
-  return ~crc;
-}
 
 [[nodiscard]] std::uint32_t stored_crc(const std::span<const std::uint8_t> bytes) noexcept {
   const std::size_t offset = bytes.size() - kConfigurationChecksumEncodedSize;
@@ -398,7 +388,7 @@ ConfigurationCodecStatus encode_configuration(const ConfigurationSnapshot& snaps
       return ConfigurationCodecStatus::capacity_exceeded;
     }
   }
-  const std::uint32_t checksum = record_crc32({output.bytes.data(), output.size});
+  const std::uint32_t checksum = crc32_ieee({output.bytes.data(), output.size});
   return writer.write_u32(checksum) ? ConfigurationCodecStatus::ok
                                     : ConfigurationCodecStatus::capacity_exceeded;
 }
@@ -409,7 +399,7 @@ ConfigurationCodecStatus decode_configuration(const std::span<const std::uint8_t
       !std::equal(kConfigurationMagic.begin(), kConfigurationMagic.end(), bytes.begin())) {
     return ConfigurationCodecStatus::corrupt;
   }
-  if (record_crc32(bytes.first(bytes.size() - kConfigurationChecksumEncodedSize)) !=
+  if (crc32_ieee(bytes.first(bytes.size() - kConfigurationChecksumEncodedSize)) !=
       stored_crc(bytes)) {
     return ConfigurationCodecStatus::corrupt;
   }
@@ -589,6 +579,40 @@ ConfigurationTransactionStatus ConfigurationService::update(
   }
   active_ = *repository_->current();
   return ConfigurationTransactionStatus::applied;
+}
+
+std::string_view to_string(const ConfigurationLoadStatus status) noexcept {
+  switch (status) {
+    case ConfigurationLoadStatus::not_loaded:
+      return "not_loaded";
+    case ConfigurationLoadStatus::valid:
+      return "valid";
+    case ConfigurationLoadStatus::absent:
+      return "absent";
+    case ConfigurationLoadStatus::invalid:
+      return "invalid";
+    case ConfigurationLoadStatus::corrupt:
+      return "corrupt";
+    case ConfigurationLoadStatus::incompatible:
+      return "incompatible";
+    case ConfigurationLoadStatus::storage_error:
+      return "storage_error";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const ConfigurationInitializeStatus status) noexcept {
+  switch (status) {
+    case ConfigurationInitializeStatus::ready_stored:
+      return "ready_stored";
+    case ConfigurationInitializeStatus::ready_defaults_persisted:
+      return "ready_defaults_persisted";
+    case ConfigurationInitializeStatus::ready_safe_defaults:
+      return "ready_safe_defaults";
+    case ConfigurationInitializeStatus::apply_failed:
+      return "apply_failed";
+  }
+  return "unknown";
 }
 
 }  // namespace enenra::core

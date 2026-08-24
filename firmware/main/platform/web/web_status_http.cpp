@@ -3,9 +3,12 @@
 #include <cstdint>
 #include <string_view>
 
+#include "enenra/platform/platform_diagnostics.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/status_runtime.h"
+#include "enenra/web/system_health_api.h"
 #include "enenra/web/web_assets.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -19,6 +22,7 @@ namespace {
 constexpr char kLogTag[] = "web_status";
 constexpr std::size_t kMaximumEntityHeaderBytes = 40U;
 constexpr std::size_t kMaximumStaticAdapterBytes = 16U * 1'024U;
+constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 
@@ -28,14 +32,20 @@ struct TargetState {
   StaticSemaphore_t station_mutex_storage{};
   StaticSemaphore_t history_mutex_storage{};
   StaticSemaphore_t configuration_mutex_storage{};
+  StaticSemaphore_t system_health_mutex_storage{};
   SemaphoreHandle_t station_mutex{};
   SemaphoreHandle_t history_mutex{};
   SemaphoreHandle_t configuration_mutex{};
+  SemaphoreHandle_t system_health_mutex{};
   const core::ConfigurationRegistry* configuration_registry{};
   core::StationSnapshot latest_station{};
   core::StationSnapshot request_station{};
   core::ConfigurationSnapshot latest_configuration{};
   core::ConfigurationSnapshot request_configuration{};
+  core::SystemHealthSnapshot latest_system_health{};
+  core::SystemHealthSnapshot request_system_health{};
+  core::StationLoopDiagnosticsSnapshot latest_station_loop{};
+  core::StationLoopDiagnosticsSnapshot request_station_loop{};
   bool has_station{};
   bool has_configuration{};
 };
@@ -82,6 +92,14 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   if (httpd_resp_set_type(request, "application/json; charset=utf-8") != ESP_OK ||
       httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
       httpd_resp_set_hdr(request, "ETag", entity.value.data()) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  return ESP_OK;
+}
+
+[[nodiscard]] esp_err_t begin_live_json(httpd_req_t* const request) noexcept {
+  if (httpd_resp_set_type(request, "application/json; charset=utf-8") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Cache-Control", "no-store") != ESP_OK) {
     return ESP_FAIL;
   }
   return ESP_OK;
@@ -143,6 +161,26 @@ void give(const SemaphoreHandle_t mutex) noexcept {
     output = state.latest_configuration;
   }
   give(state.configuration_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_system_health(TargetState& state,
+                                      core::SystemHealthSnapshot& output) noexcept {
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_system_health;
+  give(state.system_health_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_station_loop(TargetState& state,
+                                     core::StationLoopDiagnosticsSnapshot& output) noexcept {
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_station_loop;
+  give(state.system_health_mutex);
   return true;
 }
 
@@ -266,6 +304,45 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t system_health_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!copy_system_health(state, state.request_system_health)) {
+    return send_temporarily_unavailable(request);
+  }
+  const WebEntityTag entity = system_health_entity_tag(state.request_system_health.revision);
+  if (request_matches(request, entity)) {
+    return send_not_modified(request, entity);
+  }
+  if (begin_json(request, entity) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_system_health_json(
+      state.request_system_health, monotonic_ms(), {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t platform_diagnostics_handler(httpd_req_t* const request) noexcept {
+  core::PlatformDiagnosticsSnapshot snapshot{};
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!platform::capture_platform_diagnostics(kWebTaskStackBytes, snapshot) ||
+      !copy_station_loop(state, state.request_station_loop)) {
+    return send_temporarily_unavailable(request);
+  }
+  snapshot.station_loop = state.request_station_loop;
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_platform_diagnostics_json(snapshot, {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] bool ensure_mutexes(TargetState& state) noexcept {
   if (state.station_mutex == nullptr) {
     state.station_mutex = xSemaphoreCreateMutexStatic(&state.station_mutex_storage);
@@ -276,24 +353,28 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   if (state.configuration_mutex == nullptr) {
     state.configuration_mutex = xSemaphoreCreateMutexStatic(&state.configuration_mutex_storage);
   }
+  if (state.system_health_mutex == nullptr) {
+    state.system_health_mutex = xSemaphoreCreateMutexStatic(&state.system_health_mutex_storage);
+  }
   return state.station_mutex != nullptr && state.history_mutex != nullptr &&
-         state.configuration_mutex != nullptr;
+         state.configuration_mutex != nullptr && state.system_health_mutex != nullptr;
 }
 
-[[nodiscard]] bool start_http_transport(
-    TargetState& state, history::TrendHistoryService& history,
-    const core::ConfigurationRegistry& registry,
-    const core::ConfigurationSnapshot* const snapshot) noexcept {
+[[nodiscard]] bool start_http_transport(TargetState& state, history::TrendHistoryService& history,
+                                        const core::ConfigurationRegistry& registry,
+                                        const core::ConfigurationSnapshot* const snapshot,
+                                        const core::SystemHealthSnapshot& system_health) noexcept {
   state.history = &history;
   state.configuration_registry = &registry;
   state.has_configuration = snapshot != nullptr;
   if (snapshot != nullptr) {
     state.latest_configuration = *snapshot;
   }
+  state.latest_system_health = system_health;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 6U;
-  configuration.stack_size = 6'144U;
+  configuration.max_uri_handlers = 8U;
+  configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
   configuration.lru_purge_enable = false;
@@ -308,7 +389,7 @@ void give(const SemaphoreHandle_t mutex) noexcept {
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 6> routes{{
+  const std::array<httpd_uri_t, 8> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -321,6 +402,14 @@ void give(const SemaphoreHandle_t mutex) noexcept {
        .method = HTTP_GET,
        .handler = configuration_handler,
        .user_ctx = &state},
+      {.uri = "/api/diagnostics/system",
+       .method = HTTP_GET,
+       .handler = system_health_handler,
+       .user_ctx = &state},
+      {.uri = "/api/diagnostics/platform",
+       .method = HTTP_GET,
+       .handler = platform_diagnostics_handler,
+       .user_ctx = &state},
   }};
   for (const httpd_uri_t& route : routes) {
     if (httpd_register_uri_handler(state.server, &route) != ESP_OK) {
@@ -331,19 +420,20 @@ void give(const SemaphoreHandle_t mutex) noexcept {
 }
 
 void log_server_started() noexcept {
-  ESP_LOGI(kLogTag, "event=web_status.started connections=6 routes=6 mutations=0");
+  ESP_LOGI(kLogTag, "event=web_status.started connections=6 routes=8 mutations=0");
 }
 
 }  // namespace
 
 bool start_status_server(history::TrendHistoryService& history,
                          const core::ConfigurationRegistry& registry,
-                         const core::ConfigurationSnapshot* const configuration) noexcept {
+                         const core::ConfigurationSnapshot* const configuration,
+                         const core::SystemHealthSnapshot& system_health) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history && target_state.configuration_registry == &registry;
   }
   if (!ensure_mutexes(target_state) ||
-      !start_http_transport(target_state, history, registry, configuration)) {
+      !start_http_transport(target_state, history, registry, configuration, system_health)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -388,6 +478,23 @@ void publish_configuration(const core::ConfigurationSnapshot* const snapshot) no
     target_state.latest_configuration = *snapshot;
   }
   give(target_state.configuration_mutex);
+}
+
+void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_system_health = snapshot;
+  give(target_state.system_health_mutex);
+}
+
+void publish_station_loop_diagnostics(
+    const core::StationLoopDiagnosticsSnapshot& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_station_loop = snapshot;
+  give(target_state.system_health_mutex);
 }
 
 history::TrendHistoryStatus ingest_status_history(const core::StationSnapshot& snapshot) noexcept {

@@ -80,7 +80,6 @@ enum class IpAssignmentMode : std::uint8_t {
 using DnsServerList = core::BoundedVector<Ipv4Address, kMaximumDnsServerCount>;
 using SntpServerName = BoundedNetworkText<kMaximumSntpServerLength>;
 using SntpServerList = core::BoundedVector<SntpServerName, kMaximumSntpServerCount>;
-using DhcpSntpServerList = core::BoundedVector<Ipv4Address, kMaximumSntpServerCount>;
 
 struct StaticIpv4Profile {
   Ipv4Address address{};
@@ -122,20 +121,17 @@ enum class NetworkProfileStatus : std::uint8_t {
 
 enum class SntpSourceTier : std::uint8_t {
   explicit_configuration,
-  dhcp_option_42,
   firmware_default,
 };
 
 struct SntpSelection {
   SntpSourceTier tier{SntpSourceTier::firmware_default};
   std::span<const SntpServerName> configured_servers;
-  std::span<const Ipv4Address> dhcp_servers;
   std::string_view default_server;
 };
 
-/// Selects exactly one SNTP source tier. Returned spans borrow the two input objects.
-[[nodiscard]] SntpSelection select_sntp_servers(const StationNetworkProfile& profile,
-                                                const DhcpSntpServerList& dhcp_servers) noexcept;
+/// Selects exactly one SNTP source tier. The returned span borrows `profile`.
+[[nodiscard]] SntpSelection select_sntp_servers(const StationNetworkProfile& profile) noexcept;
 
 using StationHostname = BoundedNetworkText<13>;
 using StationMdnsName = BoundedNetworkText<19>;

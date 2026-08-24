@@ -9,6 +9,8 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/core/crc32.h"
+
 namespace {
 
 using enenra::core::AcceptedInventory;
@@ -126,7 +128,7 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
 
 void rewrite_crc(InventoryBlob& blob) noexcept {
   const std::size_t crc_offset = blob.size - enenra::core::kInventoryChecksumEncodedSize;
-  const std::uint32_t crc = enenra::core::inventory_crc32({blob.bytes.data(), crc_offset});
+  const std::uint32_t crc = enenra::core::crc32_ieee({blob.bytes.data(), crc_offset});
   blob.bytes[crc_offset] = static_cast<std::uint8_t>(crc);
   blob.bytes[crc_offset + 1U] = static_cast<std::uint8_t>(crc >> 8U);
   blob.bytes[crc_offset + 2U] = static_cast<std::uint8_t>(crc >> 16U);
@@ -134,6 +136,11 @@ void rewrite_crc(InventoryBlob& blob) noexcept {
 }
 
 }  // namespace
+
+TEST_CASE("shared IEEE CRC32 matches the standard check value") {
+  constexpr std::array<std::uint8_t, 9> input{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+  CHECK_EQ(enenra::core::crc32_ieee(input), 0xCBF4'3926U);
+}
 
 TEST_CASE("accepted inventory codec preserves complete bounded identity") {
   constexpr std::array identities{identity("fake_a", 0x1234'5678'9ABC'DEF0ULL, 0x40)};

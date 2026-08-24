@@ -276,6 +276,9 @@ enum class ConfigurationTransactionStatus : std::uint8_t {
   rollback_failed,
 };
 
+[[nodiscard]] std::string_view to_string(ConfigurationLoadStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(ConfigurationInitializeStatus status) noexcept;
+
 /// Applies a complete validated live generation before committing it. On persistence failure it
 /// reapplies the previous complete generation so active and committed authority remain aligned.
 class ConfigurationService final {

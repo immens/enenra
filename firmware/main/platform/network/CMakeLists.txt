@@ -5,7 +5,7 @@
 idf_component_register(
     SRCS "esp_wifi_platform.cpp"
     INCLUDE_DIRS "."
-    REQUIRES network_service esp_event esp_hw_support esp_netif esp_wifi
+    REQUIRES network_service esp_event esp_hw_support esp_netif esp_wifi mdns
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

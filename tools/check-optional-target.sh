@@ -74,6 +74,17 @@ if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
     echo "The all-optional target graph does not compile the network runtime and adapter." >&2
     exit 1
 fi
+if ! rg -q '^CONFIG_LWIP_SNTP_MAX_SERVERS=3$' "${profile_config}" ||
+    rg -q '^CONFIG_LWIP_DHCP_GET_NTP_SRV=y$' "${profile_config}"; then
+    echo "The all-optional profile does not preserve the explicit/default-only SNTP policy." >&2
+    exit 1
+fi
+if ! rg -q 'managed_components/espressif__mdns/.+\.c' "${build_directory}/build.ninja" ||
+    ! rg -a -q 'esp_netif_sntp_init' "${build_directory}/esp-idf/network/libnetwork.a" ||
+    ! rg -a -q 'mdns_hostname_set' "${build_directory}/esp-idf/network/libnetwork.a"; then
+    echo "The all-optional target graph does not compile mDNS and the SNTP target adapter." >&2
+    exit 1
+fi
 if ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
     "${build_directory}/build.ninja"; then
     echo "The all-optional target graph does not compile the local bootstrap projection." >&2
@@ -87,12 +98,17 @@ if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
 fi
 if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
     "${build_directory}/build.ninja" ||
+    ! rg -q 'components/web_status/web_status/platform_diagnostics_api\.cpp' \
+        "${build_directory}/build.ninja" ||
+    ! rg -q 'main/platform/diagnostics/platform_diagnostics\.cpp' \
+        "${build_directory}/build.ninja" ||
     ! rg -q 'components/web_status/web_status/configuration_api\.cpp' \
         "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/web/web_status_http\.cpp' "${build_directory}/build.ninja" ||
     ! rg -q 'build-web-assets/web_assets\.cpp' "${build_directory}/build.ninja" ||
     ! rg -q 'httpd_start' "${build_directory}/enenra.map" ||
     ! rg -q 'stream_station_json' "${build_directory}/enenra.map" ||
+    ! rg -q 'stream_platform_diagnostics_json' "${build_directory}/enenra.map" ||
     ! rg -q 'stream_configuration_json' "${build_directory}/enenra.map"; then
     echo "The all-optional target graph does not compile and link the Web API, assets, and HTTP adapter." >&2
     exit 1

@@ -1,4 +1,7 @@
-import type { ConfigurationResponse, HistoryResponse, StationResponse } from './types';
+import type {
+  ConfigurationResponse, HistoryResponse, PlatformDiagnosticsResponse, StationResponse,
+  SystemHealthResponse,
+} from './types';
 
 type Update<T> = { value?: T; unchanged: boolean; etag?: string };
 
@@ -23,3 +26,9 @@ export const fetchHistory = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchConfiguration = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<ConfigurationResponse>('/api/config', etag, signal);
+
+export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
+  fetchEntity<SystemHealthResponse>('/api/diagnostics/system', etag, signal);
+
+export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);

@@ -36,3 +36,8 @@ add_executable(configuration_test configuration_test.cpp)
 target_link_libraries(configuration_test PRIVATE enenra_core_host enenra_doctest_main)
 enenra_configure_host_target(configuration_test)
 add_test(NAME configuration_test COMMAND configuration_test)
+
+add_executable(system_health_test system_health_test.cpp platform_diagnostics_test.cpp)
+target_link_libraries(system_health_test PRIVATE enenra_core_host enenra_doctest_main)
+enenra_configure_host_target(system_health_test)
+add_test(NAME system_health_test COMMAND system_health_test)

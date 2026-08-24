@@ -46,7 +46,7 @@ flowchart LR
         idf[ESP-IDF I2C, monotonic time, NVS, and RMT]
         nvs[ESP-IDF enenra_data NVS adapter]
         main[firmware/main/station<br/>StationRuntime composition root]
-        system[system diagnostics<br/>focused DEBUG only]
+        diagnostics[platform diagnostics<br/>request-time capture]
     end
 
     subgraph core[enenra_core mandatory component]
@@ -75,8 +75,8 @@ flowchart LR
     main --> idf
     main --> nvs
     nvs --> idf
-    main --> system
-    system --> idf
+    diagnostics --> idf
+    diagnostics --> core
     main --> core
     main --> optional
     rgb --> idf
@@ -477,30 +477,32 @@ ready.
 
 ## System diagnostics boundary
 
-MCU platform/resource observation is deliberately parallel to the environmental pipeline. The private
-target module under `firmware/main/diagnostics/` does not implement `ISensorDriver` or `IEvaluator`, is not registered with
-discovery, and cannot become a canonical environmental source or driver input.
+MCU platform/resource observation is deliberately parallel to the environmental pipeline. Fixed-capacity
+types in `enenra_core` carry platform, resource, enabled-feature, and station-loop evidence without an
+ESP-IDF dependency. The target `platform_diagnostics` adapter maps official ESP-IDF build/reset/chip,
+heap-capability, monotonic-time, and current-task stack-high-water APIs into those values. It does not
+implement `ISensorDriver` or `IEvaluator`, enter discovery/inventory, or become a canonical source,
+derived environmental metric, or driver input.
 
-The ordinary INFO profile excludes its sampling calls and event strings. A focused `system` build, or
-the existing `all` DEBUG build, adds one statically owned sampler. It reports platform/reset identity at
-startup and, no more than once per 30 seconds, internal-heap and PSRAM current/minimum/largest-block
-values, current station-task stack high-water mark, maximum scheduler lateness, and bounded station-cycle
-wall elapsed totals/maxima. Heap/PSRAM and stack records include rounded current/peak utilization
-percentages; scheduler records include the rounded share of the observation window spent inside station
-passes. Sampling runs at the end of the existing station pass and creates no task, queue, or recurring
-timer.
+Heap, PSRAM, uptime, and the requesting task's stack are captured only while serving a diagnostics
+request. There is no dedicated diagnostics task, timer, periodic resource sampler, runtime log registry,
+or serial-only `system` module. The serialized station loop updates a small saturating accumulator at its
+existing cycle boundary; every completed 30-second window publishes cycle count, total/maximum pass wall
+time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water mark
+through the same value contract. The accumulator does not query heap or PSRAM and disappears from a build
+without the current Web diagnostics client.
 
 Station-cycle wall elapsed time includes synchronous peripheral waits and diagnostic output as well as
 executing code. It is useful latency/load evidence for the composition root, but it is not global or
 per-core CPU utilization. Accurate dual-core utilization would require an explicitly selected and
 measured run-time accounting profile; it is not inferred from these values.
 
-This focused build-time `system` sampler is not the startup recovery-state contract. A corrupt,
-incompatible, or unreadable application-data domain blocks sensor topology before `StationModel` can be
-published. The future system/diagnostics UI therefore consumes a small presentation-neutral startup/
-storage status directly from the persistence/startup service, can request a bounded non-destructive
-retry, and can invoke only confirmed reinitialization/factory reset. It cannot display sensor metrics or
-be used as an alternate acquisition/evaluation path.
+Startup/persistent-subsystem health remains a separate event-driven `SystemHealthSnapshot` because it
+must remain available when no `StationModel` can be published. The Web Diagnostics view joins that stable
+health snapshot with request-time platform evidence as presentation only. Recovery/reinitialization and
+factory-reset commands remain separately confirmed control operations; diagnostics cannot become an
+alternate acquisition, evaluation, or mutation path. A future selected main display may consume the
+same bounded contracts, while the completed temporary SSD1306 summary remains unchanged.
 
 ## Data contracts and ownership
 
@@ -718,6 +720,7 @@ because the current product has no accepted runtime substitution need at those s
 | Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/components/enenra_core/include/enenra/core/configuration.h`](../firmware/components/enenra_core/include/enenra/core/configuration.h) |
 | Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/components/network_service/include/enenra/network/network_configuration.h`](../firmware/components/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/components/network_service/include/enenra/network/network_profile.h) |
 | Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/enenra_core/include/enenra/core/system_control.h`](../firmware/components/enenra_core/include/enenra/core/system_control.h) |
+| Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/components/enenra_core/include/enenra/core/system_health.h`](../firmware/components/enenra_core/include/enenra/core/system_health.h) |
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
 | Allocation-free current/history JSON projection and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
@@ -731,7 +734,7 @@ because the current product has no accepted runtime substitution need at those s
 | Shared plaintext/protected project-NVS initialization and erase owner | [`firmware/main/platform/project_nvs_partition.h`](../firmware/main/platform/project_nvs_partition.h), [`project_nvs_partition.cpp`](../firmware/main/platform/project_nvs_partition.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
-| Focused MCU platform/resource diagnostics | [`firmware/main/diagnostics/system_diagnostics.h`](../firmware/main/diagnostics/system_diagnostics.h), [`system_diagnostics.cpp`](../firmware/main/diagnostics/system_diagnostics.cpp) |
+| Platform/resource diagnostics contract and ESP-IDF capture | [`firmware/components/enenra_core/include/enenra/core/platform_diagnostics.h`](../firmware/components/enenra_core/include/enenra/core/platform_diagnostics.h), [`firmware/main/platform/diagnostics/platform_diagnostics.cpp`](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) |
 | Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
@@ -799,8 +802,9 @@ second sensor pipeline or a new owner of station truth:
   one release unit; no external API compatibility boundary is created;
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
-- the wall-clock service arbitrates explicit SNTP configuration, DHCP option 42 servers, the firmware
-  default, RTC synchronization, and diagnostic source state without using wall time for sensor scheduling;
+- the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC
+  synchronization, and diagnostic source state without accepting DHCP time-source policy or using wall
+  time for sensor scheduling;
 - an external-weather service owns request pacing, transport, parsing, cache/freshness, and one bounded
   `WeatherSnapshot`. Weather is neither accepted sensor inventory nor a canonical local sensor source;
 - MQTT is a bounded output adapter over complete station generations and cannot own configuration,
@@ -829,9 +833,9 @@ invalid DHCP/static generation before any radio mutation. A syntactically valid 
 A usable IP makes the fixed candidate available to the configuration owner; only its successful atomic
 commit promotes it and starts the separate 120-second AP handover. Commit failure restores the former
 accepted profile and captive path. Ordinary reconnect uses the fixed immediate/1/2/4/8/16/30-second
-schedule and remains independent of captive activation. SNTP selects exactly one source tier—explicit,
-otherwise DHCP option 42, otherwise the firmware default—so a configured local-only policy cannot silently
-become an outbound public query.
+schedule and remains independent of captive activation. SNTP selects exactly one source tier—an explicit
+list when present, otherwise the firmware default. An explicit local-only policy cannot silently become an
+outbound public query, and DHCP does not replace that policy.
 
 The implemented trend flow is deliberately shorter than the presentation flow. A successful
 `StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
@@ -859,9 +863,10 @@ RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events thro
 ring; one service step consumes at most eight events and reports saturating overflow. The adapter compiles
 behind `ENENRA_SERVICE_NETWORK`. A narrow network-owned local bootstrap snapshot and temporary SSD1306
 projection exist. The all-optional compile profile also starts the read-only HTTP adapter, but no current
-ordinary profile starts the radio or accepts real persisted credentials; protected-storage provisioning
-and the network-composition slice remain separate. Detailed network integration flow and exclusions are
-documented in `NETWORK_RUNTIME.md`.
+ordinary profile starts the radio. This is an incomplete composition slice rather than a security-policy
+gate: an explicitly plaintext development build may persist development credentials and shall report that
+it provides no at-rest protection. HMAC provisioning remains an independent maintained-release concern.
+Detailed network integration flow and exclusions are documented in `NETWORK_RUNTIME.md`.
 
 Ordinary and expert Web modes are progressive disclosure over one owner authority and one registry, not
 login roles. A setting's disclosure level does not change its validation, persistence, or authorization.
@@ -880,8 +885,10 @@ permissive CORS so a foreign browser origin cannot silently exercise that open a
 
 The owner password is carried only in the bounded JSON body of the transaction that needs it. The
 authorization service interprets 8–64 valid UTF-8 bytes exactly, without trimming or normalization, and
-stores only the `SEC-005` versioned PBKDF2-HMAC-SHA-256 record in encrypted project NVS. Its fixed work
-factor is 3,200 iterations, measured at approximately 402 ms on the 160 MHz reference ESP32-S3. One
+stores only the `SEC-005` versioned PBKDF2-HMAC-SHA-256 record. The maintained release stores that record
+in HMAC-encrypted project NVS; an explicitly plaintext development build may store the same record without
+an at-rest protection claim. Its fixed work factor is 3,200 iterations, measured at approximately 402 ms
+on the 160 MHz reference ESP32-S3. One
 verification may run at a time in the HTTP execution context, outside the station task; no separate
 recurring task is introduced. Busy/locked requests return `429 Retry-After` without KDF work. The global
 failure sequence and timer are fixed and volatile, so an attacker cannot create per-IP memory growth or
@@ -898,24 +905,31 @@ eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does no
 authority after association.
 
 The implemented read-only Web slice has three boundaries. `web_status` contains host-tested,
-allocation-free station/history/configuration JSON encoders and a target-neutral runtime seam. Generic
-setting types are projected from registry descriptors, while the network owner decodes its structured
-IP/SNTP value; opaque persisted bytes are never a Web contract. The target-only `web` component owns
-ESP-IDF HTTP configuration, six handlers, three static mutexes, and bounded latest/request copies for
-station and configuration snapshots; it is absent with the positive Kconfig option. Human-readable
-Preact sources under `firmware/web` consume `/api/station`, `/api/history`, and `/api/config`;
-deterministic generated gzip arrays enter flash but not source control.
+allocation-free station/history/configuration/system-health/platform-diagnostics JSON encoders and a target-neutral runtime
+seam. Generic setting types are projected from registry descriptors, while the network owner decodes its
+structured IP/SNTP value; opaque persisted bytes are never a Web contract. The target-only `web`
+component owns ESP-IDF HTTP configuration, eight handlers, four static mutexes, and bounded latest/request
+copies for station, configuration, and system-health snapshots; it is absent with the positive Kconfig
+option. Human-readable Preact sources under `firmware/web` consume `/api/station`, `/api/history`,
+`/api/config`, `/api/diagnostics/system`, and `/api/diagnostics/platform`; deterministic generated gzip
+arrays enter flash but not source control.
 
 Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
 exponential backoff. History refreshes no more often than every five minutes and resumes on visibility.
+System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
+polling, with its own entity validation and backoff. The platform route is loaded only when Diagnostics is
+opened or explicitly refreshed and is never conditionally cached.
 The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the full
 288-bucket body. The configuration endpoint uses the same chunk and iterates the immutable enabled
 registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
-unconfigured state. Target locks cover fixed copies only, use bounded waits, and are never held across
-socket I/O. Preact tiles, the one uPlot chart, and the read-only ordinary/expert Settings projection render
-in the browser; firmware retains compressed assets and fixed adapter/service state. Exact payload schemas
-and resource evidence are in `WEB_API.md`.
+unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
+the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
+station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Target locks cover fixed
+copies only, use bounded waits, and are never held across socket I/O. Preact tiles, the one uPlot chart,
+the separate system-fault banner, the read-only ordinary/expert Settings projection, and the dedicated
+Diagnostics view render in the browser; firmware retains compressed assets and fixed adapter/service
+state. Exact payload schemas and resource evidence are in `WEB_API.md`.
 
 The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
 protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with
@@ -930,9 +944,10 @@ captive Web remain HTTP-only; a configured owner password protects ordinary muta
 hostile-LAN traffic confidentiality, server identity, credential capture, or replay. Future signed OTA
 verification remains separable from hardware Secure Boot.
 
-The protected path is compile-verified but has not provisioned or consumed a key on reference hardware;
-real credentials and a release claim remain blocked by the explicit target procedure/evidence in
-`Q-SEC-003`. The default development image remains intentionally plaintext and identifies itself as such.
+The protected path is compile-verified but has not provisioned or consumed a key on reference hardware.
+Maintained-release credential acceptance and its at-rest protection claim remain blocked by the explicit
+target procedure/evidence in `Q-SEC-003`. The default development image remains intentionally plaintext,
+identifies itself as such, and may exercise persisted development credentials under `DEC-127`.
 
 The implemented registry owns variable-length setting values in one fixed byte arena. Every enabled
 component contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums
@@ -950,12 +965,15 @@ secret returns only configured/unconfigured state. No credential byte is returne
 
 Startup loads and validates one complete generation before enabled output initialization, or applies the
 validated product defaults. An absent record persists defaults as generation one; corrupt, incompatible,
-or unreadable configuration remains a reported storage fault and is not silently overwritten. A live
+or unreadable configuration remains a reported storage fault and is not silently overwritten. That
+condition is retained in the independent `SystemHealthSnapshot` even though a usable safe-default
+configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
 update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
 generation if persistence fails. The current network slice has a compile-verified private ESP-IDF
 station/AP/IP applier and a host-tested coordinator. The separate read-only Web client/HTTP slice is
-composed only in the all-optional profile; ordinary radio startup, real-credential acceptance, Web
-mutations, and HMAC/eFuse provisioning remain absent. Network defaults remain unconfigured/DHCP.
+composed only in the all-optional verification profile; ordinary radio startup/composition, Web
+mutations, and HMAC/eFuse provisioning remain absent. Plaintext development credential persistence is
+permitted but not yet connected to an ordinary running radio. Network defaults remain unconfigured/DHCP.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -995,8 +1013,8 @@ The following accepted or deferred paths remain outside the currently implemente
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
-- network product composition, the SNTP/wall-clock adapter, owner authorization, the common local Web UI,
-  and the history HTTP/JSON projection;
+- network product composition, RTC propagation from synchronized MCU wall time, owner authorization,
+  configuration mutations in the common local Web UI, and the history HTTP/JSON projection;
 - MQTT telemetry and the Open-Meteo-backed external-weather service;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.

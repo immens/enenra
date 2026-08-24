@@ -22,6 +22,10 @@ CONFIG_ESP_CONSOLE_UART_BAUDRATE=576000
 CONFIG_COMPILER_CXX_EXCEPTIONS=n
 CONFIG_COMPILER_CXX_RTTI=n
 
+# Station time policy owns up to three explicit servers and never accepts DHCP option 42.
+CONFIG_LWIP_SNTP_MAX_SERVERS=3
+# CONFIG_LWIP_DHCP_GET_NTP_SRV is not set
+
 # The maintained embedded profile optimizes the complete dependency closure for flash size.
 # Debug information remains available in the ELF; this selects -Os rather than -Og.
 # CONFIG_COMPILER_OPTIMIZATION_DEBUG is not set

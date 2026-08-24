@@ -1,8 +1,8 @@
-set(main_source_directories "." "diagnostics")
+set(main_source_directories ".")
 set(main_required_components
     enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 ssd1306_summary esp_app_format
     esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log network_service nvs_flash
-    trend_history web_status
+    diagnostics trend_history web_status
 )
 if(CONFIG_ENENRA_SENSOR_STATION)
     list(APPEND main_source_directories "platform" "station")
@@ -34,10 +34,6 @@ if(ENENRA_DIAGNOSTIC_LOG_TAGS)
         ENENRA_DIAGNOSTIC_LOG_TAGS="${ENENRA_DIAGNOSTIC_LOG_TAGS}"
         LOG_LOCAL_LEVEL=ESP_LOG_DEBUG
     )
-    if(ENENRA_DIAGNOSTIC_LOG_TAGS STREQUAL "all" OR
-       ENENRA_DIAGNOSTIC_LOG_TAGS MATCHES "(^|,)system(,|$)")
-        target_compile_definitions(${COMPONENT_LIB} PRIVATE ENENRA_SYSTEM_DIAGNOSTICS_ENABLED=1)
-    endif()
 endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE
