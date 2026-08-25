@@ -4,6 +4,8 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| WEB-OWNER-PASSWORD-01 | Separate bounded create/replace/remove transactions, exact authorization/status mapping, and persistent open-authority Web prompt |
+| SEC-OWNER-CREDENTIAL-01 | Fixed-capacity versioned owner verifier, SDK-backed PBKDF2, project-NVS storage, global volatile throttle, and secret-free health |
 | ENG-CONTEXT-EFFICIENCY-02 | Explicit parallel/output policy and reduced always-read context/process overhead |
 | ENG-CHECK-OUTPUT-01 | Canonical gates and focused Clang-Tidy are concise, parallel, and preserve bounded failure evidence |
 | ENG-BUILD-COMPOSITION-01 | Product services are mandatory; only driver/OLED exclusion remains, with one clean end-to-end validation command |

@@ -18,6 +18,10 @@ SystemHealthSummary summarize_system_health(const SystemHealthSnapshot& snapshot
     return {.status = SystemSubsystemStatus::failed,
             .issue = SystemHealthIssue::configuration_unavailable};
   }
+  if (is_failed(snapshot.authentication.status)) {
+    return {.status = SystemSubsystemStatus::failed,
+            .issue = SystemHealthIssue::authentication_unavailable};
+  }
   if (is_failed(snapshot.inventory.status)) {
     return {.status = SystemSubsystemStatus::failed,
             .issue = SystemHealthIssue::inventory_unavailable};
@@ -36,6 +40,7 @@ SystemHealthSummary summarize_system_health(const SystemHealthSnapshot& snapshot
   }
   if (snapshot.project_storage.status == SystemSubsystemStatus::starting ||
       snapshot.configuration.status == SystemSubsystemStatus::starting ||
+      snapshot.authentication.status == SystemSubsystemStatus::starting ||
       snapshot.inventory.status == SystemSubsystemStatus::starting ||
       snapshot.station == SystemSubsystemStatus::starting) {
     return {};
@@ -67,12 +72,28 @@ std::string_view to_string(const SystemHealthIssue issue) noexcept {
       return "configuration_unavailable";
     case SystemHealthIssue::configuration_safe_defaults:
       return "configuration_safe_defaults";
+    case SystemHealthIssue::authentication_unavailable:
+      return "authentication_unavailable";
     case SystemHealthIssue::inventory_unavailable:
       return "inventory_unavailable";
     case SystemHealthIssue::inventory_mismatch:
       return "inventory_mismatch";
     case SystemHealthIssue::station_unavailable:
       return "station_unavailable";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const AuthenticationAuthorityState state) noexcept {
+  switch (state) {
+    case AuthenticationAuthorityState::starting:
+      return "starting";
+    case AuthenticationAuthorityState::open:
+      return "open";
+    case AuthenticationAuthorityState::configured:
+      return "configured";
+    case AuthenticationAuthorityState::failed_closed:
+      return "failed_closed";
   }
   return "unknown";
 }

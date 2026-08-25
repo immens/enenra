@@ -102,6 +102,11 @@ when deterministic and safe, while dependency-bearing stages remain ordered. Suc
 a bounded result/resource summary; verbose compiler/test/search/package progress is opt-in diagnostic data.
 Failures preserve their status and, where practical, a complete temporary log plus a bounded visible tail.
 Constrained hosts use documented local worker overrides rather than a repository-wide job count.
+Repository-owned host tools support both macOS/BSD and Linux/GNU userlands and retain compatibility with
+the macOS system Bash 3.2 language level. Where common command-line utilities expose incompatible flags,
+use Python 3 standard-library facilities or one explicitly tested compatibility adapter rather than an
+OS-specific command. `mktemp` templates must honor `TMPDIR` and end in `XXXXXX`; the quick gate checks these
+and other known portability hazards. A release still needs the complete gate exercised on both host families.
 
 Run the complete maintained handoff gate before declaring production-code, build/dependency, toolchain, or
 release/sign-off work complete:
@@ -139,6 +144,18 @@ The focused profile command may reuse fingerprinted no-sensors exclusion evidenc
 `./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
 output; do not replace the complete handoff gate with an undocumented subset.
+
+Direct host and ESP-IDF batch commands follow the same concise-output contract:
+
+```sh
+./tools/check-host.sh normal
+./tools/idf.sh build
+```
+
+Successful calls print one bounded summary; failures print a 120-line tail and preserve the complete log
+at the reported temporary path. Add `--verbose` to either wrapper to stream native output. `idf.sh`
+automatically streams interactive `monitor`, `menuconfig`, debugger, help, and version commands. Ordinary
+host checks are incremental; `check.sh full` provides the clean-build contract by running `clean.sh` first.
 
 The protected-storage profile compile-checks the protected project-NVS path but does not authorize or perform
 eFuse provisioning. Never add an automated key-generation/eFuse-write call to build, boot, test, flash,

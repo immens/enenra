@@ -40,8 +40,8 @@ case "${mode}" in
         ;;
 esac
 
-readonly components_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-components.XXXXXX.json")"
-readonly files_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-files.XXXXXX.json")"
+readonly components_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-components.XXXXXX")"
+readonly files_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-files.XXXXXX")"
 
 cleanup() {
     rm -f -- "${components_report}" "${files_report}"
@@ -50,7 +50,7 @@ trap cleanup EXIT
 
 compute_profile_fingerprint() {
     local file
-    local relative
+    local idf_version
     local -a inputs=()
 
     for file in \
@@ -76,16 +76,25 @@ compute_profile_fingerprint() {
             -o -name '*.sdkconfig.defaults' \) -print | sort
     )
 
-    {
-        printf 'idf-version\n'
-        "${project_root}/tools/idf.sh" --version
-        printf 'profile-inputs\n'
-        for file in "${inputs[@]}"; do
-            relative="${file#"${project_root}/"}"
-            printf '%s ' "${relative}"
-            shasum -a 256 "${file}" | awk '{print $1}'
-        done
-    } | shasum -a 256 | awk '{print $1}'
+    idf_version="$("${project_root}/tools/idf.sh" --version)"
+    python3 - "${project_root}" "${idf_version}" "${inputs[@]}" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+
+project_root = Path(sys.argv[1])
+idf_version = sys.argv[2]
+inputs = (Path(value) for value in sys.argv[3:])
+manifest = hashlib.sha256()
+manifest.update(b"idf-version\n")
+manifest.update(idf_version.encode("utf-8"))
+manifest.update(b"\nprofile-inputs\n")
+for path in inputs:
+    relative = path.relative_to(project_root).as_posix()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest.update(f"{relative} {digest}\n".encode("utf-8"))
+print(manifest.hexdigest())
+PY
 }
 
 profile_cache_valid() {

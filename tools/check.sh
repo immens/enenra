@@ -102,7 +102,7 @@ run_step() {
     fi
 
     if [[ -z "${check_log}" ]]; then
-        check_log="$(mktemp "${TMPDIR:-/tmp}/enenra-check.XXXXXX.log")"
+        check_log="$(mktemp "${TMPDIR:-/tmp}/enenra-check.XXXXXX")"
     fi
     {
         printf 'stage: %s\ncommand:' "${label}"
@@ -167,6 +167,7 @@ run_quick() {
     run_step "Formatting" "${project_root}/tools/check-format.sh"
     run_step "Embedded policy" "${project_root}/tools/check-embedded.sh"
     run_step "Context policy" "${project_root}/tools/check-context.sh"
+    run_step "Tool portability" python3 "${project_root}/tools/check-tool-portability.py"
     run_step "Shell syntax" run_shell_syntax_check
     run_step "Patch whitespace" git -C "${project_root}" diff --check
 }

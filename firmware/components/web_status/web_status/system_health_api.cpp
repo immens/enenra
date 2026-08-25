@@ -29,6 +29,15 @@ using detail::JsonWriter;
          writer.append("}");
 }
 
+[[nodiscard]] bool append_authentication(JsonWriter& writer,
+                                         const core::AuthenticationHealth& health) noexcept {
+  return writer.append("{\"status\":") && writer.quoted(core::to_string(health.status)) &&
+         writer.append(",\"authority\":") && writer.quoted(core::to_string(health.authority)) &&
+         writer.append(",\"storage_detail\":") && writer.unsigned_value(health.storage_detail) &&
+         writer.append(",\"crypto_detail\":") && writer.unsigned_value(health.crypto_detail) &&
+         writer.append("}");
+}
+
 [[nodiscard]] bool append_inventory(JsonWriter& writer,
                                     const core::InventoryHealth& health) noexcept {
   bool encoded = writer.append("{\"status\":") && writer.quoted(core::to_string(health.status)) &&
@@ -73,7 +82,9 @@ WebStatusApiStatus stream_system_health_json(const core::SystemHealthSnapshot& s
       writer.append(",\"subsystems\":{\"project_storage\":") &&
       append_project_storage(writer, snapshot.project_storage) &&
       writer.append(",\"configuration\":") &&
-      append_configuration(writer, snapshot.configuration) && writer.append(",\"inventory\":") &&
+      append_configuration(writer, snapshot.configuration) &&
+      writer.append(",\"authentication\":") &&
+      append_authentication(writer, snapshot.authentication) && writer.append(",\"inventory\":") &&
       append_inventory(writer, snapshot.inventory) && writer.append(",\"station\":{\"status\":") &&
       writer.quoted(core::to_string(snapshot.station)) && writer.append("}}}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;

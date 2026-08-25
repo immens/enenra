@@ -91,6 +91,11 @@ export function DiagnosticsView({
           </strong>
           <dl>
             <div><dt>Issue</dt><dd>{system?.issue ?? 'none'}</dd></div>
+            <div><dt>Owner authority</dt><dd>{system?.subsystems.authentication.authority ?? 'starting'}</dd></div>
+            {(system?.subsystems.authentication.storage_detail ?? 0) !== 0 &&
+              <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
+            {(system?.subsystems.authentication.crypto_detail ?? 0) !== 0 &&
+              <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
             <div><dt>Uptime</dt><dd>{uptime(platform.uptime_ms)}</dd></div>
             <div><dt>Reset</dt><dd>{platform.platform.reset.reason} ({platform.platform.reset.code})</dd></div>
           </dl>

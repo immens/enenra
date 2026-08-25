@@ -7,6 +7,8 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/core/utf8.h"
+
 namespace enenra::network {
 namespace {
 
@@ -100,60 +102,14 @@ class ProfileReader final {
   std::size_t position_{};
 };
 
-[[nodiscard]] bool valid_utf8_text(const std::span<const std::uint8_t> value) noexcept {
-  for (std::size_t index = 0U; index < value.size();) {
-    const std::uint8_t first = value[index];
-    if (first == 0U) {
-      return false;
-    }
-    if (first <= 0x7FU) {
-      ++index;
-      continue;
-    }
-
-    std::size_t continuation_count{};
-    std::uint32_t code_point{};
-    std::uint32_t minimum{};
-    if (first >= 0xC2U && first <= 0xDFU) {
-      continuation_count = 1U;
-      code_point = first & 0x1FU;
-      minimum = 0x80U;
-    } else if (first >= 0xE0U && first <= 0xEFU) {
-      continuation_count = 2U;
-      code_point = first & 0x0FU;
-      minimum = 0x800U;
-    } else if (first >= 0xF0U && first <= 0xF4U) {
-      continuation_count = 3U;
-      code_point = first & 0x07U;
-      minimum = 0x1'0000U;
-    } else {
-      return false;
-    }
-    if (continuation_count > value.size() - index - 1U) {
-      return false;
-    }
-    for (std::size_t offset = 1U; offset <= continuation_count; ++offset) {
-      const std::uint8_t continuation = value[index + offset];
-      if ((continuation & 0xC0U) != 0x80U) {
-        return false;
-      }
-      code_point = (code_point << 6U) | (continuation & 0x3FU);
-    }
-    if (code_point < minimum || code_point > 0x10'FFFFU ||
-        (code_point >= 0xD800U && code_point <= 0xDFFFU)) {
-      return false;
-    }
-    index += continuation_count + 1U;
-  }
-  return true;
-}
-
 [[nodiscard]] bool valid_ssid(const std::span<const std::uint8_t> value) noexcept {
-  return value.size() <= kMaximumStationSsidLength && valid_utf8_text(value);
+  return value.size() <= kMaximumStationSsidLength &&
+         core::is_valid_utf8(value, core::Utf8NulPolicy::reject);
 }
 
 [[nodiscard]] bool valid_passphrase(const std::span<const std::uint8_t> value) noexcept {
-  return value.size() <= kMaximumStationPassphraseLength && valid_utf8_text(value);
+  return value.size() <= kMaximumStationPassphraseLength &&
+         core::is_valid_utf8(value, core::Utf8NulPolicy::reject);
 }
 
 [[nodiscard]] std::span<const std::uint8_t> text_bytes(const std::string_view value) noexcept {

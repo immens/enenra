@@ -434,7 +434,7 @@ measured decision, hash/license review, and the full repository gate.
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The implemented read-only Web slice uses exact Preact 10.29.8, uPlot 1.6.32, TypeScript 7.0.2, Vite
+- The implemented Web slice uses exact Preact 10.29.8, uPlot 1.6.32, TypeScript 7.0.2, Vite
   8.2.2, and `@preact/preset-vite` 2.10.6 pins. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
   and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
   deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
@@ -443,12 +443,13 @@ measured decision, hash/license review, and the full repository gate.
   client are one compatibility unit and unsupported external clients create no maintenance obligation.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
   validation, hidden-page abort/suspension, and capped retry. History refreshes every five minutes; the
-  read-only Settings page fetches the active enabled registry when entered. The allocation-free encoder
+  Settings page fetches the active enabled registry when entered and owns separate uncontrolled
+  owner-password forms. The allocation-free encoder
   owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
-  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to six handlers, six
-  sockets, a 6,144-byte stack, and 5-second send/receive timeouts. The generated three-asset gzip payload
-  is 32,724 bytes and project-owned target-adapter state is 10,000 bytes. The complete ordinary image
-  is 478,384 bytes;
+  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to eleven routes,
+  six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
+  remains below an 18 KiB compile-time bound including the 896-byte zeroized password-body scratch. Current
+  image and generated-asset evidence is recorded in `STATUS.md` rather than duplicated here;
   final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
 - The first network implementation slices are project-owned, host-testable value/policy and
   configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
@@ -493,6 +494,23 @@ measured decision, hash/license review, and the full repository gate.
   bounded HTTP execution context, never in the station task, and does not justify another recurring RTOS
   task. A materially changed CPU frequency, ESP-IDF/PSA backend, or crypto implementation requires a
   target timing check and an explicit versioned-record migration decision rather than silent recalibration.
+- The owner-credential component assessment uses the pinned ESP-IDF v6.0.2 Mbed TLS/TF-PSA Crypto
+  implementation directly: `psa_generate_random`, `PSA_ALG_PBKDF2_HMAC(PSA_ALG_SHA_256)`, the official
+  key-derivation setup/cost/salt/password/output/abort sequence, `mbedtls_ct_memcmp`, and
+  `mbedtls_platform_zeroize`. The pinned ESP-IDF WPA-supplicant PBKDF2 test/application source was the
+  sequence reference. No registry dependency or project cryptographic primitive is warranted; project
+  code owns only the product-specific 64-byte record, storage/status mapping, lifecycle, and throttle.
+  RNG use remains gated on valid platform entropy; Web mutation runs only after Wi-Fi/AP startup, while
+  credential loading and PSA initialization consume no random data.
+- The owner-password HTTP assessment reuses pinned ESP-IDF v6.0.2 `esp_http_server` request/header/route
+  facilities and its synchronous bounded handler model. Official `espressif/json_parser` 1.0.3 was
+  inspected but rejected for this endpoint: its static-token mode is allocation-free, while its string
+  getter returns escaped token bytes and leaves exact unescaping, duplicate/unknown-field rejection,
+  secret scrubbing, and the standalone host contract project-owned. ESP-IDF's official REST example uses
+  dynamically allocated `cJSON`, whose object/string lifetime and ordinary deletion do not meet the
+  fixed-capacity zeroized-secret boundary. `web_status` therefore owns only a strict three-schema parser,
+  complete in-place JSON string decoder, anti-forgery policy, and result mapping; it is not a general JSON
+  framework.
 - The maintained release uses HTTP-only local Web plus HMAC-based NVS encryption and deliberately preserves
   unrestricted owner reflash/debug access; do not add TLS, general Flash Encryption, hardware Secure Boot,
   or debug-disable fuses to imply a stronger boundary. Do not designate a build accepting persisted secrets
@@ -610,6 +628,14 @@ and retain the complete temporary log when practical. Broad repository queries f
 headings, or top-N candidates and expand only selected IDs/sections. This treats human attention and model
 context as finite engineering resources without hiding failure evidence.
 
+Repository-owned host tooling shall support both macOS with its BSD userland and Linux with its GNU
+userland, using syntax accepted by the macOS system Bash 3.2. When a common CLI has incompatible or missing
+flags, prefer the already-required Python 3 standard library or one bounded compatibility adapter over
+platform branches spread through callers. Temporary-file templates honor `TMPDIR`, fall back to `/tmp`, and
+end in `XXXXXX`, which is accepted by both BSD and GNU `mktemp`. The quick gate rejects this and a bounded set
+of known command-level portability regressions. Static checks on one host do not replace running the full
+gate on both host families before release.
+
 The ordinary context gate continuously checks fixed word budgets, local Markdown targets, live-plan queue
 state, and the cold-start-memory ownership boundary. Its bounded `audit` mode additionally reports active
 document totals, the ten largest documents, concentration of lines over 300 columns, and exact normalized
@@ -630,6 +656,11 @@ native output, or invoke a focused `tools/check-*.sh` command while diagnosing. 
 elapsed time and, in concise mode, the number of child-output bytes captured instead of forwarded. Focused
 Clang-Tidy is also concise by default because its runner otherwise emits one complete command per
 translation unit.
+
+The direct `check-host.sh` and non-interactive `idf.sh` wrappers use the same bounded-success/full-failure
+contract. `--verbose` streams native output; `idf.sh` always streams monitor/menuconfig/debugger/help/version
+actions. Ordinary host checks and target builds are incremental. The complete clean contract remains
+`check.sh full`, whose first stage removes maintained generated outputs.
 
 Operational commands and contributor rules are owned by [`CONTRIBUTING.md`](../CONTRIBUTING.md); agent
 startup and task routing are owned by [`AGENTS.md`](../AGENTS.md). The root `.editorconfig`, `.clang-format`,

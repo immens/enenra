@@ -24,6 +24,7 @@ enum class SystemHealthIssue : std::uint8_t {
   project_storage_unavailable,
   configuration_unavailable,
   configuration_safe_defaults,
+  authentication_unavailable,
   inventory_unavailable,
   inventory_mismatch,
   station_unavailable,
@@ -41,6 +42,20 @@ struct ConfigurationHealth {
   std::uint64_t generation{};
   std::uint32_t storage_detail{};
   bool initialization_available{};
+};
+
+enum class AuthenticationAuthorityState : std::uint8_t {
+  starting,
+  open,
+  configured,
+  failed_closed,
+};
+
+struct AuthenticationHealth {
+  SystemSubsystemStatus status{SystemSubsystemStatus::starting};
+  AuthenticationAuthorityState authority{AuthenticationAuthorityState::starting};
+  std::uint32_t storage_detail{};
+  std::uint32_t crypto_detail{};
 };
 
 struct InventoryHealth {
@@ -64,6 +79,7 @@ struct SystemHealthSnapshot {
   std::uint64_t revision{};
   ProjectStorageHealth project_storage{};
   ConfigurationHealth configuration{};
+  AuthenticationHealth authentication{};
   InventoryHealth inventory{};
   SystemSubsystemStatus station{SystemSubsystemStatus::starting};
 };
@@ -77,5 +93,6 @@ struct SystemHealthSummary {
     const SystemHealthSnapshot& snapshot) noexcept;
 [[nodiscard]] std::string_view to_string(SystemSubsystemStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(SystemHealthIssue issue) noexcept;
+[[nodiscard]] std::string_view to_string(AuthenticationAuthorityState state) noexcept;
 
 }  // namespace enenra::core

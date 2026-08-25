@@ -1,10 +1,15 @@
 #include <array>
+#include <cinttypes>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <optional>
+#include <span>
 #include <string_view>
 
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/status_runtime.h"
@@ -21,13 +26,18 @@ namespace {
 
 constexpr char kLogTag[] = "web_status";
 constexpr std::size_t kMaximumEntityHeaderBytes = 40U;
-constexpr std::size_t kMaximumStaticAdapterBytes = 16U * 1'024U;
+constexpr std::size_t kMaximumContentTypeHeaderBytes = 64U;
+constexpr std::size_t kMaximumRequestMarkerHeaderBytes = 8U;
+constexpr std::size_t kMaximumHostHeaderBytes = 96U;
+constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
+constexpr std::size_t kMaximumStaticAdapterBytes = 18U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 
 struct TargetState {
   history::TrendHistoryService* history{};
+  auth::OwnerCredentialService* owner_credentials{};
   httpd_handle_t server{};
   StaticSemaphore_t station_mutex_storage{};
   StaticSemaphore_t history_mutex_storage{};
@@ -46,6 +56,12 @@ struct TargetState {
   core::SystemHealthSnapshot request_system_health{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
+  std::array<std::uint8_t, kMaximumOwnerPasswordRequestBytes> owner_password_body{};
+  std::array<char, kMaximumContentTypeHeaderBytes> content_type_header{};
+  std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
+  std::array<char, kMaximumHostHeaderBytes> host_header{};
+  std::array<char, kMaximumOriginHeaderBytes> origin_header{};
+  std::uint64_t authentication_revision{};
   bool has_station{};
   bool has_configuration{};
 };
@@ -60,6 +76,28 @@ struct HistoryRequestContext {
 
 TargetState target_state;
 
+class PlaintextBodyScope final {
+ public:
+  PlaintextBodyScope(auth::OwnerCredentialService& service,
+                     const std::span<std::uint8_t> body) noexcept
+      : service_(&service), body_(body) {}
+  ~PlaintextBodyScope() { service_->scrub_plaintext(body_); }
+
+  PlaintextBodyScope(const PlaintextBodyScope&) noexcept = delete;
+  PlaintextBodyScope& operator=(const PlaintextBodyScope&) noexcept = delete;
+
+ private:
+  auth::OwnerCredentialService* service_{};
+  std::span<std::uint8_t> body_;
+};
+
+struct CapturedMutationHeaders {
+  std::string_view content_type;
+  std::string_view request_marker;
+  std::optional<std::string_view> host;
+  std::optional<std::string_view> origin;
+};
+
 [[nodiscard]] core::MonotonicTimeMs monotonic_ms() noexcept {
   return static_cast<core::MonotonicTimeMs>(esp_timer_get_time() / 1'000);
 }
@@ -72,6 +110,51 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   if (mutex != nullptr) {
     static_cast<void>(xSemaphoreGive(mutex));
   }
+}
+
+template <std::size_t Size>
+[[nodiscard]] bool capture_header(httpd_req_t* const request, const char* const name,
+                                  std::array<char, Size>& storage, std::string_view& output,
+                                  bool& present) noexcept {
+  const std::size_t length = httpd_req_get_hdr_value_len(request, name);
+  present = length != 0U;
+  output = {};
+  if (!present) {
+    return true;
+  }
+  if (length >= storage.size() ||
+      httpd_req_get_hdr_value_str(request, name, storage.data(), storage.size()) != ESP_OK) {
+    return false;
+  }
+  output = {storage.data(), length};
+  return true;
+}
+
+[[nodiscard]] bool capture_mutation_headers(httpd_req_t* const request, TargetState& state,
+                                            CapturedMutationHeaders& output) noexcept {
+  bool content_type_present = false;
+  bool request_marker_present = false;
+  bool host_present = false;
+  bool origin_present = false;
+  std::string_view host;
+  std::string_view origin;
+  if (!capture_header(request, "Content-Type", state.content_type_header, output.content_type,
+                      content_type_present) ||
+      !capture_header(request, kMutationRequestHeaderName, state.request_marker_header,
+                      output.request_marker, request_marker_present) ||
+      !capture_header(request, "Host", state.host_header, host, host_present) ||
+      !capture_header(request, "Origin", state.origin_header, origin, origin_present)) {
+    return false;
+  }
+  if (!content_type_present) {
+    output.content_type = {};
+  }
+  if (!request_marker_present) {
+    output.request_marker = {};
+  }
+  output.host = host_present ? std::optional<std::string_view>{host} : std::nullopt;
+  output.origin = origin_present ? std::optional<std::string_view>{origin} : std::nullopt;
+  return true;
 }
 
 [[nodiscard]] bool request_matches(httpd_req_t* const request,
@@ -91,7 +174,7 @@ void give(const SemaphoreHandle_t mutex) noexcept {
                                    const WebEntityTag& entity) noexcept {
   if (httpd_resp_set_type(request, "application/json; charset=utf-8") != ESP_OK ||
       httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
-      httpd_resp_set_hdr(request, "ETag", entity.value.data()) != ESP_OK) {
+      httpd_resp_set_hdr(request, "ETag", entity.c_str()) != ESP_OK) {
     return ESP_FAIL;
   }
   return ESP_OK;
@@ -108,7 +191,7 @@ void give(const SemaphoreHandle_t mutex) noexcept {
 [[nodiscard]] esp_err_t send_not_modified(httpd_req_t* const request,
                                           const WebEntityTag& entity) noexcept {
   if (httpd_resp_set_status(request, "304 Not Modified") != ESP_OK ||
-      httpd_resp_set_hdr(request, "ETag", entity.value.data()) != ESP_OK) {
+      httpd_resp_set_hdr(request, "ETag", entity.c_str()) != ESP_OK) {
     return ESP_FAIL;
   }
   return httpd_resp_send(request, nullptr, 0U);
@@ -122,6 +205,83 @@ void give(const SemaphoreHandle_t mutex) noexcept {
     return ESP_FAIL;
   }
   return httpd_resp_send(request, body.data(), body.size());
+}
+
+[[nodiscard]] esp_err_t send_status_json(httpd_req_t* const request, const char* const status_line,
+                                         const std::string_view status,
+                                         const std::uint32_t retry_after_seconds = 0U) noexcept {
+  std::array<char, 72> body{};
+  const int body_size = std::snprintf(body.data(), body.size(), "{\"status\":\"%.*s\"}",
+                                      static_cast<int>(status.size()), status.data());
+  if (body_size <= 0 || static_cast<std::size_t>(body_size) >= body.size() ||
+      httpd_resp_set_status(request, status_line) != ESP_OK ||
+      httpd_resp_set_type(request, "application/json; charset=utf-8") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Cache-Control", "no-store") != ESP_OK) {
+    return ESP_FAIL;
+  }
+  std::array<char, 12> retry_after{};
+  if (retry_after_seconds != 0U) {
+    const int retry_size =
+        std::snprintf(retry_after.data(), retry_after.size(), "%" PRIu32, retry_after_seconds);
+    if (retry_size <= 0 || static_cast<std::size_t>(retry_size) >= retry_after.size() ||
+        httpd_resp_set_hdr(request, "Retry-After", retry_after.data()) != ESP_OK) {
+      return ESP_FAIL;
+    }
+  }
+  return httpd_resp_send(request, body.data(), static_cast<ssize_t>(body_size));
+}
+
+[[nodiscard]] esp_err_t send_guard_failure(httpd_req_t* const request,
+                                           const WebMutationGuardStatus status) noexcept {
+  switch (status) {
+    case WebMutationGuardStatus::method_not_allowed:
+      if (httpd_resp_set_hdr(request, "Allow", "POST") != ESP_OK) {
+        return ESP_FAIL;
+      }
+      return send_status_json(request, "405 Method Not Allowed", "request_rejected");
+    case WebMutationGuardStatus::unsupported_media_type:
+      return send_status_json(request, "415 Unsupported Media Type", "request_rejected");
+    case WebMutationGuardStatus::missing_request_header:
+    case WebMutationGuardStatus::invalid_host:
+    case WebMutationGuardStatus::cross_origin:
+      return send_status_json(request, "403 Forbidden", "request_rejected");
+    case WebMutationGuardStatus::ok:
+      break;
+  }
+  return ESP_FAIL;
+}
+
+[[nodiscard]] esp_err_t send_owner_password_result(httpd_req_t* const request,
+                                                   const OwnerPasswordHttpResult result) noexcept {
+  const std::string_view token = to_string(result.status);
+  switch (result.status) {
+    case OwnerPasswordHttpStatus::ok:
+      return send_status_json(request, "200 OK", token);
+    case OwnerPasswordHttpStatus::bad_request:
+      return send_status_json(request, "400 Bad Request", token);
+    case OwnerPasswordHttpStatus::authentication_failed:
+      return send_status_json(request, "401 Unauthorized", token);
+    case OwnerPasswordHttpStatus::state_conflict:
+      return send_status_json(request, "409 Conflict", token);
+    case OwnerPasswordHttpStatus::too_many_requests:
+      return send_status_json(request, "429 Too Many Requests", token, result.retry_after_seconds);
+    case OwnerPasswordHttpStatus::temporarily_unavailable:
+      return send_status_json(request, "503 Service Unavailable", token, 1U);
+  }
+  return ESP_FAIL;
+}
+
+[[nodiscard]] constexpr std::string_view to_string(
+    const OwnerPasswordTransaction transaction) noexcept {
+  switch (transaction) {
+    case OwnerPasswordTransaction::create:
+      return "create";
+    case OwnerPasswordTransaction::replace:
+      return "replace";
+    case OwnerPasswordTransaction::remove:
+      return "remove";
+  }
+  return "invalid";
 }
 
 [[nodiscard]] esp_err_t captive_fallback_handler(httpd_req_t* const request,
@@ -188,7 +348,12 @@ void give(const SemaphoreHandle_t mutex) noexcept {
     return false;
   }
   output = state.latest_system_health;
+  output.revision += state.authentication_revision;
   give(state.system_health_mutex);
+  if (state.owner_credentials != nullptr) {
+    output.authentication =
+        auth::owner_credential_health(state.owner_credentials->snapshot(monotonic_ms()));
+  }
   return true;
 }
 
@@ -322,6 +487,112 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] bool receive_owner_password_body(httpd_req_t* const request, TargetState& state,
+                                               std::span<std::uint8_t>& output) noexcept {
+  if (request->content_len <= 0 ||
+      static_cast<std::size_t>(request->content_len) > state.owner_password_body.size()) {
+    return false;
+  }
+  output = {state.owner_password_body.data(), static_cast<std::size_t>(request->content_len)};
+  std::size_t received = 0U;
+  while (received < output.size()) {
+    const int chunk = httpd_req_recv(request, reinterpret_cast<char*>(output.data() + received),
+                                     output.size() - received);
+    if (chunk <= 0) {
+      return false;
+    }
+    received += static_cast<std::size_t>(chunk);
+  }
+  return true;
+}
+
+void log_owner_password_request_rejected(const OwnerPasswordTransaction transaction,
+                                         const char* const reason) noexcept {
+  const std::string_view transaction_name = to_string(transaction);
+  ESP_LOGW(kLogTag, "event=owner_password.request_rejected transaction=%.*s reason=%s",
+           static_cast<int>(transaction_name.size()), transaction_name.data(), reason);
+}
+
+void log_owner_password_changed(const OwnerPasswordTransaction transaction) noexcept {
+  const std::string_view transaction_name = to_string(transaction);
+  ESP_LOGI(kLogTag, "event=owner_password.changed transaction=%.*s",
+           static_cast<int>(transaction_name.size()), transaction_name.data());
+}
+
+void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
+                                 const OwnerPasswordHttpStatus status) noexcept {
+  const std::string_view transaction_name = to_string(transaction);
+  ESP_LOGW(kLogTag, "event=owner_password.rejected transaction=%.*s status=%s",
+           static_cast<int>(transaction_name.size()), transaction_name.data(), to_string(status));
+}
+
+[[nodiscard]] esp_err_t owner_password_handler(
+    httpd_req_t* const request, const OwnerPasswordTransaction transaction) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (state.owner_credentials == nullptr) {
+    return send_status_json(request, "503 Service Unavailable", "temporarily_unavailable", 1U);
+  }
+
+  CapturedMutationHeaders headers{};
+  if (!capture_mutation_headers(request, state, headers)) {
+    log_owner_password_request_rejected(transaction, "header_bound");
+    return send_status_json(request, "400 Bad Request", "request_rejected");
+  }
+  const WebMutationGuardStatus guard = validate_web_mutation({
+      .post_method = request->method == HTTP_POST,
+      .content_type = headers.content_type,
+      .request_header = headers.request_marker,
+      .host = headers.host,
+      .origin = headers.origin,
+  });
+  if (guard != WebMutationGuardStatus::ok) {
+    log_owner_password_request_rejected(transaction, to_string(guard));
+    return send_guard_failure(request, guard);
+  }
+
+  state.owner_credentials->scrub_plaintext(state.owner_password_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.owner_password_body};
+  std::span<std::uint8_t> body;
+  if (!receive_owner_password_body(request, state, body)) {
+    const char* status_line =
+        request->content_len > static_cast<ssize_t>(state.owner_password_body.size())
+            ? "413 Payload Too Large"
+            : "400 Bad Request";
+    log_owner_password_request_rejected(transaction, "body_bound");
+    return send_status_json(request, status_line, "request_rejected");
+  }
+
+  ParsedOwnerPasswordRequest parsed{};
+  const OwnerPasswordParseStatus parsed_status =
+      parse_owner_password_request(transaction, body, parsed);
+  if (parsed_status != OwnerPasswordParseStatus::ok) {
+    log_owner_password_request_rejected(transaction, to_string(parsed_status));
+    return send_status_json(request, "400 Bad Request", "request_rejected");
+  }
+
+  const OwnerPasswordHttpResult result = execute_owner_password_transaction(
+      *state.owner_credentials, transaction, parsed, monotonic_ms());
+  if (result.status == OwnerPasswordHttpStatus::ok) {
+    ++state.authentication_revision;
+    log_owner_password_changed(transaction);
+  } else {
+    log_owner_password_rejected(transaction, result.status);
+  }
+  return send_owner_password_result(request, result);
+}
+
+[[nodiscard]] esp_err_t owner_password_create_handler(httpd_req_t* const request) noexcept {
+  return owner_password_handler(request, OwnerPasswordTransaction::create);
+}
+
+[[nodiscard]] esp_err_t owner_password_replace_handler(httpd_req_t* const request) noexcept {
+  return owner_password_handler(request, OwnerPasswordTransaction::replace);
+}
+
+[[nodiscard]] esp_err_t owner_password_remove_handler(httpd_req_t* const request) noexcept {
+  return owner_password_handler(request, OwnerPasswordTransaction::remove);
+}
+
 [[nodiscard]] esp_err_t system_health_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   if (!copy_system_health(state, state.request_system_health)) {
@@ -379,11 +650,14 @@ void give(const SemaphoreHandle_t mutex) noexcept {
 }
 
 [[nodiscard]] bool start_http_transport(TargetState& state, history::TrendHistoryService& history,
+                                        auth::OwnerCredentialService& owner_credentials,
                                         const core::ConfigurationRegistry& registry,
                                         const core::ConfigurationSnapshot* const snapshot,
                                         const core::SystemHealthSnapshot& system_health) noexcept {
   state.history = &history;
+  state.owner_credentials = &owner_credentials;
   state.configuration_registry = &registry;
+  state.authentication_revision = 0U;
   state.has_configuration = snapshot != nullptr;
   if (snapshot != nullptr) {
     state.latest_configuration = *snapshot;
@@ -391,7 +665,7 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   state.latest_system_health = system_health;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 8U;
+  configuration.max_uri_handlers = 11U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -401,13 +675,14 @@ void give(const SemaphoreHandle_t mutex) noexcept {
   }
   state.server = nullptr;
   state.history = nullptr;
+  state.owner_credentials = nullptr;
   state.configuration_registry = nullptr;
   state.has_configuration = false;
   return false;
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 8> routes{{
+  const std::array<httpd_uri_t, 11> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -419,6 +694,18 @@ void give(const SemaphoreHandle_t mutex) noexcept {
       {.uri = "/api/config",
        .method = HTTP_GET,
        .handler = configuration_handler,
+       .user_ctx = &state},
+      {.uri = "/api/owner-password/create",
+       .method = HTTP_POST,
+       .handler = owner_password_create_handler,
+       .user_ctx = &state},
+      {.uri = "/api/owner-password/replace",
+       .method = HTTP_POST,
+       .handler = owner_password_replace_handler,
+       .user_ctx = &state},
+      {.uri = "/api/owner-password/remove",
+       .method = HTTP_POST,
+       .handler = owner_password_remove_handler,
        .user_ctx = &state},
       {.uri = "/api/diagnostics/system",
        .method = HTTP_GET,
@@ -439,21 +726,26 @@ void give(const SemaphoreHandle_t mutex) noexcept {
 }
 
 void log_server_started() noexcept {
-  ESP_LOGI(kLogTag,
-           "event=web_status.started connections=6 routes=8 captive_fallback=redirect mutations=0");
+  ESP_LOGI(
+      kLogTag,
+      "event=web_status.started connections=6 routes=11 captive_fallback=redirect mutations=3");
 }
 
 }  // namespace
 
 bool start_status_server(history::TrendHistoryService& history,
+                         auth::OwnerCredentialService& owner_credentials,
                          const core::ConfigurationRegistry& registry,
                          const core::ConfigurationSnapshot* const configuration,
                          const core::SystemHealthSnapshot& system_health) noexcept {
   if (target_state.server != nullptr) {
-    return target_state.history == &history && target_state.configuration_registry == &registry;
+    return target_state.history == &history &&
+           target_state.owner_credentials == &owner_credentials &&
+           target_state.configuration_registry == &registry;
   }
   if (!ensure_mutexes(target_state) ||
-      !start_http_transport(target_state, history, registry, configuration, system_health)) {
+      !start_http_transport(target_state, history, owner_credentials, registry, configuration,
+                            system_health)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -470,7 +762,9 @@ void stop_status_server() noexcept {
     target_state.server = nullptr;
   }
   target_state.history = nullptr;
+  target_state.owner_credentials = nullptr;
   target_state.configuration_registry = nullptr;
+  target_state.authentication_revision = 0U;
   target_state.has_configuration = false;
 }
 

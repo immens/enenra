@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "diagnostics/cycle_log_format.h"
+#include "enenra/auth/owner_auth.h"
 #include "enenra/core/absolute_humidity.h"
 #include "enenra/core/aggregator.h"
 #include "enenra/core/attention.h"
@@ -34,6 +35,8 @@
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
 #include "platform/network/esp_wifi_platform.h"
+#include "platform/owner_credential_nvs.h"
+#include "platform/owner_password_crypto.h"
 #include "platform/project_nvs_partition.h"
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
@@ -690,6 +693,10 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
 // explicit. NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 struct StationRuntime {
   ProjectNvsPartition project_storage;
+  NvsOwnerCredentialStorage owner_credential_storage{project_storage};
+  PsaOwnerPasswordCrypto owner_password_crypto{};
+  auth::OwnerCredentialService owner_credential_service{owner_credential_storage,
+                                                        owner_password_crypto};
   NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
   presentation::RgbStatusOutput rgb_output{};
@@ -1149,6 +1156,7 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
 
 void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
   quiesce_station_for_system_control(runtime, now_ms);
+  runtime.owner_credential_storage.close();
   runtime.configuration_storage.close();
   runtime.inventory_storage.close();
   const bool erased = runtime.project_storage.erase();
@@ -1157,6 +1165,66 @@ void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs 
   if (!erased) {
     ESP_LOGE(kStationLogTag, "event=system_control.factory_reset_failed detail=0x%08" PRIX32,
              runtime.project_storage.snapshot().detail);
+  }
+}
+
+void log_owner_authorization_platform_failure(const core::AuthenticationHealth& health) noexcept {
+  ESP_LOGE(kStationLogTag,
+           "event=authentication.initialization_failed storage_detail=0x%08" PRIX32
+           " crypto_detail=0x%08" PRIX32,
+           health.storage_detail, health.crypto_detail);
+}
+
+void log_owner_authorization_ready(const auth::OwnerCredentialOperationResult initialized,
+                                   const auth::OwnerCredentialSnapshot& credential) noexcept {
+  const std::string_view operation_name = auth::to_string(initialized.status);
+  const std::string_view state_name = auth::to_string(credential.state);
+  const std::string_view load_name = auth::to_string(credential.load);
+  ESP_LOGI(kStationLogTag, "event=authentication.initialized status=%.*s state=%.*s load=%.*s",
+           static_cast<int>(operation_name.size()), operation_name.data(),
+           static_cast<int>(state_name.size()), state_name.data(),
+           static_cast<int>(load_name.size()), load_name.data());
+}
+
+void log_owner_authorization_failure(const auth::OwnerCredentialOperationResult initialized,
+                                     const auth::OwnerCredentialSnapshot& credential,
+                                     const core::AuthenticationHealth& health) noexcept {
+  const std::string_view operation_name = auth::to_string(initialized.status);
+  const std::string_view state_name = auth::to_string(credential.state);
+  const std::string_view load_name = auth::to_string(credential.load);
+  ESP_LOGE(kStationLogTag,
+           "event=authentication.initialization_failed status=%.*s state=%.*s load=%.*s "
+           "storage_detail=0x%08" PRIX32 " crypto_detail=0x%08" PRIX32,
+           static_cast<int>(operation_name.size()), operation_name.data(),
+           static_cast<int>(state_name.size()), state_name.data(),
+           static_cast<int>(load_name.size()), load_name.data(), health.storage_detail,
+           health.crypto_detail);
+}
+
+void initialize_owner_authorization(StationRuntime& runtime) noexcept {
+  core::AuthenticationHealth& health = runtime.system_health.authentication;
+  const bool credential_storage_ready = runtime.owner_credential_storage.initialize();
+  const bool crypto_ready = runtime.owner_password_crypto.initialize();
+  if (!credential_storage_ready || !crypto_ready) {
+    health.status = core::SystemSubsystemStatus::failed;
+    health.authority = core::AuthenticationAuthorityState::failed_closed;
+    health.storage_detail =
+        credential_storage_ready ? 0U : runtime.owner_credential_storage.initialization_detail();
+    health.crypto_detail =
+        crypto_ready ? 0U : runtime.owner_password_crypto.initialization_detail();
+    log_owner_authorization_platform_failure(health);
+    return;
+  }
+
+  const auth::OwnerCredentialOperationResult initialized =
+      runtime.owner_credential_service.initialize();
+  const auth::OwnerCredentialSnapshot credential =
+      runtime.owner_credential_service.snapshot(monotonic_ms());
+  health = auth::owner_credential_health(credential);
+  if (health.status == core::SystemSubsystemStatus::healthy) {
+    log_owner_authorization_ready(initialized, credential);
+  } else {
+    log_owner_authorization_failure(initialized, credential, health);
   }
 }
 
@@ -1769,6 +1837,7 @@ void run_sensor_station() noexcept {
         static_cast<int>(storage_status.size()), storage_status.data(), project_storage.detail,
         static_cast<int>(project_storage.hmac_key_id));
   }
+  initialize_owner_authorization(runtime);
   const bool application_storage_ready =
       project_storage_ready && runtime.inventory_storage.initialize();
   runtime.system_health.inventory.status = application_storage_ready
@@ -1855,7 +1924,8 @@ void run_sensor_station() noexcept {
 #endif
   const bool network_ready = initialize_network(runtime);
   if (!network_ready ||
-      !web::start_status_server(runtime.trend_history, runtime.configuration_registry,
+      !web::start_status_server(runtime.trend_history, runtime.owner_credential_service,
+                                runtime.configuration_registry,
                                 runtime.configuration_service.current(), runtime.system_health)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }

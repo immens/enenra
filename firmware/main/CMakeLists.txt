@@ -6,7 +6,7 @@ endif()
 set(main_required_components
     enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 ssd1306_summary esp_app_format
     esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log network_service nvs_flash
-    diagnostics trend_history web_status network web
+    diagnostics owner_auth trend_history web_status network web
 )
 
 idf_component_register(
@@ -14,7 +14,7 @@ idf_component_register(
     EXCLUDE_SRCS ${main_excluded_sources}
     INCLUDE_DIRS "."
     REQUIRES ${main_required_components}
-    PRIV_REQUIRES efuse nvs_sec_provider
+    PRIV_REQUIRES efuse mbedtls nvs_sec_provider
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

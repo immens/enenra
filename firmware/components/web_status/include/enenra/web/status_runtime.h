@@ -3,6 +3,7 @@
 /// @file
 /// @brief Target composition seam for optional read-only Web status/configuration services.
 
+#include "enenra/auth/owner_auth.h"
 #include "enenra/core/configuration.h"
 #include "enenra/core/platform_diagnostics.h"
 #include "enenra/core/station_model.h"
@@ -19,6 +20,7 @@ namespace enenra::web {
 /// Station-to-adapter handoff uses only short bounded mutex waits and never holds a lock during
 /// socket I/O.
 [[nodiscard]] bool start_status_server(history::TrendHistoryService& history,
+                                       auth::OwnerCredentialService& owner_credentials,
                                        const core::ConfigurationRegistry& registry,
                                        const core::ConfigurationSnapshot* configuration,
                                        const core::SystemHealthSnapshot& system_health) noexcept;

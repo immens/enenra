@@ -2,7 +2,7 @@
 idf_component_register(
     SRCS "web_status_http.cpp"
     INCLUDE_DIRS "."
-    REQUIRES diagnostics esp_http_server esp_timer freertos web_status
+    REQUIRES diagnostics esp_http_server esp_timer freertos owner_auth web_status
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

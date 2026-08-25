@@ -16,8 +16,11 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 300px; min-height: 100vh; background: radial-gradient(circle at 80% 0%, #103039 0, #07171c 42%); }
-button, select { font: inherit; }
+button, input, select { font: inherit; }
 button { color: inherit; }
+input { width: 100%; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; background: #07171c; color: #eaf4f2; }
+input:focus { border-color: var(--teal); outline: 2px solid #51dbc833; }
+button:disabled, input:disabled { cursor: wait; opacity: .6; }
 main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 40px 0 64px; }
 header, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 h1, h2, p { margin: 0; }
@@ -30,6 +33,10 @@ h2 { font-size: 1.35rem; }
 .primary-nav { display: flex; gap: 6px; margin: 24px 0 18px; padding: 4px; width: fit-content; border: 1px solid var(--line); border-radius: 10px; background: #091b20; }
 .primary-nav button, .expert-toggle { padding: 8px 13px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
 .primary-nav button.active, .expert-toggle.active { background: var(--panel-raised); color: var(--teal); }
+.authority-prompt { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 22px; padding: 16px 18px; border: 1px solid #6d572d; border-left: 4px solid var(--amber); border-radius: 0 12px 12px 0; background: #2a2418; }
+.authority-prompt div { display: grid; gap: 5px; }
+.authority-prompt span { color: #d8e7e5; line-height: 1.35; }
+.authority-prompt button, .owner-password button { padding: 9px 13px; border: 1px solid #8a6c35; border-radius: 8px; background: #3b301c; color: #f8d593; cursor: pointer; white-space: nowrap; }
 .system-alert { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(260px, 1.3fr); align-items: center; gap: 24px; margin: 20px 0 28px; padding: 18px 20px; border: 1px solid var(--line); border-left-width: 4px; border-radius: 0 12px 12px 0; background: #13272b; }
 .system-alert strong { display: block; margin-top: 4px; text-transform: uppercase; }
 .system-alert span { color: #d8e7e5; line-height: 1.45; }
@@ -66,6 +73,18 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .settings-note { margin-top: 8px; color: var(--muted); font-size: .86rem; }
 .settings-error, .settings-empty { margin-top: 20px; padding: 14px; border-radius: 9px; background: #091b20; color: var(--muted); }
 .settings-error { color: var(--red); }
+.owner-password { display: grid; gap: 18px; margin-top: 22px; padding: 18px; border: 1px solid #254951; border-radius: 11px; background: #0a1d22; }
+.owner-password h3, .owner-password h4 { margin: 4px 0 0; }
+.owner-password p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
+.owner-password form { display: grid; gap: 12px; padding: 16px; border: 1px solid #16353d; border-radius: 10px; background: #091b20; }
+.owner-password label { display: grid; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.owner-password form > button { justify-self: start; }
+.owner-password-actions { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(220px, .7fr); gap: 12px; }
+.owner-password .danger-zone { border-color: #5c3034; }
+.owner-password .danger-zone button { border-color: #743b40; background: #351d20; color: #f3a0a0; }
+.password-result { padding: 12px 14px; border-radius: 8px; }
+.password-result.success { background: #12332f; color: var(--teal); }
+.password-result.error { background: #351d20; color: var(--red); }
 .setting-list { display: grid; gap: 8px; margin-top: 22px; }
 .setting { display: flex; justify-content: space-between; gap: 24px; padding: 15px 16px; border: 1px solid #16353d; border-radius: 10px; background: #091b20; }
 .setting-copy { display: grid; gap: 5px; min-width: 0; }
@@ -106,9 +125,11 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
   header, .recommendation, .panel-heading { align-items: flex-start; }
   .recommendation { flex-direction: column; }
   .system-alert { grid-template-columns: 1fr; gap: 10px; }
+  .authority-prompt { align-items: flex-start; flex-direction: column; }
   .recommendation small { text-align: left; }
   .history-panel, .hardware { padding: 15px; }
   .setting { flex-direction: column; gap: 12px; }
+  .owner-password-actions { grid-template-columns: 1fr; }
   .diagnostics-summary, .resource-grid { grid-template-columns: 1fr; }
   .feature-panel { align-items: flex-start; flex-direction: column; }
   .feature-list { justify-content: flex-start; }

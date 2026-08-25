@@ -108,7 +108,7 @@ if [[ "${source_count}" == 0 ]]; then
 fi
 
 if [[ "${verbose}" == false ]]; then
-    analysis_log="$(mktemp "${TMPDIR:-/tmp}/enenra-clang-tidy.XXXXXX.log")"
+    analysis_log="$(mktemp "${TMPDIR:-/tmp}/enenra-clang-tidy.XXXXXX")"
 fi
 
 if run_analysis_command "${project_root}/tools/idf.sh" -B "${build_directory}" \

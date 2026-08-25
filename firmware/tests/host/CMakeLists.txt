@@ -74,6 +74,20 @@ target_compile_definitions(enenra_core_host PUBLIC
 )
 enenra_configure_host_target(enenra_core_host)
 
+file(GLOB owner_auth_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/owner_auth/owner_auth/*.cpp"
+)
+
+add_library(owner_auth_host STATIC ${owner_auth_sources})
+target_include_directories(owner_auth_host PUBLIC
+    ../../components/owner_auth/include
+)
+target_include_directories(owner_auth_host PRIVATE
+    ../../components/owner_auth/owner_auth
+)
+target_link_libraries(owner_auth_host PUBLIC enenra_core_host)
+enenra_configure_host_target(owner_auth_host)
+
 add_library(rgb_status_host STATIC
     ../../components/rgb_status/rgb_status/rgb_status.cpp
 )
@@ -124,7 +138,12 @@ add_library(web_status_host STATIC ${web_status_sources})
 target_include_directories(web_status_host PUBLIC
     ../../components/web_status/include
 )
-target_link_libraries(web_status_host PUBLIC enenra_core_host network_service_host trend_history_host)
+target_link_libraries(web_status_host PUBLIC
+    enenra_core_host
+    network_service_host
+    owner_auth_host
+    trend_history_host
+)
 enenra_configure_host_target(web_status_host)
 
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
@@ -201,6 +220,7 @@ add_subdirectory(core)
 add_subdirectory(components/rgb_status)
 add_subdirectory(components/ssd1306_summary)
 add_subdirectory(components/network_service)
+add_subdirectory(components/owner_auth)
 add_subdirectory(components/trend_history)
 add_subdirectory(components/web_status)
 add_subdirectory(components/sensirion_i2c)

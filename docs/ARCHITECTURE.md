@@ -742,7 +742,7 @@ because the current product has no accepted runtime substitution need at those s
 | Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/components/enenra_core/include/enenra/core/system_health.h`](../firmware/components/enenra_core/include/enenra/core/system_health.h) |
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
-| Allocation-free current/history JSON projection and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
+| Allocation-free current/history/configuration/diagnostic JSON plus strict owner-password request policy and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
@@ -882,7 +882,7 @@ RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events thro
   of the mandatory product composition. During captive access it also advertises the AP as DNS and services a
 bounded wildcard IPv4 responder from the same scheduler using one non-blocking socket and one fixed
 528-byte packet buffer. The ordinary development profile composes the adapter before sensor discovery
-and starts the read-only HTTP adapter after successful network initialization. A narrow network-owned
+and starts the HTTP adapter after successful network initialization. A narrow network-owned
 local bootstrap snapshot drives the temporary SSD1306 projection during captive operation. The same
 default profile ingests complete station generations into volatile trend history and serves them over the
 private Web API while explicitly reporting plaintext project storage. HMAC provisioning remains an
@@ -909,8 +909,12 @@ authorization service interprets 8–64 valid UTF-8 bytes exactly, without trimm
 stores only the `SEC-005` versioned PBKDF2-HMAC-SHA-256 record. The maintained release stores that record
 in HMAC-encrypted project NVS; an explicitly plaintext development build may store the same record without
 an at-rest protection claim. Its fixed work factor is 3,200 iterations, measured at approximately 402 ms
-on the 160 MHz reference ESP32-S3. One
-verification may run at a time in the HTTP execution context, outside the station task; no separate
+on the 160 MHz reference ESP32-S3. The implemented record is one 64-byte little-endian blob: four-byte
+`ENAU` magic, 16-bit format version, 16-bit algorithm ID, 32-bit work factor, 16-byte salt, 32-byte
+verifier, and IEEE CRC32. The CRC detects damaged/incomplete representation; it is not a substitute for
+the release-profile NVS encryption boundary. `owner_auth` owns the host-tested codec, lifecycle, and
+volatile throttle; target adapters own the `enenra_auth`/`owner` NVS blob and pinned PSA/Mbed TLS calls.
+One verification may run at a time in the HTTP execution context, outside the station task; no separate
 recurring task is introduced. Busy/locked requests return `429 Retry-After` without KDF work. The global
 failure sequence and timer are fixed and volatile, so an attacker cannot create per-IP memory growth or
 flash wear. Password and derived buffers are fixed, request-scoped, and explicitly zeroized.
@@ -925,16 +929,23 @@ build without accepted local input relies on owner-controlled project-data erase
 eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does not become Web mutation
 authority after association.
 
-The implemented read-only Web slice has three boundaries. `web_status` contains host-tested,
-allocation-free station/history/configuration/system-health/platform-diagnostics JSON encoders and a target-neutral runtime
-seam. Generic setting types are projected from registry descriptors, while the network owner decodes its
-structured IP/SNTP value; opaque persisted bytes are never a Web contract. The target-only `web`
-component owns ESP-IDF HTTP configuration, eight ordinary handlers, one 404-to-root captive fallback,
-four static mutexes, and bounded latest/request copies for station, configuration, and system-health
-snapshots; it is absent with the positive Kconfig option. Human-readable Preact sources under
-`firmware/web` consume `/api/station`, `/api/history`,
-`/api/config`, `/api/diagnostics/system`, and `/api/diagnostics/platform`; deterministic generated gzip
-arrays enter flash but not source control.
+The implemented Web slice has three boundaries. `web_status` contains host-tested, allocation-free
+station/history/configuration/system-health/platform-diagnostics encoders plus the strict owner-password
+request parser, anti-forgery policy, service call, and HTTP-result mapping. Generic setting types are
+projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
+persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
+eleven handlers, one 404-to-root captive fallback, four static mutexes, bounded latest/request copies, and
+one 896-byte password request scratch buffer within an 18 KiB compile-time adapter bound. It validates
+bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
+zeroizes the complete scratch body through that service on every exit. Three separate routes create,
+replace, or remove the verifier; no route mutates ordinary configuration or performs remote recovery.
+System-health reads project current secret-free authority directly from `owner_auth` and add a local
+authorization revision so entity validation changes immediately after a successful transaction; no
+verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
+`/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`, and
+`/api/diagnostics/platform`; deterministic generated gzip arrays enter flash but not source control. Every
+page renders the open-authority prompt, while Settings owns uncontrolled create/replace/remove forms and
+clears them after a transmitted request.
 
 Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
@@ -949,9 +960,10 @@ unconfigured state. The system-health endpoint projects one fixed startup/persis
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
 station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Target locks cover fixed
 copies only, use bounded waits, and are never held across socket I/O. Preact tiles, the one uPlot chart,
-the separate system-fault banner, the read-only ordinary/expert Settings projection, and the dedicated
-Diagnostics view render in the browser; firmware retains compressed assets and fixed adapter/service
-state. Exact payload schemas and resource evidence are in `WEB_API.md`.
+the separate system-fault/open-authority banners, the read-only ordinary/expert configuration projection,
+the owner-password controls, and the dedicated Diagnostics view render in the browser; firmware retains
+compressed assets and fixed adapter/service state. Exact payload schemas and resource evidence are in
+`WEB_API.md`.
 
 The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
 protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with
@@ -992,9 +1004,10 @@ condition is retained in the independent `SystemHealthSnapshot` even though a us
 configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
 update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
 generation if persistence fails. The ordinary development profile now composes the private ESP-IDF
-station/AP/IP adapter, host-tested coordinator, read-only Web client/HTTP adapter, and volatile history
+station/AP/IP adapter, host-tested coordinator, Web client/HTTP adapter, and volatile history
 with explicitly plaintext project storage. Network defaults remain unconfigured/DHCP and therefore start
-captive access on a clean generation. Web mutations and HMAC/eFuse provisioning remain absent.
+captive access on a clean generation. Owner-password mutations are enabled; ordinary configuration
+mutation and HMAC/eFuse provisioning remain absent.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep

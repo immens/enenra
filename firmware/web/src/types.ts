@@ -54,6 +54,7 @@ export type SystemHealthIssue =
   | 'project_storage_unavailable'
   | 'configuration_unavailable'
   | 'configuration_safe_defaults'
+  | 'authentication_unavailable'
   | 'inventory_unavailable'
   | 'inventory_mismatch'
   | 'station_unavailable';
@@ -71,6 +72,12 @@ export interface SystemHealthResponse {
       load: string;
       generation: number;
       storage_detail: number;
+    };
+    authentication: {
+      status: SystemSubsystemStatus;
+      authority: 'starting' | 'open' | 'configured' | 'failed_closed';
+      storage_detail: number;
+      crypto_detail: number;
     };
     inventory: {
       status: SystemSubsystemStatus;

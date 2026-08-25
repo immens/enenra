@@ -58,6 +58,8 @@ const systemIssueText = (health: SystemHealthResponse) => {
       };
       return `Saved configuration ${reason[health.subsystems.configuration.load] ?? 'was rejected'}; safe defaults are active.`;
     }
+    case 'authentication_unavailable':
+      return 'Owner authorization is unavailable and state-changing operations are disabled.';
     case 'inventory_unavailable':
       return 'Accepted hardware inventory is unavailable. Sensor topology could not be trusted.';
     case 'inventory_mismatch': {
@@ -83,6 +85,7 @@ export function App() {
   const [platformError, setPlatformError] = useState<string>();
   const [platformLoading, setPlatformLoading] = useState(false);
   const [diagnosticRefresh, setDiagnosticRefresh] = useState(0);
+  const [authorityRefresh, setAuthorityRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState(0);
   const stationEtag = useRef<string>();
@@ -193,7 +196,7 @@ export function App() {
       request?.abort();
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [diagnosticRefresh]);
+  }, [diagnosticRefresh, authorityRefresh]);
 
   useEffect(() => {
     if (page !== 'settings') return;
@@ -253,6 +256,7 @@ export function App() {
     .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
   const healthyDevices = station?.devices.filter((device) => device.state === 'operational').length ?? 0;
   const condition = station?.attention?.overall.level ?? 'starting';
+  const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
 
   return <main>
     <header>
@@ -265,6 +269,14 @@ export function App() {
       <button class={page === 'diagnostics' ? 'active' : ''} type="button" onClick={() => setPage('diagnostics')}>Diagnostics</button>
       <button class={page === 'settings' ? 'active' : ''} type="button" onClick={() => setPage('settings')}>Settings</button>
     </nav>
+
+    {authorityOpen && <section class="authority-prompt" role="alert">
+      <div>
+        <strong>Device changes are not password-protected</strong>
+        <span>Set an owner password before leaving Enenra on a shared local network.</span>
+      </div>
+      <button type="button" onClick={() => setPage('settings')}>Set password</button>
+    </section>}
 
     {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
     <section class={`system-alert ${systemHealth.status}`} role="alert">
@@ -306,7 +318,9 @@ export function App() {
       configuration={configuration}
       error={configurationError}
       expert={expert}
+      authority={systemHealth?.subsystems.authentication.authority}
       onExpertChange={setExpert}
+      onAuthorityChanged={() => setAuthorityRefresh((value) => value + 1)}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
       system={systemHealth}

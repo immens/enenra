@@ -1,8 +1,8 @@
 # Private Web API
 
-Status: the read-only station/history/configuration and startup/system-health slice is implemented;
-authorization, remaining diagnostics, inventory, maintenance, and every mutation route remain accepted
-contracts for later slices.
+Status: the station/history/configuration/system-health reads and separate owner-password
+create/replace/remove transactions are implemented. Ordinary configuration mutation, remaining
+diagnostics, inventory, and maintenance routes remain accepted contracts for later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
 `WEB-010`, `HIST-001` through `HIST-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
@@ -38,12 +38,11 @@ remains the deterministic fallback when a client OS does not open its portal UI.
   current exception is the volatile captive passphrase in an explicitly selected local `network` DEBUG
   build under `NET-007`; no Web route can request or return it.
 
-The implemented read-only routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
+The implemented read routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
-that response; the client retries from a new snapshot and the server retains no per-client backlog. Later
-mutation routes retain the accepted `400`, `401`, `403`, `409`, `413`, and `429` outcomes described below
-and shall not expose secret or verifier state.
+that response; the client retries from a new snapshot and the server retains no per-client backlog.
+Owner-password mutations use the bounded outcomes described below and expose no secret or verifier state.
 
 ## Read routes
 
@@ -103,9 +102,9 @@ storage is immutable and borrowed for the server lifetime. Generic scalar projec
 every structured setting requires an explicit owner-aware projection, so adding one cannot silently leak
 its internal persistence format.
 
-The current Settings page is read-only. It displays ordinary descriptors by default and reveals expert
-descriptors only through an explicit local disclosure toggle. It provides no editing, draft, password,
-authorization, or mutation affordance.
+Configuration descriptors remain read-only. The Settings page displays ordinary descriptors by default
+and reveals expert descriptors only through an explicit local disclosure toggle; its separate
+owner-password controls do not form or submit an ordinary configuration draft.
 
 ## Implemented startup/system-health representation
 
@@ -122,6 +121,7 @@ worst actionable reason, currently one of `none`, `project_storage_unavailable`,
 |---|---|
 | `project_storage` | Symbolic status plus bounded adapter-native `detail`; no partition contents or key material. |
 | `configuration` | Status, exact initialization outcome or `null`, repository load result, active generation, and bounded storage detail. A usable in-RAM default generation does not hide a rejected stored record: `ready_safe_defaults` remains degraded with `configuration_safe_defaults`. |
+| `authentication` | Secret-free status, `open`/`configured`/`failed_closed` authority, and bounded storage/crypto details. The target projects current authorization-service state at request time so a successful password transaction immediately changes this representation. |
 | `inventory` | Status, load/reconciliation result, accepted generation, storage detail, and accepted/found/matched/missing/replaced/additional counts. It carries no encoded inventory record. |
 | `station` | Startup status only. Sensor/device lifecycle remains in `/api/station`; this member does not reinterpret metric or environmental health. |
 
@@ -173,7 +173,50 @@ Platform diagnostics is not polled in the background. The client performs one no
 when Diagnostics is opened and another only after explicit Refresh; that action also restarts the
 independent system-health read so the two panels converge without merging their cache semantics.
 
-## Configuration transaction
+## Implemented owner-password transactions
+
+All three routes use `POST`, `Content-Type: application/json`, and `X-Enenra-Request: 1`:
+
+| Route | Exact request object | Allowed state/effect |
+|---|---|---|
+| `/api/owner-password/create` | `{"new_password":"..."}` | Succeeds only while authority is `open`; creates the first verifier atomically. |
+| `/api/owner-password/replace` | `{"current_password":"...","new_password":"..."}` | Verifies the current password, then atomically replaces the verifier. |
+| `/api/owner-password/remove` | `{"current_password":"..."}` | Verifies the current password, erases only the verifier, and restores `open` authority. |
+
+The wire body is limited to 896 bytes, sufficient for both 64-byte passwords expressed entirely with
+worst-case JSON escapes. The parser accepts exactly one JSON object, performs complete JSON-string and
+UTF-16-surrogate decoding into the same fixed body buffer, rejects unknown/duplicate fields, non-string
+values, trailing input, and decoded values over 64 bytes, and creates no dynamic storage. An absent
+`current_password` is passed as the empty byte sequence through the ordinary verification path so it is
+externally indistinguishable from an incorrect password. The bundled client still marks the field as
+required for usability.
+
+The target validates method, content type, project header, bounded `Host`, and same-origin `Origin` before
+reading/parsing a body or invoking `owner_auth`. It accepts no form/text/multipart fallback and emits no
+CORS permission. The synchronous ESP-IDF server serializes these transactions; `owner_auth` independently
+enforces the one-verification bound. The complete static request body is zeroized through the target crypto
+adapter on every success or failure, and handlers/logs never include it.
+
+Responses contain only `{"status":"<token>"}` with `Cache-Control: no-store`:
+
+| Outcome | HTTP/status token |
+|---|---|
+| Applied | `200 ok` |
+| Invalid new password | `400 invalid_new_password` |
+| Missing or incorrect current password | `401 authentication_failed` |
+| Create/replace/remove conflicts with current authority state | `409 state_conflict` |
+| Verification already active or volatile lockout active | `429 too_many_requests` plus bounded `Retry-After` and no PBKDF2 work |
+| Credential storage/crypto/not-initialized/failed-closed state | `503 temporarily_unavailable` plus `Retry-After: 1` |
+| Oversized wire body | `413 request_rejected` |
+| Missing/invalid anti-forgery metadata | `403 request_rejected`; invalid media type is `415`, and a non-POST method cannot reach mutation (`405` if dispatched directly) |
+
+Every application page renders a persistent open-authority warning with a direct Settings action. Settings
+shows create controls only while open, replace/remove controls only while configured, and no remote
+recovery when failed closed. Password inputs are uncontrolled form fields, are never placed in URL,
+storage, cookies, tokens, or application state, and the form is reset after every transmitted transaction.
+After success the client immediately refreshes the secret-free system-health authority.
+
+## Planned configuration transaction
 
 `PATCH /api/config` submits one bounded draft containing the expected configuration revision, all coherent
 dirty setting replacements, and the owner password in a bounded JSON field when configured. The password is confirmed once for
@@ -208,6 +251,11 @@ fails closed. Local diagnostics may clear only the verifier after a continuous t
 confirmation and a second explicit confirmation; all other project state remains. Factory reset also
 clears it. There is no remote recovery or old-password-disclosure route. The temporary captive WPA2
 passphrase authorizes AP association only and is never accepted as an owner-password substitute.
+
+The fixed-capacity verifier codec, NVS adapter, SDK cryptography adapter, volatile throttle, three password
+routes, and password-entry UI are implemented. `GET /api/diagnostics/system` exposes only the current
+authority (`open`, `configured`, or `failed_closed`) and numeric storage/crypto error details. Ordinary
+configuration mutation and local password-only recovery remain separate later slices.
 
 ## Trend-history representation
 

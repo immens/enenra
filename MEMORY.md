@@ -8,44 +8,34 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 
 ## Product and hardware
 
-- The project is named **Enenra** with the brief **Indoor environment monitoring station**. Current
-  technical namespaces, public include paths, build/configuration prefixes, and the project NVS label use
-  `enenra`; stable `AQI-*` requirement IDs and archived evidence retain their historical names.
+- The project is **Enenra — Indoor environment monitoring station**. Current technical identifiers use
+  `enenra`; stable historical requirement/evidence IDs are unchanged.
 - This is an open-source/personal DIY indoor-environment station, not a certified, medical, regulatory,
   commercial, or production instrument. Its `overall_attention` is presented as station-owned Room
   condition, not AQI/IAQI. GO IAQS and WHO AQG are optional separate reference projections under
   `Q-REF-001`. The station must remain locally useful without network integrations.
-- The active connected iteration adds Wi-Fi, one full local Preact Web UI over LAN/captive access, MQTT,
-  weather, and a fixed volatile 24-hour trend ring. Captive access is not a reduced network wizard.
-- Release secrets use HMAC-based NVS with one device eFuse key against passive flash dumps; owner
-  reflash/debug remains unrestricted, without Flash Encryption, Secure Boot, TLS, or debug lockdown.
-  Captive `Enenra-XXXXXX` uses a volatile eight-digit WPA2 PoP. Web uses a private unversioned API and
-  per-request password confirmation without a session. `DEC-118` fixes PBKDF2-HMAC-SHA-256 over 8–64
-  exact UTF-8 bytes, a 16-byte salt, 3,200 iterations, 32-byte result, volatile global throttle, and local
-  password-only recovery.
+- The connected iteration uses one full local Preact Web UI over LAN/captive access and a volatile 24-hour
+  trend ring; captive mode is not a reduced wizard. MQTT and weather remain future work.
+- Maintained release secrets use HMAC-NVS against passive flash dumps while owner reflash/debug stays open;
+  there is no Flash Encryption, Secure Boot, TLS, or debug lockdown. Captive uses volatile eight-digit WPA2
+  PoP; Web uses per-request PBKDF2-backed owner confirmation without login/session (`DEC-118`).
 - The reference controller is ESP32-S3-WROOM-1-N16R8 on the owner-identified AI-S3 carrier with
   ESP32-S3-DevKitC-1-compatible headers. Native USB is the verified flash/monitor/recovery path.
 - Current sensor hardware is SCD41 (`0x62`), SCD30 (`0x61`), BME280 (`0x76`), SGP30 (`0x58`), and SPS30
   (`0x69`) on GPIO5/GPIO6. The temporary 128x64 OLED at `0x3C` uses GPIO15/GPIO7 and a fixed 25-column
   viewport from the pinned five-pixel-advance font; it does not select the final product display.
-- Breakout modules are currently powered from 5 V through their own regulators while I2C logic is 3.3 V.
-  Their changing parallel pull-ups are not a product constant. Final common bus electrical/timing/recovery
-  behavior remains blocked by `Q-HW-005` and `Q-HW-008`.
+- Breakouts currently use 5 V module power and 3.3 V I2C. Breadboard pull-ups are not a product constant;
+  final bus electrical/timing/recovery behavior remains `Q-HW-005`/`Q-HW-008`.
 - The equivalent ESP32-S3 I2C controllers have fixed roles: I2C0 owns the GPIO5/GPIO6 sensor bus; I2C1 is
   the GPIO15/GPIO7 local-system bus for the ordered DS3231-family RTC and compatible future touch/light
   endpoints. RTC uses 100 kHz; a 400 kHz endpoint still requires populated-bus electrical acceptance.
-- Display/input is not accepted; Waveshare 29318 is the current target candidate. Its touch example matches
-  GPIO15/GPIO7, while its example GPIO6 backlight must be remapped around sensor SCL.
-- RTC is a system peripheral, not sensor inventory. The concrete RTC driver owns device-format/status
-  validation and emits a normalized UTC sample; DS3231 requires a coherent structurally valid calendar
-  with `OSF=0`. The common wall-clock service knows no BCD/register details and stores no NVS trust marker.
-  NTP or explicit manual synchronization writes/read-verifies through that boundary. The delivered module's
-  IC, cell/charging, pull-ups, levels, and retention remain open under `Q-HW-014`; monotonic behavior remains
-  independent.
-- The actual AI-S3 carrier's single on-board WS2812B-compatible pixel is on GPIO48; a distinct GPIO47
-  probe produced no response. It is an optional product `StationModel` output, not a debug-only LED. Its
-  maintained animation cadence is controlled by one private 10 ms constant; 8 ms is the documented 125 Hz
-  comparison value and does not change effect durations.
+- Display/input is not accepted; Waveshare 29318 is only a candidate and its example GPIO6 backlight conflicts
+  with sensor SCL.
+- RTC is a system peripheral, not sensor inventory. Its driver owns format/status validation and normalized
+  UTC; common wall time knows no device registers or NVS trust marker. Physical module acceptance remains
+  `Q-HW-014`, and monotonic scheduling stays independent.
+- The AI-S3 carrier's WS2812B-compatible pixel is on GPIO48 (GPIO47 probe failed). It is a product
+  `StationModel` output; one private 10 ms cadence controls its effects.
 
 ## Toolchain and implementation constraints
 
@@ -90,28 +80,17 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   from canonical temperature/RH to SGP30. Missing optional input never blocks acquisition.
 - Missing/replaced/unsupported accepted hardware remains a device-health fault independently from
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
-- Measurements, the fixed 288-by-five-minute seven-metric trend ring, logs, and diagnostic events are
-  volatile and never periodically persisted. Trend storage is at most 36 KiB internal RAM, consumes only
-  complete `StationModel` generations, and remains outside core/evaluators.
-- One presentation-independent schema-2 configuration registry owns build-derived fixed entry/value
-  capacities and atomic generations. Network contributes one validated Personal station profile
-  (four settings/880 bytes); secret reads expose only configured state. Plaintext credentials are permitted
-  only in explicitly identified development builds; maintained release acceptance remains blocked until the
-  HMAC-NVS path is provisioned and verified.
-- Inventory uses two complete CRC/schema/length/generation records in the 32 KiB `enenra_data` NVS partition.
-  Both at-most-834-byte records are read sequentially through one scratch blob; no active-slot marker is
-  authoritative. First absence enrolls all positively identified compiled devices. Corrupt/incompatible/
-  unreadable storage never silently re-enrolls.
-- Current presentation contracts require main, per-domain detail, and system/diagnostics groups, but no
-  final renderer or display/input hardware is selected; the temporary SSD1306 output is only a bounded
-  diagnostic projection. The main summary serves an ordinary room viewer without requiring
-  sensor knowledge; details and system/diagnostics serve the technical owner/maintainer through progressive
-  disclosure. Five primary journeys cover glance status, reason/action, environmental-versus-device fault,
-  technical inspection, and offline configuration/recovery. Human-facing outputs may omit unsupported
-  detail but cannot contradict shared environmental, health, urgency, factor, or action semantics. Final
-  display acceptance uses full-scale rendering on the selected physical panel rather than pixel mockups
-  alone. Current RGB and Web adapters are mandatory subscribers; the temporary OLED and sensor drivers are
-  build-selectable, MQTT remains future work, and output-specific behavior stays inside each adapter.
+- Measurements, the 288-by-five-minute seven-metric trend ring, logs, and diagnostics are volatile. Trends
+  use at most 36 KiB RAM, consume complete models, and remain outside core/evaluators.
+- One presentation-independent schema-2 registry owns fixed-capacity atomic configuration. Secret reads expose
+  only configured state. Plaintext credentials are development-only; maintained release acceptance requires
+  verified HMAC-NVS provisioning.
+- Inventory uses two complete CRC/schema/length/generation records in `enenra_data`, without an authoritative
+  active-slot marker. First absence enrolls discovered compiled devices; damaged storage never re-enrolls.
+- Presentation requires main, detail, and system/diagnostics groups for room viewers and technical owners,
+  but no final display/input is selected. Outputs may omit unsupported detail but cannot contradict shared
+  environment/health/action state. RGB and Web are mandatory subscribers; OLED and sensor drivers remain
+  build-selectable, and output-specific behavior stays adapter-owned.
 
 Current implementation state, exact resource evidence, and next work live only in `STATUS.md` and `PLAN.md`;
 do not duplicate their fast-changing snapshot here.

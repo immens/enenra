@@ -8,9 +8,11 @@
 #include <string>
 #include <string_view>
 
+#include "enenra/auth/owner_auth.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/system_health_api.h"
@@ -18,6 +20,7 @@
 namespace {
 
 namespace core = enenra::core;
+namespace auth = enenra::auth;
 namespace history = enenra::history;
 namespace network = enenra::network;
 namespace presentation = enenra::presentation;
@@ -96,6 +99,93 @@ struct Capture {
 [[nodiscard]] std::span<const std::uint8_t> text_bytes(const std::string_view text) noexcept {
   return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
 }
+
+[[nodiscard]] std::span<std::uint8_t> mutable_bytes(std::string& text) noexcept {
+  return {reinterpret_cast<std::uint8_t*>(text.data()), text.size()};
+}
+
+[[nodiscard]] std::string_view decoded_text(const std::span<const std::uint8_t> bytes) noexcept {
+  return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+}
+
+struct CredentialStorage final : auth::IOwnerCredentialStorage {
+  [[nodiscard]] auth::OwnerCredentialStorageReadResult read(
+      const std::span<std::uint8_t> output) noexcept override {
+    if (!present) {
+      return {.status = auth::OwnerCredentialStorageStatus::not_found};
+    }
+    if (size > output.size()) {
+      return {.status = auth::OwnerCredentialStorageStatus::capacity_exceeded};
+    }
+    std::copy_n(bytes.begin(), size, output.begin());
+    return {.status = auth::OwnerCredentialStorageStatus::ok, .size = size};
+  }
+
+  [[nodiscard]] auth::OwnerCredentialStorageResult write(
+      const std::span<const std::uint8_t> input) noexcept override {
+    if (input.size() > bytes.size()) {
+      return {.status = auth::OwnerCredentialStorageStatus::capacity_exceeded};
+    }
+    std::copy(input.begin(), input.end(), bytes.begin());
+    size = input.size();
+    present = true;
+    return {.status = auth::OwnerCredentialStorageStatus::ok};
+  }
+
+  [[nodiscard]] auth::OwnerCredentialStorageResult erase() noexcept override {
+    bytes.fill(0U);
+    size = 0U;
+    present = false;
+    return {.status = auth::OwnerCredentialStorageStatus::ok};
+  }
+
+  std::array<std::uint8_t, auth::kOwnerCredentialRecordBytes> bytes{};
+  std::size_t size{};
+  bool present{};
+};
+
+struct CredentialCrypto final : auth::IOwnerPasswordCrypto {
+  [[nodiscard]] auth::OwnerPasswordCryptoResult random_salt(
+      auth::OwnerSalt& output) noexcept override {
+    for (std::size_t index = 0U; index < output.size(); ++index) {
+      output[index] = static_cast<std::uint8_t>(index + salt_generation);
+    }
+    ++salt_generation;
+    return {.status = auth::OwnerPasswordCryptoStatus::ok};
+  }
+
+  [[nodiscard]] auth::OwnerPasswordCryptoResult derive(
+      const std::span<const std::uint8_t> password, const auth::OwnerSalt& salt,
+      const std::uint32_t iterations, auth::OwnerVerifier& output) noexcept override {
+    ++derive_calls;
+    output.fill(static_cast<std::uint8_t>(iterations & 0xFFU));
+    for (std::size_t index = 0U; index < password.size(); ++index) {
+      output[index % output.size()] ^= static_cast<std::uint8_t>(password[index] + index);
+    }
+    for (std::size_t index = 0U; index < salt.size(); ++index) {
+      output[index % output.size()] ^= salt[index];
+    }
+    return {.status = auth::OwnerPasswordCryptoStatus::ok};
+  }
+
+  [[nodiscard]] bool constant_time_equal(const auth::OwnerVerifier& left,
+                                         const auth::OwnerVerifier& right) noexcept override {
+    std::uint8_t difference = 0U;
+    for (std::size_t index = 0U; index < left.size(); ++index) {
+      difference |= left[index] ^ right[index];
+    }
+    return difference == 0U;
+  }
+
+  void secure_zero(const std::span<std::uint8_t> bytes) noexcept override {
+    ++scrub_calls;
+    std::fill(bytes.begin(), bytes.end(), 0U);
+  }
+
+  std::size_t derive_calls{};
+  std::size_t scrub_calls{};
+  std::uint8_t salt_generation{1U};
+};
 
 [[nodiscard]] core::ConfigurationSnapshot configured_snapshot(
     const core::ConfigurationRegistry& registry) noexcept {
@@ -231,6 +321,8 @@ TEST_CASE("system health JSON exposes safe-default storage fallback without stor
   health.configuration.initialization_available = true;
   health.configuration.load = core::ConfigurationLoadStatus::incompatible;
   health.configuration.storage_detail = 0x108U;
+  health.authentication.status = core::SystemSubsystemStatus::healthy;
+  health.authentication.authority = core::AuthenticationAuthorityState::open;
   health.inventory.status = core::SystemSubsystemStatus::healthy;
   health.inventory.load = core::InventoryLoadStatus::valid;
   health.inventory.reconciliation = core::InventoryReconciliationStatus::ok;
@@ -250,6 +342,11 @@ TEST_CASE("system health JSON exposes safe-default storage fallback without stor
   CHECK(capture.body.find("\"initialization\":\"ready_safe_defaults\"") != std::string::npos);
   CHECK(capture.body.find("\"load\":\"incompatible\"") != std::string::npos);
   CHECK(capture.body.find("\"storage_detail\":264") != std::string::npos);
+  CHECK(capture.body.find("\"authentication\":{\"status\":\"healthy\",\"authority\":\"open\"") !=
+        std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK(capture.body.find("verifier") == std::string::npos);
+  CHECK(capture.body.find("salt") == std::string::npos);
   CHECK(capture.body.find("\"accepted\":5,\"found\":5,\"matched\":5") != std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
@@ -411,6 +508,197 @@ TEST_CASE("configuration JSON rejects malformed snapshots and bounded sink failu
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_configuration_json(registry, &configuration, sink(rejecting)),
            web::WebConfigurationApiStatus::write_failed);
+}
+
+TEST_CASE("owner password JSON parser decodes exact bounded strings for each transaction") {
+  std::string create_body = R"({"new_password":"p\u00E4ss\\word\u0021"})";
+  web::ParsedOwnerPasswordRequest create{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::create,
+                                             mutable_bytes(create_body), create),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK(create.current_password.empty());
+  CHECK_EQ(decoded_text(create.new_password), "päss\\word!");
+
+  std::string replace_body =
+      R"( { "new_password" : "next-password" , "current_password" : "old\npassword" } )";
+  web::ParsedOwnerPasswordRequest replace{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::replace,
+                                             mutable_bytes(replace_body), replace),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(decoded_text(replace.current_password), "old\npassword");
+  CHECK_EQ(decoded_text(replace.new_password), "next-password");
+
+  std::string missing_remove_body = "{}";
+  web::ParsedOwnerPasswordRequest remove{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
+                                             mutable_bytes(missing_remove_body), remove),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK(remove.current_password.empty());
+  CHECK(remove.new_password.empty());
+}
+
+TEST_CASE("owner password JSON parser rejects ambiguous or malformed schemas") {
+  const auto parse = [](const web::OwnerPasswordTransaction transaction, std::string body) {
+    web::ParsedOwnerPasswordRequest parsed{};
+    return web::parse_owner_password_request(transaction, mutable_bytes(body), parsed);
+  };
+
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create,
+                 R"({"new_password":"12345678","new_password":"abcdefgh"})"),
+           web::OwnerPasswordParseStatus::invalid_schema);
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create,
+                 R"({"new_password":"12345678","extra":"value"})"),
+           web::OwnerPasswordParseStatus::invalid_schema);
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create, R"({"new_password":12345678})"),
+           web::OwnerPasswordParseStatus::invalid_schema);
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create, R"({"new_password":"broken\uD800"})"),
+           web::OwnerPasswordParseStatus::malformed_json);
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create, R"({"new_password":"12345678"} trailing)"),
+           web::OwnerPasswordParseStatus::malformed_json);
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::remove,
+                 R"({"current_password":"12345678","new_password":"abcdefgh"})"),
+           web::OwnerPasswordParseStatus::invalid_schema);
+
+  std::string oversized = "{\"new_password\":\"";
+  oversized.append(auth::kMaximumOwnerPasswordBytes + 1U, 'a');
+  oversized.append("\"}");
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create, oversized),
+           web::OwnerPasswordParseStatus::decoded_value_too_long);
+}
+
+TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") {
+  const web::WebMutationMetadata valid{
+      .post_method = true,
+      .content_type = "application/json; charset=UTF-8",
+      .request_header = "1",
+      .host = "enenra-1234ab.local",
+      .origin = "http://ENENRA-1234AB.local",
+  };
+  CHECK_EQ(web::validate_web_mutation(valid), web::WebMutationGuardStatus::ok);
+
+  auto invalid = valid;
+  invalid.post_method = false;
+  CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::method_not_allowed);
+  invalid = valid;
+  invalid.content_type = "text/plain";
+  CHECK_EQ(web::validate_web_mutation(invalid),
+           web::WebMutationGuardStatus::unsupported_media_type);
+  invalid = valid;
+  invalid.request_header = {};
+  CHECK_EQ(web::validate_web_mutation(invalid),
+           web::WebMutationGuardStatus::missing_request_header);
+  invalid = valid;
+  invalid.host = "enenra.local/path";
+  CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::invalid_host);
+  invalid = valid;
+  invalid.origin = "http://other.local";
+  CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::cross_origin);
+  invalid = valid;
+  invalid.origin = "https://enenra-1234ab.local";
+  CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::cross_origin);
+  invalid = valid;
+  invalid.host = std::nullopt;
+  invalid.origin = std::nullopt;
+  CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::ok);
+}
+
+TEST_CASE("owner password Web lifecycle maps authorization without retaining plaintext") {
+  CredentialStorage storage;
+  CredentialCrypto crypto;
+  auth::OwnerCredentialService service{storage, crypto};
+  CHECK_EQ(service.initialize().status, auth::OwnerCredentialOperationStatus::ok);
+
+  std::string create_body = R"({"new_password":"first-password"})";
+  web::ParsedOwnerPasswordRequest create{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::create,
+                                             mutable_bytes(create_body), create),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::create,
+                                                   create, 100U)
+               .status,
+           web::OwnerPasswordHttpStatus::ok);
+  CHECK_EQ(auth::owner_credential_health(service.snapshot(100U)).authority,
+           core::AuthenticationAuthorityState::configured);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::create,
+                                                   create, 100U)
+               .status,
+           web::OwnerPasswordHttpStatus::state_conflict);
+
+  std::string missing_current_body = R"({"new_password":"second-password"})";
+  web::ParsedOwnerPasswordRequest missing_current{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::replace,
+                                             mutable_bytes(missing_current_body), missing_current),
+           web::OwnerPasswordParseStatus::ok);
+  const std::size_t derives_before_missing = crypto.derive_calls;
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::replace,
+                                                   missing_current, 200U)
+               .status,
+           web::OwnerPasswordHttpStatus::authentication_failed);
+  CHECK_EQ(crypto.derive_calls, derives_before_missing + 1U);
+
+  std::string wrong_body =
+      R"({"current_password":"wrong-password","new_password":"second-password"})";
+  web::ParsedOwnerPasswordRequest wrong{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::replace,
+                                             mutable_bytes(wrong_body), wrong),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::replace,
+                                                   wrong, 300U)
+               .status,
+           web::OwnerPasswordHttpStatus::authentication_failed);
+
+  std::string replace_body =
+      R"({"current_password":"first-password","new_password":"second-password"})";
+  web::ParsedOwnerPasswordRequest replace{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::replace,
+                                             mutable_bytes(replace_body), replace),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::replace,
+                                                   replace, 400U)
+               .status,
+           web::OwnerPasswordHttpStatus::ok);
+
+  std::string wrong_remove_body = R"({"current_password":"wrong-password"})";
+  web::ParsedOwnerPasswordRequest wrong_remove{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
+                                             mutable_bytes(wrong_remove_body), wrong_remove),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
+                                                   wrong_remove, 500U)
+               .status,
+           web::OwnerPasswordHttpStatus::authentication_failed);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
+                                                   wrong_remove, 600U)
+               .status,
+           web::OwnerPasswordHttpStatus::authentication_failed);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
+                                                   wrong_remove, 700U)
+               .status,
+           web::OwnerPasswordHttpStatus::authentication_failed);
+  const std::size_t derives_before_throttle = crypto.derive_calls;
+  const web::OwnerPasswordHttpResult throttled = web::execute_owner_password_transaction(
+      service, web::OwnerPasswordTransaction::remove, wrong_remove, 701U);
+  CHECK_EQ(throttled.status, web::OwnerPasswordHttpStatus::too_many_requests);
+  CHECK_EQ(throttled.retry_after_seconds, 1U);
+  CHECK_EQ(crypto.derive_calls, derives_before_throttle);
+
+  std::string remove_body = R"({"current_password":"second-password"})";
+  web::ParsedOwnerPasswordRequest remove{};
+  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
+                                             mutable_bytes(remove_body), remove),
+           web::OwnerPasswordParseStatus::ok);
+  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
+                                                   remove, 1'701U)
+               .status,
+           web::OwnerPasswordHttpStatus::ok);
+  CHECK_EQ(auth::owner_credential_health(service.snapshot(1'701U)).authority,
+           core::AuthenticationAuthorityState::open);
+
+  const std::size_t scrubs_before = crypto.scrub_calls;
+  service.scrub_plaintext(mutable_bytes(remove_body));
+  CHECK_EQ(crypto.scrub_calls, scrubs_before + 1U);
+  CHECK(std::all_of(remove_body.begin(), remove_body.end(),
+                    [](const char value) { return value == '\0'; }));
 }
 
 TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gaps") {

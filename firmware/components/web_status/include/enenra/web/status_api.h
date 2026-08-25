@@ -22,6 +22,9 @@ struct WebEntityTag {
   [[nodiscard]] std::string_view view() const noexcept {
     return std::string_view{value.data(), length};
   }
+
+  /// Returns the guaranteed null-terminated representation required by ESP-IDF HTTP headers.
+  [[nodiscard]] const char* c_str() const noexcept { return value.data(); }
 };
 
 /// Non-owning synchronous destination for one bounded encoded chunk.

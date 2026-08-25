@@ -11,6 +11,8 @@ namespace core = enenra::core;
   result.revision = 3U;
   result.project_storage.status = core::SystemSubsystemStatus::healthy;
   result.configuration.status = core::SystemSubsystemStatus::healthy;
+  result.authentication.status = core::SystemSubsystemStatus::healthy;
+  result.authentication.authority = core::AuthenticationAuthorityState::configured;
   result.inventory.status = core::SystemSubsystemStatus::healthy;
   result.station = core::SystemSubsystemStatus::healthy;
   return result;
@@ -49,6 +51,18 @@ TEST_CASE("blocking startup faults outrank degraded but usable subsystems") {
   snapshot.project_storage.status = core::SystemSubsystemStatus::failed;
   summary = core::summarize_system_health(snapshot);
   CHECK_EQ(summary.issue, core::SystemHealthIssue::project_storage_unavailable);
+}
+
+TEST_CASE("open owner authority is healthy while failed-closed authorization is blocking") {
+  core::SystemHealthSnapshot snapshot = healthy_snapshot();
+  snapshot.authentication.authority = core::AuthenticationAuthorityState::open;
+  CHECK_EQ(core::summarize_system_health(snapshot).status, core::SystemSubsystemStatus::healthy);
+
+  snapshot.authentication.status = core::SystemSubsystemStatus::failed;
+  snapshot.authentication.authority = core::AuthenticationAuthorityState::failed_closed;
+  const core::SystemHealthSummary summary = core::summarize_system_health(snapshot);
+  CHECK_EQ(summary.status, core::SystemSubsystemStatus::failed);
+  CHECK_EQ(summary.issue, core::SystemHealthIssue::authentication_unavailable);
 }
 
 TEST_CASE("inventory mismatch and incomplete startup have distinct summaries") {

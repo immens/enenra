@@ -76,6 +76,9 @@ Treat execution time and returned context as finite resources:
   stages ordered and use the documented local worker limit on a constrained host.
 - Default to compact stage/result/resource summaries. Preserve full output in a temporary log and surface a
   bounded tail on failure; request native verbose output only to diagnose that stage.
+- Keep repository-owned host tooling compatible with both macOS/BSD and Linux/GNU userlands using Bash
+  3.2-compatible syntax. Prefer Python's standard library where common CLI tools have incompatible flags;
+  literal `mktemp` templates must honor `TMPDIR` and end in `XXXXXX`.
 - Before a broad `rg`, `sed`, build, package-manager, or monitor call, obtain counts/paths/headings/top-N or
   otherwise bound its returned output. Expand only the exact files, IDs, sections, or time window needed.
 - Do not forward successful compiler/test progress as evidence; record the command, result, compact metrics,
