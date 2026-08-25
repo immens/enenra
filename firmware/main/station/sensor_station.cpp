@@ -10,6 +10,7 @@
 #include <span>
 #include <string_view>
 
+#include "diagnostics/cycle_log_format.h"
 #include "enenra/core/absolute_humidity.h"
 #include "enenra/core/aggregator.h"
 #include "enenra/core/attention.h"
@@ -22,33 +23,18 @@
 #include "enenra/core/sensor_registry.h"
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_control.h"
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
 #include "enenra/core/system_health.h"
-#include "enenra/platform/platform_diagnostics.h"
-#endif
-#if CONFIG_ENENRA_SERVICE_HISTORY
 #include "enenra/history/trend_history.h"
-#endif
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
-#include "enenra/web/status_runtime.h"
-#endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_runtime.h"
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
+#include "enenra/platform/platform_diagnostics.h"
 #include "enenra/presentation/rgb_led.h"
-#endif
-#include "diagnostics/cycle_log_format.h"
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
+#include "enenra/web/status_runtime.h"
 #include "platform/configuration_nvs.h"
-#endif
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
-#include "platform/project_nvs_partition.h"
-#if CONFIG_ENENRA_SERVICE_NETWORK
 #include "platform/network/esp_wifi_platform.h"
-#endif
+#include "platform/project_nvs_partition.h"
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
@@ -82,12 +68,8 @@ constexpr char kStationLogTag[] = "station";
 constexpr char kAggregatorLogTag[] = "aggregator";
 constexpr char kEvaluatorLogTag[] = "evaluator";
 constexpr char kDriverInputLogTag[] = "driver_input";
-#if CONFIG_ENENRA_SERVICE_HISTORY
 constexpr char kHistoryLogTag[] = "history";
-#endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
 constexpr char kNetworkLogTag[] = "network";
-#endif
 constexpr char kPhaseCanonical[] = "canonical";
 constexpr char kPhaseEvaluation[] = "evaluation";
 constexpr char kPhaseInput[] = "input";
@@ -97,9 +79,7 @@ constexpr char kPhaseSnapshot[] = "snapshot";
 constexpr char kPhaseSource[] = "source";
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
-#if CONFIG_ENENRA_SERVICE_NETWORK
 constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
-#endif
 
 // Monotonic scheduling and compile-time diagnostic selection.
 struct CycleId {
@@ -147,9 +127,7 @@ constexpr bool kAggregatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kAggregatorLogTag);
 constexpr bool kEvaluatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kEvaluatorLogTag);
-#if CONFIG_ENENRA_SERVICE_NETWORK
 constexpr bool kNetworkDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kNetworkLogTag);
-#endif
 #endif
 
 [[nodiscard]] core::MonotonicTimeMs monotonic_ms() noexcept {
@@ -593,14 +571,15 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   return true;
 }
 
-// ESP-IDF logging macros expand to nested control flow that inflates this metric.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 || \
+    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 || CONFIG_ENENRA_DRIVER_SPS30
 [[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
                                              const std::string_view family) noexcept {
   return std::ranges::any_of(
       inventory.devices.values(),
       [family](const core::InventoryDevice& item) { return item.driver_type.view() == family; });
 }
+#endif
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -684,18 +663,12 @@ struct DriverSlot {
   core::DriverState last_logged_state{core::DriverState::unavailable};
 };
 
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
 class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
-#if CONFIG_ENENRA_OUTPUT_RGB
   explicit StationConfigurationApplier(presentation::RgbStatusOutput& output) noexcept
       : output_(&output) {}
-#else
-  StationConfigurationApplier() = default;
-#endif
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
-#if CONFIG_ENENRA_OUTPUT_RGB
     std::uint8_t value{};
     if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
                                      value) ||
@@ -704,18 +677,12 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
     }
     output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
                                   monotonic_ms());
-#else
-    static_cast<void>(snapshot);
-#endif
     return true;
   }
 
  private:
-#if CONFIG_ENENRA_OUTPUT_RGB
   presentation::RgbStatusOutput* output_{};
-#endif
 };
-#endif
 
 // Keep the bounded lifetime orchestration state in static storage rather than on the station/main
 // stack. Declaration order also preserves the non-owning constructor dependencies between adjacent
@@ -725,22 +692,14 @@ struct StationRuntime {
   ProjectNvsPartition project_storage;
   NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
-#if CONFIG_ENENRA_OUTPUT_RGB
   presentation::RgbStatusOutput rgb_output{};
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   core::ConfigurationRegistry configuration_registry{};
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-#if CONFIG_ENENRA_OUTPUT_RGB
   StationConfigurationApplier configuration_applier{rgb_output};
-#else
-  StationConfigurationApplier configuration_applier{};
-#endif
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
-#endif
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
   core::SensorProviderRegistry sensor_providers{};
   core::SensorProviderRegistry rescan_sensor_providers{};
@@ -751,22 +710,16 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
-#if CONFIG_ENENRA_SERVICE_HISTORY
   history::TrendHistoryService trend_history{};
-#endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
   EspWifiPlatform network_platform;
   EspNetworkEntropy network_entropy{};
   network::NetworkRuntime network_runtime{network_platform, network_entropy};
   network::StationNetworkConfiguration network_configuration{};
   core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   bool network_started{};
-#endif
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   core::SystemHealthSnapshot system_health{};
   core::StationLoopDiagnostics station_loop_diagnostics{};
   bool inventory_reconciliation_attempted{};
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Ssd1306U8g2Output ssd1306_output{};
@@ -799,7 +752,6 @@ struct StationRuntime {
 #endif
 };
 
-#if CONFIG_ENENRA_SERVICE_NETWORK
 void publish_network_bootstrap(StationRuntime& runtime,
                                const core::MonotonicTimeMs now_ms) noexcept {
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -870,9 +822,7 @@ void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms
   service_network(runtime, monotonic_ms());
   return true;
 }
-#endif
 
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
 void observe_station_loop(StationRuntime& runtime,
                           const core::MonotonicTimeMs scheduled_deadline_ms,
                           const std::uint64_t cycle_started_us,
@@ -927,31 +877,22 @@ void finalize_system_health(StationRuntime& runtime, const bool station_ready) n
   ++runtime.system_health.revision;
   web::publish_system_health(runtime.system_health);
 }
-#endif
 
 // Startup discovery and accepted-inventory reconciliation.
 void wait_until_startup_deadline(StationRuntime& runtime,
                                  const core::MonotonicTimeMs deadline_ms) noexcept {
   while (monotonic_ms() < deadline_ms) {
     core::MonotonicTimeMs next_action_ms = deadline_ms;
-#if CONFIG_ENENRA_SERVICE_NETWORK
     if (runtime.network_started) {
       next_action_ms = std::min(next_action_ms, runtime.network_next_service_ms);
     }
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
     next_action_ms = std::min(next_action_ms, runtime.rgb_output.next_action_ms());
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     next_action_ms = std::min(next_action_ms, runtime.ssd1306_output.next_action_ms());
 #endif
     wait_until(next_action_ms);
-#if CONFIG_ENENRA_SERVICE_NETWORK
     service_network(runtime, monotonic_ms());
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(monotonic_ms());
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(monotonic_ms());
 #endif
@@ -1154,12 +1095,8 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.driver_count = 0U;
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   web::publish_status(nullptr);
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
   runtime.rgb_output.publish(nullptr, now_ms);
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
@@ -1212,9 +1149,7 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
 
 void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
   quiesce_station_for_system_control(runtime, now_ms);
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
   runtime.configuration_storage.close();
-#endif
   runtime.inventory_storage.close();
   const bool erased = runtime.project_storage.erase();
   static_cast<void>(runtime.system_control.complete_factory_reset(erased));
@@ -1296,17 +1231,13 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
   if (runtime.has_input_next_action) {
     deadline = std::min(deadline, runtime.input_next_action_ms);
   }
-#if CONFIG_ENENRA_OUTPUT_RGB
   deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
 #endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
   if (runtime.network_started) {
     deadline = std::min(deadline, runtime.network_next_service_ms);
   }
-#endif
   return deadline;
 }
 
@@ -1695,9 +1626,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     return false;
   }
 
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   runtime.inventory_reconciliation_attempted = true;
-#endif
   runtime.inventory_reconciliation =
       core::reconcile_inventory(*accepted, runtime.discovered_inventory.devices.values());
   if (runtime.inventory_reconciliation.status != core::InventoryReconciliationStatus::ok) {
@@ -1818,13 +1747,11 @@ void run_sensor_station() noexcept {
 
   const bool project_storage_ready = runtime.project_storage.initialize();
   const ProjectNvsSnapshot& project_storage = runtime.project_storage.snapshot();
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   runtime.system_health.revision = 1U;
   runtime.system_health.project_storage.status = project_storage_ready
                                                      ? core::SystemSubsystemStatus::healthy
                                                      : core::SystemSubsystemStatus::failed;
   runtime.system_health.project_storage.detail = project_storage.detail;
-#endif
   const std::string_view protection = to_string(project_storage.protection);
   const std::string_view storage_status = to_string(project_storage.status);
   if (project_storage_ready) {
@@ -1844,35 +1771,26 @@ void run_sensor_station() noexcept {
   }
   const bool application_storage_ready =
       project_storage_ready && runtime.inventory_storage.initialize();
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   runtime.system_health.inventory.status = application_storage_ready
                                                ? core::SystemSubsystemStatus::starting
                                                : core::SystemSubsystemStatus::failed;
   runtime.system_health.inventory.storage_detail =
       application_storage_ready ? 0U : runtime.inventory_storage.initialization_detail();
-#endif
   if (project_storage_ready && !application_storage_ready) {
     ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.inventory_storage.initialization_detail());
   }
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_SERVICE_NETWORK
-#if CONFIG_ENENRA_OUTPUT_RGB
   const auto product_brightness =
       static_cast<presentation::IndicatorBrightnessLevel>(CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
   runtime.rgb_output.set_brightness_level(product_brightness, monotonic_ms());
-#endif
   bool configuration_healthy = false;
   if (application_storage_ready && runtime.configuration_storage.initialize()) {
     core::ConfigurationRegistryStatus registration = core::ConfigurationRegistryStatus::ok;
-#if CONFIG_ENENRA_OUTPUT_RGB
     registration = presentation::register_rgb_configuration(runtime.configuration_registry,
                                                             product_brightness);
-#endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
     if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = network::register_network_configuration(runtime.configuration_registry);
     }
-#endif
     if (registration == core::ConfigurationRegistryStatus::ok) {
       const core::ConfigurationInitializeStatus configuration =
           runtime.configuration_service.initialize();
@@ -1892,7 +1810,6 @@ void run_sensor_station() noexcept {
                    : runtime.configuration_service.current()->generation,
                static_cast<unsigned>(runtime.configuration_registry.descriptors().size()),
                runtime.configuration_repository.last_storage_detail());
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
       if (configuration_healthy) {
         runtime.system_health.configuration.status = core::SystemSubsystemStatus::healthy;
       } else if (configuration == core::ConfigurationInitializeStatus::ready_safe_defaults) {
@@ -1909,7 +1826,6 @@ void run_sensor_station() noexcept {
               : runtime.configuration_service.current()->generation;
       runtime.system_health.configuration.storage_detail =
           runtime.configuration_repository.last_storage_detail();
-#endif
     } else {
       ESP_LOGE(kStationLogTag, "event=configuration.registration_failed status=%u",
                static_cast<unsigned>(registration));
@@ -1919,22 +1835,15 @@ void run_sensor_station() noexcept {
              "event=configuration.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.configuration_storage.initialization_detail());
   }
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   if (!runtime.system_health.configuration.initialization_available) {
     runtime.system_health.configuration.status = core::SystemSubsystemStatus::failed;
     runtime.system_health.configuration.storage_detail =
         runtime.configuration_storage.initialization_detail();
   }
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
   if (!configuration_healthy) {
     runtime.rgb_output.set_system_faults({.storage = true}, monotonic_ms());
   }
-#else
-  static_cast<void>(configuration_healthy);
-#endif
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   if (runtime.system_bus.initialize()) {
     static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
@@ -1944,16 +1853,12 @@ void run_sensor_station() noexcept {
              profile::kSystemI2cBusHardware.controller);
   }
 #endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
   const bool network_ready = initialize_network(runtime);
-#endif
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   if (!network_ready ||
       !web::start_status_server(runtime.trend_history, runtime.configuration_registry,
                                 runtime.configuration_service.current(), runtime.system_health)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
-#endif
 
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
@@ -1979,44 +1884,30 @@ void run_sensor_station() noexcept {
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", ENENRA_DIAGNOSTIC_LOG_TAGS);
 #endif
   const bool station_ready = application_storage_ready && initialize_station(runtime);
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   finalize_system_health(runtime, station_ready);
-#endif
   if (!station_ready) {
     runtime.bus.shutdown();
-#if CONFIG_ENENRA_OUTPUT_RGB || CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_SERVICE_NETWORK
-#if CONFIG_ENENRA_OUTPUT_RGB
     if (runtime.rgb_output.initialized()) {
       runtime.rgb_output.set_system_faults({.inventory = true, .storage = true}, monotonic_ms());
     }
-#endif
     while (true) {
       const core::MonotonicTimeMs now_ms = monotonic_ms();
       core::MonotonicTimeMs deadline = core::monotonic_deadline_after(now_ms, 1'000U);
-#if CONFIG_ENENRA_SERVICE_NETWORK
       if (runtime.network_started) {
         deadline = std::min(deadline, runtime.network_next_service_ms);
       }
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
       deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
 #endif
       wait_until(deadline);
       const core::MonotonicTimeMs service_ms = monotonic_ms();
-#if CONFIG_ENENRA_SERVICE_NETWORK
       service_network(runtime, service_ms);
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
       runtime.rgb_output.service(service_ms);
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       runtime.ssd1306_output.service(service_ms);
 #endif
     }
-#endif
     return;
   }
 
@@ -2025,12 +1916,8 @@ void run_sensor_station() noexcept {
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
-#if CONFIG_ENENRA_SERVICE_NETWORK
     service_network(runtime, now_ms);
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.service(now_ms);
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);
 #endif
@@ -2051,21 +1938,15 @@ void run_sensor_station() noexcept {
         runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
       web::publish_status(nullptr);
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
       runtime.rgb_output.publish(nullptr, now_ms);
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
       ESP_LOGE(kEvaluatorLogTag,
                ENENRA_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
       observe_station_loop(runtime, scheduled_deadline_ms, cycle_started_us, monotonic_us());
-#endif
       continue;
     }
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
@@ -2086,18 +1967,12 @@ void run_sensor_station() noexcept {
       ESP_LOGE(kStationLogTag, ENENRA_CYCLE_LOG_PREFIX "event=station.model_build_failed status=%u",
                runtime.cycle_id.value, kPhaseSnapshot, static_cast<unsigned>(station_model_status));
     }
-#if CONFIG_ENENRA_SERVICE_HISTORY
     if (station_model_status == core::StationModelStatus::ok) {
       const core::StationSnapshot* const published_model = runtime.station_model.current();
       if (published_model != nullptr) {
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
         const history::TrendHistoryStatus history_status =
             web::status_server_running() ? web::ingest_status_history(*published_model)
                                          : runtime.trend_history.ingest(*published_model);
-#else
-        const history::TrendHistoryStatus history_status =
-            runtime.trend_history.ingest(*published_model);
-#endif
         if (history_status == history::TrendHistoryStatus::restarted_after_time_discontinuity) {
           ESP_LOGW(kHistoryLogTag,
                    ENENRA_CYCLE_LOG_PREFIX "event=history.time_discontinuity action=reset",
@@ -2108,13 +1983,8 @@ void run_sensor_station() noexcept {
         }
       }
     }
-#endif
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
     web::publish_status(runtime.station_model.current());
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.publish(runtime.station_model.current(), now_ms);
 #endif
@@ -2140,9 +2010,7 @@ void run_sensor_station() noexcept {
         runtime.last_snapshot_log_ms = now_ms;
       }
     }
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
     observe_station_loop(runtime, scheduled_deadline_ms, cycle_started_us, monotonic_us());
-#endif
   }
 }
 

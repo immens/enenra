@@ -162,14 +162,14 @@ canonical or derived metric
 |---|---|
 | ARCH-001 | Display and evaluator components shall not access sensor registers or concrete driver implementations directly. |
 | ARCH-002 | Drivers shall not implement UI rendering, downstream publication, cross-sensor source selection, product-level indoor-environment assessment, or an external reference projection. |
-| ARCH-003 | Optional features and sensor drivers shall be selectable at build time through ESP-IDF configuration. |
-| ARCH-004 | Disabling an optional component shall exclude its code and inactive registry entries from the configured firmware image where supported by the toolchain. |
+| ARCH-003 | Sensor-driver families and the temporary OLED presentation adapter shall be selectable at build time through ESP-IDF configuration. HMAC-backed project-NVS protection shall remain an independent security build profile rather than a functional module selector. |
+| ARCH-004 | Disabling a sensor driver or the temporary OLED adapter shall exclude its implementation and inactive registrations from the configured firmware image where supported by the toolchain. RGB, history, network, Web, diagnostics, configuration, inventory, and the other current product services shall be mandatory and shall not expose functional inclusion settings. |
 | ARCH-005 | Firmware extensions shall be statically linked; the product shall not load executable modules at runtime. |
 | ARCH-006 | Runtime buffers, queues, registries, and histories shall have explicit finite bounds. |
 | ARCH-007 | Adding a sensor type shall require a driver provider, runtime driver, capability mapping, registry entry, build option, tests, and documentation; it shall not require sensor-specific changes to discovery orchestration, the scheduler, aggregator, evaluators, or UI. |
 | ARCH-008 | Product behavior shall not depend on an unbounded background task or unbounded dynamic allocation. |
 | ARCH-009 | Core, driver framework, device/capability/metric/evaluator registries, aggregator, pipeline infrastructure, and configuration framework shall be mandatory build components. |
-| ARCH-010 | Drivers, evaluators, and other optional PoC components shall be statically registered and removable from a build through ESP-IDF/Kconfig configuration. |
+| ARCH-010 | Sensor drivers and the temporary OLED adapter shall be statically registered and removable from a build through ESP-IDF/Kconfig configuration. Runtime configuration shall not be represented as another product-module build matrix. |
 | ARCH-011 | The project shall use one mono-repository for firmware, components, tests, and documentation; new support shall be delivered through source changes and a firmware release, not downloadable runtime modules. |
 | ARCH-012 | Deprecated drivers may remain in the repository but shall be disabled in maintained release profiles when they are no longer recommended hardware. |
 | ARCH-013 | PoC code shall use the same explicit component, driver, data, and test boundaries intended for the continuing platform; hardware-specific bring-up shortcuts shall not bypass those contracts. |

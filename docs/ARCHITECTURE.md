@@ -14,7 +14,7 @@ The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` th
 `firmware/` is the repository's one self-contained ESP-IDF project. Its
 `main/station/sensor_station.cpp` is the current product composition root and owns all long-lived bounded
 orchestration state. Fixed endpoint/capability composition data lives beside it in `station_profile.h`;
-private ESP-IDF I2C/NVS adapters live in `main/platform/`, build-selected network/Web adapters live in
+private ESP-IDF I2C/NVS adapters live in `main/platform/`, mandatory network/Web adapters live in
 their `main/platform/<service>/` target components, and target resource diagnostics live in
 `main/diagnostics/`. Hardware-independent contracts and processing live in
 `firmware/components/enenra_core`; optional physical-device implementations live in
@@ -59,13 +59,19 @@ flowchart LR
         model[StationModel]
     end
 
-    subgraph optional[build-time optional components]
+    subgraph optional[build-time optional sensor drivers]
         scd4x[firmware/drivers/scd4x]
         scd30[firmware/drivers/scd30]
         bosch[firmware/drivers/bme280_bmp280]
         sgp30[firmware/drivers/sgp30]
         sps30[firmware/drivers/sps30]
+    end
+
+    subgraph product[mandatory product services]
         rgb[rgb_status<br/>pure projection and RMT output]
+        history[trend history]
+        network[network runtime]
+        web[Web/API]
     end
 
     subgraph shared[shared protocol component]
@@ -79,8 +85,12 @@ flowchart LR
     diagnostics --> core
     main --> core
     main --> optional
+    main --> product
     rgb --> idf
     rgb --> model
+    history --> model
+    web --> model
+    network --> idf
     optional --> contracts
     scd4x --> sensirion
     scd30 --> sensirion
@@ -89,9 +99,11 @@ flowchart LR
 ```
 
 Dependency arrows point toward a dependency. `enenra_core` does not depend on ESP-IDF or a concrete sensor.
-The optional components expose only registration functions and the project-owned interfaces to `main`.
+Optional sensor drivers expose only registration functions and the project-owned interfaces to `main`.
 Kconfig removes a disabled driver's implementation and registration from the configured target source
-graph.
+graph. RGB, history, network, Web, diagnostics, configuration, inventory, and the other current product
+services are mandatory; only sensor drivers and the temporary SSD1306 adapter retain functional inclusion
+settings.
 
 ### Physical I2C roles
 
@@ -768,11 +780,10 @@ device/metric-count mismatch leaves no current generation, and `finish()` publis
 replacement. The model receives the accepted expected-capability mask and represents every accepted
 identity, including missing/replaced/unsupported health, without owning enrollment or replacement.
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
-owning contracts. The RGB and temporary SSD1306 subscribers are implemented as build-selected
-projection/output pairs and are serviced after complete-model publication without taking ownership of
-that model. When `ENENRA_SERVICE_HISTORY` is enabled, station composition calls the fixed trend service
-at the same post-publication boundary; disabling it removes both the call and its complete storage/source
-graph. No input runtime, external publisher, generic subscriber registry, or concurrent publication
+owning contracts. The mandatory RGB subscriber and build-selected temporary SSD1306 subscriber are
+projection/output pairs serviced after complete-model publication without taking ownership of that model.
+Station composition calls the mandatory fixed trend service at the same post-publication boundary. No
+input runtime, external publisher, generic subscriber registry, or concurrent publication
 mechanism is implemented. A future output's notification path cannot perform unbounded output I/O inline or
 transfer model ownership; a latest-state subscriber may coalesce superseded generations. Display pages
 normally remain projections owned inside one UI subscriber rather than becoming core-visible subscribers.
@@ -816,7 +827,7 @@ second sensor pipeline or a new owner of station truth:
   `WeatherSnapshot`. Weather is neither accepted sensor inventory nor a canonical local sensor source;
 - MQTT is a bounded output adapter over complete station generations and cannot own configuration,
   evaluation, inventory, or maintenance;
-- a build-selected trend-history service consumes complete station generations after publication and owns
+- a mandatory trend-history service consumes complete station generations after publication and owns
   one fixed 24-hour/five-minute ring for seven canonical metrics. Its compact column storage uses 112 bytes
   per bucket (32,256 bytes for the ring), keeps duplicate-observation and source-transition metadata in
   the same statically owned service, and remains below the 36 KiB construction guard. Web and a later
@@ -867,8 +878,8 @@ The implemented `NetworkRuntime` keeps station-link and captive-activation state
 dimensions and depends on project-owned `INetworkPlatform` and `INetworkEntropy` seams. It owns no task,
 timer, storage, Web handler, or ESP-IDF type. The private ESP-IDF adapter applies station/AP/AP+STA modes,
 RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events through an eight-entry static
-ring; one service step consumes at most eight events and reports saturating overflow. The adapter compiles
-behind `ENENRA_SERVICE_NETWORK`. During captive access it also advertises the AP as DNS and services a
+  ring; one service step consumes at most eight events and reports saturating overflow. The adapter is part
+  of the mandatory product composition. During captive access it also advertises the AP as DNS and services a
 bounded wildcard IPv4 responder from the same scheduler using one non-blocking socket and one fixed
 528-byte packet buffer. The ordinary development profile composes the adapter before sensor discovery
 and starts the read-only HTTP adapter after successful network initialization. A narrow network-owned

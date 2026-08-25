@@ -5,10 +5,7 @@
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
-
-#if CONFIG_ENENRA_SENSOR_STATION
 #include "station/sensor_station.h"
-#endif
 
 namespace {
 
@@ -24,9 +21,5 @@ extern "C" void app_main() {
            static_cast<int>(project_name.size()), project_name.data(), app->version,
            esp_get_idf_version(), CONFIG_ENENRA_BOARD_PROFILE_NAME);
 
-#if CONFIG_ENENRA_SENSOR_STATION
   enenra::station::run_sensor_station();
-#else
-  ESP_LOGW(kLogTag, "No sensor driver is enabled in this build profile");
-#endif
 }

@@ -16,9 +16,6 @@ DEFAULTS = (FIRMWARE / "sdkconfig.defaults").read_text(encoding="utf-8")
 NO_SENSORS = (FIRMWARE / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
 STATION = (FIRMWARE / "main/station/sensor_station.cpp").read_text(encoding="utf-8")
 STATION_PROFILE = (FIRMWARE / "main/station/station_profile.h").read_text(encoding="utf-8")
-MAIN_CMAKE = (FIRMWARE / "main/CMakeLists.txt").read_text(encoding="utf-8")
-APP_MAIN = (FIRMWARE / "main/app_main.cpp").read_text(encoding="utf-8")
-MAIN_KCONFIG = (FIRMWARE / "main/Kconfig.projbuild").read_text(encoding="utf-8")
 
 CONFIG_RE = re.compile(r"(?m)^\s*config\s+(ENENRA_DRIVER_[A-Z0-9_]+)\s*$")
 LIVE_CAPACITY_FIELDS = {
@@ -67,13 +64,6 @@ def fail(message: str, failures: list[str]) -> None:
     failures.append(message)
 
 
-def config_block(text: str, match: re.Match[str]) -> str:
-    next_match = re.search(r"(?m)^\s*(?:config|menu|endmenu)\b", text[match.end() :])
-    if next_match is None:
-        return text[match.start() :]
-    return text[match.start() : match.end() + next_match.start()]
-
-
 def configured_integer(text: str, symbol: str) -> int | None:
     match = re.search(rf"(?m)^CONFIG_{re.escape(symbol)}=(\d+)$", text)
     return int(match.group(1)) if match is not None else None
@@ -85,15 +75,6 @@ def main() -> int:
     drivers: list[tuple[Path, str]] = []
     expected_capacity_symbols: set[str] = set()
     declared_capacity_symbols: set[str] = set()
-
-    if not re.search(r"(?m)^\s*config\s+ENENRA_SENSOR_STATION\s*$", MAIN_KCONFIG):
-        fail("firmware/main/Kconfig.projbuild must define hidden ENENRA_SENSOR_STATION", failures)
-    for path, text in (
-        ("firmware/main/CMakeLists.txt", MAIN_CMAKE),
-        ("firmware/main/app_main.cpp", APP_MAIN),
-    ):
-        if "CONFIG_ENENRA_SENSOR_STATION" not in text:
-            fail(f"{path} must gate station composition with CONFIG_ENENRA_SENSOR_STATION", failures)
 
     for directory in sorted(path for path in DRIVERS.iterdir() if path.is_dir()):
         kconfig_path = directory / "Kconfig"
@@ -111,7 +92,6 @@ def main() -> int:
         drivers.append((directory, config))
         family = config.removeprefix("ENENRA_DRIVER_")
         config_token = f"CONFIG_{config}"
-        block = config_block(kconfig, matches[0])
         cmake = cmake_path.read_text(encoding="utf-8")
         production_text = "\n".join(
             path.read_text(encoding="utf-8")
@@ -142,8 +122,6 @@ def main() -> int:
                     failures,
                 )
 
-        if not re.search(r"(?m)^\s*select\s+ENENRA_SENSOR_STATION\s*$", block):
-            fail(f"{kconfig_path.relative_to(ROOT)}: {config} must select ENENRA_SENSOR_STATION", failures)
         if config_token not in cmake:
             fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
         if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
@@ -280,8 +258,8 @@ def main() -> int:
         station_source = (FIRMWARE / "main/station/sensor_station.cpp").resolve().as_posix()
         if station_source not in default_graph:
             fail("default target graph does not compile firmware/main/station/sensor_station.cpp", failures)
-        if station_source in no_sensors_graph:
-            fail("no-sensors target graph still compiles firmware/main/station/sensor_station.cpp", failures)
+        if station_source not in no_sensors_graph:
+            fail("no-sensors target graph must retain mandatory station composition", failures)
 
         for field, compile_definition in CAPACITY_FIELDS.items():
             default_definition = f"-D{compile_definition}={default_capacity_totals[field]}"

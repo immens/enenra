@@ -1,8 +1,8 @@
 # Project memory
 
-Last updated: 2026-08-23
+Last updated: 2026-08-25
 
-SRS baseline: draft v0.68, connected standalone iteration, not approved
+SRS baseline: draft v0.72, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -50,7 +50,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 ## Toolchain and implementation constraints
 
 - Native `idf.py` through `./tools/idf.sh` with ESP-IDF v6.0.2 is the only canonical target build graph.
-  PlatformIO and parallel dependency graphs are excluded.
+  PlatformIO and a second dependency/task graph are excluded; safe independent work uses native tool
+  parallelism under `DEC-131` while dependent outer stages remain ordered.
 - `firmware/` is the self-contained ESP-IDF project inside the wider product monorepository. Root `tools/`
   remain the stable entry points; target composition, private ESP-IDF adapters, and target diagnostics live
   under `firmware/main/{station,platform,diagnostics}`. Future PCB, schematic, and enclosure artifacts own
@@ -58,13 +59,16 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - Project application/domain code is C++20 without exceptions or RTTI. Production ownership is bounded
   and allocation-free: no owning dynamic STL, recurring heap allocation, recursion, or private recurring
   driver tasks.
-- Optional drivers/services use positive Kconfig flags and must disappear from the source graph when
-  disabled. Sensor-path capacities derive from enabled-driver metadata rather than a global maximum.
+- Optional sensor drivers and the temporary OLED use positive Kconfig flags and disappear from the source
+  graph when disabled. Other current product services are mandatory. Sensor-path capacities derive from
+  enabled-driver metadata rather than a global maximum.
 - The ordinary image is INFO-only. `tools/idf-debug.sh <tag[,tag...]|all>` compiles selected project DEBUG
   call sites without runtime tag machinery or unrelated ESP-IDF DEBUG output. UART/monitor defaults are
   576000.
-- Use `./tools/check.sh quick` while iterating and `./tools/check.sh full` before handoff. Do not commit,
-  push, rewrite history, or discard unrelated changes without explicit owner direction.
+- Use concise `./tools/check.sh quick` while iterating and `./tools/check.sh full` for production-code,
+  build/dependency, toolchain, or release/sign-off work. `--verbose` is diagnostic only; failure keeps a
+  bounded tail and complete temporary log. Do not commit, push, rewrite history, or discard unrelated work
+  without explicit owner direction.
 
 ## Durable architecture facts
 
@@ -91,8 +95,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   complete `StationModel` generations, and remains outside core/evaluators.
 - One presentation-independent schema-2 configuration registry owns build-derived fixed entry/value
   capacities and atomic generations. Network contributes one validated Personal station profile
-  (four settings/880 bytes); secret reads expose only configured state. Real credentials remain blocked
-  until the accepted HMAC-NVS release path is provisioned and verified.
+  (four settings/880 bytes); secret reads expose only configured state. Plaintext credentials are permitted
+  only in explicitly identified development builds; maintained release acceptance remains blocked until the
+  HMAC-NVS path is provisioned and verified.
 - Inventory uses two complete CRC/schema/length/generation records in the 32 KiB `enenra_data` NVS partition.
   Both at-most-834-byte records are read sequentially through one scratch blob; no active-slot marker is
   authoritative. First absence enrolls all positively identified compiled devices. Corrupt/incompatible/
@@ -105,27 +110,11 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   technical inspection, and offline configuration/recovery. Human-facing outputs may omit unsupported
   detail but cannot contradict shared environmental, health, urgency, factor, or action semantics. Final
   display acceptance uses full-scale rendering on the selected physical panel rather than pixel mockups
-  alone. RGB/display/Web/MQTT are build-selected subscribers to complete model generations; output-specific
-  behavior remains in each adapter.
+  alone. Current RGB and Web adapters are mandatory subscribers; the temporary OLED and sensor drivers are
+  build-selectable, MQTT remains future work, and output-specific behavior stays inside each adapter.
 
-## Current implementation snapshot
-
-- SCD41, SCD30, BME280, SGP30, SPS30, temporary OLED, and optional RGB output are integrated and observed
-  on the reference hardware. The host suite contains 19 CTest executables. SPS30 `not_ready` during its
-  internal-cleaning-length gap is not an error.
-- Software supports SCD40/SCD41/SCD42/SCD43 through one variant-profiled `scd4x` driver; only SCD41 has
-  been physically verified. SCD30 is a separate family and driver.
-- The ordinary profile builds one five-device, 16-capability current station view and persists the accepted
-  five-device inventory. First enrollment and subsequent valid generation-1 reload/reconciliation were
-  observed on target.
-- The selected N16R8 layout keeps 32 KiB system NVS, 32 KiB project NVS, 8 KiB OTA metadata, 128 KiB
-  reserved coredump space, and two 4 MiB OTA app slots without a factory app.
-- Resource proposals are estimated first from static storage, dependency closure, cadence/work, and
-  ownership/stack. The full gate fingerprints profile-sensitive inputs, incrementally builds the default
-  target when unchanged, and rebuilds both default/no-sensors profiles only when that contract changes;
-  `./tools/check-build-profiles.sh measure` forces clean paired attribution for final acceptance.
-- Inventory, variable-value configuration, the bounded network coordinator/ESP-IDF radio-IP adapter, and
-  local captive-credential projection are complete. Radio composition, Web, protected credentials, and history remain later.
+Current implementation state, exact resource evidence, and next work live only in `STATUS.md` and `PLAN.md`;
+do not duplicate their fast-changing snapshot here.
 
 ## Unresolved decisions worth checking first
 

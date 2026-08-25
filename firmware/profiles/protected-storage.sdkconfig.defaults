@@ -1,0 +1,3 @@
+# Compile the independently selected protected-storage path for static/release evidence.
+CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y
+CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0

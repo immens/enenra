@@ -1,5 +1,4 @@
-# This target-only adapter is selected by the early Kconfig-derived component graph. Disabled
-# profiles therefore omit both this implementation and ESP-IDF's HTTP-server dependency closure.
+# Mandatory target-only adapter for the local Web service.
 idf_component_register(
     SRCS "web_status_http.cpp"
     INCLUDE_DIRS "."

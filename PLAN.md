@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-25
 
-Plan status: no implementation task is active; the next bounded slice requires selection.
+Plan status: no implementation task is active.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,50 +24,17 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| NET-WEB-BRINGUP-01 | `complete` | Composed and target-verified captive/LAN Web in the ordinary plaintext development build |
-| SYSTEM-DIAGNOSTICS-DETAIL-01 | `complete` | Read-only build/reset/on-demand resource details and a dedicated Web diagnostics view |
-| SYSTEM-DIAGNOSTICS-STATE-01 | `complete` | Read-only system/startup diagnostics contract, Web route, and Status-page fault disclosure |
-| NET-STANDARD-SERVICES-01 | `complete` | Pinned mDNS and explicit/default SNTP policy without DHCP option 42; the superseded option-114 path was removed by the active task |
-| ENG-CORE-CRC32-01 | `complete` | One shared allocation-free IEEE CRC32 implementation without changing persisted bytes |
-| ENG-COMPONENT-ASSESSMENT-01 | `complete` | Require an existing-component assessment before implementing reusable infrastructure |
-| SEC-PROTECTED-NVS-01 | `complete` | Build-selected fail-closed HMAC protection for the project NVS partition without implicit eFuse writes |
-| NET-BOOTSTRAP-PRESENTATION-01 | `complete` | Bounded local projection of the volatile captive SSID/passphrase and bootstrap state |
-| NET-RUNTIME-01 | `complete` | Bounded Wi-Fi coordinator and ESP-IDF station/captive radio/IP adapter |
-| NET-CONFIG-01 | `complete` | Fixed-capacity variable values, one secret-safe station profile, and transactional codec/storage behavior |
-| REQ-NETWORK-PROFILE-01 | `complete` | Exact DHCP/static, reconnect, DNS, and SNTP behavior before network implementation |
-| REQ-WEB-BOOTSTRAP-01 | `complete` | Bounded first-slice Web stack, owner-authentication/PoP, and captive-AP contracts |
-| WEB-STATUS-01 | `complete` | Optional read-only status/history HTTP routes and the reproducibly generated bundled status page |
-| WEB-CONFIG-READ-01 | `complete` | Secret-redacted enabled-registry API and read-only ordinary/expert settings presentation |
-| DATA-HISTORY-01 | `complete` | Fixed-capacity 24-hour volatile trend history over complete StationModel generations for Web and later display charts |
-| CFG-REGISTRY-01 | `complete` | Fixed-capacity configuration registry and transactional persisted indicator-brightness setting |
-| ENG-ENENRA-NAME-01 | `complete` | Adopted Enenra across public text and current technical project identifiers without rewriting historical requirement IDs |
-| REQ-ENV-ASSESSMENT-01 | `complete` | Separate Room condition from formal AQI/IAQI and make GO IAQS/WHO AQG optional external references |
-| REQ-CONNECTED-01 | `complete` | Promoted the connected standalone boundary, shared configuration ownership, full LAN/captive Web role, Wi-Fi/time policy, and secret-handling requirements into the active baseline |
-| SYSTEM-CONTROL-01 | `complete` | Presentation-independent controlled rescan, inventory proposal acceptance/rejection, and confirmed project-storage factory-reset orchestration |
-| OUTPUT-SSD1306-WIDTH-01 | `complete` | Physically accepted 25-column OLED projection with expanded right-aligned value fields |
-| SPS30-RANGE-QUALITY-01 | `complete` | Preserve credible SPS30 values outside manufacturer-guaranteed ranges as explicitly degraded data without sensor recovery |
-| OUTPUT-SSD1306-UX-02 | `complete` | Physically accepted fixed-column, evaluator-ranked OLED summary with separate environmental/device/data tokens |
-| OUTPUT-SSD1306-01 | `complete` | Optional fixed 128x64 SSD1306 StationModel summary on local-system I2C1 |
-| HW-SCD4X-VERIFY-01 | `complete` | Flashed the audited default image, re-enrolled the renamed inventory identities, and verified the complete physical sensor path |
-| ENG-REFERENCE-AUDIT-01 | `complete` | Audited maintained drivers against pinned official implementations, made family naming precise, and extended the common SCD4x path to SCD40/SCD41/SCD42/SCD43 |
-| ENG-CODE-STRUCTURE-01 | `complete` | Firmware-owned monorepo subtree and lower-context source organization |
-| OUTPUT-RGB-01 | `complete` | Verified on-board RGB mapping and optional complete-model subscriber; later observations reopen defects only |
-| HW-I2C-ROLES-01 | `complete` | Separate sensor and local-system I2C controller roles in the reference profile |
-| HW-RTC-CONTRACT-01 | `complete` | DS3231/system-bus/wall-clock contract and physical arrival criteria |
-| UX-CONTRACT-01 | `complete` | Role-oriented local presentation scenarios and cross-output semantic consistency |
-| ENG-CONTEXT-01 | `complete` | Bounded human/AI documentation context with preserved history and traceability |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
-| PERSIST-INVENTORY-01 | `complete` | Transactional accepted inventory, reconciliation, partition profile, and target evidence |
 
 Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
-and open `Q-*` items first.
+and open `Q-*` items first. Historical task IDs, scopes, and completion evidence remain searchable in the
+[`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
 ## Active task
 
-No implementation task is active. `NET-WEB-BRINGUP-01` completed with repository gates, target startup,
-iOS captive auto-opening, direct-address access, and unknown-path redirect evidence; its packet is archived
-in [`docs/archive/NET_WEB_BRINGUP_01.md`](docs/archive/NET_WEB_BRINGUP_01.md). Before selecting the next
-slice, check whether `Q-CFG-002`/`Q-CFG-005` block a bounded Web configuration-mutation task.
+None. Select the next bounded phase 7 item only after checking its SRS requirements and blocking `Q-*`
+entries. Completion evidence for `ENG-CONTEXT-AUDIT-01` is archived in
+[`docs/archive/ENG_CONTEXT_AUDIT_01.md`](docs/archive/ENG_CONTEXT_AUDIT_01.md).
 
 ## Blocked task summary: `REQ-I2C-01`
 

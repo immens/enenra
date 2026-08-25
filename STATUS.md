@@ -4,55 +4,40 @@ Last updated: 2026-08-25
 
 Stage: phase 7 implementation
 
-Active item: none; `NET-WEB-BRINGUP-01` is complete.
+Active item: none.
 
 ## Current outcome
 
-Enenra publishes complete `StationModel` generations containing canonical measurements, derived/input
-feedback, room assessment/action, and independent accepted-device health. Maintained sensor support covers
-SCD40/SCD41/SCD42/SCD43, SCD30, BME280/BMP280, SGP30, and SPS30. The reference breadboard has observed
-SCD41, SCD30, BME280, SGP30, and SPS30 on sensor I2C0 GPIO5/GPIO6. Local-system I2C1 GPIO15/GPIO7 runs the
-temporary SSD1306 at 400 kHz. RTC and final display/input await hardware decisions or delivery.
-
-The fixed-capacity configuration registry, project-NVS owner, and inventory service provide transactional
-settings, secret-redacted reads, accepted-device reconciliation/rescan, and confirmed project-data reset.
-The ordinary development composition deliberately uses plaintext project NVS; the maintained release path
-requires pre-provisioned HMAC protection under `SEC-003`/`Q-SEC-003`.
-
-The connected development composition now starts the bounded network coordinator, ESP-IDF Wi-Fi adapter,
-24-hour volatile trend service, and read-only Web service. An unconfigured target starts
-`Enenra-XXXXXX` with a fresh volatile eight-digit WPA2 passphrase shown on the local bootstrap display.
-The adapter owns ESP-IDF system-NVS initialization, bounded station/captive transitions, mDNS
-`enenra-XXXXXX.local`, and explicit/default SNTP policy. During captive access it advertises the AP as
-DNS, services a fixed-buffer wildcard IPv4 responder from the shared network loop, and stops that responder
-with the AP. Unknown HTTP paths receive a non-empty non-cacheable redirect to `/`; HTTPS is not
-intercepted, client auto-opening remains best effort, and direct AP-address access remains supported.
-Non-conforming DHCP option 114 advertisement has been removed.
-
-The Web slice exposes current station, streamed trend history, configuration, system health, and platform
-diagnostics. Its bundled Preact/uPlot client renders Status, read-only ordinary/expert Settings, and
-Diagnostics. It is bounded to eight ordinary handlers plus one 404 fallback, six sockets, a 6,144-byte
-server stack, and fixed serializer buffers. Configuration/inventory persistence share one allocation-free
-CRC-32/ISO-HDLC implementation. The completed RGB and temporary SSD1306 projections are unchanged.
-
-The engineering workflow now makes an official-component check a visible pre-implementation gate for
-applicable ESP32 work: inspect the exact pinned ESP-IDF source/examples and official Espressif Component
-Registry, then record `use`/`adapt`/`reject` in the active task packet. The current task rejected
-`esp_wifi_service` 0.5.3 because adopting it would replace accepted single-profile/storage/runtime/Web
-ownership with an unauthenticated provisioning subsystem and require a maintained fork. Pinned official
-captive-portal implementations remain reference material for the narrow compatible behavior.
+- Complete fixed-capacity `StationModel` generations carry canonical measurements, derived/input feedback,
+  Room condition/action, and independent accepted-device health. Maintained drivers cover SCD4x, SCD30,
+  BME280/BMP280, SGP30, and SPS30; all five reference devices have been observed on sensor I2C0 GPIO5/GPIO6.
+  Local-system I2C1 GPIO15/GPIO7 runs the temporary SSD1306. RTC and final display/input remain pending.
+- One mandatory product graph composes station, transactional configuration/inventory, diagnostics, volatile
+  24-hour trends, network/captive runtime, bundled Web, RGB, and optional temporary SSD1306. Captive and LAN
+  access expose current state, history, secret-redacted settings, and diagnostics through bounded services.
+  Ordinary development NVS is explicitly plaintext; maintained release protection remains `SEC-003`/
+  `Q-SEC-003`.
+- Tooling performs the official-component assessment before applicable implementation, cleans and validates
+  the complete source path through one full gate, uses safe native parallelism, and bounds routine output while
+  preserving complete failure logs. It now continuously checks structural context health and provides bounded
+  event-driven audit/gate metrics. Functional build flags remain only for drivers and temporary SSD1306; HMAC
+  NVS is an independent security profile.
 
 ## Current verified baseline
 
 - Toolchain: native ESP-IDF v6.0.2, ESP32-S3, project C++20 without exceptions or RTTI.
 - Flash: separate system/project NVS, OTA metadata, coredump reserve, and two 4 MiB app slots.
-- Current ordinary connected target build succeeds at 1,000,336 bytes (`0xF4390`), leaving 76% of either
-  app slot free; the captive compatibility slice adds 512 bytes to the previously flashed
-  whole image.
-- All 22 normal and sanitized host executables pass, including bounded captive-DNS vectors. Clang-Tidy,
-  formatting, context policy, graph/exclusion checks, fresh default/no-sensors target builds, and the
-  complete quick/full repository gates pass.
-- The ordinary 1,000,336-byte image is flashed on the reference target. A reset observed through UART
+- Current ordinary connected target build succeeds at 1,000,336 bytes (`0xF4390`), protected-storage at
+  1,009,424 bytes, and no-sensors at 925,264 bytes. The driver/OLED dependency closure is 75,072 bytes;
+  the ordinary image leaves 76% of either app slot free.
+- All 22 normal and sanitized host executables pass, including bounded captive-DNS vectors. Clang-Tidy over
+  54 translation units, formatting, context policy, protected-storage, reproducible Web assets,
+  graph/exclusion checks, fresh default/no-sensors target builds, and the complete quick/full repository
+  gates pass from clean build trees.
+- Efficient-tooling policy and context routing pass at 3,982 / 4,600 live words. Always-read repository
+  context (`AGENTS.md` + `STATUS.md` + `PLAN.md`) is 19,992 bytes, 26% below its pre-audit size. The active
+  Markdown audit reports zero exact cross-document duplicate-prose candidates and 125 valid local links.
+- The previously connected ordinary image is flashed on the reference target. A reset observed through UART
   confirmed SoftAP/DHCP, `network.captive_dns_started` at `192.168.4.1:53`, the registered HTTP redirect
   fallback, valid five-device inventory reconciliation, and normal sensor acquisition without reboot or
   watchdog failure. Owner testing on iOS confirmed delayed automatic captive-page opening, direct
@@ -69,5 +54,5 @@ captive-portal implementations remain reference material for the narrow compatib
 
 ## Exact next action
 
-Select the next bounded implementation packet. First determine whether `Q-CFG-002`/`Q-CFG-005` must be
-resolved before a Web configuration-mutation slice; do not change the development computer's network state.
+Select the next bounded phase 7 item after checking its SRS requirements and blocking `Q-*` entries. No
+firmware or target verification was required for the completed context-workflow changes.

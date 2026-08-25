@@ -3,7 +3,6 @@ menu "Indoor environment sensor drivers"
     config ENENRA_DRIVER_SCD4X
         bool "Enable the SCD4x driver family"
         default y
-        select ENENRA_SENSOR_STATION
         help
             Compile the SCD40/SCD41/SCD42/SCD43 provider, shared runtime
             driver, and current target

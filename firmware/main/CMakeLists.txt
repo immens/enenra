@@ -1,21 +1,17 @@
-set(main_source_directories ".")
+set(main_source_directories "." "platform" "station")
+set(main_excluded_sources)
+if(NOT CONFIG_ENENRA_OUTPUT_SSD1306)
+    list(APPEND main_excluded_sources "platform/ssd1306_u8g2.cpp")
+endif()
 set(main_required_components
     enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 ssd1306_summary esp_app_format
     esp_driver_gpio esp_driver_i2c esp_psram esp_system esp_timer freertos log network_service nvs_flash
-    diagnostics trend_history web_status
+    diagnostics trend_history web_status network web
 )
-if("$ENV{ENENRA_NETWORK_COMPONENT_GRAPH}" STREQUAL "TRUE")
-    list(APPEND main_required_components network)
-endif()
-if("$ENV{ENENRA_WEB_STATUS_COMPONENT_GRAPH}" STREQUAL "TRUE")
-    list(APPEND main_required_components web)
-endif()
-if(CONFIG_ENENRA_SENSOR_STATION)
-    list(APPEND main_source_directories "platform" "station")
-endif()
 
 idf_component_register(
     SRC_DIRS ${main_source_directories}
+    EXCLUDE_SRCS ${main_excluded_sources}
     INCLUDE_DIRS "."
     REQUIRES ${main_required_components}
     PRIV_REQUIRES efuse nvs_sec_provider

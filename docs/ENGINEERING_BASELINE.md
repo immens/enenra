@@ -85,27 +85,30 @@ materially easier to review.
 - Project C++ headers use `.h` and implementations use `.cpp`.
 - ESP-IDF components use `SRC_DIRS` so production source additions do not require a per-file list. Host
   production libraries use CMake `CONFIGURE_DEPENDS`; test executable entry points remain explicit.
-- Optional features use positive Kconfig names by subsystem (`ENENRA_DRIVER_*`, `ENENRA_EVALUATOR_*`,
-  `ENENRA_SERVICE_*`). A flag is added with real implementation/profile code, not as an empty placeholder.
-- Disabling a feature removes its implementation directories, composition calls, and inactive
+- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family flags and the
+  temporary OLED adapter. HMAC-backed project-NVS protection is an independent security profile. RGB,
+  history, network, Web, diagnostics, configuration, inventory, and the other current product services
+  are mandatory and expose no functional inclusion flag.
+- Disabling a retained feature removes its implementation directories, composition calls, and inactive
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
-  excluded. The hidden `ENENRA_SENSOR_STATION` composition flag is selected by every enabled driver, while a
-  project-owned analyzer verifies all driver integration points. Default-all and no-sensors target builds
-  cover maintained integration and exclusion without an exponential flag matrix.
+  excluded. Station composition remains present and derives its fixed capacities from enabled drivers,
+  while a project-owned analyzer verifies all driver integration points. Default and no-sensors target
+  builds cover driver/OLED integration and exclusion without an exponential flag matrix.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
-  documentation, default target compilation, and optional-component exclusion. `CONTRIBUTING.md` owns the
+  documentation, default target compilation, and driver/OLED exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
 - Maintained target profiles compile for size (`-Os`) while retaining ELF debug information. The ordinary
   image compiles project logging at INFO and keeps ESP-IDF runtime per-tag mutation disabled, avoiding its
   linked-list/cache and RAM cost. An isolated development profile may compile DEBUG diagnostics for one
   selected stable project tag, a comma-separated set of tags, or all project-owned call sites;
   unselected owners and ESP-IDF subsystems retain the ordinary level, and raw/high-rate DEBUG call sites
-  and strings do not enter the ordinary image. The ordinary full gate fingerprints Kconfig, CMake,
-  profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity. An
-  unchanged fingerprint incrementally rebuilds the default image and reuses validated no-sensors graph
-  evidence; a changed fingerprint rebuilds both profiles and refreshes attribution. Explicit `measure`
-  mode always performs paired clean builds and reports the complete image delta separately from
+  and strings do not enter the ordinary image. The focused target-profile gate fingerprints Kconfig,
+  CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
+  An unchanged fingerprint incrementally rebuilds the default image and reuses validated no-sensors
+  driver/OLED exclusion evidence; a changed fingerprint rebuilds both profiles and refreshes attribution.
+  The complete repository gate first cleans every maintained build output and therefore exercises the
+  fresh path end to end. Explicit `measure` mode always performs paired clean builds and reports the complete image delta separately from
   component/object code, read-only data, and static RAM. Dependency-closure delta is never presented as
   the size of one driver, and cached evidence is never reported as a fresh exact delta.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
@@ -444,20 +447,18 @@ measured decision, hash/license review, and the full repository gate.
   owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
   releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to six handlers, six
   sockets, a 6,144-byte stack, and 5-second send/receive timeouts. The generated three-asset gzip payload
-  is 32,724 bytes and project-owned target-adapter state is 10,000 bytes. The complete all-optional image
+  is 32,724 bytes and project-owned target-adapter state is 10,000 bytes. The complete ordinary image
   is 478,384 bytes;
   final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
-- The first optional network implementation slices are project-owned, host-testable value/policy and
+- The first network implementation slices are project-owned, host-testable value/policy and
   configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
   reconnect timing, captive candidate/handover state, and one bounded Personal station profile without
   ESP-IDF types, tasks, queues, or radio I/O. Three maximum-length SNTP names dominate the exact 784-byte
   encoded IP/time value; SSID, passphrase, hidden flag, and that value contribute 880 setting bytes total.
   Validation is bounded to one complete settings transaction. Public reads redact the passphrase to only
-  configured/unconfigured. `ENENRA_SERVICE_NETWORK=n` excludes project network sources, direct Wi-Fi/IP
-  sources, Wi-Fi/IP dependency discovery/compilation/linking, runtime symbols, and all four descriptor/
-  arena contributions from maintained target images. One early project-level CMake helper reads the same
-  authoritative `sdkconfig`/ordered defaults solely to bridge legacy minimal-build discovery; it is not a
-  second user-facing flag. The ordinary development profile may persist credentials in explicitly
+  configured/unconfigured. Network, history, Web, and their ESP-IDF dependency closure are part of every
+  maintained product composition; there is no service-selection helper or second build graph. The
+  ordinary development profile may persist credentials in explicitly
   reported plaintext project NVS; only a maintained release credential/protection claim remains prohibited
   until the accepted HMAC-NVS path is provisioned and verified.
 - The network runtime slice adds a fixed coordinator over `INetworkPlatform` and `INetworkEntropy`. Station
@@ -471,16 +472,14 @@ measured decision, hash/license review, and the full repository gate.
   identifies an authenticated HTTPS CAPPORT API, which Enenra does not provide. The adapter pins official
   `espressif/mdns` 1.11.3. The managed mDNS responder retains its default 4,096-byte
   internal task stack and SDK-owned heap; ESP-IDF SNTP owns its small service allocation without a project
-  wait semaphore. These costs exist only when the optional adapter is linked and initialized. Ordinary
+  wait semaphore. These costs are part of the mandatory product graph. Ordinary
   development composition requires local captive-passphrase presentation but is independent from the
   HMAC-NVS release provisioning path.
-- Clang-Tidy and the focused GCC optional-target check share one non-product profile that enables every
-  implemented optional component. Run the GCC profile after changes to optional production code, its
-  Kconfig/CMake or dependency boundary, and before release/sign-off; documentation, host-only, and
-  unrelated mandatory-code changes do not require it. This prevents disabled source files from being
-  checked without their real target flags/include paths while avoiding an exponential product matrix.
-  That gate also requires the Web JSON, generated assets, target HTTP adapter, and ESP-IDF HTTP symbols in
-  the enabled graph. The default/no-sensors profile gate rejects those sources and symbols when disabled.
+- Clang-Tidy and the focused GCC protected-storage check share one non-product profile that selects the
+  HMAC-backed project-NVS path while retaining the mandatory product graph. Run it after changes to the
+  protected storage path, its Kconfig/CMake or dependency boundary, and before release/sign-off. Default
+  and no-sensors target checks vary only driver/OLED inclusion and derive every sensor capacity from those
+  settings; Web/network/history inclusion no longer creates another profile dimension.
 - Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
   session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
   password, firmware, maintenance/destructive, and locally confirmed operations remain separate. An
@@ -507,12 +506,11 @@ measured decision, hash/license review, and the full repository gate.
   Exact block selection, owner-run burn command, pre/post readout, plaintext project-data erase/enrollment,
   and passive-flash evidence remain `Q-SEC-003`; no maintained release may accept persistent credentials
   before that procedure passes. Factory reset erases project data only and never alters eFuse state.
-- The optional history service is outside core/evaluators and consumes only complete `StationModel`
+- The mandatory volatile history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
   uses a 112-byte columnar bucket (32,256 bytes for the ring) and stays below the 36 KiB compile-time
   object guard including active metadata. It has no project allocation, per-client backlog, or PSRAM
-  dependency and is completely lost on reset. `ENENRA_SERVICE_HISTORY` removes its source, static storage,
-  and station-composition call when disabled. Long-term history remains external.
+  dependency and is completely lost on reset. Long-term history remains external.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
@@ -587,11 +585,51 @@ measured decision, hash/license review, and the full repository gate.
 ## Developer and agent workflow
 
 Ease of performing the correct operation is a P0 engineering concern for people, cloud agents, and open
-local models. Required workflows shall be discoverable in the repository, use one staged validation entry
-point, request native build-tool parallelism without a checked-in machine-specific worker count, and avoid
-parallel dependency or command graphs. A new quality tool is accepted only when it adds distinct actionable
-signal or materially simplifies work at low setup, execution, suppression, and maintenance cost. CI shall
-invoke the same checked-in gate used locally.
+local models. Required workflows shall be discoverable in the repository and use one staged validation
+entry point. Independent work inside a tool shall use its native parallel scheduler by default when output
+is deterministic, host resource use is reasonable, and no shared mutable state or dependency ordering makes
+concurrency unsafe. Dependent outer stages remain ordered; constrained hosts receive a local worker-limit
+override rather than a checked-in machine-specific count. Do not introduce a second parallel task runner.
+A new quality tool is accepted only when it adds distinct actionable signal or materially simplifies work
+at low setup, execution, suppression, and maintenance cost. CI shall invoke the same checked-in gate used
+locally.
+
+`./tools/clean.sh` is the sole repository cleanup entry point. It delegates ESP-IDF trees to pinned
+`idf.py fullclean`, cleans configured host CMake objects through their generated clean targets, and removes
+only reproducibly generated Web output. ESP-IDF `fullclean` also removes managed-component material, so a
+subsequent target configure verifies restoration from the committed lock; source, SDK configuration, lock
+files, npm packages, and unrecognized directories remain preserved. `./tools/check.sh full` invokes it
+before all host, static, Web, and fresh target checks. A failed configure that never produced a CMake cache
+uses a deletion fallback only for the command's explicit repository build-root allowlist; discovered DEBUG
+paths still fail closed. Focused commands remain available for iterative diagnosis.
+
+Routine successful automation shall emit only a bounded stage/result/resource summary. Compiler, test,
+static-analysis, search, package-manager, and monitor progress is diagnostic data, not acceptance evidence;
+complete native streaming is opt-in. On failure, preserve the original status, print a bounded relevant tail,
+and retain the complete temporary log when practical. Broad repository queries first report counts, paths,
+headings, or top-N candidates and expand only selected IDs/sections. This treats human attention and model
+context as finite engineering resources without hiding failure evidence.
+
+The ordinary context gate continuously checks fixed word budgets, local Markdown targets, live-plan queue
+state, and the cold-start-memory ownership boundary. Its bounded `audit` mode additionally reports active
+document totals, the ten largest documents, concentration of lines over 300 columns, and exact normalized
+prose repeated across documents. Size, long-line, and repetition results are review candidates rather than
+automatic architecture decisions. Exact token counts vary by model and encoding, so words and UTF-8 bytes
+are the reproducible hard metrics; model token estimates may be diagnostic only.
+
+Run the semantic context/document review at a phase boundary, after five to ten completed substantive task
+packets, after adding/removing an authority or routing document, when the closed-task live set reaches 85%
+of any checked budget, after a repeated routing/context-compaction/oversized-output incident, and before a
+release. That review decides whether ownership is unique, authority or behavior conflicts exist, routed
+packs are still minimal, long tables remain justified, and content belongs live, split, or archived. No
+mechanical similarity score may silently resolve those questions.
+
+The aggregate `tools/check.sh` gate implements that policy by emitting one status line per successful stage.
+On failure it preserves the complete temporary log and prints its last 120 lines. Use `--verbose` to stream
+native output, or invoke a focused `tools/check-*.sh` command while diagnosing. `--metrics` adds per-stage
+elapsed time and, in concise mode, the number of child-output bytes captured instead of forwarded. Focused
+Clang-Tidy is also concise by default because its runner otherwise emits one complete command per
+translation unit.
 
 Operational commands and contributor rules are owned by [`CONTRIBUTING.md`](../CONTRIBUTING.md); agent
 startup and task routing are owned by [`AGENTS.md`](../AGENTS.md). The root `.editorconfig`, `.clang-format`,
@@ -603,7 +641,8 @@ here would create a second workflow contract.
 Native ESP-IDF `idf.py` v6.0.2 is the sole canonical build/test frontend (`DEC-036`). The checked-in
 wrapper selects Ninja by default so target compilation uses its native parallel scheduler; an explicit
 `-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
-from the first scaffold.
+from the first scaffold. Static analysis uses the pinned toolchain's `run-clang-tidy` with automatic logical-
+CPU parallelism; `ENENRA_CLANG_TIDY_JOBS` is the local positive worker-limit override for constrained hosts.
 
 The decision used evidence checked on 2026-08-18:
 

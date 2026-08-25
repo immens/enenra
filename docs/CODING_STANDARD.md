@@ -118,10 +118,11 @@ needed; review template/static-polymorphism use for duplicated code size.
 
 ## Build-time features
 
-- Optional production features are positive Kconfig booleans. Names use `ENENRA_DRIVER_*`, `ENENRA_EVALUATOR_*`,
-  `ENENRA_SERVICE_*`, or another reviewed subsystem prefix.
-- Every `ENENRA_DRIVER_*` sensor component selects the hidden `ENENRA_SENSOR_STATION` composition symbol and
-  declares all five hidden `ENENRA_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
+- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family booleans and the
+  temporary `ENENRA_OUTPUT_SSD1306` adapter. HMAC project-NVS protection is a separate security profile,
+  not a functional module selector. Do not add a switch for a mandatory product service.
+- Every `ENENRA_DRIVER_*` sensor component declares all five hidden
+  `ENENRA_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
   profile. It satisfies every integration point in `DRIVER_INTEGRATION.md`. The project-owned analyzer
   enforces the mechanical portion; do not replace it with an exponential matrix of arbitrary flag
   combinations.

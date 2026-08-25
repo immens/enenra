@@ -15,11 +15,11 @@ main/
 components/
     enenra_core/                mandatory hardware-independent contracts and processing
     sensirion_i2c/           shared Sensirion word/CRC protocol support
-    rgb_status/              optional presentation projection and physical RGB adapter
+    rgb_status/              mandatory presentation projection and physical RGB adapter
     ssd1306_summary/         optional temporary 128x64 summary/bootstrap projection
-    network_service/         optional host-testable network configuration/runtime policy
-    trend_history/           optional fixed 24-hour volatile canonical-metric ring
-    web_status/              optional host-tested JSON projection and target-neutral Web seam
+    network_service/         mandatory host-testable network configuration/runtime policy
+    trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
+    web_status/              mandatory host-tested JSON projection and target-neutral Web seam
 drivers/<family>/            optional sensor-family components and private protocol/runtime code
 web/                         pinned Preact/uPlot sources and deterministic embed generator
 profiles/                    additive maintained Kconfig variants
@@ -31,7 +31,7 @@ are documented in [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md); driver a
 [`../docs/DRIVER_INTEGRATION.md`](../docs/DRIVER_INTEGRATION.md).
 
 Do not create a new top-level component root merely to mirror a C++ namespace. Mandatory reusable code,
-optional device families, presentation components, product composition, and target adapters already have
+optional device families and the temporary OLED, mandatory product composition, and target adapters already have
 distinct build/dependency boundaries above. Split a file only when the extracted unit has a cohesive owner
 or reduces cross-concern context without exposing private state or adding runtime indirection.
 
@@ -41,7 +41,7 @@ The default development image opens `enenra_data` as plaintext and must not be u
 credential protection. `ENENRA_STORAGE_HMAC_PROTECTION=y` compile-selects the fail-closed protected path;
 `ENENRA_STORAGE_HMAC_KEY_ID=0..5` identifies a key that must already exist as a read-protected `HMAC_UP`
 eFuse key. The firmware verifies and consumes that key but never creates or writes one. The maintained
-all-optional profile selects key ID 0 only to compile and link this path; do not treat that profile as a
+protected-storage profile selects key ID 0 only to compile and link this path; do not treat that profile as a
 provisioning command or flash it to an unprovisioned board expecting storage to open.
 
 Production block selection, owner-run irreversible provisioning, project-data erase/enrollment, and
@@ -50,18 +50,16 @@ build as a maintained release. An explicitly plaintext local-development build m
 credentials and may be shared as a development artifact, but it provides no at-rest secret protection.
 Confirmed factory reset always erases `enenra_data` only; it cannot reset or replace an eFuse key.
 
-Connected feature selection is orthogonal to this storage choice. The ordinary development composition
-enables the complete implemented Network/History/Web graph with plaintext project NVS; the maintained
-release selects the same product behavior with HMAC protection. The network adapter manages
-ESP-IDF's default `nvs` partition for
+Both builds include networking, history and the Web app. Development builds use plaintext
+project NVS. The release build uses HMAC protection. The network adapter manages ESP-IDF's default `nvs` partition for
 Wi-Fi. Project settings stay in a separate partition.
-`all-optional` and `no-sensors` remain engineering verification profiles rather than additional
-user-facing product variants.
+`protected-storage` verifies the security path. `no-sensors` verifies only sensor-driver/OLED exclusion
+and derived sensor capacity; neither is a user-facing product variant.
 
-## Read-only Web status profile
+## Read-only Web status service
 
-`ENENRA_SERVICE_WEB_STATUS=y` requires the network and volatile-history components and adds the private
-ESP-IDF HTTP adapter under `main/platform/web/`. The checked-in client sources live under `web/`; Vite
+The mandatory Web service uses the network and volatile-history components and the private ESP-IDF HTTP
+adapter under `main/platform/web/`. The checked-in client sources live under `web/`; Vite
 distribution files, npm packages, and generated C++ byte arrays are ignored outputs. Use the root command
 to validate the lock file, types, and byte-identical double build:
 
@@ -74,5 +72,5 @@ best effort, while the AP address remains the supported fallback.
 ./tools/check-web-assets.sh
 ```
 
-The all-optional target gate additionally proves that the Web/API/HTTP graph links when enabled. Default
-and no-sensors profile checks prove that the same sources and ESP-IDF HTTP symbols disappear when disabled.
+The default, no-sensors and protected-storage builds all link the Web service and HTTP adapter.
+The last build also checks that they link with HMAC-backed storage.

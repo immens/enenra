@@ -142,14 +142,13 @@ and platform failures. Bootstrap content has display priority over the retained 
 withdrawal immediately schedules replacement by that summary. The projector owns wording and geometry,
 not network policy, persistence, or state transitions.
 
-## Composition and exclusion
+## Composition
 
-`ENENRA_SERVICE_NETWORK` compiles the coordinator and target adapter. The ordinary development profile
-enables it together with volatile history and the read-only Web service while explicitly keeping project
-NVS plaintext. Captive versus station mode follows the validated stored profile; it is not another build
-variant. Maintained release artifacts select HMAC-backed project storage independently and remain gated by
-the provisioning/readout acceptance in `Q-SEC-003`. No development or network startup path changes an
-eFuse.
+The coordinator, target adapter, volatile history, and Web service are mandatory product components. The
+ordinary development profile explicitly keeps project NVS plaintext. Captive versus station mode follows
+the validated stored profile; it is not another build variant. Maintained release artifacts select
+HMAC-backed project storage independently and remain gated by the provisioning/readout acceptance in
+`Q-SEC-003`. No development or network startup path changes an eFuse.
 
 Network initialization precedes sensor discovery so captive status is available during longer sensor
 warm-up. Web starts only after network initialization succeeds. The same scheduler continues to service
@@ -157,18 +156,11 @@ network/bootstrap output during discovery waits, ordinary acquisition, and a sen
 fault. A complete published `StationModel` is ingested into the same fixed trend service whether or not
 the HTTP adapter is currently available.
 
-The optional target graph pins `espressif/mdns` 1.11.3. Its managed runtime owns the standard responder
+The target graph pins `espressif/mdns` 1.11.3. Its managed runtime owns the standard responder
 task and heap; project-owned network policy, URI/server strings, events, and snapshots remain fixed
-capacity. This cost exists only when the optional network adapter is linked and initialized and must be
-included in final connected-hardware heap/stack evidence.
-
-ESP-IDF's legacy minimal-build discovery resolves component requirements before project Kconfig values
-are available to component CMake code. A small project-level CMake helper therefore reads the authoritative
-`sdkconfig` or ordered `SDKCONFIG_DEFAULTS` inputs before `project()`. It selects the optional component
-graph from the same `ENENRA_SERVICE_NETWORK` setting; there is no second user-facing build flag. When the
-setting is off, neither the project network sources nor the ESP Wi-Fi/IP dependency closure is discovered,
-compiled, or linked. The paired default/no-sensors profile gate proves positive composition and negative
-source/map exclusion without enumerating every optional-feature combination.
+capacity. This mandatory cost must be included in final connected-hardware heap/stack evidence. The
+default and no-sensors profiles compile the same network/history/Web dependency graph; no early Kconfig
+bridge or service-selection profile exists.
 
 The reference target run on 2026-08-24 started captive AP `Enenra-XXXXXX`, DHCP, mDNS, the eight-route Web
 server, OLED bootstrap projection, and all five accepted sensor paths without reset or stack overflow.

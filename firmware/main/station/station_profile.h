@@ -64,37 +64,38 @@ inline constexpr core::ProbeEndpoint kSgp30Endpoint{kSensorLogicalBusId, 0x58};
 inline constexpr core::ProbeEndpoint kSps30Endpoint{kSensorLogicalBusId, 0x69};
 #endif
 
-inline constexpr auto kI2cEndpointProfiles = std::to_array<I2cEndpointProfile>({
+inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> kI2cEndpointProfiles{
+    {
 #if CONFIG_ENENRA_DRIVER_SGP30
-    {.address = 0x58,
-     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x58,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
 #if CONFIG_ENENRA_DRIVER_SCD30
-    {.address = 0x61,
-     .scl_speed_hz = kScd30ClockHz,
-     .scl_wait_us = kScd30SclWaitUs,
-     .transaction_timeout_ms = kScd30TransactionTimeoutMs},
+        {.address = 0x61,
+         .scl_speed_hz = kScd30ClockHz,
+         .scl_wait_us = kScd30SclWaitUs,
+         .transaction_timeout_ms = kScd30TransactionTimeoutMs},
 #endif
 #if CONFIG_ENENRA_DRIVER_SCD4X
-    {.address = 0x62,
-     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x62,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
 #if CONFIG_ENENRA_DRIVER_SPS30
-    {.address = 0x69,
-     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x69,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
-    {.address = 0x76,
-     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
-    {.address = 0x77,
-     .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-     .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x76,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x77,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
-});
+    }};
 static_assert(kI2cEndpointProfiles.size() == core::kSensorEndpointCapacity);
 
 inline constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({

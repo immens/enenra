@@ -53,19 +53,36 @@ it can materially change interfaces, hardware, stored data, security, or accepta
 
 ## Execution workflow
 
-Work on one bounded `PLAN.md` item at a time.
+For a substantive repository change, work on one bounded `PLAN.md` item at a time. Read-only analysis,
+status answers, and a truly trivial non-contract edit do not require task-packet/status churn; they still
+follow document authority and validation proportional to their impact.
 
 1. Identify the task, SRS IDs, dependencies, and blocking `Q-*` items.
-2. Before platform, protocol, driver, UI-runtime, storage, security, or build infrastructure code, inspect
-   the exact pinned ESP-IDF sources/examples and relevant official Espressif Component Registry entries.
-   Record candidates and `use`/`adapt`/`reject` in the task packet; do not begin implementation without
-   this official-component check. Search manufacturer and third-party sources when the task warrants it.
+2. Before substantively implementing reusable platform, protocol, driver, UI-runtime, storage, security, or
+   build infrastructure that could reasonably have an established implementation, inspect the exact pinned
+   ESP-IDF sources/examples and relevant official Espressif Component Registry entries. Record candidates
+   and `use`/`adapt`/`reject` in the task packet. Tiny local transformations and project-only orchestration
+   with no plausible registry facility are exempt; search manufacturer/third-party sources when warranted.
 3. Put the item in progress in `PLAN.md`/`STATUS.md` before substantive implementation.
 4. Define observable acceptance checks.
 5. Implement the smallest coherent vertical slice without unrelated cleanup or speculative framework.
 6. Run narrow checks while iterating and the required broader gate before handoff.
 7. Update traceability and every document made stale by the change.
 8. Record outcome, checks, remaining risks, and exact next action in `STATUS.md`.
+
+Treat execution time and returned context as finite resources:
+
+- Use a tool's native parallel scheduler for independent work when deterministic and safe; keep dependent
+  stages ordered and use the documented local worker limit on a constrained host.
+- Default to compact stage/result/resource summaries. Preserve full output in a temporary log and surface a
+  bounded tail on failure; request native verbose output only to diagnose that stage.
+- Before a broad `rg`, `sed`, build, package-manager, or monitor call, obtain counts/paths/headings/top-N or
+  otherwise bound its returned output. Expand only the exact files, IDs, sections, or time window needed.
+- Do not forward successful compiler/test progress as evidence; record the command, result, compact metrics,
+  and relevant warnings instead.
+- Run `./tools/check-context.sh audit` at the `DEC-132` phase/task-count/authority/budget/incident/release
+  triggers. Treat long lines and exact duplicates as review candidates; only a context-aware review may
+  decide semantic conflict, document ownership, routing value, or archive/split changes.
 
 For local-model delegation, supply exactly one task packet using the `PLAN.md` template. Require changed
 files, checks/results, unresolved assumptions, risks, and a short handoff; review it against the SRS.
@@ -140,6 +157,12 @@ Canonical target commands:
 ./tools/idf.sh build
 ```
 
+On macOS under the filesystem/process sandbox, a fresh ESP-IDF Component Manager configure calls
+`psutil` process discovery and macOS `sysctl()`, which the sandbox denies. Run fresh target configure/build
+gates with the narrow host approval for the exact checked-in command instead of first retrying them inside
+the sandbox. This is an execution-environment permission boundary, not a project dependency failure; do
+not patch the installed ESP-IDF Python environment or disable Component Manager to bypass it.
+
 Focused target DEBUG is build-time selected without runtime tag machinery:
 
 ```sh
@@ -163,3 +186,7 @@ default/no-sensors exclusion evidence selected by a profile-sensitive fingerprin
 `./tools/check-build-profiles.sh measure` to force clean paired builds and exact resource attribution at
 release/sign-off or after an estimate identifies a material uncertainty. Neither gate implies flashing
 hardware.
+
+The aggregate gates are concise by default under `DEC-131`. On failure, inspect the bounded tail and preserved
+complete temporary log; use `./tools/check.sh <mode> --verbose` or the named focused check only when its native
+output is needed.

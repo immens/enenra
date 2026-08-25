@@ -1,7 +1,4 @@
-# This directory is an optional ESP-IDF component as well as the private
-# target-adapter subtree. The project root selects it only when
-# ENENRA_SERVICE_NETWORK is enabled, so its Wi-Fi/netif dependency closure is
-# absent from disabled builds.
+# Mandatory private target adapter for the station network service.
 idf_component_register(
     SRC_DIRS "."
     INCLUDE_DIRS "."

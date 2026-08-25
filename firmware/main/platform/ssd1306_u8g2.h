@@ -8,13 +8,10 @@
 #include <cstdint>
 #include <limits>
 
-#include "sdkconfig.h"
-
-#if CONFIG_ENENRA_SERVICE_NETWORK
 #include "enenra/presentation/ssd1306_bootstrap.h"
-#endif
 #include "enenra/presentation/ssd1306_summary.h"
 #include "platform/esp_i2c_bus.h"
+#include "sdkconfig.h"
 #include "u8g2.h"
 
 namespace enenra::station {
@@ -31,10 +28,8 @@ class Ssd1306U8g2Output final {
   [[nodiscard]] bool initialize(EspI2cMasterBus& bus, const I2cEndpointProfile& endpoint,
                                 core::MonotonicTimeMs now_ms) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms) noexcept;
-#if CONFIG_ENENRA_SERVICE_NETWORK
   void publish_bootstrap(const network::NetworkBootstrapPresentationSnapshot* snapshot,
                          core::MonotonicTimeMs now_ms) noexcept;
-#endif
   void service(core::MonotonicTimeMs now_ms) noexcept;
   void shutdown() noexcept;
 
@@ -58,9 +53,7 @@ class Ssd1306U8g2Output final {
   [[nodiscard]] bool render(const presentation::Ssd1306TextFrame& frame) noexcept;
 
   presentation::Ssd1306SummaryContent content_{};
-#if CONFIG_ENENRA_SERVICE_NETWORK
   presentation::Ssd1306TextFrame bootstrap_frame_{};
-#endif
   presentation::Ssd1306TextFrame rendered_frame_{};
   u8g2_t u8g2_{};
   EspI2cMasterBus* bus_{};
@@ -73,9 +66,7 @@ class Ssd1306U8g2Output final {
   core::IoResult last_io_;
   bool initialized_{};
   bool has_content_{};
-#if CONFIG_ENENRA_SERVICE_NETWORK
   bool has_bootstrap_{};
-#endif
   bool has_rendered_frame_{};
   bool transfer_failed_{};
 };

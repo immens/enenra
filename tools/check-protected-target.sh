@@ -4,16 +4,16 @@ set -euo pipefail
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
-readonly build_directory="${project_root}/build-profile-all-optional"
+readonly build_directory="${project_root}/build-profile-protected-storage"
 readonly profile_config="${build_directory}/sdkconfig"
-readonly profile_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/all-optional.sdkconfig.defaults"
+readonly profile_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
 readonly mode="${1:-incremental}"
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/check-optional-target.sh [incremental|clean]
+Usage: ./tools/check-protected-target.sh [incremental|clean]
 
-  incremental  Reconfigure and incrementally GCC-build the all-optional ESP32-S3 target profile.
+  incremental  Reconfigure and incrementally GCC-build the protected-storage ESP32-S3 profile.
   clean        Remove generated state first; use for release/sign-off or stale-profile diagnosis.
 EOF
 }
@@ -47,21 +47,9 @@ esac
     reconfigure
 "${project_root}/tools/idf.sh" -B "${build_directory}" build
 
-if ! rg -q '^CONFIG_ENENRA_SERVICE_NETWORK=y$' "${profile_config}"; then
-    echo "The all-optional profile did not enable the network service." >&2
-    exit 1
-fi
-if ! rg -q '^CONFIG_ENENRA_SERVICE_HISTORY=y$' "${profile_config}"; then
-    echo "The all-optional profile did not enable the trend-history service." >&2
-    exit 1
-fi
-if ! rg -q '^CONFIG_ENENRA_SERVICE_WEB_STATUS=y$' "${profile_config}"; then
-    echo "The all-optional profile did not enable the read-only Web service." >&2
-    exit 1
-fi
 if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
     ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then
-    echo "The all-optional profile did not compile the protected project-NVS path." >&2
+    echo "The protected-storage profile did not compile the protected project-NVS path." >&2
     exit 1
 fi
 if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then
@@ -71,29 +59,29 @@ fi
 if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
     "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' "${build_directory}/build.ninja"; then
-    echo "The all-optional target graph does not compile the network runtime and adapter." >&2
+    echo "The protected-storage target graph does not compile the network runtime and adapter." >&2
     exit 1
 fi
 if ! rg -q '^CONFIG_LWIP_SNTP_MAX_SERVERS=3$' "${profile_config}" ||
     rg -q '^CONFIG_LWIP_DHCP_GET_NTP_SRV=y$' "${profile_config}"; then
-    echo "The all-optional profile does not preserve the explicit/default-only SNTP policy." >&2
+    echo "The protected-storage profile does not preserve the explicit/default-only SNTP policy." >&2
     exit 1
 fi
 if ! rg -q 'managed_components/espressif__mdns/.+\.c' "${build_directory}/build.ninja" ||
     ! rg -a -q 'esp_netif_sntp_init' "${build_directory}/esp-idf/network/libnetwork.a" ||
     ! rg -a -q 'mdns_hostname_set' "${build_directory}/esp-idf/network/libnetwork.a"; then
-    echo "The all-optional target graph does not compile mDNS and the SNTP target adapter." >&2
+    echo "The protected-storage target graph does not compile mDNS and the SNTP target adapter." >&2
     exit 1
 fi
 if ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
     "${build_directory}/build.ninja"; then
-    echo "The all-optional target graph does not compile the local bootstrap projection." >&2
+    echo "The protected-storage target graph does not compile the local bootstrap projection." >&2
     exit 1
 fi
 if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
     "${build_directory}/build.ninja" ||
     ! rg -q '_ZN6enenra7history19TrendHistoryService' "${build_directory}/enenra.map"; then
-    echo "The all-optional target graph does not compile and link trend history." >&2
+    echo "The protected-storage target graph does not compile and link trend history." >&2
     exit 1
 fi
 if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
@@ -110,26 +98,26 @@ if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
     ! rg -q 'stream_station_json' "${build_directory}/enenra.map" ||
     ! rg -q 'stream_platform_diagnostics_json' "${build_directory}/enenra.map" ||
     ! rg -q 'stream_configuration_json' "${build_directory}/enenra.map"; then
-    echo "The all-optional target graph does not compile and link the Web API, assets, and HTTP adapter." >&2
+    echo "The protected-storage target graph does not compile and link the Web API, assets, and HTTP adapter." >&2
     exit 1
 fi
 if [[ ! -f "${project_root}/build-web-assets/web_assets.cpp" ]]; then
-    echo "The all-optional target graph did not generate the embedded Web assets." >&2
+    echo "The protected-storage target graph did not generate the embedded Web assets." >&2
     exit 1
 fi
 if ! rg -q 'esp-idf/esp_wifi/libesp_wifi\.a' "${build_directory}/build.ninja" ||
     ! rg -q 'esp-idf/esp_netif/libesp_netif\.a' "${build_directory}/build.ninja"; then
-    echo "The all-optional target graph does not contain the expected Wi-Fi/IP dependencies." >&2
+    echo "The protected-storage target graph does not contain the expected Wi-Fi/IP dependencies." >&2
     exit 1
 fi
 if ! rg -q 'main/platform/project_nvs_partition\.cpp' "${build_directory}/build.ninja" ||
     ! rg -q 'nvs_sec_provider_register_hmac' "${build_directory}/enenra.map" ||
     ! rg -q 'nvs_flash_secure_init_partition' "${build_directory}/enenra.map"; then
-    echo "The all-optional target graph does not contain protected project-NVS initialization." >&2
+    echo "The protected-storage target graph does not contain protected project-NVS initialization." >&2
     exit 1
 fi
 
 image_bytes="$(wc -c < "${build_directory}/enenra.bin" | tr -d ' ')"
 web_asset_bytes="$(rg -o 'std::array<std::uint8_t, [0-9]+' \
     "${project_root}/build-web-assets/web_assets.cpp" | awk '{sum += $2} END {print sum + 0}')"
-echo "All-optional target profile passed (${mode}, image=${image_bytes} B, embedded_web=${web_asset_bytes} B)."
+echo "Protected-storage target profile passed (${mode}, image=${image_bytes} B, embedded_web=${web_asset_bytes} B)."

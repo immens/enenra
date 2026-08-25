@@ -1,13 +1,5 @@
 menu "Indoor environment station"
 
-    config ENENRA_SENSOR_STATION
-        bool
-        default n
-        help
-            Internal composition flag selected by every enabled sensor driver.
-            Do not set it directly; driver integration checks enforce the
-            select contract.
-
     config ENENRA_BOARD_PROFILE_NAME
         string "Reference board profile name"
         default "ai-s3-devkitc1-n16r8"
@@ -92,33 +84,6 @@ menu "Indoor environment station"
             Supplements the temporary module/breadboard wiring. Final populated
             bus pull-up ownership remains an electrical acceptance item.
 
-    config ENENRA_SERVICE_NETWORK
-        bool "Enable the station-network policy service"
-        default n
-        help
-            Compile the allocation-free station/captive coordinator, profile
-            policy, and private ESP-IDF radio/IP adapter. The ordinary
-            development composition uses explicitly plaintext project NVS;
-            maintained releases select HMAC protection independently.
-
-    config ENENRA_SERVICE_HISTORY
-        bool "Enable the volatile 24-hour trend-history service"
-        default n
-        help
-            Compile the allocation-free ring of 288 five-minute buckets for
-            the seven accepted canonical trend capabilities. The complete
-            history is volatile and consumes less than 36 KiB internal RAM.
-
-    config ENENRA_SERVICE_WEB_STATUS
-        bool "Enable the read-only local Web status/configuration service"
-        default n
-        depends on ENENRA_SERVICE_NETWORK && ENENRA_SERVICE_HISTORY
-        help
-            Compile the private current-station, streamed trend-history, and
-            secret-redacted configuration JSON projections plus their HTTP
-            adapter and generated bundled client. Every state-changing route
-            remains a separate task.
-
     config ENENRA_STORAGE_HMAC_PROTECTION
         bool "Protect project NVS with a pre-provisioned HMAC eFuse key"
         default n
@@ -142,12 +107,10 @@ menu "Indoor environment station"
 
     config ENENRA_CAPACITY_NETWORK_SETTINGS
         int
-        default 4 if ENENRA_SERVICE_NETWORK
-        default 0
+        default 4
 
     config ENENRA_CAPACITY_NETWORK_SETTING_BYTES
         int
-        default 880 if ENENRA_SERVICE_NETWORK
-        default 0
+        default 880
 
 endmenu

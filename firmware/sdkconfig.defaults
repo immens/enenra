@@ -46,7 +46,6 @@ CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
 # CONFIG_LOG_TAG_LEVEL_IMPL_CACHE_AND_LINKED_LIST is not set
 
 # Maintained sensor-first profile.
-CONFIG_ENENRA_OUTPUT_RGB=y
 CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3
 CONFIG_ENENRA_OUTPUT_SSD1306=y
 CONFIG_ENENRA_SSD1306_CONTRAST=128
@@ -56,10 +55,7 @@ CONFIG_ENENRA_DRIVER_BME280_BMP280=y
 CONFIG_ENENRA_DRIVER_SGP30=y
 CONFIG_ENENRA_DRIVER_SPS30=y
 
-# Ordinary local-development composition: all currently implemented connected services are enabled,
-# while project NVS remains explicitly plaintext. Maintained release artifacts select HMAC protection
-# through their separate release configuration and provisioning procedure.
-CONFIG_ENENRA_SERVICE_NETWORK=y
-CONFIG_ENENRA_SERVICE_HISTORY=y
-CONFIG_ENENRA_SERVICE_WEB_STATUS=y
+# Ordinary local-development composition uses the mandatory connected product graph while project NVS
+# remains explicitly plaintext. Maintained release artifacts select HMAC protection through their
+# separate release configuration and provisioning procedure.
 # CONFIG_ENENRA_STORAGE_HMAC_PROTECTION is not set

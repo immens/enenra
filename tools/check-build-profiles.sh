@@ -138,14 +138,6 @@ assert_partition_profile() {
 }
 
 assert_profile_contract() {
-    if ! rg -q '^CONFIG_ENENRA_SENSOR_STATION=y$' "${default_config}"; then
-        echo "The default profile did not derive CONFIG_ENENRA_SENSOR_STATION." >&2
-        exit 1
-    fi
-    if ! rg -q '^CONFIG_ENENRA_OUTPUT_RGB=y$' "${default_config}"; then
-        echo "The default profile did not enable the RGB output." >&2
-        exit 1
-    fi
     if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
         echo "The default profile did not enable the temporary SSD1306 output." >&2
         exit 1
@@ -154,29 +146,10 @@ assert_profile_contract() {
         echo "The default profile did not retain the accepted bright RGB bench level." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_ENENRA_SENSOR_STATION=y$' "${no_sensors_config}"; then
-        echo "The no-sensors profile unexpectedly enables CONFIG_ENENRA_SENSOR_STATION." >&2
-        exit 1
-    fi
-    if rg -q '^CONFIG_ENENRA_OUTPUT_RGB=y$' "${no_sensors_config}"; then
-        echo "The minimal no-sensors profile unexpectedly enables the RGB output." >&2
-        exit 1
-    fi
     if rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
-        echo "The minimal no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
+        echo "The no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
-    local connected_symbol
-    for connected_symbol in ENENRA_SERVICE_NETWORK ENENRA_SERVICE_HISTORY ENENRA_SERVICE_WEB_STATUS; do
-        if ! rg -q "^CONFIG_${connected_symbol}=y$" "${default_config}"; then
-            echo "The default development profile did not enable CONFIG_${connected_symbol}." >&2
-            exit 1
-        fi
-        if rg -q "^CONFIG_${connected_symbol}=y$" "${no_sensors_config}"; then
-            echo "The minimal no-sensors profile unexpectedly enables CONFIG_${connected_symbol}." >&2
-            exit 1
-        fi
-    done
     if rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${default_config}"; then
         echo "The ordinary development profile unexpectedly enables HMAC protection." >&2
         exit 1
@@ -188,16 +161,6 @@ assert_profile_contract() {
     assert_partition_profile "${default_config}"
     assert_partition_profile "${no_sensors_config}"
 
-    if ! rg -q 'components/rgb_status/rgb_status/rgb_led.cpp' \
-        "${default_build_directory}/build.ninja"; then
-        echo "The default graph does not compile the RGB adapter." >&2
-        exit 1
-    fi
-    if rg -q 'components/rgb_status/rgb_status/(rgb_led|rgb_status)\.cpp' \
-        "${no_sensors_build_directory}/build.ninja"; then
-        echo "The minimal graph still compiles the disabled RGB implementation." >&2
-        exit 1
-    fi
     if ! rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
         "${default_build_directory}/build.ninja" ||
         ! rg -q 'main/platform/ssd1306_u8g2\.cpp' "${default_build_directory}/build.ninja"; then
@@ -206,81 +169,11 @@ assert_profile_contract() {
     fi
     if rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
         "${no_sensors_build_directory}/build.ninja"; then
-        echo "The minimal graph still compiles the disabled SSD1306 implementation." >&2
+        echo "The no-sensors graph still compiles the disabled SSD1306 implementation." >&2
         exit 1
     fi
     if rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/enenra.map"; then
-        echo "The minimal image still links U8g2 symbols." >&2
-        exit 1
-    fi
-    if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'components/network_service/network_service/captive_dns\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'main/platform/network/captive_dns_responder\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' \
-        "${default_build_directory}/build.ninja"; then
-        echo "The default development graph does not compile network runtime, captive DNS, bootstrap, and adapter." >&2
-        exit 1
-    fi
-    if rg -q 'components/network_service/network_service/(captive_dns|network_(configuration|profile|runtime|transition))\.cpp|components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp|main/platform/network/(captive_dns_responder|esp_wifi_platform)\.cpp' \
-        "${no_sensors_build_directory}/build.ninja"; then
-        echo "The minimal graph still compiles the disabled network policy or bootstrap projection." >&2
-        exit 1
-    fi
-    if ! rg -q 'esp_wifi_init|esp_netif_init|esp_netif_sntp_init|mdns_init' \
-        "${default_build_directory}/enenra.map"; then
-        echo "The default development image does not link the Wi-Fi/IP/discovery dependency closure." >&2
-        exit 1
-    fi
-    if ! rg -q '_ZN6enenra7network14NetworkRuntime10initialize' \
-        "${default_build_directory}/enenra.map" ||
-        ! rg -q '_ZN6enenra7station15EspWifiPlatform10initialize' \
-        "${default_build_directory}/enenra.map"; then
-        echo "The default development image does not compose the network runtime and target adapter." >&2
-        exit 1
-    fi
-    if rg -q 'esp_wifi_init|esp_netif_init|esp_netif_sntp_init|mdns_init' \
-        "${no_sensors_build_directory}/enenra.map"; then
-        echo "The minimal image still links the disabled Wi-Fi/IP/discovery dependency closure." >&2
-        exit 1
-    fi
-    if rg -q '_ZN6enenra7network14NetworkRuntime10initialize|_ZN6enenra7station15EspWifiPlatform10initialize' \
-        "${no_sensors_build_directory}/enenra.map"; then
-        echo "The minimal image still composes the disabled network runtime or target adapter." >&2
-        exit 1
-    fi
-    if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q '_ZN6enenra7history19TrendHistoryService' \
-        "${default_build_directory}/enenra.map"; then
-        echo "The default development graph does not compile and link trend history." >&2
-        exit 1
-    fi
-    if rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
-        "${no_sensors_build_directory}/build.ninja" ||
-        rg -q '_ZN6enenra7history19TrendHistoryService' \
-        "${no_sensors_build_directory}/enenra.map"; then
-        echo "The minimal image still contains disabled trend history." >&2
-        exit 1
-    fi
-    if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'main/platform/web/web_status_http\.cpp' "${default_build_directory}/build.ninja" ||
-        ! rg -q 'build-web-assets/web_assets\.cpp' "${default_build_directory}/build.ninja" ||
-        ! rg -q 'httpd_start|httpd_register_err_handler|stream_station_json|_ZN6enenra3web19start_status_server' \
-        "${default_build_directory}/enenra.map"; then
-        echo "The default development graph does not compile and link the Web status/HTTP captive graph." >&2
-        exit 1
-    fi
-    if rg -q 'components/web_status/web_status/status_api\.cpp|main/platform/web/web_status_http\.cpp|build-web-assets/web_assets\.cpp' \
-        "${no_sensors_build_directory}/build.ninja" ||
-        rg -q 'httpd_start|httpd_register_err_handler|stream_station_json|_ZN6enenra3web19start_status_server' \
-        "${no_sensors_build_directory}/enenra.map"; then
-        echo "The minimal image still contains the disabled Web status/HTTP graph." >&2
+        echo "The no-sensors image still links U8g2 symbols." >&2
         exit 1
     fi
 
@@ -354,4 +247,4 @@ else
     echo "Paired resource attribution reused; run './tools/check-build-profiles.sh measure' to refresh it."
 fi
 
-echo "Optional-component build-profile checks passed (${mode})."
+echo "Driver/OLED build-profile checks passed (${mode})."

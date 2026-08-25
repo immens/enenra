@@ -1,0 +1,43 @@
+# Completed delivery queue archived on 2026-08-25
+
+Follow the task links for measurements and test results.
+
+| ID | Outcome |
+|---|---|
+| ENG-CONTEXT-EFFICIENCY-02 | Explicit parallel/output policy and reduced always-read context/process overhead |
+| ENG-CHECK-OUTPUT-01 | Canonical gates and focused Clang-Tidy are concise, parallel, and preserve bounded failure evidence |
+| ENG-BUILD-COMPOSITION-01 | Product services are mandatory; only driver/OLED exclusion remains, with one clean end-to-end validation command |
+| NET-WEB-BRINGUP-01 | Composed and target-verified captive/LAN Web in the ordinary plaintext development build |
+| SYSTEM-DIAGNOSTICS-DETAIL-01 | Read-only build/reset/on-demand resource details and a dedicated Web diagnostics view |
+| SYSTEM-DIAGNOSTICS-STATE-01 | Read-only system/startup diagnostics contract, Web route, and Status-page fault disclosure |
+| NET-STANDARD-SERVICES-01 | Pinned mDNS and explicit/default SNTP policy without DHCP option 42; superseded option 114 removed |
+| ENG-CORE-CRC32-01 | One shared allocation-free IEEE CRC32 implementation without changing persisted bytes |
+| ENG-COMPONENT-ASSESSMENT-01 | Require an existing-component assessment before implementing reusable infrastructure |
+| SEC-PROTECTED-NVS-01 | Build-selected fail-closed HMAC protection for project NVS without implicit eFuse writes |
+| NET-BOOTSTRAP-PRESENTATION-01 | Bounded local projection of the volatile captive SSID/passphrase and bootstrap state |
+| NET-RUNTIME-01 | Bounded Wi-Fi coordinator and ESP-IDF station/captive radio/IP adapter |
+| NET-CONFIG-01 | Fixed-capacity variable values, one secret-safe station profile, and transactional codec/storage behavior |
+| REQ-NETWORK-PROFILE-01 | Exact DHCP/static, reconnect, DNS, and SNTP behavior before network implementation |
+| REQ-WEB-BOOTSTRAP-01 | Initial Web stack, owner authentication/PoP, and captive-AP contracts |
+| WEB-STATUS-01 | Read-only status/history HTTP routes and reproducibly generated bundled status page |
+| WEB-CONFIG-READ-01 | Secret-redacted enabled-registry API and read-only ordinary/expert settings presentation |
+| DATA-HISTORY-01 | Fixed-capacity 24-hour volatile trend history over complete StationModel generations |
+| CFG-REGISTRY-01 | Fixed-capacity configuration registry and transactional indicator-brightness setting |
+| ENG-ENENRA-NAME-01 | Adopted Enenra across public text and current technical identifiers |
+| REQ-ENV-ASSESSMENT-01 | Separated Room condition from formal AQI/IAQI and retained optional external references |
+| REQ-CONNECTED-01 | Promoted the connected standalone boundary and shared configuration ownership |
+| SYSTEM-CONTROL-01 | Presentation-independent controlled rescan, inventory proposal, and project-data reset |
+| OUTPUT-SSD1306-WIDTH-01 | Physically accepted 25-column OLED projection with expanded value fields |
+| SPS30-RANGE-QUALITY-01 | Preserved credible SPS30 values outside guaranteed ranges as degraded data |
+| OUTPUT-SSD1306-UX-02 | Physically accepted evaluator-ranked OLED summary and separate health/data tokens |
+| OUTPUT-SSD1306-01 | Optional fixed 128x64 SSD1306 StationModel summary on local-system I2C1 |
+| HW-SCD4X-VERIFY-01 | Flashed and verified the audited complete physical sensor path |
+| ENG-REFERENCE-AUDIT-01 | Audited maintained drivers against pinned official implementations |
+| ENG-CODE-STRUCTURE-01 | Firmware-owned monorepo subtree and lower-context source organization |
+| OUTPUT-RGB-01 | Verified on-board RGB complete-model subscriber; later defects reopen separately |
+| HW-I2C-ROLES-01 | Separate sensor and local-system I2C controller roles in the reference profile |
+| HW-RTC-CONTRACT-01 | DS3231/system-bus/wall-clock contract and physical arrival criteria |
+| UX-CONTRACT-01 | Role-oriented local presentation scenarios and cross-output semantics |
+| ENG-CONTEXT-01 | Bounded human/AI documentation context with preserved history and traceability |
+| ENG-CONTEXT-AUDIT-01 | Recurring structural context checks, bounded audit metrics, and explicit semantic-review triggers |
+| PERSIST-INVENTORY-01 | Transactional accepted inventory, reconciliation, partition profile, and target evidence |

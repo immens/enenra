@@ -3,6 +3,66 @@
 set -euo pipefail
 
 readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+verbose=false
+analysis_log=""
+preserve_analysis_log=false
+
+usage() {
+    cat <<'EOF'
+Usage: ./tools/check-static.sh [--verbose]
+
+  --verbose  Stream ESP-IDF configure and run-clang-tidy output. By default, success is one line; failure
+             prints a bounded tail and preserves the complete temporary log.
+EOF
+}
+
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 2
+fi
+case "${1:-}" in
+    "") ;;
+    --verbose)
+        verbose=true
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+cleanup() {
+    if [[ -n "${analysis_log}" && "${preserve_analysis_log}" == false ]]; then
+        rm -f -- "${analysis_log}"
+    fi
+}
+trap cleanup EXIT
+
+run_analysis_command() {
+    if [[ "${verbose}" == true ]]; then
+        "$@"
+    else
+        "$@" >> "${analysis_log}" 2>&1
+    fi
+}
+
+report_failure() {
+    local stage="$1"
+    local status="$2"
+
+    echo "Clang-Tidy ${stage} failed (${status})." >&2
+    if [[ "${verbose}" == true ]]; then
+        return
+    fi
+    echo "--- Last 120 lines ---" >&2
+    tail -n 120 "${analysis_log}" >&2
+    echo "--- Complete log: ${analysis_log} ---" >&2
+    preserve_analysis_log=true
+}
 
 if [[ -f "${eim_activation}" ]]; then
     idf_tool_path=""
@@ -21,8 +81,8 @@ if [[ -f "${eim_activation}" ]]; then
     export PATH="${IDF_PATH}/tools:${idf_tool_path}:${PATH}"
 fi
 
-if ! command -v clang-tidy >/dev/null 2>&1; then
-    echo "clang-tidy from the ESP-IDF v6.0.2 toolchain is not available." >&2
+if ! command -v clang-tidy >/dev/null 2>&1 || ! command -v run-clang-tidy >/dev/null 2>&1; then
+    echo "clang-tidy/run-clang-tidy from the ESP-IDF v6.0.2 toolchain is not available." >&2
     exit 1
 fi
 
@@ -30,23 +90,37 @@ readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
 readonly analysis_config="${build_directory}/sdkconfig"
-readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/all-optional.sdkconfig.defaults"
+readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
 readonly project_header_filter="^${firmware_root}/(components|drivers|main)/"
+readonly project_source_filter="${project_header_filter}.*\\.(cc|cpp)$"
+readonly clang_tidy_jobs="${ENENRA_CLANG_TIDY_JOBS:-0}"
 
-"${project_root}/tools/idf.sh" -B "${build_directory}" \
+if ! [[ "${clang_tidy_jobs}" =~ ^[0-9]+$ ]]; then
+    echo "ENENRA_CLANG_TIDY_JOBS must be a non-negative integer (0 selects all logical CPUs)." >&2
+    exit 2
+fi
+
+readonly source_count="$(find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+    -type f \( -name '*.cc' -o -name '*.cpp' \) -print | wc -l | tr -d ' ')"
+if [[ "${source_count}" == 0 ]]; then
+    echo "No project C++ source files found."
+    exit 0
+fi
+
+if [[ "${verbose}" == false ]]; then
+    analysis_log="$(mktemp "${TMPDIR:-/tmp}/enenra-clang-tidy.XXXXXX.log")"
+fi
+
+if run_analysis_command "${project_root}/tools/idf.sh" -B "${build_directory}" \
     -D IDF_TOOLCHAIN=clang \
     -D "SDKCONFIG=${analysis_config}" \
     -D "SDKCONFIG_DEFAULTS=${analysis_defaults}" \
-    reconfigure
-
-source_files=()
-while IFS= read -r file; do
-    source_files+=("${file}")
-done < <(find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" -type f \( -name '*.cc' -o -name '*.cpp' \) -print | sort)
-
-if [[ ${#source_files[@]} -eq 0 ]]; then
-    echo "No project C++ source files found."
-    exit 0
+    reconfigure; then
+    :
+else
+    status=$?
+    report_failure "configure" "${status}"
+    exit "${status}"
 fi
 
 readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'
@@ -54,9 +128,25 @@ readonly clang_tidy_checks_cppcore=',cppcoreguidelines-no-malloc,cppcoreguidelin
 readonly clang_tidy_checks_quality=',misc-no-recursion,modernize-use-override,performance-*,readability-*'
 readonly clang_tidy_checks_exclusions=',-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers'
 
-clang-tidy \
+if run_analysis_command run-clang-tidy \
     -p "${build_directory}" \
-    --warnings-as-errors='*' \
-    --header-filter="${project_header_filter}" \
-    --checks="${clang_tidy_checks_analyzers}${clang_tidy_checks_cppcore}${clang_tidy_checks_quality}${clang_tidy_checks_exclusions}" \
-    "${source_files[@]}"
+    -j "${clang_tidy_jobs}" \
+    -quiet \
+    -warnings-as-errors='*' \
+    -header-filter="${project_header_filter}" \
+    -source-filter="${project_source_filter}" \
+    -checks="${clang_tidy_checks_analyzers}${clang_tidy_checks_cppcore}${clang_tidy_checks_quality}${clang_tidy_checks_exclusions}"; then
+    :
+else
+    status=$?
+    report_failure "analysis" "${status}"
+    exit "${status}"
+fi
+
+if [[ "${verbose}" == false ]]; then
+    jobs_label="${clang_tidy_jobs}"
+    if [[ "${clang_tidy_jobs}" == 0 ]]; then
+        jobs_label="auto"
+    fi
+    echo "Clang-Tidy passed (${source_count} files, jobs=${jobs_label})."
+fi

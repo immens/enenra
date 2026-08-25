@@ -138,21 +138,11 @@ bool capture_platform_diagnostics(const std::uint32_t current_task_stack_total_b
   output.reset_code = static_cast<std::uint32_t>(reset);
   output.uptime_ms = static_cast<std::uint64_t>(esp_timer_get_time()) / 1'000U;
   output.features.sensor_driver_capacity = static_cast<std::uint16_t>(core::kSensorDriverCapacity);
-#if CONFIG_ENENRA_SENSOR_STATION
   output.features.sensor_station = true;
-#endif
-#if CONFIG_ENENRA_SERVICE_NETWORK
   output.features.network = true;
-#endif
-#if CONFIG_ENENRA_SERVICE_HISTORY
   output.features.trend_history = true;
-#endif
-#if CONFIG_ENENRA_SERVICE_WEB_STATUS
   output.features.web_status = true;
-#endif
-#if CONFIG_ENENRA_OUTPUT_RGB
   output.features.rgb_output = true;
-#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   output.features.ssd1306_output = true;
 #endif

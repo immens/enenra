@@ -63,12 +63,13 @@ not require a ceremonial search.
   expose only genuine cross-component contracts through `include/`.
 - Use fixed-capacity storage and explicit status handling. Production code may not introduce dynamic
   allocation or an unbounded task, queue, loop, retry, registry, or history.
-- Add a positive Kconfig option with an implemented optional feature and prove that disabling it removes
-  its code from the target graph.
+- Add a positive Kconfig option only for a sensor-driver family or the temporary OLED adapter and prove
+  that disabling it removes its code from the target graph. Do not add functional inclusion flags for
+  mandatory product services.
 - Use concise sensor-family component names under `firmware/drivers/`. Use the `enenra` project prefix for global C++
   namespaces, public include paths, mandatory core names, and Kconfig symbols, but do not repeat it in
   sensor-component names or log tags.
-- Evaluate optional-feature size through `./tools/check-build-profiles.sh`; do not call the complete
+- Evaluate driver/OLED feature size through `./tools/check-build-profiles.sh`; do not call the complete
   enabled-versus-disabled image delta the size of one driver.
 - Before creating target variants for a resource hypothesis, estimate its order of magnitude from static
   bytes, dependency closure, operations per update, update cadence, and ownership/stack changes. Measure
@@ -96,35 +97,70 @@ Use the quick gate during normal iteration:
 ./tools/check.sh quick
 ```
 
-Run the complete maintained handoff gate before declaring a task complete:
+Repository tooling follows `DEC-131`: independent work uses the pinned tool's native parallel scheduler
+when deterministic and safe, while dependency-bearing stages remain ordered. Successful automation returns
+a bounded result/resource summary; verbose compiler/test/search/package progress is opt-in diagnostic data.
+Failures preserve their status and, where practical, a complete temporary log plus a bounded visible tail.
+Constrained hosts use documented local worker overrides rather than a repository-wide job count.
+
+Run the complete maintained handoff gate before declaring production-code, build/dependency, toolchain, or
+release/sign-off work complete:
 
 ```sh
 ./tools/check.sh full
 ```
 
-The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
-Clang-Tidy, shell syntax, patch whitespace, byte-identical generated Web assets, the static sensor-driver
-integration contract, and the target profile contract. Profile-sensitive Kconfig/CMake/composition/toolchain inputs are fingerprinted. When
-unchanged, the gate incrementally builds the default profile and reuses previously validated no-sensors
-exclusion evidence; when changed, it rebuilds both profiles and refreshes exact size attribution. Run
+For documentation/plan/status-only changes, `quick` is sufficient unless the changed contract or task packet
+requires generated, target, dependency, or resource evidence. A focused check may accelerate iteration but
+does not replace the applicable final gate.
+
+Both commands print one line per successful stage. On failure, they print the last 120 lines
+and the path to the complete temporary log. To stream the full output, run
+
+```sh
+./tools/check.sh full --verbose
+```
+
+Measure gate cost without streaming child output:
+
+```sh
+./tools/check.sh quick --metrics
+./tools/check.sh full --metrics
+```
+
+Metrics add elapsed time per stage and report how many child-output bytes the concise boundary captured
+instead of forwarding. They are workflow evidence, not a performance benchmark; compare similar hosts and
+profiles only.
+
+The full gate begins with `./tools/clean.sh`, then includes the normal and ASan/UBSan host profiles,
+formatting, embedded/context-policy checks, Clang-Tidy, shell syntax, patch whitespace, byte-identical
+generated Web assets, the static sensor-driver integration contract, and fresh target profile checks.
+The focused profile command may reuse fingerprinted no-sensors exclusion evidence while iterating. Run
 `./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
 output; do not replace the complete handoff gate with an undocumented subset.
 
-The all-optional profile compile-checks the protected project-NVS path but does not authorize or perform
+The protected-storage profile compile-checks the protected project-NVS path but does not authorize or perform
 eFuse provisioning. Never add an automated key-generation/eFuse-write call to build, boot, test, flash,
 factory-reset, or recovery flow. Any real key provisioning requires the separately accepted owner-run
 `Q-SEC-003` procedure and explicit hardware authorization.
 
-HMAC selection does not gate ordinary connected development. A local development build may enable the
-complete Network/History/Web graph and persist credentials in explicitly reported plaintext project NVS;
-it must not be described as providing at-rest protection or as a maintained release. Verification profiles
-such as `all-optional` and `no-sensors` are build evidence, not product variants.
+HMAC selection does not gate ordinary connected development. The mandatory Network/History/Web graph may
+persist credentials in explicitly reported plaintext project NVS in a local development image; that image
+must not be described as providing at-rest protection or as a maintained release. `protected-storage` and
+`no-sensors` are verification profiles, not product variants.
 
-Run `./tools/check-optional-target.sh` after changing optional production code, its Kconfig/CMake or
+Run `./tools/check-protected-target.sh` after changing protected project-NVS code, its Kconfig/CMake or
 dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
-unrelated mandatory-code changes. The default mode reconfigures and incrementally GCC-builds one
-all-optional ESP32-S3 profile; use its `clean` mode only for release/sign-off or stale-profile diagnosis.
+unrelated code changes. The default mode reconfigures and incrementally GCC-builds one protected-storage
+ESP32-S3 profile; use its `clean` mode only for release/sign-off or stale-profile diagnosis.
+
+Use `./tools/clean.sh` when build outputs alone must be discarded. It delegates recognized ESP-IDF trees
+to `idf.py fullclean`, invokes generated host CMake clean targets, and removes reproducible Web output.
+ESP-IDF `fullclean` also removes managed-component material so the next target configure verifies locked
+dependency restoration. The command does not remove source, SDK configuration, lock files, npm packages,
+or unrecognized directories. If a configure was interrupted before creating `CMakeCache.txt`, cleanup may
+remove only an explicitly enumerated repository build root; wildcard diagnostic paths still fail closed.
 
 After changing `firmware/web/` sources, dependencies, or build configuration, run the focused check while
 iterating. It installs exactly from the lock file, type-checks, performs two independent production
@@ -137,13 +173,49 @@ bundles, and requires byte-identical distribution and embedded output:
 Node.js must satisfy the exact engine range in `firmware/web/package.json`. Do not edit or commit
 `node_modules`, `dist`, `build-web-assets`, or generated C++ arrays.
 
-Clang-Tidy and this focused GCC check share `firmware/profiles/all-optional.sdkconfig.defaults` so every
-implemented optional source receives its real target flags, include paths, and dependencies. Keep new
-optional components enabled there; it is a compile/analysis input, not another supported product profile.
+Clang-Tidy and this focused GCC check share
+`firmware/profiles/protected-storage.sdkconfig.defaults` so the HMAC path receives its real target flags,
+include paths, and dependencies. It is a compile/analysis input, not another supported product profile.
 
 The checked-in ESP-IDF wrapper selects Ninja unless an explicit generator is supplied. Host CMake build
 and CTest steps also request native parallel scheduling. Do not hard-code a repository-wide job count;
-use the build tool's documented local override when a constrained machine needs one.
+use the build tool's documented local override when a constrained machine needs one. Clang-Tidy uses the
+pinned `run-clang-tidy -j 0` runner, where zero selects all logical CPUs; a constrained machine may set
+`ENENRA_CLANG_TIDY_JOBS` to a positive limit.
+
+The focused static-analysis command is concise by default and follows the same bounded-tail/preserved-log
+failure contract as the aggregate gate. Use `./tools/check-static.sh --verbose` only when the native
+per-translation-unit runner output is useful.
+
+## Context health and recurring audit
+
+`./tools/check-context.sh`, included in the quick gate, enforces cheap objective invariants: live-context
+word budgets, valid local links in active Markdown, no completed task in the live queue, at most one active
+task, and no fast-changing implementation snapshot in `MEMORY.md`. Run its bounded read-only audit report
+without loading archive/generated trees:
+
+```sh
+./tools/check-context.sh audit
+```
+
+The report lists word and byte counts, the size of the default reading list, the ten largest
+documents, lines over 300 columns and repeated paragraphs after whitespace normalization.
+Review long rows and duplicates by hand. Tables and safety warnings may need them.
+
+A human owner or context-aware agent must still review semantic ownership and contradictions, whether task
+routing opens the minimum useful pack, whether long tables remain the right representation, and whether
+content should remain live, be split, or move to the archive. Perform that review:
+
+- at each phase boundary;
+- after five to ten completed substantive tasks since the previous review;
+- whenever an authority/routing document is added or removed;
+- when the task-closed live set reaches 85% of a checked context budget;
+- after repeated need to load documents outside the routed pack, context compaction, or oversized tool output;
+- before a release/sign-off audit.
+
+Record a material review and its baseline/results under `docs/archive/`; never raise a budget or delete/
+split content merely to make a metric pass. Exact token counts are model-dependent, so repository gates use
+reproducible word and UTF-8 byte counts instead.
 
 For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
 all project-owned call sites at DEBUG without enabling runtime tag-level machinery or ESP-IDF subsystem

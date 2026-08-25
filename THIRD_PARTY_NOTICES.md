@@ -76,7 +76,7 @@ license terms govern each item. See the [project license](README.md#license) for
 
 ## uPlot 1.6.32
 
-- **Use:** runtime chart renderer incorporated behind the optional Web client's one history-chart component.
+- **Use:** runtime chart renderer incorporated behind the bundled Web client's one history-chart component.
 - **Source:** <https://github.com/leeoniya/uPlot/tree/1.6.32>
 - **Pin:** exact direct dependency in `firmware/web/package.json` and resolved `firmware/web/package-lock.json`.
 - **License:** MIT; the required text is retained in

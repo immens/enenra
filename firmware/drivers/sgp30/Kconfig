@@ -3,7 +3,6 @@ menu "Indoor environment sensor drivers"
     config ENENRA_DRIVER_SGP30
         bool "Enable the SGP30 driver"
         default y
-        select ENENRA_SENSOR_STATION
         help
             Compile the SGP30 provider, runtime driver, and current target
             composition path. Disable this option to remove their code and
