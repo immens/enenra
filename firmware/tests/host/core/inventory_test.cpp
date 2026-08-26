@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "enenra/core/crc32.h"
+#include "enenra/core/inventory_diagnostics.h"
 
 namespace {
 
@@ -357,4 +358,116 @@ TEST_CASE("factory erase removes only the inventory storage domain") {
   CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
   CHECK_EQ(repository.erase(), enenra::core::InventoryEraseStatus::erased);
   CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+}
+
+TEST_CASE("inventory diagnostics retain one complete accepted-versus-observed reconciliation") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40), identity("fake_b", 2, 0x41),
+                                           identity("fake_d", 4, 0x43)};
+  constexpr std::array observed_identities{
+      identity("fake_a", 1, 0x40), identity("fake_b", 22, 0x41), identity("fake_c", 3, 0x42)};
+  AcceptedInventory accepted = inventory_with(accepted_identities);
+  AcceptedInventory observed = inventory_with(observed_identities);
+  accepted.generation = 7U;
+
+  enenra::core::InventoryDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot({.captured_ms = 1234U,
+                                                               .load = InventoryLoadStatus::valid,
+                                                               .storage_detail = 0x55U,
+                                                               .accepted = &accepted,
+                                                               .observed = &observed},
+                                                              snapshot),
+           enenra::core::InventoryDiagnosticsBuildStatus::ok);
+  CHECK(snapshot.accepted_available);
+  CHECK(snapshot.observed_available);
+  CHECK(snapshot.reconciliation_available);
+  CHECK_EQ(snapshot.accepted.generation, 7U);
+  CHECK_EQ(snapshot.storage_detail, 0x55U);
+  CHECK_EQ(snapshot.reconciliation.matched_count, 1U);
+  CHECK_EQ(snapshot.reconciliation.missing_count, 1U);
+  CHECK_EQ(snapshot.reconciliation.replaced_count, 1U);
+  CHECK_EQ(snapshot.reconciliation.new_found_indices.size(), 1U);
+  CHECK_EQ(snapshot.reconciliation.accepted_states[0], InventoryDeviceMatch::matched);
+  CHECK_EQ(snapshot.reconciliation.accepted_states[1], InventoryDeviceMatch::replaced);
+  CHECK_EQ(snapshot.reconciliation.accepted_states[2], InventoryDeviceMatch::missing);
+
+  accepted.devices[0].model = {};
+  observed.devices[0].model = {};
+  CHECK_EQ(snapshot.accepted.devices[0].model.view(), "Test Model");
+  CHECK_EQ(snapshot.observed.devices[0].model.view(), "Test Model");
+}
+
+TEST_CASE("inventory diagnostics validate a complete non-authoritative rescan proposal") {
+  constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array proposal_identities{identity("fake_a", 2, 0x40),
+                                           identity("fake_b", 3, 0x41)};
+  AcceptedInventory accepted = inventory_with(accepted_identities);
+  const AcceptedInventory proposal = inventory_with(proposal_identities);
+  accepted.generation = 4U;
+
+  enenra::core::SystemControl control;
+  CHECK_EQ(control.request_rescan(), enenra::core::SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), enenra::core::SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposal, &accepted), enenra::core::SystemControlStatus::ok);
+
+  enenra::core::InventoryDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot(
+               {.captured_ms = 99U,
+                .load = InventoryLoadStatus::valid,
+                .accepted = &accepted,
+                .observed = control.proposal(),
+                .observation_kind = enenra::core::InventoryObservationKind::rescan_proposal,
+                .control = control.snapshot()},
+               snapshot),
+           enenra::core::InventoryDiagnosticsBuildStatus::ok);
+  CHECK_EQ(snapshot.control.state, enenra::core::SystemControlState::awaiting_rescan_decision);
+  CHECK(snapshot.control.has_proposal);
+  CHECK_EQ(snapshot.observation_kind, enenra::core::InventoryObservationKind::rescan_proposal);
+  CHECK_EQ(snapshot.reconciliation.replaced_count, 1U);
+  CHECK_EQ(snapshot.reconciliation.new_found_indices.size(), 1U);
+}
+
+TEST_CASE("inventory diagnostics represent repository failure without inventing a device set") {
+  enenra::core::InventoryDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(
+      enenra::core::build_inventory_diagnostics_snapshot(
+          {.captured_ms = 42U, .load = InventoryLoadStatus::corrupt, .storage_detail = 0xCAFEU},
+          snapshot),
+      enenra::core::InventoryDiagnosticsBuildStatus::ok);
+  CHECK_FALSE(snapshot.accepted_available);
+  CHECK_FALSE(snapshot.observed_available);
+  CHECK_FALSE(snapshot.reconciliation_available);
+  CHECK_EQ(snapshot.load, InventoryLoadStatus::corrupt);
+  CHECK_EQ(snapshot.storage_detail, 0xCAFEU);
+}
+
+TEST_CASE("inventory diagnostics reject inconsistent repository and proposal state") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  AcceptedInventory accepted = inventory_with(identities);
+  AcceptedInventory observed = inventory_with(identities);
+  accepted.generation = 2U;
+  enenra::core::InventoryDiagnosticsSnapshot snapshot{};
+
+  CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot(
+               {.captured_ms = 1U, .load = InventoryLoadStatus::valid}, snapshot),
+           enenra::core::InventoryDiagnosticsBuildStatus::inconsistent_repository);
+
+  enenra::core::SystemControlSnapshot inconsistent_control{};
+  inconsistent_control.has_proposal = true;
+  inconsistent_control.base_generation = accepted.generation;
+  inconsistent_control.proposed_device_count = observed.devices.size();
+  CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot({.captured_ms = 1U,
+                                                               .load = InventoryLoadStatus::valid,
+                                                               .accepted = &accepted,
+                                                               .observed = &observed,
+                                                               .control = inconsistent_control},
+                                                              snapshot),
+           enenra::core::InventoryDiagnosticsBuildStatus::invalid_control_state);
+
+  observed.devices[0].instance_id = 0U;
+  CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot({.captured_ms = 1U,
+                                                               .load = InventoryLoadStatus::valid,
+                                                               .accepted = &accepted,
+                                                               .observed = &observed},
+                                                              snapshot),
+           enenra::core::InventoryDiagnosticsBuildStatus::invalid_observed);
 }

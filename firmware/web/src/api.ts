@@ -1,9 +1,10 @@
 import type {
   ConfigurationMutationAcceptedResponse, ConfigurationMutationOperationResponse,
-  ConfigurationMutationRequest, ConfigurationResponse, HistoryResponse,
-  NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse,
-  NetworkCredentialsRequest, NetworkProfileRequest, PlatformDiagnosticsResponse, StationResponse,
-  SystemHealthResponse,
+  ConfigurationMutationRequest, ConfigurationResponse, DiagnosticEventsResponse, HistoryResponse,
+  DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
+  InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
+  NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest, NetworkProfileRequest,
+  PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
 } from './types';
 
 type Update<T> = { value?: T; unchanged: boolean; etag?: string };
@@ -48,6 +49,17 @@ export class ConfigurationMutationError extends Error {
   }
 }
 
+export class InventoryControlMutationError extends Error {
+  readonly statusCode: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(statusCode: number, retryAfterSeconds?: number) {
+    super(`Inventory control request failed: HTTP ${statusCode}`);
+    this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal): Promise<Update<T>> {
   const headers = new Headers();
   if (etag) headers.set('If-None-Match', etag);
@@ -75,6 +87,20 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
+
+export const fetchDiagnosticEvents = (signal?: AbortSignal) =>
+  fetchEntity<DiagnosticEventsResponse>('/api/diagnostics/events', undefined, signal);
+
+export const fetchDriverInputDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<DriverInputDiagnosticsResponse>('/api/diagnostics/driver-inputs', undefined, signal);
+
+export const fetchInventoryDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<InventoryDiagnosticsResponse>('/api/diagnostics/inventory', undefined, signal);
+
+export const fetchInventoryControlOperation = (signal?: AbortSignal) =>
+  fetchEntity<InventoryControlOperationResponse>(
+    '/api/inventory/control-operation', undefined, signal,
+  );
 
 export const fetchNetworkConfigurationOperation = (signal?: AbortSignal) =>
   fetchEntity<NetworkConfigurationOperationResponse>(
@@ -148,6 +174,35 @@ export const mutateNetworkCredentials = (payload: NetworkCredentialsRequest, sig
 
 export const mutateNetworkProfile = (payload: NetworkProfileRequest, signal?: AbortSignal) =>
   mutateNetworkConfiguration('/api/network/profile', payload, signal);
+
+export async function mutateInventoryControl(
+  command: InventoryControlCommand,
+  payload: InventoryControlRequest,
+  signal?: AbortSignal,
+): Promise<InventoryControlAcceptedResponse> {
+  const response = await fetch(`/api/inventory/${command}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Enenra-Request': '1',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'same-origin',
+    signal,
+  });
+  if (!response.ok) {
+    const retryHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
+    throw new InventoryControlMutationError(
+      response.status,
+      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+    );
+  }
+  return await response.json() as InventoryControlAcceptedResponse;
+}
 
 export async function mutateOwnerPassword(
   transaction: OwnerPasswordTransaction,

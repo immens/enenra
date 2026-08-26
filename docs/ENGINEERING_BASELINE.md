@@ -446,13 +446,16 @@ measured decision, hash/license review, and the full repository gate.
   external asset service exists. The documented HTTP API is private and unversioned: firmware and bundled
   client are one compatibility unit and unsupported external clients create no maintenance obligation.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
-  validation, hidden-page abort/suspension, and capped retry. History refreshes every five minutes; the
+  validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
+  of resetting their TCP sockets; explicit abort timeouts are reserved for state-changing transaction recovery.
+  On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
+  task. History refreshes every five minutes; the
   Settings page fetches the active enabled registry when entered and owns separate uncontrolled
   owner-password forms plus independent credential and IP/time network forms in one vertical flow. The
   target merges either network draft with the authoritative other half before the same bounded
   trial/commit owner. The allocation-free encoder
   owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
-  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to thirteen routes,
+  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to 22 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   remains below a 32 KiB compile-time bound including the 896-byte password and 6,400-byte station-network
   zeroized body scratches. Current

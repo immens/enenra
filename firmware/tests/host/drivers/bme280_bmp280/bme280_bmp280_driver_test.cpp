@@ -179,7 +179,7 @@ TEST_CASE("Bosch provider requires positive chip identity and exposes fallback i
   if (driver == nullptr) {
     return;
   }
-  CHECK_EQ(driver->identity().model, "bme280");
+  CHECK_EQ(driver->identity().model, "BME280");
   CHECK_FALSE(driver->identity().manufacturer_serial.has_value());
   CHECK_EQ(driver->identity().address, 0x76);
   CHECK_NE(driver->identity().instance_id, 0);
@@ -238,6 +238,7 @@ TEST_CASE("BMP280 driver never exposes or emits humidity") {
   if (driver == nullptr) {
     return;
   }
+  CHECK_EQ(driver->identity().model, "BMP280");
   const std::array<std::uint8_t, 6> measurement{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00};
   CHECK(bus.expect_write(0x77, 0xE0, 0xB6));
   CHECK(bus.expect_read(0x77, 0x88, calibration_bytes()));

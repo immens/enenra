@@ -190,9 +190,9 @@ presentation-independent command state for the exceptional local system/diagnost
 RAM-only complete rescan proposal and its reconciliation result; it does not own drivers, I2C, NVS, UI, or
 restart policy. A local adapter may request an operation, but only the serialized station task performs
 sensor shutdown, discovery, persistence, and restart. The current temporary OLED has no input path, so the
-implemented target executor remains dormant until a later local system/diagnostics adapter submits one of
-these requests. Periodic hot-plug scanning and automatic adoption relative to an existing inventory remain
-outside PoC.
+Web Diagnostics adapter is the first control input: it submits through one bounded mailbox and reads only
+secret-free operation and inventory snapshots. Periodic hot-plug scanning and automatic adoption relative to
+an existing inventory remain outside the current product contract.
 
 Initial enrollment is a distinct case. When the inventory domain contains no record, startup exposes all
 compiled providers, positively discovers the complete bounded set, atomically stores that result as the
@@ -212,8 +212,8 @@ display callback from blocking on I2C/NVS and makes it impossible to use a newly
 complete inventory generation is committed.
 
 In ordinary operation `SystemControl` remains `idle`: it schedules no work, scans no bus, and performs no
-persistent access. A future local adapter only submits a typed request and reads the bounded snapshot; the
-existing station loop remains the sole executor:
+persistent access. The Web adapter authorizes and correlates a typed request but returns `202` before exposing it
+to the station task; the existing station loop remains the sole executor:
 
 | User flow | What the station task does | Persistent effect |
 |---|---|---|
@@ -327,6 +327,7 @@ flowchart LR
     humidity --> inputSet
     inputSet --> inputGraph[DriverInputGraph validation, coalescing, pacing]
     inputGraph --> update[ISensorDriver::update_input]
+    inputGraph --> inputDiagnostics[Profile-sized driver-input snapshot]
     update -. affects later device samples .-> service
 
     events --> diagnostics[Bounded structured diagnostics]
@@ -341,6 +342,7 @@ flowchart LR
     inventory[Accepted inventory] --> stationView
     stationView --> diagnostics
     stationView --> publication[Bounded complete-generation publication]
+    inputDiagnostics --> web
     publication --> display[Optional temporary SSD1306 subscriber]
     publication --> rgb[Optional on-board RGB LED subscriber]
     publication --> history[Fixed volatile trend history]
@@ -369,6 +371,14 @@ The implemented feedback paths are:
 | `AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 
 SPS30 and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+
+`DriverInputGraph` is also the only owner allowed to assemble the cross-driver diagnostic view. After one
+dispatch it matches every driver-owned input descriptor to exactly one driver-owned diagnostic record and
+copies the result into `DriverInputDiagnosticsSnapshot`, whose capacity is the configured
+`kDriverInputCapacity`. A missing or duplicate diagnostic is a contract error rather than a silently omitted
+row. The station task then publishes the self-contained copy to Web under the existing bounded handoff; the
+HTTP task never traverses live driver pointers. The view preserves last successful provenance across later
+missing/stale/rejected/failed states, adds no sensor transaction, and is neither history nor persistent state.
 
 Component names express the implemented hardware boundary. `scd4x` follows Sensirion's family taxonomy:
 one `Scd4xProvider` positively identifies SCD40/SCD41/SCD42/SCD43 at the single fixed `0x62` endpoint and
@@ -536,6 +546,7 @@ static capability catalog and are not repeated in each metric instance.
 | Driver feedback | `DriverInputUpdate` and `DriverInputDiagnostic` | `DriverInputGraph` owns bounded binding/pending state; driver owns its diagnostic state | Validated, paced manufacturer-supported context plus observable application state |
 | Device health | `DriverDiagnosticSnapshot`, `OperationError`, and `DiagnosticEvent` | Concrete driver owns lifecycle and optional manufacturer-status state; operation returns at most two bounded events | Typed transport/protocol/validation/lifecycle evidence and safe device-reported faults, separate from environmental quality |
 | Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
+| Inventory diagnostics | `InventoryDiagnosticsSnapshot` | Station task builds one self-contained profile-sized value from repository, complete observed set, reconciliation, and `SystemControlSnapshot`; presentation receives value copies | Read-only accepted/current-or-proposed identities and per-device match state without discovery, persistence, or mutation authority |
 | Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor, and action |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
@@ -833,6 +844,22 @@ second sensor pipeline or a new owner of station truth:
   the same statically owned service, and remains below the 36 KiB construction guard. Web and a later
   display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
   persist measurements;
+- a mandatory significant-event service owns one 32-record volatile ring. Station orchestration appends
+  typed lifecycle/recovery, inventory, and canonical source-selection transitions at their existing
+  ownership boundaries; the accepted maintenance outcome vocabulary shares the same contract when a
+  maintenance operation is later promoted. Full capacity overwrites the oldest record and increments a
+  saturating observable counter. The target Web adapter serializes append and short snapshot/item copies
+  with one static mutex, releases it before socket I/O, and aborts a response whose captured revision is
+  changed by a concurrent event;
+- the station task also owns one profile-sized `InventoryDiagnosticsSnapshot`. It publishes only complete
+  accepted and observed sets: a controlled rescan changes the copied control state while discovery is in
+  progress, then replaces the observation with the complete proposal after discovery. The Web adapter takes a
+  short value copy and streams it without re-running reconciliation or gaining inventory-control authority;
+- one depth-one inventory-control mailbox carries only command, authoritative base generation, and correlation
+  metadata from guarded Web handlers to the station task. A separate secret-free observer reports admission;
+  `SystemControl` still owns the sole proposal and the station task still owns discovery, persistence, and restart.
+  Because restart clears that observer, the bundled client reconciles an identified request only against the complete
+  authoritative inventory snapshot instead of treating observer disappearance as operation failure;
 - public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
   configured and calls the same owning service used by local controls; Web handlers do not reproduce
   validation or mutate storage directly.
@@ -966,31 +993,33 @@ authority after association.
 
 The implemented Web slice has three boundaries. `web_status` contains host-tested, allocation-free
 station/history/configuration/system-health/platform-diagnostics encoders plus strict owner-password,
-ordinary-configuration, and network request schemas, anti-forgery policy, service calls, and HTTP-result
+ordinary-configuration, network, and inventory-control request schemas, anti-forgery policy, service calls, and HTTP-result
 mapping. One private
 complementary `JsonReader`/`JsonWriter` pair owns bounded JSON lexical decoding/encoding and exact escape
 handling; endpoint code retains explicit schema ownership rather than building a DOM or reflection layer.
 Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-fifteen handlers, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+22 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
 copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
 compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
 zeroizes each complete secret-bearing scratch body through that service on every exit. Two routes create or
 replace the verifier; one ordinary-configuration route submits eligible settings; two network routes submit
-credential and IP/time-profile changes through one shared operation observer; no route performs remote
-recovery.
+credential and IP/time-profile changes through one shared operation observer; three inventory routes submit
+rescan/accept/reject through their own admission observer; no route performs remote recovery.
 System-health reads project current secret-free authority directly from `owner_auth` and add a local
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
 `/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`, and
 `/api/diagnostics/platform`, `/api/configuration-operation`, `/api/network/credentials`,
-`/api/network/profile`, and `/api/network/configuration-operation`; deterministic generated gzip arrays
+`/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
+`/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays
 enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
 create/replace owner-password controls, one descriptor-driven device-preferences transaction,
 and separate credential and IP/time forms in one vertical reading order. It clears submitted secrets after
-each transaction.
+each transaction. Diagnostics owns inventory-control actions only when the complete snapshot exposes the
+corresponding idle or proposal-decision state.
 
 Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
@@ -1079,10 +1108,17 @@ factory reset retain their dedicated service ownership; a UI invokes them but ca
 ordinary settings. The RGB subscriber uses slow dim-blue breathing only while no complete current model
 exists and does not indicate ordinary publication activity.
 
-Measurements, the bounded 24-hour trend ring, text logs, and the bounded diagnostic event ring remain
-volatile. The project does not periodically checkpoint them to non-volatile memory; loss of the complete
-volatile set on reset or power failure is accepted. Persistent ownership is limited to explicit
+Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded
+diagnostic event ring remain volatile. The project does not periodically checkpoint them to non-volatile
+memory; loss of the complete volatile set on reset or power failure is accepted. Persistent ownership is limited to explicit
 configuration, accepted-inventory, migration/reset, and concretely enabled component-state transactions.
+
+The event ring is not a second text log or measurement history. Each record stores one enum event kind,
+monotonic time and sequence, typed operation error, bounded device/source identities, optional capability,
+and the small state or inventory summary required by that kind. Category, severity, and display text are
+derived projections. The aggregator identifies the preferred configured source independently of current
+eligibility, so `source.fallback`, `source.restored`, and `source.unavailable` remain distinct from the
+underlying device lifecycle fault that caused them.
 
 The generated live profile supplies provider-registry, board-endpoint, runtime-driver, source,
 driver-input, external-producer, and enabled-setting extents. Component-owned Kconfig metadata is summed at

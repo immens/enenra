@@ -96,6 +96,54 @@ std::string_view to_string(const OperationContext context) noexcept {
   return "unknown";
 }
 
+std::string_view to_string(const DriverInputPurpose purpose) noexcept {
+  switch (purpose) {
+    case DriverInputPurpose::runtime_compensation:
+      return "runtime_compensation";
+    case DriverInputPurpose::calibration_reference:
+      return "calibration_reference";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const DriverInputRequirement requirement) noexcept {
+  switch (requirement) {
+    case DriverInputRequirement::optional:
+      return "optional";
+    case DriverInputRequirement::required:
+      return "required";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const DriverInputQualityPolicy policy) noexcept {
+  switch (policy) {
+    case DriverInputQualityPolicy::valid_only:
+      return "valid_only";
+    case DriverInputQualityPolicy::valid_or_degraded:
+      return "valid_or_degraded";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const DriverInputState state) noexcept {
+  switch (state) {
+    case DriverInputState::missing:
+      return "missing";
+    case DriverInputState::pending:
+      return "pending";
+    case DriverInputState::active:
+      return "active";
+    case DriverInputState::stale:
+      return "stale";
+    case DriverInputState::rejected:
+      return "rejected";
+    case DriverInputState::apply_failed:
+      return "apply_failed";
+  }
+  return "unknown";
+}
+
 OperationContext event_context(const DiagnosticEventId id) noexcept {
   switch (id) {
     case DiagnosticEventId::identified:

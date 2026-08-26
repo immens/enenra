@@ -104,9 +104,12 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
     return CanonicalResult{.metric = unavailable_metric(capability, now_ms)};
   }
   const SourceSlot* const selected = select(capability, now_ms);
+  const SourceSlot* const preferred_source = preferred(capability);
   const auto capability_index = static_cast<std::size_t>(capability);
   const std::uint64_t previous_source = selected_sources_[capability_index];
   const std::uint64_t selected_source = selected == nullptr ? 0U : selected->source_instance_id;
+  const std::uint64_t preferred_source_id =
+      preferred_source == nullptr ? 0U : preferred_source->source_instance_id;
   selected_sources_[capability_index] = selected_source;
 
   if (selected == nullptr) {
@@ -125,12 +128,16 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
           .metric = historical,
           .source_changed = previous_source != 0U,
           .previous_source_instance_id = previous_source,
+          .selected_source_instance_id = 0U,
+          .preferred_source_instance_id = preferred_source_id,
       };
     }
     return CanonicalResult{
         .metric = unavailable_metric(capability, now_ms),
         .source_changed = previous_source != 0U,
         .previous_source_instance_id = previous_source,
+        .selected_source_instance_id = 0U,
+        .preferred_source_instance_id = preferred_source_id,
     };
   }
 
@@ -141,6 +148,9 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
       .metric = canonical_metric,
       .source_changed = previous_source != selected_source,
       .previous_source_instance_id = previous_source,
+      .selected_source_instance_id = selected_source,
+      .preferred_source_instance_id = preferred_source_id,
+      .using_fallback = selected_source != preferred_source_id,
   };
 }
 
@@ -187,6 +197,21 @@ const Aggregator::SourceSlot* Aggregator::select(const CapabilityId capability,
     }
   }
   return selected;
+}
+
+const Aggregator::SourceSlot* Aggregator::preferred(const CapabilityId capability) const noexcept {
+  const SourceSlot* preferred_source = nullptr;
+  for (std::size_t index = 0; index < source_count_; ++index) {
+    const SourceSlot& source = sources_[index];
+    if (source.descriptor.capability != capability) {
+      continue;
+    }
+    if (preferred_source == nullptr ||
+        source.descriptor.priority > preferred_source->descriptor.priority) {
+      preferred_source = &source;
+    }
+  }
+  return preferred_source;
 }
 
 }  // namespace enenra::core

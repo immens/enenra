@@ -376,12 +376,16 @@ TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acqu
   CHECK_EQ(unavailable.state, enenra::core::DriverInputState::missing);
   CHECK(driver->input_diagnostics()[0].has_last_applied);
 
-  CHECK(bus.expect_raw_write(command, enenra::core::IoStatus::timeout));
+  constexpr std::uint32_t kInputTimeoutDetail = 0xA401U;
+  CHECK(bus.expect_raw_write(command, enenra::core::IoStatus::timeout, kInputTimeoutDetail));
   enenra::core::DriverInputUpdate retry = pressure;
   retry.metric.timestamp_ms = 60'010;
   const auto failed = driver->update_input(retry, 60'010);
   CHECK_EQ(failed.status, enenra::core::OperationStatus::timeout);
   CHECK_EQ(failed.state, enenra::core::DriverInputState::apply_failed);
+  CHECK_EQ(driver->input_diagnostics()[0].last_result.context,
+           enenra::core::OperationContext::runtime_input);
+  CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
   CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
   CHECK(bus.consumed());
   CHECK(bus.matched());

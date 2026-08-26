@@ -78,9 +78,11 @@ class FakeDriver final : public ISensorDriver {
     inputs_[input_count_] = descriptor;
     diagnostics_[input_count_].capability = descriptor.capability;
     ++input_count_;
+    diagnostic_count_ = input_count_;
   }
 
   void fail_next_update() noexcept { fail_next_update_ = true; }
+  void omit_input_diagnostics() noexcept { diagnostic_count_ = 0U; }
   void set_state(const DriverState state) noexcept { state_ = state; }
 
   [[nodiscard]] const DriverIdentity& identity() const noexcept override { return identity_; }
@@ -99,7 +101,7 @@ class FakeDriver final : public ISensorDriver {
     last_update_ = update;
     DriverInputDiagnostic& diagnostic = diagnostics_[diagnostic_index(update.capability)];
     diagnostic.last_observed_ms = now_ms;
-    diagnostic.last_status = OperationStatus::ok;
+    diagnostic.last_result = operation_error(OperationStatus::ok, OperationContext::runtime_input);
     if (update.state != DriverInputState::pending) {
       diagnostic.state = update.state;
       return {.status = OperationStatus::ok, .state = update.state};
@@ -107,7 +109,8 @@ class FakeDriver final : public ISensorDriver {
     if (fail_next_update_) {
       fail_next_update_ = false;
       diagnostic.state = DriverInputState::apply_failed;
-      diagnostic.last_status = OperationStatus::timeout;
+      diagnostic.last_result =
+          operation_error(OperationStatus::timeout, OperationContext::runtime_input, 0x108U);
       return {.status = OperationStatus::timeout,
               .state = DriverInputState::apply_failed,
               .next_action_ms = now_ms + 25};
@@ -120,7 +123,7 @@ class FakeDriver final : public ISensorDriver {
     return {.status = OperationStatus::ok, .state = DriverInputState::active};
   }
   [[nodiscard]] std::span<const DriverInputDiagnostic> input_diagnostics() const noexcept override {
-    return {diagnostics_.data(), input_count_};
+    return {diagnostics_.data(), diagnostic_count_};
   }
   [[nodiscard]] DriverState state() const noexcept override { return state_; }
   [[nodiscard]] DriverOperationResult start(MonotonicTimeMs) noexcept override { return {}; }
@@ -158,6 +161,7 @@ class FakeDriver final : public ISensorDriver {
   DriverInputUpdate last_update_{};
   std::size_t output_count_{};
   std::size_t input_count_{};
+  std::size_t diagnostic_count_{};
   std::size_t update_count_{};
   std::size_t application_count_{};
   DriverState state_{DriverState::operational};
@@ -358,6 +362,66 @@ TEST_CASE("driver input quality policy can explicitly accept degraded canonical 
   CHECK_EQ(strict.last_update().state, DriverInputState::rejected);
   CHECK_EQ(tolerant.last_update().state, DriverInputState::pending);
   CHECK_EQ(tolerant.input_diagnostics()[0].state, DriverInputState::active);
+}
+
+TEST_CASE("driver input diagnostics snapshot is complete and self-contained") {
+  FakeDriver consumer(0x42U);
+  consumer.add_input(input_descriptor(CapabilityId::atmospheric_pressure));
+  DriverInputGraph graph;
+  CHECK_EQ(graph.register_driver(consumer), DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.register_external_producer(CapabilityId::atmospheric_pressure),
+           DriverInputGraphStatus::ok);
+
+  DriverInputDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(graph.diagnostics_snapshot(10U, snapshot), DriverInputDiagnosticsStatus::not_built);
+  CHECK(snapshot.inputs.empty());
+  CHECK_EQ(graph.build().status, DriverInputGraphStatus::ok);
+
+  const Metric sample = pressure_metric(1'005.0F, 20U, MetricQuality::valid, 0x99U);
+  CHECK_EQ(graph.dispatch({&sample, 1U}, 25U).applied_count, 1U);
+  CHECK_EQ(graph.diagnostics_snapshot(30U, snapshot), DriverInputDiagnosticsStatus::ok);
+  CHECK_EQ(snapshot.captured_ms, 30U);
+  CHECK_EQ(snapshot.inputs.size(), 1U);
+  if (snapshot.inputs.size() == 1U) {
+    const DriverInputDiagnosticRecord& record = snapshot.inputs[0];
+    CHECK_EQ(record.target.instance_id, 0x42U);
+    CHECK_EQ(record.descriptor.capability, CapabilityId::atmospheric_pressure);
+    CHECK_EQ(record.diagnostic.state, DriverInputState::active);
+    CHECK_EQ(record.diagnostic.last_result.status, OperationStatus::ok);
+    CHECK_EQ(record.diagnostic.last_result.context, OperationContext::runtime_input);
+    CHECK(record.diagnostic.has_last_applied);
+    CHECK_EQ(record.diagnostic.last_applied_ms, 25U);
+    CHECK_EQ(record.diagnostic.last_applied_provenance.producer_id, "canonical_pressure");
+    CHECK_EQ(record.diagnostic.last_applied_provenance.source_instance_id, 0x99U);
+  }
+}
+
+TEST_CASE("driver input diagnostics rejects an inconsistent driver view") {
+  FakeDriver consumer(1U);
+  consumer.add_input(input_descriptor(CapabilityId::atmospheric_pressure));
+  DriverInputGraph graph;
+  CHECK_EQ(graph.register_driver(consumer), DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.register_external_producer(CapabilityId::atmospheric_pressure),
+           DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.build().status, DriverInputGraphStatus::ok);
+  consumer.omit_input_diagnostics();
+
+  DriverInputDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(graph.diagnostics_snapshot(100U, snapshot),
+           DriverInputDiagnosticsStatus::inconsistent_driver_contract);
+  CHECK(snapshot.inputs.empty());
+}
+
+TEST_CASE("driver input diagnostics accepts a built profile without inputs") {
+  FakeDriver driver(1U);
+  DriverInputGraph graph;
+  CHECK_EQ(graph.register_driver(driver), DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.build().status, DriverInputGraphStatus::ok);
+
+  DriverInputDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(graph.diagnostics_snapshot(123U, snapshot), DriverInputDiagnosticsStatus::ok);
+  CHECK_EQ(snapshot.captured_ms, 123U);
+  CHECK(snapshot.inputs.empty());
 }
 
 }  // namespace

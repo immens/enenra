@@ -31,6 +31,9 @@ struct CanonicalResult {
   Metric metric{};
   bool source_changed{};
   std::uint64_t previous_source_instance_id{};
+  std::uint64_t selected_source_instance_id{};
+  std::uint64_t preferred_source_instance_id{};
+  bool using_fallback{};
 };
 
 class Aggregator {
@@ -57,6 +60,7 @@ class Aggregator {
                                               std::uint64_t source_instance_id) const noexcept;
   [[nodiscard]] const SourceSlot* select(CapabilityId capability,
                                          MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] const SourceSlot* preferred(CapabilityId capability) const noexcept;
 
   std::array<SourceSlot, kSensorSourceCapacity> sources_{};
   std::array<std::uint64_t, static_cast<std::size_t>(CapabilityId::count)> selected_sources_{};

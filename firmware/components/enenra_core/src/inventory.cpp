@@ -688,4 +688,16 @@ std::string_view to_string(const InventoryReconciliationStatus status) noexcept 
   return "unknown";
 }
 
+std::string_view to_string(const InventoryDeviceMatch match) noexcept {
+  switch (match) {
+    case InventoryDeviceMatch::matched:
+      return "matched";
+    case InventoryDeviceMatch::missing:
+      return "missing";
+    case InventoryDeviceMatch::replaced:
+      return "replaced";
+  }
+  return "unknown";
+}
+
 }  // namespace enenra::core

@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-26
+Last updated: 2026-08-27
 
-Plan status: no active task; the next unblocked slice has not yet been promoted.
+Plan status: no implementation task is active; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import {
-  fetchConfiguration, fetchHistory, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
+  fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
+  fetchInventoryDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
 import { SettingsView } from './SettingsView';
 import type {
-  ConfigurationResponse, HistoryResponse, PlatformDiagnosticsResponse, StationMetric,
+  ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
+  InventoryDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
   StationResponse, SystemHealthResponse,
 } from './types';
 
@@ -41,6 +43,14 @@ const valueText = (metric: StationMetric) => {
   if (typeof metric.value !== 'number') return metric.value;
   if (metric.id === 'temperature' || metric.id === 'relative_humidity') return metric.value.toFixed(1);
   return metric.value.toFixed(metric.value < 100 ? 1 : 0);
+};
+
+const settle = async <T,>(request: Promise<T>): Promise<PromiseSettledResult<T>> => {
+  try {
+    return { status: 'fulfilled', value: await request };
+  } catch (reason) {
+    return { status: 'rejected', reason };
+  }
 };
 
 const systemIssueText = (health: SystemHealthResponse) => {
@@ -80,6 +90,10 @@ export function App() {
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
+  const [diagnosticEvents, setDiagnosticEvents] = useState<DiagnosticEventsResponse>();
+  const [driverInputDiagnostics, setDriverInputDiagnostics] =
+    useState<DriverInputDiagnosticsResponse>();
+  const [inventoryDiagnostics, setInventoryDiagnostics] = useState<InventoryDiagnosticsResponse>();
   const [error, setError] = useState<string>();
   const [configurationError, setConfigurationError] = useState<string>();
   const [platformError, setPlatformError] = useState<string>();
@@ -98,23 +112,24 @@ export function App() {
     let stopped = false;
     let timer = 0;
     let failures = 0;
-    let request: AbortController | undefined;
+    let inFlight = false;
     const poll = async () => {
-      if (stopped || document.hidden) return;
-      request = new AbortController();
+      if (stopped || document.hidden || inFlight) return;
+      inFlight = true;
       try {
-        const update = await fetchStation(stationEtag.current, request.signal);
+        const update = await fetchStation(stationEtag.current);
+        if (stopped) return;
         if (!update.unchanged && update.value) setStation(update.value);
         stationEtag.current = update.etag;
         failures = 0;
         setError(undefined);
       } catch (reason) {
-        if (!request.signal.aborted) {
+        if (!stopped) {
           ++failures;
           setError(reason instanceof Error ? reason.message : 'Status unavailable');
         }
       } finally {
-        request = undefined;
+        inFlight = false;
         if (!stopped && !document.hidden) {
           const delay = failures === 0 ? 1_000 : Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
           timer = window.setTimeout(poll, delay);
@@ -123,53 +138,72 @@ export function App() {
     };
     const visibility = () => {
       window.clearTimeout(timer);
-      request?.abort();
-      if (!document.hidden) void poll();
+      if (!document.hidden && !inFlight) void poll();
     };
     document.addEventListener('visibilitychange', visibility);
     void poll();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
-      request?.abort();
       document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
 
   useEffect(() => {
     if (page !== 'diagnostics') return;
-    const request = new AbortController();
+    let stopped = false;
     const load = async () => {
       setPlatformLoading(true);
       try {
-        const update = await fetchPlatformDiagnostics(request.signal);
-        if (update.value) setPlatformDiagnostics(update.value);
-        setPlatformError(undefined);
-      } catch (reason) {
-        if (!request.signal.aborted) {
-          setPlatformError(
-            reason instanceof Error ? reason.message : 'Platform diagnostics unavailable',
-          );
+        // ESP-IDF dispatches all handlers on one synchronous HTTP task. Sequential requests avoid
+        // consuming the complete six-socket browser budget without increasing response latency.
+        const platformResult = await settle(fetchPlatformDiagnostics());
+        if (stopped) return;
+        const eventResult = await settle(fetchDiagnosticEvents());
+        if (stopped) return;
+        const inputResult = await settle(fetchDriverInputDiagnostics());
+        if (stopped) return;
+        const inventoryResult = await settle(fetchInventoryDiagnostics());
+        if (stopped) return;
+        if (platformResult.status === 'fulfilled' && platformResult.value.value) {
+          setPlatformDiagnostics(platformResult.value.value);
         }
+        if (eventResult.status === 'fulfilled' && eventResult.value.value) {
+          setDiagnosticEvents(eventResult.value.value);
+        }
+        if (inputResult.status === 'fulfilled' && inputResult.value.value) {
+          setDriverInputDiagnostics(inputResult.value.value);
+        }
+        if (inventoryResult.status === 'fulfilled' && inventoryResult.value.value) {
+          setInventoryDiagnostics(inventoryResult.value.value);
+        }
+        const failures = [platformResult, eventResult, inputResult, inventoryResult]
+          .filter((result) => result.status === 'rejected')
+          .map((result) => result.status === 'rejected' && result.reason instanceof Error
+            ? result.reason.message : 'Diagnostics unavailable');
+        setPlatformError(failures.length ? failures.join(' · ') : undefined);
       } finally {
-        if (!request.signal.aborted) setPlatformLoading(false);
+        if (!stopped) setPlatformLoading(false);
       }
     };
     void load();
-    return () => request.abort();
+    return () => {
+      stopped = true;
+    };
   }, [page, diagnosticRefresh]);
 
   useEffect(() => {
     let stopped = false;
     let timer = 0;
     let failures = 0;
-    let request: AbortController | undefined;
+    let inFlight = false;
     const poll = async () => {
-      if (stopped || document.hidden) return;
-      request = new AbortController();
+      if (stopped || document.hidden || inFlight) return;
+      inFlight = true;
       let nextDelay = 30_000;
       try {
-        const update = await fetchSystemHealth(systemHealthEtag.current, request.signal);
+        const update = await fetchSystemHealth(systemHealthEtag.current);
+        if (stopped) return;
         if (!update.unchanged && update.value) {
           setSystemHealth(update.value);
           nextDelay = update.value.status === 'starting' ? 1_000 : 30_000;
@@ -177,39 +211,38 @@ export function App() {
         systemHealthEtag.current = update.etag;
         failures = 0;
       } catch {
-        if (!request.signal.aborted) ++failures;
+        if (!stopped) ++failures;
         nextDelay = Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
       } finally {
-        request = undefined;
+        inFlight = false;
         if (!stopped && !document.hidden) timer = window.setTimeout(poll, nextDelay);
       }
     };
     const visibility = () => {
       window.clearTimeout(timer);
-      request?.abort();
-      if (!document.hidden) void poll();
+      if (!document.hidden && !inFlight) void poll();
     };
     document.addEventListener('visibilitychange', visibility);
     void poll();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
-      request?.abort();
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [diagnosticRefresh, authorityRefresh]);
 
   useEffect(() => {
     if (page !== 'settings') return;
-    const request = new AbortController();
+    let stopped = false;
     const load = async () => {
       try {
-        const update = await fetchConfiguration(configurationEtag.current, request.signal);
+        const update = await fetchConfiguration(configurationEtag.current);
+        if (stopped) return;
         if (!update.unchanged && update.value) setConfiguration(update.value);
         configurationEtag.current = update.etag;
         setConfigurationError(undefined);
       } catch (reason) {
-        if (!request.signal.aborted) {
+        if (!stopped) {
           setConfigurationError(
             reason instanceof Error ? reason.message : 'Configuration unavailable',
           );
@@ -217,38 +250,39 @@ export function App() {
       }
     };
     void load();
-    return () => request.abort();
+    return () => {
+      stopped = true;
+    };
   }, [page, configurationRefresh]);
 
   useEffect(() => {
     let stopped = false;
     let timer = 0;
-    let request: AbortController | undefined;
+    let inFlight = false;
     const poll = async () => {
-      if (stopped || document.hidden) return;
-      request = new AbortController();
+      if (stopped || document.hidden || inFlight) return;
+      inFlight = true;
       try {
-        const update = await fetchHistory(historyEtag.current, request.signal);
+        const update = await fetchHistory(historyEtag.current);
+        if (stopped) return;
         if (!update.unchanged && update.value) setHistory(update.value);
         historyEtag.current = update.etag;
       } catch {
         // Current status remains useful when trend export is temporarily unavailable.
       } finally {
-        request = undefined;
+        inFlight = false;
         if (!stopped && !document.hidden) timer = window.setTimeout(poll, 300_000);
       }
     };
     const visibility = () => {
       window.clearTimeout(timer);
-      request?.abort();
-      if (!document.hidden) void poll();
+      if (!document.hidden && !inFlight) void poll();
     };
     document.addEventListener('visibilitychange', visibility);
     void poll();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
-      request?.abort();
       document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
@@ -268,6 +302,15 @@ export function App() {
       });
     });
   };
+  const refreshInventoryDiagnostics = useCallback(async () => {
+    try {
+      const update = await fetchInventoryDiagnostics();
+      if (update.value) setInventoryDiagnostics(update.value);
+      return update.value;
+    } catch {
+      return undefined;
+    }
+  }, []);
 
   return <main>
     <header>
@@ -338,10 +381,15 @@ export function App() {
       }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
+      events={diagnosticEvents}
+      driverInputs={driverInputDiagnostics}
+      inventory={inventoryDiagnostics}
+      devices={station?.devices}
       system={systemHealth}
       error={platformError}
       loading={platformLoading}
       onRefresh={() => setDiagnosticRefresh((value) => value + 1)}
+      onInventoryRefresh={refreshInventoryDiagnostics}
     />}
   </main>;
 }

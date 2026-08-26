@@ -12,9 +12,13 @@
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/driver_input_diagnostics_api.h"
+#include "enenra/web/inventory_control_api.h"
+#include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
+#include "enenra/web/significant_events_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/system_health_api.h"
 
@@ -89,6 +93,62 @@ struct Capture {
 
 [[nodiscard]] web::TrendHistoryReader reader(history::TrendHistoryService& service) noexcept {
   return {.context = &service, .snapshot = direct_snapshot, .read_bucket = direct_read};
+}
+
+[[nodiscard]] bool direct_event_snapshot(void* const context,
+                                         core::SignificantEventRingSnapshot& output) noexcept {
+  output = static_cast<core::SignificantEventRing*>(context)->snapshot();
+  return true;
+}
+
+[[nodiscard]] core::SignificantEventRingStatus direct_event_read(
+    void* const context, const core::SignificantEventRingSnapshot& snapshot_value,
+    const std::size_t offset, core::SignificantEvent& output) noexcept {
+  return static_cast<core::SignificantEventRing*>(context)->read(snapshot_value, offset, output);
+}
+
+[[nodiscard]] web::SignificantEventReader event_reader(core::SignificantEventRing& ring) noexcept {
+  return {.context = &ring, .snapshot = direct_event_snapshot, .read = direct_event_read};
+}
+
+constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities{{
+    {.capability = core::CapabilityId::temperature,
+     .source_id = "test.temperature",
+     .value_type = core::ValueType::float32,
+     .freshness_ms = 5'000U,
+     .priority = 100,
+     .evidence_id = "test"},
+    {.capability = core::CapabilityId::relative_humidity,
+     .source_id = "test.humidity",
+     .value_type = core::ValueType::float32,
+     .freshness_ms = 5'000U,
+     .priority = 100,
+     .evidence_id = "test"},
+}};
+
+[[nodiscard]] constexpr core::DriverIdentity inventory_identity(
+    const char* const family, const std::string_view model, const core::ManufacturerSerial serial,
+    const std::uint8_t address, const std::uint64_t instance) noexcept {
+  return {.driver_type = family,
+          .manufacturer = "Test Manufacturer",
+          .model = model,
+          .manufacturer_serial = serial,
+          .firmware_version = {.major = 1U, .minor = 4U, .available = true},
+          .bus_id = 0U,
+          .address = address,
+          .instance_id = instance};
+}
+
+[[nodiscard]] core::AcceptedInventory diagnostic_inventory(
+    const std::span<const core::DriverIdentity> identities) noexcept {
+  core::AcceptedInventory inventory{};
+  for (const core::DriverIdentity& identity : identities) {
+    if (core::append_inventory_device(inventory, identity, kInventoryCapabilities) !=
+        core::InventoryBuildStatus::ok) {
+      return {};
+    }
+  }
+  return inventory;
 }
 
 [[nodiscard]] bool register_complete_configuration(core::ConfigurationRegistry& registry) noexcept {
@@ -975,6 +1035,149 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
            web::WebStatusApiStatus::write_failed);
 }
 
+TEST_CASE("inventory control parser accepts strict correlated request and borrowed password") {
+  std::string body = R"({"owner_password":"owner\u002Dpassword","expected_generation":42,)"
+                     R"("client_request_id":101})";
+  web::ParsedInventoryControlRequest parsed{};
+  CHECK_EQ(web::parse_inventory_control_request(mutable_bytes(body), parsed),
+           web::InventoryControlParseStatus::ok);
+  CHECK_EQ(parsed.expected_generation, 42U);
+  CHECK_EQ(parsed.client_request_id, 101U);
+  CHECK_EQ(decoded_text(parsed.owner_password), "owner-password");
+}
+
+TEST_CASE("inventory control parser rejects malformed duplicate and unsafe numeric requests") {
+  const auto parse = [](std::string text) {
+    web::ParsedInventoryControlRequest parsed{};
+    return web::parse_inventory_control_request(mutable_bytes(text), parsed);
+  };
+  CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":2})"),
+           web::InventoryControlParseStatus::ok);
+  CHECK_EQ(parse(R"({"expected_generation":1,"expected_generation":2,"client_request_id":3})"),
+           web::InventoryControlParseStatus::invalid_schema);
+  CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":0})"),
+           web::InventoryControlParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":2,"future":true})"),
+           web::InventoryControlParseStatus::invalid_schema);
+  CHECK_EQ(parse(R"({"expected_generation":1})"), web::InventoryControlParseStatus::invalid_schema);
+}
+
+TEST_CASE("inventory control mailbox reserves releases correlates and serializes commands") {
+  web::InventoryControlMailbox mailbox;
+  const web::InventoryControlSubmitResult accepted =
+      mailbox.submit(web::InventoryControlCommand::rescan, 7U, 201U);
+  CHECK_EQ(accepted.status, web::InventoryControlSubmitStatus::accepted);
+  CHECK_EQ(mailbox.submit(web::InventoryControlCommand::accept, 7U, 202U).status,
+           web::InventoryControlSubmitStatus::busy);
+  CHECK_FALSE(mailbox.release_to_station(accepted.request_id + 1U));
+  CHECK(mailbox.release_to_station(accepted.request_id));
+  web::InventoryControlSubmissionRequest request{};
+  CHECK(mailbox.take(request));
+  CHECK_FALSE(mailbox.take(request));
+  CHECK_EQ(request.command, web::InventoryControlCommand::rescan);
+  CHECK_EQ(request.expected_generation, 7U);
+  CHECK_EQ(request.client_request_id, 201U);
+  mailbox.publish_result(request.request_id, web::InventoryControlExecutionStatus::accepted);
+  CHECK_EQ(mailbox.snapshot().state, web::InventoryControlSubmissionState::accepted);
+  CHECK_EQ(mailbox.snapshot().status, web::InventoryControlExecutionStatus::accepted);
+
+  const web::InventoryControlSubmitResult next =
+      mailbox.submit(web::InventoryControlCommand::reject, 7U, 203U);
+  CHECK_EQ(next.status, web::InventoryControlSubmitStatus::accepted);
+  CHECK(mailbox.cancel_submission(next.request_id));
+  CHECK_EQ(mailbox.snapshot().state, web::InventoryControlSubmissionState::idle);
+  CHECK_NE(next.request_id, accepted.request_id);
+}
+
+TEST_CASE("inventory control execution rejects stale authority and invalid command order") {
+  constexpr std::array accepted_identities{inventory_identity(
+      "test", "Accepted", core::ManufacturerSerial::from_numeric(1U), 0x40U, 1U)};
+  core::AcceptedInventory authoritative = diagnostic_inventory(accepted_identities);
+  authoritative.generation = 7U;
+  core::SystemControl control;
+
+  const web::InventoryControlSubmissionRequest rescan{
+      .command = web::InventoryControlCommand::rescan,
+      .request_id = 1U,
+      .expected_generation = 7U,
+      .client_request_id = 101U,
+  };
+  CHECK_EQ(web::execute_inventory_control_request(control, nullptr, rescan),
+           web::InventoryControlExecutionStatus::no_authoritative_inventory);
+
+  web::InventoryControlSubmissionRequest stale = rescan;
+  stale.expected_generation = 6U;
+  CHECK_EQ(web::execute_inventory_control_request(control, &authoritative, stale),
+           web::InventoryControlExecutionStatus::generation_conflict);
+  CHECK_EQ(control.snapshot().state, core::SystemControlState::idle);
+
+  CHECK_EQ(web::execute_inventory_control_request(control, &authoritative, rescan),
+           web::InventoryControlExecutionStatus::accepted);
+  CHECK_EQ(control.snapshot().state, core::SystemControlState::rescan_requested);
+  CHECK_EQ(web::execute_inventory_control_request(control, &authoritative, rescan),
+           web::InventoryControlExecutionStatus::invalid_state);
+}
+
+TEST_CASE("inventory proposal decision requires its authoritative base generation") {
+  constexpr std::array accepted_identities{inventory_identity(
+      "test", "Accepted", core::ManufacturerSerial::from_numeric(1U), 0x40U, 1U)};
+  constexpr std::array proposal_identities{inventory_identity(
+      "test", "Replacement", core::ManufacturerSerial::from_numeric(2U), 0x40U, 2U)};
+  core::AcceptedInventory authoritative = diagnostic_inventory(accepted_identities);
+  authoritative.generation = 9U;
+  const core::AcceptedInventory proposal = diagnostic_inventory(proposal_identities);
+
+  const auto prepare_proposal = [&]() {
+    core::SystemControl control;
+    CHECK_EQ(control.request_rescan(), core::SystemControlStatus::ok);
+    CHECK_EQ(control.begin_rescan(), core::SystemControlStatus::ok);
+    CHECK_EQ(control.complete_rescan(proposal, &authoritative), core::SystemControlStatus::ok);
+    return control;
+  };
+
+  web::InventoryControlSubmissionRequest accept{
+      .command = web::InventoryControlCommand::accept,
+      .request_id = 2U,
+      .expected_generation = 8U,
+      .client_request_id = 102U,
+  };
+  core::SystemControl accept_control = prepare_proposal();
+  CHECK_EQ(web::execute_inventory_control_request(accept_control, &authoritative, accept),
+           web::InventoryControlExecutionStatus::generation_conflict);
+  CHECK_EQ(accept_control.snapshot().state, core::SystemControlState::awaiting_rescan_decision);
+  accept.expected_generation = authoritative.generation;
+  CHECK_EQ(web::execute_inventory_control_request(accept_control, &authoritative, accept),
+           web::InventoryControlExecutionStatus::accepted);
+  CHECK_EQ(accept_control.snapshot().state, core::SystemControlState::accept_requested);
+
+  core::SystemControl reject_control = prepare_proposal();
+  web::InventoryControlSubmissionRequest reject = accept;
+  reject.command = web::InventoryControlCommand::reject;
+  CHECK_EQ(web::execute_inventory_control_request(reject_control, &authoritative, reject),
+           web::InventoryControlExecutionStatus::accepted);
+  CHECK_EQ(reject_control.snapshot().state, core::SystemControlState::restart_required);
+  CHECK_FALSE(reject_control.snapshot().has_proposal);
+}
+
+TEST_CASE("inventory control operation JSON is bounded correlated and secret-free") {
+  const web::InventoryControlSubmissionSnapshot snapshot{
+      .command = web::InventoryControlCommand::accept,
+      .state = web::InventoryControlSubmissionState::rejected,
+      .status = web::InventoryControlExecutionStatus::generation_conflict,
+      .request_id = 9U,
+      .client_request_id = 301U,
+      .expected_generation = 7U,
+  };
+  Capture capture;
+  CHECK_EQ(web::stream_inventory_control_operation_json(snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"command\":\"accept\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"generation_conflict\"") != std::string::npos);
+  CHECK(capture.body.find("\"client_request_id\":301") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
 TEST_CASE("network mutation parser decodes separate credential and profile requests") {
   std::string credentials_body =
       R"({"hidden":false,"passphrase":"network-password","ssid":"Home\u0020Lab",)"
@@ -1199,4 +1402,231 @@ TEST_CASE("network operation JSON is secret-free and bounded") {
   CHECK(capture.body.find("\"mdns_name\":\"enenra-a1b2c3.local\"") != std::string::npos);
   CHECK(capture.body.find("password") == std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("driver input diagnostics JSON is typed self-contained and bounded") {
+  core::DriverInputDiagnosticsSnapshot snapshot{.captured_ms = 2'000U};
+  CHECK(snapshot.inputs.push_back({
+      .target = {.driver_type = "sgp30",
+                 .manufacturer = "Sensirion",
+                 .model = "SGP30",
+                 .manufacturer_serial = core::ManufacturerSerial::from_numeric(0x1234U),
+                 .bus_id = 0U,
+                 .address = 0x58U,
+                 .instance_id = 0x1234U},
+      .descriptor = {.capability = core::CapabilityId::absolute_humidity,
+                     .purpose = core::DriverInputPurpose::runtime_compensation,
+                     .requirement = core::DriverInputRequirement::optional,
+                     .quality_policy = core::DriverInputQualityPolicy::valid_only,
+                     .maximum_age_ms = 5'000U,
+                     .minimum_application_interval_ms = 60'000U,
+                     .minimum_value = 0.0F,
+                     .maximum_value = 256.0F},
+      .diagnostic = {.capability = core::CapabilityId::absolute_humidity,
+                     .state = core::DriverInputState::apply_failed,
+                     .last_result =
+                         core::operation_error(core::OperationStatus::nack,
+                                               core::OperationContext::runtime_input, 0x108U),
+                     .last_observed_ms = 1'900U,
+                     .last_applied_ms = 1'000U,
+                     .last_applied_provenance = {.producer_id = "absolute_humidity_v1",
+                                                 .source_instance_id = 0xA0U,
+                                                 .additional_source_instance_ids = {0xB0U, 0U, 0U}},
+                     .has_last_applied = true},
+  }));
+
+  Capture capture;
+  CHECK_EQ(web::stream_driver_input_diagnostics_json(&snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"state\":\"ready\"") != std::string::npos);
+  CHECK(capture.body.find("\"captured_ms\":2000") != std::string::npos);
+  CHECK(capture.body.find("\"family\":\"sgp30\"") != std::string::npos);
+  CHECK(capture.body.find("\"capability\":\"absolute_humidity\"") != std::string::npos);
+  CHECK(capture.body.find("\"state\":\"apply_failed\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"nack\",\"context\":\"runtime_input\",\"detail\":264") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"last_applied_ms\":1000") != std::string::npos);
+  CHECK(capture.body.find("\"producer\":\"absolute_humidity_v1\"") != std::string::npos);
+  CHECK(capture.body.find("\"sources\":[\"0x00000000000000A0\",\"0x00000000000000B0\"]") !=
+        std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("driver input diagnostics JSON has explicit startup and sink failure") {
+  Capture startup;
+  CHECK_EQ(web::stream_driver_input_diagnostics_json(nullptr, sink(startup)),
+           web::WebStatusApiStatus::ok);
+  CHECK_EQ(startup.body, "{\"state\":\"starting\",\"captured_ms\":null,\"inputs\":[]}");
+
+  core::DriverInputDiagnosticsSnapshot snapshot{};
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_driver_input_diagnostics_json(&snapshot, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("inventory diagnostics JSON preserves accepted observed and additional identities") {
+  constexpr std::array accepted_identities{
+      inventory_identity("sensor_a", "Model A", core::ManufacturerSerial::from_numeric(1U), 0x40U,
+                         0xA1U),
+      inventory_identity("sensor_b", "Model B", core::ManufacturerSerial::from_text("SERIAL-B"),
+                         0x41U, 0xB1U),
+  };
+  constexpr std::array observed_identities{
+      inventory_identity("sensor_a", "Model A", core::ManufacturerSerial::from_numeric(1U), 0x40U,
+                         0xA1U),
+      inventory_identity("sensor_b", "Model B", core::ManufacturerSerial::from_text("SERIAL-C"),
+                         0x41U, 0xB2U),
+      inventory_identity("sensor_c", "Model C", core::ManufacturerSerial::from_numeric(3U), 0x42U,
+                         0xC1U),
+  };
+  core::AcceptedInventory accepted = diagnostic_inventory(accepted_identities);
+  const core::AcceptedInventory observed = diagnostic_inventory(observed_identities);
+  accepted.generation = 8U;
+  core::InventoryDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(core::build_inventory_diagnostics_snapshot({.captured_ms = 5'000U,
+                                                       .load = core::InventoryLoadStatus::valid,
+                                                       .storage_detail = 17U,
+                                                       .accepted = &accepted,
+                                                       .observed = &observed},
+                                                      snapshot),
+           core::InventoryDiagnosticsBuildStatus::ok);
+
+  Capture capture;
+  CHECK_EQ(web::stream_inventory_diagnostics_json(&snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"state\":\"ready\"") != std::string::npos);
+  CHECK(capture.body.find("\"load\":\"valid\",\"generation\":8") != std::string::npos);
+  CHECK(capture.body.find("\"kind\":\"current_discovery\"") != std::string::npos);
+  CHECK(capture.body.find("\"accepted\":2,\"observed\":3,\"matched\":1") != std::string::npos);
+  CHECK(capture.body.find("\"match\":\"replaced\"") != std::string::npos);
+  CHECK(capture.body.find("\"format\":\"text\",\"value\":\"SERIAL-B\"") != std::string::npos);
+  CHECK(capture.body.find("\"family\":\"sensor_c\"") != std::string::npos);
+  CHECK(capture.body.find("\"capabilities\":[\"temperature\",\"relative_humidity\"]") !=
+        std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("inventory diagnostics JSON exposes proposal authority and unavailable startup") {
+  Capture startup;
+  CHECK_EQ(web::stream_inventory_diagnostics_json(nullptr, sink(startup)),
+           web::WebStatusApiStatus::ok);
+  CHECK_EQ(startup.body,
+           "{\"state\":\"starting\",\"captured_ms\":null,\"repository\":null,"
+           "\"control\":null,\"observation\":null,\"accepted\":[],\"additional\":[]}");
+
+  constexpr std::array accepted_identities{
+      inventory_identity("sensor_a", "Model A", core::ManufacturerSerial::from_numeric(1U), 0x40U,
+                         0xA1U),
+  };
+  constexpr std::array proposal_identities{
+      inventory_identity("sensor_a", "Model A", core::ManufacturerSerial::from_numeric(2U), 0x40U,
+                         0xA2U),
+  };
+  core::AcceptedInventory accepted = diagnostic_inventory(accepted_identities);
+  const core::AcceptedInventory proposal = diagnostic_inventory(proposal_identities);
+  accepted.generation = 3U;
+  core::SystemControl control;
+  CHECK_EQ(control.request_rescan(), core::SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), core::SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposal, &accepted), core::SystemControlStatus::ok);
+  core::InventoryDiagnosticsSnapshot snapshot{};
+  CHECK_EQ(core::build_inventory_diagnostics_snapshot(
+               {.captured_ms = 6'000U,
+                .load = core::InventoryLoadStatus::valid,
+                .accepted = &accepted,
+                .observed = control.proposal(),
+                .observation_kind = core::InventoryObservationKind::rescan_proposal,
+                .control = control.snapshot()},
+               snapshot),
+           core::InventoryDiagnosticsBuildStatus::ok);
+
+  Capture proposal_capture;
+  CHECK_EQ(web::stream_inventory_diagnostics_json(&snapshot, sink(proposal_capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(proposal_capture.body.find("\"state\":\"awaiting_rescan_decision\"") != std::string::npos);
+  CHECK(proposal_capture.body.find("\"has_proposal\":true") != std::string::npos);
+  CHECK(proposal_capture.body.find("\"kind\":\"rescan_proposal\"") != std::string::npos);
+
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_inventory_diagnostics_json(&snapshot, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("significant diagnostic events JSON is typed chronological and bounded") {
+  core::SignificantEventRing ring;
+  CHECK_EQ(ring.append({.timestamp_ms = 100U,
+                        .subject_instance_id = 0x1234U,
+                        .error = core::operation_error(core::OperationStatus::nack,
+                                                       core::OperationContext::measurement, 0x108U),
+                        .kind = core::SignificantEventKind::recovery_started}),
+           core::SignificantEventRingStatus::ok);
+  CHECK_EQ(ring.append({.timestamp_ms = 200U,
+                        .subject_instance_id = 0x20U,
+                        .related_instance_id = 0x10U,
+                        .preferred_instance_id = 0x20U,
+                        .kind = core::SignificantEventKind::source_restored,
+                        .capability = core::CapabilityId::temperature}),
+           core::SignificantEventRingStatus::ok);
+
+  Capture capture;
+  CHECK_EQ(web::stream_significant_events_json(event_reader(ring), sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"capacity\":32") != std::string::npos);
+  CHECK(capture.body.find("\"count\":2") != std::string::npos);
+  CHECK(capture.body.find("\"overwritten\":0") != std::string::npos);
+  const std::size_t recovery = capture.body.find("\"event\":\"recovery.started\"");
+  const std::size_t restored = capture.body.find("\"event\":\"source.restored\"");
+  CHECK(recovery != std::string::npos);
+  CHECK(restored != std::string::npos);
+  CHECK_LT(recovery, restored);
+  CHECK(capture.body.find("\"severity\":\"warning\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"nack\"") != std::string::npos);
+  CHECK(capture.body.find("\"detail\":264") != std::string::npos);
+  CHECK(capture.body.find("\"capability\":\"temperature\"") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+namespace {
+
+struct ExpiringEventReader {
+  core::SignificantEventRing ring{};
+  bool mutated{};
+};
+
+[[nodiscard]] bool expiring_snapshot(void* const context,
+                                     core::SignificantEventRingSnapshot& output) noexcept {
+  auto& reader_context = *static_cast<ExpiringEventReader*>(context);
+  output = reader_context.ring.snapshot();
+  return true;
+}
+
+[[nodiscard]] core::SignificantEventRingStatus expiring_read(
+    void* const context, const core::SignificantEventRingSnapshot& snapshot_value,
+    const std::size_t offset, core::SignificantEvent& output) noexcept {
+  auto& reader_context = *static_cast<ExpiringEventReader*>(context);
+  if (!reader_context.mutated) {
+    reader_context.mutated = true;
+    static_cast<void>(reader_context.ring.append(
+        {.timestamp_ms = 2U, .kind = core::SignificantEventKind::inventory_reconciled}));
+  }
+  return reader_context.ring.read(snapshot_value, offset, output);
+}
+
+}  // namespace
+
+TEST_CASE("significant diagnostic event serialization rejects an expired snapshot") {
+  ExpiringEventReader reader_context;
+  CHECK_EQ(reader_context.ring.append(
+               {.timestamp_ms = 1U, .kind = core::SignificantEventKind::inventory_enrolled}),
+           core::SignificantEventRingStatus::ok);
+  Capture capture;
+  CHECK_EQ(web::stream_significant_events_json(
+               {.context = &reader_context, .snapshot = expiring_snapshot, .read = expiring_read},
+               sink(capture)),
+           web::WebStatusApiStatus::diagnostic_event_snapshot_expired);
 }

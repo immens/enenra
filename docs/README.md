@@ -54,7 +54,7 @@ Choose a starting point by task.
 ## Current work and agent context
 
 - [STATUS.md](../STATUS.md) owns the current outcome, blockers, validation, and next action.
-- [PLAN.md](../PLAN.md) owns the phase queue and exactly one active task packet.
+- [PLAN.md](../PLAN.md) owns the phase queue and at most one active task packet.
 - [AGENTS.md](../AGENTS.md) owns operating rules, document authority, and task-specific reading routes.
 - [MEMORY.md](../MEMORY.md) is a compact cold-start summary, not a task diary or requirement source.
 

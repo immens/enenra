@@ -158,7 +158,7 @@ struct DriverInputResult {
 struct DriverInputDiagnostic {
   CapabilityId capability{CapabilityId::carbon_dioxide};
   DriverInputState state{DriverInputState::missing};
-  OperationStatus last_status{OperationStatus::ok};
+  OperationError last_result{};
   MonotonicTimeMs last_observed_ms{};
   MonotonicTimeMs last_applied_ms{};
   MetricProvenance last_applied_provenance{};
@@ -297,6 +297,10 @@ class ISensorDriverProvider {
 [[nodiscard]] OperationError map_io_error(IoResult result, OperationContext context) noexcept;
 [[nodiscard]] std::string_view to_string(OperationStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(OperationContext context) noexcept;
+[[nodiscard]] std::string_view to_string(DriverInputPurpose purpose) noexcept;
+[[nodiscard]] std::string_view to_string(DriverInputRequirement requirement) noexcept;
+[[nodiscard]] std::string_view to_string(DriverInputQualityPolicy policy) noexcept;
+[[nodiscard]] std::string_view to_string(DriverInputState state) noexcept;
 [[nodiscard]] OperationContext event_context(DiagnosticEventId id) noexcept;
 
 }  // namespace enenra::core

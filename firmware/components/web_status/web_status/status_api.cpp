@@ -236,6 +236,10 @@ const char* to_string(const WebStatusApiStatus status) noexcept {
       return "history_unavailable";
     case WebStatusApiStatus::history_snapshot_expired:
       return "history_snapshot_expired";
+    case WebStatusApiStatus::diagnostic_events_unavailable:
+      return "diagnostic_events_unavailable";
+    case WebStatusApiStatus::diagnostic_event_snapshot_expired:
+      return "diagnostic_event_snapshot_expired";
   }
   return "invalid_status";
 }

@@ -204,13 +204,15 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
   if (update.contract_version != core::kDriverInputContractVersion ||
       update.capability != core::CapabilityId::atmospheric_pressure) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::unsupported;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::unsupported,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::unsupported,
             .state = core::DriverInputState::rejected};
   }
   if (update.state != core::DriverInputState::pending) {
     pressure_input_.state = update.state;
-    pressure_input_.last_status = core::OperationStatus::ok;
+    pressure_input_.last_result =
+        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::ok, .state = update.state};
   }
 
@@ -227,21 +229,24 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
       update.metric.value.float32_value >= 700.0F && update.metric.value.float32_value <= 1'200.0F;
   if (!valid_metric) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::invalid_argument;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::invalid_argument,
+                                                        core::OperationContext::runtime_input);
     return {
-        .status = pressure_input_.last_status,
+        .status = pressure_input_.last_result.status,
         .state = core::DriverInputState::rejected,
         .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
   }
   if (bus_ == nullptr || phase_ == Phase::inactive) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::invalid_state;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::invalid_state,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::invalid_state,
             .state = core::DriverInputState::rejected};
   }
   if (!accepts_runtime_input()) {
     pressure_input_.state = core::DriverInputState::pending;
-    pressure_input_.last_status = core::OperationStatus::pending;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::pending,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::pending,
             .state = core::DriverInputState::pending,
             .next_action_ms = next_action_ms_};
@@ -249,12 +254,12 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
 
   const auto pressure_hpa =
       static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
-  const core::OperationStatus status = write_ambient_pressure(pressure_hpa);
-  pressure_input_.last_status = status;
-  if (status != core::OperationStatus::ok) {
+  pressure_input_.last_result = core::map_io_error(write_ambient_pressure(pressure_hpa),
+                                                   core::OperationContext::runtime_input);
+  if (pressure_input_.last_result.status != core::OperationStatus::ok) {
     pressure_input_.state = core::DriverInputState::apply_failed;
     return {
-        .status = status,
+        .status = pressure_input_.last_result.status,
         .state = core::DriverInputState::apply_failed,
         .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
   }
@@ -634,10 +639,9 @@ core::IoResult Scd4xDriver::write_command(const std::uint16_t command) noexcept 
   return bus_->write(identity_.address, bytes);
 }
 
-core::OperationStatus Scd4xDriver::write_ambient_pressure(
-    const std::uint16_t pressure_hpa) noexcept {
+core::IoResult Scd4xDriver::write_ambient_pressure(const std::uint16_t pressure_hpa) noexcept {
   const auto bytes = sensirion::command_with_word({kSetAmbientPressureCommand, pressure_hpa});
-  return core::map_io_status(bus_->write(identity_.address, bytes).status);
+  return bus_->write(identity_.address, bytes);
 }
 
 bool Scd4xDriver::accepts_runtime_input() const noexcept {

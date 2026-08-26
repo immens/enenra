@@ -19,9 +19,11 @@
 #include "enenra/core/driver_input.h"
 #include "enenra/core/evaluator.h"
 #include "enenra/core/inventory.h"
+#include "enenra/core/inventory_diagnostics.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra/core/sensor_driver.h"
 #include "enenra/core/sensor_registry.h"
+#include "enenra/core/significant_events.h"
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_control.h"
 #include "enenra/core/system_health.h"
@@ -170,6 +172,20 @@ void configure_driver_diagnostic_log_level(const char* const driver_type) noexce
   return static_cast<std::uint64_t>(esp_timer_get_time());
 }
 
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void record_significant_event(core::SignificantEventRing& ring,
+                              const core::SignificantEvent& event) noexcept {
+  const bool recorded = web::status_server_running()
+                            ? web::append_significant_event(event)
+                            : ring.append(event) == core::SignificantEventRingStatus::ok;
+  if (!recorded) {
+    ESP_LOGE(kStationLogTag, "event=diagnostics.significant_event_append_failed kind=%.*s",
+             static_cast<int>(core::to_string(event.kind).size()),
+             core::to_string(event.kind).data());
+  }
+}
+
 void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
   const core::MonotonicTimeMs now_ms = monotonic_ms();
   if (deadline_ms <= now_ms) {
@@ -184,11 +200,45 @@ void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
 // Structured diagnostic projection. These helpers observe common contracts only.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent& event,
+void log_event(core::SignificantEventRing& ring, const core::DriverIdentity& identity,
+               const core::DiagnosticEvent& event,
                const core::DriverDiagnosticSnapshot& diagnostics, const CycleId cycle_id) noexcept {
   const std::string_view model = identity.model;
   const std::string_view status = core::to_string(event.error.status);
   const std::string_view context = core::to_string(event.error.context);
+  core::SignificantEventKind significant_kind = core::SignificantEventKind::none;
+  switch (event.id) {
+    case core::DiagnosticEventId::recovery_started:
+      significant_kind = core::SignificantEventKind::recovery_started;
+      break;
+    case core::DiagnosticEventId::recovery_succeeded:
+      significant_kind = core::SignificantEventKind::recovery_succeeded;
+      break;
+    case core::DiagnosticEventId::recovery_failed:
+      significant_kind = core::SignificantEventKind::recovery_failed;
+      break;
+    case core::DiagnosticEventId::driver_failed:
+      significant_kind = core::SignificantEventKind::sensor_failed;
+      break;
+    case core::DiagnosticEventId::device_fault:
+      significant_kind = core::SignificantEventKind::sensor_device_fault;
+      break;
+    case core::DiagnosticEventId::none:
+    case core::DiagnosticEventId::identified:
+    case core::DiagnosticEventId::measurement_accepted:
+    case core::DiagnosticEventId::measurement_accuracy_not_guaranteed:
+    case core::DiagnosticEventId::acquisition_error:
+    case core::DiagnosticEventId::measurement_rejected:
+    case core::DiagnosticEventId::device_status_read_failed:
+    case core::DiagnosticEventId::shutdown:
+      break;
+  }
+  if (significant_kind != core::SignificantEventKind::none) {
+    record_significant_event(ring, {.timestamp_ms = event.timestamp_ms,
+                                    .subject_instance_id = identity.instance_id,
+                                    .error = event.error,
+                                    .kind = significant_kind});
+  }
   switch (event.id) {
     case core::DiagnosticEventId::acquisition_error:
       ESP_LOGW(identity.driver_type,
@@ -291,10 +341,26 @@ void log_event(const core::DriverIdentity& identity, const core::DiagnosticEvent
   }
 }
 
-void log_source_change(const core::CanonicalResult& result, const CycleId cycle_id) noexcept {
+void log_source_change(core::SignificantEventRing& ring, const core::CanonicalResult& result,
+                       const core::MonotonicTimeMs now_ms, const CycleId cycle_id) noexcept {
   if (!result.source_changed) {
     return;
   }
+  core::SignificantEventKind event_kind = core::SignificantEventKind::source_selected;
+  if (result.selected_source_instance_id == 0U) {
+    event_kind = core::SignificantEventKind::source_unavailable;
+  } else if (result.using_fallback) {
+    event_kind = core::SignificantEventKind::source_fallback;
+  } else if (result.previous_source_instance_id != 0U &&
+             result.previous_source_instance_id != result.preferred_source_instance_id) {
+    event_kind = core::SignificantEventKind::source_restored;
+  }
+  record_significant_event(ring, {.timestamp_ms = now_ms,
+                                  .subject_instance_id = result.selected_source_instance_id,
+                                  .related_instance_id = result.previous_source_instance_id,
+                                  .preferred_instance_id = result.preferred_source_instance_id,
+                                  .kind = event_kind,
+                                  .capability = result.metric.capability});
   ESP_LOGI(kAggregatorLogTag,
            ENENRA_CYCLE_LOG_PREFIX
            "event=aggregator.source_changed capability=%.*s previous=0x%012" PRIX64
@@ -762,13 +828,16 @@ struct StationRuntime {
   core::SensorProviderRegistry sensor_providers{};
   core::SensorProviderRegistry rescan_sensor_providers{};
   core::SystemControl system_control{};
+  core::InventoryDiagnosticsSnapshot inventory_diagnostics{};
   core::DriverInputGraph input_graph{};
+  core::DriverInputDiagnosticsSnapshot driver_input_diagnostics{};
   core::Aggregator aggregator{};
   core::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
   history::TrendHistoryService trend_history{};
+  core::SignificantEventRing significant_events{};
   EspWifiPlatform network_platform;
   EspNetworkEntropy network_entropy{};
   network::NetworkRuntime network_runtime{network_platform, network_entropy};
@@ -778,6 +847,7 @@ struct StationRuntime {
   std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> configuration_update_views{};
   network::StationNetworkConfiguration network_configuration{};
   web::NetworkConfigurationSubmissionRequest network_configuration_request{};
+  web::InventoryControlSubmissionRequest inventory_control_request{};
   network::DeviceNetworkNames network_names{};
   core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   std::uint64_t last_network_configuration_terminal_operation_id{};
@@ -785,6 +855,7 @@ struct StationRuntime {
   core::SystemHealthSnapshot system_health{};
   core::StationLoopDiagnostics station_loop_diagnostics{};
   bool inventory_reconciliation_attempted{};
+  bool inventory_diagnostics_available{};
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Ssd1306U8g2Output ssd1306_output{};
@@ -816,6 +887,53 @@ struct StationRuntime {
   bool has_logged_absolute_humidity{};
 #endif
 };
+
+void log_inventory_diagnostics_failure(
+    const core::InventoryDiagnosticsBuildStatus status) noexcept {
+  const std::string_view status_name = core::to_string(status);
+  ESP_LOGE(kStationLogTag, "event=inventory.diagnostics_failed status=%.*s",
+           static_cast<int>(status_name.size()), status_name.data());
+}
+
+void publish_inventory_diagnostics_current(StationRuntime& runtime,
+                                           const core::MonotonicTimeMs now_ms) noexcept {
+  const core::SystemControlSnapshot control = runtime.system_control.snapshot();
+  const core::AcceptedInventory* observed = nullptr;
+  core::InventoryObservationKind kind = core::InventoryObservationKind::current_discovery;
+  if (control.has_proposal) {
+    observed = runtime.system_control.proposal();
+    kind = core::InventoryObservationKind::rescan_proposal;
+  } else if (runtime.inventory_reconciliation_attempted) {
+    observed = &runtime.discovered_inventory;
+  }
+  const core::InventoryDiagnosticsBuildStatus status = core::build_inventory_diagnostics_snapshot(
+      {.captured_ms = now_ms,
+       .load = runtime.inventory_repository.load_status(),
+       .storage_detail = runtime.inventory_repository.last_storage_detail(),
+       .accepted = runtime.inventory_repository.current(),
+       .observed = observed,
+       .observation_kind = kind,
+       .control = control},
+      runtime.inventory_diagnostics);
+  runtime.inventory_diagnostics_available = status == core::InventoryDiagnosticsBuildStatus::ok;
+  if (!runtime.inventory_diagnostics_available) {
+    web::publish_inventory_diagnostics(nullptr);
+    log_inventory_diagnostics_failure(status);
+    return;
+  }
+  web::publish_inventory_diagnostics(&runtime.inventory_diagnostics);
+}
+
+void publish_inventory_control_state(StationRuntime& runtime,
+                                     const core::MonotonicTimeMs now_ms) noexcept {
+  if (!runtime.inventory_diagnostics_available) {
+    publish_inventory_diagnostics_current(runtime, now_ms);
+    return;
+  }
+  runtime.inventory_diagnostics.captured_ms = now_ms;
+  runtime.inventory_diagnostics.control = runtime.system_control.snapshot();
+  web::publish_inventory_diagnostics(&runtime.inventory_diagnostics);
+}
 
 void update_configuration_health_after_mutation(
     StationRuntime& runtime, const web::ConfigurationMutationStatus status) noexcept {
@@ -868,6 +986,30 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
              " resulting_revision=%" PRIu64 " status=%s",
              request.request_id, request.expected_revision, executed.resulting_revision,
              to_string(executed.status));
+  }
+}
+
+void service_inventory_control_request(StationRuntime& runtime,
+                                       const core::MonotonicTimeMs now_ms) noexcept {
+  web::InventoryControlSubmissionRequest& request = runtime.inventory_control_request;
+  request = {};
+  if (!web::take_inventory_control_request(request)) {
+    return;
+  }
+  const web::InventoryControlExecutionStatus status = web::execute_inventory_control_request(
+      runtime.system_control, runtime.inventory_repository.current(), request);
+  web::publish_inventory_control_result(request.request_id, status);
+  const std::string_view command = web::to_string(request.command);
+  const std::string_view result = web::to_string(status);
+  const esp_log_level_t level =
+      status == web::InventoryControlExecutionStatus::accepted ? ESP_LOG_INFO : ESP_LOG_WARN;
+  ESP_LOG_LEVEL(level, kStationLogTag,
+                "event=inventory_control.request_processed command=%.*s request_id=%" PRIu64
+                " expected_generation=%" PRIu64 " status=%.*s",
+                static_cast<int>(command.size()), command.data(), request.request_id,
+                request.expected_generation, static_cast<int>(result.size()), result.data());
+  if (status == web::InventoryControlExecutionStatus::accepted) {
+    publish_inventory_control_state(runtime, now_ms);
   }
 }
 
@@ -1062,6 +1204,7 @@ void finalize_system_health(StationRuntime& runtime, const bool station_ready) n
       station_ready ? core::SystemSubsystemStatus::healthy : core::SystemSubsystemStatus::failed;
   ++runtime.system_health.revision;
   web::publish_system_health(runtime.system_health);
+  publish_inventory_diagnostics_current(runtime, monotonic_ms());
 }
 
 // Startup discovery and accepted-inventory reconciliation.
@@ -1286,6 +1429,7 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
   web::publish_status(nullptr);
+  web::publish_driver_input_diagnostics(nullptr);
   runtime.rgb_output.publish(nullptr, now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   runtime.ssd1306_output.publish(nullptr, now_ms);
@@ -1313,15 +1457,18 @@ void perform_controlled_rescan(StationRuntime& runtime,
     log_system_control_snapshot(runtime.system_control);
     return;
   }
+  publish_inventory_control_state(runtime, now_ms);
   quiesce_station_for_system_control(runtime, now_ms);
   clear_discovery_result(runtime);
   if (!discover_compiled_profile(runtime, runtime.rescan_sensor_providers)) {
     static_cast<void>(runtime.system_control.fail_rescan());
+    publish_inventory_control_state(runtime, monotonic_ms());
     log_system_control_snapshot(runtime.system_control);
     return;
   }
   static_cast<void>(runtime.system_control.complete_rescan(runtime.discovered_inventory,
                                                            runtime.inventory_repository.current()));
+  publish_inventory_diagnostics_current(runtime, monotonic_ms());
   log_system_control_snapshot(runtime.system_control);
 }
 
@@ -1334,6 +1481,7 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
     commit = runtime.inventory_repository.commit(*proposal);
   }
   static_cast<void>(runtime.system_control.complete_accept(commit));
+  publish_inventory_diagnostics_current(runtime, monotonic_ms());
   log_system_control_snapshot(runtime.system_control);
 }
 
@@ -1344,6 +1492,7 @@ void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs 
   runtime.inventory_storage.close();
   const bool erased = runtime.project_storage.erase();
   static_cast<void>(runtime.system_control.complete_factory_reset(erased));
+  publish_inventory_control_state(runtime, monotonic_ms());
   log_system_control_snapshot(runtime.system_control);
   if (!erased) {
     ESP_LOGE(kStationLogTag, "event=system_control.factory_reset_failed detail=0x%08" PRIX32,
@@ -1492,8 +1641,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
   return deadline;
 }
 
-void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
-                      const CycleId cycle_id) noexcept {
+void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
+                      const core::MonotonicTimeMs now_ms, const CycleId cycle_id) noexcept {
   const core::DriverState state = slot.driver->state();
   if (state == slot.last_logged_state) {
     return;
@@ -1502,6 +1651,12 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
   const core::DriverIdentity& identity = slot.driver->identity();
   const std::string_view error_status = core::to_string(diagnostics.last_error.status);
   const std::string_view error_context = core::to_string(diagnostics.last_error.context);
+  record_significant_event(ring, {.timestamp_ms = now_ms,
+                                  .subject_instance_id = identity.instance_id,
+                                  .error = diagnostics.last_error,
+                                  .kind = core::SignificantEventKind::sensor_state_changed,
+                                  .previous_driver_state = slot.last_logged_state,
+                                  .current_driver_state = state});
   ESP_LOGI(identity.driver_type,
            ENENRA_CYCLE_LOG_PREFIX "event=sensor.state_changed model=%.*s instance=0x%012" PRIX64
                                    " address=0x%02X transition_ms=%" PRIu64
@@ -1592,9 +1747,10 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     }
     slot.operation = slot.driver->service(now_ms);
     runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
-    log_driver_state(slot, now_ms, cycle_id);
+    log_driver_state(runtime.significant_events, slot, now_ms, cycle_id);
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
-      log_event(slot.driver->identity(), current_event, slot.driver->diagnostics(), cycle_id);
+      log_event(runtime.significant_events, slot.driver->identity(), current_event,
+                slot.driver->diagnostics(), cycle_id);
     }
     for (const core::Metric& metric : slot.operation.metrics) {
       const core::AggregatorStatus status = runtime.aggregator.ingest(metric);
@@ -1633,14 +1789,14 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
     runtime.particulate[index] =
         runtime.aggregator.canonical(profile::kParticulateCapabilities[index], now_ms);
   }
-  log_source_change(runtime.co2, cycle_id);
-  log_source_change(runtime.tvoc, cycle_id);
-  log_source_change(runtime.equivalent_co2, cycle_id);
-  log_source_change(runtime.temperature, cycle_id);
-  log_source_change(runtime.humidity, cycle_id);
-  log_source_change(runtime.pressure, cycle_id);
+  log_source_change(runtime.significant_events, runtime.co2, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.tvoc, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.equivalent_co2, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.temperature, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.humidity, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.pressure, now_ms, cycle_id);
   for (const core::CanonicalResult& particulate : runtime.particulate) {
-    log_source_change(particulate, cycle_id);
+    log_source_change(runtime.significant_events, particulate, now_ms, cycle_id);
   }
 }
 
@@ -1844,6 +2000,17 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   runtime.input_next_action_ms = input.next_action_ms;
   log_applied_driver_inputs(runtime, now_ms, cycle_id);
   log_driver_input_dispatch_failures(input, cycle_id);
+
+  const core::DriverInputDiagnosticsStatus diagnostics_status =
+      runtime.input_graph.diagnostics_snapshot(now_ms, runtime.driver_input_diagnostics);
+  if (diagnostics_status != core::DriverInputDiagnosticsStatus::ok) {
+    web::publish_driver_input_diagnostics(nullptr);
+    ESP_LOGE(kDriverInputLogTag,
+             ENENRA_CYCLE_LOG_PREFIX "event=driver_input.diagnostics_failed status=%u",
+             cycle_id.value, kPhaseInput, static_cast<unsigned>(diagnostics_status));
+    return;
+  }
+  web::publish_driver_input_diagnostics(&runtime.driver_input_diagnostics);
 }
 
 // Keep one-time discovery/configuration outside the recurring scheduler frame.
@@ -1890,6 +2057,13 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     if (commit != core::InventoryCommitStatus::committed) {
       return false;
     }
+    const auto enrolled_count =
+        static_cast<std::uint16_t>(runtime.discovered_inventory.devices.size());
+    record_significant_event(runtime.significant_events,
+                             {.timestamp_ms = monotonic_ms(),
+                              .accepted_count = enrolled_count,
+                              .found_count = enrolled_count,
+                              .kind = core::SignificantEventKind::inventory_enrolled});
     accepted = runtime.inventory_repository.current();
   } else if (accepted == nullptr ||
              !discover_accepted_profile(runtime, runtime.sensor_providers, *accepted)) {
@@ -1916,6 +2090,16 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
            static_cast<unsigned>(runtime.inventory_reconciliation.missing_count),
            static_cast<unsigned>(runtime.inventory_reconciliation.replaced_count),
            static_cast<unsigned>(runtime.inventory_reconciliation.new_found_indices.size()));
+  record_significant_event(
+      runtime.significant_events,
+      {.timestamp_ms = monotonic_ms(),
+       .accepted_count =
+           static_cast<std::uint16_t>(runtime.inventory_reconciliation.accepted_count),
+       .found_count = static_cast<std::uint16_t>(runtime.inventory_reconciliation.found_count),
+       .missing_count = static_cast<std::uint16_t>(runtime.inventory_reconciliation.missing_count),
+       .replaced_count =
+           static_cast<std::uint16_t>(runtime.inventory_reconciliation.replaced_count),
+       .kind = core::SignificantEventKind::inventory_reconciled});
   runtime.expected_capabilities = accepted->expected_capabilities();
   for (std::size_t index = 0; index < accepted->devices.size(); ++index) {
     const core::InventoryDeviceMatch match =
@@ -1932,6 +2116,19 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
                expected.driver_type.view().data(), static_cast<int>(expected.model.view().size()),
                expected.model.view().data(), expected.address, static_cast<int>(reason.size()),
                reason.data());
+      std::uint64_t replacement_instance_id{};
+      const std::size_t replacement_index = runtime.inventory_reconciliation.found_indices[index];
+      if (match == core::InventoryDeviceMatch::replaced &&
+          replacement_index < runtime.discovered_inventory.devices.size()) {
+        replacement_instance_id =
+            runtime.discovered_inventory.devices[replacement_index].instance_id;
+      }
+      record_significant_event(runtime.significant_events,
+                               {.timestamp_ms = monotonic_ms(),
+                                .subject_instance_id = expected.instance_id,
+                                .related_instance_id = replacement_instance_id,
+                                .error = health.last_error,
+                                .kind = core::SignificantEventKind::inventory_device_unavailable});
       continue;
     }
     const std::size_t found_index = runtime.inventory_reconciliation.found_indices[index];
@@ -1994,7 +2191,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     slot.last_logged_state = slot.driver->state();
     slot.operation = slot.driver->start(start_ms);
     runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
-    log_driver_state(slot, start_ms, CycleId{});
+    log_driver_state(runtime.significant_events, slot, start_ms, CycleId{});
     if (slot.operation.status != core::OperationStatus::ok &&
         slot.operation.status != core::OperationStatus::pending) {
       const core::DriverIdentity& identity = slot.driver->identity();
@@ -2132,9 +2329,10 @@ void run_sensor_station() noexcept {
 #endif
   const bool network_ready = initialize_network(runtime);
   if (!network_ready ||
-      !web::start_status_server(
-          runtime.trend_history, runtime.owner_credential_service, runtime.configuration_registry,
-          runtime.configuration_service.current(), runtime.system_health, runtime.network_names)) {
+      !web::start_status_server(runtime.trend_history, runtime.significant_events,
+                                runtime.owner_credential_service, runtime.configuration_registry,
+                                runtime.configuration_service.current(), runtime.system_health,
+                                runtime.network_names)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
 
@@ -2197,6 +2395,7 @@ void run_sensor_station() noexcept {
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
     service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
+    service_inventory_control_request(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);

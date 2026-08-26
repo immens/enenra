@@ -71,7 +71,7 @@ class Scd4xDriver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
-  [[nodiscard]] core::OperationStatus write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
+  [[nodiscard]] core::IoResult write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
   core::II2cBus* bus_{};

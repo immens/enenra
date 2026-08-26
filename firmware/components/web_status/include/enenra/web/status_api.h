@@ -55,6 +55,8 @@ enum class WebStatusApiStatus : std::uint8_t {
   write_failed,
   history_unavailable,
   history_snapshot_expired,
+  diagnostic_events_unavailable,
+  diagnostic_event_snapshot_expired,
 };
 
 [[nodiscard]] WebEntityTag station_entity_tag(std::uint64_t generation) noexcept;

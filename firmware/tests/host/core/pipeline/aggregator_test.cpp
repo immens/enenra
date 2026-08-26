@@ -85,18 +85,27 @@ TEST_CASE("aggregator selects highest priority and falls back on failure") {
   CHECK_EQ(selected.metric.value.float32_value, 900.0F);
   CHECK_EQ(selected.metric.provenance.source_instance_id, 2);
   CHECK(selected.source_changed);
+  CHECK_EQ(selected.selected_source_instance_id, 2U);
+  CHECK_EQ(selected.preferred_source_instance_id, 2U);
+  CHECK_FALSE(selected.using_fallback);
 
   aggregator.set_driver_state(2, DriverState::failed);
   selected = aggregator.canonical(CapabilityId::carbon_dioxide, 1'001);
   CHECK_EQ(selected.metric.provenance.source_instance_id, 1);
   CHECK(selected.source_changed);
   CHECK_EQ(selected.previous_source_instance_id, 2);
+  CHECK_EQ(selected.selected_source_instance_id, 1U);
+  CHECK_EQ(selected.preferred_source_instance_id, 2U);
+  CHECK(selected.using_fallback);
 
   aggregator.set_driver_state(2, DriverState::operational);
   CHECK_EQ(aggregator.ingest(sample(2, 850.0F, 2'000, MetricQuality::valid)), AggregatorStatus::ok);
   selected = aggregator.canonical(CapabilityId::carbon_dioxide, 2'000);
   CHECK_EQ(selected.metric.provenance.source_instance_id, 2);
   CHECK(selected.source_changed);
+  CHECK_EQ(selected.selected_source_instance_id, 2U);
+  CHECK_EQ(selected.preferred_source_instance_id, 2U);
+  CHECK_FALSE(selected.using_fallback);
 
   selected = aggregator.canonical(CapabilityId::carbon_dioxide, 17'001);
   CHECK(selected.metric.has_value);
@@ -104,6 +113,9 @@ TEST_CASE("aggregator selects highest priority and falls back on failure") {
   CHECK_EQ(selected.metric.reason, QualityReason::input_stale);
   CHECK_EQ(selected.metric.provenance.source_instance_id, 2);
   CHECK(selected.source_changed);
+  CHECK_EQ(selected.selected_source_instance_id, 0U);
+  CHECK_EQ(selected.preferred_source_instance_id, 2U);
+  CHECK_FALSE(selected.using_fallback);
   selected = aggregator.canonical(CapabilityId::carbon_dioxide, 17'002);
   CHECK(selected.metric.has_value);
   CHECK_EQ(selected.metric.quality, MetricQuality::stale);

@@ -7,12 +7,16 @@
 
 #include "enenra/auth/owner_auth.h"
 #include "enenra/core/configuration.h"
+#include "enenra/core/driver_input.h"
+#include "enenra/core/inventory_diagnostics.h"
 #include "enenra/core/platform_diagnostics.h"
+#include "enenra/core/significant_events.h"
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
 #include "enenra/network/network_profile.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/inventory_control_api.h"
 #include "enenra/web/network_configuration_api.h"
 
 namespace enenra::web {
@@ -25,6 +29,7 @@ namespace enenra::web {
 /// Station-to-adapter handoff uses only short bounded mutex waits and never holds a lock during
 /// socket I/O.
 [[nodiscard]] bool start_status_server(history::TrendHistoryService& history,
+                                       core::SignificantEventRing& significant_events,
                                        auth::OwnerCredentialService& owner_credentials,
                                        const core::ConfigurationRegistry& registry,
                                        const core::ConfigurationSnapshot* configuration,
@@ -39,6 +44,15 @@ void stop_status_server() noexcept;
 /// bounded snapshot before returning and never retains StationModel-owned storage.
 void publish_status(const core::StationSnapshot* snapshot) noexcept;
 
+/// Replaces the latest self-contained driver-input diagnostics copy.
+/// A null snapshot explicitly publishes startup/unavailable state.
+void publish_driver_input_diagnostics(
+    const core::DriverInputDiagnosticsSnapshot* snapshot) noexcept;
+
+/// Replaces the latest self-contained accepted-versus-observed inventory diagnostics copy.
+/// A null snapshot explicitly publishes startup/unavailable state.
+void publish_inventory_diagnostics(const core::InventoryDiagnosticsSnapshot* snapshot) noexcept;
+
 /// Replaces the latest complete active configuration copied by the Web adapter.
 ///
 /// A null snapshot explicitly publishes configuration startup/unavailable state. Descriptor storage
@@ -52,6 +66,10 @@ void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
 /// Replaces the latest completed station-loop observation window used by diagnostics clients.
 void publish_station_loop_diagnostics(
     const core::StationLoopDiagnosticsSnapshot& snapshot) noexcept;
+
+/// Appends one typed significant event through the target adapter's short ring lock.
+/// Returns false when no ring is attached, the lock deadline expires, or the event is invalid.
+[[nodiscard]] bool append_significant_event(core::SignificantEvent event) noexcept;
 
 /// Moves one accepted non-secret ordinary-configuration request into station-task ownership.
 [[nodiscard]] bool take_configuration_mutation_request(
@@ -73,6 +91,14 @@ void publish_network_configuration_start(
 /// Publishes the latest secret-free station-owned operation state for Web polling.
 void publish_network_configuration_operation(
     const network::NetworkConfigurationOperationSnapshot& snapshot) noexcept;
+
+/// Moves one authorized inventory command into station-task ownership.
+[[nodiscard]] bool take_inventory_control_request(
+    InventoryControlSubmissionRequest& output) noexcept;
+
+/// Publishes the station-owned admission result for one correlated inventory command.
+void publish_inventory_control_result(std::uint64_t request_id,
+                                      InventoryControlExecutionStatus status) noexcept;
 
 /// Serializes history mutation against bounded HTTP snapshot/range reads.
 [[nodiscard]] history::TrendHistoryStatus ingest_status_history(

@@ -65,7 +65,7 @@ class Sgp30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult fail_recovery(core::OperationError error,
                                                           core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
-  [[nodiscard]] core::OperationStatus write_absolute_humidity(std::uint16_t word) noexcept;
+  [[nodiscard]] core::IoResult write_absolute_humidity(std::uint16_t word) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
   void restart_initialization(core::MonotonicTimeMs now_ms) noexcept;
 

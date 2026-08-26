@@ -4,6 +4,10 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| WEB-INVENTORY-CONTROL-01 | Authorized rescan/proposal decision through station-owned `SystemControl`, restart-safe client correlation, and target-verified reject/accept flows |
+| INVENTORY-DIAGNOSTICS-01 | Complete accepted-versus-observed inventory snapshot, bounded diagnostics API, and generated-Web projection |
+| DRIVER-INPUT-DIAGNOSTICS-01 | Profile-sized applied-input snapshot, bounded diagnostics API, and generated-Web projection with target-verified provenance |
+| DIAGNOSTIC-EVENT-RING-01 | Typed 32-record volatile significant-event history, explicit source fallback, bounded diagnostics API, and generated-Web projection |
 | WEB-CONFIG-WRITE-01 | Authorized atomic descriptor-driven live-configuration mutation with correlated result, rollback mapping, generated-Web draft, and target-verified brightness persistence |
 | WEB-NETWORK-CONFIG-01 | Separate credential and IP/time transactions with LAN/captive parity, rollback, typed failure, and correlated recovery across radio-disrupted HTTP requests |
 | NET-CONFIG-TRANSACTION-01 | Generation-guarded station-profile trial, atomic shared-configuration commit, and accepted-profile restore |

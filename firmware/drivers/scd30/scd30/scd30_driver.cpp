@@ -161,13 +161,15 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
   if (update.contract_version != core::kDriverInputContractVersion ||
       update.capability != core::CapabilityId::atmospheric_pressure) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::unsupported;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::unsupported,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::unsupported,
             .state = core::DriverInputState::rejected};
   }
   if (update.state != core::DriverInputState::pending) {
     pressure_input_.state = update.state;
-    pressure_input_.last_status = core::OperationStatus::ok;
+    pressure_input_.last_result =
+        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::ok, .state = update.state};
   }
 
@@ -184,7 +186,8 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
       update.metric.value.float32_value >= 700.0F && update.metric.value.float32_value <= 1'400.0F;
   if (!valid_metric) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::invalid_argument;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::invalid_argument,
+                                                        core::OperationContext::runtime_input);
     return {
         .status = core::OperationStatus::invalid_argument,
         .state = core::DriverInputState::rejected,
@@ -192,13 +195,15 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
   }
   if (bus_ == nullptr || phase_ == Phase::inactive) {
     pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_status = core::OperationStatus::invalid_state;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::invalid_state,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::invalid_state,
             .state = core::DriverInputState::rejected};
   }
   if (!accepts_runtime_input()) {
     pressure_input_.state = core::DriverInputState::pending;
-    pressure_input_.last_status = core::OperationStatus::pending;
+    pressure_input_.last_result = core::operation_error(core::OperationStatus::pending,
+                                                        core::OperationContext::runtime_input);
     return {.status = core::OperationStatus::pending,
             .state = core::DriverInputState::pending,
             .next_action_ms = next_action_ms_};
@@ -207,12 +212,12 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
   const auto pressure_hpa =
       static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
   const core::IoResult io_result = write_start_measurement(pressure_hpa);
-  const core::OperationStatus status = core::map_io_status(io_result.status);
-  pressure_input_.last_status = status;
-  if (status != core::OperationStatus::ok) {
+  pressure_input_.last_result =
+      core::map_io_error(io_result, core::OperationContext::runtime_input);
+  if (pressure_input_.last_result.status != core::OperationStatus::ok) {
     pressure_input_.state = core::DriverInputState::apply_failed;
     return {
-        .status = status,
+        .status = pressure_input_.last_result.status,
         .state = core::DriverInputState::apply_failed,
         .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
   }
@@ -313,7 +318,8 @@ void Scd30Driver::restart_measurement(const core::MonotonicTimeMs now_ms) noexce
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
   pressure_input_.state = core::DriverInputState::missing;
-  pressure_input_.last_status = core::OperationStatus::ok;
+  pressure_input_.last_result =
+      core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
 }
 
 core::DriverOperationResult Scd30Driver::service_normal(

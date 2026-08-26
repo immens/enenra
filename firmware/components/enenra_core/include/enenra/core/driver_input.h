@@ -42,6 +42,30 @@ struct DriverInputDispatchResult {
   bool has_next_action{};
 };
 
+struct DriverInputDiagnosticRecord {
+  DriverIdentity target{};
+  DriverInputDescriptor descriptor{};
+  DriverInputDiagnostic diagnostic{};
+};
+
+/// One self-contained station-task copy of every declared input in the configured profile.
+/// Driver identity string views refer only to driver-owned static strings and remain valid for
+/// the complete statically composed runtime lifetime.
+struct DriverInputDiagnosticsSnapshot {
+  MonotonicTimeMs captured_ms{};
+  BoundedVector<DriverInputDiagnosticRecord, kDriverInputCapacity> inputs{};
+};
+
+enum class DriverInputDiagnosticsStatus : std::uint8_t {
+  ok,
+  not_built,
+  inconsistent_driver_contract,
+  capacity_exceeded,
+};
+
+static_assert(sizeof(DriverInputDiagnosticsSnapshot) <= 1'024U,
+              "The configured driver-input diagnostics snapshot exceeded its static budget");
+
 /// Owns no drivers or metrics. Registered driver storage and descriptor views
 /// must remain valid until clear(). Registration and build happen only during
 /// startup discovery or a controlled rescan; dispatch is allocation-free.
@@ -52,6 +76,9 @@ class DriverInputGraph final {
   [[nodiscard]] DriverInputGraphResult build() noexcept;
   [[nodiscard]] DriverInputDispatchResult dispatch(std::span<const Metric> metrics,
                                                    MonotonicTimeMs now_ms) noexcept;
+  /// Copies current driver-owned input diagnostics without retaining a live driver view.
+  [[nodiscard]] DriverInputDiagnosticsStatus diagnostics_snapshot(
+      MonotonicTimeMs now_ms, DriverInputDiagnosticsSnapshot& output) const noexcept;
 
   [[nodiscard]] std::span<ISensorDriver* const> ordered_drivers() const noexcept;
   [[nodiscard]] std::size_t binding_count() const noexcept;

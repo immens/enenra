@@ -210,5 +210,6 @@ struct InventoryReconciliation {
 [[nodiscard]] std::string_view to_string(InventoryLoadStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(InventoryCommitStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(InventoryReconciliationStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(InventoryDeviceMatch match) noexcept;
 
 }  // namespace enenra::core

@@ -344,12 +344,15 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
 
   DriverInputUpdate failed_input = humidity;
   failed_input.metric.timestamp_ms = 60'010;
+  constexpr std::uint32_t kInputTimeoutDetail = 0xA301U;
   CHECK(bus.expect_raw_write(
       enenra::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word}),
-      IoStatus::timeout));
+      IoStatus::timeout, kInputTimeoutDetail));
   const DriverInputResult failed = driver->update_input(failed_input, 60'010);
   CHECK_EQ(failed.status, OperationStatus::timeout);
   CHECK_EQ(failed.state, DriverInputState::apply_failed);
+  CHECK_EQ(driver->input_diagnostics()[0].last_result.context, OperationContext::runtime_input);
+  CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
   CHECK_EQ(driver->state(), DriverState::initializing);
   CHECK(bus.consumed());
   CHECK(bus.matched());

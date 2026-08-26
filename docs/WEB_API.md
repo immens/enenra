@@ -1,9 +1,9 @@
 # Private Web API
 
-Status: station/history/configuration/system-health reads, owner-password create/replace, separate
-station credential and IP/time-profile transactions, and generic non-network live-configuration mutation
-are implemented. Remaining diagnostics, inventory, and maintenance routes remain accepted contracts for
-later slices.
+Status: station/history/configuration/system-health/inventory/significant-event reads, owner-password create/replace,
+separate station credential and IP/time-profile transactions, and generic non-network live-configuration
+mutation plus inventory rescan/proposal decisions are implemented. Maintenance routes remain accepted contracts
+for later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
 `WEB-010`, `HIST-001` through `HIST-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
@@ -40,10 +40,10 @@ remains the deterministic fallback when a client OS does not open its portal UI.
   build under `NET-007`; no Web route can request or return it.
 
 The implemented read routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
-plus `Retry-After: 1` when a bounded station/history/configuration/system-health copy or platform capture cannot be obtained.
+plus `Retry-After: 1` when a bounded station/history/configuration/system-health/driver-input copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
 that response; the client retries from a new snapshot and the server retains no per-client backlog.
-Owner-password, ordinary-configuration, and network mutations use the bounded outcomes described below
+Owner-password, ordinary-configuration, network, and inventory mutations use the bounded outcomes described below
 and expose no secret or verifier state.
 
 ## Read routes
@@ -55,12 +55,78 @@ and expose no secret or verifier state.
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
-| `/api/inventory/*` | Planned | Public bounded accepted/current/proposal identity and health views owned by inventory/control services. |
-| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted network/component diagnostics not covered by the two implemented routes. |
+| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
+| `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
+| `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
+| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted network/component diagnostics not covered by the implemented routes. |
 | `/api/maintenance/*` | Planned | Public supported-operation/state/result descriptions; reading capability does not authorize execution. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
 because the owning service contracts, not the Web client, define their operations.
+
+### Significant-event representation
+
+`GET /api/diagnostics/events` returns `revision`, fixed `capacity`, retained `count`, saturating
+`overwritten`, and `events[]` in chronological order. Every event contains sequence and monotonic
+`timestamp_ms`; stable `category`, `severity`, and `event` names; nullable current/previous/preferred device
+identities; nullable capability and lifecycle transition; common symbolic operation status/context plus
+numeric detail; and a reconciliation count object only for inventory enrollment/reconciliation records.
+Unused typed fields are JSON `null`, not ambiguous sentinel strings. The bundled Diagnostics view may
+reverse the bounded array to show the newest event first and may join a device identity to the current
+`StationModel`; firmware event ownership and meaning do not move into the client.
+
+The current event vocabulary distinguishes lifecycle, recovery, inventory, source selection, and future
+maintenance outcomes. In particular, `source.fallback` and `source.restored` name canonical-selection
+changes independently of `sensor.state_changed`, `sensor.failed`, or `inventory.device_unavailable`.
+Measurement samples, repeated ordinary acquisition failures below a lifecycle transition, and raw
+competing values do not enter this ring.
+
+### Driver-input diagnostics representation
+
+`GET /api/diagnostics/driver-inputs` returns an explicit `starting` state with an empty array until the
+station task publishes the first complete input view. A ready response contains monotonic `captured_ms`
+and one `inputs[]` record for every descriptor declared by the configured live drivers. Each record contains:
+
+- target instance/family/model/bus/address and the input capability;
+- stable purpose, required/optional policy, accepted-quality policy, maximum age, and minimum application interval;
+- current `missing`, `pending`, `active`, `stale`, `rejected`, or `apply_failed` state;
+- the driver's last common symbolic operation status/context plus bounded native detail;
+- nullable last-observed and last-successfully-applied monotonic times;
+- nullable last-successful producer and bounded physical-source identity list.
+
+The station task is the sole reader of live driver views. It creates one self-contained value copy sized
+from `kDriverInputCapacity`; the HTTP task copies that value under the existing short station mutex and
+never calls a driver. A later missing, stale, rejected, or failed application does not erase the last known
+successful provenance. The route exposes neither candidate values nor stored secrets, persists nothing,
+and does not configure, calibrate, or invoke maintenance on a sensor.
+
+### Inventory-diagnostics representation
+
+`GET /api/diagnostics/inventory` returns `state: "starting"`, nullable metadata, and empty device arrays
+until the station task publishes a coherent snapshot. A ready response contains:
+
+- monotonic `captured_ms` plus repository load status, nullable accepted generation, and numeric storage detail;
+- current system-control state/status, nullable authoritative base generation, proposal flag, and proposed-device
+  count;
+- an observation kind of `current_discovery` or `rescan_proposal`, nullable reconciliation status, and complete
+  accepted/observed/matched/missing/replaced/additional counts;
+- `accepted[]`, where every record contains the authoritative expected identity, nullable
+  `matched`/`missing`/`replaced` classification, and the corresponding observed identity when present;
+- `additional[]`, containing positively identified devices outside the accepted set.
+
+Each device identity carries stable instance identity, driver family, manufacturer/model, nullable complete
+manufacturer serial, nullable firmware version, bus/address, and declared capabilities. Numeric manufacturer
+serials use the same lossless hexadecimal string representation as instance identities; text serials remain
+escaped JSON strings. No credential, persisted record encoding, raw competing measurement, or sensor-private
+state is included.
+
+The station task constructs the value only from complete accepted and observed sets. Starting a controlled
+rescan updates control state while retaining the previous coherent observation; no partial scan is published.
+After discovery completes, a changed complete set is labelled `rescan_proposal` and remains non-authoritative
+until the owning inventory service accepts it. The HTTP task copies the self-contained profile-sized value under
+the existing short station mutex and neither re-runs reconciliation nor calls discovery, storage, or
+`SystemControl`. This read route cannot start, accept, reject, or persist a rescan.
 
 ## Implemented current-station representation
 
@@ -166,8 +232,10 @@ Status and Diagnostics without forcing mutable resource data into the cacheable 
 
 The visible client polls `GET /api/station` no more often than once per second. It sends the previous
 entity tag and accepts `304 Not Modified`; it never starts another poll while one is outstanding. A hidden
-page suspends or substantially reduces polling. Network/server failure uses bounded backoff and returns to
-the ordinary cadence after success. SSE, WebSocket, and long-polling are outside this release because
+page suspends scheduling new polls but lets an already accepted short read finish instead of resetting its
+TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
+Explicit abort timeouts remain limited to state-changing transactions whose recovery contract needs them.
+SSE, WebSocket, and long-polling are outside this release because
 polling already matches the current-model publication contract and needs less server state.
 
 System health is fetched independently so a temporarily unavailable diagnostic route cannot suppress a
@@ -175,9 +243,70 @@ fresh station generation. It polls once per second only while startup is incompl
 seconds, uses its own entity tag, never overlaps itself, suspends while hidden, and applies the same capped
 retry backoff. This state is small and changes rarely; it is not folded into the 1 Hz station payload.
 
-Platform diagnostics is not polled in the background. The client performs one non-overlapping request
-when Diagnostics is opened and another only after explicit Refresh; that action also restarts the
-independent system-health read so the two panels converge without merging their cache semantics.
+Platform, event, driver-input, and inventory diagnostics are not ordinarily polled in the background. The client performs
+one sequential, non-overlapping refresh pass when Diagnostics is opened and another only after explicit Refresh;
+that action also restarts the independent system-health read so the panels converge without merging their cache
+semantics. Sequential reads match ESP-IDF's synchronous HTTP task and avoid consuming all six browser sockets
+without providing parallel response work. The only exception is an accepted user-initiated inventory operation:
+its one observer is polled at 2 Hz until station-task admission, and a rescan temporarily refreshes only the inventory
+snapshot at 750 ms until a complete proposal, restart-required state, or 30-second UI bound is observed.
+
+## Implemented inventory-control transactions
+
+`POST /api/inventory/rescan`, `POST /api/inventory/accept`, and `POST /api/inventory/reject` use the common
+mutation guard and accept at most 512 bytes. Their single exact request schema is:
+
+```json
+{
+  "expected_generation": 7,
+  "client_request_id": 301,
+  "owner_password": "<current system password>"
+}
+```
+
+`owner_password` is omitted while owner authority is open. The two non-secret integers are required, non-zero where
+applicable, and within the lossless JSON integer range; unknown, duplicate, missing, malformed, trailing, and
+over-capacity values are rejected before authorization. `expected_generation` is the complete authoritative
+generation rendered by Diagnostics. Rescan compares it with the current repository generation. Accept and reject
+also compare it with the proposal's retained base generation, so a stale page cannot decide a different proposal.
+
+After authorization the HTTP task reserves one fixed depth-one mailbox and responds with
+`202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}` before releasing the command. A failed
+response cancels the reservation. Only the station task reads the mailbox and calls `SystemControl`; HTTP never
+discovers devices, mutates the accepted inventory, changes topology, or restarts the device. The station task's
+existing executor quiesces acquisition, performs complete discovery/reconciliation, commits an accepted proposal,
+or discards a rejected proposal. New/replacement devices remain diagnostic-only until that complete commit.
+
+`GET /api/inventory/control-operation` returns:
+
+```json
+{
+  "command": "rescan",
+  "state": "accepted",
+  "status": "accepted",
+  "request_id": 1,
+  "client_request_id": 301,
+  "expected_generation": 7
+}
+```
+
+`state` is `idle`, `queued`, `accepted`, or `rejected`; rejected status is `generation_conflict`, `invalid_state`,
+or `no_authoritative_inventory`. This projection confirms admission into the owning control state, not completion
+of I2C discovery, persistence, or restart. The complete public inventory snapshot is the sole completion/proposal
+view. Invalid input returns `400 invalid_request`; failed/missing authorization returns `401 authentication_failed`;
+throttling returns `429 too_many_requests`; a queued submission returns `409 operation_in_progress`; bounded
+service/lock failures return `503 temporarily_unavailable`; oversized input returns `413 request_rejected`.
+Common `403`/`405`/`415` mutation-guard mapping is unchanged.
+
+Diagnostics shows Rescan only for an authoritative idle generation and shows Accept/Keep-current only for a complete
+proposal awaiting decision. It explains measurement pause and restart effects, clears the system-password draft after
+every transmitted attempt, and keeps only non-secret correlation metadata in browser session storage so a reload can
+resume observation. The admission observer is intentionally volatile and resets on the restart caused by a completed
+decision or unchanged rescan. If a request already has its `202` receipt and the observer disappears, the client
+refreshes the authoritative inventory: an advanced generation confirms acceptance, the unchanged idle generation
+confirms Keep-current, and a complete proposal confirms rescan. Ambiguous combinations remain explicit failures rather
+than inferred success. Accept replaces the complete record atomically; Keep-current discards only the RAM proposal and
+preserves the former generation. Neither action is live hot-plug adoption.
 
 ## Implemented owner-password transactions
 
@@ -446,8 +575,8 @@ checking, Vite minification, deterministic gzip compression, and C++ embedding. 
 
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full
-repository gate. The current generated payload is three gzip assets totaling 35,607 bytes. The enabled
-target keeps its adapter state below the compile-time 16 KiB bound plus the separately bounded history
+repository gate. The current generated payload is three gzip assets totaling 46,810 bytes. The enabled
+target keeps its adapter state below the compile-time 32 KiB bound plus the separately bounded history
 service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
-eight handlers. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
+22 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
 evidence; build-size numbers remain validation evidence rather than an API guarantee.

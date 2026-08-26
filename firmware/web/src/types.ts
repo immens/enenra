@@ -163,6 +163,122 @@ export interface PlatformDiagnosticsResponse {
   };
 }
 
+export type DiagnosticEventSeverity = 'info' | 'warning' | 'error';
+
+export interface DiagnosticEventRecord {
+  sequence: number;
+  timestamp_ms: number;
+  category: 'lifecycle' | 'inventory' | 'source_selection' | 'maintenance' | 'recovery';
+  severity: DiagnosticEventSeverity;
+  event: string;
+  subject: string | null;
+  related: string | null;
+  preferred: string | null;
+  capability: string | null;
+  previous_state: string | null;
+  current_state: string | null;
+  status: string;
+  context: string;
+  detail: number;
+  inventory: null | { accepted: number; found: number; missing: number; replaced: number };
+}
+
+export interface DiagnosticEventsResponse {
+  revision: number;
+  capacity: number;
+  count: number;
+  overwritten: number;
+  events: DiagnosticEventRecord[];
+}
+
+export interface DriverInputDiagnosticRecord {
+  target: { instance: string; family: string; model: string; bus: number; address: number };
+  capability: string;
+  purpose: string;
+  requirement: string;
+  quality_policy: string;
+  maximum_age_ms: number;
+  minimum_application_interval_ms: number;
+  state: 'missing' | 'pending' | 'active' | 'stale' | 'rejected' | 'apply_failed';
+  last_result: { status: string; context: string; detail: number };
+  last_observed_ms: number | null;
+  last_applied_ms: number | null;
+  last_applied_provenance: null | { producer: string; sources: string[] };
+}
+
+export interface DriverInputDiagnosticsResponse {
+  state: 'starting' | 'ready';
+  captured_ms: number | null;
+  inputs: DriverInputDiagnosticRecord[];
+}
+
+export interface InventoryDiagnosticDevice {
+  instance: string;
+  family: string;
+  manufacturer: string;
+  model: string;
+  manufacturer_serial: null | { format: 'numeric' | 'text'; value: string };
+  firmware: null | { major: number; minor: number };
+  bus: number;
+  address: number;
+  capabilities: string[];
+}
+
+export interface InventoryDiagnosticsResponse {
+  state: 'starting' | 'ready';
+  captured_ms: number | null;
+  repository: null | { load: string; generation: number | null; storage_detail: number };
+  control: null | {
+    state: string;
+    last_status: string;
+    base_generation: number | null;
+    has_proposal: boolean;
+    proposed_devices: number;
+  };
+  observation: null | {
+    kind: 'current_discovery' | 'rescan_proposal' | null;
+    reconciliation: string | null;
+    summary: {
+      accepted: number;
+      observed: number;
+      matched: number;
+      missing: number;
+      replaced: number;
+      additional: number;
+    };
+  };
+  accepted: Array<{
+    expected: InventoryDiagnosticDevice;
+    match: 'matched' | 'missing' | 'replaced' | null;
+    observed: InventoryDiagnosticDevice | null;
+  }>;
+  additional: InventoryDiagnosticDevice[];
+}
+
+export type InventoryControlCommand = 'rescan' | 'accept' | 'reject';
+
+export interface InventoryControlRequest {
+  expected_generation: number;
+  client_request_id: number;
+  owner_password?: string;
+}
+
+export interface InventoryControlAcceptedResponse {
+  status: 'accepted';
+  request_id: number;
+  client_request_id: number;
+}
+
+export interface InventoryControlOperationResponse {
+  command: InventoryControlCommand;
+  state: 'idle' | 'queued' | 'accepted' | 'rejected';
+  status: 'none' | 'accepted' | 'generation_conflict' | 'invalid_state' |
+    'no_authoritative_inventory';
+  request_id: number;
+  client_request_id: number;
+  expected_generation: number;
+}
+
 export interface HistoryAggregate {
   mean: number;
   min: number;

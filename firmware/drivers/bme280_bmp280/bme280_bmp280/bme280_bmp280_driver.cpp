@@ -100,7 +100,7 @@ static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
 }
 
 [[nodiscard]] constexpr std::string_view model_name(const bme280_bmp280::Variant variant) noexcept {
-  return variant == bme280_bmp280::Variant::bme280 ? "bme280" : "bmp280";
+  return variant == bme280_bmp280::Variant::bme280 ? "BME280" : "BMP280";
 }
 
 [[nodiscard]] core::OperationStatus decode_status(

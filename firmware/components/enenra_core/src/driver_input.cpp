@@ -151,6 +151,46 @@ DriverInputDispatchResult DriverInputGraph::dispatch(const std::span<const Metri
   return result;
 }
 
+DriverInputDiagnosticsStatus DriverInputGraph::diagnostics_snapshot(
+    const MonotonicTimeMs now_ms, DriverInputDiagnosticsSnapshot& output) const noexcept {
+  output.captured_ms = now_ms;
+  output.inputs.clear();
+  if (!built_) {
+    return DriverInputDiagnosticsStatus::not_built;
+  }
+
+  for (std::size_t driver_index = 0U; driver_index < ordered_driver_count_; ++driver_index) {
+    const ISensorDriver& driver = *ordered_drivers_[driver_index];
+    const std::span<const DriverInputDescriptor> descriptors = driver.input_descriptors();
+    const std::span<const DriverInputDiagnostic> diagnostics = driver.input_diagnostics();
+    if (descriptors.size() != diagnostics.size()) {
+      output.inputs.clear();
+      return DriverInputDiagnosticsStatus::inconsistent_driver_contract;
+    }
+    for (const DriverInputDescriptor& descriptor : descriptors) {
+      const DriverInputDiagnostic* match = nullptr;
+      for (const DriverInputDiagnostic& diagnostic : diagnostics) {
+        if (diagnostic.capability != descriptor.capability) {
+          continue;
+        }
+        if (match != nullptr) {
+          output.inputs.clear();
+          return DriverInputDiagnosticsStatus::inconsistent_driver_contract;
+        }
+        match = &diagnostic;
+      }
+      if (match == nullptr ||
+          !output.inputs.push_back(
+              {.target = driver.identity(), .descriptor = descriptor, .diagnostic = *match})) {
+        output.inputs.clear();
+        return match == nullptr ? DriverInputDiagnosticsStatus::inconsistent_driver_contract
+                                : DriverInputDiagnosticsStatus::capacity_exceeded;
+      }
+    }
+  }
+  return DriverInputDiagnosticsStatus::ok;
+}
+
 DriverInputGraph::MetricCandidate DriverInputGraph::find_metric(
     const std::span<const Metric> metrics, const CapabilityId capability) noexcept {
   MetricCandidate result{};

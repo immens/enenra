@@ -1,11 +1,21 @@
-import type { PlatformDiagnosticsResponse, SystemHealthResponse } from './types';
+import type {
+  DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
+  InventoryDiagnosticDevice, InventoryDiagnosticsResponse, PlatformDiagnosticsResponse,
+  StationDevice, SystemHealthResponse,
+} from './types';
+import { InventoryControlPanel } from './InventoryControlPanel';
 
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
+  events?: DiagnosticEventsResponse;
+  driverInputs?: DriverInputDiagnosticsResponse;
+  inventory?: InventoryDiagnosticsResponse;
+  devices?: StationDevice[];
   system?: SystemHealthResponse;
   error?: string;
   loading: boolean;
   onRefresh: () => void;
+  onInventoryRefresh: () => Promise<InventoryDiagnosticsResponse | undefined>;
 }
 
 const bytes = (value: number) => {
@@ -32,8 +42,72 @@ const features = (platform: PlatformDiagnosticsResponse) => [
   ['Protected storage', platform.features.protected_storage],
 ] as const;
 
+const eventLabels: Record<string, string> = {
+  'sensor.state_changed': 'Sensor state changed',
+  'sensor.failed': 'Sensor failed',
+  'sensor.device_fault': 'Device fault reported',
+  'inventory.enrolled': 'Hardware inventory enrolled',
+  'inventory.reconciled': 'Hardware inventory checked',
+  'inventory.device_unavailable': 'Accepted device unavailable',
+  'source.selected': 'Canonical source selected',
+  'source.fallback': 'Fallback source selected',
+  'source.restored': 'Preferred source restored',
+  'source.unavailable': 'Canonical source unavailable',
+  'maintenance.accepted': 'Maintenance accepted',
+  'maintenance.running': 'Maintenance running',
+  'maintenance.succeeded': 'Maintenance succeeded',
+  'maintenance.failed': 'Maintenance failed',
+  'maintenance.unavailable': 'Maintenance unavailable',
+  'recovery.started': 'Sensor recovery started',
+  'recovery.succeeded': 'Sensor recovery succeeded',
+  'recovery.failed': 'Sensor recovery failed',
+};
+
+const eventAge = (now: number, timestamp: number) => {
+  if (timestamp > now) return 'time unavailable';
+  const seconds = Math.floor((now - timestamp) / 1000);
+  if (seconds < 60) return `${seconds} s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+};
+
+const deviceName = (identity: string | null, devices?: StationDevice[]) => {
+  if (!identity) return undefined;
+  const device = devices?.find((candidate) => candidate.instance === identity);
+  return device ? `${device.model} · ${identity}` : identity;
+};
+
+const inventoryDeviceName = (device: InventoryDiagnosticDevice) =>
+  `${device.model} · ${device.instance}`;
+
+const inventoryDeviceContext = (device: InventoryDiagnosticDevice) => {
+  const serial = device.manufacturer_serial?.value;
+  const endpoint = `I²C${device.bus} · 0x${device.address.toString(16).padStart(2, '0')}`;
+  return [device.family, endpoint, serial ? `serial ${serial}` : undefined,
+    device.capabilities.join(' · ')].filter(Boolean).join(' · ');
+};
+
+const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) => {
+  const parts: string[] = [];
+  const subject = deviceName(event.subject, devices);
+  if (subject) parts.push(subject);
+  if (event.capability) parts.push(event.capability);
+  if (event.previous_state && event.current_state) {
+    parts.push(`${event.previous_state} → ${event.current_state}`);
+  }
+  if (event.inventory) {
+    parts.push(`${event.inventory.found}/${event.inventory.accepted} found`);
+    if (event.inventory.missing) parts.push(`${event.inventory.missing} missing`);
+    if (event.inventory.replaced) parts.push(`${event.inventory.replaced} replaced`);
+  }
+  if (event.status !== 'ok') parts.push(`${event.status} · ${event.context}`);
+  return parts.join(' · ');
+};
+
 export function DiagnosticsView({
-  platform, system, error, loading, onRefresh,
+  platform, events, driverInputs, inventory, devices, system, error, loading, onRefresh,
+  onInventoryRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
     {
@@ -70,10 +144,22 @@ export function DiagnosticsView({
       present: true,
     },
   ] : [];
+  const inputGroups = Object.values((driverInputs?.inputs ?? []).reduce<Record<string, {
+    name: string;
+    inputs: DriverInputDiagnosticsResponse['inputs'];
+  }>>((groups, input) => {
+    const group = groups[input.target.instance] ?? {
+      name: `${input.target.model} · ${input.target.instance}`,
+      inputs: [],
+    };
+    group.inputs.push(input);
+    groups[input.target.instance] = group;
+    return groups;
+  }, {}));
 
   return <section class="diagnostics-view">
     <div class="panel-heading diagnostics-heading">
-      <div><p class="eyebrow">Read-only · request-time</p><h2>Diagnostics</h2></div>
+      <div><p class="eyebrow">System inspection</p><h2>Diagnostics</h2></div>
       <button class="refresh-button" type="button" disabled={loading} onClick={onRefresh}>
         {loading ? 'Reading…' : 'Refresh'}
       </button>
@@ -153,6 +239,121 @@ export function DiagnosticsView({
         <div><p class="eyebrow">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
         <div class="feature-list">{features(platform).map(([name, enabled]) =>
           <span class={enabled ? 'enabled' : 'disabled'} key={name}>{name}</span>)}</div>
+      </article>
+
+      <article class="diagnostic-panel inventory-panel">
+        <div class="event-heading">
+          <div>
+            <p class="eyebrow">Accepted hardware inventory</p>
+            <strong>{inventory?.repository?.generation === null || !inventory?.repository
+              ? 'No authoritative generation'
+              : `Generation ${inventory.repository.generation}`}</strong>
+          </div>
+          <small>{inventory?.control
+            ? `${inventory.control.state} · ${inventory.control.last_status}`
+            : 'Waiting for inventory state'}</small>
+        </div>
+        {!inventory && <div class="settings-empty">Reading hardware inventory…</div>}
+        {inventory?.state === 'starting' &&
+          <div class="settings-empty">Hardware inventory is not initialized yet.</div>}
+        {inventory?.state === 'ready' && <>
+          <dl class="inventory-summary">
+            <div><dt>Repository</dt><dd>{inventory.repository?.load ?? 'unavailable'}
+              {(inventory.repository?.storage_detail ?? 0) !== 0
+                ? ` · detail ${inventory.repository?.storage_detail}` : ''}</dd></div>
+            <div><dt>Observed set</dt><dd>{inventory.observation?.kind === 'current_discovery'
+              ? 'Startup reconciliation'
+              : inventory.observation?.kind?.replaceAll('_', ' ') ?? 'unavailable'}</dd></div>
+            <div><dt>Reconciliation</dt><dd>{inventory.observation?.reconciliation ?? 'unavailable'}</dd></div>
+            {inventory.observation && <div><dt>Summary</dt><dd>
+              {inventory.observation.summary.matched} matched · {inventory.observation.summary.missing} missing · {' '}
+              {inventory.observation.summary.replaced} replaced · {inventory.observation.summary.additional} additional
+            </dd></div>}
+          </dl>
+          {inventory.accepted.length === 0 &&
+            <div class="settings-empty">The accepted inventory contains no devices.</div>}
+          <div class="inventory-list">
+            {inventory.accepted.map((record) => <section class="inventory-record" key={record.expected.instance}>
+              <div>
+                <strong>{inventoryDeviceName(record.expected)}</strong>
+                <small>{inventoryDeviceContext(record.expected)}</small>
+              </div>
+              <span class={`inventory-match ${record.match ?? 'pending'}`}>
+                {record.match ?? 'not observed'}
+              </span>
+              {record.match === 'replaced' && record.observed && <div class="inventory-observed">
+                <small>Observed instead</small>
+                <strong>{inventoryDeviceName(record.observed)}</strong>
+                <small>{inventoryDeviceContext(record.observed)}</small>
+              </div>}
+            </section>)}
+            {inventory.additional.map((device) => <section class="inventory-record additional" key={device.instance}>
+              <div>
+                <strong>{inventoryDeviceName(device)}</strong>
+                <small>{inventoryDeviceContext(device)}</small>
+              </div>
+              <span class="inventory-match additional">additional</span>
+            </section>)}
+          </div>
+          {inventory.control?.has_proposal && <small class="diagnostic-note">
+            This complete rescan proposal is not authoritative until explicitly accepted.
+          </small>}
+          {inventory.observation?.kind === 'current_discovery' && <small class="diagnostic-note">
+            Normal startup checks accepted hardware only. Use Rescan hardware to discover additional compiled devices.
+          </small>}
+          <InventoryControlPanel inventory={inventory}
+            authority={system?.subsystems.authentication.authority}
+            onInventoryRefresh={onInventoryRefresh} />
+        </>}
+      </article>
+
+      <article class="diagnostic-panel input-panel">
+        <div class="event-heading">
+          <div><p class="eyebrow">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
+          <small>{driverInputs?.state === 'ready' ? 'Current volatile state' : 'Waiting for input dispatch'}</small>
+        </div>
+        {!driverInputs && <div class="settings-empty">Reading driver inputs…</div>}
+        {driverInputs?.state === 'starting' && <div class="settings-empty">Driver inputs are not initialized yet.</div>}
+        {driverInputs?.state === 'ready' && inputGroups.length === 0 &&
+          <div class="settings-empty">No enabled driver declares an external input.</div>}
+        {inputGroups.map((group) => <section class="input-group" key={group.name}>
+          <strong>{group.name}</strong>
+          {group.inputs.map((input) => <div class="input-record" key={`${input.target.instance}-${input.capability}`}>
+            <div>
+              <span>{input.capability.replaceAll('_', ' ')}</span>
+              <small>{input.purpose} · {input.requirement} · {input.quality_policy}</small>
+            </div>
+            <div class="input-result">
+              <strong class={input.state}>{input.state}</strong>
+              <small>{input.last_result.status} · {input.last_result.context}
+                {input.last_result.detail ? ` · ${input.last_result.detail}` : ''}</small>
+              <small>{input.last_applied_ms === null
+                ? 'Never applied'
+                : `Applied ${eventAge(platform.uptime_ms, input.last_applied_ms)}`}</small>
+              {input.last_applied_provenance && <small>
+                {input.last_applied_provenance.producer} · {input.last_applied_provenance.sources
+                  .map((source) => deviceName(source, devices) ?? source).join(' + ')}
+              </small>}
+            </div>
+          </div>)}
+        </section>)}
+      </article>
+
+      <article class="diagnostic-panel event-panel">
+        <div class="event-heading">
+          <div><p class="eyebrow">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
+          <small>{events?.overwritten ? `${events.overwritten} older events overwritten` : `Capacity ${events?.capacity ?? 0}`}</small>
+        </div>
+        {!events && <div class="settings-empty">Reading event history…</div>}
+        {events && events.events.length === 0 && <div class="settings-empty">No significant event recorded.</div>}
+        {events && <ol class="event-list">{[...events.events].reverse().map((event) =>
+          <li class={`diagnostic-event ${event.severity}`} key={event.sequence}>
+            <span class="event-marker" aria-hidden="true" />
+            <div>
+              <div class="event-title"><strong>{eventLabels[event.event] ?? event.event}</strong><time>{eventAge(platform.uptime_ms, event.timestamp_ms)}</time></div>
+              {eventContext(event, devices) && <small>{eventContext(event, devices)}</small>}
+            </div>
+          </li>)}</ol>}
       </article>
     </>}
   </section>;

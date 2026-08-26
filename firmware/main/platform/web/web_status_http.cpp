@@ -10,9 +10,13 @@
 
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/driver_input_diagnostics_api.h"
+#include "enenra/web/inventory_control_api.h"
+#include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
+#include "enenra/web/significant_events_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/status_runtime.h"
 #include "enenra/web/system_health_api.h"
@@ -57,7 +61,7 @@ constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
-              kMaximumConfigurationMutationRequestBytes});
+              kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes});
 
 struct TargetState {
   history::TrendHistoryService* history{};
@@ -67,15 +71,24 @@ struct TargetState {
   StaticSemaphore_t history_mutex_storage{};
   StaticSemaphore_t configuration_mutex_storage{};
   StaticSemaphore_t system_health_mutex_storage{};
+  StaticSemaphore_t significant_events_mutex_storage{};
   StaticSemaphore_t network_configuration_mutex_storage{};
+  StaticSemaphore_t inventory_control_mutex_storage{};
   SemaphoreHandle_t station_mutex{};
   SemaphoreHandle_t history_mutex{};
   SemaphoreHandle_t configuration_mutex{};
   SemaphoreHandle_t system_health_mutex{};
+  SemaphoreHandle_t significant_events_mutex{};
   SemaphoreHandle_t network_configuration_mutex{};
+  SemaphoreHandle_t inventory_control_mutex{};
   const core::ConfigurationRegistry* configuration_registry{};
+  core::SignificantEventRing* significant_events{};
   core::StationSnapshot latest_station{};
   core::StationSnapshot request_station{};
+  core::DriverInputDiagnosticsSnapshot latest_driver_input_diagnostics{};
+  core::DriverInputDiagnosticsSnapshot request_driver_input_diagnostics{};
+  core::InventoryDiagnosticsSnapshot latest_inventory_diagnostics{};
+  core::InventoryDiagnosticsSnapshot request_inventory_diagnostics{};
   core::ConfigurationSnapshot latest_configuration{};
   core::ConfigurationSnapshot request_configuration{};
   core::SystemHealthSnapshot latest_system_health{};
@@ -90,6 +103,8 @@ struct TargetState {
   ParsedNetworkConfigurationRequest parsed_network_configuration{};
   network::StationNetworkConfiguration merged_network_configuration{};
   NetworkConfigurationSubmissionSnapshot request_network_configuration{};
+  InventoryControlMailbox inventory_control_mailbox{};
+  InventoryControlSubmissionSnapshot request_inventory_control{};
   network::DeviceNetworkNames network_names{};
   std::array<char, kMaximumContentTypeHeaderBytes> content_type_header{};
   std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
@@ -97,6 +112,8 @@ struct TargetState {
   std::array<char, kMaximumOriginHeaderBytes> origin_header{};
   std::uint64_t authentication_revision{};
   bool has_station{};
+  bool has_driver_input_diagnostics{};
+  bool has_inventory_diagnostics{};
   bool has_configuration{};
 };
 
@@ -106,6 +123,11 @@ static_assert(sizeof(TargetState) <= kMaximumStaticAdapterBytes,
 struct HistoryRequestContext {
   TargetState* state{};
   history::TrendHistorySnapshot snapshot{};
+};
+
+struct SignificantEventRequestContext {
+  TargetState* state{};
+  core::SignificantEventRingSnapshot snapshot{};
 };
 
 TargetState target_state;
@@ -419,6 +441,34 @@ template <std::size_t Size>
   return true;
 }
 
+[[nodiscard]] bool copy_driver_input_diagnostics(TargetState& state,
+                                                 core::DriverInputDiagnosticsSnapshot& output,
+                                                 bool& available) noexcept {
+  if (!take(state.station_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  available = state.has_driver_input_diagnostics;
+  if (available) {
+    output = state.latest_driver_input_diagnostics;
+  }
+  give(state.station_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_inventory_diagnostics(TargetState& state,
+                                              core::InventoryDiagnosticsSnapshot& output,
+                                              bool& available) noexcept {
+  if (!take(state.station_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  available = state.has_inventory_diagnostics;
+  if (available) {
+    output = state.latest_inventory_diagnostics;
+  }
+  give(state.station_mutex);
+  return true;
+}
+
 [[nodiscard]] bool capture_history(TargetState& state,
                                    history::TrendHistorySnapshot& output) noexcept {
   if (!take(state.history_mutex, kRequestLockWaitTicks)) {
@@ -469,6 +519,49 @@ template <std::size_t Size>
   output = state.latest_station_loop;
   give(state.system_health_mutex);
   return true;
+}
+
+[[nodiscard]] bool capture_significant_events(TargetState& state,
+                                              core::SignificantEventRingSnapshot& output) noexcept {
+  if (!take(state.significant_events_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  if (state.significant_events == nullptr) {
+    give(state.significant_events_mutex);
+    return false;
+  }
+  output = state.significant_events->snapshot();
+  give(state.significant_events_mutex);
+  return true;
+}
+
+[[nodiscard]] core::SignificantEventRingStatus read_significant_event(
+    TargetState& state, const core::SignificantEventRingSnapshot& snapshot,
+    const std::size_t offset, core::SignificantEvent& output) noexcept {
+  if (!take(state.significant_events_mutex, kRequestLockWaitTicks)) {
+    return core::SignificantEventRingStatus::snapshot_expired;
+  }
+  if (state.significant_events == nullptr) {
+    give(state.significant_events_mutex);
+    return core::SignificantEventRingStatus::snapshot_expired;
+  }
+  const core::SignificantEventRingStatus status =
+      state.significant_events->read(snapshot, offset, output);
+  give(state.significant_events_mutex);
+  return status;
+}
+
+[[nodiscard]] bool significant_events_snapshot_callback(
+    void* const context, core::SignificantEventRingSnapshot& output) noexcept {
+  output = static_cast<SignificantEventRequestContext*>(context)->snapshot;
+  return true;
+}
+
+[[nodiscard]] core::SignificantEventRingStatus significant_events_read_callback(
+    void* const context, const core::SignificantEventRingSnapshot& snapshot,
+    const std::size_t offset, core::SignificantEvent& output) noexcept {
+  return read_significant_event(*static_cast<SignificantEventRequestContext*>(context)->state,
+                                snapshot, offset, output);
 }
 
 [[nodiscard]] history::TrendHistoryStatus read_history(
@@ -978,6 +1071,181 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t driver_input_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  bool available = false;
+  if (!copy_driver_input_diagnostics(state, state.request_driver_input_diagnostics, available)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_driver_input_diagnostics_json(
+      available ? &state.request_driver_input_diagnostics : nullptr,
+      {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t inventory_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  bool available = false;
+  if (!copy_inventory_diagnostics(state, state.request_inventory_diagnostics, available)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_inventory_diagnostics_json(available ? &state.request_inventory_diagnostics : nullptr,
+                                        {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+// Parsing and authorization run in the bounded HTTP task; only the station task may invoke
+// SystemControl. NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] esp_err_t inventory_control_handler(httpd_req_t* const request,
+                                                  const InventoryControlCommand command) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (state.owner_credentials == nullptr) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  CapturedMutationHeaders headers{};
+  if (!capture_mutation_headers(request, state, headers)) {
+    ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=header_bound",
+             to_string(command));
+    return send_status_json(request, kHttpBadRequest, kStatusRequestRejected);
+  }
+  const WebMutationGuardStatus guard = validate_web_mutation({
+      .method_allowed = request->method == HTTP_POST,
+      .content_type = headers.content_type,
+      .request_header = headers.request_marker,
+      .host = headers.host,
+      .origin = headers.origin,
+  });
+  if (guard != WebMutationGuardStatus::ok) {
+    ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=%s",
+             to_string(command), to_string(guard));
+    return send_guard_failure(request, guard, "POST");
+  }
+
+  state.owner_credentials->scrub_plaintext(state.mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  std::span<std::uint8_t> body;
+  if (!receive_mutation_body(request, state, kMaximumInventoryControlRequestBytes, body)) {
+    const char* const status_line =
+        request->content_len > static_cast<ssize_t>(kMaximumInventoryControlRequestBytes)
+            ? kHttpPayloadTooLarge
+            : kHttpBadRequest;
+    ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=body_bound",
+             to_string(command));
+    return send_status_json(request, status_line, kStatusRequestRejected);
+  }
+  ParsedInventoryControlRequest parsed{};
+  const InventoryControlParseStatus parsed_status = parse_inventory_control_request(body, parsed);
+  if (parsed_status != InventoryControlParseStatus::ok) {
+    ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=%s",
+             to_string(command), to_string(parsed_status));
+    return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+  }
+  const WebMutationAuthorizationResult authorization =
+      authorize_web_mutation(*state.owner_credentials, parsed.owner_password, monotonic_ms());
+  if (authorization.status != WebMutationAuthorizationStatus::authorized) {
+    ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=%s",
+             to_string(command), to_string(authorization.status));
+    return send_authorization_failure(request, authorization);
+  }
+
+  if (!take(state.inventory_control_mutex, kRequestLockWaitTicks)) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  const InventoryControlSubmitResult submitted = state.inventory_control_mailbox.submit(
+      command, parsed.expected_generation, parsed.client_request_id);
+  if (submitted.status != InventoryControlSubmitStatus::accepted) {
+    give(state.inventory_control_mutex);
+    ESP_LOGW(kLogTag,
+             "event=inventory_control.request_rejected command=%s reason=operation_in_progress",
+             to_string(command));
+    return send_status_json(request, kHttpConflict, kStatusOperationInProgress, 1U);
+  }
+  const esp_err_t response_status =
+      send_mutation_accepted(request, submitted.request_id, parsed.client_request_id);
+  const bool released =
+      response_status == ESP_OK
+          ? state.inventory_control_mailbox.release_to_station(submitted.request_id)
+          : state.inventory_control_mailbox.cancel_submission(submitted.request_id);
+  give(state.inventory_control_mutex);
+  if (!released) {
+    ESP_LOGE(kLogTag,
+             "event=inventory_control.request_release_failed command=%s request_id=%" PRIu64,
+             to_string(command), submitted.request_id);
+    return ESP_FAIL;
+  }
+  if (response_status != ESP_OK) {
+    ESP_LOGW(kLogTag, "event=inventory_control.response_failed command=%s request_id=%" PRIu64,
+             to_string(command), submitted.request_id);
+    return response_status;
+  }
+  ESP_LOGI(kLogTag, "event=inventory_control.request_accepted command=%s request_id=%" PRIu64,
+           to_string(command), submitted.request_id);
+  return ESP_OK;
+}
+
+[[nodiscard]] esp_err_t inventory_rescan_handler(httpd_req_t* const request) noexcept {
+  return inventory_control_handler(request, InventoryControlCommand::rescan);
+}
+
+[[nodiscard]] esp_err_t inventory_accept_handler(httpd_req_t* const request) noexcept {
+  return inventory_control_handler(request, InventoryControlCommand::accept);
+}
+
+[[nodiscard]] esp_err_t inventory_reject_handler(httpd_req_t* const request) noexcept {
+  return inventory_control_handler(request, InventoryControlCommand::reject);
+}
+
+[[nodiscard]] esp_err_t inventory_control_operation_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!take(state.inventory_control_mutex, kRequestLockWaitTicks)) {
+    return send_temporarily_unavailable(request);
+  }
+  state.request_inventory_control = state.inventory_control_mailbox.snapshot();
+  give(state.inventory_control_mutex);
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_inventory_control_operation_json(
+      state.request_inventory_control, {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t significant_events_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  SignificantEventRequestContext context{.state = &state};
+  if (!capture_significant_events(state, context.snapshot)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_significant_events_json({.context = &context,
+                                      .snapshot = significant_events_snapshot_callback,
+                                      .read = significant_events_read_callback},
+                                     {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] bool ensure_mutexes(TargetState& state) noexcept {
   if (state.station_mutex == nullptr) {
     state.station_mutex = xSemaphoreCreateMutexStatic(&state.station_mutex_storage);
@@ -991,22 +1259,33 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (state.system_health_mutex == nullptr) {
     state.system_health_mutex = xSemaphoreCreateMutexStatic(&state.system_health_mutex_storage);
   }
+  if (state.significant_events_mutex == nullptr) {
+    state.significant_events_mutex =
+        xSemaphoreCreateMutexStatic(&state.significant_events_mutex_storage);
+  }
   if (state.network_configuration_mutex == nullptr) {
     state.network_configuration_mutex =
         xSemaphoreCreateMutexStatic(&state.network_configuration_mutex_storage);
   }
+  if (state.inventory_control_mutex == nullptr) {
+    state.inventory_control_mutex =
+        xSemaphoreCreateMutexStatic(&state.inventory_control_mutex_storage);
+  }
   return state.station_mutex != nullptr && state.history_mutex != nullptr &&
          state.configuration_mutex != nullptr && state.system_health_mutex != nullptr &&
-         state.network_configuration_mutex != nullptr;
+         state.significant_events_mutex != nullptr &&
+         state.network_configuration_mutex != nullptr && state.inventory_control_mutex != nullptr;
 }
 
 [[nodiscard]] bool start_http_transport(TargetState& state, history::TrendHistoryService& history,
+                                        core::SignificantEventRing& significant_events,
                                         auth::OwnerCredentialService& owner_credentials,
                                         const core::ConfigurationRegistry& registry,
                                         const core::ConfigurationSnapshot* const snapshot,
                                         const core::SystemHealthSnapshot& system_health,
                                         const network::DeviceNetworkNames& network_names) noexcept {
   state.history = &history;
+  state.significant_events = &significant_events;
   state.owner_credentials = &owner_credentials;
   state.configuration_registry = &registry;
   state.authentication_revision = 0U;
@@ -1018,7 +1297,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 15U;
+  configuration.max_uri_handlers = 22U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1033,6 +1312,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   }
   state.server = nullptr;
   state.history = nullptr;
+  state.significant_events = nullptr;
   state.owner_credentials = nullptr;
   state.configuration_registry = nullptr;
   state.has_configuration = false;
@@ -1040,7 +1320,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 15> routes{{
+  const std::array<httpd_uri_t, 22> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1089,6 +1369,34 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .method = HTTP_GET,
        .handler = platform_diagnostics_handler,
        .user_ctx = &state},
+      {.uri = "/api/diagnostics/driver-inputs",
+       .method = HTTP_GET,
+       .handler = driver_input_diagnostics_handler,
+       .user_ctx = &state},
+      {.uri = "/api/diagnostics/inventory",
+       .method = HTTP_GET,
+       .handler = inventory_diagnostics_handler,
+       .user_ctx = &state},
+      {.uri = "/api/inventory/rescan",
+       .method = HTTP_POST,
+       .handler = inventory_rescan_handler,
+       .user_ctx = &state},
+      {.uri = "/api/inventory/accept",
+       .method = HTTP_POST,
+       .handler = inventory_accept_handler,
+       .user_ctx = &state},
+      {.uri = "/api/inventory/reject",
+       .method = HTTP_POST,
+       .handler = inventory_reject_handler,
+       .user_ctx = &state},
+      {.uri = "/api/inventory/control-operation",
+       .method = HTTP_GET,
+       .handler = inventory_control_operation_handler,
+       .user_ctx = &state},
+      {.uri = "/api/diagnostics/events",
+       .method = HTTP_GET,
+       .handler = significant_events_handler,
+       .user_ctx = &state},
   }};
   for (const httpd_uri_t& route : routes) {
     if (httpd_register_uri_handler(state.server, &route) != ESP_OK) {
@@ -1102,12 +1410,13 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=15 captive_fallback=redirect mutations=5");
+      "event=web_status.started connections=6 routes=22 captive_fallback=redirect mutations=8");
 }
 
 }  // namespace
 
 bool start_status_server(history::TrendHistoryService& history,
+                         core::SignificantEventRing& significant_events,
                          auth::OwnerCredentialService& owner_credentials,
                          const core::ConfigurationRegistry& registry,
                          const core::ConfigurationSnapshot* const configuration,
@@ -1115,12 +1424,13 @@ bool start_status_server(history::TrendHistoryService& history,
                          const network::DeviceNetworkNames& network_names) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history &&
+           target_state.significant_events == &significant_events &&
            target_state.owner_credentials == &owner_credentials &&
            target_state.configuration_registry == &registry;
   }
   if (!ensure_mutexes(target_state) ||
-      !start_http_transport(target_state, history, owner_credentials, registry, configuration,
-                            system_health, network_names)) {
+      !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
+                            configuration, system_health, network_names)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -1137,12 +1447,16 @@ void stop_status_server() noexcept {
     target_state.server = nullptr;
   }
   target_state.history = nullptr;
+  target_state.significant_events = nullptr;
   target_state.owner_credentials = nullptr;
   target_state.configuration_registry = nullptr;
   target_state.authentication_revision = 0U;
+  target_state.has_driver_input_diagnostics = false;
+  target_state.has_inventory_diagnostics = false;
   target_state.has_configuration = false;
   target_state.configuration_mutation_mailbox = {};
   target_state.network_configuration_mailbox = {};
+  target_state.inventory_control_mailbox = {};
   target_state.network_names = {};
 }
 
@@ -1157,6 +1471,30 @@ void publish_status(const core::StationSnapshot* const snapshot) noexcept {
   target_state.has_station = snapshot != nullptr;
   if (snapshot != nullptr) {
     target_state.latest_station = *snapshot;
+  }
+  give(target_state.station_mutex);
+}
+
+void publish_driver_input_diagnostics(
+    const core::DriverInputDiagnosticsSnapshot* const snapshot) noexcept {
+  if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.has_driver_input_diagnostics = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    target_state.latest_driver_input_diagnostics = *snapshot;
+  }
+  give(target_state.station_mutex);
+}
+
+void publish_inventory_diagnostics(
+    const core::InventoryDiagnosticsSnapshot* const snapshot) noexcept {
+  if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.has_inventory_diagnostics = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    target_state.latest_inventory_diagnostics = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -1187,6 +1525,19 @@ void publish_station_loop_diagnostics(
   }
   target_state.latest_station_loop = snapshot;
   give(target_state.system_health_mutex);
+}
+
+bool append_significant_event(const core::SignificantEvent event) noexcept {
+  if (!take(target_state.significant_events_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  if (target_state.significant_events == nullptr) {
+    give(target_state.significant_events_mutex);
+    return false;
+  }
+  const core::SignificantEventRingStatus status = target_state.significant_events->append(event);
+  give(target_state.significant_events_mutex);
+  return status == core::SignificantEventRingStatus::ok;
 }
 
 bool take_configuration_mutation_request(ConfigurationMutationSubmissionRequest& output) noexcept {
@@ -1235,6 +1586,24 @@ void publish_network_configuration_operation(
   }
   target_state.network_configuration_mailbox.publish_operation(snapshot);
   give(target_state.network_configuration_mutex);
+}
+
+bool take_inventory_control_request(InventoryControlSubmissionRequest& output) noexcept {
+  if (!take(target_state.inventory_control_mutex, kStationLockWaitTicks)) {
+    return false;
+  }
+  const bool available = target_state.inventory_control_mailbox.take(output);
+  give(target_state.inventory_control_mutex);
+  return available;
+}
+
+void publish_inventory_control_result(const std::uint64_t request_id,
+                                      const InventoryControlExecutionStatus status) noexcept {
+  if (!take(target_state.inventory_control_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.inventory_control_mailbox.publish_result(request_id, status);
+  give(target_state.inventory_control_mutex);
 }
 
 history::TrendHistoryStatus ingest_status_history(const core::StationSnapshot& snapshot) noexcept {
