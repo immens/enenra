@@ -264,7 +264,7 @@ TEST_CASE("compatible integrity with unsupported format is distinguished from co
   CHECK_EQ(reader.snapshot(0U).load, auth::OwnerCredentialLoadStatus::incompatible);
 }
 
-TEST_CASE("replacement and removal preserve the previous authority on storage failure") {
+TEST_CASE("replacement preserves the previous authority on storage failure") {
   FakeStorage storage;
   FakeCrypto crypto;
   auth::OwnerCredentialService service{storage, crypto};
@@ -282,17 +282,6 @@ TEST_CASE("replacement and removal preserve the previous authority on storage fa
   storage.write_status = auth::OwnerCredentialStorageStatus::ok;
   CHECK_EQ(service.authorize(bytes("password-one"), 2U).status,
            auth::OwnerCredentialOperationStatus::authorized);
-
-  storage.erase_status = auth::OwnerCredentialStorageStatus::io_error;
-  CHECK_EQ(service.remove(bytes("password-one"), 3U).status,
-           auth::OwnerCredentialOperationStatus::storage_error);
-  storage.erase_status = auth::OwnerCredentialStorageStatus::ok;
-  CHECK_EQ(service.authorize(bytes("password-one"), 4U).status,
-           auth::OwnerCredentialOperationStatus::authorized);
-  CHECK_EQ(service.remove(bytes("password-one"), 5U).status,
-           auth::OwnerCredentialOperationStatus::ok);
-  CHECK_EQ(service.snapshot(5U).state, auth::OwnerCredentialState::unset);
-  CHECK_EQ(service.authorize({}, 6U).status, auth::OwnerCredentialOperationStatus::authorized);
 }
 
 TEST_CASE("volatile global throttle follows the accepted delays and quiet reset") {

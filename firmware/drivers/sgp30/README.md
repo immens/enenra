@@ -35,7 +35,7 @@ dependency on BME280 or any other physical source.
 | TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `enenra_pipeline_test` |
 | Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
 
-Selected-hardware evidence positively identified manufacturer serial `<sensor-serial>` at `0x58`, kept
+Selected-hardware evidence positively validated the manufacturer identity response at `0x58`, kept
 the first 15 fixed IAQ frames raw and ineligible while `initializing`, then observed an `operational`
 driver with valid canonical TVOC/eCO2. BME280-backed `absolute_humidity_sensirion_v1` output was applied
 through the common input graph with derived provenance; the driver has no BME-specific dependency.

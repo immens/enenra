@@ -1,11 +1,14 @@
 import type {
-  ConfigurationResponse, HistoryResponse, PlatformDiagnosticsResponse, StationResponse,
+  ConfigurationMutationAcceptedResponse, ConfigurationMutationOperationResponse,
+  ConfigurationMutationRequest, ConfigurationResponse, HistoryResponse,
+  NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse,
+  NetworkCredentialsRequest, NetworkProfileRequest, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse,
 } from './types';
 
 type Update<T> = { value?: T; unchanged: boolean; etag?: string };
 
-export type OwnerPasswordTransaction = 'create' | 'replace' | 'remove';
+export type OwnerPasswordTransaction = 'create' | 'replace';
 export type OwnerPasswordPayload = { current_password?: string; new_password?: string };
 
 interface OwnerPasswordResponse {
@@ -17,7 +20,29 @@ export class OwnerPasswordMutationError extends Error {
   readonly retryAfterSeconds?: number;
 
   constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Owner password request failed: HTTP ${statusCode}`);
+    super(`Device password request failed: HTTP ${statusCode}`);
+    this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export class NetworkConfigurationMutationError extends Error {
+  readonly statusCode: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(statusCode: number, retryAfterSeconds?: number) {
+    super(`Network configuration request failed: HTTP ${statusCode}`);
+    this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export class ConfigurationMutationError extends Error {
+  readonly statusCode: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(statusCode: number, retryAfterSeconds?: number) {
+    super(`Configuration request failed: HTTP ${statusCode}`);
     this.statusCode = statusCode;
     this.retryAfterSeconds = retryAfterSeconds;
   }
@@ -50,6 +75,79 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
+
+export const fetchNetworkConfigurationOperation = (signal?: AbortSignal) =>
+  fetchEntity<NetworkConfigurationOperationResponse>(
+    '/api/network/configuration-operation', undefined, signal,
+  );
+
+export const fetchConfigurationMutationOperation = (signal?: AbortSignal) =>
+  fetchEntity<ConfigurationMutationOperationResponse>(
+    '/api/configuration-operation', undefined, signal,
+  );
+
+export async function mutateConfiguration(
+  payload: ConfigurationMutationRequest,
+  signal?: AbortSignal,
+): Promise<ConfigurationMutationAcceptedResponse> {
+  const response = await fetch('/api/config', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Enenra-Request': '1',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'same-origin',
+    signal,
+  });
+  if (!response.ok) {
+    const retryHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
+    throw new ConfigurationMutationError(
+      response.status,
+      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+    );
+  }
+  return await response.json() as ConfigurationMutationAcceptedResponse;
+}
+
+async function mutateNetworkConfiguration(
+  path: '/api/network/credentials' | '/api/network/profile',
+  payload: NetworkCredentialsRequest | NetworkProfileRequest,
+  signal?: AbortSignal,
+): Promise<NetworkConfigurationAcceptedResponse> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Enenra-Request': '1',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'same-origin',
+    signal,
+  });
+  if (!response.ok) {
+    const retryHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
+    throw new NetworkConfigurationMutationError(
+      response.status,
+      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+    );
+  }
+  return await response.json() as NetworkConfigurationAcceptedResponse;
+}
+
+export const mutateNetworkCredentials = (payload: NetworkCredentialsRequest, signal?: AbortSignal) =>
+  mutateNetworkConfiguration('/api/network/credentials', payload, signal);
+
+export const mutateNetworkProfile = (payload: NetworkProfileRequest, signal?: AbortSignal) =>
+  mutateNetworkConfiguration('/api/network/profile', payload, signal);
 
 export async function mutateOwnerPassword(
   transaction: OwnerPasswordTransaction,

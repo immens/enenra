@@ -112,7 +112,8 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
 }
 
 NetworkRuntimeResult NetworkRuntime::activate_captive(const std::uint32_t mac_suffix) noexcept {
-  if (!initialized_ || captive_transition_.captive_required()) {
+  if (!initialized_ || captive_transition_.captive_required() ||
+      captive_transition_.candidate_active()) {
     return {.status = NetworkRuntimeStatus::invalid_state};
   }
   CaptiveAccessConfiguration generated{};
@@ -152,25 +153,28 @@ NetworkRuntimeResult NetworkRuntime::confirmed_stop_captive() noexcept {
 
 NetworkRuntimeResult NetworkRuntime::begin_candidate(const StationNetworkConfiguration& candidate,
                                                      const core::MonotonicTimeMs now_ms) noexcept {
-  if (!initialized_ || captive_transition_.state() != CaptiveTransitionState::captive_available ||
-      !candidate.credentials.configured()) {
+  if (!initialized_ || !candidate.credentials.configured()) {
     return {.status = NetworkRuntimeStatus::invalid_state};
   }
   if (validate_station_network_configuration(candidate) != NetworkConfigurationStatus::ok) {
     return {.status = NetworkRuntimeStatus::invalid_configuration};
   }
-  if (captive_transition_.begin_candidate(candidate.profile, now_ms) !=
-      CandidateStartStatus::started) {
-    return {.status = NetworkRuntimeStatus::invalid_configuration};
+  const CandidateStartStatus start = captive_transition_.begin_candidate(candidate.profile, now_ms);
+  if (start != CandidateStartStatus::started) {
+    return {.status = start == CandidateStartStatus::invalid_profile
+                          ? NetworkRuntimeStatus::invalid_configuration
+                          : NetworkRuntimeStatus::invalid_state};
   }
 
-  const NetworkRuntimeResult result = platform_result(platform_.start_station(candidate, true));
+  const NetworkRuntimeResult result =
+      platform_result(platform_.start_station(candidate, captive_transition_.captive_required()));
   if (!result.succeeded()) {
     static_cast<void>(captive_transition_.platform_rejected(CandidateFailure::platform_error));
-    const bool restored = start_accepted_station(true);
+    const bool restored = start_accepted_station(captive_transition_.captive_required());
     refresh_snapshot();
     if (!restored) {
       return {.status = NetworkRuntimeStatus::platform_error,
+              .failure = NetworkPlatformFailure::platform_error,
               .detail = snapshot_.last_platform_detail};
     }
     return result;
@@ -204,9 +208,10 @@ NetworkRuntimeResult NetworkRuntime::complete_candidate(
   static_cast<void>(captive_transition_.candidate_commit_failed());
   candidate_present_ = false;
   snapshot_.last_failure = NetworkPlatformFailure::commit_failed;
-  if (!start_accepted_station(true)) {
+  if (!start_accepted_station(captive_transition_.captive_required())) {
     refresh_snapshot();
     return {.status = NetworkRuntimeStatus::platform_error,
+            .failure = NetworkPlatformFailure::platform_error,
             .detail = snapshot_.last_platform_detail};
   }
   refresh_snapshot();
@@ -230,7 +235,7 @@ void NetworkRuntime::service(const core::MonotonicTimeMs now_ms) noexcept {
     if (previous_captive_state == CaptiveTransitionState::candidate_connecting) {
       candidate_present_ = false;
       snapshot_.last_failure = NetworkPlatformFailure::timed_out;
-      static_cast<void>(start_accepted_station(true));
+      static_cast<void>(start_accepted_station(captive_transition_.captive_required()));
     } else if (previous_captive_state == CaptiveTransitionState::successful_handover) {
       const NetworkRuntimeResult result = platform_result(platform_.stop_captive());
       if (result.succeeded()) {
@@ -280,7 +285,9 @@ NetworkRuntimeResult NetworkRuntime::platform_result(const NetworkPlatformResult
   }
   snapshot_.last_failure = NetworkPlatformFailure::platform_error;
   snapshot_.last_platform_detail = result.detail;
-  return {.status = NetworkRuntimeStatus::platform_error, .detail = result.detail};
+  return {.status = NetworkRuntimeStatus::platform_error,
+          .failure = NetworkPlatformFailure::platform_error,
+          .detail = result.detail};
 }
 
 bool NetworkRuntime::start_accepted_station(const bool keep_captive) noexcept {
@@ -299,9 +306,7 @@ bool NetworkRuntime::start_accepted_station(const bool keep_captive) noexcept {
 
 void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
                                    const core::MonotonicTimeMs now_ms) noexcept {
-  const CaptiveTransitionState captive_state = captive_transition_.state();
-  const bool candidate_active = captive_state == CaptiveTransitionState::candidate_connecting ||
-                                captive_state == CaptiveTransitionState::candidate_usable_ip;
+  const bool candidate_active = captive_transition_.candidate_active();
   switch (event.id) {
     case NetworkPlatformEventId::station_usable_ip:
       snapshot_.station_state = NetworkStationState::connected;
@@ -359,7 +364,7 @@ void NetworkRuntime::fail_candidate(const CandidateFailure failure,
   candidate_present_ = false;
   snapshot_.last_failure = platform_failure;
   snapshot_.last_platform_detail = detail;
-  static_cast<void>(start_accepted_station(true));
+  static_cast<void>(start_accepted_station(captive_transition_.captive_required()));
 }
 
 void NetworkRuntime::schedule_reconnect(const core::MonotonicTimeMs now_ms,
@@ -391,6 +396,44 @@ void NetworkRuntime::refresh_snapshot() noexcept {
     bootstrap_presentation_.state = captive_transition_.state();
     bootstrap_presentation_.last_failure = snapshot_.last_failure;
   }
+}
+
+std::string_view to_string(const NetworkRuntimeStatus status) noexcept {
+  switch (status) {
+    case NetworkRuntimeStatus::ok:
+      return "ok";
+    case NetworkRuntimeStatus::invalid_configuration:
+      return "invalid_configuration";
+    case NetworkRuntimeStatus::invalid_state:
+      return "invalid_state";
+    case NetworkRuntimeStatus::entropy_unavailable:
+      return "entropy_unavailable";
+    case NetworkRuntimeStatus::platform_error:
+      return "platform_error";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const NetworkPlatformFailure failure) noexcept {
+  switch (failure) {
+    case NetworkPlatformFailure::none:
+      return "none";
+    case NetworkPlatformFailure::association_rejected:
+      return "association_rejected";
+    case NetworkPlatformFailure::authentication_rejected:
+      return "authentication_rejected";
+    case NetworkPlatformFailure::ip_configuration_rejected:
+      return "ip_configuration_rejected";
+    case NetworkPlatformFailure::disconnected:
+      return "disconnected";
+    case NetworkPlatformFailure::platform_error:
+      return "platform_error";
+    case NetworkPlatformFailure::timed_out:
+      return "timed_out";
+    case NetworkPlatformFailure::commit_failed:
+      return "commit_failed";
+  }
+  return "unknown";
 }
 
 }  // namespace enenra::network

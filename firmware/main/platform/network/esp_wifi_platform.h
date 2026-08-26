@@ -53,6 +53,8 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   [[nodiscard]] static network::NetworkPlatformResult set_mode(bool station_enabled,
                                                                bool captive_enabled) noexcept;
   [[nodiscard]] network::NetworkPlatformResult ensure_started() noexcept;
+  [[nodiscard]] bool station_connection_active() const noexcept;
+  void set_station_connection_active(bool active) noexcept;
   void suppress_next_disconnect() noexcept;
   void cancel_suppressed_disconnect() noexcept;
   void enqueue(network::NetworkPlatformEvent event) noexcept;
@@ -88,6 +90,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   bool wifi_initialized_{};
   bool wifi_started_{};
   bool station_enabled_{};
+  bool station_connection_active_{};
   bool captive_enabled_{};
 };
 

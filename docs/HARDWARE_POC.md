@@ -96,9 +96,9 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Device | Availability | PoC role / identification note |
 |---|---|---|
 | Sensirion SCD41 | Confirmed | First sensor tested on the board. Measures CO2, temperature and relative humidity |
-| Sensirion SCD30 | Confirmed and positively identified | Current device reports text serial `<sensor-serial>`, firmware `3.66`, and instance `<sensor-instance>` at `0x61` |
-| Sensirion SPS30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x69`; ten particulate outputs |
-| Sensirion SGP30 | Confirmed and positively identified | Current device reports manufacturer serial `<sensor-serial>` at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
+| Sensirion SCD30 | Confirmed and positively identified | Manufacturer identity and firmware responses validated at `0x61` |
+| Sensirion SPS30 | Confirmed and positively identified | Manufacturer identity response validated at `0x69`; ten particulate outputs |
+| Sensirion SGP30 | Confirmed and positively identified | Manufacturer identity response validated at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
@@ -111,10 +111,9 @@ pull-up/rise-time characterization is a diagnostic step when those checks fail, 
 
 On 2026-08-21 the 277,280-byte post-reference-audit default image was flashed through native USB and the
 project-owned `enenra_data` partition alone was erased for the intentional persistent-identity rename. Empty
-storage enrolled generation 1 with five positively identified devices: SCD41
-`<sensor-serial>` at `0x62`, SCD30 `<sensor-instance>` at `0x61`, BME280 fallback identity
-`<fallback-instance>` at `0x76`, SGP30 `<sensor-serial>` at `0x58`, and SPS30
-`<sensor-serial>` at `0x69`. The greater-than-two-minute first run brought every driver to
+storage enrolled generation 1 with five positively identified devices: SCD41 at `0x62`, SCD30 at
+`0x61`, BME280 at `0x76`, SGP30 at `0x58`, and SPS30 at `0x69`. Device-specific serial and instance
+identities are intentionally omitted from repository evidence. The greater-than-two-minute first run brought every driver to
 `operational` and published all enabled capabilities; canonical CO2 moved from SCD41 to the higher-priority
 SCD30 after the latter's expected initialization gate. A controlled reset then loaded valid generation 1
 and reconciled `matched=5`, `missing=0`, `replaced=0`, and `additional=0`. The 46-second post-reset window
@@ -181,11 +180,11 @@ On 2026-08-19 the scanner-enabled firmware was built with ESP-IDF v6.0.2, flashe
 | Address | Scan result | Identification status |
 |---|---|---|
 | `0x3C` | ACK | Owner-reported SSD1306-compatible OLED, later moved to local-system I2C1 for the temporary output profile |
-| `0x58` | ACK | Positively identified SGP30, manufacturer serial `<sensor-serial>` |
-| `0x61` | ACK | Positively identified SCD30, text serial `<sensor-serial>`, firmware `3.66` |
-| `0x62` | ACK | Positively identified SCD41, serial `<sensor-serial>` |
-| `0x69` | ACK | Positively identified SPS30, product type `00080000`, manufacturer serial `<sensor-serial>` |
-| `0x76` | ACK | Positively identified BME280, chip ID `0x60`; fallback instance ID `<fallback-instance>` |
+| `0x58` | ACK | Positively identified SGP30; manufacturer identity response validated |
+| `0x61` | ACK | Positively identified SCD30; manufacturer identity and firmware responses validated |
+| `0x62` | ACK | Positively identified SCD41; serial response validated |
+| `0x69` | ACK | Positively identified SPS30, product type `00080000`; manufacturer identity response validated |
+| `0x76` | ACK | Positively identified BME280, chip ID `0x60` |
 
 The SCD41 variant and serial responses passed CRC validation. Eight consecutive periodic samples were observed without a communication or CRC error: CO2 ranged from 771 to 860 ppm, temperature from 28.710 to 29.741 degrees C, and relative humidity from 49.931 to 53.894% RH. These readings establish communication and plausible conversion only; they do not establish product accuracy, warm-up, sampling, quality, or freshness behavior.
 
@@ -213,8 +212,8 @@ summary; both drivers remained operational and canonical source selection was un
 for diagnostic association and build-time filtering, not a byte-stable log protocol or additional sensor
 accuracy evidence.
 
-The `SGP30-01` run extended the same selected bench topology to `0x58`. CRC-valid serial and feature-set
-responses positively identified SGP30 serial `<sensor-serial>`; SCD41 and BME280 retained their previous
+The `SGP30-01` run extended the same selected bench topology to `0x58`. CRC-valid identity and feature-set
+responses positively identified SGP30; SCD41 and BME280 retained their previous
 identities. The driver emitted the first 15 fixed `0 ppb` TVOC / `400 ppm` eCO2 frames only as raw
 `degraded/warming_up` diagnostics while remaining `initializing`. It then became `operational`, and TVOC
 plus distinct `equivalent_carbon_dioxide` appeared as valid canonical metrics. In the observed stable
@@ -230,8 +229,8 @@ initial SGP30 lifecycle; it does not prove the final populated-bus electrical/re
 persistence, long-duration stability, or assembled-device accuracy.
 
 The final 208,160-byte (`0x32d20`) `SPS30-01` all-DEBUG image used the same populated bus and explicitly
-launched the ESP-IDF monitor at 115200 baud. CRC-valid product type `00080000` and serial
-`<sensor-serial>` positively identified the SPS30. Before the 30-second startup-stability gate, the
+launched the ESP-IDF monitor at 115200 baud. CRC-valid product-type and manufacturer-identity responses
+positively identified the SPS30. Before the 30-second startup-stability gate, the
 driver exposed all ten float outputs only as raw `degraded/warming_up` diagnostics and kept them out of
 canonical selection. It then became `operational`; all ten outputs appeared as valid canonical metrics
 with SPS30 provenance. One observed frame contained PM1.0/PM2.5/PM4/PM10 mass values
@@ -248,7 +247,8 @@ electrical/recovery acceptance.
 `DIAG-UART-01` then rebuilt the same four-driver composition with ESP-IDF's custom UART0 profile on the
 reference GPIO43/GPIO44 console pins. The generated console and monitor rates were both 576000; native
 USB Serial/JTAG remained the secondary, baud-independent path. The 208,144-byte (`0x32d10`) all-DEBUG
-image flashed through `<serial-port>`, and the ESP-IDF monitor explicitly opened with `-b 576000`.
+image flashed through the detected reference-target serial port, and the ESP-IDF monitor explicitly
+opened with `-b 576000`.
 The observed stream contained INFO identification, lifecycle, and periodic health records for all four
 drivers, DEBUG raw measurements for every driver owner, and the expected aggregator/evaluator records.
 This checks diagnostic routing and transport configuration, not sustained UART throughput or a final
@@ -256,9 +256,8 @@ assembled-device logging budget.
 
 The subsequent `SCD30-01` run added the fifth driver without changing the common GPIO5/GPIO6 topology.
 The target reported a device-specific profile of 50 kHz, 200,000 us SCL-wait, and 250 ms transaction
-timeout only for `0x61`; other endpoints retained their existing configuration. CRC-valid firmware
-`3.66` and the complete text serial `<sensor-serial>` positively identified SCD30 and produced
-deterministic instance `<sensor-instance>`. The configured measurement interval was already two seconds,
+timeout only for `0x61`; other endpoints retained their existing configuration. CRC-valid identity and
+firmware responses positively identified SCD30 and produced a deterministic internal instance. The configured measurement interval was already two seconds,
 so acquisition started without a persistent write or configuration repair.
 
 Canonical BME280 pressure around 986.5 hPa was applied through the common driver-input graph to both
@@ -310,7 +309,8 @@ on the reference target. Initial attempts exposed two real integration faults: E
 separate default system NVS to be initialized, and nested system-NVS/netif/Wi-Fi/mDNS startup overflowed
 the 3,584-byte ESP-IDF main-task default. The corrected image initialized only the system `nvs` through the
 network adapter, retained plaintext project `enenra_data`, configured the lifetime station/main task for
-8,192 bytes, and then started `Enenra-XXXXXX`, DHCP, mDNS, all eight read-only HTTP routes, the OLED
+8,192 bytes, and then started the device-specific `Enenra-XXXXXX` AP, DHCP, mDNS, all eight read-only
+HTTP routes, the OLED
 bootstrap projection, and all five accepted sensor paths without reboot or watchdog failure. The volatile
 eight-digit captive passphrase appeared only in the explicitly selected network DEBUG record.
 
@@ -324,14 +324,14 @@ six-client limits, final release composition, or the required 72-hour run.
 
 On 2026-08-25 the ordinary 1,000,336-byte image with bounded legacy captive discovery was flashed on the
 same target. UART-observed cold initialization started SoftAP and DHCP, advertised the AP as DNS, logged
-`network.captive_dns_started address=192.168.4.1 port=53 task=shared`, registered the eight ordinary Web
+the bounded captive DNS responder, registered the eight ordinary Web
 routes plus `captive_fallback=redirect`, reconciled all five accepted devices, and entered normal sensor
 acquisition without reboot or watchdog failure. Quick/full gates also passed, including fresh default and
 no-sensors builds. This verifies target composition and startup only; phone OS auto-opening remains a
-best-effort owner smoke test, with direct `http://192.168.4.1/` access as the deterministic fallback.
+best-effort owner smoke test, with direct captive-gateway access as the deterministic fallback.
 
-An iOS device then connected to `Enenra-XXXXXX`. The operating system opened its captive Web view
-automatically after a short detection delay; direct `http://192.168.4.1/` access also loaded the same
+An iOS device then connected to the device-specific `Enenra-XXXXXX` AP. The operating system opened
+its captive Web view automatically after a short detection delay; direct captive-gateway access also loaded the same
 application, and an unknown path redirected to the main page. This closes the current captive-discovery
 smoke check while retaining best-effort wording across other clients and OS versions.
 

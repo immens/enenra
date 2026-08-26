@@ -178,27 +178,6 @@ OwnerCredentialOperationResult OwnerCredentialService::replace(
   return persist(passwords.new_password);
 }
 
-OwnerCredentialOperationResult OwnerCredentialService::remove(
-    const std::span<const std::uint8_t> current_password,
-    const core::MonotonicTimeMs now_ms) noexcept {
-  if (state_ == OwnerCredentialState::unset) {
-    return {.status = OwnerCredentialOperationStatus::not_configured};
-  }
-  const OwnerCredentialOperationResult authorization = authorize(current_password, now_ms);
-  if (authorization.status != OwnerCredentialOperationStatus::authorized) {
-    return authorization;
-  }
-  const OwnerCredentialStorageResult erased = storage_->erase();
-  storage_detail_ = erased.detail;
-  if (erased.status != OwnerCredentialStorageStatus::ok) {
-    return {.status = OwnerCredentialOperationStatus::storage_error, .detail = erased.detail};
-  }
-  clear_record();
-  state_ = OwnerCredentialState::unset;
-  load_ = OwnerCredentialLoadStatus::absent;
-  return {.status = OwnerCredentialOperationStatus::ok};
-}
-
 OwnerCredentialOperationResult OwnerCredentialService::erase_for_local_recovery() noexcept {
   if (state_ == OwnerCredentialState::not_initialized) {
     return {.status = OwnerCredentialOperationStatus::not_initialized};

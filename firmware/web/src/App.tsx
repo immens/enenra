@@ -59,7 +59,7 @@ const systemIssueText = (health: SystemHealthResponse) => {
       return `Saved configuration ${reason[health.subsystems.configuration.load] ?? 'was rejected'}; safe defaults are active.`;
     }
     case 'authentication_unavailable':
-      return 'Owner authorization is unavailable and state-changing operations are disabled.';
+      return 'Device password verification is unavailable and state-changing operations are disabled.';
     case 'inventory_unavailable':
       return 'Accepted hardware inventory is unavailable. Sensor topology could not be trusted.';
     case 'inventory_mismatch': {
@@ -86,6 +86,7 @@ export function App() {
   const [platformLoading, setPlatformLoading] = useState(false);
   const [diagnosticRefresh, setDiagnosticRefresh] = useState(0);
   const [authorityRefresh, setAuthorityRefresh] = useState(0);
+  const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState(0);
   const stationEtag = useRef<string>();
@@ -217,7 +218,7 @@ export function App() {
     };
     void load();
     return () => request.abort();
-  }, [page]);
+  }, [page, configurationRefresh]);
 
   useEffect(() => {
     let stopped = false;
@@ -257,6 +258,16 @@ export function App() {
   const healthyDevices = station?.devices.filter((device) => device.state === 'operational').length ?? 0;
   const condition = station?.attention?.overall.level ?? 'starting';
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
+  const showOwnerPassword = () => {
+    setPage('settings');
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const target = document.querySelector<HTMLElement>('#owner-password');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target?.focus({ preventScroll: true });
+      });
+    });
+  };
 
   return <main>
     <header>
@@ -273,9 +284,9 @@ export function App() {
     {authorityOpen && <section class="authority-prompt" role="alert">
       <div>
         <strong>Device changes are not password-protected</strong>
-        <span>Set an owner password before leaving Enenra on a shared local network.</span>
+        <span>Set a device password before leaving Enenra on a shared local network.</span>
       </div>
-      <button type="button" onClick={() => setPage('settings')}>Set password</button>
+      <button type="button" onClick={showOwnerPassword}>Set password</button>
     </section>}
 
     {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
@@ -321,6 +332,10 @@ export function App() {
       authority={systemHealth?.subsystems.authentication.authority}
       onExpertChange={setExpert}
       onAuthorityChanged={() => setAuthorityRefresh((value) => value + 1)}
+      onConfigurationChanged={() => {
+        configurationEtag.current = undefined;
+        setConfigurationRefresh((value) => value + 1);
+      }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
       system={systemHealth}

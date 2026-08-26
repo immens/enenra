@@ -4,10 +4,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 
 #include "enenra/network/network_configuration.h"
+#include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_profile.h"
 #include "enenra/network/network_runtime.h"
 #include "enenra/network/network_transition.h"
@@ -24,7 +26,12 @@ using enenra::network::INetworkEntropy;
 using enenra::network::INetworkPlatform;
 using enenra::network::IpAssignmentMode;
 using enenra::network::Ipv4Address;
+using enenra::network::NetworkConfigurationChange;
+using enenra::network::NetworkConfigurationOperationState;
+using enenra::network::NetworkConfigurationOperationStatus;
+using enenra::network::NetworkConfigurationStartStatus;
 using enenra::network::NetworkConfigurationStatus;
+using enenra::network::NetworkConfigurationTransaction;
 using enenra::network::NetworkPlatformDiagnostics;
 using enenra::network::NetworkPlatformEvent;
 using enenra::network::NetworkPlatformEventId;
@@ -85,12 +92,16 @@ class NetworkConfigurationApplier final : public IConfigurationApplier {
  public:
   [[nodiscard]] bool apply(const ConfigurationSnapshot& snapshot) noexcept override {
     ++apply_count;
+    if (fail_on_apply_count != 0U && apply_count == fail_on_apply_count) {
+      return false;
+    }
     return enenra::network::read_network_configuration(snapshot, applied) ==
            NetworkConfigurationStatus::ok;
   }
 
   StationNetworkConfiguration applied{};
   std::size_t apply_count{};
+  std::size_t fail_on_apply_count{};
 };
 
 class FakeNetworkEntropy final : public INetworkEntropy {
@@ -218,6 +229,24 @@ class FakeNetworkPlatform final : public INetworkPlatform {
 
 [[nodiscard]] std::span<const std::uint8_t> text_bytes(const std::string_view text) {
   return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+}
+
+[[nodiscard]] bool initialize_network_configuration(ConfigurationRegistry& registry,
+                                                    ConfigurationService& service) {
+  return enenra::network::register_network_configuration(registry) ==
+             ConfigurationRegistryStatus::ok &&
+         service.initialize() == ConfigurationInitializeStatus::ready_defaults_persisted;
+}
+
+[[nodiscard]] bool apply_credentials(ConfigurationService& service,
+                                     const StationNetworkConfiguration& configuration) {
+  const std::array updates{
+      SettingUpdate{.id = SettingId::network_station_ssid,
+                    .value = text_bytes(configuration.credentials.ssid.view())},
+      SettingUpdate{.id = SettingId::network_station_passphrase,
+                    .value = text_bytes(configuration.credentials.passphrase.view())},
+  };
+  return service.update(updates) == ConfigurationTransactionStatus::applied;
 }
 
 [[nodiscard]] std::array<char, enenra::network::kMaximumSntpServerLength> maximum_sntp_name() {
@@ -375,6 +404,413 @@ TEST_CASE("a variable network generation rolls back after persistence failure") 
   CHECK_EQ(service.current()->generation, 2U);
 }
 
+TEST_CASE("network transaction rejects invalid stale and concurrent starts before persistence") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  CHECK(sizeof(NetworkConfigurationTransaction) <= 1'024U);
+
+  StationNetworkConfiguration invalid{};
+  static_cast<void>(invalid.credentials.ssid.assign("incomplete"));
+  CHECK_EQ(transaction.start(invalid, {.expected_generation = 1U, .now_ms = 1'000U}).status,
+           NetworkConfigurationStartStatus::invalid_candidate);
+  CHECK_EQ(
+      transaction.start(configured_station(), {.expected_generation = 2U, .now_ms = 1'000U}).status,
+      NetworkConfigurationStartStatus::stale_generation);
+  CHECK_EQ(platform.start_station_count, 0U);
+  CHECK_EQ(storage.write_count, 1U);
+
+  const auto started =
+      transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U});
+  CHECK(started.started());
+  CHECK_EQ(started.operation_id, 1U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::trial);
+  CHECK_EQ(
+      transaction.start(configured_station("other"), {.expected_generation = 1U, .now_ms = 1'001U})
+          .status,
+      NetworkConfigurationStartStatus::busy);
+  CHECK_EQ(platform.start_station_count, 1U);
+  CHECK_EQ(storage.write_count, 1U);
+}
+
+TEST_CASE(
+    "network transaction reports an immediate runtime rejection without starting an operation") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  platform.fail_next_start_station = true;
+  platform.next_start_station_result = {
+      .status = NetworkPlatformStatus::command_failed,
+      .detail = 0xCAFEU,
+  };
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+
+  const auto result =
+      transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U});
+  CHECK_EQ(result.status, NetworkConfigurationStartStatus::runtime_rejected);
+  CHECK_EQ(result.runtime_status, NetworkRuntimeStatus::platform_error);
+  CHECK_EQ(result.platform_failure, NetworkPlatformFailure::platform_error);
+  CHECK_EQ(result.detail, 0xCAFEU);
+  CHECK_EQ(result.operation_id, 0U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::idle);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(storage.write_count, 1U);
+}
+
+TEST_CASE("an unconfigured IP and time profile commits without a station trial") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  StationNetworkConfiguration candidate{};
+  candidate.profile = valid_static_profile();
+
+  const auto started = transaction.start(
+      candidate,
+      {.expected_generation = 1U, .now_ms = 1'000U, .change = NetworkConfigurationChange::profile});
+  CHECK(started.started());
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::committing);
+  CHECK_EQ(platform.start_station_count, 0U);
+
+  transaction.service(1'001U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::succeeded);
+  CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::succeeded);
+  CHECK_EQ(configuration.current()->generation, 2U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+
+  StationNetworkConfiguration committed{};
+  CHECK_EQ(enenra::network::read_network_configuration(*configuration.current(), committed),
+           NetworkConfigurationStatus::ok);
+  CHECK_FALSE(committed.credentials.configured());
+  CHECK_EQ(committed.profile.assignment, IpAssignmentMode::static_ipv4);
+}
+
+TEST_CASE("network transaction retains the generation after rejection and timeout") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  CHECK(transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U})
+            .started());
+
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::authentication_rejected,
+                       .detail = 202U});
+  runtime.service(2'000U);
+  transaction.service(2'000U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::failed);
+  CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::trial_failed);
+  CHECK_EQ(transaction.snapshot().platform_failure,
+           NetworkPlatformFailure::authentication_rejected);
+  CHECK_EQ(transaction.snapshot().detail, 202U);
+  CHECK_EQ(configuration.current()->generation, 1U);
+  CHECK_EQ(storage.write_count, 1U);
+
+  CHECK(transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 10'000U})
+            .started());
+  runtime.service(40'000U);
+  transaction.service(40'000U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::failed);
+  CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::trial_failed);
+  CHECK_EQ(transaction.snapshot().platform_failure, NetworkPlatformFailure::timed_out);
+  CHECK_EQ(configuration.current()->generation, 1U);
+  CHECK_EQ(storage.write_count, 1U);
+}
+
+TEST_CASE("usable IP commits exactly one complete network generation before handover") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  StationNetworkConfiguration candidate = configured_station("new-network", "new-network-password");
+  candidate.credentials.hidden = true;
+  candidate.profile = valid_static_profile();
+  CHECK(transaction.start(candidate, {.expected_generation = 1U, .now_ms = 1'000U}).started());
+
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  transaction.service(2'000U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::committing);
+  CHECK_EQ(configuration.current()->generation, 1U);
+  CHECK_EQ(storage.write_count, 1U);
+
+  transaction.service(2'100U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::succeeded);
+  CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::succeeded);
+  CHECK_EQ(transaction.snapshot().resulting_generation, 2U);
+  CHECK(transaction.snapshot().configuration_status_available);
+  CHECK_EQ(transaction.snapshot().configuration_status, ConfigurationTransactionStatus::applied);
+  CHECK_EQ(configuration.current()->generation, 2U);
+  CHECK_EQ(storage.write_count, 2U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::successful_handover);
+
+  StationNetworkConfiguration committed;
+  CHECK_EQ(enenra::network::read_network_configuration(*configuration.current(), committed),
+           NetworkConfigurationStatus::ok);
+  CHECK_EQ(committed.credentials.ssid.view(), std::string_view{"new-network"});
+  CHECK_EQ(committed.credentials.passphrase.view(), std::string_view{"new-network-password"});
+  CHECK(committed.credentials.hidden);
+  CHECK_EQ(committed.profile.assignment, IpAssignmentMode::static_ipv4);
+
+  transaction.service(10'000U);
+  CHECK_EQ(storage.write_count, 2U);
+}
+
+TEST_CASE("LAN-origin candidate commits without starting a captive handover") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+  const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
+  CHECK(apply_credentials(configuration, accepted));
+
+  StationNetworkConfiguration active{};
+  CHECK_EQ(enenra::network::read_network_configuration(*configuration.current(), active),
+           NetworkConfigurationStatus::ok);
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize(active, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  const StationNetworkConfiguration candidate =
+      configured_station("replacement", "replacement-password");
+  CHECK(transaction
+            .start(candidate,
+                   {.expected_generation = configuration.current()->generation, .now_ms = 1'000U})
+            .started());
+  CHECK_FALSE(platform.keep_captive);
+  CHECK_EQ(platform.start_captive_count, 0U);
+
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  transaction.service(2'000U);
+  transaction.service(2'100U);
+
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::succeeded);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::inactive);
+  CHECK_EQ(runtime.snapshot().next_action_ms, std::numeric_limits<MonotonicTimeMs>::max());
+  CHECK_EQ(platform.stop_captive_count, 0U);
+  CHECK_EQ(platform.start_captive_count, 0U);
+}
+
+TEST_CASE("persistence failure restores the previously accepted profile and generation") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+  const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
+  CHECK(apply_credentials(configuration, accepted));
+
+  StationNetworkConfiguration active;
+  CHECK_EQ(enenra::network::read_network_configuration(*configuration.current(), active),
+           NetworkConfigurationStatus::ok);
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize(active, 0x010203U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  CHECK(transaction
+            .start(configured_station("replacement", "replacement-password"),
+                   {.expected_generation = 2U, .now_ms = 1'000U})
+            .started());
+  storage.fail_writes = true;
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  transaction.service(2'000U);
+  transaction.service(2'100U);
+
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::failed);
+  CHECK_EQ(transaction.snapshot().status,
+           NetworkConfigurationOperationStatus::persistence_failed_rolled_back);
+  CHECK_EQ(transaction.snapshot().configuration_status,
+           ConfigurationTransactionStatus::persistence_failed_rolled_back);
+  CHECK_EQ(configuration.current()->generation, 2U);
+  CHECK_EQ(applier.applied.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::commit_failed);
+}
+
+TEST_CASE("network transaction distinguishes apply rollback and runtime-restore failures") {
+  SUBCASE("configuration apply failure") {
+    ConfigurationRegistry registry;
+    FakeConfigurationStorage storage;
+    ConfigurationRepository repository(registry, storage);
+    NetworkConfigurationApplier applier;
+    ConfigurationService configuration(registry, repository, applier);
+    CHECK(initialize_network_configuration(registry, configuration));
+    applier.fail_on_apply_count = 2U;
+    FakeNetworkPlatform platform;
+    FakeNetworkEntropy entropy;
+    entropy.values[0] = 42U;
+    NetworkRuntime runtime(platform, entropy);
+    CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+    NetworkConfigurationTransaction transaction(runtime, configuration);
+    CHECK(transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U})
+              .started());
+    platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+    runtime.service(2'000U);
+    transaction.service(2'000U);
+    transaction.service(2'100U);
+    CHECK_EQ(transaction.snapshot().status,
+             NetworkConfigurationOperationStatus::configuration_apply_failed);
+    CHECK_EQ(configuration.current()->generation, 1U);
+  }
+
+  SUBCASE("configuration rollback failure") {
+    ConfigurationRegistry registry;
+    FakeConfigurationStorage storage;
+    ConfigurationRepository repository(registry, storage);
+    NetworkConfigurationApplier applier;
+    ConfigurationService configuration(registry, repository, applier);
+    CHECK(initialize_network_configuration(registry, configuration));
+    storage.fail_writes = true;
+    applier.fail_on_apply_count = 3U;
+    FakeNetworkPlatform platform;
+    FakeNetworkEntropy entropy;
+    entropy.values[0] = 42U;
+    NetworkRuntime runtime(platform, entropy);
+    CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+    NetworkConfigurationTransaction transaction(runtime, configuration);
+    CHECK(transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U})
+              .started());
+    platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+    runtime.service(2'000U);
+    transaction.service(2'000U);
+    transaction.service(2'100U);
+    CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::rollback_failed);
+    CHECK_EQ(configuration.current()->generation, 1U);
+  }
+
+  SUBCASE("accepted runtime profile restore failure") {
+    ConfigurationRegistry registry;
+    FakeConfigurationStorage storage;
+    ConfigurationRepository repository(registry, storage);
+    NetworkConfigurationApplier applier;
+    ConfigurationService configuration(registry, repository, applier);
+    CHECK(initialize_network_configuration(registry, configuration));
+    const StationNetworkConfiguration accepted =
+        configured_station("accepted", "accepted-password");
+    CHECK(apply_credentials(configuration, accepted));
+    FakeNetworkPlatform platform;
+    FakeNetworkEntropy entropy;
+    entropy.values[0] = 42U;
+    NetworkRuntime runtime(platform, entropy);
+    CHECK_EQ(runtime.initialize(accepted, 0x010203U).status, NetworkRuntimeStatus::ok);
+    CHECK_EQ(runtime.activate_captive(0x010203U).status, NetworkRuntimeStatus::ok);
+    NetworkConfigurationTransaction transaction(runtime, configuration);
+    CHECK(transaction
+              .start(configured_station("new", "new-password"),
+                     {.expected_generation = 2U, .now_ms = 1'000U})
+              .started());
+    storage.fail_writes = true;
+    platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+    runtime.service(2'000U);
+    transaction.service(2'000U);
+    platform.fail_next_start_station = true;
+    platform.next_start_station_result = {
+        .status = NetworkPlatformStatus::command_failed,
+        .detail = 0x1234U,
+    };
+    transaction.service(2'100U);
+    CHECK_EQ(transaction.snapshot().status,
+             NetworkConfigurationOperationStatus::runtime_restore_failed);
+    CHECK_EQ(transaction.snapshot().runtime_status, NetworkRuntimeStatus::platform_error);
+    CHECK_EQ(transaction.snapshot().detail, 0x1234U);
+    CHECK_EQ(configuration.current()->generation, 2U);
+  }
+}
+
+TEST_CASE("a concurrent committed generation aborts a ready network candidate") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  CHECK(transaction.start(configured_station(), {.expected_generation = 1U, .now_ms = 1'000U})
+            .started());
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(2'000U);
+  transaction.service(2'000U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::committing);
+
+  std::array<std::uint8_t, enenra::network::kMaximumEncodedStationProfileSize> profile{};
+  std::size_t profile_size{};
+  CHECK_EQ(enenra::network::encode_station_network_profile({}, profile, profile_size),
+           NetworkConfigurationStatus::ok);
+  const SettingUpdate concurrent{
+      .id = SettingId::network_station_profile,
+      .value = std::span<const std::uint8_t>{profile.data(), profile_size},
+  };
+  CHECK_EQ(configuration.update({&concurrent, 1U}), ConfigurationTransactionStatus::applied);
+  CHECK_EQ(configuration.current()->generation, 2U);
+
+  transaction.service(2'100U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::failed);
+  CHECK_EQ(transaction.snapshot().status, NetworkConfigurationOperationStatus::stale_generation);
+  CHECK_EQ(configuration.current()->generation, 2U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+}
+
 TEST_CASE("maximum accepted station profile has an exact build-derived bound") {
   StationNetworkProfile profile = valid_static_profile();
   static_cast<void>(
@@ -526,6 +962,18 @@ TEST_CASE("usable IP begins the separate successful handover grace period") {
   CHECK(transition.service(122'000));
   CHECK_EQ(transition.state(), CaptiveTransitionState::closed);
   CHECK_FALSE(transition.captive_required());
+}
+
+TEST_CASE("ordinary station candidate completes without captive handover") {
+  CaptiveNetworkTransition transition{};
+  const StationNetworkProfile profile{};
+  CHECK_EQ(transition.begin_candidate(profile, 1'000U), CandidateStartStatus::started);
+  CHECK_FALSE(transition.captive_required());
+  CHECK(transition.candidate_has_usable_ip(2'000U));
+  CHECK(transition.candidate_committed(3'000U));
+  CHECK_EQ(transition.state(), CaptiveTransitionState::inactive);
+  CHECK_FALSE(transition.captive_required());
+  CHECK_FALSE(transition.service(500'000U));
 }
 
 TEST_CASE("captive access derives an uppercase identity and fixed-width unbiased decimal code") {
@@ -681,6 +1129,34 @@ TEST_CASE("candidate rejection and timeout restore the previously accepted stati
   CHECK_EQ(runtime.bootstrap_presentation().last_failure, NetworkPlatformFailure::timed_out);
   CHECK_EQ(platform.start_station_count, 5U);
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+}
+
+TEST_CASE("ordinary LAN candidate trial restores the accepted station without starting captive") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
+  const StationNetworkConfiguration candidate =
+      configured_station("candidate", "candidate-password");
+  CHECK_EQ(runtime.initialize(accepted, 0x102030U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::inactive);
+
+  CHECK_EQ(runtime.begin_candidate(candidate, 1'000U).status, NetworkRuntimeStatus::ok);
+  CHECK_FALSE(platform.keep_captive);
+  CHECK_EQ(platform.start_captive_count, 0U);
+  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::invalid_state);
+  CHECK_EQ(platform.start_captive_count, 0U);
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::authentication_rejected,
+                       .detail = 202U});
+  runtime.service(2'000U);
+
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::inactive);
+  CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::authentication_rejected);
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK_FALSE(platform.keep_captive);
+  CHECK_EQ(platform.start_captive_count, 0U);
+  CHECK_FALSE(runtime.bootstrap_presentation().applicable());
 }
 
 TEST_CASE("candidate command and persistence failures restore the previously accepted station") {

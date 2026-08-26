@@ -49,8 +49,21 @@ fi
 idf_arguments=()
 generator_is_explicit=false
 project_directory_is_explicit=false
+sdkconfig_defaults_are_explicit=false
+build_directory="${firmware_root}/build"
+expect_build_directory=false
 for argument in "$@"; do
+    if [[ "${expect_build_directory}" == true ]]; then
+        build_directory="${argument}"
+        expect_build_directory=false
+        idf_arguments+=("${argument}")
+        continue
+    fi
     case "${argument}" in
+        SDKCONFIG_DEFAULTS=* | -DSDKCONFIG_DEFAULTS=*)
+            sdkconfig_defaults_are_explicit=true
+            idf_arguments+=("${argument}")
+            ;;
         --verbose)
             stream_output=true
             ;;
@@ -62,6 +75,18 @@ for argument in "$@"; do
             project_directory_is_explicit=true
             idf_arguments+=("${argument}")
             ;;
+        -B | --build-dir)
+            expect_build_directory=true
+            idf_arguments+=("${argument}")
+            ;;
+        -B*)
+            build_directory="${argument#-B}"
+            idf_arguments+=("${argument}")
+            ;;
+        --build-dir=*)
+            build_directory="${argument#--build-dir=}"
+            idf_arguments+=("${argument}")
+            ;;
         -h | --help | --version | monitor | menuconfig | gdb | gdbgui | openocd)
             stream_output=true
             idf_arguments+=("${argument}")
@@ -71,12 +96,21 @@ for argument in "$@"; do
             ;;
     esac
 done
+if [[ "${expect_build_directory}" == true ]]; then
+    echo "Missing value after the ESP-IDF build-directory option." >&2
+    exit 2
+fi
 
 if [[ "${generator_is_explicit}" == false ]]; then
     idf_arguments=(-G Ninja "${idf_arguments[@]}")
 fi
 if [[ "${project_directory_is_explicit}" == false ]]; then
     idf_arguments=(-C "${firmware_root}" "${idf_arguments[@]}")
+fi
+if [[ "${sdkconfig_defaults_are_explicit}" == false ]]; then
+    idf_arguments=(-D \
+        "SDKCONFIG_DEFAULTS=${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.ordinary.defaults" \
+        "${idf_arguments[@]}")
 fi
 
 if [[ "${stream_output}" == true ]]; then
@@ -116,8 +150,8 @@ for argument in "${idf_arguments[@]}"; do
         break
     fi
 done
-if [[ "${contains_build}" == true && -f "${firmware_root}/build/enenra.bin" ]]; then
-    image_size="$(wc -c < "${firmware_root}/build/enenra.bin" | tr -d ' ')"
+if [[ "${contains_build}" == true && -f "${build_directory}/enenra.bin" ]]; then
+    image_size="$(wc -c < "${build_directory}/enenra.bin" | tr -d ' ')"
     echo "ESP-IDF command passed (build, enenra.bin ${image_size} B)."
 else
     echo "ESP-IDF command passed."

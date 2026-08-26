@@ -220,3 +220,73 @@ export interface ConfigurationResponse {
   revision: number;
   settings: ConfigurationSetting[];
 }
+
+export type ConfigurationMutationValue = string | boolean;
+
+export interface ConfigurationMutationRequest {
+  expected_revision: number;
+  client_request_id: number;
+  owner_password?: string;
+  updates: Record<string, ConfigurationMutationValue>;
+}
+
+export interface ConfigurationMutationAcceptedResponse {
+  status: 'accepted';
+  request_id: number;
+  client_request_id: number;
+}
+
+export interface ConfigurationMutationOperationResponse {
+  state: 'idle' | 'queued' | 'succeeded' | 'failed';
+  status: 'none' | 'applied' | 'revision_conflict' | 'invalid_update' | 'apply_failed' |
+    'persistence_failed_rolled_back' | 'rollback_failed';
+  request_id: number;
+  client_request_id: number;
+  expected_revision: number;
+  resulting_revision: number;
+}
+
+export interface NetworkCredentialsRequest {
+  expected_revision: number;
+  client_request_id: number;
+  owner_password?: string;
+  ssid: string;
+  passphrase: string;
+  hidden: boolean;
+}
+
+export interface NetworkProfileRequest {
+  expected_revision: number;
+  client_request_id: number;
+  owner_password?: string;
+  assignment: 'dhcp' | 'static';
+  address: string;
+  prefix_length: number;
+  gateway: string | null;
+  dns_servers: string[];
+  sntp_servers: string[];
+}
+
+export interface NetworkConfigurationAcceptedResponse {
+  status: 'accepted';
+  request_id: number;
+  client_request_id: number;
+}
+
+export type NetworkConfigurationOperationState =
+  'idle' | 'queued' | 'rejected' | 'trial' | 'committing' | 'succeeded' | 'failed';
+
+export interface NetworkConfigurationOperationResponse {
+  state: NetworkConfigurationOperationState;
+  request_id: number;
+  client_request_id: number;
+  start_status: string | null;
+  operation_id: number;
+  status: string;
+  runtime_status: string;
+  platform_failure: string;
+  expected_revision: number;
+  resulting_revision: number;
+  detail: number;
+  mdns_name: string;
+}

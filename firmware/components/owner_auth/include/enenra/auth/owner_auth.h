@@ -146,8 +146,6 @@ class OwnerCredentialService final {
                                                          core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] OwnerCredentialOperationResult replace(OwnerPasswordReplacement passwords,
                                                        core::MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] OwnerCredentialOperationResult remove(
-      std::span<const std::uint8_t> current_password, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] OwnerCredentialOperationResult erase_for_local_recovery() noexcept;
 
   /// Reliably clears caller-owned plaintext after one synchronous authorization transaction.

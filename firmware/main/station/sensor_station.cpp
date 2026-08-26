@@ -27,6 +27,7 @@
 #include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
 #include "enenra/network/network_configuration.h"
+#include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_runtime.h"
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/presentation/rgb_led.h"
@@ -130,7 +131,35 @@ constexpr bool kAggregatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kAggregatorLogTag);
 constexpr bool kEvaluatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kEvaluatorLogTag);
+constexpr bool kStationDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kStationLogTag);
+constexpr bool kDriverInputDebugEnabled =
+    diagnostic_tag_selected(kDiagnosticLogTags, kDriverInputLogTag);
 constexpr bool kNetworkDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kNetworkLogTag);
+constexpr std::array<const char*, 9> kProjectDiagnosticTags{{
+    kStationLogTag,
+    kAggregatorLogTag,
+    kEvaluatorLogTag,
+    kDriverInputLogTag,
+    kHistoryLogTag,
+    kNetworkLogTag,
+    "web_status",
+    "rgb",
+    "ssd1306",
+}};
+
+void configure_diagnostic_log_levels() noexcept {
+  for (const char* const tag : kProjectDiagnosticTags) {
+    if (diagnostic_tag_selected(kDiagnosticLogTags, tag)) {
+      esp_log_level_set(tag, ESP_LOG_DEBUG);
+    }
+  }
+}
+
+void configure_driver_diagnostic_log_level(const char* const driver_type) noexcept {
+  if (diagnostic_tag_selected(kDiagnosticLogTags, driver_type)) {
+    esp_log_level_set(driver_type, ESP_LOG_DEBUG);
+  }
+}
 #endif
 
 [[nodiscard]] core::MonotonicTimeMs monotonic_ms() noexcept {
@@ -449,13 +478,20 @@ void log_debug_canonical_metric(const core::Metric& metric, const core::Monotoni
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
                           const CycleId cycle_id) noexcept {
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  if constexpr (!kAggregatorDebugEnabled) {
+    static_cast<void>(metric);
+    static_cast<void>(now_ms);
+    static_cast<void>(cycle_id);
+    return;
+  }
   const core::CapabilityDescriptor& descriptor = core::capability_descriptor(metric.capability);
   const std::string_view capability = descriptor.stable_id;
   const std::string_view unit = core::to_string(descriptor.unit);
   const std::string_view quality = core::to_string(metric.quality);
   const std::string_view reason = core::to_string(metric.reason);
   if (!metric.has_value) {
-    ESP_LOGI(kAggregatorLogTag,
+    ESP_LOGD(kAggregatorLogTag,
              ENENRA_CYCLE_LOG_PREFIX
              "event=aggregator.snapshot.metric capability=%.*s value=none unit=%.*s quality=%.*s "
              "reason=%.*s source=none",
@@ -465,7 +501,7 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
              reason.data());
     return;
   }
-  ESP_LOGI(
+  ESP_LOGD(
       kAggregatorLogTag,
       ENENRA_CYCLE_LOG_PREFIX
       "event=aggregator.snapshot.metric capability=%.*s value=%.3f unit=%.*s quality=%.*s "
@@ -476,12 +512,23 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
       reason.data(), metric.timestamp_ms, metric_age_ms(metric, now_ms),
       metric.provenance.source_instance_id, static_cast<int>(metric.provenance.producer_id.size()),
       metric.provenance.producer_id.data());
+#else
+  static_cast<void>(metric);
+  static_cast<void>(now_ms);
+  static_cast<void>(cycle_id);
+#endif
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_attention_snapshot(const core::AttentionSnapshot& attention,
                             const CycleId cycle_id) noexcept {
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  if constexpr (!kEvaluatorDebugEnabled) {
+    static_cast<void>(attention);
+    static_cast<void>(cycle_id);
+    return;
+  }
   const core::ConditionResult& co2 = attention.co2;
   const core::ConditionResult& particulate = attention.particulate;
   const core::ConditionResult& voc = attention.voc;
@@ -495,7 +542,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   const std::string_view factor = core::to_string(attention.dominant_factor);
   const std::string_view action = core::to_string(attention.primary_action);
   const std::string_view action_message = core::action_text(attention.primary_action);
-  ESP_LOGI(
+  ESP_LOGD(
       kEvaluatorLogTag,
       ENENRA_CYCLE_LOG_PREFIX "event=evaluator.snapshot profile=%.*s evaluated_ms=%" PRIu64
                               " co2=%.*s/%.*s/%.*s particulate=%.*s/%.*s/%.*s "
@@ -526,6 +573,10 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       core::to_string(overall.reason).data(), static_cast<int>(factor.size()), factor.data(),
       static_cast<int>(action.size()), action.data(), static_cast<int>(action_message.size()),
       action_message.data());
+#else
+  static_cast<void>(attention);
+  static_cast<void>(cycle_id);
+#endif
 }
 
 // Static topology and pipeline construction.
@@ -721,8 +772,15 @@ struct StationRuntime {
   EspWifiPlatform network_platform;
   EspNetworkEntropy network_entropy{};
   network::NetworkRuntime network_runtime{network_platform, network_entropy};
+  network::NetworkConfigurationTransaction network_configuration_transaction{network_runtime,
+                                                                             configuration_service};
+  web::ConfigurationMutationSubmissionRequest configuration_mutation_request{};
+  std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> configuration_update_views{};
   network::StationNetworkConfiguration network_configuration{};
+  web::NetworkConfigurationSubmissionRequest network_configuration_request{};
+  network::DeviceNetworkNames network_names{};
   core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
+  std::uint64_t last_network_configuration_terminal_operation_id{};
   bool network_started{};
   core::SystemHealthSnapshot system_health{};
   core::StationLoopDiagnostics station_loop_diagnostics{};
@@ -759,6 +817,60 @@ struct StationRuntime {
 #endif
 };
 
+void update_configuration_health_after_mutation(
+    StationRuntime& runtime, const web::ConfigurationMutationStatus status) noexcept {
+  core::ConfigurationHealth& health = runtime.system_health.configuration;
+  const core::ConfigurationSnapshot* const active = runtime.configuration_service.current();
+  health.generation = active == nullptr ? 0U : active->generation;
+  health.load = runtime.configuration_repository.load_status();
+  health.storage_detail = runtime.configuration_repository.last_storage_detail();
+  if (status == web::ConfigurationMutationStatus::applied) {
+    health.status = core::SystemSubsystemStatus::healthy;
+  } else if (status == web::ConfigurationMutationStatus::rollback_failed) {
+    health.status = core::SystemSubsystemStatus::failed;
+  } else if (status == web::ConfigurationMutationStatus::apply_failed ||
+             status == web::ConfigurationMutationStatus::persistence_failed_rolled_back) {
+    health.status = core::SystemSubsystemStatus::degraded;
+  } else {
+    return;
+  }
+  ++runtime.system_health.revision;
+  web::publish_system_health(runtime.system_health);
+}
+
+// Executes at most one fixed-capacity request in the station task so HTTP never mutates runtime
+// configuration or NVS directly. NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void service_configuration_mutation(StationRuntime& runtime) noexcept {
+  web::ConfigurationMutationSubmissionRequest& request = runtime.configuration_mutation_request;
+  request = {};
+  if (!web::take_configuration_mutation_request(request)) {
+    return;
+  }
+
+  const web::ConfigurationMutationExecutionResult executed = web::execute_configuration_mutation(
+      runtime.configuration_service, request, runtime.configuration_update_views);
+  const core::ConfigurationSnapshot* const active = runtime.configuration_service.current();
+  if (executed.status == web::ConfigurationMutationStatus::applied) {
+    web::publish_configuration(active);
+  }
+  update_configuration_health_after_mutation(runtime, executed.status);
+  web::publish_configuration_mutation_result(request.request_id, executed.status,
+                                             executed.resulting_revision);
+  if (executed.status == web::ConfigurationMutationStatus::applied) {
+    ESP_LOGI(kStationLogTag,
+             "event=configuration.applied request_id=%" PRIu64 " resulting_revision=%" PRIu64
+             " updates=%u",
+             request.request_id, executed.resulting_revision,
+             static_cast<unsigned>(request.updates.entries.size()));
+  } else {
+    ESP_LOGW(kStationLogTag,
+             "event=configuration.rejected request_id=%" PRIu64 " expected_revision=%" PRIu64
+             " resulting_revision=%" PRIu64 " status=%s",
+             request.request_id, request.expected_revision, executed.resulting_revision,
+             to_string(executed.status));
+  }
+}
+
 void publish_network_bootstrap(StationRuntime& runtime,
                                const core::MonotonicTimeMs now_ms) noexcept {
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -771,11 +883,75 @@ void publish_network_bootstrap(StationRuntime& runtime,
 #endif
 }
 
-void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+// Keep the network transaction's comparatively large status formatting frame out of the
+// fixed-stack station loop. This boundary runs at the low-rate network service cadence.
+// ESP-IDF logging macros expand to nested level checks around the bounded transaction states.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[gnu::noinline]] void service_network(StationRuntime& runtime,
+                                       const core::MonotonicTimeMs now_ms) noexcept {
   if (!runtime.network_started || now_ms < runtime.network_next_service_ms) {
     return;
   }
+  web::NetworkConfigurationSubmissionRequest& request = runtime.network_configuration_request;
+  request = {};
+  if (web::take_network_configuration_request(request)) {
+    const network::NetworkConfigurationStartResult started =
+        runtime.network_configuration_transaction.start(
+            request.candidate, {.expected_generation = request.expected_revision,
+                                .now_ms = now_ms,
+                                .change = request.change});
+    web::publish_network_configuration_start(request.request_id, started);
+    const std::string_view status = network::to_string(started.status);
+    if (started.started()) {
+      ESP_LOGI(kStationLogTag,
+               "event=network.configuration_started request_id=%" PRIu64 " operation_id=%" PRIu64
+               " expected_revision=%" PRIu64,
+               request.request_id, started.operation_id, request.expected_revision);
+    } else {
+      const std::string_view runtime_status = network::to_string(started.runtime_status);
+      const std::string_view platform_failure = network::to_string(started.platform_failure);
+      ESP_LOGW(kStationLogTag,
+               "event=network.configuration_rejected request_id=%" PRIu64
+               " expected_revision=%" PRIu64
+               " status=%.*s runtime_status=%.*s platform_failure=%.*s detail=0x%08" PRIX32,
+               request.request_id, request.expected_revision, static_cast<int>(status.size()),
+               status.data(), static_cast<int>(runtime_status.size()), runtime_status.data(),
+               static_cast<int>(platform_failure.size()), platform_failure.data(), started.detail);
+    }
+  }
   runtime.network_runtime.service(now_ms);
+  runtime.network_configuration_transaction.service(now_ms);
+  const network::NetworkConfigurationOperationSnapshot& operation =
+      runtime.network_configuration_transaction.snapshot();
+  web::publish_network_configuration_operation(operation);
+  if ((operation.state == network::NetworkConfigurationOperationState::succeeded ||
+       operation.state == network::NetworkConfigurationOperationState::failed) &&
+      operation.operation_id != 0U &&
+      operation.operation_id != runtime.last_network_configuration_terminal_operation_id) {
+    runtime.last_network_configuration_terminal_operation_id = operation.operation_id;
+    const std::string_view status = network::to_string(operation.status);
+    if (operation.state == network::NetworkConfigurationOperationState::succeeded) {
+      const core::ConfigurationSnapshot* const configuration =
+          runtime.configuration_service.current();
+      if (configuration != nullptr) {
+        web::publish_configuration(configuration);
+        static_cast<void>(
+            network::read_network_configuration(*configuration, runtime.network_configuration));
+      }
+      ESP_LOGI(kStationLogTag,
+               "event=network.configuration_succeeded operation_id=%" PRIu64
+               " resulting_revision=%" PRIu64,
+               operation.operation_id, operation.resulting_generation);
+    } else {
+      const std::string_view platform_failure = network::to_string(operation.platform_failure);
+      ESP_LOGW(kStationLogTag,
+               "event=network.configuration_failed operation_id=%" PRIu64
+               " status=%.*s platform_failure=%.*s detail=0x%08" PRIX32,
+               operation.operation_id, static_cast<int>(status.size()), status.data(),
+               static_cast<int>(platform_failure.size()), platform_failure.data(),
+               operation.detail);
+    }
+  }
   runtime.network_next_service_ms =
       std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
                runtime.network_runtime.snapshot().next_action_ms);
@@ -783,8 +959,9 @@ void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms
 }
 
 // ESP-IDF logging macros expand to nested level checks; the source-level startup flow remains
-// bounded. NOLINTNEXTLINE(readability-function-cognitive-complexity)
-[[nodiscard]] bool initialize_network(StationRuntime& runtime) noexcept {
+// bounded. Keep identity/profile temporaries out of the station task's already broad boot frame.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[gnu::noinline]] [[nodiscard]] bool initialize_network(StationRuntime& runtime) noexcept {
   const core::ConfigurationSnapshot* const snapshot = runtime.configuration_service.current();
   if (snapshot == nullptr ||
       network::read_network_configuration(*snapshot, runtime.network_configuration) !=
@@ -798,6 +975,7 @@ void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms
     ESP_LOGE(kStationLogTag, "event=network.identity_unavailable");
     return false;
   }
+  runtime.network_names = network::make_device_network_names(mac_suffix);
   const network::NetworkRuntimeResult result =
       runtime.network_runtime.initialize(runtime.network_configuration, mac_suffix);
   if (!result.succeeded()) {
@@ -826,6 +1004,7 @@ void service_network(StationRuntime& runtime, const core::MonotonicTimeMs now_ms
     ESP_LOGI(kStationLogTag, "event=network.started mode=station protection=%.*s",
              static_cast<int>(protection.size()), protection.data());
   }
+  service_configuration_mutation(runtime);
   service_network(runtime, monotonic_ms());
   return true;
 }
@@ -898,6 +1077,7 @@ void wait_until_startup_deadline(StationRuntime& runtime,
     next_action_ms = std::min(next_action_ms, runtime.ssd1306_output.next_action_ms());
 #endif
     wait_until(next_action_ms);
+    service_configuration_mutation(runtime);
     service_network(runtime, monotonic_ms());
     runtime.rgb_output.service(monotonic_ms());
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -964,6 +1144,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool record_discovered(StationRuntime& runtime,
                                      core::ISensorDriver& driver) noexcept {
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  configure_driver_diagnostic_log_level(driver.identity().driver_type);
+#endif
   const core::InventoryBuildStatus inventory_status = core::append_inventory_device(
       runtime.discovered_inventory, driver.identity(), driver.capabilities());
   if (inventory_status != core::InventoryBuildStatus::ok ||
@@ -1341,14 +1524,20 @@ void log_driver_state(DriverSlot& slot, const core::MonotonicTimeMs now_ms,
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId cycle_id) noexcept {
-  ESP_LOGI(kStationLogTag,
-           ENENRA_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
-                                   " devices=%u canonical_metrics=%u",
-           cycle_id.value, kPhaseSnapshot, snapshot.created_at_ms,
-           static_cast<unsigned>(snapshot.devices.size()),
-           static_cast<unsigned>(snapshot.canonical_metrics.size()));
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  if constexpr (kStationDebugEnabled) {
+    ESP_LOGD(kStationLogTag,
+             ENENRA_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
+                                     " devices=%u canonical_metrics=%u",
+             cycle_id.value, kPhaseSnapshot, snapshot.created_at_ms,
+             static_cast<unsigned>(snapshot.devices.size()),
+             static_cast<unsigned>(snapshot.canonical_metrics.size()));
+  }
   for (const core::StationDeviceSnapshot& device : snapshot.devices.values()) {
     const core::DriverIdentity& identity = device.identity;
+    if (!diagnostic_tag_selected(kDiagnosticLogTags, identity.driver_type)) {
+      continue;
+    }
     const core::DriverDiagnosticSnapshot& health = device.health;
     const std::string_view state = core::to_string(health.state);
     const std::string_view error_status = core::to_string(health.last_error.status);
@@ -1359,7 +1548,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
         health.last_success_ms == 0U
             ? 0U
             : core::monotonic_elapsed(snapshot.created_at_ms, health.last_success_ms);
-    ESP_LOGI(identity.driver_type,
+    ESP_LOGD(identity.driver_type,
              ENENRA_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
                                      " address=0x%02X state=%.*s last_success_ms=%" PRIu64
                                      " success_age_ms=%" PRIu64
@@ -1384,6 +1573,10 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     log_canonical_metric(metric, snapshot.created_at_ms, cycle_id);
   }
   log_attention_snapshot(snapshot.attention, cycle_id);
+#else
+  static_cast<void>(snapshot);
+  static_cast<void>(cycle_id);
+#endif
 }
 
 // One non-blocking acquisition, aggregation, evaluation, input, and publication pass.
@@ -1554,6 +1747,13 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_applied_driver_inputs(const StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                                const CycleId cycle_id) noexcept {
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  if constexpr (!kDriverInputDebugEnabled) {
+    static_cast<void>(runtime);
+    static_cast<void>(now_ms);
+    static_cast<void>(cycle_id);
+    return;
+  }
   for (std::size_t driver_index = 0; driver_index < runtime.driver_count; ++driver_index) {
     const core::ISensorDriver& driver = *runtime.drivers[driver_index].driver;
     for (const core::DriverInputDiagnostic& diagnostic : driver.input_diagnostics()) {
@@ -1568,7 +1768,7 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
       const core::CapabilityDescriptor& descriptor =
           core::capability_descriptor(metric->capability);
       const std::string_view unit = core::to_string(descriptor.unit);
-      ESP_LOGI(kDriverInputLogTag,
+      ESP_LOGD(kDriverInputLogTag,
                ENENRA_CYCLE_LOG_PREFIX
                "event=driver_input.applied capability=%.*s value=%.3f unit=%.*s "
                "target=0x%012" PRIX64 " producer=%.*s source_1=0x%012" PRIX64
@@ -1581,6 +1781,11 @@ void log_applied_driver_inputs(const StationRuntime& runtime, const core::Monoto
                metric->provenance.additional_source_instance_ids[0]);
     }
   }
+#else
+  static_cast<void>(runtime);
+  static_cast<void>(now_ms);
+  static_cast<void>(cycle_id);
+#endif
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -1811,6 +2016,9 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 // intentionally more branch-heavy than the host-tested domain components.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void run_sensor_station() noexcept {
+#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+  configure_diagnostic_log_levels();
+#endif
   static StationRuntime runtime;
 
   const bool project_storage_ready = runtime.project_storage.initialize();
@@ -1924,9 +2132,9 @@ void run_sensor_station() noexcept {
 #endif
   const bool network_ready = initialize_network(runtime);
   if (!network_ready ||
-      !web::start_status_server(runtime.trend_history, runtime.owner_credential_service,
-                                runtime.configuration_registry,
-                                runtime.configuration_service.current(), runtime.system_health)) {
+      !web::start_status_server(
+          runtime.trend_history, runtime.owner_credential_service, runtime.configuration_registry,
+          runtime.configuration_service.current(), runtime.system_health, runtime.network_names)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
 
@@ -1972,6 +2180,7 @@ void run_sensor_station() noexcept {
 #endif
       wait_until(deadline);
       const core::MonotonicTimeMs service_ms = monotonic_ms();
+      service_configuration_mutation(runtime);
       service_network(runtime, service_ms);
       runtime.rgb_output.service(service_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -1986,6 +2195,7 @@ void run_sensor_station() noexcept {
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
+    service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306

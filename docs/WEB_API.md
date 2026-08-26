@@ -1,8 +1,9 @@
 # Private Web API
 
-Status: the station/history/configuration/system-health reads and separate owner-password
-create/replace/remove transactions are implemented. Ordinary configuration mutation, remaining
-diagnostics, inventory, and maintenance routes remain accepted contracts for later slices.
+Status: station/history/configuration/system-health reads, owner-password create/replace, separate
+station credential and IP/time-profile transactions, and generic non-network live-configuration mutation
+are implemented. Remaining diagnostics, inventory, and maintenance routes remain accepted contracts for
+later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
 `WEB-010`, `HIST-001` through `HIST-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
@@ -42,7 +43,8 @@ The implemented read routes return `200` with JSON, `304` for an exact entity-ta
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
 that response; the client retries from a new snapshot and the server retains no per-client backlog.
-Owner-password mutations use the bounded outcomes described below and expose no secret or verifier state.
+Owner-password, ordinary-configuration, and network mutations use the bounded outcomes described below
+and expose no secret or verifier state.
 
 ## Read routes
 
@@ -102,9 +104,13 @@ storage is immutable and borrowed for the server lifetime. Generic scalar projec
 every structured setting requires an explicit owner-aware projection, so adding one cannot silently leak
 its internal persistence format.
 
-Configuration descriptors remain read-only. The Settings page displays ordinary descriptors by default
-and reveals expert descriptors only through an explicit local disclosure toggle; its separate
-owner-password controls do not form or submit an ordinary configuration draft.
+The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
+an explicit local disclosure toggle. Eligible descriptors form one browser-side preferences draft;
+credential and IP/time forms remain separately explained network transactions over the same active
+revision and do not turn the generic descriptor list into a second settings owner. Settings uses one
+primary vertical reading order for connectivity, authorization, and device preferences on every viewport.
+The persistent unset-password action navigates and focuses the authorization region rather than merely
+switching to an already visible Settings page.
 
 ## Implemented startup/system-health representation
 
@@ -175,13 +181,12 @@ independent system-health read so the two panels converge without merging their 
 
 ## Implemented owner-password transactions
 
-All three routes use `POST`, `Content-Type: application/json`, and `X-Enenra-Request: 1`:
+Both routes use `POST`, `Content-Type: application/json`, and `X-Enenra-Request: 1`:
 
 | Route | Exact request object | Allowed state/effect |
 |---|---|---|
 | `/api/owner-password/create` | `{"new_password":"..."}` | Succeeds only while authority is `open`; creates the first verifier atomically. |
 | `/api/owner-password/replace` | `{"current_password":"...","new_password":"..."}` | Verifies the current password, then atomically replaces the verifier. |
-| `/api/owner-password/remove` | `{"current_password":"..."}` | Verifies the current password, erases only the verifier, and restores `open` authority. |
 
 The wire body is limited to 896 bytes, sufficient for both 64-byte passwords expressed entirely with
 worst-case JSON escapes. The parser accepts exactly one JSON object, performs complete JSON-string and
@@ -204,27 +209,177 @@ Responses contain only `{"status":"<token>"}` with `Cache-Control: no-store`:
 | Applied | `200 ok` |
 | Invalid new password | `400 invalid_new_password` |
 | Missing or incorrect current password | `401 authentication_failed` |
-| Create/replace/remove conflicts with current authority state | `409 state_conflict` |
+| Create/replace conflicts with current authority state | `409 state_conflict` |
 | Verification already active or volatile lockout active | `429 too_many_requests` plus bounded `Retry-After` and no PBKDF2 work |
 | Credential storage/crypto/not-initialized/failed-closed state | `503 temporarily_unavailable` plus `Retry-After: 1` |
 | Oversized wire body | `413 request_rejected` |
 | Missing/invalid anti-forgery metadata | `403 request_rejected`; invalid media type is `415`, and a non-POST method cannot reach mutation (`405` if dispatched directly) |
 
 Every application page renders a persistent open-authority warning with a direct Settings action. Settings
-shows create controls only while open, replace/remove controls only while configured, and no remote
-recovery when failed closed. Password inputs are uncontrolled form fields, are never placed in URL,
-storage, cookies, tokens, or application state, and the form is reset after every transmitted transaction.
+shows create controls only while open, replace controls only while configured, and no remote removal or
+recovery when failed closed. Every password input has an explicit local Show/Hide control for its current
+browser-side draft. This control never retrieves a stored value. Owner-password management inputs are
+uncontrolled form fields and are reset after every transmitted transaction; the network transaction's
+confirmation field is volatile component state cleared at the same boundary. Neither path places a password
+in a URL, browser storage, cookie, or token.
 After success the client immediately refreshes the secret-free system-health authority.
 
-## Planned configuration transaction
+## Implemented station-network transactions
 
-`PATCH /api/config` submits one bounded draft containing the expected configuration revision, all coherent
-dirty setting replacements, and the owner password in a bounded JSON field when configured. The password is confirmed once for
-the complete request. The configuration service validates cross-field dependencies and either activates/
-persists the complete accepted generation or applies none of it.
+The Settings page exposes two separate operations through both captive and LAN access. The Wi-Fi
+credential operation replaces the complete SSID/passphrase/hidden tuple. The IP/time operation changes
+DHCP/static addressing, optional gateway, up to two DNS servers, and up to three expert SNTP server names.
+It neither requests nor accepts a Wi-Fi passphrase. The device combines the submitted half with the
+authoritative other half internally, so a write-only stored secret never has to be reconstructed by the
+browser. An empty explicit SNTP list selects the firmware default. Each form carries an owner-password
+confirmation only while owner authority is configured.
+
+Both `POST /api/network/credentials` and `POST /api/network/profile` accept at most 6,400 bytes and use the
+common mutation guards. Their exact fields are:
+
+| Route | Required fields | Conditional field |
+|---|---|---|
+| `/api/network/credentials` | `expected_revision`, `client_request_id`, `ssid`, `passphrase`, `hidden` | `owner_password` while owner authority is configured |
+| `/api/network/profile` | `expected_revision`, `client_request_id`, `assignment`, `address`, `prefix_length`, `gateway`, `dns_servers`, `sntp_servers` | `owner_password` while owner authority is configured |
+
+Credential fields are forbidden from the profile request and profile fields are forbidden from the
+credential request. For DHCP, the address and prefix fields carry the contract's inactive typed values and
+gateway/DNS remain empty; no deployment-specific example is retained in this document. The parser accepts
+exactly one JSON object, fully decodes JSON strings, and rejects unknown, duplicate, missing, trailing,
+type-invalid, out-of-range, or over-capacity data before authorization or radio work. It then validates the
+merged complete station configuration with the same contract used by persistence and target operation.
+The private parser and serializer are complementary allocation-free lexical codecs: both own exact JSON
+escaping/decoding and bounded failure propagation, while endpoint code still owns each explicit schema;
+there is no DOM or generic reflection layer. The complete request buffer is scrubbed on every exit.
+
+`client_request_id` is a fresh non-zero JSON-safe integer generated by the bundled client. It is a
+secret-free correlation value, not authorization, identity, or a public idempotency promise. An accepted
+request receives `202` and
+`{"status":"accepted","request_id":<n>,"client_request_id":<n>}`. `GET
+/api/network/configuration-operation` is public,
+secret-free, non-cacheable, and returns:
+
+```json
+{
+  "state": "trial",
+  "request_id": 1,
+  "client_request_id": 123456789,
+  "start_status": "started",
+  "operation_id": 1,
+  "status": "ok",
+  "runtime_status": "ok",
+  "platform_failure": "none",
+  "expected_revision": 1,
+  "resulting_revision": 1,
+  "detail": 0,
+  "mdns_name": "<device mDNS name>"
+}
+```
+
+`state` is `idle`, `queued`, `rejected`, `trial`, `committing`, `succeeded`, or `failed`.
+`start_status` is `null` until the station task has consumed the request; the remaining typed status,
+runtime, platform-failure, and numeric detail fields explain rejection/rollback without credentials. One
+fixed depth-one mailbox permits only one queued/trial/committing transaction across both network routes.
+The HTTP task merges the request with an authoritative fixed snapshot and reserves the complete candidate
+in the mailbox under a bounded static mutex. It releases that request to the station task only after the
+identifying `202` response has been sent; response failure cancels the reservation and performs no radio
+mutation. The station task alone starts, services, commits, or rolls back
+`NetworkConfigurationTransaction` and publishes the secret-free observation. A profile-only change
+may be persisted before the first credentials are configured; it performs no meaningless station trial.
+When a station profile is configured, the same candidate trial may originate from captive or LAN access.
+A LAN request does not start an AP: failure restores the former accepted station, while an already-active
+captive path remains available and alone receives the post-success handover. A synchronous start rejection
+retains both its typed `runtime_status` and `platform_failure` in the observation.
+
+Invalid candidates return `400 invalid_request`; bad/missing authorization returns `401
+authentication_failed`; owner throttling returns `429 too_many_requests`; an existing network operation
+returns `409 operation_in_progress`; bounded service/lock/credential failures return `503
+temporarily_unavailable`. Oversized input returns `413 request_rejected`; common mutation-guard failures
+retain their documented `403`/`405`/`415` mapping. Stable shared HTTP status lines and repeated body tokens
+are centralized in the target adapter; endpoint-specific typed domain status remains in its owning
+contract rather than a string-only global registry.
+
+The client stores the fresh correlation value, mutation kind, and local start time before POST, then polls
+once per second without overlapping calls. A returned `202` adds the server request identifier to that
+receipt. If radio reconfiguration interrupts the POST response after the server has accepted it, the
+operation projection still carries the correlation value, so the original or reloaded page attaches to
+exactly its own trial and renders its terminal result. A bounded response wait and registration wait prevent
+an indeterminate submission from leaving the UI permanently busy. The receipt is non-secret browser session
+storage, not authentication or a server session, and is cleared on success, failure, rejection, observer
+mismatch, or registration timeout. Editing a new draft clears terminal feedback from the preceding attempt.
+Password inputs share the explicit local reveal behavior defined above so the user can verify the current
+draft before submission; revealing does not change write-only API/storage treatment. The client clears every
+submitted secret when the operation ends and refreshes the active configuration on success. The bounded
+ESP-IDF server may evict the least-recently-used one of its six HTTP sessions so stale browser sockets from a
+station reconfiguration cannot block a fresh observer request.
+The former accepted profile remains authoritative on validation, trial,
+generation, application, persistence, or rollback failure. Success gives the stable mDNS URL while the
+existing 120-second captive handover keeps the old page reachable; 30 seconds is only the inconclusive
+station trial bound, never the post-success handover interval.
+
+## Implemented ordinary-configuration transaction
+
+`PATCH /api/config` submits one bounded draft containing the expected configuration revision, a fresh
+non-zero JSON-safe client correlation value, all coherent dirty setting replacements, and the owner
+password when owner authority is configured. Its exact top-level shape is:
+
+```json
+{
+  "expected_revision": 7,
+  "client_request_id": 301,
+  "owner_password": "<current device password>",
+  "updates": {
+    "indicator.brightness_level": "dim"
+  }
+}
+```
+
+`owner_password` is omitted while authority is open. `updates` must be non-empty and may contain each
+setting key only once. The strict parser rejects unknown top-level fields, unknown/duplicate setting keys,
+invalid types/tokens, trailing input, and values outside fixed descriptor bounds. The generic route accepts
+only enabled, live-applicable, non-secret scalar descriptors that do not have a separately owned workflow;
+network, structured, secret, and restart-required settings are therefore rejected. The enabled registry is
+the authority for accepted tokens and bounds. The first implemented eligible setting is
+`indicator.brightness_level` with `off`, `dim`, `normal`, and `bright`.
+
+The HTTP task authorizes the complete request, reserves one fixed depth-one mailbox, returns
+`202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}`, and only then releases the
+owned decoded values to the station task. If that response cannot be sent, the reservation is cancelled
+and no configuration mutation occurs. Only the station task calls the configuration service. It checks
+the expected revision, validates the complete candidate, applies it, persists it, and reapplies the former
+generation if persistence fails.
+
+`GET /api/configuration-operation` is public, secret-free, non-cacheable, and returns the latest bounded
+operation projection:
+
+```json
+{
+  "state": "succeeded",
+  "status": "applied",
+  "request_id": 1,
+  "client_request_id": 301,
+  "expected_revision": 7,
+  "resulting_revision": 8
+}
+```
+
+`state` is `idle`, `queued`, `succeeded`, or `failed`. Terminal `status` is `applied`,
+`revision_conflict`, `invalid_update`, `apply_failed`, `persistence_failed_rolled_back`, or
+`rollback_failed`; `none` is used before execution. The observer never contains the owner password or any
+setting value. Invalid input returns `400 invalid_request`; failed/missing authorization returns `401
+authentication_failed`; throttling returns `429 too_many_requests`; a queued operation returns `409
+operation_in_progress`; bounded service/lock failures return `503 temporarily_unavailable`; oversized
+input returns `413 request_rejected`. Common anti-forgery failures retain their shared
+`403`/`405`/`415` mapping.
+
+The bundled client keeps the draft and password only in component state, submits all dirty eligible values
+once, and displays submission, accepted, applied, or typed failure state. A three-second response bound
+prevents a lost HTTP response from leaving the form indefinitely busy; the client then correlates the
+public observer by both IDs for up to twelve seconds. It clears the owner-password field after completion
+and refreshes the active configuration after success or a revision conflict.
 
 The client shall not split one coherent settings page into one mutation per field. Network changes that
-may remove the access path, owner-password replacement/removal, firmware update, maintenance/destructive
+may remove the access path, owner-password replacement, firmware update, maintenance/destructive
 operations, and locally confirmed actions use separately explained requests because their side effects or
 confirmation rules differ. Factory reset cannot be completed solely through this API.
 
@@ -245,17 +400,17 @@ verification or lockout receives `429 Retry-After` without another KDF. Success 
 failure resets this one volatile global state. Missing and wrong passwords share one outward failure; no
 counter is persisted and no client/IP map exists.
 
-Initial password creation requires only the new password. Replacement/removal requires the current
-password and is a separate atomic route/transaction from ordinary configuration. A malformed verifier
+Initial password creation requires only the new password. Replacement requires the current password and is
+a separate atomic route/transaction from ordinary configuration. A malformed verifier
 fails closed. Local diagnostics may clear only the verifier after a continuous three-second local
 confirmation and a second explicit confirmation; all other project state remains. Factory reset also
 clears it. There is no remote recovery or old-password-disclosure route. The temporary captive WPA2
 passphrase authorizes AP association only and is never accepted as an owner-password substitute.
 
-The fixed-capacity verifier codec, NVS adapter, SDK cryptography adapter, volatile throttle, three password
+The fixed-capacity verifier codec, NVS adapter, SDK cryptography adapter, volatile throttle, two password
 routes, and password-entry UI are implemented. `GET /api/diagnostics/system` exposes only the current
-authority (`open`, `configured`, or `failed_closed`) and numeric storage/crypto error details. Ordinary
-configuration mutation and local password-only recovery remain separate later slices.
+authority (`open`, `configured`, or `failed_closed`) and numeric storage/crypto error details. Local
+password-only recovery remains a separate later slice.
 
 ## Trend-history representation
 

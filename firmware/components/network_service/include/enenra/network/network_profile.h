@@ -64,6 +64,9 @@ struct Ipv4Address {
   friend constexpr bool operator==(const Ipv4Address&, const Ipv4Address&) noexcept = default;
 };
 
+/// Parses one dotted-decimal IPv4 literal without allocation or DNS resolution.
+[[nodiscard]] bool parse_ipv4_address(std::string_view text, Ipv4Address& output) noexcept;
+
 struct OptionalIpv4Address {
   Ipv4Address value{};
   bool present{};

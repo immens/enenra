@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_transition.h"
@@ -135,10 +136,14 @@ enum class NetworkRuntimeStatus : std::uint8_t {
 
 struct NetworkRuntimeResult {
   NetworkRuntimeStatus status{NetworkRuntimeStatus::ok};
+  NetworkPlatformFailure failure{NetworkPlatformFailure::none};
   std::uint32_t detail{};
 
   [[nodiscard]] bool succeeded() const noexcept { return status == NetworkRuntimeStatus::ok; }
 };
+
+[[nodiscard]] std::string_view to_string(NetworkRuntimeStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(NetworkPlatformFailure failure) noexcept;
 
 struct NetworkRuntimeSnapshot {
   NetworkStationState station_state{NetworkStationState::disabled};

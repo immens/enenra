@@ -99,11 +99,13 @@ materially easier to review.
   documentation, default target compilation, and driver/OLED exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
 - Maintained target profiles compile for size (`-Os`) while retaining ELF debug information. The ordinary
-  image compiles project logging at INFO and keeps ESP-IDF runtime per-tag mutation disabled, avoiding its
-  linked-list/cache and RAM cost. An isolated development profile may compile DEBUG diagnostics for one
-  selected stable project tag, a comma-separated set of tags, or all project-owned call sites;
-  unselected owners and ESP-IDF subsystems retain the ordinary level, and raw/high-rate DEBUG call sites
-  and strings do not enter the ordinary image. The focused target-profile gate fingerprints Kconfig,
+  image compiles project logging at WARN and keeps ESP-IDF runtime per-tag mutation disabled, avoiding its
+  linked-list/cache and RAM cost. Common target defaults and the mutually exclusive ordinary/debug logging
+  choices live in separate checked-in fragments, so a Kconfig `choice` is initialized by exactly one
+  profile rather than relying on one defaults file to override another. A separate development defaults layer compiles INFO/DEBUG diagnostics,
+  enables per-tag control only in that image, and raises one selected stable project tag, a comma-separated
+  set of tags, or all project-owned tags; unselected owners and ESP-IDF subsystems retain WARN, and
+  INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints Kconfig,
   CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
   An unchanged fingerprint incrementally rebuilds the default image and reuses validated no-sensors
   driver/OLED exclusion evidence; a changed fingerprint rebuilds both profiles and refreshes attribution.
@@ -364,8 +366,10 @@ measured decision, hash/license review, and the full repository gate.
 - Raw per-device measurements and other high-rate detail are DEBUG diagnostics. Use
   `tools/idf-debug.sh <tag[,tag...]|all> ...` to compile one project owner, a related owner set, or all
   project-owned diagnostics. The `all` selector cannot be combined with other tags and does not raise
-  ESP-IDF subsystem levels. Do not enable runtime tag mutation or move these records into the ordinary
-  INFO profile merely for convenience.
+  ESP-IDF subsystem levels. The diagnostic image enables ESP-IDF per-tag control only to apply that
+  build-time project selection. The ordinary image retains no runtime tag mutation and no INFO/DEBUG
+  records. A discovered driver's `DriverIdentity::driver_type` configures its selected family tag directly,
+  so adding a driver does not require another central diagnostic-tag registration point.
 
 ## Display and UI
 
@@ -444,11 +448,14 @@ measured decision, hash/license review, and the full repository gate.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
   validation, hidden-page abort/suspension, and capped retry. History refreshes every five minutes; the
   Settings page fetches the active enabled registry when entered and owns separate uncontrolled
-  owner-password forms. The allocation-free encoder
+  owner-password forms plus independent credential and IP/time network forms in one vertical flow. The
+  target merges either network draft with the authoritative other half before the same bounded
+  trial/commit owner. The allocation-free encoder
   owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
-  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to eleven routes,
+  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to thirteen routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
-  remains below an 18 KiB compile-time bound including the 896-byte zeroized password-body scratch. Current
+  remains below a 32 KiB compile-time bound including the 896-byte password and 6,400-byte station-network
+  zeroized body scratches. Current
   image and generated-asset evidence is recorded in `STATUS.md` rather than duplicated here;
   final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
 - The first network implementation slices are project-owned, host-testable value/policy and
@@ -476,8 +483,27 @@ measured decision, hash/license review, and the full repository gate.
   wait semaphore. These costs are part of the mandatory product graph. Ordinary
   development composition requires local captive-passphrase presentation but is independent from the
   HMAC-NVS release provisioning path.
-- Clang-Tidy and the focused GCC protected-storage check share one non-product profile that selects the
-  HMAC-backed project-NVS path while retaining the mandatory product graph. Run it after changes to the
+- The station-network commit bridge remains project-owned after reviewing official
+  `espressif/network_provisioning` 1.2.x and `espressif/esp_wifi_service` 0.5.x. The former owns a separate
+  SoftAP/BLE `protocomm` provisioning/session protocol; the latter owns multiple profiles, stores,
+  selection/scanning policy, provisioning transports, DNS/Web routes, and automatic startup. Neither can
+  express Enenra's one-profile rule and shared `ConfigurationService` generation/rollback boundary without
+  replacing the existing captive/LAN and persistence graph. The maintained implementation therefore reuses
+  pinned ESP-IDF `esp_wifi`/`esp_netif` below `INetworkPlatform` and owns only the fixed-state operation that
+  joins usable-IP trial completion to one atomic project configuration commit.
+- The station-network HTTP assessment reuses pinned ESP-IDF v6.0.2 `esp_http_server`, the existing
+  mutation guards/owner authorization, and a target-private static mutex around one depth-one mailbox.
+  `xQueueCreateStatic()` was reviewed but would add a second queue object without improving the required
+  latest-state handoff; no FreeRTOS type enters the public contract. Official `espressif/json_parser`
+  1.0.3 and the ESP-IDF REST example's dynamic `cJSON` were rejected for the same exact-decoding,
+  duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
+  `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
+  pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
+- Clang-Tidy uses one non-product maximal source profile: it selects the HMAC-backed project-NVS path and
+  `all` project diagnostics while retaining the mandatory product graph. Diagnostic compile definitions
+  apply only to project components with project logging, never to ESP-IDF components. This makes static
+  analysis see code compiled out of ordinary WARN firmware. The focused GCC protected-storage check keeps
+  ordinary logging and the same product graph. Run it after changes to the
   protected storage path, its Kconfig/CMake or dependency boundary, and before release/sign-off. Default
   and no-sensors target checks vary only driver/OLED inclusion and derive every sensor capacity from those
   settings; Web/network/history inclusion no longer creates another profile dimension.
@@ -627,6 +653,13 @@ complete native streaming is opt-in. On failure, preserve the original status, p
 and retain the complete temporary log when practical. Broad repository queries first report counts, paths,
 headings, or top-N candidates and expand only selected IDs/sections. This treats human attention and model
 context as finite engineering resources without hiding failure evidence.
+
+Repository documentation and checked-in fixtures shall not retain owner-specific environment values such
+as real SSIDs, credentials, IP/MAC identities, serial-port paths, host paths, or live configuration values.
+Use typed placeholders and secret-free outcome summaries. Product-defined addresses, GPIO assignments,
+protocol constants, and explicitly synthetic test vectors remain documentable because they describe the
+maintained contract rather than the owner's deployment. Raw target logs may be used transiently for
+diagnosis but shall be scrubbed before any evidence is promoted into the repository.
 
 Repository-owned host tooling shall support both macOS with its BSD userland and Linux with its GNU
 userland, using syntax accepted by the macOS system Bash 3.2. When a common CLI has incompatible or missing

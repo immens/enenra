@@ -1,4 +1,5 @@
 # Reference target: ESP32-S3-WROOM-1-N16R8 (16 MiB Quad flash, 8 MiB Octal PSRAM).
+CONFIG_IDF_TARGET="esp32s3"
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 CONFIG_SPIRAM=y
@@ -36,14 +37,12 @@ CONFIG_LWIP_SNTP_MAX_SERVERS=3
 # CONFIG_COMPILER_OPTIMIZATION_DEBUG is not set
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 
-# Runtime per-tag log-level mutation is unused. The ordinary image compiles the selected INFO level
-# statically to avoid the linked-list/cache code and its RAM overhead. Focused development profiles use
-# tools/idf-debug.sh to compile DEBUG call sites for one selected project tag, a comma-separated tag set,
-# or all project-owned sites in an isolated build tree; ESP-IDF subsystem DEBUG remains disabled.
-# CONFIG_LOG_DYNAMIC_LEVEL_CONTROL is not set
-CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
-# CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST is not set
-# CONFIG_LOG_TAG_LEVEL_IMPL_CACHE_AND_LINKED_LIST is not set
+# Logging choices live in the mutually exclusive ordinary/debug defaults layers. Keeping them out of
+# this common fragment lets Kconfig initialize each choice from exactly one profile source.
+# The second-stage bootloader is outside project tag selection and stays at the ordinary WARN threshold
+# in every profile; ESP-ROM messages precede and cannot be controlled by this project setting.
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL=2
 
 # Maintained sensor-first profile.
 CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3

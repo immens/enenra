@@ -68,11 +68,22 @@ The handover is considered closed only after the platform confirms AP shutdown. 
 captive access reported as available, preserves the volatile access configuration, records the platform
 error, and permits an explicit retry instead of claiming a radio state that was not reached.
 
-Obtaining an IP does not itself make a candidate authoritative. `candidate_configuration()` exposes the
-fixed candidate only while it is ready; the configuration owner persists the complete generation and
-then calls `complete_candidate(true, now)`. A failed commit calls the same method with `false`, restores
-the former accepted profile, and never starts the 120-second timer. This preserves the transactional
-configuration boundary and prevents a working profile from being replaced by an uncommitted radio trial.
+Obtaining an IP does not itself make a candidate authoritative. `NetworkConfigurationTransaction` starts
+one already validated candidate against an expected configuration generation and retains a secret-free
+operation ID/status. Its station-task-only states are `idle`, `trial`, `committing`, `succeeded`, and
+`failed`. `candidate_configuration()` exposes the runtime-owned fixed candidate only while it is ready;
+the coordinator rechecks the generation, encodes all four network settings into fixed storage, and exposes
+`committing` before the next service step submits exactly one `ConfigurationService::update()`.
+
+Only a successful shared configuration commit is followed by `complete_candidate(true, now)`. Validation,
+trial, stale-generation, application, persistence, and rollback failures are typed separately. A failed
+commit calls `complete_candidate(false, now)`, restores the former accepted runtime profile, leaves captive
+access available, and never starts the 120-second timer. The coordinator owns no task, timer, queue,
+transport, dynamic storage, or duplicate passphrase. The implemented concurrent Web adapter uses one
+fixed depth-one mailbox guarded by a target-owned static mutex. It copies one complete candidate from the
+HTTP task, rejects another request while queued/trial/committing, lets only the station task call the
+transaction, and publishes one latest secret-free operation snapshot for HTTP polling. The public mailbox
+and transaction contracts expose no FreeRTOS type.
 
 ## Captive identity and bounds
 
@@ -132,7 +143,7 @@ a non-owning view of the current captive configuration together with the captive
 failure category only while that activation remains applicable. It is separate from `NetworkRuntimeSnapshot`,
 `StationModel`, configuration-client reads, ordinary logs, diagnostics, and future generic Web projections.
 A deliberately selected `network` DEBUG build may copy the current volatile passphrase into one sensitive
-UART record for local bring-up; INFO builds and every API remain secret-free. Closing the AP clears the
+UART record for local bring-up; ordinary builds and every API remain secret-free. Closing the AP clears the
 runtime-owned captive configuration and withdraws the view.
 
 The temporary SSD1306 adapter copies this view only into one replaceable 25-column local frame. It shows
@@ -141,6 +152,27 @@ states, with bounded actionable text for authentication, association, IP, discon
 and platform failures. Bootstrap content has display priority over the retained environmental summary;
 withdrawal immediately schedules replacement by that summary. The projector owns wording and geometry,
 not network policy, persistence, or state transitions.
+
+## Web transaction flow
+
+The shared Settings page submits one complete station profile to the bounded HTTP adapter; it does not
+write individual network setting records. The target parses and validates the full 6,400-byte maximum
+request in place, authorizes the owner password when configured, scrubs the complete body, and publishes
+the fixed candidate plus expected configuration revision into the depth-one mailbox. Invalid, stale,
+unauthorized, or busy requests start no radio work.
+
+The station task consumes the mailbox during its existing service pass and calls
+`NetworkConfigurationTransaction::start()`. Subsequent station passes advance trial, atomic configuration
+commit, restoration, and handover. They also publish a secret-free state (`queued`, `rejected`, `trial`,
+`committing`, `succeeded`, or `failed`) with typed start/runtime/platform status and bounded detail. The
+browser polls that latest snapshot at one-second intervals without overlap, clears submitted station and
+owner credentials after completion, refreshes the active configuration on success, and presents the
+stable mDNS address. A lost browser connection does not own or cancel the transaction.
+
+The 30-second bound applies only when a syntactically valid candidate trial remains inconclusive. An
+explicit authentication/association/IP rejection returns earlier. The prior accepted profile and captive
+access remain intact after every failure. Only successful atomic commit starts the separate 120-second
+captive handover; the page can therefore direct the owner to the new mDNS address before AP shutdown.
 
 ## Composition
 
@@ -162,7 +194,8 @@ capacity. This mandatory cost must be included in final connected-hardware heap/
 default and no-sensors profiles compile the same network/history/Web dependency graph; no early Kconfig
 bridge or service-selection profile exists.
 
-The reference target run on 2026-08-24 started captive AP `Enenra-XXXXXX`, DHCP, mDNS, the eight-route Web
+The reference target run on 2026-08-24 started the device-specific `Enenra-XXXXXX` captive AP, DHCP,
+mDNS, the eight-route Web
 server, OLED bootstrap projection, and all five accepted sensor paths without reset or stack overflow.
 On-demand diagnostics after complete initialization reported 4,976 of 8,192 station/main-task stack bytes
 free (39.26% peak use), 2,896 of 6,144 Web-task bytes free (52.86% peak use), and 166,515 of 303,771 internal

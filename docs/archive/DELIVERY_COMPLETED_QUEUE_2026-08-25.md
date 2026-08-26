@@ -4,6 +4,9 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| WEB-CONFIG-WRITE-01 | Authorized atomic descriptor-driven live-configuration mutation with correlated result, rollback mapping, generated-Web draft, and target-verified brightness persistence |
+| WEB-NETWORK-CONFIG-01 | Separate credential and IP/time transactions with LAN/captive parity, rollback, typed failure, and correlated recovery across radio-disrupted HTTP requests |
+| NET-CONFIG-TRANSACTION-01 | Generation-guarded station-profile trial, atomic shared-configuration commit, and accepted-profile restore |
 | WEB-OWNER-PASSWORD-01 | Separate bounded create/replace/remove transactions, exact authorization/status mapping, and persistent open-authority Web prompt |
 | SEC-OWNER-CREDENTIAL-01 | Fixed-capacity versioned owner verifier, SDK-backed PBKDF2, project-NVS storage, global volatile throttle, and secret-free health |
 | ENG-CONTEXT-EFFICIENCY-02 | Explicit parallel/output policy and reduced always-read context/process overhead |

@@ -12,6 +12,7 @@
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/network_configuration_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/status_api.h"
@@ -186,6 +187,86 @@ struct CredentialCrypto final : auth::IOwnerPasswordCrypto {
   std::size_t scrub_calls{};
   std::uint8_t salt_generation{1U};
 };
+
+struct ConfigurationStorage final : core::IConfigurationStorage {
+  [[nodiscard]] core::ConfigurationStorageReadResult read(
+      const std::span<std::uint8_t> output) noexcept override {
+    if (!present) {
+      return {.status = core::ConfigurationStorageStatus::not_found};
+    }
+    if (size > output.size()) {
+      return {.status = core::ConfigurationStorageStatus::capacity_exceeded, .size = size};
+    }
+    std::copy_n(bytes.begin(), size, output.begin());
+    return {.status = core::ConfigurationStorageStatus::ok, .size = size};
+  }
+
+  [[nodiscard]] core::ConfigurationStorageResult write(
+      const std::span<const std::uint8_t> input) noexcept override {
+    ++write_count;
+    if ((fail_on_write_call != 0U && write_count == fail_on_write_call) ||
+        input.size() > bytes.size()) {
+      return {.status = core::ConfigurationStorageStatus::io_error, .detail = 0x1002U};
+    }
+    std::copy(input.begin(), input.end(), bytes.begin());
+    size = input.size();
+    present = true;
+    return {.status = core::ConfigurationStorageStatus::ok};
+  }
+
+  [[nodiscard]] core::ConfigurationStorageResult erase_domain() noexcept override {
+    size = 0U;
+    present = false;
+    return {.status = core::ConfigurationStorageStatus::ok};
+  }
+
+  std::array<std::uint8_t, core::kConfigurationBlobCapacity> bytes{};
+  std::size_t size{};
+  std::size_t write_count{};
+  std::size_t fail_on_write_call{};
+  bool present{};
+};
+
+struct ConfigurationApplier final : core::IConfigurationApplier {
+  [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
+    ++apply_count;
+    if (fail_on_apply_call != 0U && apply_count == fail_on_apply_call) {
+      return false;
+    }
+    return core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
+                                       brightness);
+  }
+
+  std::size_t apply_count{};
+  std::size_t fail_on_apply_call{};
+  std::uint8_t brightness{};
+};
+
+struct ConfigurationHarness {
+  ConfigurationHarness() : repository(registry, storage), service(registry, repository, applier) {
+    CHECK(register_complete_configuration(registry));
+    CHECK_EQ(service.initialize(), core::ConfigurationInitializeStatus::ready_defaults_persisted);
+  }
+
+  core::ConfigurationRegistry registry{};
+  ConfigurationStorage storage{};
+  core::ConfigurationRepository repository;
+  ConfigurationApplier applier{};
+  core::ConfigurationService service;
+};
+
+[[nodiscard]] web::ConfigurationMutationSubmissionRequest configuration_mutation_request(
+    const std::uint8_t brightness, const std::uint64_t expected_revision = 1U) noexcept {
+  web::ConfigurationMutationSubmissionRequest request{
+      .request_id = 1U,
+      .expected_revision = expected_revision,
+      .client_request_id = 301U,
+  };
+  CHECK(request.updates.append(core::SettingId::indicator_brightness_level,
+                               core::SettingValueType::enumerated_u8,
+                               std::span<const std::uint8_t>{&brightness, 1U}));
+  return request;
+}
 
 [[nodiscard]] core::ConfigurationSnapshot configured_snapshot(
     const core::ConfigurationRegistry& registry) noexcept {
@@ -510,6 +591,162 @@ TEST_CASE("configuration JSON rejects malformed snapshots and bounded sink failu
            web::WebConfigurationApiStatus::write_failed);
 }
 
+TEST_CASE("configuration mutation parser owns one strict eligible update set") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  std::string body =
+      R"({"expected_revision":7,"client_request_id":301,"owner_password":"device-pass","updates":{"indicator.brightness_level":"dim"}})";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::ok);
+  CHECK_EQ(parsed.expected_revision, 7U);
+  CHECK_EQ(parsed.client_request_id, 301U);
+  CHECK_EQ(decoded_text(parsed.owner_password), "device-pass");
+  CHECK_EQ(parsed.updates.entries.size(), 1U);
+  const core::ConfigurationEntry& update = parsed.updates.entries[0];
+  CHECK_EQ(update.id, core::SettingId::indicator_brightness_level);
+  CHECK_EQ(update.type, core::SettingValueType::enumerated_u8);
+  CHECK_EQ(parsed.updates.value(update).size(), 1U);
+  CHECK_EQ(parsed.updates.value(update).front(),
+           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+}
+
+TEST_CASE("configuration mutation parser rejects unknown separate duplicate and invalid settings") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  const auto parse = [&registry](std::string body) {
+    web::ParsedConfigurationMutationRequest parsed{};
+    return web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed);
+  };
+
+  CHECK_EQ(parse(R"({"expected_revision":7,"client_request_id":302,"updates":{"missing":"dim"}})"),
+           web::ConfigurationMutationParseStatus::unknown_setting);
+  CHECK_EQ(
+      parse(
+          R"({"expected_revision":7,"client_request_id":303,"updates":{"network.station.hidden":true}})"),
+      web::ConfigurationMutationParseStatus::ineligible_setting);
+  CHECK_EQ(
+      parse(
+          R"({"expected_revision":7,"client_request_id":304,"updates":{"indicator.brightness_level":"dim","indicator.brightness_level":"normal"}})"),
+      web::ConfigurationMutationParseStatus::duplicate_setting);
+  CHECK_EQ(
+      parse(
+          R"({"expected_revision":7,"client_request_id":305,"updates":{"indicator.brightness_level":"maximum"}})"),
+      web::ConfigurationMutationParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"expected_revision":7,"client_request_id":306,"updates":{}})"),
+           web::ConfigurationMutationParseStatus::invalid_schema);
+  CHECK_EQ(
+      parse(
+          R"({"expected_revision":7,"client_request_id":0,"updates":{"indicator.brightness_level":"dim"}})"),
+      web::ConfigurationMutationParseStatus::invalid_value);
+}
+
+TEST_CASE("configuration mutation mailbox reserves releases and publishes one terminal result") {
+  web::ConfigurationMutationUpdates updates{};
+  constexpr std::array<std::uint8_t, 1> dim{
+      {static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim)}};
+  CHECK(updates.append(core::SettingId::indicator_brightness_level,
+                       core::SettingValueType::enumerated_u8, dim));
+
+  web::ConfigurationMutationMailbox mailbox;
+  const web::ConfigurationMutationSubmitResult accepted = mailbox.submit(updates, 7U, 307U);
+  CHECK_EQ(accepted.status, web::ConfigurationMutationSubmitStatus::accepted);
+  CHECK_EQ(mailbox.submit(updates, 7U, 308U).status, web::ConfigurationMutationSubmitStatus::busy);
+  CHECK_EQ(mailbox.snapshot().state, web::ConfigurationMutationSubmissionState::queued);
+
+  web::ConfigurationMutationSubmissionRequest request{};
+  CHECK_FALSE(mailbox.take(request));
+  CHECK(mailbox.release_to_station(accepted.request_id));
+  CHECK(mailbox.take(request));
+  CHECK_EQ(request.client_request_id, 307U);
+  CHECK_EQ(request.updates.value(request.updates.entries[0]).front(), dim.front());
+  mailbox.publish_result(request.request_id, web::ConfigurationMutationStatus::applied, 8U);
+  CHECK_EQ(mailbox.snapshot().state, web::ConfigurationMutationSubmissionState::succeeded);
+  CHECK_EQ(mailbox.snapshot().resulting_revision, 8U);
+
+  const web::ConfigurationMutationSubmitResult next = mailbox.submit(updates, 8U, 309U);
+  CHECK_EQ(next.status, web::ConfigurationMutationSubmitStatus::accepted);
+  CHECK(mailbox.cancel_submission(next.request_id));
+  CHECK_EQ(mailbox.snapshot().state, web::ConfigurationMutationSubmissionState::idle);
+}
+
+TEST_CASE("configuration mutation operation JSON is bounded and secret-free") {
+  const web::ConfigurationMutationSubmissionSnapshot snapshot{
+      .state = web::ConfigurationMutationSubmissionState::failed,
+      .status = web::ConfigurationMutationStatus::persistence_failed_rolled_back,
+      .request_id = 12U,
+      .client_request_id = 310U,
+      .expected_revision = 7U,
+      .resulting_revision = 7U,
+  };
+  Capture capture;
+  CHECK_EQ(web::stream_configuration_mutation_operation_json(snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"state\":\"failed\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"persistence_failed_rolled_back\"") != std::string::npos);
+  CHECK(capture.body.find("\"client_request_id\":310") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("configuration mutation executor maps apply revision and validation results") {
+  std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> scratch{};
+  ConfigurationHarness harness;
+
+  const web::ConfigurationMutationExecutionResult applied = web::execute_configuration_mutation(
+      harness.service,
+      configuration_mutation_request(
+          static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim)),
+      scratch);
+  CHECK_EQ(applied.status, web::ConfigurationMutationStatus::applied);
+  CHECK_EQ(applied.resulting_revision, 2U);
+  CHECK_EQ(harness.applier.brightness,
+           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+
+  const web::ConfigurationMutationExecutionResult conflict = web::execute_configuration_mutation(
+      harness.service,
+      configuration_mutation_request(
+          static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::normal), 1U),
+      scratch);
+  CHECK_EQ(conflict.status, web::ConfigurationMutationStatus::revision_conflict);
+  CHECK_EQ(conflict.resulting_revision, 2U);
+
+  const web::ConfigurationMutationExecutionResult invalid = web::execute_configuration_mutation(
+      harness.service, configuration_mutation_request(0xFFU, 2U), scratch);
+  CHECK_EQ(invalid.status, web::ConfigurationMutationStatus::invalid_update);
+  CHECK_EQ(invalid.resulting_revision, 2U);
+}
+
+TEST_CASE("configuration mutation executor reports apply and persistence rollback failures") {
+  std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> scratch{};
+  const auto request = configuration_mutation_request(
+      static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::normal));
+
+  ConfigurationHarness apply_failure;
+  apply_failure.applier.fail_on_apply_call = 2U;
+  const web::ConfigurationMutationExecutionResult apply_failed =
+      web::execute_configuration_mutation(apply_failure.service, request, scratch);
+  CHECK_EQ(apply_failed.status, web::ConfigurationMutationStatus::apply_failed);
+  CHECK_EQ(apply_failed.resulting_revision, 1U);
+
+  ConfigurationHarness persistence_failure;
+  persistence_failure.storage.fail_on_write_call = 2U;
+  const web::ConfigurationMutationExecutionResult rolled_back =
+      web::execute_configuration_mutation(persistence_failure.service, request, scratch);
+  CHECK_EQ(rolled_back.status, web::ConfigurationMutationStatus::persistence_failed_rolled_back);
+  CHECK_EQ(rolled_back.resulting_revision, 1U);
+  CHECK_EQ(persistence_failure.applier.brightness,
+           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright));
+
+  ConfigurationHarness rollback_failure;
+  rollback_failure.storage.fail_on_write_call = 2U;
+  rollback_failure.applier.fail_on_apply_call = 3U;
+  const web::ConfigurationMutationExecutionResult rollback_failed =
+      web::execute_configuration_mutation(rollback_failure.service, request, scratch);
+  CHECK_EQ(rollback_failed.status, web::ConfigurationMutationStatus::rollback_failed);
+  CHECK_EQ(rollback_failed.resulting_revision, 1U);
+}
+
 TEST_CASE("owner password JSON parser decodes exact bounded strings for each transaction") {
   std::string create_body = R"({"new_password":"p\u00E4ss\\word\u0021"})";
   web::ParsedOwnerPasswordRequest create{};
@@ -527,14 +764,6 @@ TEST_CASE("owner password JSON parser decodes exact bounded strings for each tra
            web::OwnerPasswordParseStatus::ok);
   CHECK_EQ(decoded_text(replace.current_password), "old\npassword");
   CHECK_EQ(decoded_text(replace.new_password), "next-password");
-
-  std::string missing_remove_body = "{}";
-  web::ParsedOwnerPasswordRequest remove{};
-  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
-                                             mutable_bytes(missing_remove_body), remove),
-           web::OwnerPasswordParseStatus::ok);
-  CHECK(remove.current_password.empty());
-  CHECK(remove.new_password.empty());
 }
 
 TEST_CASE("owner password JSON parser rejects ambiguous or malformed schemas") {
@@ -555,7 +784,7 @@ TEST_CASE("owner password JSON parser rejects ambiguous or malformed schemas") {
            web::OwnerPasswordParseStatus::malformed_json);
   CHECK_EQ(parse(web::OwnerPasswordTransaction::create, R"({"new_password":"12345678"} trailing)"),
            web::OwnerPasswordParseStatus::malformed_json);
-  CHECK_EQ(parse(web::OwnerPasswordTransaction::remove,
+  CHECK_EQ(parse(web::OwnerPasswordTransaction::create,
                  R"({"current_password":"12345678","new_password":"abcdefgh"})"),
            web::OwnerPasswordParseStatus::invalid_schema);
 
@@ -568,7 +797,7 @@ TEST_CASE("owner password JSON parser rejects ambiguous or malformed schemas") {
 
 TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") {
   const web::WebMutationMetadata valid{
-      .post_method = true,
+      .method_allowed = true,
       .content_type = "application/json; charset=UTF-8",
       .request_header = "1",
       .host = "enenra-1234ab.local",
@@ -577,7 +806,7 @@ TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") 
   CHECK_EQ(web::validate_web_mutation(valid), web::WebMutationGuardStatus::ok);
 
   auto invalid = valid;
-  invalid.post_method = false;
+  invalid.method_allowed = false;
   CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::method_not_allowed);
   invalid = valid;
   invalid.content_type = "text/plain";
@@ -658,47 +887,35 @@ TEST_CASE("owner password Web lifecycle maps authorization without retaining pla
                .status,
            web::OwnerPasswordHttpStatus::ok);
 
-  std::string wrong_remove_body = R"({"current_password":"wrong-password"})";
-  web::ParsedOwnerPasswordRequest wrong_remove{};
-  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
-                                             mutable_bytes(wrong_remove_body), wrong_remove),
-           web::OwnerPasswordParseStatus::ok);
-  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
-                                                   wrong_remove, 500U)
-               .status,
-           web::OwnerPasswordHttpStatus::authentication_failed);
-  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
-                                                   wrong_remove, 600U)
-               .status,
-           web::OwnerPasswordHttpStatus::authentication_failed);
-  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
-                                                   wrong_remove, 700U)
-               .status,
-           web::OwnerPasswordHttpStatus::authentication_failed);
-  const std::size_t derives_before_throttle = crypto.derive_calls;
-  const web::OwnerPasswordHttpResult throttled = web::execute_owner_password_transaction(
-      service, web::OwnerPasswordTransaction::remove, wrong_remove, 701U);
-  CHECK_EQ(throttled.status, web::OwnerPasswordHttpStatus::too_many_requests);
-  CHECK_EQ(throttled.retry_after_seconds, 1U);
-  CHECK_EQ(crypto.derive_calls, derives_before_throttle);
-
-  std::string remove_body = R"({"current_password":"second-password"})";
-  web::ParsedOwnerPasswordRequest remove{};
-  CHECK_EQ(web::parse_owner_password_request(web::OwnerPasswordTransaction::remove,
-                                             mutable_bytes(remove_body), remove),
-           web::OwnerPasswordParseStatus::ok);
-  CHECK_EQ(web::execute_owner_password_transaction(service, web::OwnerPasswordTransaction::remove,
-                                                   remove, 1'701U)
-               .status,
-           web::OwnerPasswordHttpStatus::ok);
-  CHECK_EQ(auth::owner_credential_health(service.snapshot(1'701U)).authority,
-           core::AuthenticationAuthorityState::open);
-
   const std::size_t scrubs_before = crypto.scrub_calls;
-  service.scrub_plaintext(mutable_bytes(remove_body));
+  service.scrub_plaintext(mutable_bytes(replace_body));
   CHECK_EQ(crypto.scrub_calls, scrubs_before + 1U);
-  CHECK(std::all_of(remove_body.begin(), remove_body.end(),
+  CHECK(std::all_of(replace_body.begin(), replace_body.end(),
                     [](const char value) { return value == '\0'; }));
+}
+
+TEST_CASE("common Web mutation authorization maps open configured and throttled authority") {
+  CredentialStorage storage;
+  CredentialCrypto crypto;
+  auth::OwnerCredentialService service{storage, crypto};
+  CHECK_EQ(service.initialize().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(web::authorize_web_mutation(service, {}, 100U).status,
+           web::WebMutationAuthorizationStatus::authorized);
+
+  CHECK_EQ(service.create(text_bytes("device-password")).status,
+           auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(web::authorize_web_mutation(service, text_bytes("device-password"), 200U).status,
+           web::WebMutationAuthorizationStatus::authorized);
+  CHECK_EQ(web::authorize_web_mutation(service, text_bytes("wrong-password"), 300U).status,
+           web::WebMutationAuthorizationStatus::authentication_failed);
+  CHECK_EQ(web::authorize_web_mutation(service, text_bytes("wrong-password"), 301U).status,
+           web::WebMutationAuthorizationStatus::authentication_failed);
+  CHECK_EQ(web::authorize_web_mutation(service, text_bytes("wrong-password"), 302U).status,
+           web::WebMutationAuthorizationStatus::authentication_failed);
+  const web::WebMutationAuthorizationResult throttled =
+      web::authorize_web_mutation(service, text_bytes("wrong-password"), 302U);
+  CHECK_EQ(throttled.status, web::WebMutationAuthorizationStatus::too_many_requests);
+  CHECK_GE(throttled.retry_after_seconds, 1U);
 }
 
 TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gaps") {
@@ -756,4 +973,230 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_station_json(nullptr, 0U, sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("network mutation parser decodes separate credential and profile requests") {
+  std::string credentials_body =
+      R"({"hidden":false,"passphrase":"network-password","ssid":"Home\u0020Lab",)"
+      R"("owner_password":"owner\u002Dpassword","expected_revision":42,"client_request_id":101})";
+  web::ParsedNetworkConfigurationRequest credentials{};
+  CHECK_EQ(
+      web::parse_network_configuration_request(network::NetworkConfigurationChange::credentials,
+                                               mutable_bytes(credentials_body), credentials),
+      web::NetworkConfigurationParseStatus::ok);
+  CHECK_EQ(credentials.expected_revision, 42U);
+  CHECK_EQ(credentials.client_request_id, 101U);
+  CHECK_EQ(credentials.candidate.credentials.ssid.view(), "Home Lab");
+  CHECK_EQ(credentials.candidate.credentials.passphrase.view(), "network-password");
+  CHECK_EQ(decoded_text(credentials.owner_password), "owner-password");
+
+  std::string profile_body =
+      R"({"sntp_servers":["time.example.test"],"dns_servers":[],"gateway":null,)"
+      R"("prefix_length":0,"address":"0.0.0.0","assignment":"dhcp",)"
+      R"("owner_password":"owner\u002Dpassword","expected_revision":43,"client_request_id":102})";
+  web::ParsedNetworkConfigurationRequest profile{};
+  CHECK_EQ(web::parse_network_configuration_request(network::NetworkConfigurationChange::profile,
+                                                    mutable_bytes(profile_body), profile),
+           web::NetworkConfigurationParseStatus::ok);
+  CHECK_EQ(profile.expected_revision, 43U);
+  CHECK_EQ(profile.client_request_id, 102U);
+  CHECK(profile.candidate.credentials.passphrase.empty());
+  CHECK_EQ(decoded_text(profile.owner_password), "owner-password");
+  CHECK_EQ(profile.candidate.profile.assignment, network::IpAssignmentMode::dhcp);
+  CHECK_EQ(profile.candidate.profile.explicit_sntp_servers.size(), 1U);
+  if (!profile.candidate.profile.explicit_sntp_servers.empty()) {
+    CHECK_EQ(profile.candidate.profile.explicit_sntp_servers[0].view(), "time.example.test");
+  }
+}
+
+TEST_CASE("network mutation parser rejects schema and domain violations") {
+  const auto parse = [](const network::NetworkConfigurationChange change, std::string text) {
+    web::ParsedNetworkConfigurationRequest parsed{};
+    return web::parse_network_configuration_request(change, mutable_bytes(text), parsed);
+  };
+  const std::string valid_profile =
+      R"({"expected_revision":1,"client_request_id":103,"assignment":"static","address":"192.168.1.20",)"
+      R"("prefix_length":24,"gateway":"192.168.1.1","dns_servers":["1.1.1.1"],)"
+      R"("sntp_servers":[]})";
+  CHECK_EQ(parse(network::NetworkConfigurationChange::profile, valid_profile),
+           web::NetworkConfigurationParseStatus::ok);
+
+  std::string duplicate = valid_profile;
+  duplicate.insert(1U, R"("assignment":"dhcp",)");
+  CHECK_EQ(parse(network::NetworkConfigurationChange::profile, duplicate),
+           web::NetworkConfigurationParseStatus::invalid_schema);
+
+  std::string unknown = valid_profile;
+  unknown.insert(1U, R"("future":true,)");
+  CHECK_EQ(parse(network::NetworkConfigurationChange::profile, unknown),
+           web::NetworkConfigurationParseStatus::invalid_schema);
+
+  std::string zero_client_request = valid_profile;
+  const std::size_t client_request = zero_client_request.find("103");
+  CHECK_NE(client_request, std::string::npos);
+  if (client_request != std::string::npos) {
+    zero_client_request.replace(client_request, 3U, "0");
+  }
+  CHECK_EQ(parse(network::NetworkConfigurationChange::profile, zero_client_request),
+           web::NetworkConfigurationParseStatus::invalid_value);
+
+  std::string invalid_address = valid_profile;
+  const std::size_t address = invalid_address.find("192.168.1.20");
+  CHECK_NE(address, std::string::npos);
+  if (address != std::string::npos) {
+    invalid_address.replace(address, std::string_view{"192.168.1.20"}.size(), "999.1.1.1");
+  }
+  CHECK_EQ(parse(network::NetworkConfigurationChange::profile, invalid_address),
+           web::NetworkConfigurationParseStatus::invalid_value);
+
+  const std::string credentials_with_profile =
+      R"({"expected_revision":1,"client_request_id":104,"ssid":"Home","passphrase":"network-password",)"
+      R"("hidden":false,"assignment":"dhcp"})";
+  CHECK_EQ(parse(network::NetworkConfigurationChange::credentials, credentials_with_profile),
+           web::NetworkConfigurationParseStatus::invalid_schema);
+}
+
+TEST_CASE("network mutation composition preserves the half absent from each request") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  const core::ConfigurationSnapshot active = configured_snapshot(registry);
+
+  std::string credentials_body =
+      R"({"expected_revision":7,"client_request_id":105,"ssid":"Replacement","passphrase":"replacement-secret",)"
+      R"("hidden":false})";
+  web::ParsedNetworkConfigurationRequest credentials{};
+  CHECK_EQ(
+      web::parse_network_configuration_request(network::NetworkConfigurationChange::credentials,
+                                               mutable_bytes(credentials_body), credentials),
+      web::NetworkConfigurationParseStatus::ok);
+  network::StationNetworkConfiguration candidate{};
+  CHECK_EQ(web::compose_network_configuration_candidate(
+               network::NetworkConfigurationChange::credentials, credentials, active, candidate),
+           network::NetworkConfigurationStatus::ok);
+  CHECK_EQ(candidate.credentials.ssid.view(), "Replacement");
+  CHECK_EQ(candidate.profile.assignment, network::IpAssignmentMode::static_ipv4);
+  CHECK_EQ(candidate.profile.explicit_sntp_servers.size(), 1U);
+
+  std::string profile_body =
+      R"({"expected_revision":7,"client_request_id":106,"assignment":"dhcp","address":"0.0.0.0",)"
+      R"("prefix_length":0,"gateway":null,"dns_servers":[],"sntp_servers":[]})";
+  web::ParsedNetworkConfigurationRequest profile{};
+  CHECK_EQ(web::parse_network_configuration_request(network::NetworkConfigurationChange::profile,
+                                                    mutable_bytes(profile_body), profile),
+           web::NetworkConfigurationParseStatus::ok);
+  CHECK_EQ(web::compose_network_configuration_candidate(
+               network::NetworkConfigurationChange::profile, profile, active, candidate),
+           network::NetworkConfigurationStatus::ok);
+  CHECK_EQ(candidate.credentials.ssid.view(), "Home \"Lab\"");
+  CHECK_EQ(candidate.credentials.passphrase.view(), "not-returned");
+  CHECK_EQ(candidate.profile.assignment, network::IpAssignmentMode::dhcp);
+}
+
+TEST_CASE("network mutation mailbox serializes one request and terminal observation") {
+  web::NetworkConfigurationMailbox mailbox;
+  network::StationNetworkConfiguration candidate{};
+  CHECK(candidate.credentials.ssid.assign("Home"));
+  CHECK(candidate.credentials.passphrase.assign("network-password"));
+
+  const web::NetworkConfigurationSubmitResult accepted =
+      mailbox.submit(candidate, network::NetworkConfigurationChange::credentials, 7U, 201U);
+  CHECK_EQ(accepted.status, web::NetworkConfigurationSubmitStatus::accepted);
+  CHECK_EQ(mailbox.submit(candidate, network::NetworkConfigurationChange::profile, 7U, 202U).status,
+           web::NetworkConfigurationSubmitStatus::busy);
+  CHECK_EQ(mailbox.snapshot().state, web::NetworkConfigurationSubmissionState::queued);
+  CHECK_EQ(mailbox.snapshot().operation.expected_generation, 7U);
+
+  web::NetworkConfigurationSubmissionRequest request{};
+  CHECK_FALSE(mailbox.take(request));
+  CHECK_FALSE(mailbox.release_to_station(accepted.request_id + 1U));
+  CHECK(mailbox.release_to_station(accepted.request_id));
+  CHECK(mailbox.take(request));
+  CHECK_FALSE(mailbox.take(request));
+  CHECK_EQ(request.request_id, accepted.request_id);
+  CHECK_EQ(request.expected_revision, 7U);
+  CHECK_EQ(request.client_request_id, 201U);
+  CHECK_EQ(request.change, network::NetworkConfigurationChange::credentials);
+  CHECK_EQ(request.candidate.credentials.passphrase.view(), "network-password");
+
+  mailbox.publish_start(
+      request.request_id,
+      {.status = network::NetworkConfigurationStartStatus::started, .operation_id = 3U});
+  CHECK_EQ(mailbox.snapshot().state, web::NetworkConfigurationSubmissionState::trial);
+  mailbox.publish_operation({.state = network::NetworkConfigurationOperationState::succeeded,
+                             .status = network::NetworkConfigurationOperationStatus::succeeded,
+                             .operation_id = 3U,
+                             .expected_generation = 7U,
+                             .resulting_generation = 8U});
+  CHECK_EQ(mailbox.snapshot().state, web::NetworkConfigurationSubmissionState::succeeded);
+  CHECK_EQ(mailbox.snapshot().operation.resulting_generation, 8U);
+  CHECK_EQ(mailbox.submit(candidate, network::NetworkConfigurationChange::profile, 8U, 203U).status,
+           web::NetworkConfigurationSubmitStatus::accepted);
+
+  web::NetworkConfigurationSubmissionRequest rejected_request{};
+  CHECK(mailbox.release_to_station(mailbox.snapshot().request_id));
+  CHECK(mailbox.take(rejected_request));
+  mailbox.publish_start(rejected_request.request_id,
+                        {.status = network::NetworkConfigurationStartStatus::runtime_rejected,
+                         .runtime_status = network::NetworkRuntimeStatus::platform_error,
+                         .platform_failure = network::NetworkPlatformFailure::platform_error,
+                         .detail = 0xCAFEU});
+  CHECK_EQ(mailbox.snapshot().state, web::NetworkConfigurationSubmissionState::rejected);
+  CHECK_EQ(mailbox.snapshot().operation.runtime_status,
+           network::NetworkRuntimeStatus::platform_error);
+  CHECK_EQ(mailbox.snapshot().operation.platform_failure,
+           network::NetworkPlatformFailure::platform_error);
+  CHECK_EQ(mailbox.snapshot().operation.detail, 0xCAFEU);
+}
+
+TEST_CASE("network mutation mailbox cancels a response that was not delivered") {
+  web::NetworkConfigurationMailbox mailbox;
+  network::StationNetworkConfiguration candidate{};
+  CHECK(candidate.credentials.ssid.assign("Home"));
+  CHECK(candidate.credentials.passphrase.assign("network-password"));
+
+  const web::NetworkConfigurationSubmitResult abandoned =
+      mailbox.submit(candidate, network::NetworkConfigurationChange::credentials, 7U, 204U);
+  CHECK_EQ(abandoned.status, web::NetworkConfigurationSubmitStatus::accepted);
+  CHECK_FALSE(mailbox.cancel_submission(abandoned.request_id + 1U));
+  CHECK(mailbox.cancel_submission(abandoned.request_id));
+  CHECK_EQ(mailbox.snapshot().state, web::NetworkConfigurationSubmissionState::idle);
+  CHECK_EQ(mailbox.snapshot().request_id, 0U);
+
+  web::NetworkConfigurationSubmissionRequest request{};
+  CHECK_FALSE(mailbox.take(request));
+  const web::NetworkConfigurationSubmitResult accepted =
+      mailbox.submit(candidate, network::NetworkConfigurationChange::credentials, 7U, 205U);
+  CHECK_EQ(accepted.status, web::NetworkConfigurationSubmitStatus::accepted);
+  CHECK_NE(accepted.request_id, abandoned.request_id);
+  CHECK(mailbox.release_to_station(accepted.request_id));
+  CHECK(mailbox.take(request));
+  CHECK_EQ(request.request_id, accepted.request_id);
+}
+
+TEST_CASE("network operation JSON is secret-free and bounded") {
+  web::NetworkConfigurationSubmissionSnapshot snapshot{
+      .state = web::NetworkConfigurationSubmissionState::failed,
+      .start_status = network::NetworkConfigurationStartStatus::started,
+      .operation = {.state = network::NetworkConfigurationOperationState::failed,
+                    .status = network::NetworkConfigurationOperationStatus::trial_failed,
+                    .runtime_status = network::NetworkRuntimeStatus::platform_error,
+                    .platform_failure = network::NetworkPlatformFailure::authentication_rejected,
+                    .operation_id = 9U,
+                    .expected_generation = 7U,
+                    .resulting_generation = 7U,
+                    .detail = 123U},
+      .request_id = 11U,
+      .client_request_id = 206U,
+      .start_result_available = true,
+  };
+  Capture capture;
+  CHECK_EQ(web::stream_network_configuration_operation_json(snapshot, "enenra-a1b2c3.local",
+                                                            sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"state\":\"failed\"") != std::string::npos);
+  CHECK(capture.body.find("\"client_request_id\":206") != std::string::npos);
+  CHECK(capture.body.find("\"platform_failure\":\"authentication_rejected\"") != std::string::npos);
+  CHECK(capture.body.find("\"mdns_name\":\"enenra-a1b2c3.local\"") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }

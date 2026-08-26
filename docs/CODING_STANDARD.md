@@ -162,19 +162,22 @@ needed; review template/static-polymorphism use for duplicated code size.
   outside sensor discovery, aggregation, evaluator metrics, and serial-only periodic logging.
   Station-cycle wall elapsed time includes bounded waits and logging; it may not be renamed or interpreted
   as global or per-core CPU utilization.
-- INFO is reserved for bounded lifecycle, source-selection, input-application, and current summary records
-  needed during ordinary headless bring-up. WARN/ERROR report actionable faults. Raw competing
-  measurements and high-rate implementation detail use DEBUG and shall not be promoted to INFO to make a
-  local investigation easier.
+- The ordinary firmware emits WARN/ERROR only. WARN reports an actionable degradation or caveat and ERROR
+  reports a confirmed internal/device/platform failure requiring stronger attention. Successful lifecycle,
+  identity, source-selection, input-application, summary, and other bring-up records are INFO; periodic
+  successful pipeline snapshots, raw competing measurements, and high-rate implementation detail are
+  DEBUG. INFO/DEBUG shall not be promoted into the ordinary profile to make a local investigation easier.
 - Sensor failures use the common stable symbolic status and operation-context vocabulary plus bounded
   numeric detail when it adds protocol or manufacturer evidence. A positive manufacturer-reported
   internal hardware fault is ERROR; failure of a best-effort diagnostic read is WARN and may not replace
   the acquisition or lifecycle error that triggered it. Common logging code shall not branch on a sensor
   model to reinterpret an otherwise common error contract.
-- The ordinary image keeps ESP-IDF runtime per-tag level mutation disabled and compiles out DEBUG call
+- The ordinary image keeps ESP-IDF runtime per-tag level mutation disabled and compiles out INFO/DEBUG call
   sites. A diagnostic image is built with `./tools/idf-debug.sh <tag[,tag...]|all> ...`: one stable tag
   selects one owner, a comma-separated set selects related owners, and `all` compiles every project-owned
-  DEBUG call site. Unselected owners and ESP-IDF subsystems keep their ordinary level. Any future runtime
+  INFO/DEBUG call site. Per-tag control exists only in that diagnostic image. Unselected owners and ESP-IDF
+  subsystems remain WARN. Discovered drivers apply their selected `DriverIdentity::driver_type` directly;
+  adding a driver shall not add its tag to a common orchestration list. Any future runtime
   configuration surface requires a separate resource/security decision.
 - Logs emitted during one orchestration pass use the common zero-padded `cycle` prefix and fixed-width
   `phase` column. Preserve those widths and vocabulary when adding a participating record; never add

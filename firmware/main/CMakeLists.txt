@@ -17,26 +17,11 @@ idf_component_register(
     PRIV_REQUIRES efuse mbedtls nvs_sec_provider
 )
 
+enenra_enable_diagnostic_logging(${COMPONENT_LIB})
+
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)
-
-set(ENENRA_DIAGNOSTIC_LOG_TAGS "" CACHE STRING
-    "Compile DEBUG diagnostics for comma-separated project tags, or all")
-if(ENENRA_DIAGNOSTIC_LOG_TAGS)
-    if(NOT ENENRA_DIAGNOSTIC_LOG_TAGS MATCHES "^[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*$")
-        message(FATAL_ERROR
-            "ENENRA_DIAGNOSTIC_LOG_TAGS must be comma-separated lowercase identifiers")
-    endif()
-    if(ENENRA_DIAGNOSTIC_LOG_TAGS MATCHES "(^|,)all(,|$)" AND
-       NOT ENENRA_DIAGNOSTIC_LOG_TAGS STREQUAL "all")
-        message(FATAL_ERROR "The all diagnostic selector cannot be combined with other tags")
-    endif()
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE
-        ENENRA_DIAGNOSTIC_LOG_TAGS="${ENENRA_DIAGNOSTIC_LOG_TAGS}"
-        LOG_LOCAL_LEVEL=ESP_LOG_DEBUG
-    )
-endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE
     -std=gnu++20

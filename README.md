@@ -201,9 +201,11 @@ and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presen
 attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
 diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
 paths, and SCD30 priority selection after its 120-second gate. The station-view composition is host-tested,
-target-built, and observed in the ordinary INFO profile on the reference hardware.
+target-built, and observed on the reference hardware. The ordinary profile now retains only WARN/ERROR;
+deliberately selected project tags provide INFO/DEBUG diagnostics in isolated build trees.
 See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence, boot-time
 reconciliation, and the first fixed-capacity persisted runtime setting (`indicator.brightness_level`) are
 implemented; the Web client also exposes the complete currently enabled registry through a secret-redacted
-read-only ordinary/expert Settings view. Configuration mutation and remaining setting families, controlled rescan/recovery
-presentation, the final common I2C contract, and final display/input remain later work.
+ordinary/expert Settings view. The separately explained station-network mutation is implemented; atomic
+mutation of the remaining non-disruptive enabled settings, controlled rescan/recovery presentation, the
+final common I2C contract, and final display/input remain later work.

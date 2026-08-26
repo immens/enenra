@@ -3,9 +3,13 @@
 /// @file
 /// @brief Secret-redacted streamed projection of the enabled configuration registry.
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "enenra/core/configuration.h"
+#include "enenra/web/owner_password_api.h"
 #include "enenra/web/status_api.h"
 
 namespace enenra::web {
@@ -29,5 +33,134 @@ enum class WebConfigurationApiStatus : std::uint8_t {
     JsonChunkSink sink) noexcept;
 
 [[nodiscard]] const char* to_string(WebConfigurationApiStatus status) noexcept;
+
+inline constexpr std::size_t kMaximumConfigurationMutationRequestBytes =
+    512U + (core::kConfigurationSettingCapacity * 128U) + (core::kConfigurationValueCapacity * 6U);
+
+struct ConfigurationMutationUpdates {
+  core::BoundedVector<core::ConfigurationEntry, core::kConfigurationSettingCapacity> entries{};
+  std::array<std::uint8_t, core::kConfigurationValueCapacity> values{};
+  std::uint16_t value_size{};
+
+  void clear() noexcept;
+  [[nodiscard]] bool append(core::SettingId id, core::SettingValueType type,
+                            std::span<const std::uint8_t> value) noexcept;
+  [[nodiscard]] std::span<std::uint8_t> writable_value_bytes() noexcept;
+  [[nodiscard]] bool commit_decoded_value(core::SettingId id, core::SettingValueType type,
+                                          std::size_t size) noexcept;
+  [[nodiscard]] std::span<const std::uint8_t> value(
+      const core::ConfigurationEntry& entry) const noexcept;
+};
+
+enum class ConfigurationMutationParseStatus : std::uint8_t {
+  ok,
+  malformed_json,
+  invalid_schema,
+  decoded_value_too_long,
+  unknown_setting,
+  ineligible_setting,
+  duplicate_setting,
+  invalid_value,
+};
+
+struct ParsedConfigurationMutationRequest {
+  ConfigurationMutationUpdates updates{};
+  std::span<const std::uint8_t> owner_password;
+  std::uint64_t expected_revision{};
+  std::uint64_t client_request_id{};
+};
+
+/// Parses the strict private ordinary-configuration mutation schema.
+///
+/// Only enabled live, non-secret, non-network, non-structured descriptors are accepted. The
+/// decoded update values are owned by `output`; only the owner-password view borrows from `body`.
+[[nodiscard]] ConfigurationMutationParseStatus parse_configuration_mutation_request(
+    const core::ConfigurationRegistry& registry, std::span<std::uint8_t> body,
+    ParsedConfigurationMutationRequest& output) noexcept;
+
+struct ConfigurationMutationSubmissionRequest {
+  ConfigurationMutationUpdates updates{};
+  std::uint64_t request_id{};
+  std::uint64_t expected_revision{};
+  std::uint64_t client_request_id{};
+};
+
+enum class ConfigurationMutationSubmissionState : std::uint8_t {
+  idle,
+  queued,
+  succeeded,
+  failed,
+};
+
+enum class ConfigurationMutationStatus : std::uint8_t {
+  none,
+  applied,
+  revision_conflict,
+  invalid_update,
+  apply_failed,
+  persistence_failed_rolled_back,
+  rollback_failed,
+};
+
+enum class ConfigurationMutationSubmitStatus : std::uint8_t {
+  accepted,
+  busy,
+};
+
+struct ConfigurationMutationSubmitResult {
+  ConfigurationMutationSubmitStatus status{ConfigurationMutationSubmitStatus::busy};
+  std::uint64_t request_id{};
+};
+
+struct ConfigurationMutationSubmissionSnapshot {
+  ConfigurationMutationSubmissionState state{ConfigurationMutationSubmissionState::idle};
+  ConfigurationMutationStatus status{ConfigurationMutationStatus::none};
+  std::uint64_t request_id{};
+  std::uint64_t client_request_id{};
+  std::uint64_t expected_revision{};
+  std::uint64_t resulting_revision{};
+};
+
+struct ConfigurationMutationExecutionResult {
+  ConfigurationMutationStatus status{ConfigurationMutationStatus::invalid_update};
+  std::uint64_t resulting_revision{};
+};
+
+/// Executes one accepted request through the shared service in the caller's owning task.
+[[nodiscard]] ConfigurationMutationExecutionResult execute_configuration_mutation(
+    core::ConfigurationService& service, const ConfigurationMutationSubmissionRequest& request,
+    std::span<core::SettingUpdate> scratch) noexcept;
+
+/// Fixed depth-one mailbox; the target adapter supplies synchronization around each call.
+class ConfigurationMutationMailbox final {
+ public:
+  [[nodiscard]] ConfigurationMutationSubmitResult submit(
+      const ConfigurationMutationUpdates& updates, std::uint64_t expected_revision,
+      std::uint64_t client_request_id) noexcept;
+  [[nodiscard]] bool release_to_station(std::uint64_t request_id) noexcept;
+  [[nodiscard]] bool cancel_submission(std::uint64_t request_id) noexcept;
+  [[nodiscard]] bool take(ConfigurationMutationSubmissionRequest& output) noexcept;
+  void publish_result(std::uint64_t request_id, ConfigurationMutationStatus status,
+                      std::uint64_t resulting_revision) noexcept;
+
+  [[nodiscard]] const ConfigurationMutationSubmissionSnapshot& snapshot() const noexcept {
+    return snapshot_;
+  }
+
+ private:
+  ConfigurationMutationSubmissionRequest pending_{};
+  ConfigurationMutationSubmissionSnapshot snapshot_{};
+  std::uint64_t last_request_id_{};
+  bool pending_reserved_{};
+  bool pending_available_{};
+};
+
+[[nodiscard]] WebStatusApiStatus stream_configuration_mutation_operation_json(
+    const ConfigurationMutationSubmissionSnapshot& snapshot, JsonChunkSink sink) noexcept;
+
+[[nodiscard]] const char* to_string(ConfigurationMutationParseStatus status) noexcept;
+[[nodiscard]] const char* to_string(ConfigurationMutationSubmissionState state) noexcept;
+[[nodiscard]] const char* to_string(ConfigurationMutationStatus status) noexcept;
+[[nodiscard]] const char* to_string(ConfigurationMutationSubmitStatus status) noexcept;
 
 }  // namespace enenra::web

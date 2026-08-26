@@ -5,6 +5,8 @@ idf_component_register(
     REQUIRES network_service esp_event esp_hw_support esp_netif esp_wifi lwip mdns nvs_flash
 )
 
+enenra_enable_diagnostic_logging(${COMPONENT_LIB})
+
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

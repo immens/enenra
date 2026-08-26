@@ -6,7 +6,7 @@ readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${project_root}/build-profile-protected-storage"
 readonly profile_config="${build_directory}/sdkconfig"
-readonly profile_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
+readonly profile_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.ordinary.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
 readonly mode="${1:-incremental}"
 
 usage() {
@@ -50,6 +50,14 @@ esac
 if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
     ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then
     echo "The protected-storage profile did not compile the protected project-NVS path." >&2
+    exit 1
+fi
+if ! rg -q '^CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y$' "${profile_config}" ||
+    ! rg -q '^CONFIG_LOG_DEFAULT_LEVEL_WARN=y$' "${profile_config}" ||
+    ! rg -q '^CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y$' "${profile_config}" ||
+    ! rg -q '^CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y$' "${profile_config}" ||
+    rg -q '^CONFIG_LOG_DYNAMIC_LEVEL_CONTROL=y$' "${profile_config}"; then
+    echo "The protected-storage profile does not retain the ordinary WARN-only logging contract." >&2
     exit 1
 fi
 if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then

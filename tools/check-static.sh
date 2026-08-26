@@ -90,7 +90,7 @@ readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
 readonly analysis_config="${build_directory}/sdkconfig"
-readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
+readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.debug.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
 readonly project_header_filter="^${firmware_root}/(components|drivers|main)/"
 readonly project_source_filter="${project_header_filter}.*\\.(cc|cpp)$"
 readonly clang_tidy_jobs="${ENENRA_CLANG_TIDY_JOBS:-0}"
@@ -115,12 +115,22 @@ if run_analysis_command "${project_root}/tools/idf.sh" -B "${build_directory}" \
     -D IDF_TOOLCHAIN=clang \
     -D "SDKCONFIG=${analysis_config}" \
     -D "SDKCONFIG_DEFAULTS=${analysis_defaults}" \
+    -D "ENENRA_DIAGNOSTIC_LOG_TAGS=all" \
     reconfigure; then
     :
 else
     status=$?
     report_failure "configure" "${status}"
     exit "${status}"
+fi
+
+if ! rg -q '^CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y$' "${analysis_config}" ||
+    ! rg -q '^CONFIG_LOG_DEFAULT_LEVEL_WARN=y$' "${analysis_config}" ||
+    ! rg -q '^CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y$' "${analysis_config}" ||
+    ! rg -q '^CONFIG_LOG_DYNAMIC_LEVEL_CONTROL=y$' "${analysis_config}" ||
+    ! rg -q '^CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST=y$' "${analysis_config}"; then
+    echo "Clang-Tidy profile does not retain the selected project DEBUG logging contract." >&2
+    exit 1
 fi
 
 readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'

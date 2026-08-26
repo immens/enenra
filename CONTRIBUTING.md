@@ -46,6 +46,11 @@ not require a ceremonial search.
 
 ## Source changes
 
+Do not copy owner-specific deployment or host-environment values into documentation, fixtures, status, or
+handoffs. Replace real SSIDs, credentials, IP/MAC identities, serial-port paths, host paths, and live
+configuration with typed placeholders or secret-free outcome summaries. Product constants and explicitly
+synthetic test vectors are not owner-environment disclosures.
+
 - Follow the architecture boundaries and resource rules in `docs/SRS.md` and
   `docs/CODING_STANDARD.md`.
 - Optimize for correctness, clear/cohesive design, and measured MCU efficiency, in that order. SOLID,
@@ -235,8 +240,8 @@ split content merely to make a metric pass. Exact token counts are model-depende
 reproducible word and UTF-8 byte counts instead.
 
 For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
-all project-owned call sites at DEBUG without enabling runtime tag-level machinery or ESP-IDF subsystem
-DEBUG:
+all project-owned call sites through DEBUG. The isolated diagnostic image enables per-tag control only to
+raise that build-selected project set; unselected project owners and ESP-IDF subsystems remain WARN:
 
 ```sh
 ./tools/idf-debug.sh scd4x build
@@ -245,8 +250,14 @@ DEBUG:
 ```
 
 This isolated profile is diagnostic evidence, not a replacement for `./tools/check.sh full`. Keep raw or
-high-rate records at DEBUG so they remain absent from the ordinary INFO firmware; do not golden-test log
+high-rate records at DEBUG so they remain absent from the ordinary WARN firmware; do not golden-test log
 prose when the underlying typed event/state contract is testable instead.
+
+Common ESP-IDF defaults and the ordinary/debug logging choices are separate checked-in fragments. Use
+`./tools/idf.sh` for the ordinary WARN profile and `./tools/idf-debug.sh` for the diagnostic overlay; do
+not pass both logging fragments manually or edit generated `sdkconfig`. The full clean gate removes that
+generated file before reconstruction. Clang-Tidy deliberately analyzes protected storage plus `all`
+project diagnostics so code excluded from ordinary firmware is still checked.
 
 Use the root `.editorconfig` in VS Code, CLion, or another EditorConfig-aware editor. It owns common
 UTF-8/LF, final-newline, trailing-whitespace, 160-column editor, and indentation defaults; `.clang-format`

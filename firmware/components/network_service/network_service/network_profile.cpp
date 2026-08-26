@@ -46,7 +46,8 @@ constexpr std::array<core::MonotonicTimeMs, 7> kReconnectDelaysMs{
   return (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z');
 }
 
-[[nodiscard]] bool parse_ipv4_literal(const std::string_view text, Ipv4Address& output) noexcept {
+[[nodiscard]] bool parse_ipv4_address_impl(const std::string_view text,
+                                           Ipv4Address& output) noexcept {
   std::array<std::uint8_t, 4> octets{};
   std::size_t octet_index = 0U;
   std::uint16_t value = 0U;
@@ -109,13 +110,17 @@ constexpr std::array<core::MonotonicTimeMs, 7> kReconnectDelaysMs{
 
 [[nodiscard]] bool valid_sntp_server(const std::string_view server) noexcept {
   Ipv4Address literal{};
-  if (parse_ipv4_literal(server, literal)) {
+  if (parse_ipv4_address_impl(server, literal)) {
     return is_unicast(literal);
   }
   return valid_dns_hostname(server);
 }
 
 }  // namespace
+
+bool parse_ipv4_address(const std::string_view text, Ipv4Address& output) noexcept {
+  return parse_ipv4_address_impl(text, output);
+}
 
 NetworkProfileStatus validate_static_ipv4_profile(const StaticIpv4Profile& profile) noexcept {
   if (!is_unicast(profile.address)) {

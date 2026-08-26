@@ -9,7 +9,7 @@ readonly default_build_directory="${project_root}/build-profile-default"
 readonly default_config="${default_build_directory}/sdkconfig"
 readonly no_sensors_build_directory="${project_root}/build-profile-no-sensors"
 readonly no_sensors_config="${no_sensors_build_directory}/sdkconfig"
-readonly default_defaults="${firmware_root}/sdkconfig.defaults"
+readonly default_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.ordinary.defaults"
 readonly no_sensors_defaults="${default_defaults};${firmware_root}/profiles/no-sensors.sdkconfig.defaults"
 readonly profile_stamp_name=".enenra-profile-contract.sha256"
 
@@ -56,6 +56,8 @@ compute_profile_fingerprint() {
     for file in \
         "${firmware_root}/CMakeLists.txt" \
         "${firmware_root}/sdkconfig.defaults" \
+        "${firmware_root}/sdkconfig.ordinary.defaults" \
+        "${firmware_root}/sdkconfig.debug.defaults" \
         "${firmware_root}/partitions.csv" \
         "${firmware_root}/main/station/sensor_station.cpp" \
         "${firmware_root}/main/station/station_profile.h" \
@@ -146,6 +148,29 @@ assert_partition_profile() {
     fi
 }
 
+assert_ordinary_log_profile() {
+    local config="$1"
+    local required
+
+    for required in \
+        CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y \
+        CONFIG_BOOTLOADER_LOG_LEVEL=2 \
+        CONFIG_LOG_DEFAULT_LEVEL_WARN=y \
+        CONFIG_LOG_DEFAULT_LEVEL=2 \
+        CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y \
+        CONFIG_LOG_MAXIMUM_LEVEL=2 \
+        CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y; do
+        if ! rg -q "^${required}$" "${config}"; then
+            echo "${config} does not retain the ordinary WARN-only logging profile (${required})." >&2
+            exit 1
+        fi
+    done
+    if rg -q '^CONFIG_LOG_DYNAMIC_LEVEL_CONTROL=y$' "${config}"; then
+        echo "${config} unexpectedly enables runtime log-level storage in the ordinary profile." >&2
+        exit 1
+    fi
+}
+
 assert_profile_contract() {
     if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
         echo "The default profile did not enable the temporary SSD1306 output." >&2
@@ -169,6 +194,8 @@ assert_profile_contract() {
     assert_main_task_stack "${no_sensors_config}"
     assert_partition_profile "${default_config}"
     assert_partition_profile "${no_sensors_config}"
+    assert_ordinary_log_profile "${default_config}"
+    assert_ordinary_log_profile "${no_sensors_config}"
 
     if ! rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
         "${default_build_directory}/build.ninja" ||

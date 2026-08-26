@@ -37,12 +37,13 @@ enum class CandidateStartStatus : std::uint8_t {
   captive_not_available,
 };
 
-/// Allocation-free policy state for one explicitly activated captive access path.
+/// Allocation-free policy state for captive access and one bounded station candidate trial.
 ///
 /// This type performs no Wi-Fi or storage work. The owner shall invoke `service()` at the returned
 /// `next_action_ms()` deadline, map platform events to the typed methods, and commit a candidate
-/// profile only after `candidate_has_usable_ip()` succeeds. A failed candidate leaves captive
-/// access available.
+/// profile only after `candidate_has_usable_ip()` succeeds. A trial may originate while captive
+/// access is available or from ordinary station operation; completion restores the corresponding
+/// pre-trial captive state.
 class CaptiveNetworkTransition final {
  public:
   void activate() noexcept;
@@ -62,10 +63,15 @@ class CaptiveNetworkTransition final {
     return validation_status_;
   }
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept { return next_action_ms_; }
+  [[nodiscard]] bool candidate_active() const noexcept {
+    return state_ == CaptiveTransitionState::candidate_connecting ||
+           state_ == CaptiveTransitionState::candidate_usable_ip;
+  }
   [[nodiscard]] bool captive_required() const noexcept {
+    if (candidate_active()) {
+      return return_state_ == CaptiveTransitionState::captive_available;
+    }
     return state_ == CaptiveTransitionState::captive_available ||
-           state_ == CaptiveTransitionState::candidate_connecting ||
-           state_ == CaptiveTransitionState::candidate_usable_ip ||
            state_ == CaptiveTransitionState::successful_handover;
   }
 
@@ -74,6 +80,7 @@ class CaptiveNetworkTransition final {
       std::numeric_limits<core::MonotonicTimeMs>::max();
 
   CaptiveTransitionState state_{CaptiveTransitionState::inactive};
+  CaptiveTransitionState return_state_{CaptiveTransitionState::inactive};
   CandidateFailure last_failure_{CandidateFailure::none};
   NetworkProfileStatus validation_status_{NetworkProfileStatus::ok};
   core::MonotonicTimeMs next_action_ms_{kNoDeadline};

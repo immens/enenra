@@ -838,22 +838,51 @@ second sensor pipeline or a new owner of station truth:
   validation or mutate storage directly.
 
 Captive access uses one small activation state rather than a general provisioning orchestrator. Missing
-station configuration or explicit local recovery starts AP; ordinary station loss does not. A candidate
-station profile is tried while AP remains available, becomes accepted only after association and usable
-IP configuration, and leaves the previous profile untouched on failure. Success begins a fixed 120-second
-handover before AP shutdown. An activation otherwise has no lifetime timer and ends only through confirmed
-stop or successful handover. AP+STA temporarily share the ESP32-S3 radio/channel and current passphrase.
+station configuration or explicit local recovery starts AP; ordinary station loss does not. When a
+candidate trial originates there, AP remains available and the transition records that captive access was
+the pre-trial state. Failure returns to that state; success begins the fixed 120-second handover before AP
+shutdown. An activation otherwise has no lifetime timer and ends only through confirmed stop or successful
+handover. AP+STA temporarily share the ESP32-S3 radio/channel and current passphrase.
 Two AP associations, six shared HTTP connections, and one serialized mutation bound the reachable work.
+The target HTTP adapter enables ESP-IDF's bounded least-recently-used session eviction: a browser's stale
+HTTP/1.1 sockets from a disappeared STA address cannot consume all six slots and prevent a fresh request
+after rollback, while the connection limit and single server task remain unchanged.
 
 The station profile is a bounded value contract, not an ESP-IDF structure. Pure validation rejects an
-invalid DHCP/static generation before any radio mutation. A syntactically valid candidate then has a
-30-second monotonic trial bound; explicit association, authentication, or IP rejection completes earlier.
-A usable IP makes the fixed candidate available to the configuration owner; only its successful atomic
-commit promotes it and starts the separate 120-second AP handover. Commit failure restores the former
-accepted profile and captive path. Ordinary reconnect uses the fixed immediate/1/2/4/8/16/30-second
-schedule and remains independent of captive activation. SNTP selects exactly one source tier—an explicit
+invalid DHCP/static generation before any radio mutation. A syntactically valid candidate from captive or
+LAN access then has a 30-second monotonic trial bound; explicit association, authentication, or IP rejection
+completes earlier. The transition retains its pre-trial captive state. A LAN-origin trial does not start an
+AP. A usable IP makes the fixed candidate available to the configuration owner; only its successful atomic
+commit promotes it, and the separate 120-second handover starts only when captive access was already active.
+Failure restores the former accepted station and any pre-existing captive path. The target adapter tracks
+an outstanding/associated station connection separately from whether the STA interface is configured, so
+rollback does not issue a second disconnect after an explicit candidate failure and abort the accepted
+profile's new connection attempt. Ordinary reconnect uses
+the fixed immediate/1/2/4/8/16/30-second schedule and remains independent of captive activation. SNTP
+selects exactly one source tier—an explicit
 list when present, otherwise the firmware default. An explicit local-only policy cannot silently become an
 outbound public query, and DHCP does not replace that policy.
+
+`NetworkConfigurationTransaction` implements that promotion boundary without becoming another settings or
+provisioning owner. It accepts one candidate plus the client's expected configuration generation, delegates
+the trial to `NetworkRuntime`, and only after usable IP builds the four network `SettingUpdate` values for
+the shared `ConfigurationService`. It rechecks the generation before commit, reports fixed operation/state/
+failure data without secrets, and directs the runtime to accept or restore its candidate from the atomic
+configuration result. The station task is the sole owner. The implemented Web bridge uses one fixed
+depth-one `NetworkConfigurationMailbox`: the HTTP task reserves a complete candidate, expected revision,
+and client-generated secret-free correlation value
+under a target-owned static mutex, sends the identifying `202` response, and only then releases the request
+to the station task. A failed response cancels the reservation without radio mutation, preventing the STA
+path from disappearing before the client learns which operation to observe. The station task consumes the
+released request and exclusively advances the transaction, and either side may copy only the latest
+secret-free observation. Busy work is rejected rather than queued; no FreeRTOS type enters the public
+contract and no passphrase enters the observation.
+Before POST, the bundled client retains only the fresh correlation value, mutation kind, and local start
+time in browser session storage; a successfully received `202` adds the server request identifier. Because
+the secret-free latest-operation projection echoes that correlation value, a client whose TCP response was
+lost during STA reconfiguration can resume bounded polling and identify exactly its own operation after LAN
+recovery. The receipt is neither authorization nor a server-side session and is cleared on success, failure,
+rejection, mismatch, or bounded registration timeout.
 
 The implemented trend flow is deliberately shorter than the presentation flow. A successful
 `StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
@@ -894,11 +923,16 @@ login roles. A setting's disclosure level does not change its validation, persis
 Secret descriptors are write-only through every presentation contract: clients may observe only whether a
 secret is configured, never its stored plaintext or a recoverable representation.
 
-The Web client keeps a bounded draft and submits the largest coherent dirty setting set with the expected
-configuration revision. One password prompt authorizes that complete request; the registry accepts and
-commits the complete validated generation or none of it. Network-disrupting changes, owner-password
-replacement, firmware update, maintenance/destructive actions, and locally confirmed controls remain
-separate transactions because their execution or confirmation semantics differ. No login, account name,
+The Web client keeps bounded drafts and submits the largest coherent dirty setting set with the expected
+configuration revision. One owner-password prompt, when authority is configured, authorizes each complete
+request; the registry accepts and commits the validated generation or none of it. Network editing is split
+at its secret boundary. The credential transaction carries a complete replacement SSID/passphrase/hidden
+tuple and preserves the accepted IP/time profile. The profile transaction carries DHCP/static IPv4,
+gateway/DNS, and explicit/default SNTP policy; firmware merges it with the authoritative credentials without
+returning or accepting the station passphrase from the browser. Each operation publishes one secret-free
+trial/commit result. Network-disrupting changes, owner-password replacement, firmware update,
+maintenance/destructive actions, and locally confirmed controls remain separate transactions because their
+execution or confirmation semantics differ. No login, account name,
 cookie, bearer token, or server session exists. Before an owner password is set, mutation authority is
 intentionally open on the reachable local interface and every page keeps a prominent warning visible.
 State-changing routes still require bounded JSON, a project header, same-origin/host checks, and no
@@ -919,9 +953,10 @@ recurring task is introduced. Busy/locked requests return `429 Retry-After` with
 failure sequence and timer are fixed and volatile, so an attacker cannot create per-IP memory growth or
 flash wear. Password and derived buffers are fixed, request-scoped, and explicitly zeroized.
 
-Password creation, authenticated replacement/removal, and local recovery are different operations. An
-absent verifier permits creation with only the new password; a present verifier requires the current
-password for replacement/removal. A malformed record fails closed. Local diagnostics may clear only the
+Password creation, authenticated replacement, and local recovery are different operations. An absent
+verifier permits creation with only the new password; a present verifier requires the current password for
+replacement. No ordinary remote route clears a verifier or deliberately restores open mutation authority.
+A malformed record fails closed. Local diagnostics may clear only the
 verifier after a continuous three-second local confirmation followed by a second explicit confirmation;
 network, configuration, profile, and inventory state remain intact and the open-authority warning returns.
 Factory reset also clears it. This path discloses no old secret and creates no remote recovery backdoor. A
@@ -930,22 +965,32 @@ eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does no
 authority after association.
 
 The implemented Web slice has three boundaries. `web_status` contains host-tested, allocation-free
-station/history/configuration/system-health/platform-diagnostics encoders plus the strict owner-password
-request parser, anti-forgery policy, service call, and HTTP-result mapping. Generic setting types are
+station/history/configuration/system-health/platform-diagnostics encoders plus strict owner-password,
+ordinary-configuration, and network request schemas, anti-forgery policy, service calls, and HTTP-result
+mapping. One private
+complementary `JsonReader`/`JsonWriter` pair owns bounded JSON lexical decoding/encoding and exact escape
+handling; endpoint code retains explicit schema ownership rather than building a DOM or reflection layer.
+Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-eleven handlers, one 404-to-root captive fallback, four static mutexes, bounded latest/request copies, and
-one 896-byte password request scratch buffer within an 18 KiB compile-time adapter bound. It validates
+fifteen handlers, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
+compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
-zeroizes the complete scratch body through that service on every exit. Three separate routes create,
-replace, or remove the verifier; no route mutates ordinary configuration or performs remote recovery.
+zeroizes each complete secret-bearing scratch body through that service on every exit. Two routes create or
+replace the verifier; one ordinary-configuration route submits eligible settings; two network routes submit
+credential and IP/time-profile changes through one shared operation observer; no route performs remote
+recovery.
 System-health reads project current secret-free authority directly from `owner_auth` and add a local
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
 `/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`, and
-`/api/diagnostics/platform`; deterministic generated gzip arrays enter flash but not source control. Every
-page renders the open-authority prompt, while Settings owns uncontrolled create/replace/remove forms and
-clears them after a transmitted request.
+`/api/diagnostics/platform`, `/api/configuration-operation`, `/api/network/credentials`,
+`/api/network/profile`, and `/api/network/configuration-operation`; deterministic generated gzip arrays
+enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
+create/replace owner-password controls, one descriptor-driven device-preferences transaction,
+and separate credential and IP/time forms in one vertical reading order. It clears submitted secrets after
+each transaction.
 
 Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
@@ -960,8 +1005,9 @@ unconfigured state. The system-health endpoint projects one fixed startup/persis
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
 station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Target locks cover fixed
 copies only, use bounded waits, and are never held across socket I/O. Preact tiles, the one uPlot chart,
-the separate system-fault/open-authority banners, the read-only ordinary/expert configuration projection,
-the owner-password controls, and the dedicated Diagnostics view render in the browser; firmware retains
+the separate system-fault/open-authority banners, the ordinary/expert configuration projection and
+eligible preferences editor, the owner-password controls, and the dedicated Diagnostics view render in
+the browser; firmware retains
 compressed assets and fixed adapter/service state. Exact payload schemas and resource evidence are in
 `WEB_API.md`.
 
@@ -983,11 +1029,12 @@ Maintained-release credential acceptance and its at-rest protection claim remain
 target procedure/evidence in `Q-SEC-003`. The default development image remains intentionally plaintext,
 identifies itself as such, and may exercise persisted development credentials under `DEC-127`.
 
-The implemented registry owns variable-length setting values in one fixed byte arena. Every enabled
-component contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums
-the profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length.
-Disabling RGB or network support therefore removes both the implementation and its exact fixed-storage
-contribution without a hand-maintained product-wide maximum. Schema 2 persists one complete generation
+The implemented registry owns variable-length setting values in one fixed byte arena. Every setting owner
+contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums the product
+profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length. RGB and
+networking are mandatory product services in the maintained composition, while disabling a driver or the
+temporary OLED removes only that optional source graph. Registry capacity still derives from owner
+metadata rather than a hand-maintained product-wide maximum. Schema 2 persists one complete generation
 with explicit record/value lengths and CRC.
 
 RGB contributes the live `indicator.brightness_level` enum. Network support contributes exactly one
@@ -1006,8 +1053,17 @@ update rebuilds and validates the complete snapshot, applies it, persists it, an
 generation if persistence fails. The ordinary development profile now composes the private ESP-IDF
 station/AP/IP adapter, host-tested coordinator, Web client/HTTP adapter, and volatile history
 with explicitly plaintext project storage. Network defaults remain unconfigured/DHCP and therefore start
-captive access on a clean generation. Owner-password mutations are enabled; ordinary configuration
-mutation and HMAC/eFuse provisioning remain absent.
+captive access on a clean generation. Owner-password, generic eligible live-configuration, and split
+credential/profile network mutations are enabled; HMAC/eFuse provisioning remains absent.
+
+The generic configuration-mutation adapter accepts only enabled live, non-secret, non-structured settings
+without a separately owned workflow. Its strict parser copies decoded values into one fixed request-owned
+arena and rejects unknown, duplicate, ineligible, malformed, or descriptor-invalid inputs. The HTTP task
+authorizes and reserves one depth-one request, sends the correlated acceptance receipt, and only then
+releases it. The station task converts that fixed batch into borrowed `SettingUpdate` views and invokes
+`ConfigurationService`; the resulting status preserves revision conflict, validation, apply, persistence-
+rollback, and rollback-failure distinctions. A secret-free latest-operation projection lets the bundled
+client correlate a lost acceptance response without retaining the owner password or submitted values.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -1047,8 +1103,8 @@ The following accepted or deferred paths remain outside the currently implemente
 - the final common populated-bus discovery/recovery service;
 - display, touch/input, screen navigation, and rendering;
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
-- RTC propagation from synchronized MCU wall time, owner authorization, and configuration mutations in
-  the common local Web UI;
+- RTC propagation from synchronized MCU wall time and future configuration families still blocked by
+  their open contracts;
 - MQTT telemetry and the Open-Meteo-backed external-weather service;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.

@@ -70,7 +70,10 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
   if (initialized()) {
     return true;
   }
+  // Kconfig constrains this board GPIO to the ESP32-S3 range [0, 48]. Clang's generic enum
+  // model does not see the target-specific upper enumerators while analysing this cast.
   const rmt_tx_channel_config_t channel_config{
+      // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
       .gpio_num = static_cast<gpio_num_t>(CONFIG_ENENRA_RGB_DATA_GPIO),
       .clk_src = RMT_CLK_SRC_DEFAULT,
       .resolution_hz = kResolutionHz,

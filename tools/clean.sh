@@ -46,6 +46,7 @@ clean_cmake_objects() {
 }
 
 clean_idf_tree "${firmware_root}/build" true
+rm -f -- "${firmware_root}/sdkconfig" "${firmware_root}/sdkconfig.old"
 clean_idf_tree "${firmware_root}/build-clang" true
 clean_idf_tree "${project_root}/build-profile-default" true
 clean_idf_tree "${project_root}/build-profile-no-sensors" true

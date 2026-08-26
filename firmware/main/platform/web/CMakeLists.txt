@@ -5,6 +5,8 @@ idf_component_register(
     REQUIRES diagnostics esp_http_server esp_timer freertos owner_auth web_status
 )
 
+enenra_enable_diagnostic_logging(${COMPONENT_LIB})
+
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

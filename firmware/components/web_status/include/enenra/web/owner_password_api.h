@@ -21,7 +21,6 @@ inline constexpr std::string_view kMutationRequestHeaderValue{"1"};
 enum class OwnerPasswordTransaction : std::uint8_t {
   create,
   replace,
-  remove,
 };
 
 enum class OwnerPasswordParseStatus : std::uint8_t {
@@ -41,7 +40,7 @@ struct ParsedOwnerPasswordRequest {
   std::span<const std::uint8_t> new_password;
 };
 
-/// Strictly parses one of the three accepted JSON object schemas and decodes JSON strings in place.
+/// Strictly parses one of the two accepted JSON object schemas and decodes JSON strings in place.
 ///
 /// Unknown or duplicate fields, trailing data, non-string values, invalid JSON escapes, and fields
 /// that decode beyond the owner-password bound fail closed.
@@ -59,7 +58,7 @@ enum class WebMutationGuardStatus : std::uint8_t {
 };
 
 struct WebMutationMetadata {
-  bool post_method{};
+  bool method_allowed{};
   std::string_view content_type;
   std::string_view request_header;
   std::optional<std::string_view> host;
@@ -69,6 +68,23 @@ struct WebMutationMetadata {
 /// Applies the common non-simple JSON and same-origin guard before parsing or authorization.
 [[nodiscard]] WebMutationGuardStatus validate_web_mutation(
     const WebMutationMetadata& metadata) noexcept;
+
+enum class WebMutationAuthorizationStatus : std::uint8_t {
+  authorized,
+  authentication_failed,
+  too_many_requests,
+  temporarily_unavailable,
+};
+
+struct WebMutationAuthorizationResult {
+  WebMutationAuthorizationStatus status{WebMutationAuthorizationStatus::temporarily_unavailable};
+  std::uint32_t retry_after_seconds{};
+};
+
+/// Applies the common owner-password authority and volatile throttle contract.
+[[nodiscard]] WebMutationAuthorizationResult authorize_web_mutation(
+    auth::OwnerCredentialService& service, std::span<const std::uint8_t> owner_password,
+    core::MonotonicTimeMs now_ms) noexcept;
 
 enum class OwnerPasswordHttpStatus : std::uint8_t {
   ok,
@@ -91,6 +107,7 @@ struct OwnerPasswordHttpResult {
 
 [[nodiscard]] const char* to_string(OwnerPasswordParseStatus status) noexcept;
 [[nodiscard]] const char* to_string(WebMutationGuardStatus status) noexcept;
+[[nodiscard]] const char* to_string(WebMutationAuthorizationStatus status) noexcept;
 [[nodiscard]] const char* to_string(OwnerPasswordHttpStatus status) noexcept;
 
 }  // namespace enenra::web
