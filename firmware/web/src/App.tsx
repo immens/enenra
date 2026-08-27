@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
   fetchInventoryDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
+  fetchSystemTime, fetchTimeZoneCatalog,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
@@ -10,7 +11,7 @@ import { SettingsView } from './SettingsView';
 import type {
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
   InventoryDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
-  StationResponse, SystemHealthResponse,
+  StationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
 
 const metricOrder = [
@@ -90,6 +91,9 @@ export function App() {
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
+  const [systemTime, setSystemTime] = useState<SystemTimeResponse>();
+  const [timeZoneCatalog, setTimeZoneCatalog] = useState<TimeZoneCatalogResponse>();
+  const [timeZoneCatalogError, setTimeZoneCatalogError] = useState<string>();
   const [diagnosticEvents, setDiagnosticEvents] = useState<DiagnosticEventsResponse>();
   const [driverInputDiagnostics, setDriverInputDiagnostics] =
     useState<DriverInputDiagnosticsResponse>();
@@ -159,6 +163,8 @@ export function App() {
         // consuming the complete six-socket browser budget without increasing response latency.
         const platformResult = await settle(fetchPlatformDiagnostics());
         if (stopped) return;
+        const timeResult = await settle(fetchSystemTime());
+        if (stopped) return;
         const eventResult = await settle(fetchDiagnosticEvents());
         if (stopped) return;
         const inputResult = await settle(fetchDriverInputDiagnostics());
@@ -167,6 +173,9 @@ export function App() {
         if (stopped) return;
         if (platformResult.status === 'fulfilled' && platformResult.value.value) {
           setPlatformDiagnostics(platformResult.value.value);
+        }
+        if (timeResult.status === 'fulfilled' && timeResult.value.value) {
+          setSystemTime(timeResult.value.value);
         }
         if (eventResult.status === 'fulfilled' && eventResult.value.value) {
           setDiagnosticEvents(eventResult.value.value);
@@ -177,7 +186,7 @@ export function App() {
         if (inventoryResult.status === 'fulfilled' && inventoryResult.value.value) {
           setInventoryDiagnostics(inventoryResult.value.value);
         }
-        const failures = [platformResult, eventResult, inputResult, inventoryResult]
+        const failures = [platformResult, timeResult, eventResult, inputResult, inventoryResult]
           .filter((result) => result.status === 'rejected')
           .map((result) => result.status === 'rejected' && result.reason instanceof Error
             ? result.reason.message : 'Diagnostics unavailable');
@@ -254,6 +263,29 @@ export function App() {
       stopped = true;
     };
   }, [page, configurationRefresh]);
+
+  useEffect(() => {
+    if (page !== 'settings' || timeZoneCatalog !== undefined) return;
+    let stopped = false;
+    const load = async () => {
+      try {
+        const update = await fetchTimeZoneCatalog();
+        if (stopped) return;
+        if (update.value) setTimeZoneCatalog(update.value);
+        setTimeZoneCatalogError(undefined);
+      } catch (reason) {
+        if (!stopped) {
+          setTimeZoneCatalogError(
+            reason instanceof Error ? reason.message : 'Time-zone catalogue unavailable',
+          );
+        }
+      }
+    };
+    void load();
+    return () => {
+      stopped = true;
+    };
+  }, [page, timeZoneCatalog]);
 
   useEffect(() => {
     let stopped = false;
@@ -370,6 +402,8 @@ export function App() {
     </section>
     </> : page === 'settings' ? <SettingsView
       configuration={configuration}
+      timeZoneCatalog={timeZoneCatalog}
+      timeZoneCatalogError={timeZoneCatalogError}
       error={configurationError}
       expert={expert}
       authority={systemHealth?.subsystems.authentication.authority}
@@ -386,6 +420,7 @@ export function App() {
       inventory={inventoryDiagnostics}
       devices={station?.devices}
       system={systemHealth}
+      time={systemTime}
       error={platformError}
       loading={platformLoading}
       onRefresh={() => setDiagnosticRefresh((value) => value + 1)}

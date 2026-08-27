@@ -8,11 +8,13 @@ import { DevicePreferencesForm } from './DevicePreferencesForm';
 import { NetworkSettingsForm } from './NetworkSettingsForm';
 import { PasswordInput } from './PasswordInput';
 import type {
-  ConfigurationResponse, SystemHealthResponse,
+  ConfigurationResponse, SystemHealthResponse, TimeZoneCatalogResponse,
 } from './types';
 
 interface SettingsViewProps {
   configuration?: ConfigurationResponse;
+  timeZoneCatalog?: TimeZoneCatalogResponse;
+  timeZoneCatalogError?: string;
   error?: string;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
@@ -42,7 +44,8 @@ const passwordFailureText = (reason: unknown) => {
 };
 
 export function SettingsView({
-  configuration, error, expert, authority, onExpertChange, onAuthorityChanged,
+  configuration, timeZoneCatalog, timeZoneCatalogError, error, expert, authority,
+  onExpertChange, onAuthorityChanged,
   onConfigurationChanged,
 }: SettingsViewProps) {
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -159,6 +162,8 @@ export function SettingsView({
 
       {configuration?.state === 'ready' && <DevicePreferencesForm
         configuration={configuration}
+        timeZoneCatalog={timeZoneCatalog}
+        timeZoneCatalogError={timeZoneCatalogError}
         expert={expert}
         authority={authority}
         onConfigurationChanged={onConfigurationChanged}

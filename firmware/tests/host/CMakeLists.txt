@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 project(enenra_host_tests LANGUAGES CXX)
 
 include(CTest)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(ENENRA_HOST_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -69,8 +70,8 @@ target_compile_definitions(enenra_core_host PUBLIC
     ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
     ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
-    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=5
-    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=881
+    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=6
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=945
 )
 enenra_configure_host_target(enenra_core_host)
 
@@ -119,6 +120,28 @@ target_include_directories(network_service_host PUBLIC
 target_link_libraries(network_service_host PUBLIC enenra_core_host)
 enenra_configure_host_target(network_service_host)
 
+set(time_zone_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/time_zone_catalog.cpp")
+add_custom_command(
+    OUTPUT "${time_zone_generated}"
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../tools/generate-time-zone-table.py"
+        --input "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/data/iana_posix_tz.csv"
+        --output "${time_zone_generated}"
+    DEPENDS
+        "${CMAKE_CURRENT_LIST_DIR}/../../../tools/generate-time-zone-table.py"
+        "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/data/iana_posix_tz.csv"
+    VERBATIM
+)
+file(GLOB system_time_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/system_time/*.cpp"
+)
+add_library(system_time_host STATIC ${system_time_sources} "${time_zone_generated}")
+target_include_directories(system_time_host PUBLIC
+    ../../components/system_time/include
+)
+target_link_libraries(system_time_host PUBLIC enenra_core_host)
+enenra_configure_host_target(system_time_host)
+
 file(GLOB trend_history_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/trend_history/trend_history/*.cpp"
 )
@@ -142,6 +165,7 @@ target_link_libraries(web_status_host PUBLIC
     enenra_core_host
     network_service_host
     owner_auth_host
+    system_time_host
     trend_history_host
 )
 enenra_configure_host_target(web_status_host)
@@ -221,6 +245,7 @@ add_subdirectory(components/rgb_status)
 add_subdirectory(components/ssd1306_summary)
 add_subdirectory(components/network_service)
 add_subdirectory(components/owner_auth)
+add_subdirectory(components/system_time)
 add_subdirectory(components/trend_history)
 add_subdirectory(components/web_status)
 add_subdirectory(components/sensirion_i2c)

@@ -4,6 +4,9 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| WEB-TIME-ZONE-SELECTOR-01 | On-demand streamed build-pinned IANA catalogue and exact native Settings selector |
+| SYSTEM-TIME-01 | Pinned generated IANA catalogue, shared UTC wall-clock service, additive configuration migration, Web diagnostics, and history anchor |
+| REQ-TIME-WEATHER-PROFILE-01 | UTC/system-time-zone ownership and a bounded default-disabled presentation-only Open-Meteo profile |
 | WEB-INVENTORY-CONTROL-01 | Authorized rescan/proposal decision through station-owned `SystemControl`, restart-safe client correlation, and target-verified reject/accept flows |
 | INVENTORY-DIAGNOSTICS-01 | Complete accepted-versus-observed inventory snapshot, bounded diagnostics API, and generated-Web projection |
 | DRIVER-INPUT-DIAGNOSTICS-01 | Profile-sized applied-input snapshot, bounded diagnostics API, and generated-Web projection with target-verified provenance |

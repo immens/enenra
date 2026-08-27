@@ -68,6 +68,7 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::network_station_profile:
       return true;
     case core::SettingId::indicator_brightness_level:
+    case core::SettingId::system_time_zone:
       return false;
   }
   return false;
@@ -321,6 +322,7 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::network_station_ssid:
     case core::SettingId::network_station_passphrase:
     case core::SettingId::network_station_hidden:
+    case core::SettingId::system_time_zone:
       return false;
   }
   return false;
@@ -581,12 +583,10 @@ ConfigurationMutationSubmitResult ConfigurationMutationMailbox::submit(
   const std::uint64_t request_id =
       last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
   last_request_id_ = request_id;
-  pending_ = {
-      .updates = updates,
-      .request_id = request_id,
-      .expected_revision = expected_revision,
-      .client_request_id = client_request_id,
-  };
+  pending_.updates = updates;
+  pending_.request_id = request_id;
+  pending_.expected_revision = expected_revision;
+  pending_.client_request_id = client_request_id;
   snapshot_ = {
       .state = ConfigurationMutationSubmissionState::queued,
       .status = ConfigurationMutationStatus::none,

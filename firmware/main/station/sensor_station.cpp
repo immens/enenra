@@ -33,6 +33,8 @@
 #include "enenra/network/network_runtime.h"
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/presentation/rgb_led.h"
+#include "enenra/time/system_time.h"
+#include "enenra/time/time_configuration.h"
 #include "enenra/web/status_runtime.h"
 #include "platform/configuration_nvs.h"
 #include "platform/esp_i2c_bus.h"
@@ -40,6 +42,7 @@
 #include "platform/network/esp_wifi_platform.h"
 #include "platform/owner_credential_nvs.h"
 #include "platform/owner_password_crypto.h"
+#include "platform/posix_wall_clock_platform.h"
 #include "platform/project_nvs_partition.h"
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
@@ -785,14 +788,20 @@ struct DriverSlot {
 
 class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
-  explicit StationConfigurationApplier(presentation::RgbStatusOutput& output) noexcept
-      : output_(&output) {}
+  StationConfigurationApplier(presentation::RgbStatusOutput& output,
+                              time::WallClockService& wall_clock) noexcept
+      : output_(&output), wall_clock_(&wall_clock) {}
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
     std::uint8_t value{};
+    time::TimeZoneName time_zone{};
     if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
                                      value) ||
-        value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright)) {
+        value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright) ||
+        !time::read_configured_time_zone(snapshot, time_zone)) {
+      return false;
+    }
+    if (wall_clock_->apply_time_zone(time_zone.view()) != time::TimeZoneApplyStatus::applied) {
       return false;
     }
     output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
@@ -802,6 +811,7 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
 
  private:
   presentation::RgbStatusOutput* output_{};
+  time::WallClockService* wall_clock_{};
 };
 
 // Keep the bounded lifetime orchestration state in static storage rather than on the station/main
@@ -817,11 +827,13 @@ struct StationRuntime {
   NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
   presentation::RgbStatusOutput rgb_output{};
+  PosixWallClockPlatform wall_clock_platform{};
+  time::WallClockService wall_clock{wall_clock_platform};
   core::ConfigurationRegistry configuration_registry{};
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-  StationConfigurationApplier configuration_applier{rgb_output};
+  StationConfigurationApplier configuration_applier{rgb_output, wall_clock};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
@@ -1025,6 +1037,39 @@ void publish_network_bootstrap(StationRuntime& runtime,
 #endif
 }
 
+void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
+  bool changed = false;
+  if (network_state.sntp_state == network::SntpSynchronizationState::synchronized &&
+      network_state.last_sntp_success_unix_seconds > 0) {
+    changed = runtime.wall_clock.observe_synchronization({
+        .source = time::WallClockSource::sntp,
+        .utc_unix_seconds = network_state.last_sntp_success_unix_seconds,
+        .observed_ms = now_ms,
+    });
+  } else if (network_state.sntp_state == network::SntpSynchronizationState::failed) {
+    changed = runtime.wall_clock.observe_failure({
+        .source = time::WallClockSource::sntp,
+        .detail = network_state.last_sntp_failure_detail,
+        .observed_ms = now_ms,
+    });
+  }
+  const time::WallClockSnapshot snapshot = runtime.wall_clock.snapshot(now_ms);
+  web::publish_system_time(snapshot);
+  if (!changed) {
+    return;
+  }
+  const std::string_view result = time::to_string(snapshot.last_result);
+  const esp_log_level_t level = snapshot.last_result == time::WallClockSynchronizationResult::failed
+                                    ? ESP_LOG_WARN
+                                    : ESP_LOG_INFO;
+  ESP_LOG_LEVEL(level, kStationLogTag,
+                "event=system_time.synchronization result=%.*s source=sntp "
+                "utc_unix_seconds=%" PRId64 " detail=0x%08" PRIX32,
+                static_cast<int>(result.size()), result.data(), snapshot.utc_unix_seconds,
+                snapshot.last_detail);
+}
+
 // Keep the network transaction's comparatively large status formatting frame out of the
 // fixed-stack station loop. This boundary runs at the low-rate network service cadence.
 // ESP-IDF logging macros expand to nested level checks around the bounded transaction states.
@@ -1063,6 +1108,7 @@ void publish_network_bootstrap(StationRuntime& runtime,
   }
   runtime.network_runtime.service(now_ms);
   runtime.network_configuration_transaction.service(now_ms);
+  service_system_time(runtime, now_ms);
   const network::NetworkConfigurationOperationSnapshot& operation =
       runtime.network_configuration_transaction.snapshot();
   web::publish_network_configuration_operation(operation);
@@ -2263,6 +2309,9 @@ void run_sensor_station() noexcept {
     registration = presentation::register_rgb_configuration(runtime.configuration_registry,
                                                             product_brightness);
     if (registration == core::ConfigurationRegistryStatus::ok) {
+      registration = time::register_time_configuration(runtime.configuration_registry);
+    }
+    if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = network::register_network_configuration(runtime.configuration_registry);
     }
     if (registration == core::ConfigurationRegistryStatus::ok) {
@@ -2270,6 +2319,7 @@ void run_sensor_station() noexcept {
           runtime.configuration_service.initialize();
       configuration_healthy =
           configuration == core::ConfigurationInitializeStatus::ready_stored ||
+          configuration == core::ConfigurationInitializeStatus::ready_migrated ||
           configuration == core::ConfigurationInitializeStatus::ready_defaults_persisted;
       const std::string_view configuration_name = core::to_string(configuration);
       const std::string_view load_name =
@@ -2328,11 +2378,12 @@ void run_sensor_station() noexcept {
   }
 #endif
   const bool network_ready = initialize_network(runtime);
+  const time::WallClockSnapshot initial_time = runtime.wall_clock.snapshot(monotonic_ms());
   if (!network_ready ||
       !web::start_status_server(runtime.trend_history, runtime.significant_events,
                                 runtime.owner_credential_service, runtime.configuration_registry,
                                 runtime.configuration_service.current(), runtime.system_health,
-                                runtime.network_names)) {
+                                initial_time, runtime.network_names)) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
 

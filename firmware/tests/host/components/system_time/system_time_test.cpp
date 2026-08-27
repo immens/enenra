@@ -1,0 +1,111 @@
+#include "enenra/time/system_time.h"
+
+#include <cstdint>
+#include <string_view>
+
+#include "doctest/doctest.h"
+#include "enenra/core/configuration.h"
+#include "enenra/time/time_configuration.h"
+#include "enenra/time/time_zone_catalog.h"
+
+namespace {
+
+class FakePlatform final : public enenra::time::IWallClockPlatform {
+ public:
+  [[nodiscard]] enenra::time::TimePlatformResult apply_time_zone(
+      const std::string_view posix_rule) noexcept override {
+    last_rule = posix_rule;
+    ++apply_count;
+    return next_result;
+  }
+
+  std::string_view last_rule;
+  enenra::time::TimePlatformResult next_result{.ok = true};
+  std::uint32_t apply_count{};
+};
+
+}  // namespace
+
+TEST_CASE("pinned catalogue resolves canonical names and backward aliases") {
+  using enenra::time::lookup_time_zone;
+  CHECK_EQ(enenra::time::time_zone_catalog_version(), "2026c");
+  CHECK_EQ(enenra::time::time_zone_catalog_size(), 597U);
+  CHECK_EQ(enenra::time::time_zone_catalog_name(0U), "Africa/Abidjan");
+  CHECK_EQ(enenra::time::time_zone_catalog_name(596U), "Zulu");
+  CHECK(enenra::time::time_zone_catalog_name(597U).empty());
+  CHECK_EQ(lookup_time_zone("Etc/UTC").posix_rule, "UTC0");
+  CHECK_EQ(lookup_time_zone("Europe/Moscow").posix_rule, "MSK-3");
+  CHECK_EQ(lookup_time_zone("W-SU").posix_rule, "MSK-3");
+  CHECK_EQ(lookup_time_zone("America/New_York").posix_rule, "EST5EDT,M3.2.0,M11.1.0");
+  CHECK_FALSE(lookup_time_zone("Europe/Unknown").found);
+}
+
+TEST_CASE("time-zone setting is bounded validated and defaults to UTC") {
+  enenra::core::ConfigurationRegistry registry;
+  CHECK_EQ(enenra::time::register_time_configuration(registry),
+           enenra::core::ConfigurationRegistryStatus::ok);
+  enenra::core::ConfigurationSnapshot snapshot;
+  CHECK_EQ(registry.defaults(snapshot), enenra::core::ConfigurationValidationStatus::ok);
+  enenra::time::TimeZoneName name;
+  CHECK(enenra::time::read_configured_time_zone(snapshot, name));
+  CHECK_EQ(name.view(), "Etc/UTC");
+
+  snapshot.clear();
+  constexpr std::string_view invalid{"Europe/Unknown"};
+  CHECK(snapshot.append(enenra::core::SettingId::system_time_zone,
+                        enenra::core::SettingValueType::utf8_text,
+                        {reinterpret_cast<const std::uint8_t*>(invalid.data()), invalid.size()}));
+  CHECK_EQ(registry.validate(snapshot), enenra::core::ConfigurationValidationStatus::invalid_value);
+}
+
+TEST_CASE("wall-clock state keeps valid time across a later synchronization failure") {
+  FakePlatform platform;
+  enenra::time::WallClockService service{platform};
+  CHECK_EQ(service.apply_time_zone("Europe/Moscow"), enenra::time::TimeZoneApplyStatus::applied);
+  CHECK_EQ(platform.last_rule, "MSK-3");
+  CHECK_FALSE(service.observe_synchronization({
+      .source = enenra::time::WallClockSource::none,
+      .utc_unix_seconds = 100,
+      .observed_ms = 10,
+  }));
+  CHECK(service.observe_synchronization({
+      .source = enenra::time::WallClockSource::sntp,
+      .utc_unix_seconds = 1'700'000'000,
+      .observed_ms = 1'000,
+  }));
+
+  auto snapshot = service.snapshot(3'750);
+  CHECK_EQ(snapshot.validity, enenra::time::WallClockValidity::valid);
+  CHECK_EQ(snapshot.source, enenra::time::WallClockSource::sntp);
+  CHECK_EQ(snapshot.utc_unix_seconds, 1'700'000'002);
+  CHECK_EQ(snapshot.synchronization_age_ms, 2'750U);
+  CHECK_EQ(snapshot.time_zone.view(), "Europe/Moscow");
+
+  CHECK(service.observe_failure({
+      .source = enenra::time::WallClockSource::sntp,
+      .detail = 42U,
+      .observed_ms = 4'000,
+  }));
+  snapshot = service.snapshot(4'500);
+  CHECK_EQ(snapshot.validity, enenra::time::WallClockValidity::valid);
+  CHECK_EQ(snapshot.last_result, enenra::time::WallClockSynchronizationResult::failed);
+  CHECK_EQ(snapshot.last_detail, 42U);
+  CHECK_EQ(snapshot.last_attempt_age_ms, 500U);
+  CHECK_FALSE(service.observe_failure({
+      .source = enenra::time::WallClockSource::sntp,
+      .detail = 42U,
+      .observed_ms = 5'000,
+  }));
+}
+
+TEST_CASE("platform failure does not replace the active time-zone name") {
+  FakePlatform platform;
+  enenra::time::WallClockService service{platform};
+  CHECK_EQ(service.apply_time_zone("Etc/UTC"), enenra::time::TimeZoneApplyStatus::applied);
+  platform.next_result = {.ok = false, .detail = 12U};
+  CHECK_EQ(service.apply_time_zone("Europe/Moscow"),
+           enenra::time::TimeZoneApplyStatus::platform_error);
+  CHECK_EQ(service.snapshot(0).time_zone.view(), "Etc/UTC");
+  CHECK_EQ(service.apply_time_zone("Not/AZone"),
+           enenra::time::TimeZoneApplyStatus::unknown_identifier);
+}

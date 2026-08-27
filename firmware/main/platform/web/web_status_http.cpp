@@ -20,6 +20,7 @@
 #include "enenra/web/status_api.h"
 #include "enenra/web/status_runtime.h"
 #include "enenra/web/system_health_api.h"
+#include "enenra/web/system_time_api.h"
 #include "enenra/web/web_assets.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -93,6 +94,8 @@ struct TargetState {
   core::ConfigurationSnapshot request_configuration{};
   core::SystemHealthSnapshot latest_system_health{};
   core::SystemHealthSnapshot request_system_health{};
+  time::WallClockSnapshot latest_system_time{};
+  time::WallClockSnapshot request_system_time{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
   std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body{};
@@ -521,6 +524,15 @@ template <std::size_t Size>
   return true;
 }
 
+[[nodiscard]] bool copy_system_time(TargetState& state, time::WallClockSnapshot& output) noexcept {
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_system_time;
+  give(state.system_health_mutex);
+  return true;
+}
+
 [[nodiscard]] bool capture_significant_events(TargetState& state,
                                               core::SignificantEventRingSnapshot& output) noexcept {
   if (!take(state.significant_events_mutex, kRequestLockWaitTicks)) {
@@ -641,7 +653,8 @@ template <std::size_t Size>
 [[nodiscard]] esp_err_t history_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   HistoryRequestContext context{.state = &state};
-  if (!capture_history(state, context.snapshot)) {
+  if (!capture_history(state, context.snapshot) ||
+      !copy_system_time(state, state.request_system_time)) {
     return send_temporarily_unavailable(request);
   }
   const WebEntityTag entity = history_entity_tag(context.snapshot.revision);
@@ -653,6 +666,9 @@ template <std::size_t Size>
   }
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
+      state.request_system_time.validity == time::WallClockValidity::valid
+          ? &state.request_system_time
+          : nullptr,
       {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
@@ -1071,6 +1087,34 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t system_time_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!copy_system_time(state, state.request_system_time)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_system_time_json(
+      state.request_system_time, {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* const request) noexcept {
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_time_zone_catalog_json({.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] esp_err_t driver_input_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   bool available = false;
@@ -1283,6 +1327,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
                                         const core::ConfigurationRegistry& registry,
                                         const core::ConfigurationSnapshot* const snapshot,
                                         const core::SystemHealthSnapshot& system_health,
+                                        const time::WallClockSnapshot& system_time,
                                         const network::DeviceNetworkNames& network_names) noexcept {
   state.history = &history;
   state.significant_events = &significant_events;
@@ -1294,10 +1339,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     state.latest_configuration = *snapshot;
   }
   state.latest_system_health = system_health;
+  state.latest_system_time = system_time;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 22U;
+  configuration.max_uri_handlers = 24U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1320,7 +1366,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 22> routes{{
+  const std::array<httpd_uri_t, 24> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1369,6 +1415,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .method = HTTP_GET,
        .handler = platform_diagnostics_handler,
        .user_ctx = &state},
+      {.uri = "/api/diagnostics/time",
+       .method = HTTP_GET,
+       .handler = system_time_handler,
+       .user_ctx = &state},
+      {.uri = "/api/time-zones",
+       .method = HTTP_GET,
+       .handler = time_zone_catalog_handler,
+       .user_ctx = &state},
       {.uri = "/api/diagnostics/driver-inputs",
        .method = HTTP_GET,
        .handler = driver_input_diagnostics_handler,
@@ -1410,7 +1464,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=22 captive_fallback=redirect mutations=8");
+      "event=web_status.started connections=6 routes=24 captive_fallback=redirect mutations=8");
 }
 
 }  // namespace
@@ -1421,6 +1475,7 @@ bool start_status_server(history::TrendHistoryService& history,
                          const core::ConfigurationRegistry& registry,
                          const core::ConfigurationSnapshot* const configuration,
                          const core::SystemHealthSnapshot& system_health,
+                         const time::WallClockSnapshot& system_time,
                          const network::DeviceNetworkNames& network_names) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history &&
@@ -1430,7 +1485,7 @@ bool start_status_server(history::TrendHistoryService& history,
   }
   if (!ensure_mutexes(target_state) ||
       !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
-                            configuration, system_health, network_names)) {
+                            configuration, system_health, system_time, network_names)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -1515,6 +1570,14 @@ void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept 
     return;
   }
   target_state.latest_system_health = snapshot;
+  give(target_state.system_health_mutex);
+}
+
+void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_system_time = snapshot;
   give(target_state.system_health_mutex);
 }
 

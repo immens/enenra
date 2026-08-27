@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-08-24
+Last reviewed: 2026-08-27
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -16,6 +16,19 @@ license terms govern each item. See the [project license](README.md#license) for
   may carry their own license notices. See the
   [upstream ESP-IDF 6.0.2 license file](https://github.com/espressif/esp-idf/blob/v6.0.2/LICENSE) and the
   license metadata/notices accompanying the installed SDK and its components.
+
+## IANA Time Zone Database 2026c
+
+- **Use:** authoritative build-time source for the checked-in IANA-name/POSIX-rule snapshot compiled
+  into the system-time catalogue; `tzcode` is used only by the explicit updater and is not shipped.
+- **Source:** <https://data.iana.org/time-zones/releases/> (`tzdata2026c.tar.gz` and
+  `tzcode2026c.tar.gz`).
+- **Pin and integrity:** exact URLs and SHA-256 values are recorded in
+  `tools/update-time-zones.py` and `firmware/components/system_time/data/iana_posix_tz.csv`.
+- **Location:** the reviewed CSV is retained in the repository; generated C++ is build output.
+- **Terms:** IANA tz code and data are public domain unless a listed file says otherwise. The retained
+  upstream notice is `firmware/components/system_time/data/LICENSE-IANA-TZDB`; none of the named
+  BSD-derived files are incorporated into the snapshot or firmware.
 
 ## doctest 2.5.3
 

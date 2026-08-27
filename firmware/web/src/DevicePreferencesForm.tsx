@@ -8,11 +8,13 @@ import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
 import type {
   ConfigurationMutationOperationResponse, ConfigurationMutationValue, ConfigurationResponse,
-  ConfigurationSetting, SystemHealthResponse,
+  ConfigurationSetting, SystemHealthResponse, TimeZoneCatalogResponse,
 } from './types';
 
 interface DevicePreferencesFormProps {
   configuration: ConfigurationResponse;
+  timeZoneCatalog?: TimeZoneCatalogResponse;
+  timeZoneCatalogError?: string;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onConfigurationChanged: () => void;
@@ -20,6 +22,7 @@ interface DevicePreferencesFormProps {
 
 const labels: Record<string, string> = {
   'indicator.brightness_level': 'Indicator brightness',
+  'system.time_zone': 'Time zone',
 };
 
 const editable = (setting: ConfigurationSetting) =>
@@ -109,7 +112,7 @@ const observeOperation = async (clientRequestId: number, requestId?: number) => 
 };
 
 export function DevicePreferencesForm({
-  configuration, expert, authority, onConfigurationChanged,
+  configuration, timeZoneCatalog, timeZoneCatalogError, expert, authority, onConfigurationChanged,
 }: DevicePreferencesFormProps) {
   const settings = useMemo(() => configuration.settings
     .filter(editable)
@@ -214,6 +217,10 @@ export function DevicePreferencesForm({
           <span class="setting-copy">
             <strong>{labels[setting.key] ?? setting.key}</strong>
             <small>Default: {defaultText(setting)} · {setting.disclosure}</small>
+            {setting.key === 'system.time_zone' && <small>{timeZoneCatalogError ??
+              (timeZoneCatalog
+                ? `${timeZoneCatalog.count} IANA zones · ${timeZoneCatalog.catalog_version}`
+                : 'Loading the IANA catalogue…')}</small>}
           </span>
           {setting.type === 'enumerated' && <select
             value={String(draft[setting.key] ?? '')}
@@ -228,7 +235,17 @@ export function DevicePreferencesForm({
             onChange={(event) => update(setting.key, event.currentTarget.checked)}
             disabled={disabled}
           />}
-          {setting.type === 'utf8' && <input
+          {setting.type === 'utf8' && setting.key === 'system.time_zone' && <select
+            value={String(draft[setting.key] ?? '')}
+            onChange={(event) => update(setting.key, event.currentTarget.value)}
+            disabled={disabled || timeZoneCatalog === undefined}
+          >
+            {timeZoneCatalog === undefined && <option value={String(draft[setting.key] ?? '')}>
+              {String(draft[setting.key] ?? 'Catalogue unavailable')}
+            </option>}
+            {timeZoneCatalog?.zones.map((zone) => <option value={zone} key={zone}>{zone}</option>)}
+          </select>}
+          {setting.type === 'utf8' && setting.key !== 'system.time_zone' && <input
             value={String(draft[setting.key] ?? '')}
             minlength={setting.minimum_size}
             maxlength={setting.maximum_size}

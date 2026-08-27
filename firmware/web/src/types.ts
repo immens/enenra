@@ -163,6 +163,29 @@ export interface PlatformDiagnosticsResponse {
   };
 }
 
+export interface SystemTimeResponse {
+  validity: 'unavailable' | 'valid';
+  source: 'none' | 'rtc' | 'sntp' | 'manual';
+  time_zone: string;
+  catalog_version: string;
+  captured_ms: number;
+  utc_unix_seconds: number | null;
+  last_synchronization: {
+    result: 'none' | 'success' | 'failed';
+    source: 'none' | 'rtc' | 'sntp' | 'manual';
+    unix_seconds: number | null;
+    age_ms: number | null;
+    attempt_age_ms: number | null;
+    detail: number;
+  };
+}
+
+export interface TimeZoneCatalogResponse {
+  catalog_version: string;
+  count: number;
+  zones: string[];
+}
+
 export type DiagnosticEventSeverity = 'info' | 'warning' | 'error';
 
 export interface DiagnosticEventRecord {
@@ -294,7 +317,12 @@ export interface HistoryResponse {
   bucket_duration_ms: number;
   oldest_start_ms: number;
   bucket_count: number;
-  wall_time: null;
+  wall_time: null | {
+    captured_ms: number;
+    utc_unix_seconds: number;
+    time_zone: string;
+    source: 'rtc' | 'sntp' | 'manual';
+  };
   metrics: Array<{ id: string; unit: string }>;
   buckets: Array<{
     start_ms: number;

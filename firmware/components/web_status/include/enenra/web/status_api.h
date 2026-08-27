@@ -10,6 +10,7 @@
 
 #include "enenra/core/station_model.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/time/system_time.h"
 
 namespace enenra::web {
 
@@ -78,6 +79,7 @@ enum class WebStatusApiStatus : std::uint8_t {
 /// copied through short reader calls and expire only after overwrite or when the history epoch
 /// changes.
 [[nodiscard]] WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
+                                                     const time::WallClockSnapshot* wall_time,
                                                      JsonChunkSink sink) noexcept;
 
 [[nodiscard]] const char* to_string(WebStatusApiStatus status) noexcept;

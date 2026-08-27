@@ -14,7 +14,8 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 2;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 3;
+inline constexpr std::uint16_t kPreviousConfigurationSchemaVersion = 2;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
@@ -33,6 +34,7 @@ enum class SettingId : std::uint16_t {
   network_station_passphrase = 101,
   network_station_hidden = 102,
   network_station_profile = 103,
+  system_time_zone = 200,
 };
 
 enum class SettingValueType : std::uint8_t {
@@ -135,6 +137,11 @@ class ConfigurationRegistry final {
       ConfigurationSnapshot& output) const noexcept;
   [[nodiscard]] ConfigurationValidationStatus validate(
       const ConfigurationSnapshot& snapshot) const noexcept;
+  /// Migrates an older additive generation by retaining every known valid value and inserting
+  /// current defaults for newly registered settings. Removed/unknown or changed values fail.
+  [[nodiscard]] ConfigurationValidationStatus migrate_additive(
+      const ConfigurationSnapshot& source, std::span<const SettingId> additions,
+      ConfigurationSnapshot& output) const noexcept;
 
  private:
   BoundedVector<SettingDescriptor, kConfigurationSettingCapacity> descriptors_{};
@@ -167,6 +174,7 @@ struct ConfigurationClientReadResult {
 
 enum class ConfigurationCodecStatus : std::uint8_t {
   ok,
+  migration_required,
   invalid_record,
   capacity_exceeded,
   corrupt,
@@ -214,6 +222,7 @@ class IConfigurationStorage {
 enum class ConfigurationLoadStatus : std::uint8_t {
   not_loaded,
   valid,
+  migrated,
   absent,
   invalid,
   corrupt,
@@ -263,6 +272,7 @@ struct SettingUpdate {
 
 enum class ConfigurationInitializeStatus : std::uint8_t {
   ready_stored,
+  ready_migrated,
   ready_defaults_persisted,
   ready_safe_defaults,
   apply_failed,

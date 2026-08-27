@@ -140,6 +140,74 @@ updates the system clock through the common service, while the concrete driver w
 device-specific invalid status, and verifies normalized readback before success. No accepted-inventory
 dependency, NVS trust marker, periodic write, or firmware-build-time initialization is part of this path.
 
+### System time and weather sequence
+
+System time is a prerequisite service, not a weather-provider concern. The common wall-clock service owns
+the usable/invalid state, active source, synchronization result, UTC MCU clock, and RTC update path. One
+registry-owned system time zone is applied only at local-civil-time boundaries such as formatting, the
+meaning of “today”, and later schedules. Open-Meteo may suggest an IANA zone during location selection,
+but only an explicit configuration transaction can adopt it; no provider response silently changes system
+configuration.
+
+ESP-IDF/newlib accepts POSIX `TZ` rules through the platform time facilities, while Open-Meteo Geocoding
+returns IANA identifiers. The ordinary `system.time_zone` setting stores one exact name from the
+build-pinned IANA 2026c catalogue, defaults to `Etc/UTC`, and never stores the derived POSIX rule. An
+explicit networked dependency update downloads the official hashed IANA release archives and regenerates a
+reviewable CSV snapshot. Every normal build deterministically compiles that snapshot into one deduplicated
+const name/rule catalogue; it performs no network access, includes backward aliases, and uses binary lookup
+only when configuration is applied. The target adapter copies the selected rule into bounded temporary
+storage before calling `setenv("TZ", ...)` and `tzset()`. Presentation, weather, and RTC code therefore
+consume the common service and cannot grow their own conversion table.
+
+Configuration initialization applies the time zone before network startup. A schema-2 configuration is
+migrated once to schema 3 by retaining every known validated value, inserting the new `Etc/UTC` default,
+incrementing the generation, and immediately persisting the complete current record. Unknown, removed, or
+type-invalid old entries remain incompatible rather than being silently discarded. A live zone update is
+part of the same complete registry transaction and rolls back with that generation on failure.
+
+The existing ESP-IDF network adapter remains the SNTP mechanism. Its synchronized/failure diagnostics feed
+the wall-clock service at the bounded network-service cadence; a later failure changes the last attempt
+result but does not invalidate previously usable UTC. The Web adapter copies the shared snapshot under its
+existing short diagnostics lock. `/api/diagnostics/time` exposes validity, source, zone, catalogue version,
+UTC, last attempt/result, and monotonic ages. The history route copies the same snapshot as an optional UTC
+anchor, so the browser may label monotonic buckets in accepted local civil time without rebucketing them.
+The separate `/api/time-zones` route streams sorted exact names from that same const catalogue only when
+Settings requests them. The browser renders a native selector; a failed catalogue read disables editing
+instead of substituting an unrestricted text field.
+
+Weather has two deliberately separate external-data flows:
+
+```mermaid
+flowchart LR
+  Browser[Bundled Web client] -->|configuration-time search| Geocoding[Open-Meteo Geocoding API]
+  Geocoding --> Draft[Editable label + coordinates + optional zone suggestion]
+  Manual[Manual location entry] --> Draft
+  Draft -->|authorized configuration transaction| Registry[Configuration registry]
+  Registry --> Weather[Weather service]
+  Network[Shared network/IP state] --> Weather
+  Clock[Shared valid UTC wall clock] --> Weather
+  Weather -->|runtime Forecast request| Forecast[Open-Meteo Forecast API]
+  Forecast --> Cache[One bounded volatile WeatherSnapshot]
+  Cache --> Display[Local presentation]
+  Cache --> Web[LAN/captive Web presentation]
+```
+
+The browser's Geocoding call is a setup aid only. It downloads no UI/executable asset, owns no Forecast
+request, and creates no second runtime cache or retry loop. Manual coordinates and label preserve complete
+configuration when captive access has no upstream Internet. The firmware weather service alone owns
+Forecast pacing, transport, parsing, retry, freshness, and the volatile snapshot. Its current/hourly time
+axis is UTC; presentation converts it through the system zone. Daily “today” values use the same system
+local calendar, whether the adapter requests that aggregation explicitly or derives the accepted request
+parameters from the system zone.
+
+Weather is compiled into the connected product but starts disabled. Disabled operation performs no
+provider DNS/HTTP/retry work and clears volatile weather data while retaining ordinary location settings.
+When enabled, it waits for shared station-network/IP and valid-wall-clock prerequisites. A provider DNS,
+TLS, HTTP, rate-limit, or payload failure remains a weather result rather than redefining the shared
+network state. Recovery of a prerequisite allows one immediate attempt; ordinary failures retain the
+accepted bounded retry and freshness policy. The resulting snapshot is presentation-only in this
+iteration and never enters canonical aggregation or evaluation.
+
 ## Startup and topology construction
 
 Startup persistence/discovery is separate from recurring acquisition. The station first loads the
@@ -753,6 +821,7 @@ because the current product has no accepted runtime substitution need at those s
 | Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/components/enenra_core/include/enenra/core/system_health.h`](../firmware/components/enenra_core/include/enenra/core/system_health.h) |
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
+| Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/components/system_time`](../firmware/components/system_time) |
 | Allocation-free current/history/configuration/diagnostic JSON plus strict owner-password request policy and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
@@ -834,8 +903,10 @@ second sensor pipeline or a new owner of station truth:
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC
   synchronization, and diagnostic source state without accepting DHCP time-source policy or using wall
   time for sensor scheduling;
-- an external-weather service owns request pacing, transport, parsing, cache/freshness, and one bounded
-  `WeatherSnapshot`. Weather is neither accepted sensor inventory nor a canonical local sensor source;
+- an external-weather service owns runtime Forecast request pacing, transport, parsing, cache/freshness,
+  and one bounded `WeatherSnapshot`. A browser-only configuration lookup may query the accepted Geocoding
+  origin to prepare editable location settings, but does not enter this runtime path. Weather is neither
+  accepted sensor inventory, a canonical local sensor source, nor an evaluator input in the current iteration;
 - MQTT is a bounded output adapter over complete station generations and cannot own configuration,
   evaluation, inventory, or maintenance;
 - a mandatory trend-history service consumes complete station generations after publication and owns
@@ -1000,7 +1071,7 @@ handling; endpoint code retains explicit schema ownership rather than building a
 Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-22 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+24 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
 copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
 compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
@@ -1011,8 +1082,8 @@ rescan/accept/reject through their own admission observer; no route performs rem
 System-health reads project current secret-free authority directly from `owner_auth` and add a local
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
-`/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`, and
-`/api/diagnostics/platform`, `/api/configuration-operation`, `/api/network/credentials`,
+`/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`,
+`/api/diagnostics/platform`, `/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
 `/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
 `/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays
 enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
@@ -1063,10 +1134,12 @@ contributes both its descriptor count and worst-case value bytes through Kconfig
 profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length. RGB and
 networking are mandatory product services in the maintained composition, while disabling a driver or the
 temporary OLED removes only that optional source graph. Registry capacity still derives from owner
-metadata rather than a hand-maintained product-wide maximum. Schema 2 persists one complete generation
-with explicit record/value lengths and CRC.
+metadata rather than a hand-maintained product-wide maximum. Schema 3 persists one complete generation
+with explicit record/value lengths and CRC and accepts only the explicitly supported additive schema-2
+migration described in the system-time flow.
 
-RGB contributes the live `indicator.brightness_level` enum. Network support contributes exactly one
+RGB contributes the live `indicator.brightness_level` enum. System time contributes the live validated
+`system.time_zone` IANA identifier. Network support contributes exactly one
 coherent station profile through four settings: non-secret SSID, write-only Personal passphrase, hidden
 SSID flag, and an expert structured DHCP/static-IPv4/SNTP value. Component validation enforces the exact
 UTF-8 and cross-field credential rules before application or persistence. Internal station code can

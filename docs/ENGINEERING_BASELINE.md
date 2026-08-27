@@ -297,11 +297,14 @@ measured decision, hash/license review, and the full repository gate.
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
 - The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
-  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 2 stores fixed entry metadata followed
+  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 3 stores fixed entry metadata followed
   by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
-  descriptor and one byte. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
+  descriptor and one byte and system time contributes one descriptor and 64 bytes. The only accepted
+  migration is the exact additive schema-2 to schema-3 insertion of `system.time_zone`; it preserves all
+  validated known values, inserts the validated default, advances the generation, and immediately stores
+  the complete schema-3 record. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
   guarantee; this explicitly changed domain does not copy the inventory A/B layout. Missing configuration
   is initialized once from the validated product profile and persisted. Corrupt, incompatible, or
   unreadable state uses validated safe defaults while reporting a storage fault and is never silently
@@ -345,6 +348,13 @@ measured decision, hash/license review, and the full repository gate.
   boot/deep-sleep initialization; its physical limit is approximately 292 thousand years.
 - Optional wall-clock/UTC metadata is separate and shall not alter monotonic age when time synchronization corrects the clock.
 - A metric may be locally useful before wall-clock synchronization.
+- `system_time` owns one 65-byte active IANA name and no task, timer, recurring object, allocation, or
+  runtime file access. The pinned 2026c snapshot has 597 names and 93 unique POSIX rules; generated
+  deduplicated const pools plus 16-bit offsets estimate about 12.8 KiB flash and zero persistent RAM.
+  Lookup is binary and occurs only at initialization or an explicit configuration transaction.
+- The official IANA archives, URLs, and SHA-256 values are pinned by `tools/update-time-zones.py`. That
+  explicit networked maintenance command regenerates the reviewed CSV; ordinary offline builds run only
+  `tools/generate-time-zone-table.py` through CMake. `tzcode` is not a target dependency or Git submodule.
 
 ## Diagnostics
 
@@ -455,7 +465,7 @@ measured decision, hash/license review, and the full repository gate.
   target merges either network draft with the authoritative other half before the same bounded
   trial/commit owner. The allocation-free encoder
   owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
-  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to 22 routes,
+  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to 24 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   remains below a 32 KiB compile-time bound including the 896-byte password and 6,400-byte station-network
   zeroized body scratches. Current
@@ -584,6 +594,9 @@ measured decision, hash/license review, and the full repository gate.
   and follow the [contribution terms](../CONTRIBUTING.md#distribution-status-and-third-party-material).
   Decide terms for future PCB and enclosure design files separately.
 - Every third-party runtime dependency is pinned through an ESP-IDF component manifest and resolved lock file or by an equally reproducible reviewed source pin.
+- Incorporated generated standards data may instead use a checked-in human-readable snapshot whose
+  official release URL and integrity hashes are pinned in its explicit updater. Normal builds must remain
+  offline; the snapshot, retained upstream terms, updater, and generated compiler input change together.
 - Web npm runtime/build dependencies are exact direct pins with one lockfile-resolved transitive graph.
   `npm ci` is the only maintained installation path; ignored `node_modules` and generated assets are not
   edited or committed. Runtime Preact/uPlot license texts are retained beside the Web sources and every

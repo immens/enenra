@@ -4,7 +4,7 @@ Last updated: 2026-08-27
 
 Stage: phase 7 implementation
 
-Active item: none; `WEB-INVENTORY-CONTROL-01` is complete.
+Active item: none.
 
 ## Current outcome
 
@@ -27,16 +27,21 @@ Active item: none; `WEB-INVENTORY-CONTROL-01` is complete.
   topology. Ordinary startup reconciliation is explicitly distinguished from the complete compiled-provider rescan.
 - Short read-only Web requests now finish when visibility/view state changes instead of being deliberately aborted,
   and on-demand diagnostics are sequential. State-changing transaction recovery retains explicit abort timeouts.
+- System wall time now has one fixed-capacity UTC/service/time-zone contract. A pinned generated IANA 2026c
+  catalogue validates the live `system.time_zone` setting; SNTP feeds one shared diagnostic snapshot and volatile
+  history receives the same optional trusted UTC anchor. Weather and RTC remain separate consumers/producers.
+- Settings now loads that same catalogue on demand through one streamed read route and renders the time zone as
+  an exact native selector. The 597 names are not duplicated in Web assets or buffered as one MCU response.
 
 ## Current verified baseline
 
 - Toolchain: native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA app slots,
   separate system/project NVS, OTA metadata, and coredump reserve.
-- `./tools/check.sh full` passes all 23 normal/sanitized host executables, policy gates, parallel Clang-Tidy,
-  protected target, reproducible Web, and ordinary/no-sensors graph evidence. The clean gate produced ordinary
-  1,058,640 B, protected-storage 1,067,392 B, and no-sensors 985,968 B images.
-- The completed slice adds 6,880 B to the clean ordinary image and 2,771 B to the reproducible Web bundle (47,461 B
-  total); its mailbox is compile-time bounded to at most 128 B. The exact checked ordinary image is flashed.
+- `./tools/check.sh full` passes all 24 normal/sanitized host executables, policy gates, parallel Clang-Tidy over
+  73 production files, protected target, reproducible Web, and driver/OLED graph evidence. Images are ordinary
+  1,083,632 B, protected-storage 1,092,368 B, and no-sensors 1,010,976 B.
+- `WEB-TIME-ZONE-SELECTOR-01` adds 656 B to the preceding ordinary image. The exact image is flashed; live
+  secret-free reads confirm catalogue `2026c`, all 597 ordered names, and the new route in the served Web bundle.
 - Target reject preserved a five-device authoritative generation after a four-device proposal. A later full rescan
   from a separately accepted four-device state exposed one replacement plus one additional device; acceptance
   advanced the generation and rebooted into five matches. The live station projection reports official `BME280`
@@ -46,12 +51,12 @@ Active item: none; `WEB-INVENTORY-CONTROL-01` is complete.
 
 - `REQ-I2C-01` remains blocked by `Q-HW-005`/`Q-HW-008`; RTC awaits physical `Q-HW-014` acceptance; final
   display/input remains unselected.
-- Remaining setting families/evaluator overrides require `Q-CFG-002`/`Q-CFG-005`; release HMAC provisioning
+- Manual wall-clock synchronization, weather display-label bound, and the remaining setting families/evaluator
+  overrides require `Q-CFG-002`/`Q-CFG-005`; release HMAC provisioning
   requires `Q-SEC-003`.
 - Release acceptance still needs final-assembly resource/concurrency evidence and a 72-hour run.
 
 ## Exact next action
 
-Review the remaining phase 7 requirements and open questions with the owner, then create exactly one bounded active
-task packet. Do not promote blocked `REQ-I2C-01`, locally confirmed factory reset without a local input, or unresolved
-settings families merely to keep implementation moving.
+Resolve the exact `weather.location_label` UTF-8 byte bound under `Q-CFG-002`, then admit the bounded
+`WEATHER-OPEN-METEO-01` vertical slice or select another unblocked phase-7 task.

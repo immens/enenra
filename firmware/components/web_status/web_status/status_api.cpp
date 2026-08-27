@@ -106,6 +106,58 @@ using detail::JsonWriter;
          writer.append(metric.source_changed ? "true}" : "false}");
 }
 
+[[nodiscard]] bool append_history_wall_time(
+    JsonWriter& writer, const time::WallClockSnapshot* const wall_time) noexcept {
+  const bool valid = wall_time != nullptr &&
+                     wall_time->validity == time::WallClockValidity::valid &&
+                     wall_time->utc_unix_seconds >= 0;
+  if (!valid) {
+    return writer.append("null");
+  }
+  return writer.append("{\"captured_ms\":") && writer.unsigned_value(wall_time->captured_ms) &&
+         writer.append(",\"utc_unix_seconds\":") &&
+         writer.unsigned_value(static_cast<std::uint64_t>(wall_time->utc_unix_seconds)) &&
+         writer.append(",\"time_zone\":") && writer.quoted(wall_time->time_zone.view()) &&
+         writer.append(",\"source\":") && writer.quoted(time::to_string(wall_time->source)) &&
+         writer.append("}");
+}
+
+[[nodiscard]] bool append_history_metric_descriptors(JsonWriter& writer) noexcept {
+  for (std::size_t index = 0U; index < history::kTrendCapabilities.size(); ++index) {
+    const core::CapabilityDescriptor& descriptor =
+        core::capability_descriptor(history::kTrendCapabilities[index]);
+    if ((index != 0U && !writer.append(",")) || !writer.append("{\"id\":") ||
+        !writer.quoted(descriptor.stable_id) || !writer.append(",\"unit\":") ||
+        !writer.quoted(core::to_string(descriptor.unit)) || !writer.append("}")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+[[nodiscard]] WebStatusApiStatus append_history_bucket(
+    JsonWriter& writer, const TrendHistoryReader& reader,
+    const history::TrendHistorySnapshot& snapshot, const std::size_t bucket_index) noexcept {
+  history::TrendBucket bucket{};
+  const history::TrendHistoryStatus status =
+      reader.read_bucket(reader.context, snapshot, bucket_index, bucket);
+  if (status == history::TrendHistoryStatus::snapshot_expired) {
+    return WebStatusApiStatus::history_snapshot_expired;
+  }
+  if (status != history::TrendHistoryStatus::ok) {
+    return WebStatusApiStatus::history_unavailable;
+  }
+  bool encoded = (bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
+                 writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
+                 writer.unsigned_value(bucket.end_ms) && writer.append(",\"values\":[");
+  for (std::size_t metric_index = 0U; encoded && metric_index < bucket.metrics.size();
+       ++metric_index) {
+    encoded = (metric_index == 0U || writer.append(",")) &&
+              append_history_metric(writer, bucket.metrics[metric_index]);
+  }
+  return encoded && writer.append("]}") ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
+}
+
 }  // namespace
 
 WebEntityTag station_entity_tag(const std::uint64_t generation) noexcept {
@@ -173,6 +225,7 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
 }
 
 WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
+                                       const time::WallClockSnapshot* const wall_time,
                                        const JsonChunkSink sink) noexcept {
   if (reader.snapshot == nullptr || reader.read_bucket == nullptr) {
     return WebStatusApiStatus::invalid_argument;
@@ -190,37 +243,19 @@ WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
       writer.append(",\"oldest_start_ms\":") &&
       writer.unsigned_value(snapshot.oldest_bucket_number * snapshot.bucket_duration_ms) &&
       writer.append(",\"bucket_count\":") && writer.unsigned_value(snapshot.bucket_count) &&
-      writer.append(",\"wall_time\":null,\"metrics\":[");
-  for (std::size_t index = 0U; encoded && index < history::kTrendCapabilities.size(); ++index) {
-    const core::CapabilityDescriptor& descriptor =
-        core::capability_descriptor(history::kTrendCapabilities[index]);
-    encoded = (index == 0U || writer.append(",")) && writer.append("{\"id\":") &&
-              writer.quoted(descriptor.stable_id) && writer.append(",\"unit\":") &&
-              writer.quoted(core::to_string(descriptor.unit)) && writer.append("}");
+      writer.append(",\"wall_time\":") && append_history_wall_time(writer, wall_time) &&
+      writer.append(",\"metrics\":[") && append_history_metric_descriptors(writer) &&
+      writer.append("],\"buckets\":[");
+  if (!encoded) {
+    return WebStatusApiStatus::write_failed;
   }
-  encoded = encoded && writer.append("],\"buckets\":[");
-  for (std::size_t bucket_index = 0U; encoded && bucket_index < snapshot.bucket_count;
-       ++bucket_index) {
-    history::TrendBucket bucket{};
-    const history::TrendHistoryStatus status =
-        reader.read_bucket(reader.context, snapshot, bucket_index, bucket);
-    if (status == history::TrendHistoryStatus::snapshot_expired) {
-      return WebStatusApiStatus::history_snapshot_expired;
+  for (std::size_t bucket_index = 0U; bucket_index < snapshot.bucket_count; ++bucket_index) {
+    const WebStatusApiStatus status = append_history_bucket(writer, reader, snapshot, bucket_index);
+    if (status != WebStatusApiStatus::ok) {
+      return status;
     }
-    if (status != history::TrendHistoryStatus::ok) {
-      return WebStatusApiStatus::history_unavailable;
-    }
-    encoded = (bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
-              writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
-              writer.unsigned_value(bucket.end_ms) && writer.append(",\"values\":[");
-    for (std::size_t metric_index = 0U; encoded && metric_index < bucket.metrics.size();
-         ++metric_index) {
-      encoded = (metric_index == 0U || writer.append(",")) &&
-                append_history_metric(writer, bucket.metrics[metric_index]);
-    }
-    encoded = encoded && writer.append("]}");
   }
-  encoded = encoded && writer.append("]}") && writer.finish();
+  encoded = writer.append("]}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
 }
 

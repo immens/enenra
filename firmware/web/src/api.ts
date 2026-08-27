@@ -5,6 +5,7 @@ import type {
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest, NetworkProfileRequest,
   PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
+  SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
 
 type Update<T> = { value?: T; unchanged: boolean; etag?: string };
@@ -87,6 +88,12 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
+
+export const fetchSystemTime = (signal?: AbortSignal) =>
+  fetchEntity<SystemTimeResponse>('/api/diagnostics/time', undefined, signal);
+
+export const fetchTimeZoneCatalog = (signal?: AbortSignal) =>
+  fetchEntity<TimeZoneCatalogResponse>('/api/time-zones', undefined, signal);
 
 export const fetchDiagnosticEvents = (signal?: AbortSignal) =>
   fetchEntity<DiagnosticEventsResponse>('/api/diagnostics/events', undefined, signal);

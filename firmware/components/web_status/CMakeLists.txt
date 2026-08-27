@@ -1,7 +1,7 @@
 idf_component_register(
     SRC_DIRS "web_status"
     INCLUDE_DIRS "include"
-    REQUIRES enenra_core network_service owner_auth trend_history
+    REQUIRES enenra_core network_service owner_auth system_time trend_history
 )
 
 find_program(ENENRA_NPM_EXECUTABLE npm REQUIRED)

@@ -15,7 +15,21 @@ export function HistoryChart({ history, metricIndex }: Props) {
   useEffect(() => {
     if (!host.current || history.buckets.length === 0) return;
     const newest = history.buckets.at(-1)?.end_ms ?? 0;
-    const x = history.buckets.map((bucket) => (bucket.start_ms - newest) / 3_600_000);
+    const wallTime = history.wall_time;
+    let wallTimeFormatter: Intl.DateTimeFormat | undefined;
+    if (wallTime) {
+      try {
+        wallTimeFormatter = new Intl.DateTimeFormat(undefined, {
+          hour: '2-digit', minute: '2-digit', timeZone: wallTime.time_zone,
+        });
+      } catch {
+        wallTimeFormatter = undefined;
+      }
+    }
+    const showWallTime = wallTime !== null && wallTimeFormatter !== undefined;
+    const x = history.buckets.map((bucket) => showWallTime
+      ? wallTime.utc_unix_seconds + ((bucket.start_ms - wallTime.captured_ms) / 1_000)
+      : (bucket.start_ms - newest) / 3_600_000);
     const y = history.buckets.map((bucket) => bucket.values[metricIndex]?.mean ?? null);
     const chart = new uPlot({
       width: Math.max(280, host.current.clientWidth),
@@ -24,7 +38,14 @@ export function HistoryChart({ history, metricIndex }: Props) {
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false } },
       axes: [
-        { label: 'hours', stroke: '#7f9ca2', grid: { stroke: '#17333a' } },
+        {
+          label: showWallTime ? wallTime.time_zone : 'hours',
+          stroke: '#7f9ca2', grid: { stroke: '#17333a' },
+          ...(wallTimeFormatter ? {
+            values: (_plot: uPlot, ticks: number[]) => ticks.map((value) =>
+              wallTimeFormatter.format(new Date(value * 1_000))),
+          } : {}),
+        },
         { label: history.metrics[metricIndex]?.unit, stroke: '#7f9ca2', grid: { stroke: '#17333a' } },
       ],
       series: [{}, { stroke: '#51dbc8', width: 2, spanGaps: false }],

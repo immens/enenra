@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <span>
 
+#include "enenra/core/crc32.h"
+
 namespace {
 
 using namespace enenra::core;
@@ -22,6 +24,7 @@ constexpr std::array<std::uint8_t, 1> kDim{1U};
 constexpr std::array<std::uint8_t, 1> kNormal{2U};
 constexpr std::array<std::uint8_t, 1> kBright{3U};
 constexpr std::array<std::uint8_t, 1> kInvalidBrightness{4U};
+constexpr std::array<std::uint8_t, 3> kUtc{'U', 'T', 'C'};
 
 constexpr SettingDescriptor kBrightness{
     .id = SettingId::indicator_brightness_level,
@@ -31,6 +34,18 @@ constexpr SettingDescriptor kBrightness{
     .minimum_size = 1,
     .maximum_size = 1,
     .allowed_values = kBrightnessOptions,
+    .mutability = SettingMutability::live,
+    .sensitivity = SettingSensitivity::non_secret,
+    .disclosure = SettingDisclosure::ordinary,
+};
+
+constexpr SettingDescriptor kTimeZone{
+    .id = SettingId::system_time_zone,
+    .key = "system.time_zone",
+    .type = SettingValueType::utf8_text,
+    .default_value = kUtc,
+    .minimum_size = 1,
+    .maximum_size = 64,
     .mutability = SettingMutability::live,
     .sensitivity = SettingSensitivity::non_secret,
     .disclosure = SettingDisclosure::ordinary,
@@ -106,6 +121,17 @@ class FakeApplier final : public IConfigurationApplier {
   return result;
 }
 
+void rewrite_as_previous_schema(ConfigurationBlob& blob) noexcept {
+  blob.bytes[4] = static_cast<std::uint8_t>(kPreviousConfigurationSchemaVersion);
+  blob.bytes[5] = static_cast<std::uint8_t>(kPreviousConfigurationSchemaVersion >> 8U);
+  const std::size_t checksum_offset = blob.size - kConfigurationChecksumEncodedSize;
+  const std::uint32_t checksum = crc32_ieee({blob.bytes.data(), checksum_offset});
+  for (std::size_t index = 0U; index < kConfigurationChecksumEncodedSize; ++index) {
+    blob.bytes[checksum_offset + index] =
+        static_cast<std::uint8_t>(checksum >> static_cast<unsigned>(index * 8U));
+  }
+}
+
 }  // namespace
 
 TEST_CASE("configuration registry owns exact bounded descriptor validation") {
@@ -173,6 +199,66 @@ TEST_CASE("configuration service persists defaults then applies a live complete 
   CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
   CHECK_EQ(reloaded_applier.value, 1U);
   CHECK_EQ(storage.write_count, 2U);
+}
+
+TEST_CASE("previous additive schema is upgraded once without losing known values") {
+  ConfigurationRegistry old_settings = registry();
+  ConfigurationSnapshot old_snapshot;
+  CHECK_EQ(old_settings.defaults(old_snapshot), ConfigurationValidationStatus::ok);
+  old_snapshot.generation = 7U;
+  ConfigurationBlob old_blob;
+  CHECK_EQ(encode_configuration(old_snapshot, old_blob), ConfigurationCodecStatus::ok);
+  rewrite_as_previous_schema(old_blob);
+
+  ConfigurationRegistry current_settings = registry();
+  CHECK_EQ(current_settings.register_setting(kTimeZone), ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  CHECK_EQ(storage.write({old_blob.bytes.data(), old_blob.size}).status,
+           ConfigurationStorageStatus::ok);
+  storage.write_count = 0U;
+
+  ConfigurationRepository repository(current_settings, storage);
+  FakeApplier applier;
+  ConfigurationService service(current_settings, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_migrated);
+  const ConfigurationSnapshot* const migrated = service.current();
+  CHECK(migrated != nullptr);
+  if (migrated == nullptr) {
+    return;
+  }
+  CHECK_EQ(migrated->generation, 8U);
+  CHECK_EQ(applier.value, kBright.front());
+  const ConfigurationEntry* const zone =
+      find_configuration_entry(*migrated, SettingId::system_time_zone);
+  CHECK(zone != nullptr);
+  if (zone == nullptr) {
+    return;
+  }
+  CHECK(std::equal(migrated->value(*zone).begin(), migrated->value(*zone).end(), kUtc.begin(),
+                   kUtc.end()));
+  CHECK_EQ(storage.write_count, 1U);
+
+  ConfigurationRepository reloaded_repository(current_settings, storage);
+  FakeApplier reloaded_applier;
+  ConfigurationService reloaded(current_settings, reloaded_repository, reloaded_applier);
+  CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
+  CHECK_EQ(storage.write_count, 1U);
+}
+
+TEST_CASE("additive migration accepts only explicitly new missing settings") {
+  ConfigurationRegistry current_settings = registry();
+  CHECK_EQ(current_settings.register_setting(kTimeZone), ConfigurationRegistryStatus::ok);
+  constexpr std::array<SettingId, 1> additions{SettingId::system_time_zone};
+
+  ConfigurationSnapshot missing_old;
+  CHECK(missing_old.append(SettingId::system_time_zone, SettingValueType::utf8_text, kUtc));
+  ConfigurationSnapshot migrated;
+  CHECK_EQ(current_settings.migrate_additive(missing_old, additions, migrated),
+           ConfigurationValidationStatus::unknown_setting);
+
+  ConfigurationSnapshot empty;
+  CHECK_EQ(current_settings.migrate_additive(empty, additions, migrated),
+           ConfigurationValidationStatus::missing_setting);
 }
 
 TEST_CASE("configuration transaction rejects invalid input before apply or persistence") {

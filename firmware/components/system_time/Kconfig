@@ -1,0 +1,11 @@
+menu "System wall clock"
+
+    config ENENRA_CAPACITY_SYSTEM_TIME_SETTINGS
+        int
+        default 1
+
+    config ENENRA_CAPACITY_SYSTEM_TIME_SETTING_BYTES
+        int
+        default 64
+
+endmenu

@@ -51,14 +51,18 @@
 27. **Q-CFG-002.** Каков оставшийся реестр реально включённых runtime settings с exact defaults, range,
 mutability, sensitivity, restart requirement и ordinary/expert disclosure? Один presentation-independent
 registry используется локальным UI, LAN Web и captive access; inventory остаётся отдельным persistent
-system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT, weather,
+system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT,
 timezone/time, display и одна active
 evaluator-profile generation. Для evaluator нужны безопасные bounds и cross-field validation для
 thresholds, windows, factor order, dwell/hysteresis/recovery и action mappings. Build-time source
 priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
-defaults и manual-time-setting surface.
+defaults и manual-time-setting operation surface. `system.time_zone` уже принят как ordinary/non-secret/live
+IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`). Weather registry уже ограничен `enabled`, location coordinates,
+bounded editable display label и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`); остаётся
+выбрать exact UTF-8 label bound. Для system time остаётся manual-time-setting operation contract;
+geocoding suggestion не может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
 
 28. **Q-CFG-005.** Какие exact bounds и dependency rules применяются к expert evaluator overrides?
 `indoor_attention_v1` остаётся immutable factory generation; пользователь хранит не более одной active
@@ -79,10 +83,6 @@ production provisioning, сохранение реальных credentials и re
 49. **Q-MQTT-001.** Нужны versioned topics/schema, QoS/retain/LWT, cadence, offline/coalescing behavior,
 broker/TLS credential model и окончательное решение по remote commands; до отдельного acceptance команды
 выключены.
-
-50. **Q-WTHR-001.** Нужны Open-Meteo usage profile, location/privacy representation, requested fields,
-cadence/cache/stale limits и решение, используется ли weather только presentation или становится
-explicit evaluator input для outdoor-air caveat.
 
 ## P1 — внешние индексы и рекомендации
 
@@ -108,6 +108,7 @@ CO2 не считается реализацией или соответстви
 | Q-NET-001 | Точка доступа (AP) включается, только если нет действующего профиля станции или пользователь подтвердил восстановление на устройстве. Ограничений по времени работы и простоя нет. При неудачной настройке STA точка остаётся доступной. Она выключается по команде или через 120 с после получения IP в режиме STA. AP и STA используют один радиомодуль и канал. Допускаются два клиента AP, шесть HTTP-соединений суммарно и одна транзакция изменения состояния (`DEC-119`). |
 | Q-NET-002 | По умолчанию используется DHCP. Для статического IPv4 нужен адрес unicast с префиксом 1–30. Допустимы шлюз в той же подсети и до двух DNS. Имя устройства `enenra-XXXXXX.local`. Если заданы серверы SNTP (до трёх), используются только они. Иначе используется `pool.ntp.org`. Поддержка опции 42 DHCP снята в `DEC-125`. Станция переподключается сразу, затем через 1/2/4/8/16/30 с и далее каждые 30 с. Неверный профиль отклоняется до включения радио, явный сбой завершает попытку сразу, неопределённый результат — через 30 с. 120 с отводится только на переход после успешного подключения (`DEC-120`). |
 | Q-WEB-001 | Веб-клиент собирается локально на Preact/TypeScript/Vite с общими переменными CSS, необязательными графиками на закреплённой версии uPlot и воспроизводимым сжатием ресурсов без CDN. Опрос через `fetch` ограничен. Внутренний API без версий меняется вместе с клиентом, совместимость со сторонним кодом не гарантируется. Каждое изменение авторизуется одной атомарной транзакцией без входа и сессии (`DEC-116`). |
+| Q-WTHR-001 | Open-Meteo по умолчанию выключен. Прогноз нужен только для отображения. Геокодирование в браузере предлагает редактируемое название, координаты и при наличии часовой пояс. Прошивка получает прогноз, кэширует его и повторяет запросы. Заданы поля, период опроса, сроки актуальности и удаления, зависимости, указание источника и условия бесплатного некоммерческого использования. Для учёта погоды в оценке комнаты потребуется отдельное решение (`DEC-137`–`DEC-139`). |
 | Q-PROD-001 | Для PoC нужен один автономный эталонный профиль. Будущие варианты выбираются при сборке (`DEC-022`). |
 | Q-PROD-002 | Владелец и сопровождающий — технический энтузиаст. Обычному наблюдателю в комнате не нужно разбираться в моделях сенсоров или архитектуре прошивки. Один человек может совмещать обе роли (`DEC-021`, `DEC-099`). |
 | Q-PROD-003 | Личный проект для самостоятельной сборки с намерением впоследствии опубликовать исходный код. Коммерция, серийное производство, сертификация и заявления о соответствии нормативным или медицинским требованиям не планируются. См. `DEC-021`, `DEC-077`. |

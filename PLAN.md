@@ -24,11 +24,18 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| WEATHER-OPEN-METEO-01 | `blocked` | Bounded default-disabled weather configuration, provider service, cache, Web, and diagnostics; requires the exact `Q-CFG-002` display-label bound |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
-Do not select a new implementation task merely because this queue is short. Check the relevant SRS IDs
-and open `Q-*` items first. Historical task IDs, scopes, and completion evidence remain searchable in the
+Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
+
+## Next task admission
+
+`WEATHER-OPEN-METEO-01` may receive an active task packet only after the owner resolves the remaining exact
+UTF-8 byte bound for `weather.location_label` under `Q-CFG-002`. Its component assessment must then inspect
+the pinned ESP-IDF HTTP/TLS/JSON facilities and official registry candidates before implementation. The
+completed `SYSTEM-TIME-01` packet and evidence are archived under `docs/archive/`.
 
 ## Blocked task summary: `REQ-I2C-01`
 

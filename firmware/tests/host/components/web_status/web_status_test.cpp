@@ -11,6 +11,7 @@
 #include "enenra/auth/owner_auth.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
+#include "enenra/time/time_configuration.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
@@ -21,6 +22,7 @@
 #include "enenra/web/significant_events_api.h"
 #include "enenra/web/status_api.h"
 #include "enenra/web/system_health_api.h"
+#include "enenra/web/system_time_api.h"
 
 namespace {
 
@@ -29,6 +31,7 @@ namespace auth = enenra::auth;
 namespace history = enenra::history;
 namespace network = enenra::network;
 namespace presentation = enenra::presentation;
+namespace time = enenra::time;
 namespace web = enenra::web;
 
 struct Capture {
@@ -154,6 +157,7 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
 [[nodiscard]] bool register_complete_configuration(core::ConfigurationRegistry& registry) noexcept {
   return presentation::register_rgb_configuration(registry) ==
              core::ConfigurationRegistryStatus::ok &&
+         time::register_time_configuration(registry) == core::ConfigurationRegistryStatus::ok &&
          network::register_network_configuration(registry) == core::ConfigurationRegistryStatus::ok;
 }
 
@@ -370,6 +374,7 @@ struct ConfigurationHarness {
         value = {profile_bytes.data(), profile_size};
         break;
       case core::SettingId::indicator_brightness_level:
+      case core::SettingId::system_time_zone:
         break;
     }
     CHECK(result.append(entry.id, entry.type, value));
@@ -503,6 +508,45 @@ TEST_CASE("system health JSON reports unavailable typed phases and bounded sink 
   Capture rejecting;
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_system_health_json(health, 0U, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("system time JSON keeps UTC authority distinct from local projection") {
+  time::WallClockSnapshot snapshot{};
+  snapshot.validity = time::WallClockValidity::valid;
+  snapshot.source = time::WallClockSource::sntp;
+  snapshot.last_result = time::WallClockSynchronizationResult::success;
+  snapshot.last_attempt_source = time::WallClockSource::sntp;
+  CHECK(snapshot.time_zone.assign("Europe/Moscow"));
+  snapshot.utc_unix_seconds = 1'700'000'004;
+  snapshot.last_sync_unix_seconds = 1'700'000'000;
+  snapshot.captured_ms = 5'000;
+  snapshot.synchronization_age_ms = 4'000;
+  snapshot.last_attempt_age_ms = 4'000;
+
+  Capture capture;
+  CHECK_EQ(web::stream_system_time_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"validity\":\"valid\",\"source\":\"sntp\"") != std::string::npos);
+  CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\"") != std::string::npos);
+  CHECK(capture.body.find("\"catalog_version\":\"2026c\"") != std::string::npos);
+  CHECK(capture.body.find("\"utc_unix_seconds\":1700000004") != std::string::npos);
+  CHECK(capture.body.find("\"result\":\"success\",\"source\":\"sntp\"") != std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("time-zone catalogue JSON streams every sorted name and bounds sink failure") {
+  Capture capture;
+  CHECK_EQ(web::stream_time_zone_catalog_json(sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.starts_with(
+      "{\"catalog_version\":\"2026c\",\"count\":597,\"zones\":[\"Africa/Abidjan\""));
+  CHECK(capture.body.find("\"Etc/UTC\"") != std::string::npos);
+  CHECK(capture.body.find("\"Europe/Moscow\"") != std::string::npos);
+  CHECK(capture.body.ends_with("\"Zulu\"]}"));
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_time_zone_catalog_json(sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
 }
 
@@ -988,11 +1032,21 @@ TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gap
     CHECK_EQ(service.ingest(history_model(timestamp)), history::TrendHistoryStatus::ok);
   }
 
+  time::WallClockSnapshot wall_time{};
+  wall_time.validity = time::WallClockValidity::valid;
+  wall_time.source = time::WallClockSource::sntp;
+  wall_time.utc_unix_seconds = 1'700'000'000;
+  wall_time.captured_ms = 86'400'000U;
+  CHECK(wall_time.time_zone.assign("Europe/Moscow"));
   Capture capture;
-  CHECK_EQ(web::stream_history_json(reader(service), sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(capture)),
+           web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"bucket_duration_ms\":300000") != std::string::npos);
   CHECK(capture.body.find("\"bucket_count\":288") != std::string::npos);
-  CHECK(capture.body.find("\"wall_time\":null") != std::string::npos);
+  CHECK(capture.body.find("\"wall_time\":{\"captured_ms\":86400000,") != std::string::npos);
+  CHECK(capture.body.find("\"utc_unix_seconds\":1700000000") != std::string::npos);
+  CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\",\"source\":\"sntp\"") !=
+        std::string::npos);
   CHECK(capture.body.find("\"id\":\"carbon_dioxide\",\"unit\":\"ppm\"") != std::string::npos);
   CHECK(capture.body.find("\"id\":\"atmospheric_pressure\",\"unit\":\"hPa\"") != std::string::npos);
   CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null]") != std::string::npos);
@@ -1026,7 +1080,7 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
   Capture capture;
   CHECK_EQ(web::stream_history_json(
                {.context = &expiring, .snapshot = expiring_snapshot, .read_bucket = expiring_read},
-               sink(capture)),
+               nullptr, sink(capture)),
            web::WebStatusApiStatus::history_snapshot_expired);
 
   Capture rejecting;

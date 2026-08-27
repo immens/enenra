@@ -2,6 +2,7 @@ import type {
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, PlatformDiagnosticsResponse,
   StationDevice, SystemHealthResponse,
+  SystemTimeResponse,
 } from './types';
 import { InventoryControlPanel } from './InventoryControlPanel';
 
@@ -12,6 +13,7 @@ interface DiagnosticsViewProps {
   inventory?: InventoryDiagnosticsResponse;
   devices?: StationDevice[];
   system?: SystemHealthResponse;
+  time?: SystemTimeResponse;
   error?: string;
   loading: boolean;
   onRefresh: () => void;
@@ -30,6 +32,17 @@ const uptime = (milliseconds: number) => {
   const hours = Math.floor((seconds % 86_400) / 3_600);
   const minutes = Math.floor((seconds % 3_600) / 60);
   return `${days}d ${hours}h ${minutes}m`;
+};
+
+const localWallTime = (time?: SystemTimeResponse) => {
+  if (time?.validity !== 'valid' || time.utc_unix_seconds === null) return 'Unavailable';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium', timeStyle: 'medium', timeZone: time.time_zone,
+    }).format(new Date(time.utc_unix_seconds * 1_000));
+  } catch {
+    return 'Invalid time-zone projection';
+  }
 };
 
 const features = (platform: PlatformDiagnosticsResponse) => [
@@ -106,7 +119,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 };
 
 export function DiagnosticsView({
-  platform, events, driverInputs, inventory, devices, system, error, loading, onRefresh,
+  platform, events, driverInputs, inventory, devices, system, time, error, loading, onRefresh,
   onInventoryRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
@@ -184,6 +197,18 @@ export function DiagnosticsView({
               <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
             <div><dt>Uptime</dt><dd>{uptime(platform.uptime_ms)}</dd></div>
             <div><dt>Reset</dt><dd>{platform.platform.reset.reason} ({platform.platform.reset.code})</dd></div>
+          </dl>
+        </article>
+        <article class="diagnostic-panel">
+          <p class="eyebrow">System time</p>
+          <strong>{localWallTime(time)}</strong>
+          <dl>
+            <div><dt>Validity / source</dt><dd>{time?.validity ?? 'unavailable'} · {time?.source ?? 'none'}</dd></div>
+            <div><dt>Time zone</dt><dd>{time?.time_zone || 'unavailable'}</dd></div>
+            <div><dt>Last synchronization</dt><dd>{time?.last_synchronization.result ?? 'none'}
+              {time?.last_synchronization.age_ms !== null && time?.last_synchronization.age_ms !== undefined
+                ? ` · ${uptime(time.last_synchronization.age_ms)} ago` : ''}</dd></div>
+            <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
           </dl>
         </article>
         <article class="diagnostic-panel">

@@ -94,6 +94,11 @@ add a package-manager fetch, a second test main, or framework types to productio
 `SRC_DIRS` and host `CONFIGURE_DEPENDS` source discovery intentionally avoid per-file production lists.
 After adding a source file, run `./tools/idf.sh reconfigure` when an existing build tree does not notice it.
 
+Civil-time rule updates are deliberate dependency changes, not ordinary build steps. Update the pinned
+IANA release URLs/hashes in `tools/update-time-zones.py`, run that script to replace the reviewed CSV, and
+review the version, row/rule shape, retained upstream notice, generated host tests, and target-size impact.
+Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-table.py` without network I/O.
+
 ## Required checks
 
 Use the quick gate during normal iteration:

@@ -10,6 +10,7 @@ namespace enenra::core {
 namespace {
 
 constexpr std::array<std::uint8_t, 4> kConfigurationMagic{'E', 'N', 'C', 'F'};
+constexpr std::array<SettingId, 1> kSchema3Additions{SettingId::system_time_zone};
 
 void secure_zero(const std::span<std::uint8_t> bytes) noexcept {
   volatile std::uint8_t* current = bytes.data();
@@ -315,6 +316,44 @@ ConfigurationValidationStatus ConfigurationRegistry::validate(
   return ConfigurationValidationStatus::ok;
 }
 
+ConfigurationValidationStatus ConfigurationRegistry::migrate_additive(
+    const ConfigurationSnapshot& source, const std::span<const SettingId> additions,
+    ConfigurationSnapshot& output) const noexcept {
+  for (std::size_t index = 0U; index < source.entries.size(); ++index) {
+    const ConfigurationEntry& source_entry = source.entries[index];
+    if (std::find(additions.begin(), additions.end(), source_entry.id) != additions.end()) {
+      return ConfigurationValidationStatus::unknown_setting;
+    }
+    for (std::size_t prior = 0U; prior < index; ++prior) {
+      if (source.entries[prior].id == source_entry.id) {
+        return ConfigurationValidationStatus::duplicate_setting;
+      }
+    }
+    const SettingDescriptor* const descriptor = find(source_entry.id);
+    if (descriptor == nullptr) {
+      return ConfigurationValidationStatus::unknown_setting;
+    }
+    if (!valid_value(*descriptor, source_entry.type, source.value(source_entry))) {
+      return ConfigurationValidationStatus::invalid_value;
+    }
+  }
+  output.clear();
+  output.generation = source.generation;
+  for (const SettingDescriptor& descriptor : descriptors_.values()) {
+    const ConfigurationEntry* const source_entry = find_configuration_entry(source, descriptor.id);
+    if (source_entry == nullptr &&
+        std::find(additions.begin(), additions.end(), descriptor.id) == additions.end()) {
+      return ConfigurationValidationStatus::missing_setting;
+    }
+    const std::span<const std::uint8_t> value =
+        source_entry == nullptr ? descriptor.default_value : source.value(*source_entry);
+    if (!output.append(descriptor.id, descriptor.type, value)) {
+      return ConfigurationValidationStatus::capacity_exceeded;
+    }
+  }
+  return validate(output);
+}
+
 const ConfigurationEntry* find_configuration_entry(const ConfigurationSnapshot& snapshot,
                                                    const SettingId id) noexcept {
   for (const ConfigurationEntry& entry : snapshot.entries.values()) {
@@ -415,7 +454,7 @@ ConfigurationCodecStatus decode_configuration(const std::span<const std::uint8_t
       !reader.read_u16(encoded_value_size) || reserved != 0U) {
     return ConfigurationCodecStatus::corrupt;
   }
-  if (schema != kConfigurationSchemaVersion) {
+  if (schema != kConfigurationSchemaVersion && schema != kPreviousConfigurationSchemaVersion) {
     return ConfigurationCodecStatus::incompatible;
   }
   if (count > kConfigurationSettingCapacity || encoded_value_size > kConfigurationValueCapacity) {
@@ -452,7 +491,8 @@ ConfigurationCodecStatus decode_configuration(const std::span<const std::uint8_t
       reader.position() != bytes.size() - kConfigurationChecksumEncodedSize) {
     return ConfigurationCodecStatus::corrupt;
   }
-  return ConfigurationCodecStatus::ok;
+  return schema == kConfigurationSchemaVersion ? ConfigurationCodecStatus::ok
+                                               : ConfigurationCodecStatus::migration_required;
 }
 
 ConfigurationLoadStatus ConfigurationRepository::load() noexcept {
@@ -475,8 +515,27 @@ ConfigurationLoadStatus ConfigurationRepository::load() noexcept {
       decode_configuration({scratch_.bytes.data(), read.size}, candidate_);
   if (codec == ConfigurationCodecStatus::incompatible) {
     load_status_ = ConfigurationLoadStatus::incompatible;
-  } else if (codec != ConfigurationCodecStatus::ok) {
+  } else if (codec != ConfigurationCodecStatus::ok &&
+             codec != ConfigurationCodecStatus::migration_required) {
     load_status_ = ConfigurationLoadStatus::corrupt;
+  } else if (codec == ConfigurationCodecStatus::migration_required) {
+    if (candidate_.generation == std::numeric_limits<std::uint64_t>::max() ||
+        registry_->migrate_additive(candidate_, kSchema3Additions, current_) !=
+            ConfigurationValidationStatus::ok) {
+      load_status_ = ConfigurationLoadStatus::incompatible;
+      return load_status_;
+    }
+    ++current_.generation;
+    if (encode_configuration(current_, scratch_) != ConfigurationCodecStatus::ok) {
+      load_status_ = ConfigurationLoadStatus::incompatible;
+      return load_status_;
+    }
+    const ConfigurationStorageResult write =
+        storage_->write({scratch_.bytes.data(), scratch_.size});
+    last_storage_detail_ = write.detail;
+    load_status_ = write.status == ConfigurationStorageStatus::ok
+                       ? ConfigurationLoadStatus::migrated
+                       : ConfigurationLoadStatus::storage_error;
   } else if (registry_->validate(candidate_) != ConfigurationValidationStatus::ok) {
     load_status_ = ConfigurationLoadStatus::invalid;
   } else {
@@ -491,8 +550,10 @@ ConfigurationCommitStatus ConfigurationRepository::commit(
   if (registry_->validate(candidate) != ConfigurationValidationStatus::ok) {
     return ConfigurationCommitStatus::invalid_candidate;
   }
-  const std::uint64_t generation =
-      load_status_ == ConfigurationLoadStatus::valid ? current_.generation : 0U;
+  const std::uint64_t generation = load_status_ == ConfigurationLoadStatus::valid ||
+                                           load_status_ == ConfigurationLoadStatus::migrated
+                                       ? current_.generation
+                                       : 0U;
   if (generation == std::numeric_limits<std::uint64_t>::max()) {
     return ConfigurationCommitStatus::generation_exhausted;
   }
@@ -512,16 +573,22 @@ ConfigurationCommitStatus ConfigurationRepository::commit(
 }
 
 const ConfigurationSnapshot* ConfigurationRepository::current() const noexcept {
-  return load_status_ == ConfigurationLoadStatus::valid ? &current_ : nullptr;
+  return load_status_ == ConfigurationLoadStatus::valid ||
+                 load_status_ == ConfigurationLoadStatus::migrated
+             ? &current_
+             : nullptr;
 }
 
 ConfigurationInitializeStatus ConfigurationService::initialize() noexcept {
   const ConfigurationLoadStatus load = repository_->load();
-  if (load == ConfigurationLoadStatus::valid) {
+  if (load == ConfigurationLoadStatus::valid || load == ConfigurationLoadStatus::migrated) {
     active_ = *repository_->current();
     initialized_ = applier_->apply(active_);
-    return initialized_ ? ConfigurationInitializeStatus::ready_stored
-                        : ConfigurationInitializeStatus::apply_failed;
+    if (!initialized_) {
+      return ConfigurationInitializeStatus::apply_failed;
+    }
+    return load == ConfigurationLoadStatus::migrated ? ConfigurationInitializeStatus::ready_migrated
+                                                     : ConfigurationInitializeStatus::ready_stored;
   }
   if (registry_->defaults(active_) != ConfigurationValidationStatus::ok ||
       !applier_->apply(active_)) {
@@ -587,6 +654,8 @@ std::string_view to_string(const ConfigurationLoadStatus status) noexcept {
       return "not_loaded";
     case ConfigurationLoadStatus::valid:
       return "valid";
+    case ConfigurationLoadStatus::migrated:
+      return "migrated";
     case ConfigurationLoadStatus::absent:
       return "absent";
     case ConfigurationLoadStatus::invalid:
@@ -605,6 +674,8 @@ std::string_view to_string(const ConfigurationInitializeStatus status) noexcept 
   switch (status) {
     case ConfigurationInitializeStatus::ready_stored:
       return "ready_stored";
+    case ConfigurationInitializeStatus::ready_migrated:
+      return "ready_migrated";
     case ConfigurationInitializeStatus::ready_defaults_persisted:
       return "ready_defaults_persisted";
     case ConfigurationInitializeStatus::ready_safe_defaults:

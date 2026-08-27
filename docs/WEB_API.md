@@ -55,6 +55,8 @@ and expose no secret or verifier state.
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
+| `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
 | `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
@@ -227,6 +229,24 @@ The top-level members are:
 The dedicated Diagnostics page loads this route when opened and on explicit Refresh. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
+
+## Implemented system-time representation
+
+`GET /api/diagnostics/time` returns `validity`, current accepted `source`, `time_zone`,
+`catalog_version`, request-copy `captured_ms`, nullable `utc_unix_seconds`, and
+`last_synchronization`. The nested object contains the last result and attempted source, nullable last
+successful UTC/age, nullable attempt age, and platform detail. A failed later attempt is visible without
+discarding previously valid UTC. `unavailable` uses JSON `null` for absolute time/ages rather than zero.
+
+The browser formats current UTC and chart anchors with the supplied accepted IANA zone. Formatting failure
+in a browser's own timezone implementation is a presentation failure and falls back to unavailable or a
+relative chart axis; it neither changes the device setting nor reinterprets wall-clock validity.
+
+`GET /api/time-zones` returns `catalog_version`, `count`, and the complete sorted `zones` array. The
+Settings client loads it on demand and renders `system.time_zone` as a native selector, so an ordinary
+configuration transaction cannot originate a misspelled or otherwise unknown name. If the catalogue route
+is unavailable, the current accepted value remains visible but the selector is disabled; it does not fall
+back to unrestricted text entry.
 
 ## Current-state polling
 
@@ -549,8 +569,9 @@ quality/reason, and explicit gap state. Repeated publication of one canonical ob
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
-`bucket_count`, `wall_time`, `metrics`, and `buckets`. `wall_time` is currently `null` because no accepted
-RTC/SNTP anchor is composed. `metrics` fixes array identity/order as `{id, unit}` descriptors. Every bucket
+`bucket_count`, `wall_time`, `metrics`, and `buckets`. `wall_time` is `null` while shared UTC is unavailable;
+otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `source`. This maps a monotonic
+bucket timestamp to UTC without changing bucket ownership or ordering. `metrics` fixes array identity/order as `{id, unit}` descriptors. Every bucket
 contains `start_ms`, `end_ms`, and one same-order `values` array. A gap is `null`; an aggregate contains
 `mean`, `min`, `max`, `count`, `quality`, `reason`, and `source_changed`.
 
@@ -575,8 +596,9 @@ checking, Vite minification, deterministic gzip compression, and C++ embedding. 
 
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full
-repository gate. The current generated payload is three gzip assets totaling 46,810 bytes. The enabled
+repository gate. The current generated payload is three gzip assets; its exact size is recorded by the
+current full gate. The enabled
 target keeps its adapter state below the compile-time 32 KiB bound plus the separately bounded history
 service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
-22 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
+24 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
 evidence; build-size numbers remain validation evidence rather than an API guarantee.

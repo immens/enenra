@@ -1,0 +1,109 @@
+#pragma once
+
+/// @file
+/// @brief Shared UTC wall-clock and system-time-zone contract.
+
+#include <cstdint>
+#include <string_view>
+
+#include "enenra/core/bounded_text.h"
+#include "enenra/core/metric.h"
+#include "enenra/time/time_zone_catalog.h"
+
+namespace enenra::time {
+
+using TimeZoneName = core::BoundedText<kMaximumTimeZoneNameBytes>;
+
+enum class WallClockValidity : std::uint8_t {
+  unavailable,
+  valid,
+};
+
+enum class WallClockSource : std::uint8_t {
+  none,
+  rtc,
+  sntp,
+  manual,
+};
+
+enum class WallClockSynchronizationResult : std::uint8_t {
+  none,
+  success,
+  failed,
+};
+
+enum class TimeZoneApplyStatus : std::uint8_t {
+  applied,
+  unknown_identifier,
+  platform_error,
+};
+
+struct TimePlatformResult {
+  bool ok{};
+  std::uint32_t detail{};
+};
+
+class IWallClockPlatform {
+ public:
+  virtual ~IWallClockPlatform() = default;
+  [[nodiscard]] virtual TimePlatformResult apply_time_zone(
+      std::string_view posix_rule) noexcept = 0;
+};
+
+struct WallClockSnapshot {
+  WallClockValidity validity{WallClockValidity::unavailable};
+  WallClockSource source{WallClockSource::none};
+  WallClockSynchronizationResult last_result{WallClockSynchronizationResult::none};
+  WallClockSource last_attempt_source{WallClockSource::none};
+  TimeZoneName time_zone{};
+  std::int64_t utc_unix_seconds{};
+  std::int64_t last_sync_unix_seconds{};
+  core::MonotonicTimeMs captured_ms{};
+  core::MonotonicTimeMs last_sync_ms{};
+  core::MonotonicTimeMs last_attempt_ms{};
+  core::MonotonicTimeMs synchronization_age_ms{};
+  core::MonotonicTimeMs last_attempt_age_ms{};
+  std::uint32_t last_detail{};
+};
+
+struct WallClockSynchronizationObservation {
+  WallClockSource source{WallClockSource::none};
+  std::int64_t utc_unix_seconds{};
+  core::MonotonicTimeMs observed_ms{};
+};
+
+struct WallClockSynchronizationFailure {
+  WallClockSource source{WallClockSource::none};
+  std::uint32_t detail{};
+  core::MonotonicTimeMs observed_ms{};
+};
+
+/// Owns bounded wall-clock validity/source state without creating a task, timer, or allocation.
+class WallClockService final {
+ public:
+  explicit WallClockService(IWallClockPlatform& platform) noexcept : platform_(&platform) {}
+
+  [[nodiscard]] TimeZoneApplyStatus apply_time_zone(std::string_view iana_name) noexcept;
+  [[nodiscard]] bool observe_synchronization(
+      const WallClockSynchronizationObservation& observation) noexcept;
+  [[nodiscard]] bool observe_failure(const WallClockSynchronizationFailure& failure) noexcept;
+  [[nodiscard]] WallClockSnapshot snapshot(core::MonotonicTimeMs now_ms) const noexcept;
+
+ private:
+  IWallClockPlatform* platform_{};
+  TimeZoneName time_zone_{};
+  WallClockValidity validity_{WallClockValidity::unavailable};
+  WallClockSource source_{WallClockSource::none};
+  WallClockSynchronizationResult last_result_{WallClockSynchronizationResult::none};
+  WallClockSource last_attempt_source_{WallClockSource::none};
+  std::int64_t synchronized_utc_seconds_{};
+  core::MonotonicTimeMs synchronized_at_ms_{};
+  core::MonotonicTimeMs last_attempt_ms_{};
+  std::uint32_t last_detail_{};
+};
+
+[[nodiscard]] std::string_view to_string(WallClockValidity value) noexcept;
+[[nodiscard]] std::string_view to_string(WallClockSource value) noexcept;
+[[nodiscard]] std::string_view to_string(WallClockSynchronizationResult value) noexcept;
+
+}  // namespace enenra::time
