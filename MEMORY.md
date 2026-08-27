@@ -1,8 +1,8 @@
 # Project memory
 
-Last updated: 2026-08-25
+Last updated: 2026-08-27
 
-SRS baseline: draft v0.72, connected standalone iteration, not approved
+SRS baseline: draft v0.79, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -15,7 +15,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   condition, not AQI/IAQI. GO IAQS and WHO AQG are optional separate reference projections under
   `Q-REF-001`. The station must remain locally useful without network integrations.
 - The connected iteration uses one full local Preact Web UI over LAN/captive access and a volatile 24-hour
-  trend ring; captive mode is not a reduced wizard. MQTT and weather remain future work.
+  trend ring; captive mode is not a reduced wizard. The default-disabled Open-Meteo profile is current work;
+  its editable location label is bounded to 96 valid UTF-8 bytes with an empty default (`DEC-141`). MQTT
+  remains future work.
 - Maintained release secrets use HMAC-NVS against passive flash dumps while owner reflash/debug stays open;
   there is no Flash Encryption, Secure Boot, TLS, or debug lockdown. Captive uses volatile eight-digit WPA2
   PoP; Web uses per-request PBKDF2-backed owner confirmation without login/session (`DEC-118`).
@@ -30,7 +32,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   the GPIO15/GPIO7 local-system bus for the ordered DS3231-family RTC and compatible future touch/light
   endpoints. RTC uses 100 kHz; a 400 kHz endpoint still requires populated-bus electrical acceptance.
 - Display/input is not accepted; Waveshare 29318 is only a candidate and its example GPIO6 backlight conflicts
-  with sensor SCL.
+  with sensor SCL. Product 29318 is a standalone LCD/touch peripheral module without an integrated MCU.
 - RTC is a system peripheral, not sensor inventory. Its driver owns format/status validation and normalized
   UTC; common wall time knows no device registers or NVS trust marker. Physical module acceptance remains
   `Q-HW-014`, and monotonic scheduling stays independent.
@@ -38,6 +40,15 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   `StationModel` output; one private 10 ms cadence controls its effects.
 
 ## Toolchain and implementation constraints
+
+- Internal RAM owns correctness-critical current/control state, RTOS/ISR/DMA objects, bounded transfer buffers,
+  the 32-record significant-event ring, and transient secret scratch. External BSS in static PSRAM owns the bounded
+  trend backing store and pinned ESP-IDF state explicitly annotated as external-safe; later weather and display bulk
+  storage follows the same profile-declared policy. Immutable generated resources remain in flash and durable state
+  in its owned NVS domain. Missing profile-required PSRAM is explicit failure, never silent internal fallback; N16R8
+  remains the development profile rather than a proven minimum product configuration (`DEC-142`).
+- The maintained N16R8 profile pins its integrated Octal PSRAM to the module-specified stable 80 MHz maximum;
+  40 MHz is not inherited and experimental Octal 120 MHz is excluded (`DEC-143`).
 
 - Native `idf.py` through `./tools/idf.sh` with ESP-IDF v6.0.2 is the only canonical target build graph.
   PlatformIO and a second dependency/task graph are excluded; safe independent work uses native tool

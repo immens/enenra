@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-08-21
+Last updated: 2026-08-27
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -130,12 +130,20 @@ materially easier to review.
   image is limited to 75% of either 4 MiB slot. The maintained N16R8 partition profile reserves two
   complete OTA app slots plus selection/rollback metadata, but PoC still does not implement OTA
   transport or distribution.
+- The maintained N16R8 target explicitly selects stable 80 MHz Octal PSRAM, matching the module's specified
+  maximum. ESP-IDF's conservative 40 MHz default and experimental, temperature-sensitive Octal 120 MHz mode are
+  excluded. Runtime comparisons use equivalent steady-state windows; one first-window maximum is not a throughput
+  claim or sufficient attribution to PSRAM.
 - After full initialization, configured internal heap and every recurring project-task stack retain at
   least 25% reserve. The ordinary connected composition configures the lifetime station/main task at
   8,192 bytes because nested system-NVS/netif/Wi-Fi/mDNS bring-up overflowed ESP-IDF's 3,584-byte default;
   the completed reference startup retained 4,976 bytes. Its 6,144-byte Web task retained 2,896 bytes.
-  Core acquisition, aggregation, evaluation, persistence, and station publication do not depend on PSRAM
-  for correctness; a selected display profile may own bounded PSRAM separately.
+  Core sensor/bus acquisition, aggregation/evaluation, current station publication, configuration/inventory/
+  persistence transactions, RTOS/ISR/DMA state, and secret scratch do not depend on PSRAM for correctness.
+  Profile-declared bounded bulk volatile stores may: the maintained target places trend buckets in external BSS in
+  static PSRAM, and later weather forecast/hourly and selected-display framebuffer/cache storage follow the same
+  policy. Pinned ESP-IDF objects explicitly annotated by their owning components as external-BSS-safe may share that
+  region. Missing required external storage fails initialization rather than silently consuming internal heap.
 - The final actual hardware composition must complete a 72-hour run without an automatic MCU reboot,
   watchdog, deadlock, or progressive resource exhaustion. Repeated component recovery remains bounded;
   a peripheral fault is not a whole-device reboot policy. A seven-day run is useful additional evidence,
@@ -358,7 +366,9 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Diagnostics
 
-- The PoC includes a bounded in-memory event ring for significant lifecycle and recovery events, not measurement history.
+- The PoC includes a bounded internal-RAM event ring for significant lifecycle and recovery events, not
+  measurement history. Its 32 records are each capped at 64 bytes; ring metadata keeps the complete object at
+  approximately 2.1 KiB, too small to justify a PSRAM dependency.
 - Event records include monotonic time, event ID, component/source identity, severity, and bounded typed context.
 - The ring has an explicit compile-time/profile capacity, overwrites the oldest record on overflow, and increments an observable dropped/overwritten counter.
 - The complete ring and all text logs may disappear on reset or power loss. They are not copied to
@@ -566,8 +576,10 @@ measured decision, hash/license review, and the full repository gate.
 - The mandatory volatile history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for seven canonical metrics,
   uses a 112-byte columnar bucket (32,256 bytes for the ring) and stays below the 36 KiB compile-time
-  object guard including active metadata. It has no project allocation, per-client backlog, or PSRAM
-  dependency and is completely lost on reset. Long-term history remains external.
+  storage guard including active metadata. Its bucket backing store is statically placed in external BSS in PSRAM on
+  the maintained target and receives normal BSS zero initialization; small hot metadata and caller-owned transfer
+  copies stay internal, host tests use ordinary static storage, and neither path uses project-owned dynamic allocation
+  or per-client backlog. It is completely lost on reset. Long-term history remains external.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade

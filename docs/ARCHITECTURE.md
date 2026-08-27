@@ -982,6 +982,33 @@ lost during STA reconfiguration can resume bounded polling and identify exactly 
 recovery. The receipt is neither authorization nor a server-side session and is cleared on success, failure,
 rejection, mismatch, or bounded registration timeout.
 
+### Memory placement
+
+Placement follows access and ownership semantics rather than a single size threshold:
+
+| Storage owner/data | Maintained placement | Reason |
+|---|---|---|
+| Sensor and bus state, aggregation/evaluation, current `StationModel`, configuration/inventory/storage transactions | Internal RAM | Correctness-critical, current, or involved in flash operations |
+| RTOS control blocks and recurring stacks, ISR state, DMA descriptors and bounded transfer/bounce buffers | Internal RAM | Latency, cache-disable, and peripheral-access requirements |
+| Short-lived credential and verifier scratch | Internal RAM with bounded lifetime and explicit clearing | Sensitive and small; never retained as a bulk cache |
+| Significant-event ring | Internal RAM | Only 32 records at most 64 bytes each plus small metadata; diagnostic availability is worth more than the negligible PSRAM saving |
+| Trend bucket backing store | External BSS in static PSRAM on the maintained target | Large, bounded, volatile, low-cadence state with no ISR/DMA ownership; normal BSS startup clearing applies |
+| Future weather forecast/hourly cache | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
+| Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
+| Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
+| Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
+| Cold Web/API snapshot duplicates | Internal by default | Move only after measured pressure justifies a bounded explicit split |
+
+PSRAM is not a transparent overflow heap for project objects. A profile declares each project-owned external fixed
+store. The maintained profile also enables pinned ESP-IDF's external-BSS policy, so dependency objects that ESP-IDF
+itself explicitly annotates as external-RAM-safe may share that region; this is accepted rather than copied back into
+scarce internal RAM. Missing required external memory fails initialization rather than silently falling back. Public
+core/history/weather/presentation contracts do not expose ESP-IDF allocation or address-space types. A future smaller
+or no-PSRAM profile must select its placement explicitly and re-prove the same heap/stack/concurrency budgets; the
+current N16R8 development target is not thereby a minimum product configuration.
+
+### Volatile trend-history flow
+
 The implemented trend flow is deliberately shorter than the presentation flow. A successful
 `StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
 to `TrendHistoryService::ingest()`. Publication monotonic time advances the ring and creates bounded empty
@@ -991,7 +1018,10 @@ observations, aggregates min/mean/max/count, retains the worst accepted quality/
 canonical source transition even when it occurs exactly at a bucket boundary. Missing, stale, invalid, or
 unavailable input therefore leaves a gap instead of copying an old value or inventing zero.
 
-The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. A jump advances
+The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. Its 32,256-byte bucket
+backing array is the first accepted static PSRAM placement and is zeroed by normal external-BSS initialization; small
+synchronization/control metadata and caller-owned transfer copies remain internal. Host tests use ordinary static
+backing storage through the same contract. A jump advances
 at most one fixed ring, overwriting the oldest entries; a backward discontinuity, including theoretical
 64-bit wrap, discards the volatile epoch and starts safely from the new monotonic value. Wall time is not
 an ingest parameter, so RTC/SNTP corrections cannot rebucket existing data. `snapshot()` returns a

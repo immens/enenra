@@ -59,10 +59,11 @@ priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
 defaults и manual-time-setting operation surface. `system.time_zone` уже принят как ordinary/non-secret/live
-IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`). Weather registry уже ограничен `enabled`, location coordinates,
-bounded editable display label и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`); остаётся
-выбрать exact UTF-8 label bound. Для system time остаётся manual-time-setting operation contract;
-geocoding suggestion не может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
+IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
+Weather registry уже ограничен `enabled`, location coordinates, editable `weather.location_label` до 96
+valid UTF-8 bytes с empty default и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`,
+`DEC-141`). Для system time остаётся manual-time-setting operation contract; geocoding suggestion не
+может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
 
 28. **Q-CFG-005.** Какие exact bounds и dependency rules применяются к expert evaluator overrides?
 `indoor_attention_v1` остаётся immutable factory generation; пользователь хранит не более одной active

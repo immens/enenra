@@ -15,6 +15,8 @@ inline constexpr core::MonotonicTimeMs kTrendBucketDurationMs = 5ULL * 60ULL * 1
 inline constexpr std::size_t kTrendBucketCapacity = 288U;
 inline constexpr std::size_t kTrendMetricCount = 7U;
 inline constexpr std::size_t kTrendHistoryMaximumStorageBytes = 36U * 1'024U;
+inline constexpr std::size_t kTrendHistoryBackingStorageBytes = 32'256U;
+inline constexpr std::size_t kTrendHistoryMaximumHotStateBytes = 1'024U;
 // The upper bit stores source-change evidence. The remaining 15 bits still permit more than 109
 // unique observations per second for one capability over five minutes; maintained producers are at
 // most 1 Hz, so this is a defensive representation bound rather than a normal operating limit.
@@ -78,6 +80,41 @@ struct TrendHistorySnapshot {
   bool has_active_bucket{};
 };
 
+class TrendHistoryService;
+
+/// Fixed bulk storage supplied by target composition.
+///
+/// The maintained ESP32-S3 profile places one zero-initialized instance in external BSS. Host tests
+/// value-initialize ordinary storage and exercise the same service contract. This type owns no
+/// synchronization, allocation, or target-specific placement policy.
+class TrendHistoryStorage final {
+ public:
+  TrendHistoryStorage() = default;
+  TrendHistoryStorage(const TrendHistoryStorage&) = delete;
+  TrendHistoryStorage& operator=(const TrendHistoryStorage&) = delete;
+  TrendHistoryStorage(TrendHistoryStorage&&) = delete;
+  TrendHistoryStorage& operator=(TrendHistoryStorage&&) = delete;
+
+ private:
+  friend class TrendHistoryService;
+
+  struct StoredBucket {
+    std::array<float, kTrendMetricCount> means;
+    std::array<float, kTrendMetricCount> minimums;
+    std::array<float, kTrendMetricCount> maximums;
+    std::array<std::uint16_t, kTrendMetricCount> counts_and_flags;
+    std::array<core::MetricQuality, kTrendMetricCount> worst_qualities;
+    std::array<core::QualityReason, kTrendMetricCount> worst_reasons;
+  };
+  static_assert(sizeof(StoredBucket) == 112U,
+                "Compact column storage is required to retain 24 hours below 36 KiB");
+
+  std::array<StoredBucket, kTrendBucketCapacity> buckets_;
+};
+
+static_assert(sizeof(TrendHistoryStorage) == kTrendHistoryBackingStorageBytes,
+              "The maintained trend backing store changed size");
+
 /// Allocation-free 24-hour trend service defined by HIST-001 through HIST-007.
 ///
 /// ingest() accepts only a complete published StationSnapshot. Bucket placement and duplicate
@@ -86,6 +123,12 @@ struct TrendHistorySnapshot {
 /// starts another epoch; no wall-clock change can alter existing bucket placement.
 class TrendHistoryService final {
  public:
+  explicit TrendHistoryService(TrendHistoryStorage& storage) noexcept : storage_(storage) {}
+  TrendHistoryService(const TrendHistoryService&) = delete;
+  TrendHistoryService& operator=(const TrendHistoryService&) = delete;
+  TrendHistoryService(TrendHistoryService&&) = delete;
+  TrendHistoryService& operator=(TrendHistoryService&&) = delete;
+
   [[nodiscard]] TrendHistoryStatus ingest(const core::StationSnapshot& model) noexcept;
   void reset() noexcept;
 
@@ -97,17 +140,7 @@ class TrendHistoryService final {
  private:
   static constexpr std::uint16_t kSourceChangedFlag = 0x8000U;
   static constexpr std::uint16_t kSampleCountMask = 0x7FFFU;
-
-  struct StoredBucket {
-    std::array<float, kTrendMetricCount> means{};
-    std::array<float, kTrendMetricCount> minimums{};
-    std::array<float, kTrendMetricCount> maximums{};
-    std::array<std::uint16_t, kTrendMetricCount> counts_and_flags{};
-    std::array<core::MetricQuality, kTrendMetricCount> worst_qualities{};
-    std::array<core::QualityReason, kTrendMetricCount> worst_reasons{};
-  };
-  static_assert(sizeof(StoredBucket) == 112U,
-                "Compact column storage is required to retain 24 hours below 36 KiB");
+  using StoredBucket = TrendHistoryStorage::StoredBucket;
 
   struct ObservationKey {
     core::MonotonicTimeMs timestamp_ms{};
@@ -123,7 +156,7 @@ class TrendHistoryService final {
   [[nodiscard]] bool add_metric(std::size_t metric_index, const core::Metric& metric) noexcept;
   void bump_revision() noexcept;
 
-  std::array<StoredBucket, kTrendBucketCapacity> buckets_{};
+  TrendHistoryStorage& storage_;
   std::array<ObservationKey, kTrendMetricCount> last_observations_{};
   std::array<std::uint64_t, kTrendMetricCount> last_sources_{};
   std::uint64_t oldest_bucket_number_{};
@@ -136,8 +169,11 @@ class TrendHistoryService final {
   bool has_last_publication_{};
 };
 
-static_assert(sizeof(TrendHistoryService) <= kTrendHistoryMaximumStorageBytes,
-              "The maintained volatile history exceeds its internal-RAM budget");
+static_assert(sizeof(TrendHistoryService) <= kTrendHistoryMaximumHotStateBytes,
+              "The maintained trend hot state exceeded its internal-RAM budget");
+static_assert(sizeof(TrendHistoryStorage) + sizeof(TrendHistoryService) <=
+                  kTrendHistoryMaximumStorageBytes,
+              "The maintained volatile history exceeds its complete storage budget");
 
 [[nodiscard]] const char* to_string(TrendHistoryStatus status) noexcept;
 

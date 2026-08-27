@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-08-21
+Last updated: 2026-08-27
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -12,14 +12,14 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 |---|---|
 | MCU module | ESP32-S3-WROOM-1-N16R8 |
 | Flash | 16 MiB Quad SPI |
-| PSRAM | 8 MiB Octal SPI |
+| PSRAM | 8 MiB Octal SPI at 80 MHz |
 | Development carrier | AI-S3 dual-USB development board, identified by the owner as ESP32-S3-DevKitC-1 header compatible |
 | Framework | ESP-IDF v6.0.2 |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
 | Current presentation | Optional on-board RGB status pixel, temporary SSD1306-compatible 128x64 OLED, and bounded USB/UART diagnostics; final display/input remains unselected |
 
-The N16R8 memory configuration is confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
+The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
 ### Verified carrier constraints
 
@@ -346,8 +346,12 @@ smoke check while retaining best-effort wording across other clients and OS vers
 
 No final display/input module, GUI runtime, orientation, framebuffer strategy, or acceptance layout is
 selected. The connected 128x64 monochrome OLED is a temporary fixed-summary development output and does
-not alter that decision. Waveshare product 29318 (3.5-inch 320x480 ST7796S with FT6336U touch) is the
-current target candidate, not accepted hardware. Its official ESP32-S3 example places touch SDA on GPIO15
+not alter that decision. [Waveshare product 29318](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
+(3.5-inch 320x480 ST7796S with FT6336U touch) is the current target candidate, not accepted hardware. It is
+a standalone LCD/touch peripheral module and does
+not contain an integrated MCU; the ESP32-S3 remains a separate controller in the target architecture. Its
+official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
+place touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
 assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the eventual display profile
 shall remap that controllable header signal. Sensor drivers, metrics, evaluators, settings, and the common
@@ -386,5 +390,4 @@ Arrival acceptance records and verifies:
 7. continuity and observed drift during the eventual 72-hour run, without making a certified accuracy claim;
 8. fastest-endpoint populated-bus operation after a concrete touch/display assembly is accepted.
 
-Primary references are the [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf)
-and the [Waveshare 29318 hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD).
+The primary RTC reference is the [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf).

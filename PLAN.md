@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-27
 
-Plan status: no implementation task is active; phase 7 remains in progress.
+Plan status: `WEATHER-OPEN-METEO-01` is ready; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,7 +24,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| WEATHER-OPEN-METEO-01 | `blocked` | Bounded default-disabled weather configuration, provider service, cache, Web, and diagnostics; requires the exact `Q-CFG-002` display-label bound |
+| WEATHER-OPEN-METEO-01 | `ready` | Bounded default-disabled weather configuration, provider service, cache, Web, and diagnostics |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
@@ -32,10 +32,9 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Next task admission
 
-`WEATHER-OPEN-METEO-01` may receive an active task packet only after the owner resolves the remaining exact
-UTF-8 byte bound for `weather.location_label` under `Q-CFG-002`. Its component assessment must then inspect
-the pinned ESP-IDF HTTP/TLS/JSON facilities and official registry candidates before implementation. The
-completed `SYSTEM-TIME-01` packet and evidence are archived under `docs/archive/`.
+`WEATHER-OPEN-METEO-01` is next. Its task packet must assess pinned ESP-IDF HTTP/TLS/JSON facilities and official
+Registry candidates before implementation. Completed PSRAM placement/frequency evidence is archived under
+`docs/archive/`.
 
 ## Blocked task summary: `REQ-I2C-01`
 

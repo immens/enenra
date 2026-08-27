@@ -63,7 +63,10 @@
 #if CONFIG_ENENRA_DRIVER_SPS30
 #include "enenra/sensors/sps30_registration.h"
 #endif
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_memory_utils.h"
+#include "esp_psram.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -89,6 +92,40 @@ constexpr char kPhaseSource[] = "source";
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
 constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
+
+#if !CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
+#error "The maintained target requires external BSS memory for trend history"
+#endif
+
+EXT_RAM_BSS_ATTR history::TrendHistoryStorage trend_history_storage;
+
+enum class TrendHistoryStorageStatus : std::uint8_t {
+  ready,
+  psram_unavailable,
+  placement_invalid,
+};
+
+[[nodiscard]] TrendHistoryStorageStatus trend_history_storage_status() noexcept {
+  if (!esp_psram_is_initialized()) {
+    return TrendHistoryStorageStatus::psram_unavailable;
+  }
+  return esp_ptr_external_ram(&trend_history_storage)
+             ? TrendHistoryStorageStatus::ready
+             : TrendHistoryStorageStatus::placement_invalid;
+}
+
+[[nodiscard]] constexpr std::string_view to_string(
+    const TrendHistoryStorageStatus status) noexcept {
+  switch (status) {
+    case TrendHistoryStorageStatus::ready:
+      return "ready";
+    case TrendHistoryStorageStatus::psram_unavailable:
+      return "psram_unavailable";
+    case TrendHistoryStorageStatus::placement_invalid:
+      return "placement_invalid";
+  }
+  return "placement_invalid";
+}
 
 // Monotonic scheduling and compile-time diagnostic selection.
 struct CycleId {
@@ -848,7 +885,7 @@ struct StationRuntime {
   core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
-  history::TrendHistoryService trend_history{};
+  history::TrendHistoryService trend_history{trend_history_storage};
   core::SignificantEventRing significant_events{};
   EspWifiPlatform network_platform;
   EspNetworkEntropy network_entropy{};
@@ -2262,6 +2299,15 @@ void run_sensor_station() noexcept {
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   configure_diagnostic_log_levels();
 #endif
+  const TrendHistoryStorageStatus history_storage = trend_history_storage_status();
+  if (history_storage != TrendHistoryStorageStatus::ready) {
+    const std::string_view status = to_string(history_storage);
+    ESP_LOGE(kStationLogTag,
+             "event=history.storage_initialization_failed status=%.*s required_bytes=%u",
+             static_cast<int>(status.size()), status.data(),
+             static_cast<unsigned>(history::kTrendHistoryBackingStorageBytes));
+    return;
+  }
   static StationRuntime runtime;
 
   const bool project_storage_ready = runtime.project_storage.initialize();

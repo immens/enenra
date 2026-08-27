@@ -1023,7 +1023,8 @@ TEST_CASE("common Web mutation authorization maps open configured and throttled 
 }
 
 TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gaps") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   CHECK_EQ(service.ingest(history_model(0U)), history::TrendHistoryStatus::ok);
   CHECK_EQ(service.ingest(history_model(history::kTrendBucketDurationMs, false)),
            history::TrendHistoryStatus::ok);
@@ -1057,7 +1058,8 @@ TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gap
 
 TEST_CASE("history serializer propagates snapshot expiry and bounded sink failure") {
   struct ExpiringReader {
-    history::TrendHistoryService service;
+    history::TrendHistoryStorage storage{};
+    history::TrendHistoryService service{storage};
     std::size_t reads{};
   } expiring;
   CHECK_EQ(expiring.service.ingest(history_model(0U)), history::TrendHistoryStatus::ok);

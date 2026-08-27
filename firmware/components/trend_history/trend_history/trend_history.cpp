@@ -119,7 +119,7 @@ TrendHistoryStatus TrendHistoryService::ingest(const core::StationSnapshot& mode
 }
 
 void TrendHistoryService::reset() noexcept {
-  for (StoredBucket& bucket : buckets_) {
+  for (StoredBucket& bucket : storage_.buckets_) {
     bucket = {};
   }
   last_observations_ = {};
@@ -145,7 +145,7 @@ TrendHistorySnapshot TrendHistoryService::snapshot() const noexcept {
   if (bucket_count_ != 0U) {
     const std::size_t active_offset = bucket_count_ - 1U;
     copy_stored_bucket(oldest_bucket_number_ + active_offset,
-                       buckets_[physical_index(active_offset)], result.active_bucket);
+                       storage_.buckets_[physical_index(active_offset)], result.active_bucket);
     result.has_active_bucket = true;
   }
   return result;
@@ -172,7 +172,7 @@ TrendHistoryStatus TrendHistoryService::read_bucket(const TrendHistorySnapshot& 
     return TrendHistoryStatus::snapshot_expired;
   }
   const std::size_t current_offset = static_cast<std::size_t>(number - oldest_bucket_number_);
-  copy_stored_bucket(number, buckets_[physical_index(current_offset)], output);
+  copy_stored_bucket(number, storage_.buckets_[physical_index(current_offset)], output);
   return TrendHistoryStatus::ok;
 }
 
@@ -207,7 +207,7 @@ void TrendHistoryService::begin_at(const std::uint64_t bucket_number_value) noex
   oldest_bucket_number_ = bucket_number_value;
   oldest_index_ = 0U;
   bucket_count_ = 1U;
-  buckets_[0] = {};
+  storage_.buckets_[0] = {};
   initialized_ = true;
   bump_revision();
 }
@@ -220,7 +220,7 @@ void TrendHistoryService::advance_to(const std::uint64_t bucket_number_value) no
 
   const std::uint64_t delta = bucket_number_value - newest_bucket_number;
   if (delta >= kTrendBucketCapacity) {
-    for (StoredBucket& bucket : buckets_) {
+    for (StoredBucket& bucket : storage_.buckets_) {
       bucket = {};
     }
     oldest_index_ = 0U;
@@ -232,10 +232,10 @@ void TrendHistoryService::advance_to(const std::uint64_t bucket_number_value) no
 
   for (std::uint64_t step = 0U; step < delta; ++step) {
     if (bucket_count_ < kTrendBucketCapacity) {
-      buckets_[physical_index(bucket_count_)] = {};
+      storage_.buckets_[physical_index(bucket_count_)] = {};
       ++bucket_count_;
     } else {
-      buckets_[oldest_index_] = {};
+      storage_.buckets_[oldest_index_] = {};
       oldest_index_ = (oldest_index_ + 1U) % kTrendBucketCapacity;
       ++oldest_bucket_number_;
     }
@@ -250,7 +250,7 @@ bool TrendHistoryService::add_metric(const std::size_t metric_index,
       metric_bucket_number >= oldest_bucket_number_ + bucket_count_) {
     return true;
   }
-  StoredBucket& bucket = buckets_[physical_index(
+  StoredBucket& bucket = storage_.buckets_[physical_index(
       static_cast<std::size_t>(metric_bucket_number - oldest_bucket_number_))];
   std::uint16_t& encoded = bucket.counts_and_flags[metric_index];
   const std::uint16_t count = encoded & kSampleCountMask;

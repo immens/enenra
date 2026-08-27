@@ -76,11 +76,15 @@ TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendCapabilities[4], core::CapabilityId::temperature);
   CHECK_EQ(history::kTrendCapabilities[5], core::CapabilityId::relative_humidity);
   CHECK_EQ(history::kTrendCapabilities[6], core::CapabilityId::atmospheric_pressure);
-  CHECK_LE(sizeof(history::TrendHistoryService), history::kTrendHistoryMaximumStorageBytes);
+  CHECK_EQ(sizeof(history::TrendHistoryStorage), history::kTrendHistoryBackingStorageBytes);
+  CHECK_LE(sizeof(history::TrendHistoryService), history::kTrendHistoryMaximumHotStateBytes);
+  CHECK_LE(sizeof(history::TrendHistoryStorage) + sizeof(history::TrendHistoryService),
+           history::kTrendHistoryMaximumStorageBytes);
 }
 
 TEST_CASE("history aggregates usable canonical observations and suppresses duplicates") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   const std::size_t temperature_index = metric_index(core::CapabilityId::temperature);
 
   core::StationSnapshot first =
@@ -106,7 +110,8 @@ TEST_CASE("history aggregates usable canonical observations and suppresses dupli
 }
 
 TEST_CASE("history retains all seven metrics and explicit gaps") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   core::StationSnapshot snapshot{};
   snapshot.created_at_ms = 100'000U;
   for (std::size_t index = 0; index < history::kTrendCapabilities.size(); ++index) {
@@ -143,7 +148,8 @@ TEST_CASE("history retains all seven metrics and explicit gaps") {
 }
 
 TEST_CASE("source transitions remain visible across bucket boundaries") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   const std::size_t co2_index = metric_index(core::CapabilityId::carbon_dioxide);
   CHECK_EQ(service.ingest(
                model(1'000U, metric(core::CapabilityId::carbon_dioxide, 500.0F, 1'000U, 11U))),
@@ -159,7 +165,8 @@ TEST_CASE("source transitions remain visible across bucket boundaries") {
 }
 
 TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   CHECK_EQ(service.ingest(model(0U, metric(core::CapabilityId::temperature, 20.0F, 0U))),
            history::TrendHistoryStatus::ok);
 
@@ -179,7 +186,8 @@ TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
   CHECK_EQ(oldest.start_ms, history::kTrendBucketDurationMs);
   CHECK_EQ(newest.start_ms, history::kTrendBucketCapacity * history::kTrendBucketDurationMs);
 
-  history::TrendHistoryService jumped;
+  history::TrendHistoryStorage jumped_storage{};
+  history::TrendHistoryService jumped{jumped_storage};
   CHECK_EQ(jumped.ingest(model(0U, metric(core::CapabilityId::temperature, 20.0F, 0U))),
            history::TrendHistoryStatus::ok);
   const core::MonotonicTimeMs late = 3U * history::kTrendBucketDurationMs;
@@ -191,7 +199,8 @@ TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
   CHECK_FALSE(
       read_bucket(jumped, 2U).metrics[metric_index(core::CapabilityId::temperature)].has_samples);
 
-  history::TrendHistoryService long_jump;
+  history::TrendHistoryStorage long_jump_storage{};
+  history::TrendHistoryService long_jump{long_jump_storage};
   CHECK_EQ(long_jump.ingest(model(0U, metric(core::CapabilityId::temperature, 20.0F, 0U))),
            history::TrendHistoryStatus::ok);
   constexpr std::uint64_t target_bucket = 1'000U;
@@ -208,7 +217,8 @@ TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
 }
 
 TEST_CASE("backward monotonic discontinuity starts a safe new volatile epoch") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   constexpr core::MonotonicTimeMs near_wrap =
       std::numeric_limits<core::MonotonicTimeMs>::max() - 1'000U;
   CHECK_EQ(
@@ -221,7 +231,8 @@ TEST_CASE("backward monotonic discontinuity starts a safe new volatile epoch") {
 }
 
 TEST_CASE("snapshot streams completed buckets and freezes its active bucket") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   CHECK_EQ(service.ingest(model(1'000U, metric(core::CapabilityId::temperature, 20.0F, 1'000U))),
            history::TrendHistoryStatus::ok);
   const core::MonotonicTimeMs next_bucket = history::kTrendBucketDurationMs;
@@ -264,7 +275,8 @@ TEST_CASE("snapshot streams completed buckets and freezes its active bucket") {
 }
 
 TEST_CASE("invalid current canonical input cannot mutate history") {
-  history::TrendHistoryService service;
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
   core::Metric invalid = metric(core::CapabilityId::temperature, 20.0F, 2'000U);
   invalid.provenance.source_instance_id = 0U;
   const core::StationSnapshot invalid_model = model(1'000U, invalid);
