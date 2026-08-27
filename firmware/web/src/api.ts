@@ -5,7 +5,7 @@ import type {
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest, NetworkProfileRequest,
   PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
-  SystemTimeResponse, TimeZoneCatalogResponse,
+  SystemTimeResponse, TimeZoneCatalogResponse, WeatherResponse,
 } from './types';
 
 type Update<T> = { value?: T; unchanged: boolean; etag?: string };
@@ -79,6 +79,9 @@ export const fetchStation = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchHistory = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<HistoryResponse>('/api/history', etag, signal);
+
+export const fetchWeather = (etag?: string, signal?: AbortSignal) =>
+  fetchEntity<WeatherResponse>('/api/weather', etag, signal);
 
 export const fetchConfiguration = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<ConfigurationResponse>('/api/config', etag, signal);

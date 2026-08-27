@@ -1,12 +1,13 @@
 # Private Web API
 
-Status: station/history/configuration/system-health/inventory/significant-event reads, owner-password create/replace,
+Status: station/history/weather/configuration/system-health/inventory/significant-event reads, owner-password create/replace,
 separate station credential and IP/time-profile transactions, and generic non-network live-configuration
 mutation plus inventory rescan/proposal decisions are implemented. Maintenance routes remain accepted contracts
 for later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
-`WEB-010`, `HIST-001` through `HIST-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
+`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-012`, and `SEC-001` through
+`SEC-009` in [SRS.md](SRS.md).
 
 ## Boundary
 
@@ -52,6 +53,7 @@ and expose no secret or verifier state.
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
 | `GET /api/history` | Implemented | Public bounded projection of the current volatile trend ring. Its entity tag is exactly `"history-<revision>"`; the body is streamed and represents gaps as JSON `null`. |
+| `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot. Its entity tag follows the weather revision; stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
@@ -580,6 +582,31 @@ caller-owned JSON chunk and one bucket copy, releasing the history mutex before 
 active bucket is immutable; completed reads remain valid until their bucket is overwritten or history
 starts a new epoch. This is a fixed trend export, not a general query engine.
 
+## External-weather representation
+
+`GET /api/weather` projects the one `WeatherService` snapshot and never performs provider work in the
+HTTP task. Its exact top-level fields are `provider`, `state`, `location`, `refresh_interval`, `revision`,
+`captured_ms`, `acquisition`, `result`, `current`, and `forecast`. `provider` includes stable identity,
+display name, and attribution URL; `location` contains the configured label, numeric WGS84 coordinates,
+and the shared system IANA time zone. Acquisition fields contain UTC and monotonic timestamps plus age.
+The typed result exposes provider status, HTTP/detail metadata, bounded failure count, optional retry hint,
+and a nullable next-action deadline.
+
+Current values cover weather code, air/apparent/dew-point temperature, relative humidity, precipitation, wind
+speed/direction/gusts, and visibility. Forecast contains at most six UTC hourly records for weather code,
+air temperature, precipitation probability, and precipitation amount.
+Fresh and stale numeric values remain visible with an explicit freshness label; expired/unavailable current
+values are JSON `null`, while expired/unavailable forecast arrays are empty. The
+bundled status page polls this route independently at low cadence, formats UTC hours using the snapshot's
+system zone, and always shows a visible Open-Meteo attribution link when weather is displayed.
+
+The Settings page obtains location suggestions directly from
+`https://geocoding-api.open-meteo.com` in the browser. Manual label/coordinate entry remains available;
+selection only prefills the draft, and a returned time-zone suggestion requires a separate explicit action
+before it joins the same authorized atomic configuration mutation. The asset response CSP permits outbound
+Fetch only to the device origin and that exact Geocoding origin; browser geolocation and downloaded
+executable/UI assets are not used.
+
 ## Browser asset boundary
 
 Preact 10.29.8 owns responsive page composition and data tiles. One narrow uPlot 1.6.32 component owns
@@ -600,5 +627,5 @@ repository gate. The current generated payload is three gzip assets; its exact s
 current full gate. The enabled
 target keeps its adapter state below the compile-time 32 KiB bound plus the separately bounded history
 service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
-24 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
+25 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
 evidence; build-size numbers remain validation evidence rather than an API guarantee.

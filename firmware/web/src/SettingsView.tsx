@@ -7,6 +7,7 @@ import {
 import { DevicePreferencesForm } from './DevicePreferencesForm';
 import { NetworkSettingsForm } from './NetworkSettingsForm';
 import { PasswordInput } from './PasswordInput';
+import { WeatherSettingsForm } from './WeatherSettingsForm';
 import type {
   ConfigurationResponse, SystemHealthResponse, TimeZoneCatalogResponse,
 } from './types';
@@ -108,6 +109,13 @@ export function SettingsView({
 
     <div class="settings-layout">
       {configuration?.state === 'ready' && <NetworkSettingsForm
+        configuration={configuration}
+        expert={expert}
+        authority={authority}
+        onConfigurationChanged={onConfigurationChanged}
+      />}
+
+      {configuration?.state === 'ready' && <WeatherSettingsForm
         configuration={configuration}
         expert={expert}
         authority={authority}

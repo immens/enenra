@@ -3,15 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
   fetchInventoryDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
-  fetchSystemTime, fetchTimeZoneCatalog,
+  fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
 import { SettingsView } from './SettingsView';
+import { WeatherPanel } from './WeatherPanel';
 import type {
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
   InventoryDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
   StationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
+  WeatherResponse,
 } from './types';
 
 const metricOrder = [
@@ -88,6 +90,7 @@ export function App() {
   const [page, setPage] = useState<'status' | 'diagnostics' | 'settings'>('status');
   const [station, setStation] = useState<StationResponse>();
   const [history, setHistory] = useState<HistoryResponse>();
+  const [weather, setWeather] = useState<WeatherResponse>();
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
@@ -109,6 +112,7 @@ export function App() {
   const [selectedMetric, setSelectedMetric] = useState(0);
   const stationEtag = useRef<string>();
   const historyEtag = useRef<string>();
+  const weatherEtag = useRef<string>();
   const configurationEtag = useRef<string>();
   const systemHealthEtag = useRef<string>();
 
@@ -138,6 +142,38 @@ export function App() {
           const delay = failures === 0 ? 1_000 : Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
           timer = window.setTimeout(poll, delay);
         }
+      }
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden && !inFlight) void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer = 0;
+    let inFlight = false;
+    const poll = async () => {
+      if (stopped || document.hidden || inFlight) return;
+      inFlight = true;
+      try {
+        const update = await fetchWeather(weatherEtag.current);
+        if (stopped) return;
+        if (!update.unchanged && update.value) setWeather(update.value);
+        weatherEtag.current = update.etag;
+      } catch {
+        // Indoor status remains useful when external weather is temporarily unavailable.
+      } finally {
+        inFlight = false;
+        if (!stopped && !document.hidden) timer = window.setTimeout(poll, 60_000);
       }
     };
     const visibility = () => {
@@ -374,6 +410,8 @@ export function App() {
       <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
       <small>{station?.attention?.factor ?? 'no current factor'}</small>
     </section>
+
+    {weather && <WeatherPanel weather={weather} />}
 
     <section class="tiles" aria-label="Current measurements">
       {metrics.map((metric) => <article class={`tile ${metric.quality}`} key={metric.id}>

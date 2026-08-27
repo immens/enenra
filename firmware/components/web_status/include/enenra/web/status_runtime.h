@@ -16,6 +16,7 @@
 #include "enenra/history/trend_history.h"
 #include "enenra/network/network_profile.h"
 #include "enenra/time/system_time.h"
+#include "enenra/weather/weather.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/network_configuration_api.h"
@@ -36,6 +37,7 @@ namespace enenra::web {
                                        const core::ConfigurationSnapshot* configuration,
                                        const core::SystemHealthSnapshot& system_health,
                                        const time::WallClockSnapshot& system_time,
+                                       const weather::WeatherSnapshot& weather,
                                        const network::DeviceNetworkNames& network_names) noexcept;
 void stop_status_server() noexcept;
 [[nodiscard]] bool status_server_running() noexcept;
@@ -67,6 +69,9 @@ void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
 
 /// Replaces the latest bounded shared wall-clock snapshot used by diagnostics clients.
 void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept;
+
+/// Replaces the latest coherent weather snapshot copied by the Web adapter.
+void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
 
 /// Replaces the latest completed station-loop observation window used by diagnostics clients.
 void publish_station_loop_diagnostics(

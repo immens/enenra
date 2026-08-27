@@ -70,10 +70,19 @@ target_compile_definitions(enenra_core_host PUBLIC
     ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
     ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
-    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=6
-    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=945
+    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=11
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1051
 )
 enenra_configure_host_target(enenra_core_host)
+
+file(GLOB json_codec_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/json_codec/json_codec/*.cpp"
+)
+add_library(json_codec_host STATIC ${json_codec_sources})
+target_include_directories(json_codec_host PUBLIC
+    ../../components/json_codec/include
+)
+enenra_configure_host_target(json_codec_host)
 
 file(GLOB owner_auth_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/owner_auth/owner_auth/*.cpp"
@@ -142,6 +151,16 @@ target_include_directories(system_time_host PUBLIC
 target_link_libraries(system_time_host PUBLIC enenra_core_host)
 enenra_configure_host_target(system_time_host)
 
+file(GLOB weather_service_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/weather_service/weather_service/*.cpp"
+)
+add_library(weather_service_host STATIC ${weather_service_sources})
+target_include_directories(weather_service_host PUBLIC
+    ../../components/weather_service/include
+)
+target_link_libraries(weather_service_host PUBLIC enenra_core_host json_codec_host system_time_host)
+enenra_configure_host_target(weather_service_host)
+
 file(GLOB trend_history_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/trend_history/trend_history/*.cpp"
 )
@@ -163,10 +182,12 @@ target_include_directories(web_status_host PUBLIC
 )
 target_link_libraries(web_status_host PUBLIC
     enenra_core_host
+    json_codec_host
     network_service_host
     owner_auth_host
     system_time_host
     trend_history_host
+    weather_service_host
 )
 enenra_configure_host_target(web_status_host)
 
@@ -247,6 +268,7 @@ add_subdirectory(components/network_service)
 add_subdirectory(components/owner_auth)
 add_subdirectory(components/system_time)
 add_subdirectory(components/trend_history)
+add_subdirectory(components/weather_service)
 add_subdirectory(components/web_status)
 add_subdirectory(components/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)

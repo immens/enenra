@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.80 |
+| Version | 0.82 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -923,7 +923,7 @@ The logical initialization order is:
 | WTHR-004 | The weather service shall be the only owner of runtime Forecast requests, request pacing, retry, parsing, cache, and freshness. Local display and LAN/captive Web presentation shall consume its shared snapshot and shall not issue Forecast requests, maintain a second weather cache/retry loop, or derive environmental recommendations independently. `WTHR-006` is a narrow configuration-time Geocoding exception and does not transfer runtime ownership. |
 | WTHR-005 | The registry shall contain ordinary, non-secret, live settings for `weather.enabled`, latitude, longitude, and a user-editable display label, plus an expert, non-secret, live refresh-interval enum. `weather.enabled` shall default to `false`; the interval choices shall be exactly 15 minutes, 30 minutes, 1 hour, and 3 hours with 1 hour as default. The label shall default to empty, contain at most 96 bytes of valid UTF-8, and reject control characters and a non-empty value consisting only of whitespace. A disabled profile may retain an empty or valid label; enabling shall require valid coordinates and a non-empty valid label, and one transaction may atomically store a selected location and enable weather. Disabling shall stop DNS/HTTP/retry work and clear the volatile weather snapshot/cache without erasing the stored location. |
 | WTHR-006 | The bundled Web client may query the official Open-Meteo Geocoding API directly over its documented CORS interface only while the owner searches for a location. It shall use no browser geolocation. A selected result shall prefill editable latitude, longitude, display label, and an optional time-zone suggestion; manual coordinate and label entry shall remain available when external lookup is unavailable. This external data request shall not download executable/UI assets, enter firmware weather cache state, or bypass the configuration transaction and owner-authorization rules. The Web connection policy shall allow only the exact accepted Geocoding origin required by this flow. |
-| WTHR-007 | The initial Forecast request set shall contain current weather code, air temperature, apparent temperature, relative humidity, precipitation, and wind speed; hourly weather code, air temperature, precipitation probability, and precipitation amount for the next 24 hours; and today's minimum and maximum air temperature. Current and hourly timestamps shall be requested or normalized in UTC. “Today” shall follow the accepted system local calendar under `TIME-001`; the adapter may ask the provider to aggregate daily values in that same zone but shall not create a provider-owned zone setting. |
+| WTHR-007 | The Forecast request set shall contain model-current weather code, air temperature, apparent temperature, relative humidity, dew point, precipitation, wind speed, wind direction, wind gusts, and visibility plus hourly weather code, air temperature, precipitation probability, and precipitation amount for exactly the next six hours. Current and hourly timestamps shall be requested or normalized in UTC. It shall request neither provider daily aggregation nor interpolated 15-minute data. Sunrise/sunset shall not enter the provider request or weather cache; any future use shall be a separate local astronomical derivation from configured coordinates and UTC date. |
 | WTHR-008 | A successful request shall not be scheduled more frequently than the configured interval. Provider response fields describing data resolution, including `current.interval`, shall not be treated as a refresh recommendation. After a failed request, retries shall be no faster than 1 minute, 5 minutes, and 15 minutes, then once per 30 minutes; a standard documented server delay such as `Retry-After` may lengthen but never shorten these bounds. Recovery of a missing prerequisite shall permit one immediate request. |
 | WTHR-009 | Current conditions shall be `fresh` through 3 hours after successful acquisition, `stale` after 3 hours through 6 hours, and `expired` after 6 hours. Forecast data shall be `fresh` through 24 hours, `stale` after 24 hours through 48 hours, and `expired` after 48 hours. A failed refresh may retain data only within those bounds. Presentation shall label stale data explicitly and shall hide expired numeric values rather than present them as current. |
 | WTHR-010 | The service shall observe shared station-network/IP availability and `TIME-002` wall-clock validity and shall not start a Forecast request until both prerequisites are usable. It shall distinguish `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, and `provider_failed` behavior in its bounded state projection. DNS, connection, TLS, HTTP, parsing, rate-limit, and provider failures shall remain weather/provider results and shall not falsely change the shared station-network state. |
@@ -1245,6 +1245,15 @@ with the accepted access/ownership policy. Correctness-critical current/control 
 maintained target statically places bounded bulk volatile trend storage in PSRAM, with weather/display bulk
 stores following the same profile-declared rule and no silent fallback. The small bounded significant-event
 ring remains internal RAM (`DEC-142`).
+
+Revision note (2026-08-27): version 0.81 narrows `WTHR-007` from a 24-hour-plus-daily weather projection
+to model-current conditions plus six native-hourly records, adds current wind direction/gusts and
+visibility, and excludes interpolated 15-minute and provider daily data. Sunrise/sunset remains a separate
+future local astronomical derivation rather than weather-provider state (`DEC-144`).
+
+Revision note (2026-08-27): version 0.82 adds provider-current dew point to the compact weather snapshot
+and presentation projection without turning weather into a canonical station metric or evaluator input
+(`DEC-145`).
 
 ## 16. Release baseline and traceability
 

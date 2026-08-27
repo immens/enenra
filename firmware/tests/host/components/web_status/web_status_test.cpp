@@ -23,6 +23,7 @@
 #include "enenra/web/status_api.h"
 #include "enenra/web/system_health_api.h"
 #include "enenra/web/system_time_api.h"
+#include "enenra/web/weather_api.h"
 
 namespace {
 
@@ -32,6 +33,7 @@ namespace history = enenra::history;
 namespace network = enenra::network;
 namespace presentation = enenra::presentation;
 namespace time = enenra::time;
+namespace weather = enenra::weather;
 namespace web = enenra::web;
 
 struct Capture {
@@ -375,6 +377,11 @@ struct ConfigurationHarness {
         break;
       case core::SettingId::indicator_brightness_level:
       case core::SettingId::system_time_zone:
+      case core::SettingId::weather_enabled:
+      case core::SettingId::weather_latitude:
+      case core::SettingId::weather_longitude:
+      case core::SettingId::weather_location_label:
+      case core::SettingId::weather_refresh_interval:
         break;
     }
     CHECK(result.append(entry.id, entry.type, value));
@@ -1685,4 +1692,70 @@ TEST_CASE("significant diagnostic event serialization rejects an expired snapsho
                {.context = &reader_context, .snapshot = expiring_snapshot, .read = expiring_read},
                sink(capture)),
            web::WebStatusApiStatus::diagnostic_event_snapshot_expired);
+}
+
+TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data") {
+  weather::WeatherSnapshot snapshot{};
+  snapshot.state = weather::WeatherServiceState::ready;
+  snapshot.last_result = weather::ProviderResultStatus::success;
+  snapshot.current_freshness = weather::WeatherFreshness::fresh;
+  snapshot.forecast_freshness = weather::WeatherFreshness::stale;
+  snapshot.revision = 7U;
+  snapshot.captured_ms = 10'000U;
+  snapshot.acquired_ms = 9'000U;
+  snapshot.acquired_utc_seconds = 1'800'000'000;
+  snapshot.age_ms = 1'000U;
+  snapshot.latitude_e6 = -500'000;
+  snapshot.longitude_e6 = 37'617'300;
+  CHECK(snapshot.location_label.assign("Moscow"));
+  CHECK(snapshot.time_zone.assign("Europe/Moscow"));
+  snapshot.refresh_interval = weather::RefreshInterval::minutes_30;
+  snapshot.data.current_present = true;
+  snapshot.data.current.utc_unix_seconds = 1'800'000'000;
+  snapshot.data.current.air_temperature_c = 20.5F;
+  snapshot.data.current.dew_point_c = 11.25F;
+  snapshot.data.current.wind_direction_degrees = 275.0F;
+  snapshot.data.current.wind_gusts_kmh = 22.8F;
+  snapshot.data.current.visibility_m = 18'400.0F;
+  snapshot.data.hourly_count = 1U;
+  snapshot.data.hourly[0] = {.utc_unix_seconds = 1'800'003'600,
+                             .air_temperature_c = 21.0F,
+                             .precipitation_mm = 0.1F,
+                             .weather_code = 3U,
+                             .precipitation_probability_percent = 10U};
+  Capture capture;
+  CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"attribution_url\":\"https://open-meteo.com/\"") != std::string::npos);
+  CHECK(capture.body.find("\"latitude\":-0.500000") != std::string::npos);
+  CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\"") != std::string::npos);
+  CHECK(capture.body.find("\"refresh_interval\":\"30_minutes\"") != std::string::npos);
+  CHECK(capture.body.find("\"current\":{\"freshness\":\"fresh\"") != std::string::npos);
+  CHECK(capture.body.find("\"dew_point_c\":11.25") != std::string::npos);
+  CHECK(capture.body.find("\"wind_direction_degrees\":275") != std::string::npos);
+  CHECK(capture.body.find("\"wind_gusts_kmh\":") != std::string::npos);
+  CHECK(capture.body.find("\"visibility_m\":18400") != std::string::npos);
+  CHECK(capture.body.find("\"forecast\":{\"freshness\":\"stale\"") != std::string::npos);
+  CHECK(capture.body.find("\"hourly\":[{") != std::string::npos);
+  CHECK(capture.body.find("\"today\"") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("weather JSON hides expired numeric data") {
+  weather::WeatherSnapshot snapshot{};
+  snapshot.state = weather::WeatherServiceState::provider_failed;
+  snapshot.current_freshness = weather::WeatherFreshness::expired;
+  snapshot.forecast_freshness = weather::WeatherFreshness::expired;
+  snapshot.data.current_present = true;
+  snapshot.data.current.air_temperature_c = 99.0F;
+  snapshot.data.current.dew_point_c = 98.0F;
+  snapshot.data.hourly_count = 1U;
+  snapshot.data.hourly[0].air_temperature_c = 99.0F;
+
+  Capture capture;
+  CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"air_temperature_c\":null") != std::string::npos);
+  CHECK(capture.body.find("\"dew_point_c\":null") != std::string::npos);
+  CHECK(capture.body.find("\"hourly\":[]") != std::string::npos);
+  CHECK(capture.body.find("\"today\"") == std::string::npos);
+  CHECK(capture.body.find("99") == std::string::npos);
 }

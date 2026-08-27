@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-27
 
-Plan status: `WEATHER-OPEN-METEO-01` is ready; phase 7 remains in progress.
+Plan status: `WEATHER-DEW-POINT-01` is complete; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,17 +24,10 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| WEATHER-OPEN-METEO-01 | `ready` | Bounded default-disabled weather configuration, provider service, cache, Web, and diagnostics |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
-
-## Next task admission
-
-`WEATHER-OPEN-METEO-01` is next. Its task packet must assess pinned ESP-IDF HTTP/TLS/JSON facilities and official
-Registry candidates before implementation. Completed PSRAM placement/frequency evidence is archived under
-`docs/archive/`.
 
 ## Blocked task summary: `REQ-I2C-01`
 

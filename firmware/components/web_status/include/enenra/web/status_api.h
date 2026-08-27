@@ -10,11 +10,12 @@
 
 #include "enenra/core/station_model.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/json/json.h"
 #include "enenra/time/system_time.h"
 
 namespace enenra::web {
 
-inline constexpr std::size_t kWebJsonChunkBytes = 256U;
+inline constexpr std::size_t kWebJsonChunkBytes = json::kChunkBytes;
 
 struct WebEntityTag {
   std::array<char, 32> value{};
@@ -32,10 +33,7 @@ struct WebEntityTag {
 ///
 /// The pointed-to bytes remain valid only for the duration of write(). A false result aborts
 /// serialization immediately. The callback must not retain the view or call the serializer again.
-struct JsonChunkSink {
-  void* context{};
-  bool (*write)(void* context, std::string_view chunk) noexcept {};
-};
+using JsonChunkSink = json::ChunkSink;
 
 /// Short externally serialized history access used by the streaming encoder.
 ///

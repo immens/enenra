@@ -21,6 +21,7 @@
 #include "enenra/web/status_runtime.h"
 #include "enenra/web/system_health_api.h"
 #include "enenra/web/system_time_api.h"
+#include "enenra/web/weather_api.h"
 #include "enenra/web/web_assets.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -72,6 +73,7 @@ struct TargetState {
   StaticSemaphore_t history_mutex_storage{};
   StaticSemaphore_t configuration_mutex_storage{};
   StaticSemaphore_t system_health_mutex_storage{};
+  StaticSemaphore_t weather_mutex_storage{};
   StaticSemaphore_t significant_events_mutex_storage{};
   StaticSemaphore_t network_configuration_mutex_storage{};
   StaticSemaphore_t inventory_control_mutex_storage{};
@@ -79,6 +81,7 @@ struct TargetState {
   SemaphoreHandle_t history_mutex{};
   SemaphoreHandle_t configuration_mutex{};
   SemaphoreHandle_t system_health_mutex{};
+  SemaphoreHandle_t weather_mutex{};
   SemaphoreHandle_t significant_events_mutex{};
   SemaphoreHandle_t network_configuration_mutex{};
   SemaphoreHandle_t inventory_control_mutex{};
@@ -96,6 +99,8 @@ struct TargetState {
   core::SystemHealthSnapshot request_system_health{};
   time::WallClockSnapshot latest_system_time{};
   time::WallClockSnapshot request_system_time{};
+  weather::WeatherSnapshot latest_weather{};
+  weather::WeatherSnapshot request_weather{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
   std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body{};
@@ -533,6 +538,15 @@ template <std::size_t Size>
   return true;
 }
 
+[[nodiscard]] bool copy_weather(TargetState& state, weather::WeatherSnapshot& output) noexcept {
+  if (!take(state.weather_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_weather;
+  give(state.weather_mutex);
+  return true;
+}
+
 [[nodiscard]] bool capture_significant_events(TargetState& state,
                                               core::SignificantEventRingSnapshot& output) noexcept {
   if (!take(state.significant_events_mutex, kRequestLockWaitTicks)) {
@@ -616,7 +630,14 @@ template <std::size_t Size>
     }
     if (httpd_resp_set_type(request, asset.content_type) != ESP_OK ||
         httpd_resp_set_hdr(request, "Content-Encoding", asset.content_encoding) != ESP_OK ||
-        httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK) {
+        httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
+        httpd_resp_set_hdr(
+            request, "Content-Security-Policy",
+            "default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; "
+            "img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Referrer-Policy", "no-referrer") != ESP_OK ||
+        httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff") != ESP_OK) {
       return ESP_FAIL;
     }
     return httpd_resp_send(request, reinterpret_cast<const char*>(asset.body.data()),
@@ -1103,6 +1124,22 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t weather_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!copy_weather(state, state.request_weather)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status =
+      stream_weather_json(state.request_weather, {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* const request) noexcept {
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
@@ -1303,6 +1340,9 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (state.system_health_mutex == nullptr) {
     state.system_health_mutex = xSemaphoreCreateMutexStatic(&state.system_health_mutex_storage);
   }
+  if (state.weather_mutex == nullptr) {
+    state.weather_mutex = xSemaphoreCreateMutexStatic(&state.weather_mutex_storage);
+  }
   if (state.significant_events_mutex == nullptr) {
     state.significant_events_mutex =
         xSemaphoreCreateMutexStatic(&state.significant_events_mutex_storage);
@@ -1317,7 +1357,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   }
   return state.station_mutex != nullptr && state.history_mutex != nullptr &&
          state.configuration_mutex != nullptr && state.system_health_mutex != nullptr &&
-         state.significant_events_mutex != nullptr &&
+         state.weather_mutex != nullptr && state.significant_events_mutex != nullptr &&
          state.network_configuration_mutex != nullptr && state.inventory_control_mutex != nullptr;
 }
 
@@ -1328,6 +1368,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
                                         const core::ConfigurationSnapshot* const snapshot,
                                         const core::SystemHealthSnapshot& system_health,
                                         const time::WallClockSnapshot& system_time,
+                                        const weather::WeatherSnapshot& weather_snapshot,
                                         const network::DeviceNetworkNames& network_names) noexcept {
   state.history = &history;
   state.significant_events = &significant_events;
@@ -1340,10 +1381,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   }
   state.latest_system_health = system_health;
   state.latest_system_time = system_time;
+  state.latest_weather = weather_snapshot;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 24U;
+  configuration.max_uri_handlers = 25U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1366,7 +1408,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 24> routes{{
+  const std::array<httpd_uri_t, 25> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1375,6 +1417,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
       {.uri = "/assets/index.js", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
       {.uri = "/api/history", .method = HTTP_GET, .handler = history_handler, .user_ctx = &state},
+      {.uri = "/api/weather", .method = HTTP_GET, .handler = weather_handler, .user_ctx = &state},
       {.uri = "/api/config",
        .method = HTTP_GET,
        .handler = configuration_handler,
@@ -1464,7 +1507,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=24 captive_fallback=redirect mutations=8");
+      "event=web_status.started connections=6 routes=25 captive_fallback=redirect mutations=8");
 }
 
 }  // namespace
@@ -1476,6 +1519,7 @@ bool start_status_server(history::TrendHistoryService& history,
                          const core::ConfigurationSnapshot* const configuration,
                          const core::SystemHealthSnapshot& system_health,
                          const time::WallClockSnapshot& system_time,
+                         const weather::WeatherSnapshot& weather_snapshot,
                          const network::DeviceNetworkNames& network_names) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history &&
@@ -1485,7 +1529,8 @@ bool start_status_server(history::TrendHistoryService& history,
   }
   if (!ensure_mutexes(target_state) ||
       !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
-                            configuration, system_health, system_time, network_names)) {
+                            configuration, system_health, system_time, weather_snapshot,
+                            network_names)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -1579,6 +1624,14 @@ void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept {
   }
   target_state.latest_system_time = snapshot;
   give(target_state.system_health_mutex);
+}
+
+void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept {
+  if (!take(target_state.weather_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_weather = snapshot;
+  give(target_state.weather_mutex);
 }
 
 void publish_station_loop_diagnostics(

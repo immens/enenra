@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-27
 
-SRS baseline: draft v0.79, connected standalone iteration, not approved
+SRS baseline: draft v0.82, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -15,9 +15,10 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   condition, not AQI/IAQI. GO IAQS and WHO AQG are optional separate reference projections under
   `Q-REF-001`. The station must remain locally useful without network integrations.
 - The connected iteration uses one full local Preact Web UI over LAN/captive access and a volatile 24-hour
-  trend ring; captive mode is not a reduced wizard. The default-disabled Open-Meteo profile is current work;
-  its editable location label is bounded to 96 valid UTF-8 bytes with an empty default (`DEC-141`). MQTT
-  remains future work.
+  trend ring; captive mode is not a reduced wizard. The default-disabled Open-Meteo profile owns
+  model-current conditions plus six native-hourly records for glance-oriented display/Web presentation;
+  it does not request daily or interpolated 15-minute data. Sunrise/sunset is a separate future local
+  derivation; current dew point is provider-supplied and presentation-only (`DEC-141`, `DEC-144`, `DEC-145`). MQTT remains future work.
 - Maintained release secrets use HMAC-NVS against passive flash dumps while owner reflash/debug stays open;
   there is no Flash Encryption, Secure Boot, TLS, or debug lockdown. Captive uses volatile eight-digit WPA2
   PoP; Web uses per-request PBKDF2-backed owner confirmation without login/session (`DEC-118`).
@@ -43,8 +44,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 
 - Internal RAM owns correctness-critical current/control state, RTOS/ISR/DMA objects, bounded transfer buffers,
   the 32-record significant-event ring, and transient secret scratch. External BSS in static PSRAM owns the bounded
-  trend backing store and pinned ESP-IDF state explicitly annotated as external-safe; later weather and display bulk
-  storage follows the same profile-declared policy. Immutable generated resources remain in flash and durable state
+  trend and weather/provider backing stores plus pinned ESP-IDF state explicitly annotated as external-safe; later
+  display bulk storage follows the same profile-declared policy. Immutable generated resources remain in flash and durable state
   in its owned NVS domain. Missing profile-required PSRAM is explicit failure, never silent internal fallback; N16R8
   remains the development profile rather than a proven minimum product configuration (`DEC-142`).
 - The maintained N16R8 profile pins its integrated Octal PSRAM to the module-specified stable 80 MHz maximum;
@@ -63,7 +64,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - Optional sensor drivers and the temporary OLED use positive Kconfig flags and disappear from the source
   graph when disabled. Other current product services are mandatory. Sensor-path capacities derive from
   enabled-driver metadata rather than a global maximum.
-- The ordinary image is INFO-only. `tools/idf-debug.sh <tag[,tag...]|all>` compiles selected project DEBUG
+- The ordinary image is WARN/ERROR-only. `tools/idf-debug.sh <tag[,tag...]|all>` compiles selected project DEBUG
   call sites without runtime tag machinery or unrelated ESP-IDF DEBUG output. UART/monitor defaults are
   576000.
 - Use concise `./tools/check.sh quick` while iterating and `./tools/check.sh full` for production-code,

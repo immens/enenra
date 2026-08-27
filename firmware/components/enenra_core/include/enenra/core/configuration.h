@@ -14,8 +14,8 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 3;
-inline constexpr std::uint16_t kPreviousConfigurationSchemaVersion = 2;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 4;
+inline constexpr std::uint16_t kPreviousConfigurationSchemaVersion = 3;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
@@ -35,6 +35,11 @@ enum class SettingId : std::uint16_t {
   network_station_hidden = 102,
   network_station_profile = 103,
   system_time_zone = 200,
+  weather_enabled = 300,
+  weather_latitude = 301,
+  weather_longitude = 302,
+  weather_location_label = 303,
+  weather_refresh_interval = 304,
 };
 
 enum class SettingValueType : std::uint8_t {

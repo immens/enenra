@@ -10,7 +10,9 @@ namespace enenra::core {
 namespace {
 
 constexpr std::array<std::uint8_t, 4> kConfigurationMagic{'E', 'N', 'C', 'F'};
-constexpr std::array<SettingId, 1> kSchema3Additions{SettingId::system_time_zone};
+constexpr std::array<SettingId, 5> kSchema4Additions{
+    SettingId::weather_enabled, SettingId::weather_latitude, SettingId::weather_longitude,
+    SettingId::weather_location_label, SettingId::weather_refresh_interval};
 
 void secure_zero(const std::span<std::uint8_t> bytes) noexcept {
   volatile std::uint8_t* current = bytes.data();
@@ -520,7 +522,7 @@ ConfigurationLoadStatus ConfigurationRepository::load() noexcept {
     load_status_ = ConfigurationLoadStatus::corrupt;
   } else if (codec == ConfigurationCodecStatus::migration_required) {
     if (candidate_.generation == std::numeric_limits<std::uint64_t>::max() ||
-        registry_->migrate_additive(candidate_, kSchema3Additions, current_) !=
+        registry_->migrate_additive(candidate_, kSchema4Additions, current_) !=
             ConfigurationValidationStatus::ok) {
       load_status_ = ConfigurationLoadStatus::incompatible;
       return load_status_;

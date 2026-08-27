@@ -164,6 +164,10 @@ migrated once to schema 3 by retaining every known validated value, inserting th
 incrementing the generation, and immediately persisting the complete current record. Unknown, removed, or
 type-invalid old entries remain incompatible rather than being silently discarded. A live zone update is
 part of the same complete registry transaction and rolls back with that generation on failure.
+The weather slice advances the current record to schema 4 through the same additive mechanism from schema
+3, inserting the five validated default-disabled weather settings. Only the immediately previous schema
+is accepted by a given image; older records require the corresponding intermediate firmware or explicit
+development erase rather than an ambiguous multi-generation migration.
 
 The existing ESP-IDF network adapter remains the SNTP mechanism. Its synchronized/failure diagnostics feed
 the wall-clock service at the bounded network-service cadence; a later failure changes the last attempt
@@ -196,9 +200,15 @@ The browser's Geocoding call is a setup aid only. It downloads no UI/executable 
 request, and creates no second runtime cache or retry loop. Manual coordinates and label preserve complete
 configuration when captive access has no upstream Internet. The firmware weather service alone owns
 Forecast pacing, transport, parsing, retry, freshness, and the volatile snapshot. Its current/hourly time
-axis is UTC; presentation converts it through the system zone. Daily “today” values use the same system
-local calendar, whether the adapter requests that aggregation explicitly or derives the accepted request
-parameters from the system zone.
+axis is UTC; presentation converts it through the system zone. The provider receives coordinates but no
+system-zone policy because the compact contract has no daily aggregation. Sunrise/sunset is not weather
+provider/cache state: a future presentation need may use a separate local astronomical derivation from
+configured coordinates and UTC date even when weather is disabled or unavailable.
+
+The bounded current record includes provider-supplied air, apparent, and dew-point temperatures, relative
+humidity, precipitation, weather code, wind speed/direction/gusts, and visibility. Dew point follows the
+same volatile freshness and presentation-only boundary as every other weather value; it does not enter
+canonical aggregation, derived evaluation, or driver inputs.
 
 Weather is compiled into the connected product but starts disabled. Disabled operation performs no
 provider DNS/HTTP/retry work and clears volatile weather data while retaining ordinary location settings.
@@ -822,9 +832,11 @@ because the current product has no accepted runtime substitution need at those s
 | Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
 | Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
 | Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/components/system_time`](../firmware/components/system_time) |
+| Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and configuration | [`firmware/components/weather_service`](../firmware/components/weather_service) |
 | Allocation-free current/history/configuration/diagnostic JSON plus strict owner-password request policy and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
+| Private ESP-IDF HTTPS Open-Meteo transport adapter | [`firmware/main/platform/open_meteo_provider.cpp`](../firmware/main/platform/open_meteo_provider.cpp) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
 | Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
@@ -993,7 +1005,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Short-lived credential and verifier scratch | Internal RAM with bounded lifetime and explicit clearing | Sensitive and small; never retained as a bulk cache |
 | Significant-event ring | Internal RAM | Only 32 records at most 64 bytes each plus small metadata; diagnostic availability is worth more than the negligible PSRAM saving |
 | Trend bucket backing store | External BSS in static PSRAM on the maintained target | Large, bounded, volatile, low-cadence state with no ISR/DMA ownership; normal BSS startup clearing applies |
-| Future weather forecast/hourly cache | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
+| Weather Forecast/hourly cache and bounded transport response storage | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
 | Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
@@ -1093,7 +1105,7 @@ eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does no
 authority after association.
 
 The implemented Web slice has three boundaries. `web_status` contains host-tested, allocation-free
-station/history/configuration/system-health/platform-diagnostics encoders plus strict owner-password,
+station/history/weather/configuration/system-health/platform-diagnostics encoders plus strict owner-password,
 ordinary-configuration, network, and inventory-control request schemas, anti-forgery policy, service calls, and HTTP-result
 mapping. One private
 complementary `JsonReader`/`JsonWriter` pair owns bounded JSON lexical decoding/encoding and exact escape
@@ -1101,7 +1113,7 @@ handling; endpoint code retains explicit schema ownership rather than building a
 Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-24 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+25 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
 copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
 compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
@@ -1112,7 +1124,7 @@ rescan/accept/reject through their own admission observer; no route performs rem
 System-health reads project current secret-free authority directly from `owner_auth` and add a local
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
-`/api/station`, `/api/history`, `/api/config`, `/api/diagnostics/system`,
+`/api/station`, `/api/history`, `/api/weather`, `/api/config`, `/api/diagnostics/system`,
 `/api/diagnostics/platform`, `/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
 `/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
 `/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays

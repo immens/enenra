@@ -9,6 +9,7 @@
 #include <span>
 
 #include "enenra/core/crc32.h"
+#include "enenra/weather/weather_configuration.h"
 
 namespace {
 
@@ -203,6 +204,7 @@ TEST_CASE("configuration service persists defaults then applies a live complete 
 
 TEST_CASE("previous additive schema is upgraded once without losing known values") {
   ConfigurationRegistry old_settings = registry();
+  CHECK_EQ(old_settings.register_setting(kTimeZone), ConfigurationRegistryStatus::ok);
   ConfigurationSnapshot old_snapshot;
   CHECK_EQ(old_settings.defaults(old_snapshot), ConfigurationValidationStatus::ok);
   old_snapshot.generation = 7U;
@@ -212,6 +214,8 @@ TEST_CASE("previous additive schema is upgraded once without losing known values
 
   ConfigurationRegistry current_settings = registry();
   CHECK_EQ(current_settings.register_setting(kTimeZone), ConfigurationRegistryStatus::ok);
+  CHECK_EQ(enenra::weather::register_weather_configuration(current_settings),
+           ConfigurationRegistryStatus::ok);
   FakeConfigurationStorage storage;
   CHECK_EQ(storage.write({old_blob.bytes.data(), old_blob.size}).status,
            ConfigurationStorageStatus::ok);

@@ -1,15 +1,13 @@
-#include "json_writer.h"
-
 #include <array>
 #include <cstdio>
 
-namespace enenra::web::detail {
+#include "enenra/json/json.h"
 
-JsonWriter::JsonWriter(const JsonChunkSink sink) noexcept : sink_(sink) {
-  valid_ = sink_.write != nullptr;
-}
+namespace enenra::json {
 
-bool JsonWriter::append(const std::string_view value) noexcept {
+Writer::Writer(const ChunkSink sink) noexcept : sink_(sink), valid_(sink_.write != nullptr) {}
+
+bool Writer::append(const std::string_view value) noexcept {
   std::size_t offset = 0U;
   while (valid_ && offset < value.size()) {
     if (size_ == buffer_.size() && !flush()) {
@@ -27,7 +25,7 @@ bool JsonWriter::append(const std::string_view value) noexcept {
   return valid_;
 }
 
-bool JsonWriter::quoted(const std::string_view value) noexcept {
+bool Writer::quoted(const std::string_view value) noexcept {
   if (!append("\"")) {
     return false;
   }
@@ -39,7 +37,7 @@ bool JsonWriter::quoted(const std::string_view value) noexcept {
   return append("\"");
 }
 
-bool JsonWriter::unsigned_value(const std::uint64_t value) noexcept {
+bool Writer::unsigned_value(const std::uint64_t value) noexcept {
   std::array<char, 24> encoded{};
   const int length =
       std::snprintf(encoded.data(), encoded.size(), "%llu", static_cast<unsigned long long>(value));
@@ -47,7 +45,15 @@ bool JsonWriter::unsigned_value(const std::uint64_t value) noexcept {
          append(std::string_view{encoded.data(), static_cast<std::size_t>(length)});
 }
 
-bool JsonWriter::float_value(const float value) noexcept {
+bool Writer::signed_value(const std::int64_t value) noexcept {
+  std::array<char, 24> encoded{};
+  const int length =
+      std::snprintf(encoded.data(), encoded.size(), "%lld", static_cast<long long>(value));
+  return length > 0 && static_cast<std::size_t>(length) < encoded.size() &&
+         append(std::string_view{encoded.data(), static_cast<std::size_t>(length)});
+}
+
+bool Writer::float_value(const float value) noexcept {
   std::array<char, 24> encoded{};
   const int length =
       std::snprintf(encoded.data(), encoded.size(), "%.9g", static_cast<double>(value));
@@ -55,7 +61,7 @@ bool JsonWriter::float_value(const float value) noexcept {
          append(std::string_view{encoded.data(), static_cast<std::size_t>(length)});
 }
 
-bool JsonWriter::hex_identity(const std::uint64_t value) noexcept {
+bool Writer::hex_identity(const std::uint64_t value) noexcept {
   std::array<char, 21> encoded{};
   const int length = std::snprintf(encoded.data(), encoded.size(), "\"0x%016llX\"",
                                    static_cast<unsigned long long>(value));
@@ -63,9 +69,9 @@ bool JsonWriter::hex_identity(const std::uint64_t value) noexcept {
          append(std::string_view{encoded.data(), static_cast<std::size_t>(length)});
 }
 
-bool JsonWriter::finish() noexcept { return valid_ && flush(); }
+bool Writer::finish() noexcept { return valid_ && flush(); }
 
-bool JsonWriter::quoted_byte(const unsigned char character) noexcept {
+bool Writer::quoted_byte(const unsigned char character) noexcept {
   switch (character) {
     case '"':
       return append("\\\"");
@@ -98,7 +104,7 @@ bool JsonWriter::quoted_byte(const unsigned char character) noexcept {
   return append(std::string_view{&byte, 1U});
 }
 
-bool JsonWriter::flush() noexcept {
+bool Writer::flush() noexcept {
   if (!valid_) {
     return false;
   }
@@ -110,4 +116,4 @@ bool JsonWriter::flush() noexcept {
   return valid_;
 }
 
-}  // namespace enenra::web::detail
+}  // namespace enenra::json

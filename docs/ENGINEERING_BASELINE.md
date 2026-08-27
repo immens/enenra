@@ -305,14 +305,16 @@ measured decision, hash/license review, and the full repository gate.
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
 - The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
-  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 3 stores fixed entry metadata followed
+  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 4 stores fixed entry metadata followed
   by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
-  descriptor and one byte and system time contributes one descriptor and 64 bytes. The only accepted
-  migration is the exact additive schema-2 to schema-3 insertion of `system.time_zone`; it preserves all
-  validated known values, inserts the validated default, advances the generation, and immediately stores
-  the complete schema-3 record. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
+  descriptor and one byte, system time contributes one descriptor and 64 bytes, and weather contributes
+  five descriptors and 106 bytes. The current capacity is 11 descriptors and 1,051 value bytes. Accepted
+  migrations are deliberately one generation at a time: schema 2 to 3 inserted `system.time_zone`, while
+  the current schema-3 to schema-4 migration inserts the five validated default-disabled weather settings.
+  Each preserves all validated known values, inserts validated defaults, advances the generation, and
+  immediately stores the complete current record. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
   guarantee; this explicitly changed domain does not copy the inventory A/B layout. Missing configuration
   is initialized once from the validated product profile and persisted. Corrupt, incompatible, or
   unreadable state uses validated safe defaults while reporting a storage fault and is never silently
@@ -522,6 +524,15 @@ measured decision, hash/license review, and the full repository gate.
   duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
   `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
   pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
+- The Open-Meteo transport assessment reuses pinned ESP-IDF v6.0.2 `esp_http_client` in asynchronous HTTPS
+  mode, `esp-tls`/Mbed TLS, and the configured x509 certificate bundle. No official Espressif Open-Meteo
+  component exists. Registry `espressif/json_parser`/`json_generator` and dynamic `cJSON` were rejected
+  because they would create a second JSON ownership model without improving the existing allocation-free,
+  exact, host-testable reader/writer pair. Project code therefore owns only the fixed provider URL/payload
+  mapping, typed result policy, and non-owning adapter; ESP-IDF owns socket/TLS/client allocations. The
+  8 KiB response scratch, 24-hour cache, and provider result scratch are statically placed in PSRAM, while
+  control state and Web snapshot copies remain internal. No recurring task or project heap allocation is
+  added.
 - Clang-Tidy uses one non-product maximal source profile: it selects the HMAC-backed project-NVS path and
   `all` project diagnostics while retaining the mandatory product graph. Diagnostic compile definitions
   apply only to project components with project logging, never to ESP-IDF components. This makes static

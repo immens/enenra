@@ -1,0 +1,11 @@
+menu "External weather"
+
+    config ENENRA_CAPACITY_WEATHER_SETTINGS
+        int
+        default 5
+
+    config ENENRA_CAPACITY_WEATHER_SETTING_BYTES
+        int
+        default 106
+
+endmenu

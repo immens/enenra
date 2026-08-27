@@ -48,6 +48,55 @@ export interface StationResponse {
   metrics: StationMetric[];
 }
 
+export type WeatherFreshness = 'unavailable' | 'fresh' | 'stale' | 'expired';
+
+export interface WeatherResponse {
+  provider: { id: string; name: string; attribution_url: string };
+  state: 'disabled' | 'unconfigured' | 'waiting_for_dependencies' | 'fetching' | 'ready' |
+    'stale' | 'provider_failed';
+  location: { label: string; latitude: number; longitude: number; time_zone: string };
+  refresh_interval: '15_minutes' | '30_minutes' | '1_hour' | '3_hours';
+  revision: number;
+  captured_ms: number;
+  acquisition: {
+    utc_unix_seconds: number | null;
+    monotonic_ms: number | null;
+    age_ms: number | null;
+  };
+  result: {
+    status: string;
+    detail: number;
+    http_status: number;
+    retry_after_seconds: number;
+    consecutive_failures: number;
+    next_action_ms: number | null;
+  };
+  current: {
+    freshness: WeatherFreshness;
+    utc_unix_seconds: number | null;
+    air_temperature_c: number | null;
+    apparent_temperature_c: number | null;
+    relative_humidity_percent: number | null;
+    dew_point_c: number | null;
+    precipitation_mm: number | null;
+    wind_speed_kmh: number | null;
+    wind_direction_degrees: number | null;
+    wind_gusts_kmh: number | null;
+    visibility_m: number | null;
+    weather_code: number | null;
+  };
+  forecast: {
+    freshness: WeatherFreshness;
+    hourly: Array<{
+      utc_unix_seconds: number;
+      air_temperature_c: number;
+      precipitation_probability_percent: number;
+      precipitation_mm: number;
+      weather_code: number;
+    }>;
+  };
+}
+
 export type SystemSubsystemStatus = 'starting' | 'healthy' | 'degraded' | 'failed';
 export type SystemHealthIssue =
   | 'none'
@@ -342,7 +391,7 @@ export interface NetworkIpTimeProfile {
   sntp_servers: string[];
 }
 
-export type ConfigurationValue = string | boolean | NetworkIpTimeProfile | null;
+export type ConfigurationValue = string | number | boolean | NetworkIpTimeProfile | null;
 
 export interface ConfigurationSetting {
   id: number;
@@ -365,7 +414,7 @@ export interface ConfigurationResponse {
   settings: ConfigurationSetting[];
 }
 
-export type ConfigurationMutationValue = string | boolean;
+export type ConfigurationMutationValue = string | number | boolean;
 
 export interface ConfigurationMutationRequest {
   expected_revision: number;

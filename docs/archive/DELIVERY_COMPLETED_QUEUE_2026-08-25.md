@@ -4,6 +4,10 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [WEATHER-DEW-POINT-01](WEATHER_DEW_POINT_01_2026-08-27.md) | Provider-current dew point projected through the bounded weather API/Web path and target-verified |
+| [WEATHER-COMPACT-PROFILE-01](WEATHER_COMPACT_PROFILE_01_2026-08-27.md) | Model-current plus six-hour weather contract with current wind direction/gusts and visibility |
+| [WEATHER-TARGET-VERIFY-01](WEATHER_TARGET_VERIFY_01_2026-08-27.md) | Flashed and verified persisted live Open-Meteo acquisition, Web presentation, and resource headroom |
+| [WEATHER-OPEN-METEO-01](WEATHER_OPEN_METEO_01_2026-08-27.md) | Default-disabled bounded Open-Meteo settings, service/cache, HTTPS adapter, Web API, and UI |
 | HW-PSRAM-80MHZ-01 | Manufacturer-specified Octal PSRAM clock pinned, fully built, and flashed with exact resource cost |
 | DATA-PLACEMENT-PSRAM-01 | Static external-BSS trend backing with host-neutral composition and target resource evidence |
 | WEB-TIME-ZONE-SELECTOR-01 | On-demand streamed build-pinned IANA catalogue and exact native Settings selector |
