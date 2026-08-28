@@ -249,9 +249,10 @@ template <typename Consumer>
 
 OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& request,
                                                    ForecastUrl& output) noexcept {
-  if (request.latitude_e6 < -90 * kCoordinateScale || request.latitude_e6 > 90 * kCoordinateScale ||
-      request.longitude_e6 < -180 * kCoordinateScale ||
-      request.longitude_e6 > 180 * kCoordinateScale) {
+  if (request.latitude_e6 < -90 * location::kCoordinateScale ||
+      request.latitude_e6 > 90 * location::kCoordinateScale ||
+      request.longitude_e6 < -180 * location::kCoordinateScale ||
+      request.longitude_e6 > 180 * location::kCoordinateScale) {
     return OpenMeteoCodecStatus::invalid_request;
   }
   output = {};
@@ -269,12 +270,13 @@ OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& reques
   };
   const std::int64_t latitude = absolute(request.latitude_e6);
   const std::int64_t longitude = absolute(request.longitude_e6);
-  const int written = std::snprintf(
-      output.bytes.data(), output.bytes.size(), format, request.latitude_e6 < 0 ? "-" : "",
-      static_cast<long long>(latitude / kCoordinateScale),
-      static_cast<long long>(latitude % kCoordinateScale), request.longitude_e6 < 0 ? "-" : "",
-      static_cast<long long>(longitude / kCoordinateScale),
-      static_cast<long long>(longitude % kCoordinateScale));
+  const int written = std::snprintf(output.bytes.data(), output.bytes.size(), format,
+                                    request.latitude_e6 < 0 ? "-" : "",
+                                    static_cast<long long>(latitude / location::kCoordinateScale),
+                                    static_cast<long long>(latitude % location::kCoordinateScale),
+                                    request.longitude_e6 < 0 ? "-" : "",
+                                    static_cast<long long>(longitude / location::kCoordinateScale),
+                                    static_cast<long long>(longitude % location::kCoordinateScale));
   if (written <= 0 || static_cast<std::size_t>(written) >= output.bytes.size()) {
     return OpenMeteoCodecStatus::capacity_exceeded;
   }

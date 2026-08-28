@@ -9,9 +9,11 @@
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
+#include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/time/time_configuration.h"
+#include "enenra/weather/weather_configuration.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
@@ -30,9 +32,11 @@ namespace {
 namespace core = enenra::core;
 namespace auth = enenra::auth;
 namespace history = enenra::history;
+namespace location = enenra::location;
 namespace network = enenra::network;
 namespace presentation = enenra::presentation;
 namespace time = enenra::time;
+namespace weather = enenra::weather;
 namespace weather = enenra::weather;
 namespace web = enenra::web;
 
@@ -160,6 +164,10 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
   return presentation::register_rgb_configuration(registry) ==
              core::ConfigurationRegistryStatus::ok &&
          time::register_time_configuration(registry) == core::ConfigurationRegistryStatus::ok &&
+         location::register_location_configuration(registry) ==
+             core::ConfigurationRegistryStatus::ok &&
+         weather::register_weather_configuration(registry) ==
+             core::ConfigurationRegistryStatus::ok &&
          network::register_network_configuration(registry) == core::ConfigurationRegistryStatus::ok;
 }
 
@@ -377,10 +385,10 @@ struct ConfigurationHarness {
         break;
       case core::SettingId::indicator_brightness_level:
       case core::SettingId::system_time_zone:
+      case core::SettingId::system_location_latitude:
+      case core::SettingId::system_location_longitude:
+      case core::SettingId::system_location_label:
       case core::SettingId::weather_enabled:
-      case core::SettingId::weather_latitude:
-      case core::SettingId::weather_longitude:
-      case core::SettingId::weather_location_label:
       case core::SettingId::weather_refresh_interval:
         break;
     }
@@ -655,6 +663,10 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK(capture.body.find("\"options\":[\"off\",\"dim\",\"normal\",\"bright\"]") !=
         std::string::npos);
   CHECK(capture.body.find("\"active\":\"bright\",\"default\":\"bright\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"system.location.latitude\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"system.location.longitude\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"system.location.label\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"weather.enabled\"") != std::string::npos);
   CHECK(capture.body.find("Home \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"network.station.passphrase\"") != std::string::npos);
   CHECK(capture.body.find("\"active\":null,\"default\":null,\"configured\":true") !=
@@ -720,6 +732,30 @@ TEST_CASE("configuration mutation parser owns one strict eligible update set") {
   CHECK_EQ(parsed.updates.value(update).size(), 1U);
   CHECK_EQ(parsed.updates.value(update).front(),
            static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+}
+
+TEST_CASE("configuration mutation parser decodes shared system location values") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  std::string body =
+      R"({"expected_revision":7,"client_request_id":307,"updates":{"system.location.latitude":55.7558,"system.location.longitude":37.6173,"system.location.label":"Moscow"}})";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::ok);
+  CHECK_EQ(parsed.updates.entries.size(), 3U);
+
+  const core::ConfigurationEntry* latitude{};
+  for (const core::ConfigurationEntry& entry : parsed.updates.entries.values()) {
+    if (entry.id == core::SettingId::system_location_latitude) {
+      latitude = &entry;
+    }
+  }
+  CHECK(latitude != nullptr);
+  std::int32_t decoded{};
+  if (latitude != nullptr) {
+    CHECK(location::decode_coordinate(parsed.updates.value(*latitude), decoded));
+    CHECK_EQ(decoded, 55'755'800);
+  }
 }
 
 TEST_CASE("configuration mutation parser rejects unknown separate duplicate and invalid settings") {

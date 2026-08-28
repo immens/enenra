@@ -1,23 +1,16 @@
 #pragma once
 
 /// @file
-/// @brief Fixed-capacity persisted Open-Meteo weather configuration.
+/// @brief Fixed-capacity effective Open-Meteo configuration composed from shared settings.
 
-#include <cstddef>
 #include <cstdint>
-#include <span>
 #include <string_view>
 
-#include "enenra/core/bounded_text.h"
 #include "enenra/core/configuration.h"
+#include "enenra/location/location_configuration.h"
 #include "enenra/time/system_time.h"
 
 namespace enenra::weather {
-
-inline constexpr std::size_t kMaximumLocationLabelBytes = 96U;
-inline constexpr std::int32_t kCoordinateScale = 1'000'000;
-
-using LocationLabel = core::BoundedText<kMaximumLocationLabelBytes>;
 
 enum class RefreshInterval : std::uint8_t {
   minutes_15,
@@ -27,7 +20,7 @@ enum class RefreshInterval : std::uint8_t {
 };
 
 struct WeatherConfiguration {
-  LocationLabel location_label{};
+  location::LocationLabel location_label{};
   time::TimeZoneName time_zone{};
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
@@ -56,10 +49,5 @@ struct WeatherConfiguration {
   }
   return core::MonotonicTimeMs{60U} * 60U * 1'000U;
 }
-
-[[nodiscard]] bool encode_coordinate(std::int32_t value,
-                                     std::span<std::uint8_t, 4> output) noexcept;
-[[nodiscard]] bool decode_coordinate(std::span<const std::uint8_t> value,
-                                     std::int32_t& output) noexcept;
 
 }  // namespace enenra::weather

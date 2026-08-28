@@ -60,10 +60,11 @@ priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
 defaults и manual-time-setting operation surface. `system.time_zone` уже принят как ordinary/non-secret/live
 IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
-Weather registry уже ограничен `enabled`, location coordinates, editable `weather.location_label` до 96
-valid UTF-8 bytes с empty default и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`,
-`DEC-141`). Для system time остаётся manual-time-setting operation contract; geocoding suggestion не
-может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
+Common location уже зафиксирован как ordinary/non-secret/live `system.location.latitude`,
+`system.location.longitude` и `system.location.label` до 96 valid UTF-8 bytes с empty default;
+Weather владеет только `enabled` и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`,
+`DEC-141`, `DEC-147`). Для system time остаётся manual-time-setting operation contract; geocoding
+suggestion не может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
 
 28. **Q-CFG-005.** Какие exact bounds и dependency rules применяются к expert evaluator overrides?
 `indoor_attention_v1` остаётся immutable factory generation; пользователь хранит не более одной active
@@ -81,9 +82,12 @@ adapter уже умеет только проверить и использов�
 production provisioning, сохранение реальных credentials и release claim, но не compile-only проверку
 защищённой ветки.
 
-49. **Q-MQTT-001.** Нужны versioned topics/schema, QoS/retain/LWT, cadence, offline/coalescing behavior,
-broker/TLS credential model и окончательное решение по remote commands; до отдельного acceptance команды
-выключены.
+49. **Q-MQTT-001.** `DEC-146` уже фиксирует один retained QoS-0 complete-state topic, отдельный retained
+QoS-1 availability/LWT с `online`/`offline`, immediate publish после connect, bounded coalescing без
+offline history, отсутствие per-metric topics/commands и отложенный HA Discovery. Перед реализацией ещё
+нужны: exact stable `<device-id>` derivation; полный versioned JSON schema; cadence и перечень material
+transition triggers; bounded broker host/port/client/session/keepalive settings; plaintext/TLS modes,
+server-authentication trust source и username/write-only-password model.
 
 ## P1 — внешние индексы и рекомендации
 

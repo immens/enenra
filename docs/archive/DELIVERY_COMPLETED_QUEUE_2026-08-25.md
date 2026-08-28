@@ -4,6 +4,8 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [SYSTEM-LOCATION-01](SYSTEM_LOCATION_01_2026-08-28.md) | Shared system location ownership, provisional Device-preferences editor, and clean schema-5 break without migration |
+| [REQ-MQTT-PUBLICATION-01](REQ_MQTT_PUBLICATION_01_2026-08-28.md) | Always-powered retained complete-state plus separate availability/LWT contract and narrowed implementation question |
 | [WEATHER-DEW-POINT-01](WEATHER_DEW_POINT_01_2026-08-27.md) | Provider-current dew point projected through the bounded weather API/Web path and target-verified |
 | [WEATHER-COMPACT-PROFILE-01](WEATHER_COMPACT_PROFILE_01_2026-08-27.md) | Model-current plus six-hour weather contract with current wind direction/gusts and visibility |
 | [WEATHER-TARGET-VERIFY-01](WEATHER_TARGET_VERIFY_01_2026-08-27.md) | Flashed and verified persisted live Open-Meteo acquisition, Web presentation, and resource headroom |

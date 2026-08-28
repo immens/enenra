@@ -8,9 +8,9 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_profile.h"
-#include "enenra/weather/weather_configuration.h"
 #include "json_reader.h"
 #include "json_writer.h"
 
@@ -71,10 +71,10 @@ enum class MutationField : std::uint8_t {
       return true;
     case core::SettingId::indicator_brightness_level:
     case core::SettingId::system_time_zone:
+    case core::SettingId::system_location_latitude:
+    case core::SettingId::system_location_longitude:
+    case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
-    case core::SettingId::weather_latitude:
-    case core::SettingId::weather_longitude:
-    case core::SettingId::weather_location_label:
     case core::SettingId::weather_refresh_interval:
       return false;
   }
@@ -85,8 +85,8 @@ enum class MutationField : std::uint8_t {
   return descriptor.mutability == core::SettingMutability::live &&
          descriptor.sensitivity == core::SettingSensitivity::non_secret &&
          (descriptor.type != core::SettingValueType::structured ||
-          descriptor.id == core::SettingId::weather_latitude ||
-          descriptor.id == core::SettingId::weather_longitude) &&
+          descriptor.id == core::SettingId::system_location_latitude ||
+          descriptor.id == core::SettingId::system_location_longitude) &&
          !separately_owned_setting(descriptor.id);
 }
 
@@ -160,24 +160,26 @@ enum class MutationField : std::uint8_t {
       return ConfigurationMutationParseStatus::ok;
     }
     case core::SettingValueType::structured: {
-      if (descriptor.id != core::SettingId::weather_latitude &&
-          descriptor.id != core::SettingId::weather_longitude) {
+      if (descriptor.id != core::SettingId::system_location_latitude &&
+          descriptor.id != core::SettingId::system_location_longitude) {
         return ConfigurationMutationParseStatus::ineligible_setting;
       }
       double degrees{};
-      const double minimum = descriptor.id == core::SettingId::weather_latitude ? -90.0 : -180.0;
-      const double maximum = descriptor.id == core::SettingId::weather_latitude ? 90.0 : 180.0;
+      const double minimum =
+          descriptor.id == core::SettingId::system_location_latitude ? -90.0 : -180.0;
+      const double maximum =
+          descriptor.id == core::SettingId::system_location_latitude ? 90.0 : 180.0;
       if (!reader.number(degrees) || !std::isfinite(degrees) || degrees < minimum ||
           degrees > maximum) {
         return ConfigurationMutationParseStatus::invalid_value;
       }
-      const double scaled = std::round(degrees * weather::kCoordinateScale);
+      const double scaled = std::round(degrees * location::kCoordinateScale);
       if (scaled < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
           scaled > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
         return ConfigurationMutationParseStatus::invalid_value;
       }
       std::array<std::uint8_t, 4> encoded{};
-      static_cast<void>(weather::encode_coordinate(static_cast<std::int32_t>(scaled), encoded));
+      static_cast<void>(location::encode_coordinate(static_cast<std::int32_t>(scaled), encoded));
       return updates.append(descriptor.id, descriptor.type, encoded)
                  ? ConfigurationMutationParseStatus::ok
                  : ConfigurationMutationParseStatus::decoded_value_too_long;
@@ -348,10 +350,10 @@ enum class MutationField : std::uint8_t {
   switch (id) {
     case core::SettingId::network_station_profile:
       return append_network_profile(writer, value);
-    case core::SettingId::weather_latitude:
-    case core::SettingId::weather_longitude: {
+    case core::SettingId::system_location_latitude:
+    case core::SettingId::system_location_longitude: {
       std::int32_t coordinate{};
-      if (!weather::decode_coordinate(value, coordinate)) {
+      if (!location::decode_coordinate(value, coordinate)) {
         return false;
       }
       std::array<char, 20> text{};
@@ -359,8 +361,8 @@ enum class MutationField : std::uint8_t {
                                                     : static_cast<std::int64_t>(coordinate);
       const int length =
           std::snprintf(text.data(), text.size(), "%s%lld.%06lld", coordinate < 0 ? "-" : "",
-                        static_cast<long long>(magnitude / weather::kCoordinateScale),
-                        static_cast<long long>(magnitude % weather::kCoordinateScale));
+                        static_cast<long long>(magnitude / location::kCoordinateScale),
+                        static_cast<long long>(magnitude % location::kCoordinateScale));
       return length > 0 && static_cast<std::size_t>(length) < text.size() &&
              writer.append({text.data(), static_cast<std::size_t>(length)});
     }
@@ -369,8 +371,8 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::network_station_passphrase:
     case core::SettingId::network_station_hidden:
     case core::SettingId::system_time_zone:
+    case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
-    case core::SettingId::weather_location_label:
     case core::SettingId::weather_refresh_interval:
       return false;
   }

@@ -151,6 +151,16 @@ target_include_directories(system_time_host PUBLIC
 target_link_libraries(system_time_host PUBLIC enenra_core_host)
 enenra_configure_host_target(system_time_host)
 
+file(GLOB system_location_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../components/system_location/system_location/*.cpp"
+)
+add_library(system_location_host STATIC ${system_location_sources})
+target_include_directories(system_location_host PUBLIC
+    ../../components/system_location/include
+)
+target_link_libraries(system_location_host PUBLIC enenra_core_host)
+enenra_configure_host_target(system_location_host)
+
 file(GLOB weather_service_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../components/weather_service/weather_service/*.cpp"
 )
@@ -158,7 +168,12 @@ add_library(weather_service_host STATIC ${weather_service_sources})
 target_include_directories(weather_service_host PUBLIC
     ../../components/weather_service/include
 )
-target_link_libraries(weather_service_host PUBLIC enenra_core_host json_codec_host system_time_host)
+target_link_libraries(weather_service_host PUBLIC
+    enenra_core_host
+    json_codec_host
+    system_location_host
+    system_time_host
+)
 enenra_configure_host_target(weather_service_host)
 
 file(GLOB trend_history_sources CONFIGURE_DEPENDS
@@ -185,6 +200,7 @@ target_link_libraries(web_status_host PUBLIC
     json_codec_host
     network_service_host
     owner_auth_host
+    system_location_host
     system_time_host
     trend_history_host
     weather_service_host
@@ -267,6 +283,7 @@ add_subdirectory(components/ssd1306_summary)
 add_subdirectory(components/network_service)
 add_subdirectory(components/owner_auth)
 add_subdirectory(components/system_time)
+add_subdirectory(components/system_location)
 add_subdirectory(components/trend_history)
 add_subdirectory(components/weather_service)
 add_subdirectory(components/web_status)

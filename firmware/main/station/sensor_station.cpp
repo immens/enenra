@@ -28,6 +28,7 @@
 #include "enenra/core/system_control.h"
 #include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_runtime.h"
@@ -2393,6 +2394,9 @@ void run_sensor_station() noexcept {
       registration = time::register_time_configuration(runtime.configuration_registry);
     }
     if (registration == core::ConfigurationRegistryStatus::ok) {
+      registration = location::register_location_configuration(runtime.configuration_registry);
+    }
+    if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = weather::register_weather_configuration(runtime.configuration_registry);
     }
     if (registration == core::ConfigurationRegistryStatus::ok) {
@@ -2403,7 +2407,6 @@ void run_sensor_station() noexcept {
           runtime.configuration_service.initialize();
       configuration_healthy =
           configuration == core::ConfigurationInitializeStatus::ready_stored ||
-          configuration == core::ConfigurationInitializeStatus::ready_migrated ||
           configuration == core::ConfigurationInitializeStatus::ready_defaults_persisted;
       const std::string_view configuration_name = core::to_string(configuration);
       const std::string_view load_name =

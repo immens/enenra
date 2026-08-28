@@ -128,7 +128,7 @@ class IWeatherProvider {
 
 struct WeatherSnapshot {
   WeatherData data{};
-  LocationLabel location_label{};
+  location::LocationLabel location_label{};
   time::TimeZoneName time_zone{};
   ProviderResultStatus last_result{ProviderResultStatus::none};
   WeatherServiceState state{WeatherServiceState::disabled};

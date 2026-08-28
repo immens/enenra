@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "enenra/location/location_configuration.h"
 #include "enenra/time/time_configuration.h"
 #include "enenra/weather/open_meteo_codec.h"
 #include "enenra/weather/weather.h"
@@ -125,6 +126,33 @@ TEST_CASE("Open-Meteo URL is bounded and requests only the compact forecast prof
   CHECK(url.view().find("wind_direction_10m,wind_gusts_10m,visibility") != std::string_view::npos);
   CHECK(url.view().find("daily=") == std::string_view::npos);
   CHECK(url.view().find("minutely_15=") == std::string_view::npos);
+}
+
+TEST_CASE("weather settings consume the shared system location") {
+  core::ConfigurationRegistry registry;
+  CHECK_EQ(location::register_location_configuration(registry),
+           core::ConfigurationRegistryStatus::ok);
+  CHECK_EQ(time::register_time_configuration(registry), core::ConfigurationRegistryStatus::ok);
+  CHECK_EQ(weather::register_weather_configuration(registry),
+           core::ConfigurationRegistryStatus::ok);
+  CHECK_EQ(registry.descriptors().size(), 6U);
+
+  core::ConfigurationSnapshot defaults;
+  CHECK_EQ(registry.defaults(defaults), core::ConfigurationValidationStatus::ok);
+  weather::WeatherConfiguration configuration{};
+  CHECK(weather::read_weather_configuration(defaults, configuration));
+  CHECK_FALSE(configuration.enabled);
+  CHECK(configuration.location_label.view().empty());
+
+  constexpr std::array<std::uint8_t, 1> enabled{{1U}};
+  core::ConfigurationSnapshot invalid_enabled;
+  for (const core::ConfigurationEntry& entry : defaults.entries.values()) {
+    const auto value = entry.id == core::SettingId::weather_enabled
+                           ? std::span<const std::uint8_t>{enabled}
+                           : defaults.value(entry);
+    CHECK(invalid_enabled.append(entry.id, entry.type, value));
+  }
+  CHECK_EQ(registry.validate(invalid_enabled), core::ConfigurationValidationStatus::invalid_value);
 }
 
 TEST_CASE("Open-Meteo parser accepts the fixed current and six-hour response") {

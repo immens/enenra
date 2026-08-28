@@ -305,23 +305,25 @@ measured decision, hash/license review, and the full repository gate.
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
 - The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
-  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 4 stores fixed entry metadata followed
+  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 5 stores fixed entry metadata followed
   by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
-  descriptor and one byte, system time contributes one descriptor and 64 bytes, and weather contributes
-  five descriptors and 106 bytes. The current capacity is 11 descriptors and 1,051 value bytes. Accepted
-  migrations are deliberately one generation at a time: schema 2 to 3 inserted `system.time_zone`, while
-  the current schema-3 to schema-4 migration inserts the five validated default-disabled weather settings.
-  Each preserves all validated known values, inserts validated defaults, advances the generation, and
-  immediately stores the complete current record. One NVS blob and `nvs_commit` provide the storage-level old-or-new record
-  guarantee; this explicitly changed domain does not copy the inventory A/B layout. Missing configuration
-  is initialized once from the validated product profile and persisted. Corrupt, incompatible, or
-  unreadable state uses validated safe defaults while reporting a storage fault and is never silently
-  erased. A live update validates and applies a complete candidate before writing it; a failed write
-  reapplies the prior active generation. Configuration writes occur only on first initialization or an
-  explicit accepted change. Secret client reads expose only configured/unconfigured state; internal
-  decoding uses caller-owned fixed storage.
+  descriptor and one byte, system time contributes one descriptor and 64 bytes, system location contributes
+  three descriptors and 104 bytes, and weather contributes two descriptors and two bytes. The current
+  capacity remains 11 descriptors and 1,051 value bytes. Schema 5 deliberately accepts no prior schema:
+  the active-development move from Weather-owned to shared location uses clean setting identities rather
+  than retaining a compatibility branch. One NVS blob and `nvs_commit` provide the storage-level old-or-new
+  record guarantee; this domain does not copy the inventory A/B layout. Missing configuration is initialized
+  once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
+  validated safe defaults while reporting a storage fault and is never silently erased; development
+  hardware requires an explicit project-configuration erase/reinitialization after this schema change.
+  A live update validates and applies a complete candidate before writing it; a failed write reapplies the
+  prior active generation. Configuration writes occur only on first initialization or an explicit accepted
+  change. Secret client reads expose only configured/unconfigured state; internal decoding uses caller-owned
+  fixed storage. Until a release compatibility baseline is explicitly accepted, deliberate development-schema
+  changes use a direct schema bump plus explicit project-data reinitialization; do not add aliases, fallback reads,
+  migrations, or obsolete branches merely to preserve the current bench contents.
 - The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `enenra_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.

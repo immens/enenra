@@ -115,13 +115,6 @@ export function SettingsView({
         onConfigurationChanged={onConfigurationChanged}
       />}
 
-      {configuration?.state === 'ready' && <WeatherSettingsForm
-        configuration={configuration}
-        expert={expert}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
-
       <section id="owner-password" class="owner-password" aria-labelledby="owner-password-title"
         tabindex={-1}>
           <div>
@@ -172,6 +165,13 @@ export function SettingsView({
         configuration={configuration}
         timeZoneCatalog={timeZoneCatalog}
         timeZoneCatalogError={timeZoneCatalogError}
+        expert={expert}
+        authority={authority}
+        onConfigurationChanged={onConfigurationChanged}
+      />}
+
+      {configuration?.state === 'ready' && <WeatherSettingsForm
+        configuration={configuration}
         expert={expert}
         authority={authority}
         onConfigurationChanged={onConfigurationChanged}

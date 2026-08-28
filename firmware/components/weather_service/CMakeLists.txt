@@ -1,7 +1,7 @@
 idf_component_register(
     SRC_DIRS "weather_service"
     INCLUDE_DIRS "include"
-    REQUIRES enenra_core json_codec system_time
+    REQUIRES enenra_core json_codec system_location system_time
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)

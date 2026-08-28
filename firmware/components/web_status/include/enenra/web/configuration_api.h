@@ -72,8 +72,9 @@ struct ParsedConfigurationMutationRequest {
 
 /// Parses the strict private ordinary-configuration mutation schema.
 ///
-/// Only enabled live, non-secret, non-network, non-structured descriptors are accepted. The
-/// decoded update values are owned by `output`; only the owner-password view borrows from `body`.
+/// Only enabled live, non-secret, non-network descriptors and the two owner-projected system
+/// coordinates are accepted. The decoded update values are owned by `output`; only the
+/// owner-password view borrows from `body`.
 [[nodiscard]] ConfigurationMutationParseStatus parse_configuration_mutation_request(
     const core::ConfigurationRegistry& registry, std::span<std::uint8_t> body,
     ParsedConfigurationMutationRequest& output) noexcept;

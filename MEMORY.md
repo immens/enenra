@@ -1,8 +1,8 @@
 # Project memory
 
-Last updated: 2026-08-27
+Last updated: 2026-08-28
 
-SRS baseline: draft v0.82, connected standalone iteration, not approved
+SRS baseline: draft v0.83, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -18,7 +18,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   trend ring; captive mode is not a reduced wizard. The default-disabled Open-Meteo profile owns
   model-current conditions plus six native-hourly records for glance-oriented display/Web presentation;
   it does not request daily or interpolated 15-minute data. Sunrise/sunset is a separate future local
-  derivation; current dew point is provider-supplied and presentation-only (`DEC-141`, `DEC-144`, `DEC-145`). MQTT remains future work.
+  derivation; current dew point is provider-supplied and presentation-only (`DEC-141`, `DEC-144`, `DEC-145`).
+  MQTT is the next connected slice: one retained QoS-0 complete-state snapshot plus separate retained QoS-1
+  availability/LWT, with no commands, offline history, per-metric topics, or current HA Discovery (`DEC-146`).
 - Maintained release secrets use HMAC-NVS against passive flash dumps while owner reflash/debug stays open;
   there is no Flash Encryption, Secure Boot, TLS, or debug lockdown. Captive uses volatile eight-digit WPA2
   PoP; Web uses per-request PBKDF2-backed owner confirmation without login/session (`DEC-118`).
@@ -94,9 +96,12 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
 - Measurements, the 288-by-five-minute seven-metric trend ring, logs, and diagnostics are volatile. Trends
   use at most 36 KiB RAM, consume complete models, and remain outside core/evaluators.
-- One presentation-independent schema-2 registry owns fixed-capacity atomic configuration. Secret reads expose
-  only configured state. Plaintext credentials are development-only; maintained release acceptance requires
-  verified HMAC-NVS provisioning.
+- One presentation-independent schema-5 registry owns fixed-capacity atomic configuration. Schema 5 has no
+  old-layout migration during active development. Shared `system.location.*` owns coordinates/label;
+  Weather owns only enablement/cadence. Secret reads expose only configured state. Plaintext credentials
+  are development-only; maintained release acceptance requires verified HMAC-NVS provisioning. Before an
+  explicit release compatibility baseline, prefer a clean schema bump and project-data reset over aliases,
+  fallback reads, migrations, or obsolete compatibility branches for development data.
 - Inventory uses two complete CRC/schema/length/generation records in `enenra_data`, without an authoritative
   active-slot marker. First absence enrolls discovered compiled devices; damaged storage never re-enrolls.
 - Presentation requires main, detail, and system/diagnostics groups for room viewers and technical owners,

@@ -7,7 +7,7 @@ set(main_required_components
     enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sps30 ssd1306_summary esp_app_format
     esp_driver_gpio esp_driver_i2c esp_hw_support esp_psram esp_system esp_timer freertos log network_service nvs_flash
     diagnostics owner_auth trend_history web_status network web
-    system_time weather_service esp_http_client
+    system_location system_time weather_service esp_http_client
 )
 
 idf_component_register(

@@ -89,6 +89,11 @@ touch controller may later share this physical bus with its own endpoint speed u
 complete populated bus passes that rate. The Waveshare 29318 example's GPIO6 backlight mapping cannot be
 used because GPIO6 is already the environmental-sensor SCL.
 
+Any later ambient-light sensor also belongs on this local-system bus. It is a board/system peripheral for
+presentation behavior such as auto-dimming, not an environmental `ISensorDriver`, accepted-inventory
+device, canonical room metric source, evaluator input, or Weather dependency. No concrete light-sensor
+endpoint is selected or enabled yet.
+
 ## Available sensor test matrix
 
 The table lists hardware for compatibility tests. There is no production BOM. Each run can use a subset.

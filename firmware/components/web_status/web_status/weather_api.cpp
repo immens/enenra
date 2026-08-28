@@ -18,8 +18,8 @@ using detail::JsonWriter;
       wide < 0 ? static_cast<std::uint64_t>(-wide) : static_cast<std::uint64_t>(wide);
   const int size =
       std::snprintf(encoded.data(), encoded.size(), "%s%llu.%06llu", value < 0 ? "-" : "",
-                    static_cast<unsigned long long>(magnitude / weather::kCoordinateScale),
-                    static_cast<unsigned long long>(magnitude % weather::kCoordinateScale));
+                    static_cast<unsigned long long>(magnitude / location::kCoordinateScale),
+                    static_cast<unsigned long long>(magnitude % location::kCoordinateScale));
   return size > 0 && static_cast<std::size_t>(size) < encoded.size() &&
          writer.append({encoded.data(), static_cast<std::size_t>(size)});
 }

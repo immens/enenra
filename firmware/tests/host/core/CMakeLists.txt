@@ -35,7 +35,6 @@ add_test(NAME inventory_test COMMAND inventory_test)
 add_executable(configuration_test configuration_test.cpp)
 target_link_libraries(configuration_test PRIVATE
     enenra_core_host
-    weather_service_host
     enenra_doctest_main
 )
 enenra_configure_host_target(configuration_test)

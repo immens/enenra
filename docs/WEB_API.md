@@ -177,10 +177,14 @@ its internal persistence format.
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
 an explicit local disclosure toggle. Eligible descriptors form one browser-side preferences draft;
 credential and IP/time forms remain separately explained network transactions over the same active
-revision and do not turn the generic descriptor list into a second settings owner. Settings uses one
-primary vertical reading order for connectivity, authorization, and device preferences on every viewport.
-The persistent unset-password action navigates and focuses the authorization region rather than merely
-switching to an already visible Settings page.
+revision and do not turn the generic descriptor list into a second settings owner. The provisional Device
+preferences form includes `system.location.latitude`, `system.location.longitude`, and
+`system.location.label` as one shared-location block and may include an explicitly adopted
+`system.time_zone` suggestion in the same atomic mutation. Weather's separate form edits only
+`weather.enabled` and `weather.refresh_interval` and displays the location it will consume. This grouping
+is temporary UI composition rather than a stable private-API hierarchy. Settings uses one primary vertical
+reading order on every viewport. The persistent unset-password action navigates and focuses the
+authorization region rather than merely switching to an already visible Settings page.
 
 ## Implemented startup/system-health representation
 
@@ -587,8 +591,9 @@ starts a new epoch. This is a fixed trend export, not a general query engine.
 `GET /api/weather` projects the one `WeatherService` snapshot and never performs provider work in the
 HTTP task. Its exact top-level fields are `provider`, `state`, `location`, `refresh_interval`, `revision`,
 `captured_ms`, `acquisition`, `result`, `current`, and `forecast`. `provider` includes stable identity,
-display name, and attribution URL; `location` contains the configured label, numeric WGS84 coordinates,
-and the shared system IANA time zone. Acquisition fields contain UTC and monotonic timestamps plus age.
+display name, and attribution URL; `location` contains the shared system label and numeric WGS84
+coordinates copied into the acquisition snapshot plus the separately configured system IANA time zone.
+Acquisition fields contain UTC and monotonic timestamps plus age.
 The typed result exposes provider status, HTTP/detail metadata, bounded failure count, optional retry hint,
 and a nullable next-action deadline.
 
@@ -600,12 +605,12 @@ values are JSON `null`, while expired/unavailable forecast arrays are empty. The
 bundled status page polls this route independently at low cadence, formats UTC hours using the snapshot's
 system zone, and always shows a visible Open-Meteo attribution link when weather is displayed.
 
-The Settings page obtains location suggestions directly from
-`https://geocoding-api.open-meteo.com` in the browser. Manual label/coordinate entry remains available;
-selection only prefills the draft, and a returned time-zone suggestion requires a separate explicit action
-before it joins the same authorized atomic configuration mutation. The asset response CSP permits outbound
-Fetch only to the device origin and that exact Geocoding origin; browser geolocation and downloaded
-executable/UI assets are not used.
+The Device preferences block obtains location suggestions directly from
+`https://geocoding-api.open-meteo.com` in the browser. Manual shared-label/coordinate entry remains
+available; selection only prefills the draft, and a returned time-zone suggestion requires a separate
+explicit action before it joins the same authorized atomic configuration mutation. The asset response CSP
+permits outbound Fetch only to the device origin and that exact Geocoding origin; browser geolocation and
+downloaded executable/UI assets are not used.
 
 ## Browser asset boundary
 

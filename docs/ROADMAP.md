@@ -16,6 +16,9 @@ connected diagnostics/security, and shared configuration ownership were promoted
 `DEC-109` through `DEC-111`. Their unresolved implementation choices now live in
 `OPEN_QUESTIONS.md`, not in this roadmap.
 
+`DEC-146` later fixed the base always-powered MQTT state/availability publication model. Home Assistant
+Discovery remains deferred here; it is not implied by the accepted raw MQTT topics or by future compatibility.
+
 One deliberately small local trend view was promoted into SRS v0.66 by `DEC-117`: a build-selected,
 RAM-only, 24-hour ring with 288 five-minute buckets for seven canonical metrics. It is not long-term
 storage and never writes measurement samples to NVS.
