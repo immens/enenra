@@ -2,17 +2,17 @@
 
 #include <string_view>
 
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-[[nodiscard]] bool append_nullable_identity(detail::JsonWriter& writer,
+[[nodiscard]] bool append_nullable_identity(json::Writer& writer,
                                             const std::uint64_t identity) noexcept {
   return identity == 0U ? writer.append("null") : writer.hex_identity(identity);
 }
 
-[[nodiscard]] bool append_nullable_capability(detail::JsonWriter& writer,
+[[nodiscard]] bool append_nullable_capability(json::Writer& writer,
                                               const core::CapabilityId capability) noexcept {
   return capability == core::CapabilityId::count ? writer.append("null")
                                                  : writer.quoted(core::to_string(capability));
@@ -27,7 +27,7 @@ namespace {
          kind == core::SignificantEventKind::inventory_reconciled;
 }
 
-[[nodiscard]] bool append_event(detail::JsonWriter& writer,
+[[nodiscard]] bool append_event(json::Writer& writer,
                                 const core::SignificantEvent& event) noexcept {
   const core::SignificantEventCategory category = core::significant_event_category(event.kind);
   const core::SignificantEventSeverity severity = core::significant_event_severity(event);
@@ -79,7 +79,7 @@ WebStatusApiStatus stream_significant_events_json(const SignificantEventReader& 
     return WebStatusApiStatus::diagnostic_events_unavailable;
   }
 
-  detail::JsonWriter writer{sink};
+  json::Writer writer{sink};
   if (!writer.append("{\"revision\":") || !writer.unsigned_value(snapshot.revision) ||
       !writer.append(",\"capacity\":") || !writer.unsigned_value(core::kSignificantEventCapacity) ||
       !writer.append(",\"count\":") || !writer.unsigned_value(snapshot.count) ||

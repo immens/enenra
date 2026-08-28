@@ -7,14 +7,13 @@
 #include <span>
 #include <string_view>
 
-#include "json_reader.h"
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonReader;
-using detail::JsonReadStatus;
+using JsonReader = json::Reader;
+using JsonReadStatus = json::ReadStatus;
 
 constexpr std::size_t kMaximumFieldNameBytes = 32U;
 constexpr std::uint64_t kMaximumJsonSafeInteger = 9'007'199'254'740'991ULL;
@@ -462,7 +461,7 @@ void NetworkConfigurationMailbox::publish_operation(
 WebStatusApiStatus stream_network_configuration_operation_json(
     const NetworkConfigurationSubmissionSnapshot& snapshot, const std::string_view mdns_name,
     const JsonChunkSink sink) noexcept {
-  detail::JsonWriter writer{sink};
+  json::Writer writer{sink};
   const auto& operation = snapshot.operation;
   bool ok = writer.append("{\"state\":") && writer.quoted(to_string(snapshot.state)) &&
             writer.append(",\"request_id\":") && writer.unsigned_value(snapshot.request_id) &&

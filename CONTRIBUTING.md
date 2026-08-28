@@ -61,9 +61,10 @@ synthetic test vectors are not owner-environment disclosures.
   narrow project-owned interfaces for replaceable/hardware behavior, preserve contract semantics in
   fakes, and keep concrete polymorphic implementations `final`. Do not add RTTI, heap-owned polymorphism,
   deep implementation hierarchies, or abstractions with no current variation point.
-- Keep firmware-owned code and build inputs below `firmware/`: reusable mandatory code in
-  `firmware/components/`, optional sensor components in `firmware/drivers/`, product composition in
-  `firmware/main/station/`, and private ESP-IDF adapters in `firmware/main/platform/`.
+- Keep firmware-owned code and build inputs below `firmware/`: domain contracts in `firmware/core/`, narrow
+  shared infrastructure in `firmware/shared/`, mandatory services in `firmware/services/`, projections in
+  `firmware/presentation/`, optional sensor components and driver-only helpers in `firmware/drivers/`, product
+  composition in `firmware/main/station/`, and private ESP-IDF adapters in `firmware/main/platform/`.
 - Use `.h` for headers and `.cpp` for implementations. Keep private driver headers beside their sources;
   expose only genuine cross-component contracts through `include/`.
 - Use fixed-capacity storage and explicit status handling. Production code may not introduce dynamic

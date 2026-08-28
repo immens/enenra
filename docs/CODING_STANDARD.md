@@ -4,9 +4,8 @@ Status: accepted
 
 Last updated: 2026-08-19
 
-This contract applies to project-owned production code under `firmware/main/`, `firmware/components/`,
-and `firmware/drivers/`.
-Host tests may use desktop-only conveniences when they do not leak into production contracts. Product
+These rules apply to project code in `firmware/{core,shared,services,presentation,drivers,main}/`.
+Host tests may use desktop libraries if production interfaces stay independent of them. Product
 behavior remains governed by `SRS.md`; release reserves and acceptance evidence are fixed by `DEC-090`.
 
 ## Resource ownership
@@ -98,9 +97,11 @@ needed; review template/static-polymorphism use for duplicated code size.
 - Private headers live beside the `.cpp` files that implement the same bounded subsystem. Do not create an
   `include/`/`src/` split inside a private driver family merely for symmetry.
 - `firmware/` is the single self-contained ESP-IDF project within the wider product monorepository.
-  Reusable non-hardware components remain under `firmware/components/`; an optional sensor-family
-  component lives under `firmware/drivers/<family>/`; do not add a redundant project prefix to that
-  directory/component name. `firmware/main/station/` owns product composition,
+  Mandatory domain code lives under `firmware/core/`, narrow cross-subsystem infrastructure under
+  `firmware/shared/`, product services under `firmware/services/`, and output/API projections under
+  `firmware/presentation/`. Optional sensor-family components live under `firmware/drivers/<family>/`,
+  while helpers shared only by drivers live under `firmware/drivers/common/`. Do not add a redundant
+  project prefix to a driver directory/component name. `firmware/main/station/` owns product composition,
   `firmware/main/platform/` owns private ESP-IDF adapters, and `firmware/main/diagnostics/` owns target-only
   diagnostic facilities.
 - Do not create empty project-level hardware, enclosure, service, or asset directories. Add a new root

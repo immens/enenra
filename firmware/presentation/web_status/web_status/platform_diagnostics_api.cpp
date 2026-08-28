@@ -2,12 +2,12 @@
 
 #include <string_view>
 
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonWriter;
+using JsonWriter = json::Writer;
 
 [[nodiscard]] bool boolean(JsonWriter& writer, const bool value) noexcept {
   return writer.append(value ? "true" : "false");

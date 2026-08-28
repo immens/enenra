@@ -73,9 +73,12 @@ materially easier to review.
 - `firmware/` is the single self-contained ESP-IDF project inside the product monorepository. Root-level
   `tools/` wrappers select it automatically; future maintained PCB, schematic, enclosure, or other
   product artifacts receive separate root subtrees instead of being mixed into the firmware build graph.
-- Public cross-component headers remain under a component `include/` tree. Each optional sensor-family
-  component uses the concise `firmware/drivers/<family>/` name; private headers and implementations live
-  together below it, and unnecessary private `include/`/`src/` mirrors are not used.
+- Public cross-component headers remain under a component `include/` tree. Mandatory domain, shared
+  infrastructure, product-service, and presentation components live under `firmware/core/`, `shared/`,
+  `services/`, and `presentation/` respectively. Each optional sensor-family component uses the concise
+  `firmware/drivers/<family>/` name; helpers used only by physical drivers live under `drivers/common/`.
+  Private headers and implementations live together below their owner, and unnecessary private
+  `include/`/`src/` mirrors are not used.
 - `firmware/main/station/` owns product startup/composition/scheduling and immutable composition profile
   data; `firmware/main/platform/` owns private ESP-IDF adapters; `firmware/main/diagnostics/` owns target
   diagnostics. These private folders are responsibility boundaries, not new runtime layers.
@@ -305,25 +308,24 @@ measured decision, hash/license review, and the full repository gate.
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
 - The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
-  `enenra_config` namespace, key `active`, on `enenra_data`. Schema 5 stores fixed entry metadata followed
+  `enenra_config` namespace, key `active`, on `enenra_data`. The current schema stores fixed entry metadata followed
   by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
   descriptor and one byte, system time contributes one descriptor and 64 bytes, system location contributes
   three descriptors and 104 bytes, and weather contributes two descriptors and two bytes. The current
-  capacity remains 11 descriptors and 1,051 value bytes. Schema 5 deliberately accepts no prior schema:
-  the active-development move from Weather-owned to shared location uses clean setting identities rather
-  than retaining a compatibility branch. One NVS blob and `nvs_commit` provide the storage-level old-or-new
+  capacity remains 11 descriptors and 1,051 value bytes. The codec accepts exactly the current schema and
+  reports every other version as incompatible. One NVS blob and `nvs_commit` provide the storage-level old-or-new
   record guarantee; this domain does not copy the inventory A/B layout. Missing configuration is initialized
   once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
   validated safe defaults while reporting a storage fault and is never silently erased; development
-  hardware requires an explicit project-configuration erase/reinitialization after this schema change.
+  hardware requires an explicit project-configuration erase/reinitialization after an incompatible change.
   A live update validates and applies a complete candidate before writing it; a failed write reapplies the
   prior active generation. Configuration writes occur only on first initialization or an explicit accepted
   change. Secret client reads expose only configured/unconfigured state; internal decoding uses caller-owned
   fixed storage. Until a release compatibility baseline is explicitly accepted, deliberate development-schema
   changes use a direct schema bump plus explicit project-data reinitialization; do not add aliases, fallback reads,
-  migrations, or obsolete branches merely to preserve the current bench contents.
+  migration paths, or obsolete branches merely to preserve current development data.
 - The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `enenra_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.

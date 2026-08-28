@@ -4,7 +4,7 @@
 #include <array>
 #include <cctype>
 
-#include "json_reader.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
@@ -160,10 +160,10 @@ class JsonObjectParser final {
                                                       ParsedOwnerPasswordRequest& output) noexcept {
     std::array<std::uint8_t, kMaximumFieldNameBytes> field_name{};
     std::size_t field_name_size = 0U;
-    const detail::JsonReadStatus field_status =
+    const json::ReadStatus field_status =
         reader_.string(field_name, kMaximumFieldNameBytes, field_name_size);
-    if (field_status != detail::JsonReadStatus::ok) {
-      return field_status == detail::JsonReadStatus::capacity_exceeded
+    if (field_status != json::ReadStatus::ok) {
+      return field_status == json::ReadStatus::capacity_exceeded
                  ? OwnerPasswordParseStatus::decoded_value_too_long
                  : OwnerPasswordParseStatus::malformed_json;
     }
@@ -191,10 +191,10 @@ class JsonObjectParser final {
   [[nodiscard]] OwnerPasswordParseStatus parse_field_value(
       const FieldKind kind, FieldPresence& fields, ParsedOwnerPasswordRequest& output) noexcept {
     std::span<const std::uint8_t> decoded;
-    const detail::JsonReadStatus status =
+    const json::ReadStatus status =
         reader_.in_place_string(auth::kMaximumOwnerPasswordBytes, decoded);
-    if (status != detail::JsonReadStatus::ok) {
-      return status == detail::JsonReadStatus::capacity_exceeded
+    if (status != json::ReadStatus::ok) {
+      return status == json::ReadStatus::capacity_exceeded
                  ? OwnerPasswordParseStatus::decoded_value_too_long
                  : OwnerPasswordParseStatus::malformed_json;
     }
@@ -208,7 +208,7 @@ class JsonObjectParser final {
     return OwnerPasswordParseStatus::ok;
   }
 
-  detail::JsonReader reader_;
+  json::Reader reader_;
 };
 
 [[nodiscard]] OwnerPasswordHttpResult map_operation(

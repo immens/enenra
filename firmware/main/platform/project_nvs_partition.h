@@ -8,6 +8,8 @@
 
 namespace enenra::station {
 
+inline constexpr char kProjectNvsPartitionName[] = "enenra_data";
+
 enum class ProjectNvsProtection : std::uint8_t {
   plaintext_development,
   hmac_efuse,

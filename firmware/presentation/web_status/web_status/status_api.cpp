@@ -5,12 +5,12 @@
 
 #include "enenra/core/metric.h"
 #include "enenra/core/sensor_driver.h"
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonWriter;
+using JsonWriter = json::Writer;
 
 [[nodiscard]] bool append_age(JsonWriter& writer, const core::MonotonicTimeMs now_ms,
                               const core::MonotonicTimeMs timestamp_ms) noexcept {

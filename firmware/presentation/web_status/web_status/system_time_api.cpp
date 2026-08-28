@@ -1,12 +1,12 @@
 #include "enenra/web/system_time_api.h"
 
+#include "enenra/json/json.h"
 #include "enenra/time/time_zone_catalog.h"
-#include "json_writer.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonWriter;
+using JsonWriter = json::Writer;
 
 [[nodiscard]] bool nullable_unix_seconds(JsonWriter& writer, const bool present,
                                          const std::int64_t value) noexcept {

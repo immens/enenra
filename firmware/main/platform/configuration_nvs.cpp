@@ -5,7 +5,6 @@
 namespace enenra::station {
 namespace {
 
-constexpr char kApplicationPartition[] = "enenra_data";
 constexpr char kConfigurationNamespace[] = "enenra_config";
 constexpr char kActiveKey[] = "active";
 
@@ -25,8 +24,8 @@ bool NvsConfigurationStorage::initialize() noexcept {
     initialization_detail_ = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE);
     return false;
   }
-  const esp_err_t status = nvs_open_from_partition(kApplicationPartition, kConfigurationNamespace,
-                                                   NVS_READWRITE, &handle_);
+  const esp_err_t status = nvs_open_from_partition(
+      kProjectNvsPartitionName, kConfigurationNamespace, NVS_READWRITE, &handle_);
   initialization_detail_ = detail(status);
   return status == ESP_OK;
 }

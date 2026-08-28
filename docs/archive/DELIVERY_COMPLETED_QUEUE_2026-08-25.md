@@ -4,6 +4,7 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [ENG-CODE-STRUCTURE-02](ENG_CODE_STRUCTURE_02_2026-08-28.md) | Responsibility-oriented source/test tree, obsolete wrapper cleanup, and clean target reflash |
 | [SYSTEM-LOCATION-01](SYSTEM_LOCATION_01_2026-08-28.md) | Shared system location ownership, provisional Device-preferences editor, and clean schema-5 break without migration |
 | [REQ-MQTT-PUBLICATION-01](REQ_MQTT_PUBLICATION_01_2026-08-28.md) | Always-powered retained complete-state plus separate availability/LWT contract and narrowed implementation question |
 | [WEATHER-DEW-POINT-01](WEATHER_DEW_POINT_01_2026-08-27.md) | Provider-current dew point projected through the bounded weather API/Web path and target-verified |

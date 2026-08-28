@@ -12,15 +12,24 @@ main/
     station/                 product composition, startup/discovery, scheduler, and fixed profile data
     platform/                private ESP-IDF I2C/NVS/physical adapters plus target network/Web components
     diagnostics/             target-only resource diagnostics and shared cycle-log layout
-components/
-    enenra_core/                mandatory hardware-independent contracts and processing
-    sensirion_i2c/           shared Sensirion word/CRC protocol support
+core/
+    enenra_core/             mandatory hardware-independent contracts and processing
+shared/
+    json_codec/              allocation-free complementary JSON reader/writer
+services/
+    network_service/         mandatory host-testable network configuration/runtime policy
+    owner_auth/              owner-credential policy and codec
+    system_location/         shared location configuration and validation
+    system_time/             UTC wall clock, IANA catalogue, and time-zone configuration
+    trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
+    weather_service/         bounded provider-neutral weather state and Open-Meteo codec
+presentation/
     rgb_status/              mandatory presentation projection and physical RGB adapter
     ssd1306_summary/         optional temporary 128x64 summary/bootstrap projection
-    network_service/         mandatory host-testable network configuration/runtime policy
-    trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
     web_status/              mandatory host-tested JSON projection and target-neutral Web seam
-drivers/<family>/            optional sensor-family components and private protocol/runtime code
+drivers/
+    common/sensirion_i2c/    shared Sensirion word/CRC protocol support used only by drivers
+    <family>/                optional sensor-family components and private protocol/runtime code
 web/                         pinned Preact/uPlot sources and deterministic embed generator
 profiles/                    additive maintained Kconfig variants
 tests/host/                  host graph using the same core, protocol, driver, and projection sources
@@ -30,8 +39,8 @@ The directory names describe ownership, not call order. Runtime data flow and co
 are documented in [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md); driver addition touchpoints are in
 [`../docs/DRIVER_INTEGRATION.md`](../docs/DRIVER_INTEGRATION.md).
 
-Do not create a new top-level component root merely to mirror a C++ namespace. Mandatory reusable code,
-optional device families and the temporary OLED, mandatory product composition, and target adapters already have
+Do not create another top-level source root merely to mirror a C++ namespace. Core, shared infrastructure,
+services, presentation, optional device families, product composition, and target adapters already have
 distinct build/dependency boundaries above. Split a file only when the extracted unit has a cohesive owner
 or reduces cross-concern context without exposing private state or adding runtime indirection.
 

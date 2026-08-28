@@ -7,9 +7,7 @@
 namespace enenra::time {
 namespace {
 
-constexpr std::string_view kDefaultTimeZone{"Etc/UTC"};
-constexpr std::array<std::uint8_t, kDefaultTimeZone.size()> kDefaultTimeZoneBytes{
-    'E', 't', 'c', '/', 'U', 'T', 'C'};
+constexpr std::array<std::uint8_t, 7> kDefaultTimeZone{'E', 't', 'c', '/', 'U', 'T', 'C'};
 
 [[nodiscard]] bool valid_time_zone(const std::span<const std::uint8_t> value) noexcept {
   const std::string_view name{reinterpret_cast<const char*>(value.data()), value.size()};
@@ -20,7 +18,7 @@ constexpr core::SettingDescriptor kTimeZoneDescriptor{
     .id = core::SettingId::system_time_zone,
     .key = "system.time_zone",
     .type = core::SettingValueType::utf8_text,
-    .default_value = kDefaultTimeZoneBytes,
+    .default_value = kDefaultTimeZone,
     .minimum_size = 1U,
     .maximum_size = kMaximumTimeZoneNameBytes,
     .allowed_values = {},

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.84 |
+| Version | 0.85 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -780,7 +780,7 @@ product may activate one validated persisted profile derived from that factory g
 | CFG-002 | Every setting shall define type, allowed range/values, default, mutability, sensitivity, and whether restart is required. |
 | CFG-003 | Invalid stored configuration shall be reported and shall fall back to a documented safe value or recovery mode. |
 | CFG-004 | Multi-setting updates that must remain consistent shall be validated and applied transactionally. |
-| CFG-005 | The persisted schema shall be versioned and shall define migration and incompatible-version behavior. |
+| CFG-005 | Each persisted schema shall be versioned and shall reject corrupted or unsupported versions without reinterpreting their bytes. During active development, an intentional schema change shall use an explicit project-data reset/reinitialization and shall not retain migration code, fallback readers, legacy setting aliases, or compatibility branches solely for development data. Release compatibility and migration policy shall be accepted explicitly before a public compatibility baseline exists. |
 | CFG-006 | Factory reset shall be a confirmed local operation on the system/diagnostics surface. It shall erase every project-owned record in the persistent application/settings storage domain, including accepted inventory, user configuration, and concrete component-owned state stored there, and shall then restart into automatic initial enrollment under `DISC-015`. It shall not perform a whole-flash erase or erase/rewrite the running firmware, bootloader, partition/update recovery data required to boot safely, external RTC hardware state, or manufacturer-owned non-volatile/factory calibration data inside sensors. A Web client may explain or stage the workflow but shall not complete factory reset without explicit local confirmation on the device. |
 | CFG-009 | Every enabled user-configurable value shall be stored in project-owned persistent application storage and shall define its own type, validation, default, mutability, sensitivity, disclosure level, and restart semantics. Configuration validity shall not depend on RTC wall time. Build-time source priorities, GPIO/bus/board mappings, compiled component selection, fixed-capacity limits, and hardware/protocol safety bounds are not runtime settings. Evaluator-profile parameters are expert runtime settings under `AQI-019`. |
 | CFG-010 | A live-applicable configuration transaction shall be fully validated before it changes active or persisted state. If validation, application, or persistence fails, both the previous active configuration and its committed persistent generation shall remain authoritative and the failure shall be diagnostic. |
@@ -795,10 +795,10 @@ product may activate one validated persisted profile derived from that factory g
 |---|---|
 | STORE-001 | Persistent storage shall support user configuration, accepted device identity/associations, and component-owned internal state required by an explicitly enabled feature. Sensor algorithm-state/baseline persistence is outside PoC iteration 1. |
 | STORE-002 | Critical updates shall be power-loss tolerant and shall detect corrupted or incompatible records. |
-| STORE-003 | Persistent writes shall occur only for an explicit state-changing transaction such as first inventory enrollment, accepted inventory/configuration replacement, migration, or factory reset. PoC iteration 1 shall not perform periodic persistence or power-fail checkpoints for measurements, trends, logs, diagnostic events, or sensor algorithm state. |
+| STORE-003 | Persistent writes shall occur only for an explicit state-changing transaction such as first inventory enrollment, accepted inventory/configuration replacement, or factory reset. PoC iteration 1 shall not perform periodic persistence or power-fail checkpoints for measurements, trends, logs, diagnostic events, or sensor algorithm state. |
 | STORE-004 | Environmental measurement history and trends shall not be stored in non-volatile memory. Any later local trend view shall use explicitly bounded volatile storage and may be lost completely on reset or power loss. |
 | STORE-005 | The core shall not maintain a shared short-term history. Evaluator-local window and transition state shall be bounded as defined in section 7.6 and shall not persist across reboot in PoC iteration 1. |
-| STORE-006 | Storage usage, migration result, corruption, and write failures shall be available to diagnostics. |
+| STORE-006 | Storage usage, unsupported-format detection, corruption, and write failures shall be available to diagnostics. |
 | STORE-007 | The accepted hardware inventory shall be a versioned, bounded, power-loss-tolerant persistent record. Reconciliation shall preserve the accepted record until an explicit acceptance operation atomically replaces it. |
 | STORE-008 | User configuration, accepted inventory, and component-owned internal records shall use distinguishable versioned ownership domains so one subsystem cannot reinterpret another subsystem's data. A domain shall be implemented only when an enabled feature owns concrete data; PoC shall not add empty calibration, diagnostic-log, or generic sensor-state persistence frameworks. |
 | STORE-009 | Persistent application records shall remain readable and semantically valid without valid wall time unless the record's own accepted contract explicitly defines a civil-time age limit. No current PoC sensor algorithm-state record has such a contract. |
@@ -1003,7 +1003,7 @@ waive the requirements below.
 | ID | Requirement |
 |---|---|
 | TEST-001 | Every mandatory requirement shall have at least one identified verification method: inspection, analysis, automated test, hardware test, or demonstration. |
-| TEST-002 | Pure data-model, aggregation, evaluator, configuration-validation, serialization, and migration logic shall have automated unit tests. |
+| TEST-002 | Pure data-model, aggregation, evaluator, configuration-validation, and serialization logic shall have automated unit tests. |
 | TEST-003 | Each supported sensor driver shall have tests for matching, initialization, normal measurement, invalid response, timeout, disappearance, recovery, and capability mapping. |
 | TEST-004 | Hardware-in-the-loop acceptance shall use and record the exact `NFR-014` assembly present when acceptance is performed, including complete device identity/firmware evidence where available. Display/input hardware shall be added to that matrix only after selection. The result applies to that recorded assembly and is not evidence for every compiled alternative. |
 | TEST-005 | Network host/fake and target tests shall cover first-start captive access, explicit local re-entry, no automatic AP on ordinary station loss, bounded wildcard IPv4 DNS response and shutdown, unknown-HTTP redirect with a non-empty response, direct-address fallback, absence of HTTPS interception and non-conforming option 114 advertisement, DHCP and static IPv4 validation/rollback, synchronous rejection before radio work, explicit failure completion, the 30-second inconclusive-trial timeout, failed candidate retention of the previous profile and any already-active captive path, a LAN-origin candidate trial without AP activation, successful 120-second AP-to-STA handover, two-client/six-connection/serialized-mutation limits, single-radio AP+STA channel transition without PoP replacement, explicit/default SNTP selection without silent cross-tier fallback or DHCP option 42 participation, the exact ordinary reconnect schedule, operation with no external network, and uninterrupted local monitoring throughout network failure. |
@@ -1272,6 +1272,11 @@ weather-owned settings to one shared system location under `LOC-001`. Weather re
 settings and consumes the shared location; IANA time-zone policy remains independently explicit, and any
 future sunrise/sunset derivation remains local and provider-independent. The active-development change
 advances the configuration schema without retaining the obsolete location-owner layout (`DEC-147`).
+
+Revision note (2026-08-28): version 0.85 makes the active-development persistence policy explicit:
+unsupported record versions remain detectable and diagnostic, but development-data migrations, fallback
+readers, legacy aliases, and compatibility branches are not retained before a public compatibility baseline.
+It also removes migration-only write and unit-test obligations from the current iteration (`DEC-148`).
 
 ## 16. Release baseline and traceability
 

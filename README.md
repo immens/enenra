@@ -171,8 +171,11 @@ firmware/             self-contained ESP-IDF project and its host tests
     station/          startup/discovery, scheduler, and fixed composition profile
     platform/         private ESP-IDF I2C and NVS adapters
     diagnostics/      target resource diagnostics and cycle-log layout
-  components/         mandatory/shared and optional presentation components
-  drivers/<family>/   optional host-tested sensor-family components
+  core/               mandatory hardware-independent domain contracts and processing
+  shared/             narrow reusable infrastructure such as the complementary JSON codec
+  services/           mandatory network, time, location, history, authentication, and weather policy
+  presentation/       RGB, temporary OLED, and Web/API projections
+  drivers/            optional sensor families plus driver-only common protocol support
   web/                human-readable Preact/uPlot client and deterministic asset generator
   profiles/           additive Kconfig defaults for maintained variants
   tests/host/         deterministic host-test root mirroring production ownership

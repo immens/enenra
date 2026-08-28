@@ -4,12 +4,12 @@
 #include <cstdio>
 #include <limits>
 
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonWriter;
+using JsonWriter = json::Writer;
 
 [[nodiscard]] bool coordinate(JsonWriter& writer, const std::int32_t value) noexcept {
   std::array<char, 24> encoded{};

@@ -91,7 +91,7 @@ readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
 readonly analysis_config="${build_directory}/sdkconfig"
 readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.debug.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
-readonly project_header_filter="^${firmware_root}/(components|drivers|main)/"
+readonly project_header_filter="^${firmware_root}/(core|shared|services|presentation|drivers|main)/"
 readonly project_source_filter="${project_header_filter}.*\\.(cc|cpp)$"
 readonly clang_tidy_jobs="${ENENRA_CLANG_TIDY_JOBS:-0}"
 
@@ -100,7 +100,9 @@ if ! [[ "${clang_tidy_jobs}" =~ ^[0-9]+$ ]]; then
     exit 2
 fi
 
-readonly source_count="$(find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+readonly source_count="$(find "${firmware_root}/core" "${firmware_root}/shared" \
+    "${firmware_root}/services" "${firmware_root}/presentation" \
+    "${firmware_root}/drivers" "${firmware_root}/main" \
     -type f \( -name '*.cc' -o -name '*.cpp' \) -print | wc -l | tr -d ' ')"
 if [[ "${source_count}" == 0 ]]; then
     echo "No project C++ source files found."

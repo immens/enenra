@@ -31,8 +31,9 @@ fi
 source_files=()
 while IFS= read -r file; do
     source_files+=("${file}")
-done < <(find "${firmware_root}/components" "${firmware_root}/drivers" \
-    "${firmware_root}/main" "${firmware_root}/tests" -type f \
+done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
+    "${firmware_root}/services" "${firmware_root}/presentation" \
+    "${firmware_root}/drivers" "${firmware_root}/main" "${firmware_root}/tests" -type f \
     -not -path '*/tests/host/third_party/*' \
     \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
     -print | sort)

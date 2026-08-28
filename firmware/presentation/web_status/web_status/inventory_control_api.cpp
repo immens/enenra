@@ -5,14 +5,13 @@
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
-#include "json_reader.h"
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonReader;
-using detail::JsonReadStatus;
+using JsonReader = json::Reader;
+using JsonReadStatus = json::ReadStatus;
 
 constexpr std::size_t kMaximumFieldNameBytes = 32U;
 constexpr std::uint64_t kMaximumJsonSafeInteger = 9'007'199'254'740'991ULL;
@@ -221,7 +220,7 @@ void InventoryControlMailbox::publish_result(
 
 WebStatusApiStatus stream_inventory_control_operation_json(
     const InventoryControlSubmissionSnapshot& snapshot, const JsonChunkSink sink) noexcept {
-  detail::JsonWriter writer{sink};
+  json::Writer writer{sink};
   const bool encoded =
       writer.append("{\"command\":") && writer.quoted(to_string(snapshot.command)) &&
       writer.append(",\"state\":") && writer.quoted(to_string(snapshot.state)) &&

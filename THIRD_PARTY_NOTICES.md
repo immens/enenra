@@ -24,10 +24,10 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Source:** <https://data.iana.org/time-zones/releases/> (`tzdata2026c.tar.gz` and
   `tzcode2026c.tar.gz`).
 - **Pin and integrity:** exact URLs and SHA-256 values are recorded in
-  `tools/update-time-zones.py` and `firmware/components/system_time/data/iana_posix_tz.csv`.
+  `tools/update-time-zones.py` and `firmware/services/system_time/data/iana_posix_tz.csv`.
 - **Location:** the reviewed CSV is retained in the repository; generated C++ is build output.
 - **Terms:** IANA tz code and data are public domain unless a listed file says otherwise. The retained
-  upstream notice is `firmware/components/system_time/data/LICENSE-IANA-TZDB`; none of the named
+  upstream notice is `firmware/services/system_time/data/LICENSE-IANA-TZDB`; none of the named
   BSD-derived files are incorporated into the snapshot or firmware.
 
 ## doctest 2.5.3
@@ -55,12 +55,12 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Use:** pinned runtime renderer dependency for the optional temporary SSD1306-compatible 128x64
   development output; third-party types remain inside the target adapter.
 - **Source:** <https://github.com/olikraus/u8g2/tree/a549a13b13b5fd568111557c1dd7ca3d06fbe21a>
-- **Pin:** `firmware/components/ssd1306_summary/idf_component.yml` and
+- **Pin:** `firmware/presentation/ssd1306_summary/idf_component.yml` and
   `firmware/dependencies.lock` select the exact upstream git revision.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
   component manager; upstream source is not committed.
 - **License:** BSD-2-Clause; the required binary-distribution text is retained in
-  [`firmware/components/ssd1306_summary/LICENSE-U8G2`](firmware/components/ssd1306_summary/LICENSE-U8G2).
+  [`firmware/presentation/ssd1306_summary/LICENSE-U8G2`](firmware/presentation/ssd1306_summary/LICENSE-U8G2).
 - **Copyright:** Copyright (c) 2016, olikraus@gmail.com. All rights reserved.
 - **Font:** the linked `u8g2_font_5x7_tr` upstream metadata identifies the Misc Fixed 5x7 source as
   public domain.

@@ -56,12 +56,12 @@ enenra_configure_host_target(enenra_doctest_main)
 # production source names. ESP-IDF target components use SRC_DIRS for the same
 # reason; test executable entry points remain explicit in the subsystem files.
 file(GLOB enenra_core_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/enenra_core/src/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../core/enenra_core/src/*.cpp"
 )
 
 add_library(enenra_core_host STATIC ${enenra_core_sources})
 target_include_directories(enenra_core_host PUBLIC
-    ../../components/enenra_core/include
+    ../../core/enenra_core/include
 )
 target_compile_definitions(enenra_core_host PUBLIC
     ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=5
@@ -76,55 +76,55 @@ target_compile_definitions(enenra_core_host PUBLIC
 enenra_configure_host_target(enenra_core_host)
 
 file(GLOB json_codec_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/json_codec/json_codec/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../shared/json_codec/json_codec/*.cpp"
 )
 add_library(json_codec_host STATIC ${json_codec_sources})
 target_include_directories(json_codec_host PUBLIC
-    ../../components/json_codec/include
+    ../../shared/json_codec/include
 )
 enenra_configure_host_target(json_codec_host)
 
 file(GLOB owner_auth_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/owner_auth/owner_auth/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/owner_auth/owner_auth/*.cpp"
 )
 
 add_library(owner_auth_host STATIC ${owner_auth_sources})
 target_include_directories(owner_auth_host PUBLIC
-    ../../components/owner_auth/include
+    ../../services/owner_auth/include
 )
 target_include_directories(owner_auth_host PRIVATE
-    ../../components/owner_auth/owner_auth
+    ../../services/owner_auth/owner_auth
 )
 target_link_libraries(owner_auth_host PUBLIC enenra_core_host)
 enenra_configure_host_target(owner_auth_host)
 
 add_library(rgb_status_host STATIC
-    ../../components/rgb_status/rgb_status/rgb_status.cpp
+    ../../presentation/rgb_status/rgb_status/rgb_status.cpp
 )
 target_include_directories(rgb_status_host PUBLIC
-    ../../components/rgb_status/include
+    ../../presentation/rgb_status/include
 )
 target_link_libraries(rgb_status_host PUBLIC enenra_core_host)
 enenra_configure_host_target(rgb_status_host)
 
 file(GLOB ssd1306_summary_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/ssd1306_summary/ssd1306_summary/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/ssd1306_summary/ssd1306_bootstrap/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_summary/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_bootstrap/*.cpp"
 )
 add_library(ssd1306_summary_host STATIC ${ssd1306_summary_sources})
 target_include_directories(ssd1306_summary_host PUBLIC
-    ../../components/ssd1306_summary/include
+    ../../presentation/ssd1306_summary/include
 )
 target_link_libraries(ssd1306_summary_host PUBLIC enenra_core_host network_service_host)
 enenra_configure_host_target(ssd1306_summary_host)
 
 file(GLOB network_service_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/network_service/network_service/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/network_service/network_service/*.cpp"
 )
 
 add_library(network_service_host STATIC ${network_service_sources})
 target_include_directories(network_service_host PUBLIC
-    ../../components/network_service/include
+    ../../services/network_service/include
 )
 target_link_libraries(network_service_host PUBLIC enenra_core_host)
 enenra_configure_host_target(network_service_host)
@@ -134,39 +134,39 @@ add_custom_command(
     OUTPUT "${time_zone_generated}"
     COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/../../../tools/generate-time-zone-table.py"
-        --input "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/data/iana_posix_tz.csv"
+        --input "${CMAKE_CURRENT_LIST_DIR}/../../services/system_time/data/iana_posix_tz.csv"
         --output "${time_zone_generated}"
     DEPENDS
         "${CMAKE_CURRENT_LIST_DIR}/../../../tools/generate-time-zone-table.py"
-        "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/data/iana_posix_tz.csv"
+        "${CMAKE_CURRENT_LIST_DIR}/../../services/system_time/data/iana_posix_tz.csv"
     VERBATIM
 )
 file(GLOB system_time_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/system_time/system_time/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/system_time/system_time/*.cpp"
 )
 add_library(system_time_host STATIC ${system_time_sources} "${time_zone_generated}")
 target_include_directories(system_time_host PUBLIC
-    ../../components/system_time/include
+    ../../services/system_time/include
 )
 target_link_libraries(system_time_host PUBLIC enenra_core_host)
 enenra_configure_host_target(system_time_host)
 
 file(GLOB system_location_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/system_location/system_location/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/system_location/system_location/*.cpp"
 )
 add_library(system_location_host STATIC ${system_location_sources})
 target_include_directories(system_location_host PUBLIC
-    ../../components/system_location/include
+    ../../services/system_location/include
 )
 target_link_libraries(system_location_host PUBLIC enenra_core_host)
 enenra_configure_host_target(system_location_host)
 
 file(GLOB weather_service_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/weather_service/weather_service/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/weather_service/weather_service/*.cpp"
 )
 add_library(weather_service_host STATIC ${weather_service_sources})
 target_include_directories(weather_service_host PUBLIC
-    ../../components/weather_service/include
+    ../../services/weather_service/include
 )
 target_link_libraries(weather_service_host PUBLIC
     enenra_core_host
@@ -177,23 +177,23 @@ target_link_libraries(weather_service_host PUBLIC
 enenra_configure_host_target(weather_service_host)
 
 file(GLOB trend_history_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/trend_history/trend_history/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/trend_history/trend_history/*.cpp"
 )
 
 add_library(trend_history_host STATIC ${trend_history_sources})
 target_include_directories(trend_history_host PUBLIC
-    ../../components/trend_history/include
+    ../../services/trend_history/include
 )
 target_link_libraries(trend_history_host PUBLIC enenra_core_host)
 enenra_configure_host_target(trend_history_host)
 
 file(GLOB web_status_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/web_status/web_status/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/web_status/web_status/*.cpp"
 )
 
 add_library(web_status_host STATIC ${web_status_sources})
 target_include_directories(web_status_host PUBLIC
-    ../../components/web_status/include
+    ../../presentation/web_status/include
 )
 target_link_libraries(web_status_host PUBLIC
     enenra_core_host
@@ -208,12 +208,12 @@ target_link_libraries(web_status_host PUBLIC
 enenra_configure_host_target(web_status_host)
 
 file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../components/sensirion_i2c/src/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/common/sensirion_i2c/src/*.cpp"
 )
 
 add_library(sensirion_i2c_host STATIC ${sensirion_i2c_sources})
 target_include_directories(sensirion_i2c_host PUBLIC
-    ../../components/sensirion_i2c/include
+    ../../drivers/common/sensirion_i2c/include
 )
 enenra_configure_host_target(sensirion_i2c_host)
 
@@ -278,16 +278,16 @@ target_link_libraries(sps30_host PUBLIC enenra_core_host sensirion_i2c_host)
 enenra_configure_host_target(sps30_host)
 
 add_subdirectory(core)
-add_subdirectory(components/rgb_status)
-add_subdirectory(components/ssd1306_summary)
-add_subdirectory(components/network_service)
-add_subdirectory(components/owner_auth)
-add_subdirectory(components/system_time)
-add_subdirectory(components/system_location)
-add_subdirectory(components/trend_history)
-add_subdirectory(components/weather_service)
-add_subdirectory(components/web_status)
-add_subdirectory(components/sensirion_i2c)
+add_subdirectory(presentation/rgb_status)
+add_subdirectory(presentation/ssd1306_summary)
+add_subdirectory(services/network_service)
+add_subdirectory(services/owner_auth)
+add_subdirectory(services/system_time)
+add_subdirectory(services/system_location)
+add_subdirectory(services/trend_history)
+add_subdirectory(services/weather_service)
+add_subdirectory(presentation/web_status)
+add_subdirectory(drivers/common/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)
 add_subdirectory(drivers/scd30)

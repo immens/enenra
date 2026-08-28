@@ -64,7 +64,7 @@ if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then
     echo "The project HMAC profile must not enable implicit/default NVS encryption." >&2
     exit 1
 fi
-if ! rg -q 'components/network_service/network_service/network_runtime\.cpp' \
+if ! rg -q 'services/network_service/network_service/network_runtime\.cpp' \
     "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' "${build_directory}/build.ninja"; then
     echo "The protected-storage target graph does not compile the network runtime and adapter." >&2
@@ -81,24 +81,24 @@ if ! rg -q 'managed_components/espressif__mdns/.+\.c' "${build_directory}/build.
     echo "The protected-storage target graph does not compile mDNS and the SNTP target adapter." >&2
     exit 1
 fi
-if ! rg -q 'components/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
+if ! rg -q 'presentation/ssd1306_summary/ssd1306_bootstrap/ssd1306_bootstrap\.cpp' \
     "${build_directory}/build.ninja"; then
     echo "The protected-storage target graph does not compile the local bootstrap projection." >&2
     exit 1
 fi
-if ! rg -q 'components/trend_history/trend_history/trend_history\.cpp' \
+if ! rg -q 'services/trend_history/trend_history/trend_history\.cpp' \
     "${build_directory}/build.ninja" ||
     ! rg -q '_ZN6enenra7history19TrendHistoryService' "${build_directory}/enenra.map"; then
     echo "The protected-storage target graph does not compile and link trend history." >&2
     exit 1
 fi
-if ! rg -q 'components/web_status/web_status/status_api\.cpp' \
+if ! rg -q 'presentation/web_status/web_status/status_api\.cpp' \
     "${build_directory}/build.ninja" ||
-    ! rg -q 'components/web_status/web_status/platform_diagnostics_api\.cpp' \
+    ! rg -q 'presentation/web_status/web_status/platform_diagnostics_api\.cpp' \
         "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/diagnostics/platform_diagnostics\.cpp' \
         "${build_directory}/build.ninja" ||
-    ! rg -q 'components/web_status/web_status/configuration_api\.cpp' \
+    ! rg -q 'presentation/web_status/web_status/configuration_api\.cpp' \
         "${build_directory}/build.ninja" ||
     ! rg -q 'main/platform/web/web_status_http\.cpp' "${build_directory}/build.ninja" ||
     ! rg -q 'build-web-assets/web_assets\.cpp' "${build_directory}/build.ninja" ||

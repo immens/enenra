@@ -8,18 +8,17 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/json/json.h"
 #include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_profile.h"
-#include "json_reader.h"
-#include "json_writer.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonReader;
-using detail::JsonReadStatus;
-using detail::JsonWriter;
+using JsonReader = json::Reader;
+using JsonReadStatus = json::ReadStatus;
+using JsonWriter = json::Writer;
 
 constexpr std::size_t kMaximumMutationFieldNameBytes = 32U;
 constexpr std::size_t kMaximumSettingKeyBytes = 96U;

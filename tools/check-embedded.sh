@@ -8,8 +8,10 @@ readonly firmware_root="${project_root}/firmware"
 production_files=()
 while IFS= read -r file; do
     production_files+=("${file}")
-done < <(find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
-    -type f \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
+    "${firmware_root}/services" "${firmware_root}/presentation" \
+    "${firmware_root}/drivers" "${firmware_root}/main" -type f \
+    \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
     -print | sort)
 
 if [[ ${#production_files[@]} -eq 0 ]]; then
@@ -17,10 +19,12 @@ if [[ ${#production_files[@]} -eq 0 ]]; then
     exit 1
 fi
 
-if find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+if find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
+    "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
     "${firmware_root}/tests" -type f -name '*.hpp' -print -quit | grep -q .; then
     echo "Project headers must use the .h extension:" >&2
-    find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+    find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
+        "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
         "${firmware_root}/tests" -type f -name '*.hpp' -print >&2
     exit 1
 fi
@@ -62,8 +66,9 @@ while IFS= read -r header; do
         echo "Missing @file/@brief documentation in ${header}" >&2
         documentation_failed=true
     fi
-done < <(find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
-    -type f -name '*.h' -print | sort)
+done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
+    "${firmware_root}/services" "${firmware_root}/presentation" \
+    "${firmware_root}/drivers" "${firmware_root}/main" -type f -name '*.h' -print | sort)
 
 if [[ "${documentation_failed}" == true ]]; then
     exit 1

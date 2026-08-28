@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-28
 
-Plan status: phase 7 remains in progress; no ready implementation task is currently active.
+Plan status: no implementation task is active; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -28,6 +28,12 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
+
+## Next selection
+
+Resolve the remaining `Q-MQTT-001` device identity, payload, cadence/transition, broker transport/trust,
+and credential bounds before opening a bounded MQTT implementation task. Do not infer those interfaces from
+the accepted high-level publication model.
 
 ## Blocked task summary: `REQ-I2C-01`
 

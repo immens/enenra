@@ -2,12 +2,12 @@
 
 #include <cstdio>
 
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-using detail::JsonWriter;
+using JsonWriter = json::Writer;
 
 [[nodiscard]] bool append_project_storage(JsonWriter& writer,
                                           const core::ProjectStorageHealth& health) noexcept {

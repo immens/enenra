@@ -16,8 +16,6 @@
 namespace enenra::station {
 namespace {
 
-constexpr char kApplicationPartition[] = "enenra_data";
-
 [[nodiscard]] constexpr std::uint32_t detail(const esp_err_t status) noexcept {
   return status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
 }
@@ -81,14 +79,14 @@ bool ProjectNvsPartition::initialize() noexcept {
   nvs_sec_cfg_t security_configuration{};
   status = nvs_flash_read_security_cfg_v2(provider, &security_configuration);
   if (status == ESP_OK) {
-    status = nvs_flash_secure_init_partition(kApplicationPartition, &security_configuration);
+    status = nvs_flash_secure_init_partition(kProjectNvsPartitionName, &security_configuration);
   }
   secure_zero(security_configuration);
   const esp_err_t deregistration = nvs_sec_provider_deregister(provider);
   if (status == ESP_OK && deregistration != ESP_OK) {
     snapshot_.status = ProjectNvsStatus::security_provider_error;
     snapshot_.detail = detail(deregistration);
-    static_cast<void>(nvs_flash_deinit_partition(kApplicationPartition));
+    static_cast<void>(nvs_flash_deinit_partition(kProjectNvsPartitionName));
     return false;
   }
   if (status != ESP_OK) {
@@ -106,7 +104,7 @@ bool ProjectNvsPartition::initialize() noexcept {
   snapshot_ = {.protection = ProjectNvsProtection::plaintext_development,
                .status = ProjectNvsStatus::not_initialized,
                .hmac_key_id = -1};
-  const esp_err_t status = nvs_flash_init_partition(kApplicationPartition);
+  const esp_err_t status = nvs_flash_init_partition(kProjectNvsPartitionName);
   if (status != ESP_OK) {
     snapshot_.status = ProjectNvsStatus::partition_error;
     snapshot_.detail = detail(status);
@@ -122,7 +120,7 @@ bool ProjectNvsPartition::initialize() noexcept {
 
 bool ProjectNvsPartition::erase() noexcept {
   deinitialize();
-  const esp_err_t status = nvs_flash_erase_partition(kApplicationPartition);
+  const esp_err_t status = nvs_flash_erase_partition(kProjectNvsPartitionName);
   if (status != ESP_OK) {
     snapshot_.status = ProjectNvsStatus::erase_error;
     snapshot_.detail = detail(status);
@@ -137,7 +135,7 @@ void ProjectNvsPartition::deinitialize() noexcept {
   if (!initialized_) {
     return;
   }
-  static_cast<void>(nvs_flash_deinit_partition(kApplicationPartition));
+  static_cast<void>(nvs_flash_deinit_partition(kProjectNvsPartitionName));
   initialized_ = false;
   snapshot_.status = ProjectNvsStatus::not_initialized;
 }

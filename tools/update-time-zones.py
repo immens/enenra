@@ -115,7 +115,7 @@ def write_snapshot(path: Path, rows: list[tuple[str, str]]) -> None:
 
 def main() -> None:
     repository = Path(__file__).resolve().parents[1]
-    default_output = repository / "firmware/components/system_time/data/iana_posix_tz.csv"
+    default_output = repository / "firmware/services/system_time/data/iana_posix_tz.csv"
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=default_output)
     arguments = parser.parse_args()

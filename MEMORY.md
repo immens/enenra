@@ -96,12 +96,12 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   canonical metric fallback or unavailability. Runtime hot-plug is absent.
 - Measurements, the 288-by-five-minute seven-metric trend ring, logs, and diagnostics are volatile. Trends
   use at most 36 KiB RAM, consume complete models, and remain outside core/evaluators.
-- One presentation-independent schema-5 registry owns fixed-capacity atomic configuration. Schema 5 has no
-  old-layout migration during active development. Shared `system.location.*` owns coordinates/label;
+- One presentation-independent schema-5 registry owns fixed-capacity atomic configuration and accepts only
+  its exact current record format. Shared `system.location.*` owns coordinates/label;
   Weather owns only enablement/cadence. Secret reads expose only configured state. Plaintext credentials
   are development-only; maintained release acceptance requires verified HMAC-NVS provisioning. Before an
-  explicit release compatibility baseline, prefer a clean schema bump and project-data reset over aliases,
-  fallback reads, migrations, or obsolete compatibility branches for development data.
+  explicit release compatibility baseline, use a clean schema bump and project-data reset; do not retain
+  fallback readers, legacy aliases, migration paths, or obsolete compatibility branches for development data.
 - Inventory uses two complete CRC/schema/length/generation records in `enenra_data`, without an authoritative
   active-slot marker. First absence enrolls discovered compiled devices; damaged storage never re-enrolls.
 - Presentation requires main, detail, and system/diagnostics groups for room viewers and technical owners,

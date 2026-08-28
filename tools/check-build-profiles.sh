@@ -72,7 +72,8 @@ compute_profile_fingerprint() {
     while IFS= read -r file; do
         inputs+=("${file}")
     done < <(
-        find "${firmware_root}/components" "${firmware_root}/drivers" "${firmware_root}/main" \
+        find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
+            "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
             "${firmware_root}/profiles" -type f \
             \( -name 'CMakeLists.txt' -o -name 'Kconfig*' -o -name '*.cmake' \
             -o -name '*.sdkconfig.defaults' \) -print | sort
@@ -197,13 +198,13 @@ assert_profile_contract() {
     assert_ordinary_log_profile "${default_config}"
     assert_ordinary_log_profile "${no_sensors_config}"
 
-    if ! rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
+    if ! rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
         "${default_build_directory}/build.ninja" ||
         ! rg -q 'main/platform/ssd1306_u8g2\.cpp' "${default_build_directory}/build.ninja"; then
         echo "The default graph does not compile the temporary SSD1306 output." >&2
         exit 1
     fi
-    if rg -q 'components/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
+    if rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
         "${no_sensors_build_directory}/build.ninja"; then
         echo "The no-sensors graph still compiles the disabled SSD1306 implementation." >&2
         exit 1

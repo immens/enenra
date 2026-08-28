@@ -188,17 +188,18 @@ TEST_CASE("configuration service persists defaults then applies a live complete 
   CHECK_EQ(storage.write_count, 2U);
 }
 
-TEST_CASE("an obsolete schema is incompatible and is not rewritten implicitly") {
+TEST_CASE("an unsupported schema is incompatible and is not rewritten") {
   ConfigurationRegistry settings = registry();
-  ConfigurationSnapshot old_snapshot;
-  CHECK_EQ(settings.defaults(old_snapshot), ConfigurationValidationStatus::ok);
-  old_snapshot.generation = 7U;
-  ConfigurationBlob old_blob;
-  CHECK_EQ(encode_configuration(old_snapshot, old_blob), ConfigurationCodecStatus::ok);
-  rewrite_schema(old_blob, 4U);
+  ConfigurationSnapshot unsupported_snapshot;
+  CHECK_EQ(settings.defaults(unsupported_snapshot), ConfigurationValidationStatus::ok);
+  unsupported_snapshot.generation = 7U;
+  ConfigurationBlob unsupported_blob;
+  CHECK_EQ(encode_configuration(unsupported_snapshot, unsupported_blob),
+           ConfigurationCodecStatus::ok);
+  rewrite_schema(unsupported_blob, kConfigurationSchemaVersion + 1U);
 
   FakeConfigurationStorage storage;
-  CHECK_EQ(storage.write({old_blob.bytes.data(), old_blob.size}).status,
+  CHECK_EQ(storage.write({unsupported_blob.bytes.data(), unsupported_blob.size}).status,
            ConfigurationStorageStatus::ok);
   storage.write_count = 0U;
 

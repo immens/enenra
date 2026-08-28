@@ -3,17 +3,17 @@
 #include <cstddef>
 #include <string_view>
 
-#include "json_writer.h"
+#include "enenra/json/json.h"
 
 namespace enenra::web {
 namespace {
 
-[[nodiscard]] bool append_nullable_time(detail::JsonWriter& writer, const bool present,
+[[nodiscard]] bool append_nullable_time(json::Writer& writer, const bool present,
                                         const core::MonotonicTimeMs value) noexcept {
   return present ? writer.unsigned_value(value) : writer.append("null");
 }
 
-[[nodiscard]] bool append_sources(detail::JsonWriter& writer,
+[[nodiscard]] bool append_sources(json::Writer& writer,
                                   const core::MetricProvenance& provenance) noexcept {
   bool first = true;
   if (!writer.append("[")) {
@@ -37,7 +37,7 @@ namespace {
   return writer.append("]");
 }
 
-[[nodiscard]] bool append_provenance(detail::JsonWriter& writer,
+[[nodiscard]] bool append_provenance(json::Writer& writer,
                                      const core::DriverInputDiagnostic& diagnostic) noexcept {
   if (!diagnostic.has_last_applied) {
     return writer.append("null");
@@ -48,7 +48,7 @@ namespace {
          append_sources(writer, diagnostic.last_applied_provenance) && writer.append("}");
 }
 
-[[nodiscard]] bool append_input(detail::JsonWriter& writer,
+[[nodiscard]] bool append_input(json::Writer& writer,
                                 const core::DriverInputDiagnosticRecord& record) noexcept {
   const core::DriverIdentity& target = record.target;
   const core::DriverInputDescriptor& descriptor = record.descriptor;
@@ -90,7 +90,7 @@ WebStatusApiStatus stream_driver_input_diagnostics_json(
   if (sink.context == nullptr || sink.write == nullptr) {
     return WebStatusApiStatus::invalid_argument;
   }
-  detail::JsonWriter writer{sink};
+  json::Writer writer{sink};
   if (snapshot == nullptr) {
     return writer.append("{\"state\":\"starting\",\"captured_ms\":null,\"inputs\":[]}") &&
                    writer.finish()

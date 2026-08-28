@@ -25,6 +25,6 @@ direct_dependencies:
 - espressif/mdns
 - idf
 - u8g2
-manifest_hash: 4f97e8740dc30346f08207f77c43b84ebfda977be145096367770ea41ebd2fed
+manifest_hash: b865d3ebb37c91aa31287d1d5e41e7f00da3ab86a181b31f50b1049e0b6675c5
 target: esp32s3
 version: 3.0.0

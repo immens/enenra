@@ -11,14 +11,20 @@ The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` th
 
 ## Architectural boundary
 
-`firmware/` is the repository's one self-contained ESP-IDF project. Its
-`main/station/sensor_station.cpp` is the current product composition root and owns all long-lived bounded
-orchestration state. Fixed endpoint/capability composition data lives beside it in `station_profile.h`;
-private ESP-IDF I2C/NVS adapters live in `main/platform/`, mandatory network/Web adapters live in
-their `main/platform/<service>/` target components, and target resource diagnostics live in
-`main/diagnostics/`. Hardware-independent contracts and processing live in
-`firmware/components/enenra_core`; optional physical-device implementations live in
-`firmware/drivers/<family>` and are selected at build time.
+The ESP-IDF project is in `firmware/`. In `main/station/`, `sensor_station.cpp` connects the
+components and holds their fixed-capacity coordination state. `station_profile.h` defines
+endpoints and capabilities.
+
+| Directory under `firmware/` | Responsibility |
+|---|---|
+| `main/platform/` | Private ESP-IDF adapters for I2C and NVS, plus required network and Web adapters under `<service>/` |
+| `main/diagnostics/` | Device resource diagnostics |
+| `core/enenra_core` | Hardware-independent contracts and processing |
+| `shared/` | Infrastructure used by multiple components |
+| `services/` | Required station services |
+| `presentation/` | Presentation adapters |
+| `drivers/<family>` | Optional drivers selected at build time |
+| `drivers/common/` | Protocol helpers for drivers only. Core and services must stay independent of them. |
 
 The components divide the work as follows.
 
@@ -74,8 +80,12 @@ flowchart LR
         web[Web/API]
     end
 
-    subgraph shared[shared protocol component]
-        sensirion[sensirion_i2c CRC codec]
+    subgraph shared[shared infrastructure]
+        json[json_codec<br/>reader and writer]
+    end
+
+    subgraph driver_common[driver-common protocol helpers]
+        sensirion[sensirion_i2c<br/>CRC codec]
     end
 
     main --> idf
@@ -90,6 +100,7 @@ flowchart LR
     rgb --> model
     history --> model
     web --> model
+    web --> json
     network --> idf
     optional --> contracts
     scd4x --> sensirion
@@ -164,13 +175,12 @@ only when configuration is applied. The target adapter copies the selected rule 
 storage before calling `setenv("TZ", ...)` and `tzset()`. Presentation, weather, and RTC code therefore
 consume the common service and cannot grow their own conversion table.
 
-Configuration initialization applies the time zone before network startup. Current schema 5 accepts only
-schema-5 records. During active development, the move from Weather-owned location fields to clean
-`system_location_*` identities intentionally removed the old one-step migration path: a schema-4 record is
-reported incompatible and remains untouched until an explicit project-configuration erase/reinitialization.
-This avoids carrying release-compatibility machinery or obsolete ownership into the developing product.
-A live zone/location update remains part of one complete registry transaction and rolls back with that
-generation on application or persistence failure.
+Configuration initialization applies the time zone before network startup. During active development, the
+configuration codec accepts only the current schema. Any other version is reported as incompatible and
+remains untouched until an explicit project-configuration erase/reinitialization; the firmware carries no
+development-data migration, fallback read, or obsolete setting alias. A live zone/location update remains
+part of one complete registry transaction and rolls back with that generation on application or persistence
+failure.
 
 The existing ESP-IDF network adapter remains the SNTP mechanism. Its synchronized/failure diagnostics feed
 the wall-clock service at the bounded network-service cadence; a later failure changes the last attempt
@@ -819,30 +829,32 @@ because the current product has no accepted runtime substitution need at those s
 
 | Responsibility | Primary source |
 |---|---|
-| Common metric, identity, provenance, quality, and bounded containers | [`firmware/components/enenra_core/include/enenra/core/metric.h`](../firmware/components/enenra_core/include/enenra/core/metric.h) |
-| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/components/enenra_core/include/enenra/core/sensor_driver.h`](../firmware/components/enenra_core/include/enenra/core/sensor_driver.h) |
-| Positive-match provider registry | [`firmware/components/enenra_core/include/enenra/core/sensor_registry.h`](../firmware/components/enenra_core/include/enenra/core/sensor_registry.h) |
-| Common lifecycle policy helper | [`firmware/components/enenra_core/include/enenra/core/driver_lifecycle.h`](../firmware/components/enenra_core/include/enenra/core/driver_lifecycle.h) |
-| Canonical source selection | [`firmware/components/enenra_core/include/enenra/core/aggregator.h`](../firmware/components/enenra_core/include/enenra/core/aggregator.h) |
-| Driver-input graph and dispatch | [`firmware/components/enenra_core/include/enenra/core/driver_input.h`](../firmware/components/enenra_core/include/enenra/core/driver_input.h) |
-| Evaluator interface and DAG | [`firmware/components/enenra_core/include/enenra/core/evaluator.h`](../firmware/components/enenra_core/include/enenra/core/evaluator.h) |
-| Absolute-humidity derivation | [`firmware/components/enenra_core/include/enenra/core/absolute_humidity.h`](../firmware/components/enenra_core/include/enenra/core/absolute_humidity.h) |
-| Indoor attention evaluation | [`firmware/components/enenra_core/include/enenra/core/attention.h`](../firmware/components/enenra_core/include/enenra/core/attention.h) |
-| Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/components/enenra_core/include/enenra/core/inventory.h`](../firmware/components/enenra_core/include/enenra/core/inventory.h) |
-| Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/components/enenra_core/include/enenra/core/configuration.h`](../firmware/components/enenra_core/include/enenra/core/configuration.h) |
-| Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/components/network_service/include/enenra/network/network_configuration.h`](../firmware/components/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/components/network_service/include/enenra/network/network_profile.h) |
-| Controlled rescan/accept/reject/factory-reset command state | [`firmware/components/enenra_core/include/enenra/core/system_control.h`](../firmware/components/enenra_core/include/enenra/core/system_control.h) |
-| Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/components/enenra_core/include/enenra/core/system_health.h`](../firmware/components/enenra_core/include/enenra/core/system_health.h) |
-| Current multi-device station view | [`firmware/components/enenra_core/include/enenra/core/station_model.h`](../firmware/components/enenra_core/include/enenra/core/station_model.h) |
-| Optional bounded volatile trend ring and revision-bound range reads | [`firmware/components/trend_history/include/enenra/history/trend_history.h`](../firmware/components/trend_history/include/enenra/history/trend_history.h) |
-| Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/components/system_time`](../firmware/components/system_time) |
-| Shared WGS84 coordinates, editable device-location label, validation, and setting descriptors | [`firmware/components/system_location`](../firmware/components/system_location) |
-| Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and consumer settings | [`firmware/components/weather_service`](../firmware/components/weather_service) |
-| Allocation-free current/history/configuration/diagnostic JSON plus strict owner-password request policy and target-neutral Web runtime seam | [`firmware/components/web_status`](../firmware/components/web_status) |
+| Common metric, identity, provenance, quality, and bounded containers | [`firmware/core/enenra_core/include/enenra/core/metric.h`](../firmware/core/enenra_core/include/enenra/core/metric.h) |
+| I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/core/enenra_core/include/enenra/core/sensor_driver.h`](../firmware/core/enenra_core/include/enenra/core/sensor_driver.h) |
+| Positive-match provider registry | [`firmware/core/enenra_core/include/enenra/core/sensor_registry.h`](../firmware/core/enenra_core/include/enenra/core/sensor_registry.h) |
+| Common lifecycle policy helper | [`firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h`](../firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h) |
+| Canonical source selection | [`firmware/core/enenra_core/include/enenra/core/aggregator.h`](../firmware/core/enenra_core/include/enenra/core/aggregator.h) |
+| Driver-input graph and dispatch | [`firmware/core/enenra_core/include/enenra/core/driver_input.h`](../firmware/core/enenra_core/include/enenra/core/driver_input.h) |
+| Evaluator interface and DAG | [`firmware/core/enenra_core/include/enenra/core/evaluator.h`](../firmware/core/enenra_core/include/enenra/core/evaluator.h) |
+| Absolute-humidity derivation | [`firmware/core/enenra_core/include/enenra/core/absolute_humidity.h`](../firmware/core/enenra_core/include/enenra/core/absolute_humidity.h) |
+| Indoor attention evaluation | [`firmware/core/enenra_core/include/enenra/core/attention.h`](../firmware/core/enenra_core/include/enenra/core/attention.h) |
+| Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/core/enenra_core/include/enenra/core/inventory.h`](../firmware/core/enenra_core/include/enenra/core/inventory.h) |
+| Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/core/enenra_core/include/enenra/core/configuration.h`](../firmware/core/enenra_core/include/enenra/core/configuration.h) |
+| Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/services/network_service/include/enenra/network/network_configuration.h`](../firmware/services/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/services/network_service/include/enenra/network/network_profile.h) |
+| Controlled rescan/accept/reject/factory-reset command state | [`firmware/core/enenra_core/include/enenra/core/system_control.h`](../firmware/core/enenra_core/include/enenra/core/system_control.h) |
+| Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/core/enenra_core/include/enenra/core/system_health.h`](../firmware/core/enenra_core/include/enenra/core/system_health.h) |
+| Current multi-device station view | [`firmware/core/enenra_core/include/enenra/core/station_model.h`](../firmware/core/enenra_core/include/enenra/core/station_model.h) |
+| Optional bounded volatile trend ring and revision-bound range reads | [`firmware/services/trend_history/include/enenra/history/trend_history.h`](../firmware/services/trend_history/include/enenra/history/trend_history.h) |
+| Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/services/system_time`](../firmware/services/system_time) |
+| Shared WGS84 coordinates, editable device-location label, validation, and setting descriptors | [`firmware/services/system_location`](../firmware/services/system_location) |
+| Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and consumer settings | [`firmware/services/weather_service`](../firmware/services/weather_service) |
+| Shared allocation-free JSON reader/writer | [`firmware/shared/json_codec`](../firmware/shared/json_codec) |
+| Strict owner-password request policy and target-neutral Web runtime seam | [`firmware/presentation/web_status`](../firmware/presentation/web_status) |
+| Sensirion-family I2C word/CRC protocol helper | [`firmware/drivers/common/sensirion_i2c`](../firmware/drivers/common/sensirion_i2c) |
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
 | Private ESP-IDF HTTPS Open-Meteo transport adapter | [`firmware/main/platform/open_meteo_provider.cpp`](../firmware/main/platform/open_meteo_provider.cpp) |
-| RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/components/rgb_status`](../firmware/components/rgb_status) |
+| RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/presentation/rgb_status`](../firmware/presentation/rgb_status) |
 | Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF NVS inventory adapter and confirmed project-partition erase | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
@@ -850,7 +862,7 @@ because the current product has no accepted runtime substitution need at those s
 | Shared plaintext/protected project-NVS initialization and erase owner | [`firmware/main/platform/project_nvs_partition.h`](../firmware/main/platform/project_nvs_partition.h), [`project_nvs_partition.cpp`](../firmware/main/platform/project_nvs_partition.cpp) |
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
-| Platform/resource diagnostics contract and ESP-IDF capture | [`firmware/components/enenra_core/include/enenra/core/platform_diagnostics.h`](../firmware/components/enenra_core/include/enenra/core/platform_diagnostics.h), [`firmware/main/platform/diagnostics/platform_diagnostics.cpp`](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) |
+| Platform/resource diagnostics contract and ESP-IDF capture | [`firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h`](../firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h), [`firmware/main/platform/diagnostics/platform_diagnostics.cpp`](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) |
 | Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
@@ -1244,8 +1256,9 @@ exists and does not indicate ordinary publication activity.
 
 Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded
 diagnostic event ring remain volatile. The project does not periodically checkpoint them to non-volatile
-memory; loss of the complete volatile set on reset or power failure is accepted. Persistent ownership is limited to explicit
-configuration, accepted-inventory, migration/reset, and concretely enabled component-state transactions.
+memory; loss of the complete volatile set on reset or power failure is accepted. Persistent ownership is
+limited to explicit configuration, accepted-inventory, reset, and concretely enabled component-state
+transactions.
 
 The event ring is not a second text log or measurement history. Each record stores one enum event kind,
 monotonic time and sequence, typed operation error, bounded device/source identities, optional capability,
