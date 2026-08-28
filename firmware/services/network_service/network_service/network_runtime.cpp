@@ -91,6 +91,8 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
   }
 
   const DeviceNetworkNames names = make_device_network_names(mac_suffix);
+  accepted_ = accepted;
+  device_names_ = names;
   const NetworkRuntimeResult initialization = platform_result(platform_.initialize(names));
   if (!initialization.succeeded()) {
     snapshot_.station_state = NetworkStationState::fault;
@@ -99,7 +101,6 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
   }
 
   initialized_ = true;
-  accepted_ = accepted;
   if (!accepted_.credentials.configured()) {
     return activate_captive(mac_suffix);
   }
@@ -168,6 +169,7 @@ NetworkRuntimeResult NetworkRuntime::begin_candidate(const StationNetworkConfigu
 
   const NetworkRuntimeResult result =
       platform_result(platform_.start_station(candidate, captive_transition_.captive_required()));
+  station_ipv4_ = {};
   if (!result.succeeded()) {
     static_cast<void>(captive_transition_.platform_rejected(CandidateFailure::platform_error));
     const bool restored = start_accepted_station(captive_transition_.captive_required());
@@ -279,6 +281,20 @@ const StationNetworkConfiguration* NetworkRuntime::candidate_configuration() con
              : nullptr;
 }
 
+NetworkDiagnosticsSnapshot NetworkRuntime::diagnostics() const noexcept {
+  return {
+      .runtime = snapshot_,
+      .device_names = device_names_,
+      .accepted_ssid = accepted_.credentials.ssid,
+      .station_ipv4 = station_ipv4_,
+      .assignment = accepted_.profile.assignment,
+      .station_configured = accepted_.credentials.configured(),
+      .captive_access_active =
+          captive_configuration_present_ && captive_transition_.captive_required(),
+      .candidate_active = captive_transition_.candidate_active(),
+  };
+}
+
 NetworkRuntimeResult NetworkRuntime::platform_result(const NetworkPlatformResult result) noexcept {
   if (result.succeeded()) {
     return {};
@@ -291,6 +307,7 @@ NetworkRuntimeResult NetworkRuntime::platform_result(const NetworkPlatformResult
 }
 
 bool NetworkRuntime::start_accepted_station(const bool keep_captive) noexcept {
+  station_ipv4_ = {};
   if (!accepted_.credentials.configured()) {
     const NetworkRuntimeResult result = platform_result(platform_.stop_station());
     snapshot_.station_state =
@@ -310,6 +327,7 @@ void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
   switch (event.id) {
     case NetworkPlatformEventId::station_usable_ip:
       snapshot_.station_state = NetworkStationState::connected;
+      station_ipv4_ = event.station_ipv4;
       snapshot_.last_failure = NetworkPlatformFailure::none;
       snapshot_.last_platform_detail = 0U;
       reconnect_deadline_ms_ = kNoDeadline;
@@ -320,6 +338,7 @@ void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
       }
       break;
     case NetworkPlatformEventId::station_disconnected:
+      station_ipv4_ = {};
       if (candidate_active) {
         fail_candidate(candidate_failure(event.failure), event.failure, event.detail);
       } else if (accepted_.credentials.configured()) {
@@ -329,6 +348,7 @@ void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
       }
       break;
     case NetworkPlatformEventId::station_ip_lost:
+      station_ipv4_ = {};
       if (candidate_active) {
         fail_candidate(CandidateFailure::ip_configuration_rejected,
                        NetworkPlatformFailure::ip_configuration_rejected, event.detail);
@@ -370,6 +390,7 @@ void NetworkRuntime::fail_candidate(const CandidateFailure failure,
 void NetworkRuntime::schedule_reconnect(const core::MonotonicTimeMs now_ms,
                                         const NetworkPlatformFailure failure,
                                         const std::uint32_t detail) noexcept {
+  station_ipv4_ = {};
   snapshot_.last_failure = failure;
   snapshot_.last_platform_detail = detail;
   snapshot_.station_state = NetworkStationState::reconnect_wait;

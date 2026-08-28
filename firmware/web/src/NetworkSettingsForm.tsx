@@ -7,6 +7,7 @@ import {
 } from './api';
 import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
+import { identifierLabel } from './presentation';
 import type {
   ConfigurationResponse, ConfigurationSetting, NetworkConfigurationOperationResponse,
   NetworkIpTimeProfile, SystemHealthResponse,
@@ -132,11 +133,11 @@ const operationFailureText = (operation: NetworkConfigurationOperationResponse) 
       case 'stale_generation': return 'Settings changed since this page was loaded. Refresh and try again.';
       case 'invalid_candidate': return 'The submitted network settings are not valid.';
       case 'busy': return 'Another network change is already in progress.';
-      case 'runtime_rejected': return `The network trial could not start (${operation.runtime_status}). The previous network remains active.`;
-      default: return `The network change could not start (${operation.start_status ?? 'unknown'}).`;
+      case 'runtime_rejected': return `The network trial could not start (${identifierLabel(operation.runtime_status)}). The previous network remains active.`;
+      default: return `The network change could not start (${identifierLabel(operation.start_status, 'Unknown')}).`;
     }
   }
-  return `The previous network was restored (${operation.status.replaceAll('_', ' ')}).`;
+  return `The previous network was restored (${identifierLabel(operation.status)}).`;
 };
 
 export function NetworkSettingsForm({

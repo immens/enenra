@@ -15,6 +15,7 @@
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
+#include "enenra/web/network_diagnostics_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/significant_events_api.h"
@@ -104,6 +105,8 @@ struct TargetState {
   weather::WeatherSnapshot request_weather{};
   mqtt::PublisherDiagnostics latest_mqtt{};
   mqtt::PublisherDiagnostics request_mqtt{};
+  network::NetworkDiagnosticsSnapshot latest_network{};
+  network::NetworkDiagnosticsSnapshot request_network{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
@@ -555,6 +558,16 @@ template <std::size_t Size>
     return false;
   }
   output = state.latest_mqtt;
+  give(state.system_health_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_network(TargetState& state,
+                                network::NetworkDiagnosticsSnapshot& output) noexcept {
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_network;
   give(state.system_health_mutex);
   return true;
 }
@@ -1168,6 +1181,22 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t network_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!copy_network(state, state.request_network)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_network_diagnostics_json(
+      state.request_network, monotonic_ms(), {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* const request) noexcept {
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
@@ -1398,6 +1427,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
                                         const time::WallClockSnapshot& system_time,
                                         const weather::WeatherSnapshot& weather_snapshot,
                                         const mqtt::PublisherDiagnostics& mqtt_snapshot,
+                                        const network::NetworkDiagnosticsSnapshot& network_snapshot,
                                         const network::DeviceNetworkNames& network_names) noexcept {
   state.history = &history;
   state.significant_events = &significant_events;
@@ -1412,10 +1442,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.latest_system_time = system_time;
   state.latest_weather = weather_snapshot;
   state.latest_mqtt = mqtt_snapshot;
+  state.latest_network = network_snapshot;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 26U;
+  configuration.max_uri_handlers = 27U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1438,7 +1469,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 26> routes{{
+  const std::array<httpd_uri_t, 27> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1492,6 +1523,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .method = HTTP_GET,
        .handler = mqtt_diagnostics_handler,
        .user_ctx = &state},
+      {.uri = "/api/diagnostics/network",
+       .method = HTTP_GET,
+       .handler = network_diagnostics_handler,
+       .user_ctx = &state},
       {.uri = "/api/diagnostics/time",
        .method = HTTP_GET,
        .handler = system_time_handler,
@@ -1541,7 +1576,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=26 captive_fallback=redirect mutations=8");
+      "event=web_status.started connections=6 routes=27 captive_fallback=redirect mutations=8");
 }
 
 }  // namespace
@@ -1555,6 +1590,7 @@ bool start_status_server(history::TrendHistoryService& history,
                          const time::WallClockSnapshot& system_time,
                          const weather::WeatherSnapshot& weather_snapshot,
                          const mqtt::PublisherDiagnostics& mqtt_snapshot,
+                         const network::NetworkDiagnosticsSnapshot& network_snapshot,
                          const network::DeviceNetworkNames& network_names) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history &&
@@ -1565,7 +1601,7 @@ bool start_status_server(history::TrendHistoryService& history,
   if (!ensure_mutexes(target_state) ||
       !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
                             configuration, system_health, system_time, weather_snapshot,
-                            mqtt_snapshot, network_names)) {
+                            mqtt_snapshot, network_snapshot, network_names)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -1674,6 +1710,14 @@ void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexce
     return;
   }
   target_state.latest_mqtt = snapshot;
+  give(target_state.system_health_mutex);
+}
+
+void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_network = snapshot;
   give(target_state.system_health_mutex);
 }
 

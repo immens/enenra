@@ -37,6 +37,7 @@ namespace enenra::web {
     const core::ConfigurationSnapshot* configuration,
     const core::SystemHealthSnapshot& system_health, const time::WallClockSnapshot& system_time,
     const weather::WeatherSnapshot& weather, const mqtt::PublisherDiagnostics& mqtt,
+    const network::NetworkDiagnosticsSnapshot& network,
     const network::DeviceNetworkNames& network_names) noexcept;
 void stop_status_server() noexcept;
 [[nodiscard]] bool status_server_running() noexcept;
@@ -74,6 +75,9 @@ void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
 
 /// Replaces the latest secret-free bounded MQTT publisher diagnostics copy.
 void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexcept;
+
+/// Replaces the latest secret-free bounded network diagnostics copy.
+void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snapshot) noexcept;
 
 /// Replaces the latest completed station-loop observation window used by diagnostics clients.
 void publish_station_loop_diagnostics(

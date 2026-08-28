@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
+import { unitLabel } from './presentation';
 import type { HistoryResponse } from './types';
 
 interface Props {
@@ -46,7 +47,11 @@ export function HistoryChart({ history, metricIndex }: Props) {
               wallTimeFormatter.format(new Date(value * 1_000))),
           } : {}),
         },
-        { label: history.metrics[metricIndex]?.unit, stroke: '#7f9ca2', grid: { stroke: '#17333a' } },
+        {
+          label: unitLabel(history.metrics[metricIndex]?.unit ?? 'none'),
+          stroke: '#7f9ca2',
+          grid: { stroke: '#17333a' },
+        },
       ],
       series: [{}, { stroke: '#51dbc8', width: 2, spanGaps: false }],
     }, [x, y], host.current);

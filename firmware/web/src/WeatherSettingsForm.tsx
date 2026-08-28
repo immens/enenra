@@ -8,6 +8,7 @@ import {
   observeConfigurationOperation, submissionResponseTimeoutMs,
 } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
+import { identifierLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
 } from './types';
@@ -154,7 +155,7 @@ export function WeatherSettingsForm({
         <select value={refresh} onChange={(event) => { setRefresh(event.currentTarget.value); clearResult(); }}
           disabled={disabled}>
           {weatherRefresh.options.map((option) => <option value={option} key={option}>
-            {option.replaceAll('_', ' ')}
+            {identifierLabel(option)}
           </option>)}
         </select>
       </label>}

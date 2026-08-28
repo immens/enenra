@@ -58,13 +58,14 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
+| `GET /api/diagnostics/network` | Implemented | Public bounded station/captive state, accepted non-secret network name, usable IPv4 context, public device naming, reconnect/failure evidence, and dropped platform-event count. It uses `Cache-Control: no-store`, has no entity tag, and contains no passphrase, verifier, BSSID, or raw driver structure. |
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
 | `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
 | `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
-| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted network/component diagnostics not covered by the implemented routes. |
+| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted component diagnostics not covered by the implemented routes. |
 | `/api/maintenance/*` | Planned | Public supported-operation/state/result descriptions; reading capability does not authorize execution. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
@@ -251,6 +252,24 @@ The response deliberately omits broker host/port, username, password, device ide
 an operational observation only: it cannot enable MQTT, retry a session, acknowledge an error, or alter
 publication pacing. The bundled Diagnostics page fetches it in the same sequential explicit-refresh pass
 as the other non-periodic component diagnostics.
+
+## Implemented network diagnostics representation
+
+`GET /api/diagnostics/network` returns one coherent copy of the existing network runtime rather than polling
+or mutating the radio in the HTTP task. `station` contains configured state, the accepted public SSID,
+`dhcp`/`static_ipv4` assignment, nullable usable IPv4 address, and public hostname/mDNS name. Station state is
+`disabled`, `connecting`, `connected`, `reconnect_wait`, or `fault`.
+
+`captive` contains AP availability, the bounded captive state, connected-client count, and candidate-trial state.
+`recovery` contains the latest symbolic failure plus native numeric detail, reconnect-attempt count, nullable
+absolute/remaining monotonic next-action times, and dropped platform-event count. The current captive vocabulary is
+`inactive`, `captive_available`, `candidate_connecting`, `candidate_usable_ip`, `successful_handover`, and `closed`.
+The accepted SSID is intentionally shown as public network identity; saved/candidate passphrases, the captive
+passphrase, owner secret/verifier, BSSID, and platform-native structures cannot enter this snapshot or response.
+
+The endpoint is observational only and duplicates neither trial outcome ownership nor mutation authority from
+`/api/network/configuration-operation`. Diagnostics reads it in the same sequential, explicit-refresh pass as
+other non-periodic component health.
 
 ## Implemented system-time representation
 
@@ -621,7 +640,42 @@ air temperature, precipitation probability, and precipitation amount.
 Fresh and stale numeric values remain visible with an explicit freshness label; expired/unavailable current
 values are JSON `null`, while expired/unavailable forecast arrays are empty. The
 bundled status page polls this route independently at low cadence, formats UTC hours using the snapshot's
-system zone, and always shows a visible Open-Meteo attribution link when weather is displayed.
+system zone, and always shows a visible Open-Meteo attribution link when weather is displayed. The Diagnostics
+page reuses this same representation for its Weather-provider health card and includes it in explicit sequential
+Refresh. It does not add a duplicate diagnostics route or trigger provider work from the HTTP task.
+
+### Weather field interpretation
+
+`current.weather_code` and every `forecast.hourly[].weather_code` are the integer Open-Meteo `weather_code`
+accepted in the inclusive range 0 through 99 and copied without remapping, grouping, or severity conversion.
+Interpret them using Open-Meteo's canonical
+[WMO Weather interpretation codes (WW)](https://open-meteo.com/en/docs#weather_variable_documentation).
+Consumers shall render a received but unlisted value as unknown rather than infer a condition from its numeric
+order. Enenra does not maintain a duplicate WMO lookup table in this contract.
+
+The remaining encoded fields are Enenra contracts:
+
+| Field | Values and interpretation |
+|---|---|
+| `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`; this is Weather-service lifecycle, not an Open-Meteo code. |
+| `refresh_interval` | `15_minutes`, `30_minutes`, `1_hour`, or `3_hours`. |
+| `current.freshness`, `forecast.freshness` | `unavailable`, `fresh`, `stale`, or `expired`. Current boundaries are 3/6 hours and forecast boundaries are 24/48 hours. |
+| `result.status` | `none`, `success`, `busy`, `dns_failed`, `connection_failed`, `tls_failed`, `timeout`, `http_error`, `rate_limited`, `response_too_large`, `payload_invalid`, `cancelled`, or `internal_error`. |
+| `result.http_status` | Standard HTTP response status, or `0` when no HTTP response exists. |
+| `result.detail` | Context-dependent target evidence, not a stable cross-status enum: parser status for `payload_invalid`, otherwise the strongest available ESP-TLS, TLS, socket, or ESP-IDF error detail. Interpret it only together with `result.status`, the target build, and logs. |
+| `result.retry_after_seconds` | Provider retry hint in seconds; `0` means absent. |
+
+`acquisition.utc_unix_seconds`, `current.utc_unix_seconds`, and forecast UTC fields are Unix seconds in UTC.
+`captured_ms`, `acquisition.monotonic_ms`, and `result.next_action_ms` are monotonic milliseconds in the current
+boot and are not wall-clock timestamps; the remaining delay is
+`max(0, result.next_action_ms - captured_ms)`. `revision` is an opaque Weather-state/ETag revision rather than a
+schema version or timestamp.
+
+Provider numeric values are normalized by the fixed request profile, not encoded enums: temperatures and dew
+point are °C, relative humidity and precipitation probability are percent, precipitation is mm, wind speed/gusts
+are km/h, visibility is metres, and wind direction is degrees (`0` north, `90` east, `180` south, `270` west).
+Unavailable or expired values are `null` (and expired/unavailable forecast records are omitted), never a numeric
+sentinel.
 
 The Device preferences block obtains location suggestions directly from
 `https://geocoding-api.open-meteo.com` in the browser. Manual shared-label/coordinate entry remains
@@ -644,11 +698,19 @@ licenses are retained and registered in `THIRD_PARTY_NOTICES.md`. The firmware b
 checking, Vite minification, deterministic gzip compression, and C++ embedding. Generated `dist/`,
 `node_modules/`, `build-web-assets/`, and byte arrays are ignored and never authoritative.
 
+Wire-level status, reason, capability, and unit values remain stable machine identifiers. The bundled client
+maps them through its frontend-owned presentation catalogue: closed weather state/freshness vocabularies are
+exhaustive TypeScript maps; metric names and canonical unit symbols have one shared source for tiles, diagnostics,
+settings, and charts; metric cards prefer a specific non-`none` quality reason over the generic quality label; and
+extensible diagnostic identifiers use a readable acronym-aware fallback. For example,
+`degraded/accuracy_not_guaranteed` is presented as `Accuracy limited`, not as a device fault. This layer changes no
+API value, CSS state selector, measurement value, unit conversion, or assessment rule.
+
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full
 repository gate. The current generated payload is three gzip assets; its exact size is recorded by the
 current full gate. The enabled
 target keeps its adapter state below the compile-time 32 KiB bound plus the separately bounded history
 service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
-25 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
+27 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
 evidence; build-size numbers remain validation evidence rather than an API guarantee.

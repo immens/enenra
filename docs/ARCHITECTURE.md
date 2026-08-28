@@ -1140,7 +1140,7 @@ eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does no
 authority after association.
 
 The implemented Web slice has three boundaries. `web_status` contains host-tested, allocation-free
-station/history/weather/configuration/system-health/platform-diagnostics encoders plus strict owner-password,
+station/history/weather/configuration/system-health/platform/network-diagnostics encoders plus strict owner-password,
 ordinary-configuration, network, and inventory-control request schemas, anti-forgery policy, service calls, and HTTP-result
 mapping. One private
 complementary `JsonReader`/`JsonWriter` pair owns bounded JSON lexical decoding/encoding and exact escape
@@ -1148,7 +1148,7 @@ handling; endpoint code retains explicit schema ownership rather than building a
 Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-25 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+27 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
 copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
 compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
@@ -1160,7 +1160,7 @@ System-health reads project current secret-free authority directly from `owner_a
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
 `/api/station`, `/api/history`, `/api/weather`, `/api/config`, `/api/diagnostics/system`,
-`/api/diagnostics/platform`, `/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
+`/api/diagnostics/platform`, `/api/diagnostics/network`, `/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
 `/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
 `/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays
 enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
@@ -1176,8 +1176,10 @@ Current station data uses non-overlapping `fetch` polling at no more than 1 Hz w
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
 exponential backoff. History refreshes no more often than every five minutes and resumes on visibility.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
-polling, with its own entity validation and backoff. The platform route is loaded only when Diagnostics is
-opened or explicitly refreshed and is never conditionally cached.
+polling, with its own entity validation and backoff. The platform and network routes are loaded only when
+Diagnostics is opened or explicitly refreshed and are never conditionally cached. Network diagnostics
+serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
+own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
 The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the full
 288-bucket body. The configuration endpoint uses the same chunk and iterates the immutable enabled
 registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
@@ -1190,6 +1192,11 @@ eligible preferences editor, the owner-password controls, and the dedicated Diag
 the browser; firmware retains
 compressed assets and fixed adapter/service state. Exact payload schemas and resource evidence are in
 `WEB_API.md`.
+
+Stable API identifiers remain machine-facing. One frontend presentation catalogue supplies intentional metric,
+unit, weather-state, freshness, and metric-quality-reason labels plus an acronym-aware fallback for extensible
+diagnostic tokens. A metric card prefers its specific caveat over the generic quality label, while the raw quality
+continues to drive CSS/state semantics. The catalogue does not alter wire values, conversions, or evaluator meaning.
 
 The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
 protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with

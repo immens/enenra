@@ -1,4 +1,5 @@
 import type { WeatherResponse } from './types';
+import { weatherFreshnessLabel, weatherStateLabel } from './presentation';
 
 interface WeatherPanelProps {
   weather: WeatherResponse;
@@ -52,10 +53,10 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
     <div class="panel-heading weather-heading">
       <div>
         <p class="eyebrow">Outdoor · {weather.location.label}</p>
-        <h2>{currentVisible ? condition(current.weather_code) : weather.state.replaceAll('_', ' ')}</h2>
+        <h2>{currentVisible ? condition(current.weather_code) : weatherStateLabel(weather.state)}</h2>
       </div>
       <span class={`weather-freshness ${current.freshness}`}>
-        {stale ? 'Stale data' : current.freshness}
+        {stale ? 'Stale data' : weatherFreshnessLabel(current.freshness)}
       </span>
     </div>
 

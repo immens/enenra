@@ -501,3 +501,30 @@ export interface NetworkConfigurationOperationResponse {
   detail: number;
   mdns_name: string;
 }
+
+export interface NetworkDiagnosticsResponse {
+  station: {
+    configured: boolean;
+    state: 'disabled' | 'connecting' | 'connected' | 'reconnect_wait' | 'fault';
+    accepted_ssid: string;
+    assignment: 'dhcp' | 'static_ipv4';
+    ipv4: string | null;
+    hostname: string;
+    mdns_name: string;
+  };
+  captive: {
+    active: boolean;
+    state: 'inactive' | 'captive_available' | 'candidate_connecting' |
+      'candidate_usable_ip' | 'successful_handover' | 'closed';
+    clients: number;
+    candidate_active: boolean;
+    candidate_ready_to_commit: boolean;
+  };
+  recovery: {
+    last_failure: { status: string; detail: number };
+    reconnect_attempts: number;
+    next_action_ms: number | null;
+    next_action_in_ms: number | null;
+    dropped_platform_events: number;
+  };
+}

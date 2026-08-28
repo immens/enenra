@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-28
 
-Plan status: no task packet is active; phase 7 remains in progress.
+Plan status: no task is active; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -31,8 +31,8 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Next selection
 
-Select the next bounded phase-7 connected-service or presentation outcome and create one task packet before
-implementation. `REQ-I2C-01` remains blocked independently.
+Select the next unblocked phase 7 slice from current SRS/open-question state. `REQ-I2C-01` remains blocked
+independently.
 
 ## Blocked task summary: `REQ-I2C-01`
 

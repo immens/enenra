@@ -1034,6 +1034,55 @@ TEST_CASE("runtime starts captive access only when the accepted profile is uncon
   CHECK_EQ(configured_runtime.snapshot().station_state, NetworkStationState::connecting);
 }
 
+TEST_CASE("runtime diagnostics expose public identity and clear stale station addressing") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  StationNetworkConfiguration accepted =
+      configured_station("diagnostic-network", "never-exposed-password");
+  accepted.profile.assignment = IpAssignmentMode::dhcp;
+
+  CHECK_EQ(runtime.initialize(accepted, 0xA1B2C3U).status, NetworkRuntimeStatus::ok);
+  auto diagnostics = runtime.diagnostics();
+  CHECK(diagnostics.station_configured);
+  CHECK_EQ(diagnostics.accepted_ssid.view(), std::string_view{"diagnostic-network"});
+  CHECK_EQ(diagnostics.device_names.hostname.view(), std::string_view{"enenra-a1b2c3"});
+  CHECK_EQ(diagnostics.device_names.mdns_name.view(), std::string_view{"enenra-a1b2c3.local"});
+  CHECK_EQ(diagnostics.assignment, IpAssignmentMode::dhcp);
+  CHECK_FALSE(diagnostics.station_ipv4.present);
+  CHECK_FALSE(diagnostics.captive_access_active);
+  CHECK_FALSE(diagnostics.candidate_active);
+
+  platform.push_event(
+      {.id = NetworkPlatformEventId::station_usable_ip,
+       .station_ipv4 = {.value = Ipv4Address::from_octets(192U, 0U, 2U, 42U), .present = true}});
+  runtime.service(1'000U);
+  diagnostics = runtime.diagnostics();
+  CHECK_EQ(diagnostics.runtime.station_state, NetworkStationState::connected);
+  CHECK(diagnostics.station_ipv4.present);
+  CHECK_EQ(diagnostics.station_ipv4.value, Ipv4Address::from_octets(192U, 0U, 2U, 42U));
+
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::authentication_rejected,
+                       .detail = 202U});
+  runtime.service(2'000U);
+  diagnostics = runtime.diagnostics();
+  CHECK_FALSE(diagnostics.station_ipv4.present);
+  CHECK_EQ(diagnostics.runtime.last_failure, NetworkPlatformFailure::authentication_rejected);
+  CHECK_EQ(diagnostics.runtime.last_platform_detail, 202U);
+
+  FakeNetworkPlatform captive_platform;
+  FakeNetworkEntropy captive_entropy;
+  captive_entropy.values[0] = 42U;
+  NetworkRuntime captive_runtime(captive_platform, captive_entropy);
+  CHECK_EQ(captive_runtime.initialize({}, 0x102030U).status, NetworkRuntimeStatus::ok);
+  const auto captive = captive_runtime.diagnostics();
+  CHECK_FALSE(captive.station_configured);
+  CHECK(captive.accepted_ssid.empty());
+  CHECK(captive.captive_access_active);
+  CHECK_EQ(captive.runtime.captive_state, CaptiveTransitionState::captive_available);
+}
+
 TEST_CASE("candidate needs an explicit commit before the successful handover can close captive") {
   FakeNetworkPlatform platform;
   FakeNetworkEntropy entropy;

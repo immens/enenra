@@ -1194,6 +1194,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
       {.unix_seconds = wall_time.utc_unix_seconds,
        .valid = wall_time.validity == time::WallClockValidity::valid});
   web::publish_mqtt_diagnostics(runtime.mqtt_telemetry.diagnostics());
+  web::publish_network_diagnostics(runtime.network_runtime.diagnostics());
   const network::NetworkConfigurationOperationSnapshot& operation =
       runtime.network_configuration_transaction.snapshot();
   web::publish_network_configuration_operation(operation);
@@ -2355,7 +2356,8 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
                                   runtime.owner_credential_service, runtime.configuration_registry,
                                   runtime.configuration_service.current(), runtime.system_health,
                                   runtime.web_time_snapshot, runtime.weather_snapshot,
-                                  runtime.mqtt_telemetry.diagnostics(), runtime.network_names);
+                                  runtime.mqtt_telemetry.diagnostics(),
+                                  runtime.network_runtime.diagnostics(), runtime.network_names);
 }
 
 }  // namespace

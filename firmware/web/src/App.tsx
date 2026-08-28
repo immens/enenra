@@ -2,17 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
-  fetchInventoryDiagnostics, fetchMqttDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
-  fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
+  fetchInventoryDiagnostics, fetchMqttDiagnostics, fetchNetworkDiagnostics, fetchPlatformDiagnostics,
+  fetchStation, fetchSystemHealth, fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
+import { identifierLabel, metricLabel, metricStatusLabel, unitLabel } from './presentation';
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
 import type {
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
-  InventoryDiagnosticsResponse, MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
-  StationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
+  InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
+  PlatformDiagnosticsResponse, StationMetric, StationResponse, SystemHealthResponse,
+  SystemTimeResponse, TimeZoneCatalogResponse,
   WeatherResponse,
 } from './types';
 
@@ -25,20 +27,6 @@ const metricOrder = [
 const metricRank = (id: string) => {
   const rank = metricOrder.indexOf(id);
   return rank < 0 ? metricOrder.length : rank;
-};
-
-const labels: Record<string, string> = {
-  carbon_dioxide: 'CO₂',
-  pm_mass_concentration_2_5: 'PM2.5',
-  pm_mass_concentration_10: 'PM10',
-  total_volatile_organic_compounds: 'tVOC',
-  temperature: 'Temperature',
-  relative_humidity: 'Humidity',
-  atmospheric_pressure: 'Pressure',
-};
-
-const units: Record<string, string> = {
-  ppm: 'ppm', ppb: 'ppb', degC: '°C', percent_rh: '% RH', hPa: 'hPa', ug_per_m3: 'µg/m³',
 };
 
 const valueText = (metric: StationMetric) => {
@@ -95,6 +83,7 @@ export function App() {
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
   const [mqttDiagnostics, setMqttDiagnostics] = useState<MqttDiagnosticsResponse>();
+  const [networkDiagnostics, setNetworkDiagnostics] = useState<NetworkDiagnosticsResponse>();
   const [systemTime, setSystemTime] = useState<SystemTimeResponse>();
   const [timeZoneCatalog, setTimeZoneCatalog] = useState<TimeZoneCatalogResponse>();
   const [timeZoneCatalogError, setTimeZoneCatalogError] = useState<string>();
@@ -202,6 +191,10 @@ export function App() {
         if (stopped) return;
         const mqttResult = await settle(fetchMqttDiagnostics());
         if (stopped) return;
+        const networkResult = await settle(fetchNetworkDiagnostics());
+        if (stopped) return;
+        const weatherResult = await settle(fetchWeather());
+        if (stopped) return;
         const timeResult = await settle(fetchSystemTime());
         if (stopped) return;
         const eventResult = await settle(fetchDiagnosticEvents());
@@ -216,6 +209,13 @@ export function App() {
         if (mqttResult.status === 'fulfilled' && mqttResult.value.value) {
           setMqttDiagnostics(mqttResult.value.value);
         }
+        if (networkResult.status === 'fulfilled' && networkResult.value.value) {
+          setNetworkDiagnostics(networkResult.value.value);
+        }
+        if (weatherResult.status === 'fulfilled' && weatherResult.value.value) {
+          setWeather(weatherResult.value.value);
+          weatherEtag.current = weatherResult.value.etag;
+        }
         if (timeResult.status === 'fulfilled' && timeResult.value.value) {
           setSystemTime(timeResult.value.value);
         }
@@ -228,7 +228,8 @@ export function App() {
         if (inventoryResult.status === 'fulfilled' && inventoryResult.value.value) {
           setInventoryDiagnostics(inventoryResult.value.value);
         }
-        const failures = [platformResult, mqttResult, timeResult, eventResult, inputResult, inventoryResult]
+        const failures = [platformResult, mqttResult, networkResult, weatherResult, timeResult,
+          eventResult, inputResult, inventoryResult]
           .filter((result) => result.status === 'rejected')
           .map((result) => result.status === 'rejected' && result.reason instanceof Error
             ? result.reason.message : 'Diagnostics unavailable');
@@ -388,7 +389,7 @@ export function App() {
 
   return <main>
     <header>
-      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{condition.replace('_', ' ')}</h1></div>
+      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{identifierLabel(condition)}</h1></div>
       <div class={`connection ${error ? 'fault' : ''}`}>{error ? 'Disconnected' : station ? 'Live' : 'Connecting'}</div>
     </header>
 
@@ -408,21 +409,22 @@ export function App() {
 
     {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
     <section class={`system-alert ${systemHealth.status}`} role="alert">
-      <div><p class="eyebrow">System health</p><strong>{systemHealth.issue.replaceAll('_', ' ')}</strong></div>
+      <div><p class="eyebrow">System health</p><strong>{identifierLabel(systemHealth.issue)}</strong></div>
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
     <section class="recommendation">
       <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
-      <small>{station?.attention?.factor ?? 'no current factor'}</small>
+      <small>{identifierLabel(station?.attention?.factor, 'No current factor')}</small>
     </section>
 
     {weather && <WeatherPanel weather={weather} />}
 
     <section class="tiles" aria-label="Current measurements">
       {metrics.map((metric) => <article class={`tile ${metric.quality}`} key={metric.id}>
-        <div class="tile-label"><span>{labels[metric.id] ?? metric.id}</span><i>{metric.quality}</i></div>
-        <div class="reading">{valueText(metric)} <small>{units[metric.unit] ?? metric.unit}</small></div>
+        <div class="tile-label"><span>{metricLabel(metric.id)}</span>
+          <i>{metricStatusLabel(metric.quality, metric.reason)}</i></div>
+        <div class="reading">{valueText(metric)} <small>{unitLabel(metric.unit)}</small></div>
         <div class="tile-meta">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
       </article>)}
       {metrics.length === 0 && <article class="tile waiting">Waiting for sensor data…</article>}
@@ -432,7 +434,7 @@ export function App() {
       <div class="panel-heading">
         <div><p class="eyebrow">Volatile history</p><h2>Last 24 hours</h2></div>
         <select aria-label="Trend metric" value={selectedMetric} onChange={(event) => setSelectedMetric(Number(event.currentTarget.value))}>
-          {history.metrics.map((metric, index) => <option value={index} key={metric.id}>{labels[metric.id] ?? metric.id}</option>)}
+          {history.metrics.map((metric, index) => <option value={index} key={metric.id}>{metricLabel(metric.id)}</option>)}
         </select>
       </div>
       <HistoryChart history={history} metricIndex={selectedMetric} />
@@ -441,7 +443,7 @@ export function App() {
     <section class="hardware">
       <div class="panel-heading"><div><p class="eyebrow">Hardware</p><h2>{healthyDevices}/{station?.devices.length ?? 0} operational</h2></div></div>
       <div class="device-list">{station?.devices.map((device) => <div class="device" key={device.instance}>
-        <span>{device.model}</span><strong class={device.state}>{device.state}</strong>
+        <span>{device.model}</span><strong class={device.state}>{identifierLabel(device.state)}</strong>
       </div>)}</div>
     </section>
     </> : page === 'settings' ? <SettingsView
@@ -460,6 +462,8 @@ export function App() {
     /> : <DiagnosticsView
       platform={platformDiagnostics}
       mqtt={mqttDiagnostics}
+      network={networkDiagnostics}
+      weather={weather}
       events={diagnosticEvents}
       driverInputs={driverInputDiagnostics}
       inventory={inventoryDiagnostics}

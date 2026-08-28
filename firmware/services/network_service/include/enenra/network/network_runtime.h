@@ -66,6 +66,7 @@ struct NetworkPlatformEvent {
   NetworkPlatformEventId id{NetworkPlatformEventId::platform_error};
   NetworkPlatformFailure failure{NetworkPlatformFailure::none};
   std::uint32_t detail{};
+  OptionalIpv4Address station_ipv4{};
 };
 
 enum class SntpSynchronizationState : std::uint8_t {
@@ -161,6 +162,22 @@ struct NetworkRuntimeSnapshot {
   bool candidate_ready_to_commit{};
 };
 
+/// Bounded secret-free network state for diagnostics and human-facing presentation.
+///
+/// The accepted SSID is public identity context, not the active candidate identity during a
+/// configuration trial. No station/captive passphrase or platform-owned Wi-Fi structure can enter
+/// this contract.
+struct NetworkDiagnosticsSnapshot {
+  NetworkRuntimeSnapshot runtime{};
+  DeviceNetworkNames device_names{};
+  StationSsid accepted_ssid{};
+  OptionalIpv4Address station_ipv4{};
+  IpAssignmentMode assignment{IpAssignmentMode::dhcp};
+  bool station_configured{};
+  bool captive_access_active{};
+  bool candidate_active{};
+};
+
 /// Local-only bootstrap projection for the current captive activation.
 ///
 /// This value is deliberately separate from diagnostics and StationModel because it contains the
@@ -195,6 +212,7 @@ class NetworkRuntime final {
   void service(core::MonotonicTimeMs now_ms) noexcept;
 
   [[nodiscard]] const NetworkRuntimeSnapshot& snapshot() const noexcept { return snapshot_; }
+  [[nodiscard]] NetworkDiagnosticsSnapshot diagnostics() const noexcept;
   [[nodiscard]] const NetworkBootstrapPresentationSnapshot& bootstrap_presentation()
       const noexcept {
     return bootstrap_presentation_;
@@ -220,8 +238,10 @@ class NetworkRuntime final {
   CaptiveNetworkTransition captive_transition_{};
   StationNetworkConfiguration accepted_{};
   StationNetworkConfiguration candidate_{};
+  DeviceNetworkNames device_names_{};
   CaptiveAccessConfiguration captive_configuration_{};
   NetworkRuntimeSnapshot snapshot_{};
+  OptionalIpv4Address station_ipv4_{};
   NetworkBootstrapPresentationSnapshot bootstrap_presentation_{};
   core::MonotonicTimeMs reconnect_deadline_ms_{kNoDeadline};
   bool initialized_{};

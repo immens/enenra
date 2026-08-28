@@ -8,6 +8,7 @@ import {
   observeConfigurationOperation, submissionResponseTimeoutMs,
 } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
+import { identifierLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
   TimeZoneCatalogResponse,
@@ -61,6 +62,9 @@ const currentValue = (candidate: ConfigurationSetting): ConfigurationMutationVal
 
 const defaultText = (candidate: ConfigurationSetting) => {
   if (typeof candidate.default === 'boolean') return candidate.default ? 'Enabled' : 'Disabled';
+  if (candidate.type === 'enumerated' && typeof candidate.default === 'string') {
+    return identifierLabel(candidate.default);
+  }
   return typeof candidate.default === 'string' || typeof candidate.default === 'number'
     ? String(candidate.default)
     : 'Unavailable';
@@ -330,7 +334,9 @@ export function DevicePreferencesForm({
             onChange={(event) => update(candidate.key, event.currentTarget.value)}
             disabled={disabled}
           >
-            {candidate.options.map((option) => <option value={option} key={option}>{option}</option>)}
+            {candidate.options.map((option) => <option value={option} key={option}>
+              {identifierLabel(option)}
+            </option>)}
           </select>}
           {candidate.type === 'boolean' && <input
             type="checkbox"

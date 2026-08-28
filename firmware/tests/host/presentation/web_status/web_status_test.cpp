@@ -21,6 +21,7 @@
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
+#include "enenra/web/network_diagnostics_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/significant_events_api.h"
@@ -678,6 +679,49 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   Capture rejecting;
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_platform_diagnostics_json(snapshot, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("network diagnostics JSON is complete bounded and secret-free") {
+  network::NetworkDiagnosticsSnapshot snapshot{};
+  snapshot.runtime.station_state = network::NetworkStationState::reconnect_wait;
+  snapshot.runtime.captive_state = network::CaptiveTransitionState::captive_available;
+  snapshot.runtime.last_failure = network::NetworkPlatformFailure::authentication_rejected;
+  snapshot.runtime.last_platform_detail = 202U;
+  snapshot.runtime.reconnect_attempt_count = 3U;
+  snapshot.runtime.next_action_ms = 13'000U;
+  snapshot.runtime.dropped_platform_event_count = 2U;
+  snapshot.runtime.captive_client_count = 1U;
+  CHECK(snapshot.device_names.hostname.assign("enenra-a1b2c3"));
+  CHECK(snapshot.device_names.mdns_name.assign("enenra-a1b2c3.local"));
+  CHECK(snapshot.accepted_ssid.assign("public-network-name"));
+  snapshot.station_ipv4 = {.value = network::Ipv4Address::from_octets(192U, 0U, 2U, 42U),
+                           .present = true};
+  snapshot.assignment = network::IpAssignmentMode::static_ipv4;
+  snapshot.station_configured = true;
+  snapshot.captive_access_active = true;
+
+  Capture capture;
+  CHECK_EQ(web::stream_network_diagnostics_json(snapshot, 10'000U, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"configured\":true,\"state\":\"reconnect_wait\"") != std::string::npos);
+  CHECK(capture.body.find("\"accepted_ssid\":\"public-network-name\"") != std::string::npos);
+  CHECK(capture.body.find("\"assignment\":\"static_ipv4\"") != std::string::npos);
+  CHECK(capture.body.find("\"ipv4\":\"192.0.2.42\"") != std::string::npos);
+  CHECK(capture.body.find("\"mdns_name\":\"enenra-a1b2c3.local\"") != std::string::npos);
+  CHECK(capture.body.find("\"active\":true,\"state\":\"captive_available\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"authentication_rejected\",\"detail\":202") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"next_action_ms\":13000,\"next_action_in_ms\":3000") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"dropped_platform_events\":2") != std::string::npos);
+  CHECK(capture.body.find("passphrase") == std::string::npos);
+  CHECK(capture.body.find("never-exposed-password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+
+  Capture rejecting;
+  rejecting.accepted_chunks = 0U;
+  CHECK_EQ(web::stream_network_diagnostics_json(snapshot, 10'000U, sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
 }
 

@@ -718,8 +718,12 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
     const auto& got_ip = *static_cast<ip_event_got_ip_t*>(event_data);
     log_station_usable_ip(got_ip);
-    self.enqueue({.id = network::NetworkPlatformEventId::station_usable_ip,
-                  .detail = got_ip.ip_info.ip.addr});
+    self.enqueue(
+        {.id = network::NetworkPlatformEventId::station_usable_ip,
+         .station_ipv4 = {.value = network::Ipv4Address::from_octets(
+                              esp_ip4_addr1(&got_ip.ip_info.ip), esp_ip4_addr2(&got_ip.ip_info.ip),
+                              esp_ip4_addr3(&got_ip.ip_info.ip), esp_ip4_addr4(&got_ip.ip_info.ip)),
+                          .present = true}});
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_LOST_IP) {
     log_station_ip_lost();
     self.enqueue({.id = network::NetworkPlatformEventId::station_ip_lost,

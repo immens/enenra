@@ -1,14 +1,19 @@
 import type {
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
-  InventoryDiagnosticDevice, InventoryDiagnosticsResponse, PlatformDiagnosticsResponse,
-  MqttDiagnosticsResponse, StationDevice, SystemHealthResponse,
-  SystemTimeResponse,
+  InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MqttDiagnosticsResponse,
+  NetworkDiagnosticsResponse, PlatformDiagnosticsResponse, StationDevice, SystemHealthResponse,
+  SystemTimeResponse, WeatherResponse,
 } from './types';
 import { InventoryControlPanel } from './InventoryControlPanel';
+import {
+  identifierLabel, metricLabel, weatherFreshnessLabel, weatherStateLabel,
+} from './presentation';
 
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
   mqtt?: MqttDiagnosticsResponse;
+  network?: NetworkDiagnosticsResponse;
+  weather?: WeatherResponse;
   events?: DiagnosticEventsResponse;
   driverInputs?: DriverInputDiagnosticsResponse;
   inventory?: InventoryDiagnosticsResponse;
@@ -33,6 +38,67 @@ const uptime = (milliseconds: number) => {
   const hours = Math.floor((seconds % 86_400) / 3_600);
   const minutes = Math.floor((seconds % 3_600) / 60);
   return `${days}d ${hours}h ${minutes}m`;
+};
+
+const interval = (milliseconds: number) => {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+};
+
+const weatherStateTone = (weather?: WeatherResponse) => {
+  switch (weather?.state) {
+    case 'ready': return 'healthy';
+    case 'stale':
+    case 'unconfigured': return 'degraded';
+    case 'provider_failed': return 'failed';
+    case 'waiting_for_dependencies':
+    case 'fetching': return 'starting';
+    case 'disabled': return '';
+    default: return 'starting';
+  }
+};
+
+const weatherResult = (weather?: WeatherResponse) => {
+  if (!weather) return 'unavailable';
+  const context = [identifierLabel(weather.result.status)];
+  if (weather.result.http_status !== 0) context.push(`HTTP ${weather.result.http_status}`);
+  if (weather.result.detail !== 0) context.push(`detail ${weather.result.detail}`);
+  return context.join(' · ');
+};
+
+const weatherNextAction = (weather?: WeatherResponse) => {
+  if (!weather || weather.result.next_action_ms === null) return 'none scheduled';
+  const remaining = weather.result.next_action_ms - weather.captured_ms;
+  return remaining <= 0 ? 'due now' : `in ${interval(remaining)}`;
+};
+
+const networkStateTone = (network?: NetworkDiagnosticsResponse) => {
+  switch (network?.station.state) {
+    case 'connected': return 'healthy';
+    case 'reconnect_wait': return 'degraded';
+    case 'fault': return 'failed';
+    case 'connecting': return 'starting';
+    case 'disabled': return network.captive.active ? 'starting' : 'degraded';
+    default: return 'starting';
+  }
+};
+
+const networkState = (network?: NetworkDiagnosticsResponse) => {
+  if (!network) return 'unavailable';
+  if (network.captive.candidate_active) {
+    return network.captive.active ? 'AP + station trial' : 'station trial';
+  }
+  if (network.station.state === 'connected' && network.captive.active) {
+    return 'AP + station handover';
+  }
+  if (network.station.state === 'reconnect_wait') return 'reconnecting';
+  if (network.station.state === 'disabled' && network.captive.active) return 'captive only';
+  return identifierLabel(network.station.state);
 };
 
 const localWallTime = (time?: SystemTimeResponse) => {
@@ -99,30 +165,32 @@ const inventoryDeviceName = (device: InventoryDiagnosticDevice) =>
 const inventoryDeviceContext = (device: InventoryDiagnosticDevice) => {
   const serial = device.manufacturer_serial?.value;
   const endpoint = `I²C${device.bus} · 0x${device.address.toString(16).padStart(2, '0')}`;
-  return [device.family, endpoint, serial ? `serial ${serial}` : undefined,
-    device.capabilities.join(' · ')].filter(Boolean).join(' · ');
+  return [identifierLabel(device.family), endpoint, serial ? `serial ${serial}` : undefined,
+    device.capabilities.map(metricLabel).join(' · ')].filter(Boolean).join(' · ');
 };
 
 const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) => {
   const parts: string[] = [];
   const subject = deviceName(event.subject, devices);
   if (subject) parts.push(subject);
-  if (event.capability) parts.push(event.capability);
+  if (event.capability) parts.push(metricLabel(event.capability));
   if (event.previous_state && event.current_state) {
-    parts.push(`${event.previous_state} → ${event.current_state}`);
+    parts.push(`${identifierLabel(event.previous_state)} → ${identifierLabel(event.current_state)}`);
   }
   if (event.inventory) {
     parts.push(`${event.inventory.found}/${event.inventory.accepted} found`);
     if (event.inventory.missing) parts.push(`${event.inventory.missing} missing`);
     if (event.inventory.replaced) parts.push(`${event.inventory.replaced} replaced`);
   }
-  if (event.status !== 'ok') parts.push(`${event.status} · ${event.context}`);
+  if (event.status !== 'ok') {
+    parts.push(`${identifierLabel(event.status)} · ${identifierLabel(event.context)}`);
+  }
   return parts.join(' · ');
 };
 
 export function DiagnosticsView({
-  platform, mqtt, events, driverInputs, inventory, devices, system, time, error, loading, onRefresh,
-  onInventoryRefresh,
+  platform, mqtt, network, weather, events, driverInputs, inventory, devices, system, time, error,
+  loading, onRefresh, onInventoryRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
     {
@@ -188,26 +256,31 @@ export function DiagnosticsView({
         <article class="diagnostic-panel">
           <p class="eyebrow">System</p>
           <strong class={`diagnostic-state ${system?.status ?? 'starting'}`}>
-            {system?.status ?? 'starting'}
+            {identifierLabel(system?.status ?? 'starting')}
           </strong>
           <dl>
-            <div><dt>Issue</dt><dd>{system?.issue ?? 'none'}</dd></div>
-            <div><dt>Owner authority</dt><dd>{system?.subsystems.authentication.authority ?? 'starting'}</dd></div>
+            <div><dt>Issue</dt><dd>{identifierLabel(system?.issue ?? 'none')}</dd></div>
+            <div><dt>Owner authority</dt><dd>
+              {identifierLabel(system?.subsystems.authentication.authority ?? 'starting')}
+            </dd></div>
             {(system?.subsystems.authentication.storage_detail ?? 0) !== 0 &&
               <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
             {(system?.subsystems.authentication.crypto_detail ?? 0) !== 0 &&
               <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
             <div><dt>Uptime</dt><dd>{uptime(platform.uptime_ms)}</dd></div>
-            <div><dt>Reset</dt><dd>{platform.platform.reset.reason} ({platform.platform.reset.code})</dd></div>
+            <div><dt>Reset</dt><dd>{identifierLabel(platform.platform.reset.reason)} {' '}
+              ({platform.platform.reset.code})</dd></div>
           </dl>
         </article>
         <article class="diagnostic-panel">
           <p class="eyebrow">System time</p>
           <strong>{localWallTime(time)}</strong>
           <dl>
-            <div><dt>Validity / source</dt><dd>{time?.validity ?? 'unavailable'} · {time?.source ?? 'none'}</dd></div>
+            <div><dt>Validity / source</dt><dd>{identifierLabel(time?.validity)} · {' '}
+              {identifierLabel(time?.source, 'None')}</dd></div>
             <div><dt>Time zone</dt><dd>{time?.time_zone || 'unavailable'}</dd></div>
-            <div><dt>Last synchronization</dt><dd>{time?.last_synchronization.result ?? 'none'}
+            <div><dt>Last synchronization</dt><dd>
+              {identifierLabel(time?.last_synchronization.result, 'None')}
               {time?.last_synchronization.age_ms !== null && time?.last_synchronization.age_ms !== undefined
                 ? ` · ${uptime(time.last_synchronization.age_ms)} ago` : ''}</dd></div>
             <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
@@ -232,10 +305,34 @@ export function DiagnosticsView({
           </dl>
         </article>
         <article class="diagnostic-panel">
+          <p class="eyebrow">Network</p>
+          <strong class={`diagnostic-state ${networkStateTone(network)}`}>
+            {networkState(network)}
+          </strong>
+          <dl>
+            <div><dt>Accepted network</dt><dd>{network?.station.configured
+              ? network.station.accepted_ssid : 'not configured'}</dd></div>
+            <div><dt>Address / assignment</dt><dd>{network?.station.ipv4 ?? 'unavailable'} · {' '}
+              {identifierLabel(network?.station.assignment)}</dd></div>
+            <div><dt>Device address</dt><dd>{network?.station.mdns_name ?? 'unavailable'}</dd></div>
+            <div><dt>Captive access</dt><dd>{network?.captive.active ? 'available' : 'inactive'} · {' '}
+              {network?.captive.clients ?? 0} clients</dd></div>
+            <div><dt>Reconnect attempts</dt><dd>{network?.recovery.reconnect_attempts ?? 0}
+              {network?.recovery.next_action_in_ms === null ||
+                network?.recovery.next_action_in_ms === undefined
+                ? '' : ` · next in ${interval(network.recovery.next_action_in_ms)}`}</dd></div>
+            {(network?.recovery.last_failure.status ?? 'none') !== 'none' &&
+              <div><dt>Last failure</dt><dd>{identifierLabel(network?.recovery.last_failure.status)} · {' '}
+                {network?.recovery.last_failure.detail}</dd></div>}
+            {(network?.recovery.dropped_platform_events ?? 0) !== 0 &&
+              <div><dt>Dropped events</dt><dd>{network?.recovery.dropped_platform_events}</dd></div>}
+          </dl>
+        </article>
+        <article class="diagnostic-panel">
           <p class="eyebrow">MQTT telemetry</p>
           <strong class={`diagnostic-state ${mqtt?.state === 'fault' ? 'failed' :
             mqtt?.state === 'connected' ? 'healthy' : 'starting'}`}>
-            {mqtt?.state ?? 'unavailable'}
+            {identifierLabel(mqtt?.state)}
           </strong>
           <dl>
             <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
@@ -247,7 +344,27 @@ export function DiagnosticsView({
               {mqtt?.counters.disconnects ?? 0}</dd></div>
             <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>
             {(mqtt?.last_error.status ?? 'ok') !== 'ok' && <div><dt>Last error</dt><dd>
-              {mqtt?.last_error.status} · {mqtt?.last_error.detail}
+              {identifierLabel(mqtt?.last_error.status)} · {mqtt?.last_error.detail}
+            </dd></div>}
+          </dl>
+        </article>
+        <article class="diagnostic-panel">
+          <p class="eyebrow">Weather provider</p>
+          <strong class={`diagnostic-state ${weatherStateTone(weather)}`}>
+            {weatherStateLabel(weather?.state)}
+          </strong>
+          <dl>
+            <div><dt>Provider</dt><dd>{weather?.provider.name ?? 'unavailable'}</dd></div>
+            <div><dt>Current / forecast</dt><dd>{weatherFreshnessLabel(weather?.current.freshness)} · {' '}
+              {weatherFreshnessLabel(weather?.forecast.freshness)}</dd></div>
+            <div><dt>Last acquisition</dt><dd>{weather?.acquisition.age_ms === null || !weather
+              ? 'none'
+              : `${interval(weather.acquisition.age_ms)} ago`}</dd></div>
+            <div><dt>Last result</dt><dd>{weatherResult(weather)}</dd></div>
+            <div><dt>Failures / next action</dt><dd>{weather?.result.consecutive_failures ?? 0} · {' '}
+              {weatherNextAction(weather)}</dd></div>
+            {(weather?.result.retry_after_seconds ?? 0) !== 0 && <div><dt>Provider retry hint</dt><dd>
+              {interval((weather?.result.retry_after_seconds ?? 0) * 1_000)}
             </dd></div>}
           </dl>
         </article>
@@ -297,7 +414,7 @@ export function DiagnosticsView({
               : `Generation ${inventory.repository.generation}`}</strong>
           </div>
           <small>{inventory?.control
-            ? `${inventory.control.state} · ${inventory.control.last_status}`
+            ? `${identifierLabel(inventory.control.state)} · ${identifierLabel(inventory.control.last_status)}`
             : 'Waiting for inventory state'}</small>
         </div>
         {!inventory && <div class="settings-empty">Reading hardware inventory…</div>}
@@ -305,13 +422,15 @@ export function DiagnosticsView({
           <div class="settings-empty">Hardware inventory is not initialized yet.</div>}
         {inventory?.state === 'ready' && <>
           <dl class="inventory-summary">
-            <div><dt>Repository</dt><dd>{inventory.repository?.load ?? 'unavailable'}
+            <div><dt>Repository</dt><dd>{identifierLabel(inventory.repository?.load)}
               {(inventory.repository?.storage_detail ?? 0) !== 0
                 ? ` · detail ${inventory.repository?.storage_detail}` : ''}</dd></div>
             <div><dt>Observed set</dt><dd>{inventory.observation?.kind === 'current_discovery'
               ? 'Startup reconciliation'
-              : inventory.observation?.kind?.replaceAll('_', ' ') ?? 'unavailable'}</dd></div>
-            <div><dt>Reconciliation</dt><dd>{inventory.observation?.reconciliation ?? 'unavailable'}</dd></div>
+              : identifierLabel(inventory.observation?.kind)}</dd></div>
+            <div><dt>Reconciliation</dt><dd>
+              {identifierLabel(inventory.observation?.reconciliation)}
+            </dd></div>
             {inventory.observation && <div><dt>Summary</dt><dd>
               {inventory.observation.summary.matched} matched · {inventory.observation.summary.missing} missing · {' '}
               {inventory.observation.summary.replaced} replaced · {inventory.observation.summary.additional} additional
@@ -326,7 +445,7 @@ export function DiagnosticsView({
                 <small>{inventoryDeviceContext(record.expected)}</small>
               </div>
               <span class={`inventory-match ${record.match ?? 'pending'}`}>
-                {record.match ?? 'not observed'}
+                {identifierLabel(record.match, 'Not observed')}
               </span>
               {record.match === 'replaced' && record.observed && <div class="inventory-observed">
                 <small>Observed instead</small>
@@ -367,18 +486,21 @@ export function DiagnosticsView({
           <strong>{group.name}</strong>
           {group.inputs.map((input) => <div class="input-record" key={`${input.target.instance}-${input.capability}`}>
             <div>
-              <span>{input.capability.replaceAll('_', ' ')}</span>
-              <small>{input.purpose} · {input.requirement} · {input.quality_policy}</small>
+              <span>{metricLabel(input.capability)}</span>
+              <small>{identifierLabel(input.purpose)} · {identifierLabel(input.requirement)} · {' '}
+                {identifierLabel(input.quality_policy)}</small>
             </div>
             <div class="input-result">
-              <strong class={input.state}>{input.state}</strong>
-              <small>{input.last_result.status} · {input.last_result.context}
+              <strong class={input.state}>{identifierLabel(input.state)}</strong>
+              <small>{identifierLabel(input.last_result.status)} · {' '}
+                {identifierLabel(input.last_result.context)}
                 {input.last_result.detail ? ` · ${input.last_result.detail}` : ''}</small>
               <small>{input.last_applied_ms === null
                 ? 'Never applied'
                 : `Applied ${eventAge(platform.uptime_ms, input.last_applied_ms)}`}</small>
               {input.last_applied_provenance && <small>
-                {input.last_applied_provenance.producer} · {input.last_applied_provenance.sources
+                {identifierLabel(input.last_applied_provenance.producer)} · {' '}
+                {input.last_applied_provenance.sources
                   .map((source) => deviceName(source, devices) ?? source).join(' + ')}
               </small>}
             </div>
@@ -397,7 +519,9 @@ export function DiagnosticsView({
           <li class={`diagnostic-event ${event.severity}`} key={event.sequence}>
             <span class="event-marker" aria-hidden="true" />
             <div>
-              <div class="event-title"><strong>{eventLabels[event.event] ?? event.event}</strong><time>{eventAge(platform.uptime_ms, event.timestamp_ms)}</time></div>
+              <div class="event-title"><strong>
+                {eventLabels[event.event] ?? identifierLabel(event.event)}
+              </strong><time>{eventAge(platform.uptime_ms, event.timestamp_ms)}</time></div>
               {eventContext(event, devices) && <small>{eventContext(event, devices)}</small>}
             </div>
           </li>)}</ol>}

@@ -5,6 +5,7 @@ import {
 } from './api';
 import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
+import { identifierLabel } from './presentation';
 import type {
   InventoryControlCommand, InventoryControlOperationResponse, InventoryDiagnosticsResponse,
   SystemHealthResponse,
@@ -96,7 +97,7 @@ const operationFailureText = (operation: InventoryControlOperationResponse) => {
     case 'no_authoritative_inventory':
       return 'No authoritative inventory is available. Review system health.';
     default:
-      return `The station rejected this inventory operation (${operation.status}).`;
+      return `The station rejected this inventory operation (${identifierLabel(operation.status)}).`;
   }
 };
 

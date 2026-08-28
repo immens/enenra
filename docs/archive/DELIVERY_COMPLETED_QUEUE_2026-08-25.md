@@ -4,6 +4,7 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [WEB-WEATHER-DIAGNOSTICS-01](WEB_WEATHER_DIAGNOSTICS_01_2026-08-28.md) | Existing Weather health projected as a target-verified Diagnostics card without another API/state owner |
 | [MQTT-TELEMETRY-01](MQTT_TELEMETRY_01_2026-08-28.md) | Runtime-optional bounded MQTT state/availability publisher with live broker and reconnect verification |
 | [ENG-CODE-STRUCTURE-02](ENG_CODE_STRUCTURE_02_2026-08-28.md) | Responsibility-oriented source/test tree, obsolete wrapper cleanup, and clean target reflash |
 | [SYSTEM-LOCATION-01](SYSTEM_LOCATION_01_2026-08-28.md) | Shared system location ownership, provisional Device-preferences editor, and clean schema-5 break without migration |
@@ -63,3 +64,5 @@ Follow the task links for measurements and test results.
 | ENG-CONTEXT-01 | Bounded human/AI documentation context with preserved history and traceability |
 | ENG-CONTEXT-AUDIT-01 | Recurring structural context checks, bounded audit metrics, and explicit semantic-review triggers |
 | PERSIST-INVENTORY-01 | Transactional accepted inventory, reconciliation, partition profile, and target evidence |
+| WEB-NETWORK-DIAGNOSTICS-01 | Secret-free network runtime snapshot, private diagnostics route, and live-verified Web card |
+| WEB-PRESENTATION-LABELS-01 | Human-readable Web labels and units over unchanged stable API identifiers |

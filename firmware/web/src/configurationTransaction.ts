@@ -1,6 +1,7 @@
 import {
   ConfigurationMutationError, fetchConfigurationMutationOperation,
 } from './api';
+import { identifierLabel } from './presentation';
 import type { ConfigurationMutationOperationResponse } from './types';
 
 export const submissionResponseTimeoutMs = 3_000;
@@ -41,7 +42,7 @@ export const configurationOperationFailureText = (
       return 'The device could not restore the previous settings. Review diagnostics.';
     case 'none':
     case 'applied':
-      return `The settings change failed (${operation.status}).`;
+      return `The settings change failed (${identifierLabel(operation.status)}).`;
   }
 };
 

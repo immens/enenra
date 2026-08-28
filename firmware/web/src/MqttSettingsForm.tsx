@@ -8,6 +8,7 @@ import {
   observeConfigurationOperation, submissionResponseTimeoutMs,
 } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
+import { identifierLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
 } from './types';
@@ -199,7 +200,7 @@ export function MqttSettingsForm({
         <select value={interval} disabled={disabled}
           onChange={(event) => { setInterval(event.currentTarget.value); clearResult(); }}>
           {intervalSetting.options.map((option) => <option value={option} key={option}>
-            {option.replace('_seconds', ' seconds')}
+            {identifierLabel(option)}
           </option>)}
         </select>
       </label>}
