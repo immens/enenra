@@ -4,7 +4,7 @@ import type {
   DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest, NetworkProfileRequest,
-  PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
+  MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
   SystemTimeResponse, TimeZoneCatalogResponse, WeatherResponse,
 } from './types';
 
@@ -91,6 +91,9 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
+
+export const fetchMqttDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<MqttDiagnosticsResponse>('/api/diagnostics/mqtt', undefined, signal);
 
 export const fetchSystemTime = (signal?: AbortSignal) =>
   fetchEntity<SystemTimeResponse>('/api/diagnostics/time', undefined, signal);

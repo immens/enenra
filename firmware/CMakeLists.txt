@@ -9,6 +9,7 @@ set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/drivers"
     "${CMAKE_CURRENT_LIST_DIR}/drivers/common"
     "${CMAKE_CURRENT_LIST_DIR}/main/platform/diagnostics"
+    "${CMAKE_CURRENT_LIST_DIR}/main/platform/mqtt_adapter"
     "${CMAKE_CURRENT_LIST_DIR}/main/platform/network"
     "${CMAKE_CURRENT_LIST_DIR}/main/platform/web"
 )

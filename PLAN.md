@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-28
 
-Plan status: no implementation task is active; phase 7 remains in progress.
+Plan status: no task packet is active; phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -31,9 +31,8 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Next selection
 
-Resolve the remaining `Q-MQTT-001` device identity, payload, cadence/transition, broker transport/trust,
-and credential bounds before opening a bounded MQTT implementation task. Do not infer those interfaces from
-the accepted high-level publication model.
+Select the next bounded phase-7 connected-service or presentation outcome and create one task packet before
+implementation. `REQ-I2C-01` remains blocked independently.
 
 ## Blocked task summary: `REQ-I2C-01`
 

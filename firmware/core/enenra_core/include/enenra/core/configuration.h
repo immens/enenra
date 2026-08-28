@@ -14,7 +14,7 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 5;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 6;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
@@ -39,6 +39,12 @@ enum class SettingId : std::uint16_t {
   system_location_label = 212,
   weather_enabled = 300,
   weather_refresh_interval = 301,
+  mqtt_enabled = 400,
+  mqtt_broker_host = 401,
+  mqtt_broker_port = 402,
+  mqtt_username = 403,
+  mqtt_password = 404,
+  mqtt_publish_interval = 405,
 };
 
 enum class SettingValueType : std::uint8_t {

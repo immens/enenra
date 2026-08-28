@@ -1,8 +1,8 @@
 idf_component_register(
     SRC_DIRS "web_status"
     INCLUDE_DIRS "include"
-    REQUIRES enenra_core json_codec network_service owner_auth system_location system_time
-        trend_history weather_service
+    REQUIRES enenra_core json_codec mqtt_telemetry network_service owner_auth system_location
+        system_time trend_history weather_service
 )
 
 find_program(ENENRA_NPM_EXECUTABLE npm REQUIRED)

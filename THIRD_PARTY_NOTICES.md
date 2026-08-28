@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-08-27
+Last reviewed: 2026-08-28
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -71,6 +71,21 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Source:** <https://github.com/espressif/esp-protocols/tree/1a6e7191044b2faed61ece3dc6b06112e838fa8d/components/mdns>
 - **Pin:** `firmware/main/platform/network/idf_component.yml` and `firmware/dependencies.lock` select
   exactly 1.11.3 from the Espressif Component Registry.
+- **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
+  component manager; upstream source is not committed.
+- **License:** Apache License 2.0; the resolved component includes its `LICENSE`, and the same terms are
+  available in the linked upstream source.
+- **Copyright:** Espressif Systems (Shanghai) CO LTD; per-file years and notices remain in the resolved
+  component source.
+
+## Espressif ESP-MQTT 1.1.0
+
+- **Use:** MQTT 3.1.1 client, QoS/retained publication, Last Will, target task, and bounded-outbox runtime
+  behind Enenra's project-owned telemetry adapter.
+- **Source:** <https://github.com/espressif/esp-mqtt/tree/1a1e5788a5cf57a0f44a3c6c061407f6c9be1026>
+- **Pin:** `firmware/main/platform/mqtt_adapter/idf_component.yml` and
+  `firmware/dependencies.lock` select exactly 1.1.0 from the Espressif Component Registry; the lock file
+  also records the resolved component hash.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
   component manager; upstream source is not committed.
 - **License:** Apache License 2.0; the resolved component includes its `LICENSE`, and the same terms are

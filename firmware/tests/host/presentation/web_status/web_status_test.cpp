@@ -10,6 +10,7 @@
 
 #include "enenra/auth/owner_auth.h"
 #include "enenra/location/location_configuration.h"
+#include "enenra/mqtt/mqtt_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/time/time_configuration.h"
@@ -18,6 +19,7 @@
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
+#include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
@@ -33,6 +35,7 @@ namespace core = enenra::core;
 namespace auth = enenra::auth;
 namespace history = enenra::history;
 namespace location = enenra::location;
+namespace mqtt = enenra::mqtt;
 namespace network = enenra::network;
 namespace presentation = enenra::presentation;
 namespace time = enenra::time;
@@ -168,6 +171,7 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
              core::ConfigurationRegistryStatus::ok &&
          weather::register_weather_configuration(registry) ==
              core::ConfigurationRegistryStatus::ok &&
+         mqtt::register_mqtt_configuration(registry) == core::ConfigurationRegistryStatus::ok &&
          network::register_network_configuration(registry) == core::ConfigurationRegistryStatus::ok;
 }
 
@@ -365,6 +369,8 @@ struct ConfigurationHarness {
 
   constexpr std::string_view ssid{"Home \"Lab\""};
   constexpr std::string_view passphrase{"not-returned"};
+  constexpr std::string_view mqtt_username{"local-user"};
+  constexpr std::string_view mqtt_password{"broker-not-returned"};
   constexpr std::array<std::uint8_t, 1> hidden{{1U}};
   core::ConfigurationSnapshot result{};
   result.generation = 7U;
@@ -383,6 +389,12 @@ struct ConfigurationHarness {
       case core::SettingId::network_station_profile:
         value = {profile_bytes.data(), profile_size};
         break;
+      case core::SettingId::mqtt_username:
+        value = text_bytes(mqtt_username);
+        break;
+      case core::SettingId::mqtt_password:
+        value = text_bytes(mqtt_password);
+        break;
       case core::SettingId::indicator_brightness_level:
       case core::SettingId::system_time_zone:
       case core::SettingId::system_location_latitude:
@@ -390,6 +402,10 @@ struct ConfigurationHarness {
       case core::SettingId::system_location_label:
       case core::SettingId::weather_enabled:
       case core::SettingId::weather_refresh_interval:
+      case core::SettingId::mqtt_enabled:
+      case core::SettingId::mqtt_broker_host:
+      case core::SettingId::mqtt_broker_port:
+      case core::SettingId::mqtt_publish_interval:
         break;
     }
     CHECK(result.append(entry.id, entry.type, value));
@@ -512,6 +528,30 @@ TEST_CASE("system health JSON exposes safe-default storage fallback without stor
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
+TEST_CASE(
+    "MQTT diagnostics JSON exposes bounded publisher state without configuration or secrets") {
+  mqtt::PublisherDiagnostics diagnostics{};
+  diagnostics.enabled = true;
+  diagnostics.state = mqtt::PublisherState::connected;
+  diagnostics.session_usable = true;
+  diagnostics.last_published_generation = 42U;
+  diagnostics.last_publish_ms = 10'000U;
+  diagnostics.connection_count = 3U;
+  diagnostics.disconnect_count = 2U;
+  diagnostics.publication_failure_count = 1U;
+
+  Capture capture;
+  CHECK_EQ(web::stream_mqtt_diagnostics_json(diagnostics, 12'000U, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"enabled\":true,\"state\":\"connected\"") != std::string::npos);
+  CHECK(capture.body.find("\"generation\":42,\"timestamp_ms\":10000,\"age_ms\":2000") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"connections\":3,\"disconnects\":2,\"publication_failures\":1") !=
+        std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK(capture.body.find("broker") == std::string::npos);
+}
+
 TEST_CASE("system health JSON reports unavailable typed phases and bounded sink failure") {
   core::SystemHealthSnapshot health{};
   Capture capture;
@@ -612,6 +652,7 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
       .network = true,
       .trend_history = true,
       .web_status = true,
+      .mqtt_telemetry = true,
       .rgb_output = true,
       .ssd1306_output = false,
       .protected_storage = false,
@@ -669,9 +710,11 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK(capture.body.find("\"key\":\"weather.enabled\"") != std::string::npos);
   CHECK(capture.body.find("Home \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"network.station.passphrase\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"mqtt.password\"") != std::string::npos);
   CHECK(capture.body.find("\"active\":null,\"default\":null,\"configured\":true") !=
         std::string::npos);
   CHECK(capture.body.find("not-returned") == std::string::npos);
+  CHECK(capture.body.find("broker-not-returned") == std::string::npos);
   CHECK(capture.body.find("\"disclosure\":\"expert\"") != std::string::npos);
   CHECK(capture.body.find("\"assignment\":\"static\"") != std::string::npos);
   CHECK(capture.body.find("\"address\":\"192.168.10.25\"") != std::string::npos);
@@ -732,6 +775,27 @@ TEST_CASE("configuration mutation parser owns one strict eligible update set") {
   CHECK_EQ(parsed.updates.value(update).size(), 1U);
   CHECK_EQ(parsed.updates.value(update).front(),
            static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+}
+
+TEST_CASE("configuration mutation accepts the write-only MQTT secret without returning it") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  std::string body =
+      R"({"expected_revision":7,"client_request_id":302,"updates":{"mqtt.username":"local-user","mqtt.password":"broker-secret"}})";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::ok);
+  CHECK_EQ(parsed.updates.entries.size(), 2U);
+  const core::ConfigurationEntry* password{};
+  for (const core::ConfigurationEntry& entry : parsed.updates.entries.values()) {
+    if (entry.id == core::SettingId::mqtt_password) {
+      password = &entry;
+    }
+  }
+  CHECK(password != nullptr);
+  if (password != nullptr) {
+    CHECK_EQ(decoded_text(parsed.updates.value(*password)), "broker-secret");
+  }
 }
 
 TEST_CASE("configuration mutation parser decodes shared system location values") {
@@ -947,8 +1011,8 @@ TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") 
       .method_allowed = true,
       .content_type = "application/json; charset=UTF-8",
       .request_header = "1",
-      .host = "enenra-1234ab.local",
-      .origin = "http://ENENRA-1234AB.local",
+      .host = "enenra-abc123.local",
+      .origin = "http://ENENRA-ABC123.local",
   };
   CHECK_EQ(web::validate_web_mutation(valid), web::WebMutationGuardStatus::ok);
 

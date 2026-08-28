@@ -5,6 +5,7 @@ import {
   mutateOwnerPassword, OwnerPasswordMutationError,
 } from './api';
 import { DevicePreferencesForm } from './DevicePreferencesForm';
+import { MqttSettingsForm } from './MqttSettingsForm';
 import { NetworkSettingsForm } from './NetworkSettingsForm';
 import { PasswordInput } from './PasswordInput';
 import { WeatherSettingsForm } from './WeatherSettingsForm';
@@ -171,6 +172,13 @@ export function SettingsView({
       />}
 
       {configuration?.state === 'ready' && <WeatherSettingsForm
+        configuration={configuration}
+        expert={expert}
+        authority={authority}
+        onConfigurationChanged={onConfigurationChanged}
+      />}
+
+      {configuration?.state === 'ready' && <MqttSettingsForm
         configuration={configuration}
         expert={expert}
         authority={authority}

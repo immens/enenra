@@ -206,9 +206,27 @@ export interface PlatformDiagnosticsResponse {
     network: boolean;
     trend_history: boolean;
     web_status: boolean;
+    mqtt_telemetry: boolean;
     rgb_output: boolean;
     ssd1306_output: boolean;
     protected_storage: boolean;
+  };
+}
+
+export interface MqttDiagnosticsResponse {
+  enabled: boolean;
+  state: 'disabled' | 'waiting_for_network' | 'connecting' | 'connected' | 'fault';
+  session_usable: boolean;
+  last_error: { status: string; detail: number };
+  last_publication: {
+    generation: number | null;
+    timestamp_ms: number | null;
+    age_ms: number | null;
+  };
+  counters: {
+    connections: number;
+    disconnects: number;
+    publication_failures: number;
   };
 }
 

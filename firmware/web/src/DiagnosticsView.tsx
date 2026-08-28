@@ -1,13 +1,14 @@
 import type {
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, PlatformDiagnosticsResponse,
-  StationDevice, SystemHealthResponse,
+  MqttDiagnosticsResponse, StationDevice, SystemHealthResponse,
   SystemTimeResponse,
 } from './types';
 import { InventoryControlPanel } from './InventoryControlPanel';
 
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
+  mqtt?: MqttDiagnosticsResponse;
   events?: DiagnosticEventsResponse;
   driverInputs?: DriverInputDiagnosticsResponse;
   inventory?: InventoryDiagnosticsResponse;
@@ -50,6 +51,7 @@ const features = (platform: PlatformDiagnosticsResponse) => [
   ['Network', platform.features.network],
   ['Trend history', platform.features.trend_history],
   ['Web status', platform.features.web_status],
+  ['MQTT telemetry', platform.features.mqtt_telemetry],
   ['RGB output', platform.features.rgb_output],
   ['SSD1306 output', platform.features.ssd1306_output],
   ['Protected storage', platform.features.protected_storage],
@@ -119,7 +121,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 };
 
 export function DiagnosticsView({
-  platform, events, driverInputs, inventory, devices, system, time, error, loading, onRefresh,
+  platform, mqtt, events, driverInputs, inventory, devices, system, time, error, loading, onRefresh,
   onInventoryRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
@@ -227,6 +229,26 @@ export function DiagnosticsView({
             <div><dt>Cores</dt><dd>{platform.platform.core_count}</dd></div>
             <div><dt>Silicon revision</dt><dd>{platform.platform.silicon_revision}</dd></div>
             <div><dt>Configured clock</dt><dd>{platform.platform.configured_cpu_mhz} MHz</dd></div>
+          </dl>
+        </article>
+        <article class="diagnostic-panel">
+          <p class="eyebrow">MQTT telemetry</p>
+          <strong class={`diagnostic-state ${mqtt?.state === 'fault' ? 'failed' :
+            mqtt?.state === 'connected' ? 'healthy' : 'starting'}`}>
+            {mqtt?.state ?? 'unavailable'}
+          </strong>
+          <dl>
+            <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
+              {mqtt?.session_usable ? 'usable' : 'not usable'}</dd></div>
+            <div><dt>Last publication</dt><dd>{mqtt?.last_publication.generation === null || !mqtt
+              ? 'none'
+              : `generation ${mqtt.last_publication.generation} · ${Math.floor((mqtt.last_publication.age_ms ?? 0) / 1000)} s ago`}</dd></div>
+            <div><dt>Connections / disconnects</dt><dd>{mqtt?.counters.connections ?? 0} / {' '}
+              {mqtt?.counters.disconnects ?? 0}</dd></div>
+            <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>
+            {(mqtt?.last_error.status ?? 'ok') !== 'ok' && <div><dt>Last error</dt><dd>
+              {mqtt?.last_error.status} · {mqtt?.last_error.detail}
+            </dd></div>}
           </dl>
         </article>
         <article class="diagnostic-panel">

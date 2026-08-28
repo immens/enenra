@@ -82,13 +82,6 @@ adapter уже умеет только проверить и использов�
 production provisioning, сохранение реальных credentials и release claim, но не compile-only проверку
 защищённой ветки.
 
-49. **Q-MQTT-001.** `DEC-146` уже фиксирует один retained QoS-0 complete-state topic, отдельный retained
-QoS-1 availability/LWT с `online`/`offline`, immediate publish после connect, bounded coalescing без
-offline history, отсутствие per-metric topics/commands и отложенный HA Discovery. Перед реализацией ещё
-нужны: exact stable `<device-id>` derivation; полный versioned JSON schema; cadence и перечень material
-transition triggers; bounded broker host/port/client/session/keepalive settings; plaintext/TLS modes,
-server-authentication trust source и username/write-only-password model.
-
 ## P1 — внешние индексы и рекомендации
 
 51. **Q-REF-001.** Какие auxiliary external projections вообще реализуем и в каком точном виде? Для GO
@@ -118,6 +111,7 @@ CO2 не считается реализацией или соответстви
 | Q-PROD-002 | Владелец и сопровождающий — технический энтузиаст. Обычному наблюдателю в комнате не нужно разбираться в моделях сенсоров или архитектуре прошивки. Один человек может совмещать обе роли (`DEC-021`, `DEC-099`). |
 | Q-PROD-003 | Личный проект для самостоятельной сборки с намерением впоследствии опубликовать исходный код. Коммерция, серийное производство, сертификация и заявления о соответствии нормативным или медицинским требованиям не планируются. См. `DEC-021`, `DEC-077`. |
 | Q-PROD-005 | Сетевая версия поддерживает телеметрию MQTT. Автообнаружение Home Assistant, графики и резервное питание всей станции от Li-ion/LiPo отложены. Для команд MQTT нужно сначала определить требования к безопасности (`DEC-109`, `DEC-085`). |
+| Q-MQTT-001 | Full-MAC identity, exact v1 complete-state JSON, 15s/30s/60s/300s cadence, five-second material-transition coalescing, clean MQTT 3.1.1 session, fixed keepalive/reconnect, bounded host/port/username/write-only-password settings, and plaintext-only local-LAN transport are fixed by `DEC-149`. |
 | Q-PROD-006 | Для первых испытаний датчиков достаточно ограниченного вывода диагностики через UART. Выбор дисплея и устройств ввода отложен (`DEC-041`). |
 | Q-HW-013 | На эталонной плате AI-S3 встроенный WS2812B отреагировал на сигнал GPIO48. Другой тестовый сигнал на GPIO47 реакции не вызвал. Профиль платы использует один пиксель на GPIO48. Индикатор RGB может получать состояние из `StationModel` и в обычной сборке (`DEC-096`). |
 | Q-SENS-001 | Производственной ведомости компонентов нет. Весь имеющийся набор используется для запуска и проверки совместимости (`DEC-024`). |

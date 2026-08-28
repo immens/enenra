@@ -10,7 +10,7 @@ CMakeLists.txt, sdkconfig.defaults, partitions.csv
 main/
     app_main.cpp             minimal process entry point
     station/                 product composition, startup/discovery, scheduler, and fixed profile data
-    platform/                private ESP-IDF I2C/NVS/physical adapters plus target network/Web components
+    platform/                private ESP-IDF I2C/NVS/physical adapters plus target network/Web/MQTT components
     diagnostics/             target-only resource diagnostics and shared cycle-log layout
 core/
     enenra_core/             mandatory hardware-independent contracts and processing
@@ -25,6 +25,7 @@ services/
     weather_service/         bounded provider-neutral weather state and Open-Meteo codec
 presentation/
     rgb_status/              mandatory presentation projection and physical RGB adapter
+    mqtt_telemetry/          mandatory runtime-optional complete-state MQTT projection and pacing
     ssd1306_summary/         optional temporary 128x64 summary/bootstrap projection
     web_status/              mandatory host-tested JSON projection and target-neutral Web seam
 drivers/
@@ -83,3 +84,17 @@ best effort, while the AP address remains the supported fallback.
 
 The default, no-sensors and protected-storage builds all link the Web service and HTTP adapter.
 The last build also checks that they link with HMAC-backed storage.
+
+## MQTT telemetry
+
+The connected build always includes `presentation/mqtt_telemetry` and the ESP-MQTT adapter in
+`main/platform/mqtt_adapter`. MQTT is off by default. Enable it in settings. The state machine
+consumes only complete `StationModel`
+generations and owns exact JSON projection, monotonic cadence, five-second material-transition coalescing,
+and reconnect-latest-only behavior. The target adapter owns the pinned official component and MQTT
+session/QoS/Last-Will operations. One bounded 12 KiB replaceable JSON payload is statically placed in
+PSRAM; control state, credentials, and event handling remain internal.
+
+The local Web Settings page owns the write-only broker-password interaction, while
+`/api/diagnostics/mqtt` exposes only secret-free runtime state and counters. MQTT publishes no commands,
+per-metric topics, configuration, offline history, or Home Assistant Discovery in the current profile.

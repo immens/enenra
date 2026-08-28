@@ -70,8 +70,8 @@ target_compile_definitions(enenra_core_host PUBLIC
     ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
     ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
-    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=11
-    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1051
+    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=17
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1695
 )
 enenra_configure_host_target(enenra_core_host)
 
@@ -83,6 +83,19 @@ target_include_directories(json_codec_host PUBLIC
     ../../shared/json_codec/include
 )
 enenra_configure_host_target(json_codec_host)
+
+file(GLOB mqtt_telemetry_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/mqtt_telemetry/mqtt_telemetry/*.cpp"
+)
+add_library(mqtt_telemetry_host STATIC ${mqtt_telemetry_sources})
+target_include_directories(mqtt_telemetry_host PUBLIC
+    ../../presentation/mqtt_telemetry/include
+)
+target_link_libraries(mqtt_telemetry_host PUBLIC
+    enenra_core_host
+    json_codec_host
+)
+enenra_configure_host_target(mqtt_telemetry_host)
 
 file(GLOB owner_auth_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../services/owner_auth/owner_auth/*.cpp"
@@ -200,6 +213,7 @@ target_link_libraries(web_status_host PUBLIC
     json_codec_host
     network_service_host
     owner_auth_host
+    mqtt_telemetry_host
     system_location_host
     system_time_host
     trend_history_host
@@ -280,6 +294,7 @@ enenra_configure_host_target(sps30_host)
 add_subdirectory(core)
 add_subdirectory(presentation/rgb_status)
 add_subdirectory(presentation/ssd1306_summary)
+add_subdirectory(presentation/mqtt_telemetry)
 add_subdirectory(services/network_service)
 add_subdirectory(services/owner_auth)
 add_subdirectory(services/system_time)

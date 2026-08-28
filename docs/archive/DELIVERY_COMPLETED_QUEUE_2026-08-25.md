@@ -4,6 +4,7 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [MQTT-TELEMETRY-01](MQTT_TELEMETRY_01_2026-08-28.md) | Runtime-optional bounded MQTT state/availability publisher with live broker and reconnect verification |
 | [ENG-CODE-STRUCTURE-02](ENG_CODE_STRUCTURE_02_2026-08-28.md) | Responsibility-oriented source/test tree, obsolete wrapper cleanup, and clean target reflash |
 | [SYSTEM-LOCATION-01](SYSTEM_LOCATION_01_2026-08-28.md) | Shared system location ownership, provisional Device-preferences editor, and clean schema-5 break without migration |
 | [REQ-MQTT-PUBLICATION-01](REQ_MQTT_PUBLICATION_01_2026-08-28.md) | Always-powered retained complete-state plus separate availability/LWT contract and narrowed implementation question |

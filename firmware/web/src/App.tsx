@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
-  fetchInventoryDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
+  fetchInventoryDiagnostics, fetchMqttDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -11,7 +11,7 @@ import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
 import type {
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
-  InventoryDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
+  InventoryDiagnosticsResponse, MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric,
   StationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
   WeatherResponse,
 } from './types';
@@ -94,6 +94,7 @@ export function App() {
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
+  const [mqttDiagnostics, setMqttDiagnostics] = useState<MqttDiagnosticsResponse>();
   const [systemTime, setSystemTime] = useState<SystemTimeResponse>();
   const [timeZoneCatalog, setTimeZoneCatalog] = useState<TimeZoneCatalogResponse>();
   const [timeZoneCatalogError, setTimeZoneCatalogError] = useState<string>();
@@ -199,6 +200,8 @@ export function App() {
         // consuming the complete six-socket browser budget without increasing response latency.
         const platformResult = await settle(fetchPlatformDiagnostics());
         if (stopped) return;
+        const mqttResult = await settle(fetchMqttDiagnostics());
+        if (stopped) return;
         const timeResult = await settle(fetchSystemTime());
         if (stopped) return;
         const eventResult = await settle(fetchDiagnosticEvents());
@@ -209,6 +212,9 @@ export function App() {
         if (stopped) return;
         if (platformResult.status === 'fulfilled' && platformResult.value.value) {
           setPlatformDiagnostics(platformResult.value.value);
+        }
+        if (mqttResult.status === 'fulfilled' && mqttResult.value.value) {
+          setMqttDiagnostics(mqttResult.value.value);
         }
         if (timeResult.status === 'fulfilled' && timeResult.value.value) {
           setSystemTime(timeResult.value.value);
@@ -222,7 +228,7 @@ export function App() {
         if (inventoryResult.status === 'fulfilled' && inventoryResult.value.value) {
           setInventoryDiagnostics(inventoryResult.value.value);
         }
-        const failures = [platformResult, timeResult, eventResult, inputResult, inventoryResult]
+        const failures = [platformResult, mqttResult, timeResult, eventResult, inputResult, inventoryResult]
           .filter((result) => result.status === 'rejected')
           .map((result) => result.status === 'rejected' && result.reason instanceof Error
             ? result.reason.message : 'Diagnostics unavailable');
@@ -453,6 +459,7 @@ export function App() {
       }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
+      mqtt={mqttDiagnostics}
       events={diagnosticEvents}
       driverInputs={driverInputDiagnostics}
       inventory={inventoryDiagnostics}

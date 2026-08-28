@@ -29,6 +29,8 @@
 #include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
 #include "enenra/location/location_configuration.h"
+#include "enenra/mqtt/mqtt_configuration.h"
+#include "enenra/mqtt/mqtt_telemetry.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_runtime.h"
@@ -42,6 +44,7 @@
 #include "platform/configuration_nvs.h"
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
+#include "platform/mqtt_adapter/esp_mqtt_platform.h"
 #include "platform/network/esp_wifi_platform.h"
 #include "platform/open_meteo_provider.h"
 #include "platform/owner_credential_nvs.h"
@@ -104,6 +107,7 @@ constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
 EXT_RAM_BSS_ATTR history::TrendHistoryStorage trend_history_storage;
 EXT_RAM_BSS_ATTR weather::WeatherStorage weather_storage;
 EXT_RAM_BSS_ATTR OpenMeteoProviderStorage open_meteo_provider_storage;
+EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_payload_storage;
 
 enum class BulkStorageStatus : std::uint8_t {
   ready,
@@ -116,7 +120,8 @@ enum class BulkStorageStatus : std::uint8_t {
     return BulkStorageStatus::psram_unavailable;
   }
   return esp_ptr_external_ram(&trend_history_storage) && esp_ptr_external_ram(&weather_storage) &&
-                 esp_ptr_external_ram(&open_meteo_provider_storage)
+                 esp_ptr_external_ram(&open_meteo_provider_storage) &&
+                 esp_ptr_external_ram(&mqtt_payload_storage)
              ? BulkStorageStatus::ready
              : BulkStorageStatus::placement_invalid;
 }
@@ -833,24 +838,34 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
   StationConfigurationApplier(presentation::RgbStatusOutput& output,
                               time::WallClockService& wall_clock,
-                              weather::WeatherService& weather_service) noexcept
-      : output_(&output), wall_clock_(&wall_clock), weather_service_(&weather_service) {}
+                              weather::WeatherService& weather_service,
+                              mqtt::MqttTelemetry& mqtt_telemetry) noexcept
+      : output_(&output),
+        wall_clock_(&wall_clock),
+        weather_service_(&weather_service),
+        mqtt_telemetry_(&mqtt_telemetry) {}
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
     std::uint8_t value{};
     time::TimeZoneName time_zone{};
     weather::WeatherConfiguration weather_configuration{};
+    mqtt::MqttConfiguration mqtt_configuration{};
     if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
                                      value) ||
         value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright) ||
         !time::read_configured_time_zone(snapshot, time_zone) ||
-        !weather::read_weather_configuration(snapshot, weather_configuration)) {
+        !weather::read_weather_configuration(snapshot, weather_configuration) ||
+        mqtt::read_mqtt_configuration(snapshot, mqtt_configuration) !=
+            mqtt::ConfigurationStatus::ok) {
       return false;
     }
     if (wall_clock_->apply_time_zone(time_zone.view()) != time::TimeZoneApplyStatus::applied) {
       return false;
     }
     if (!weather_service_->apply_configuration(weather_configuration, monotonic_ms())) {
+      return false;
+    }
+    if (!mqtt_telemetry_->apply_configuration(mqtt_configuration, monotonic_ms())) {
       return false;
     }
     output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
@@ -862,6 +877,7 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
   presentation::RgbStatusOutput* output_{};
   time::WallClockService* wall_clock_{};
   weather::WeatherService* weather_service_{};
+  mqtt::MqttTelemetry* mqtt_telemetry_{};
 };
 
 // Keep the bounded lifetime orchestration state in static storage rather than on the station/main
@@ -881,11 +897,14 @@ struct StationRuntime {
   time::WallClockService wall_clock{wall_clock_platform};
   EspOpenMeteoProvider open_meteo_provider{open_meteo_provider_storage};
   weather::WeatherService weather_service{open_meteo_provider, weather_storage};
+  EspMqttPlatform mqtt_platform;
+  mqtt::MqttTelemetry mqtt_telemetry{mqtt_platform, mqtt_payload_storage, {}};
   core::ConfigurationRegistry configuration_registry{};
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-  StationConfigurationApplier configuration_applier{rgb_output, wall_clock, weather_service};
+  StationConfigurationApplier configuration_applier{rgb_output, wall_clock, weather_service,
+                                                    mqtt_telemetry};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
@@ -1164,11 +1183,17 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   runtime.network_configuration_transaction.service(now_ms);
   service_system_time(runtime, now_ms);
   const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
+  const time::WallClockSnapshot wall_time = runtime.wall_clock.snapshot(now_ms);
   runtime.weather_service.service(
-      now_ms, network_state.station_state == network::NetworkStationState::connected,
-      runtime.wall_clock.snapshot(now_ms));
+      now_ms, network_state.station_state == network::NetworkStationState::connected, wall_time);
   runtime.weather_snapshot = runtime.weather_service.snapshot(now_ms);
   web::publish_weather(runtime.weather_snapshot);
+  runtime.mqtt_telemetry.service(
+      runtime.station_model.current(),
+      network_state.station_state == network::NetworkStationState::connected, now_ms,
+      {.unix_seconds = wall_time.utc_unix_seconds,
+       .valid = wall_time.validity == time::WallClockValidity::valid});
+  web::publish_mqtt_diagnostics(runtime.mqtt_telemetry.diagnostics());
   const network::NetworkConfigurationOperationSnapshot& operation =
       runtime.network_configuration_transaction.snapshot();
   web::publish_network_configuration_operation(operation);
@@ -1218,9 +1243,18 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
     return false;
   }
 
-  std::uint32_t mac_suffix{};
-  if (!EspWifiPlatform::read_station_mac_suffix(mac_suffix)) {
+  std::array<std::uint8_t, 6> station_mac{};
+  if (!EspWifiPlatform::read_station_mac(station_mac)) {
     ESP_LOGE(kStationLogTag, "event=network.identity_unavailable");
+    return false;
+  }
+  const std::uint32_t mac_suffix = (static_cast<std::uint32_t>(station_mac[3]) << 16U) |
+                                   (static_cast<std::uint32_t>(station_mac[4]) << 8U) |
+                                   static_cast<std::uint32_t>(station_mac[5]);
+  mqtt::DeviceIdentity mqtt_identity{};
+  if (!mqtt::make_device_identity(station_mac, mqtt_identity) ||
+      !runtime.mqtt_telemetry.set_device_identity(mqtt_identity)) {
+    ESP_LOGE(kStationLogTag, "event=mqtt.identity_unavailable");
     return false;
   }
   runtime.network_names = network::make_device_network_names(mac_suffix);
@@ -2321,7 +2355,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
                                   runtime.owner_credential_service, runtime.configuration_registry,
                                   runtime.configuration_service.current(), runtime.system_health,
                                   runtime.web_time_snapshot, runtime.weather_snapshot,
-                                  runtime.network_names);
+                                  runtime.mqtt_telemetry.diagnostics(), runtime.network_names);
 }
 
 }  // namespace
@@ -2337,11 +2371,11 @@ void run_sensor_station() noexcept {
   const BulkStorageStatus bulk_status = bulk_storage_status();
   if (bulk_status != BulkStorageStatus::ready) {
     const std::string_view status = to_string(bulk_status);
-    ESP_LOGE(kStationLogTag,
-             "event=bulk_storage.initialization_failed status=%.*s required_bytes=%u",
-             static_cast<int>(status.size()), status.data(),
-             static_cast<unsigned>(sizeof(trend_history_storage) + sizeof(weather_storage) +
-                                   sizeof(open_meteo_provider_storage)));
+    ESP_LOGE(
+        kStationLogTag, "event=bulk_storage.initialization_failed status=%.*s required_bytes=%u",
+        static_cast<int>(status.size()), status.data(),
+        static_cast<unsigned>(sizeof(trend_history_storage) + sizeof(weather_storage) +
+                              sizeof(open_meteo_provider_storage) + sizeof(mqtt_payload_storage)));
     return;
   }
   static StationRuntime runtime;
@@ -2398,6 +2432,9 @@ void run_sensor_station() noexcept {
     }
     if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = weather::register_weather_configuration(runtime.configuration_registry);
+    }
+    if (registration == core::ConfigurationRegistryStatus::ok) {
+      registration = mqtt::register_mqtt_configuration(runtime.configuration_registry);
     }
     if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = network::register_network_configuration(runtime.configuration_registry);

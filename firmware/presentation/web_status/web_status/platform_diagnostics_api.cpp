@@ -133,6 +133,7 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       writer.append(",\"network\":") && boolean(writer, snapshot.features.network) &&
       writer.append(",\"trend_history\":") && boolean(writer, snapshot.features.trend_history) &&
       writer.append(",\"web_status\":") && boolean(writer, snapshot.features.web_status) &&
+      writer.append(",\"mqtt_telemetry\":") && boolean(writer, snapshot.features.mqtt_telemetry) &&
       writer.append(",\"rgb_output\":") && boolean(writer, snapshot.features.rgb_output) &&
       writer.append(",\"ssd1306_output\":") && boolean(writer, snapshot.features.ssd1306_output) &&
       writer.append(",\"protected_storage\":") &&

@@ -34,7 +34,7 @@ behavior or adding embedded cost.
   formatting/policy/portability checks, parallel Clang-Tidy over 79 files, protected-storage target,
   reproducible Web assets, and driver/OLED target profiles.
 - Images are 1,265,552 bytes ordinary, 1,274,240 bytes protected-storage, and 1,192,768 bytes no-sensors.
-- The complete flash on `<serial-port>` was erased, then the verified ordinary image was flashed.
+- The attached target's complete flash was erased, then the verified ordinary image was flashed.
   A 26-second UART observation showed stable boot and active sensor acquisition without panic or reset loop.
   SPS30 emitted its existing typed `accuracy_not_guaranteed` warnings for extreme measurements.
 - Ordinary WARN logging intentionally does not expose the successful first-enrollment INFO event. No network

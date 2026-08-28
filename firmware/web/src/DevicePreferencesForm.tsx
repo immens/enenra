@@ -47,6 +47,7 @@ const setting = (configuration: ConfigurationResponse, key: string) =>
 const editable = (candidate: ConfigurationSetting) =>
   !candidate.key.startsWith('network.station.') &&
   !candidate.key.startsWith('weather.') &&
+  !candidate.key.startsWith('mqtt.') &&
   !candidate.key.startsWith('system.location.') &&
   candidate.mutability === 'live' &&
   candidate.sensitivity === 'non_secret' &&

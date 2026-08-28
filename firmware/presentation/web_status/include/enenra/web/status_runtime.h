@@ -14,6 +14,7 @@
 #include "enenra/core/station_model.h"
 #include "enenra/core/system_health.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/mqtt/mqtt_telemetry.h"
 #include "enenra/network/network_profile.h"
 #include "enenra/time/system_time.h"
 #include "enenra/weather/weather.h"
@@ -30,15 +31,13 @@ namespace enenra::web {
 /// bounded internal task/socket allocations. Repeated calls with the same service are idempotent.
 /// Station-to-adapter handoff uses only short bounded mutex waits and never holds a lock during
 /// socket I/O.
-[[nodiscard]] bool start_status_server(history::TrendHistoryService& history,
-                                       core::SignificantEventRing& significant_events,
-                                       auth::OwnerCredentialService& owner_credentials,
-                                       const core::ConfigurationRegistry& registry,
-                                       const core::ConfigurationSnapshot* configuration,
-                                       const core::SystemHealthSnapshot& system_health,
-                                       const time::WallClockSnapshot& system_time,
-                                       const weather::WeatherSnapshot& weather,
-                                       const network::DeviceNetworkNames& network_names) noexcept;
+[[nodiscard]] bool start_status_server(
+    history::TrendHistoryService& history, core::SignificantEventRing& significant_events,
+    auth::OwnerCredentialService& owner_credentials, const core::ConfigurationRegistry& registry,
+    const core::ConfigurationSnapshot* configuration,
+    const core::SystemHealthSnapshot& system_health, const time::WallClockSnapshot& system_time,
+    const weather::WeatherSnapshot& weather, const mqtt::PublisherDiagnostics& mqtt,
+    const network::DeviceNetworkNames& network_names) noexcept;
 void stop_status_server() noexcept;
 [[nodiscard]] bool status_server_running() noexcept;
 
@@ -72,6 +71,9 @@ void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept;
 
 /// Replaces the latest coherent weather snapshot copied by the Web adapter.
 void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
+
+/// Replaces the latest secret-free bounded MQTT publisher diagnostics copy.
+void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexcept;
 
 /// Replaces the latest completed station-loop observation window used by diagnostics clients.
 void publish_station_loop_diagnostics(

@@ -13,6 +13,7 @@
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
+#include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
@@ -57,7 +58,7 @@ constexpr std::size_t kMaximumContentTypeHeaderBytes = 64U;
 constexpr std::size_t kMaximumRequestMarkerHeaderBytes = 8U;
 constexpr std::size_t kMaximumHostHeaderBytes = 96U;
 constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
-constexpr std::size_t kMaximumStaticAdapterBytes = 32U * 1'024U;
+constexpr std::size_t kMaximumStaticAdapterBytes = 40U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
@@ -101,9 +102,10 @@ struct TargetState {
   time::WallClockSnapshot request_system_time{};
   weather::WeatherSnapshot latest_weather{};
   weather::WeatherSnapshot request_weather{};
+  mqtt::PublisherDiagnostics latest_mqtt{};
+  mqtt::PublisherDiagnostics request_mqtt{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
-  std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
@@ -118,6 +120,7 @@ struct TargetState {
   std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
   std::array<char, kMaximumHostHeaderBytes> host_header{};
   std::array<char, kMaximumOriginHeaderBytes> origin_header{};
+  std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body{};
   std::uint64_t authentication_revision{};
   bool has_station{};
   bool has_driver_input_diagnostics{};
@@ -547,6 +550,15 @@ template <std::size_t Size>
   return true;
 }
 
+[[nodiscard]] bool copy_mqtt(TargetState& state, mqtt::PublisherDiagnostics& output) noexcept {
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  output = state.latest_mqtt;
+  give(state.system_health_mutex);
+  return true;
+}
+
 [[nodiscard]] bool capture_significant_events(TargetState& state,
                                               core::SignificantEventRingSnapshot& output) noexcept {
   if (!take(state.significant_events_mutex, kRequestLockWaitTicks)) {
@@ -721,7 +733,7 @@ template <std::size_t Size>
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
-[[nodiscard]] bool receive_mutation_body(httpd_req_t* const request, TargetState& state,
+[[nodiscard]] bool receive_mutation_body(TargetState& state, httpd_req_t* const request,
                                          const std::size_t endpoint_maximum,
                                          std::span<std::uint8_t>& output) noexcept {
   if (request->content_len <= 0 ||
@@ -789,7 +801,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.owner_credentials->scrub_plaintext(state.mutation_body);
   PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(request, state, kMaximumOwnerPasswordRequestBytes, body)) {
+  if (!receive_mutation_body(state, request, kMaximumOwnerPasswordRequestBytes, body)) {
     const char* status_line =
         request->content_len > static_cast<ssize_t>(kMaximumOwnerPasswordRequestBytes)
             ? kHttpPayloadTooLarge
@@ -854,7 +866,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
   ConfigurationRequestScope request_scope{state};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(request, state, kMaximumConfigurationMutationRequestBytes, body)) {
+  if (!receive_mutation_body(state, request, kMaximumConfigurationMutationRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumConfigurationMutationRequestBytes)
             ? kHttpPayloadTooLarge
@@ -963,7 +975,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
   NetworkRequestScope request_scope{state};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(request, state, kMaximumNetworkConfigurationRequestBytes, body)) {
+  if (!receive_mutation_body(state, request, kMaximumNetworkConfigurationRequestBytes, body)) {
     const char* status_line =
         request->content_len > static_cast<ssize_t>(kMaximumNetworkConfigurationRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1140,6 +1152,22 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t mqtt_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!copy_mqtt(state, state.request_mqtt)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_mqtt_diagnostics_json(
+      state.request_mqtt, monotonic_ms(), {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* const request) noexcept {
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
@@ -1218,7 +1246,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.owner_credentials->scrub_plaintext(state.mutation_body);
   PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(request, state, kMaximumInventoryControlRequestBytes, body)) {
+  if (!receive_mutation_body(state, request, kMaximumInventoryControlRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumInventoryControlRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1369,6 +1397,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
                                         const core::SystemHealthSnapshot& system_health,
                                         const time::WallClockSnapshot& system_time,
                                         const weather::WeatherSnapshot& weather_snapshot,
+                                        const mqtt::PublisherDiagnostics& mqtt_snapshot,
                                         const network::DeviceNetworkNames& network_names) noexcept {
   state.history = &history;
   state.significant_events = &significant_events;
@@ -1382,10 +1411,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.latest_system_health = system_health;
   state.latest_system_time = system_time;
   state.latest_weather = weather_snapshot;
+  state.latest_mqtt = mqtt_snapshot;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 25U;
+  configuration.max_uri_handlers = 26U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1408,7 +1438,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 25> routes{{
+  const std::array<httpd_uri_t, 26> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1457,6 +1487,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
       {.uri = "/api/diagnostics/platform",
        .method = HTTP_GET,
        .handler = platform_diagnostics_handler,
+       .user_ctx = &state},
+      {.uri = "/api/diagnostics/mqtt",
+       .method = HTTP_GET,
+       .handler = mqtt_diagnostics_handler,
        .user_ctx = &state},
       {.uri = "/api/diagnostics/time",
        .method = HTTP_GET,
@@ -1507,7 +1541,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=25 captive_fallback=redirect mutations=8");
+      "event=web_status.started connections=6 routes=26 captive_fallback=redirect mutations=8");
 }
 
 }  // namespace
@@ -1520,6 +1554,7 @@ bool start_status_server(history::TrendHistoryService& history,
                          const core::SystemHealthSnapshot& system_health,
                          const time::WallClockSnapshot& system_time,
                          const weather::WeatherSnapshot& weather_snapshot,
+                         const mqtt::PublisherDiagnostics& mqtt_snapshot,
                          const network::DeviceNetworkNames& network_names) noexcept {
   if (target_state.server != nullptr) {
     return target_state.history == &history &&
@@ -1530,7 +1565,7 @@ bool start_status_server(history::TrendHistoryService& history,
   if (!ensure_mutexes(target_state) ||
       !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
                             configuration, system_health, system_time, weather_snapshot,
-                            network_names)) {
+                            mqtt_snapshot, network_names)) {
     return false;
   }
   if (!register_routes(target_state)) {
@@ -1632,6 +1667,14 @@ void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept {
   }
   target_state.latest_weather = snapshot;
   give(target_state.weather_mutex);
+}
+
+void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_mqtt = snapshot;
+  give(target_state.system_health_mutex);
 }
 
 void publish_station_loop_diagnostics(

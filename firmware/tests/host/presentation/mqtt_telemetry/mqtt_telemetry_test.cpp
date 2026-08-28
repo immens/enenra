@@ -1,0 +1,231 @@
+#include "enenra/mqtt/mqtt_telemetry.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "enenra/core/configuration.h"
+#include "enenra/core/metric.h"
+#include "enenra/mqtt/mqtt_configuration.h"
+
+namespace {
+
+namespace core = enenra::core;
+namespace mqtt = enenra::mqtt;
+
+class FakePlatform final : public mqtt::IMqttPlatform {
+ public:
+  mqtt::PlatformResult start(const mqtt::ConnectionParameters& parameters) noexcept override {
+    ++start_count;
+    client_id.assign(parameters.client_id);
+    state_topic.assign(parameters.state_topic);
+    availability_topic.assign(parameters.availability_topic);
+    return start_result;
+  }
+
+  mqtt::PlatformResult stop(const bool graceful) noexcept override {
+    ++stop_count;
+    graceful_stop = graceful;
+    return {};
+  }
+
+  mqtt::PlatformResult publish_online() noexcept override {
+    publications.emplace_back("online");
+    return online_result;
+  }
+
+  mqtt::PlatformResult publish_state(const std::string_view payload) noexcept override {
+    publications.emplace_back(payload);
+    return state_result;
+  }
+
+  bool poll_event(mqtt::PlatformEvent& event) noexcept override {
+    if (events.empty()) {
+      return false;
+    }
+    event = events.front();
+    events.pop_front();
+    return true;
+  }
+
+  mqtt::PlatformResult start_result{};
+  mqtt::PlatformResult online_result{};
+  mqtt::PlatformResult state_result{};
+  std::deque<mqtt::PlatformEvent> events{};
+  std::vector<std::string> publications{};
+  std::string client_id{};
+  std::string state_topic{};
+  std::string availability_topic{};
+  std::uint32_t start_count{};
+  std::uint32_t stop_count{};
+  bool graceful_stop{};
+};
+
+[[nodiscard]] mqtt::DeviceIdentity identity() {
+  constexpr std::array<std::uint8_t, 6> mac{{0x02U, 0x00U, 0x00U, 0x12U, 0x34U, 0xABU}};
+  mqtt::DeviceIdentity result{};
+  CHECK(mqtt::make_device_identity(mac, result));
+  return result;
+}
+
+[[nodiscard]] mqtt::MqttConfiguration enabled_configuration() {
+  mqtt::MqttConfiguration result{};
+  CHECK(result.broker_host.assign("broker.local"));
+  result.enabled = true;
+  return result;
+}
+
+[[nodiscard]] core::StationSnapshot station_snapshot(const std::uint64_t generation = 7U) {
+  core::StationSnapshot result{};
+  result.generation = generation;
+  result.created_at_ms = 1'000U;
+  result.attention.overall = {
+      .level = core::ConditionLevel::fair,
+      .factor = core::FactorId::temperature_high,
+      .quality = core::MetricQuality::valid,
+      .reason = core::QualityReason::none,
+      .has_level = true,
+  };
+  result.attention.dominant_factor = core::FactorId::temperature_high;
+  result.attention.primary_action = core::ActionId::cool_room;
+  CHECK(result.canonical_metrics.push_back({
+      .capability = core::CapabilityId::temperature,
+      .value = core::MetricValue::from_float(23.5F),
+      .timestamp_ms = 950U,
+      .quality = core::MetricQuality::valid,
+      .reason = core::QualityReason::none,
+      .kind = core::MetricKind::canonical,
+      .provenance = {.producer_id = "test", .source_instance_id = 0x1234U},
+      .has_value = true,
+  }));
+  core::DriverIdentity driver{
+      .driver_type = "scd4x",
+      .manufacturer = "Sensirion",
+      .model = "SCD41",
+      .address = 0x62U,
+      .instance_id = 0x1234U,
+  };
+  core::DriverDiagnosticSnapshot health{};
+  health.state = core::DriverState::operational;
+  health.last_success_ms = 950U;
+  CHECK(result.devices.push_back({.identity = driver, .health = health}));
+  return result;
+}
+
+TEST_CASE("MQTT configuration defaults are disabled and decode without hidden state") {
+  core::ConfigurationRegistry registry;
+  CHECK_EQ(mqtt::register_mqtt_configuration(registry), core::ConfigurationRegistryStatus::ok);
+  CHECK_EQ(registry.descriptors().size(), 6U);
+
+  core::ConfigurationSnapshot defaults;
+  CHECK_EQ(registry.defaults(defaults), core::ConfigurationValidationStatus::ok);
+  mqtt::MqttConfiguration decoded{};
+  CHECK_EQ(mqtt::read_mqtt_configuration(defaults, decoded), mqtt::ConfigurationStatus::ok);
+  CHECK_FALSE(decoded.enabled);
+  CHECK(decoded.broker_host.view().empty());
+  CHECK_EQ(decoded.broker_port, 1883U);
+  CHECK(decoded.password.empty());
+  CHECK_EQ(mqtt::publish_interval_ms(decoded.publish_interval), 60'000U);
+}
+
+TEST_CASE("MQTT identity and state JSON use the exact stable contract") {
+  const mqtt::DeviceIdentity device = identity();
+  CHECK_EQ(device.device_id.view(), "0200001234ab");
+  CHECK_EQ(device.client_id.view(), "enenra-0200001234ab");
+  CHECK_EQ(device.state_topic.view(), "enenra/0200001234ab/state");
+  CHECK_EQ(device.availability_topic.view(), "enenra/0200001234ab/availability");
+
+  mqtt::MqttPayloadStorage storage{};
+  const core::StationSnapshot snapshot = station_snapshot();
+  CHECK_EQ(mqtt::encode_state_json(snapshot, device, 1'050U,
+                                   {.unix_seconds = 1'800'000'000, .valid = true}, storage),
+           mqtt::EncodeStatus::ok);
+  CHECK(storage.view().find("\"schema\":1,\"device_id\":\"0200001234ab\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find("\"published_at_utc\":1800000000") != std::string_view::npos);
+  CHECK(storage.view().find("\"room\":{\"available\":true,\"level\":\"fair\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find("\"id\":\"temperature\",\"value\":23.5,\"unit\":\"degC\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find("\"family\":\"scd4x\",\"model\":\"SCD41\"") != std::string_view::npos);
+}
+
+TEST_CASE("publisher orders availability before state and coalesces material transitions") {
+  FakePlatform platform;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 1'000U));
+  core::StationSnapshot snapshot = station_snapshot();
+
+  telemetry.service(&snapshot, true, 1'000U, {});
+  CHECK_EQ(platform.start_count, 1U);
+  CHECK(platform.publications.empty());
+
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1'001U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+  if (platform.publications.size() != 2U) {
+    return;
+  }
+  CHECK_EQ(platform.publications[0], "online");
+  CHECK(platform.publications[1].find("\"generation\":7") != std::string::npos);
+
+  snapshot.generation = 8U;
+  snapshot.created_at_ms = 2'000U;
+  telemetry.service(&snapshot, true, 2'000U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+
+  snapshot.attention.overall.level = core::ConditionLevel::poor;
+  telemetry.service(&snapshot, true, 2'100U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+  telemetry.service(&snapshot, true, 7'099U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+  telemetry.service(&snapshot, true, 7'100U, {});
+  CHECK_EQ(platform.publications.size(), 3U);
+  if (platform.publications.size() != 3U) {
+    return;
+  }
+  CHECK(platform.publications.back().find("\"generation\":8") != std::string::npos);
+}
+
+TEST_CASE("publisher reconnects after ten seconds without replaying stale snapshots") {
+  FakePlatform platform;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  core::StationSnapshot snapshot = station_snapshot();
+  telemetry.service(&snapshot, true, 0U, {});
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+  if (platform.publications.size() != 2U) {
+    return;
+  }
+
+  platform.events.push_back({.id = mqtt::PlatformEventId::disconnected});
+  telemetry.service(&snapshot, true, 2U, {});
+  CHECK_EQ(platform.stop_count, 1U);
+  snapshot = station_snapshot(20U);
+  telemetry.service(&snapshot, true, 10'001U, {});
+  CHECK_EQ(platform.start_count, 1U);
+  telemetry.service(&snapshot, true, 10'002U, {});
+  CHECK_EQ(platform.start_count, 2U);
+  CHECK_EQ(platform.publications.size(), 2U);
+
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 10'003U, {});
+  CHECK_EQ(platform.publications.size(), 4U);
+  if (platform.publications.size() != 4U) {
+    return;
+  }
+  CHECK_EQ(platform.publications[2], "online");
+  CHECK(platform.publications[3].find("\"generation\":20") != std::string::npos);
+}
+
+}  // namespace

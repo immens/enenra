@@ -441,7 +441,8 @@ flowchart LR
     publication --> web[Local Web current-status adapter]
     history --> web
     web --> http[Private HTTP routes and bundled client]
-    publication -. accepted, not implemented .-> mqtt[MQTT telemetry adapter]
+    publication --> mqtt[MQTT telemetry adapter]
+    mqtt --> broker[Configured local MQTT broker]
 ```
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
@@ -946,6 +947,14 @@ second sensor pipeline or a new owner of station truth:
   cadence, coalesces superseded generations, and owns neither offline history nor per-metric topics. A retained
   snapshot is current context rather than proof of liveness; consumers combine it with availability and its
   generation/time/freshness projection. Commands and Home Assistant Discovery are outside this profile;
+- the target composition implements that boundary as a project-owned allocation-free `MqttTelemetry`
+  state machine plus a private `EspMqttPlatform` adapter over pinned official ESP-MQTT 1.1.0. The former
+  owns validation, full-MAC identity, JSON projection, pacing, transition coalescing, reconnect policy, and
+  bounded diagnostics; the latter owns the component client/task/outbox, MQTT 3.1.1 session, retained
+  publish operations, Last Will, and conversion of target events/errors. One statically owned 12 KiB
+  payload buffer lives in external BSS on the maintained PSRAM profile; current control state, credentials,
+  target event queue, and HTTP secret scratch remain internal. Disconnect destroys the component client and
+  its outbox, so reconnect projects only the latest complete generation rather than replaying offline state;
 - a mandatory trend-history service consumes complete station generations after publication and owns
   one fixed 24-hour/five-minute ring for seven canonical metrics. Its compact column storage uses 112 bytes
   per bucket (32,256 bytes for the ring), keeps duplicate-observation and source-transition metadata in
@@ -1031,6 +1040,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Significant-event ring | Internal RAM | Only 32 records at most 64 bytes each plus small metadata; diagnostic availability is worth more than the negligible PSRAM saving |
 | Trend bucket backing store | External BSS in static PSRAM on the maintained target | Large, bounded, volatile, low-cadence state with no ISR/DMA ownership; normal BSS startup clearing applies |
 | Weather Forecast/hourly cache and bounded transport response storage | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
+| MQTT complete-state JSON payload buffer | External BSS in static PSRAM on the maintained target | One bounded 12 KiB replaceable transport projection; publisher control, credentials, event queue, and latest model remain internal |
 | Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
@@ -1288,6 +1298,5 @@ The following accepted or deferred paths remain outside the currently implemente
 - full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
 - RTC propagation from synchronized MCU wall time and future configuration families still blocked by
   their open contracts;
-- MQTT telemetry and the Open-Meteo-backed external-weather service;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.

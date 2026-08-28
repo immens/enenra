@@ -1,13 +1,13 @@
 # Private Web API
 
-Status: station/history/weather/configuration/system-health/inventory/significant-event reads, owner-password create/replace,
-separate station credential and IP/time-profile transactions, and generic non-network live-configuration
-mutation plus inventory rescan/proposal decisions are implemented. Maintenance routes remain accepted contracts
-for later slices.
+Status: station/history/weather/configuration/system-health/inventory/significant-event/MQTT reads,
+owner-password create/replace, separate station credential and IP/time-profile transactions, generic
+non-network live-configuration mutation, MQTT settings, and inventory rescan/proposal decisions are
+implemented. Maintenance routes remain accepted contracts for later slices.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
-`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-012`, and `SEC-001` through
-`SEC-009` in [SRS.md](SRS.md).
+`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-012`, `MQTT-001` through
+`MQTT-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
 
 ## Boundary
 
@@ -57,6 +57,7 @@ and expose no secret or verifier state.
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
 | `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
@@ -176,8 +177,11 @@ its internal persistence format.
 
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
 an explicit local disclosure toggle. Eligible descriptors form one browser-side preferences draft;
-credential and IP/time forms remain separately explained network transactions over the same active
-revision and do not turn the generic descriptor list into a second settings owner. The provisional Device
+network credential, IP/time, and MQTT forms remain separately explained transactions over the same active
+revision and do not turn the generic descriptor list into a second settings owner. MQTT settings are one
+atomic draft for enabled, broker host/port, optional username, write-only password, and expert cadence.
+An empty password draft preserves the stored secret; an explicit clear operation writes an empty secret.
+Neither the client nor any read response can retrieve the former value. The provisional Device
 preferences form includes `system.location.latitude`, `system.location.longitude`, and
 `system.location.label` as one shared-location block and may include an explicitly adopted
 `system.time_zone` suggestion in the same atomic mutation. Weather's separate form edits only
@@ -230,11 +234,23 @@ The top-level members are:
 | `resources.internal_heap`, `resources.psram` | Presence, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages, and `healthy`/`degraded` headroom against the accepted 25% reserve. An absent PSRAM pool is explicit `not_present`; core correctness does not depend on it. |
 | `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |
 | `resources.station_loop` | `available:false` until the first completed 30-second window; otherwise window duration, cycle count, total/maximum serialized pass wall time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water evidence captured when the window closed. It is explicitly not CPU utilization. |
-| `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, RGB, temporary SSD1306, and protected project storage. |
+| `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, temporary SSD1306, and protected project storage. |
 
 The dedicated Diagnostics page loads this route when opened and on explicit Refresh. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
+
+## Implemented MQTT diagnostics representation
+
+`GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
+`last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and
+publication-failure counters. Publisher state is `disabled`, `waiting_for_network`, `connecting`,
+`connected`, or `fault`; target-native details are bounded numeric evidence rather than broker text.
+
+The response deliberately omits broker host/port, username, password, device identity, and topics. It is
+an operational observation only: it cannot enable MQTT, retry a session, acknowledge an error, or alter
+publication pacing. The bundled Diagnostics page fetches it in the same sequential explicit-refresh pass
+as the other non-periodic component diagnostics.
 
 ## Implemented system-time representation
 
@@ -269,7 +285,7 @@ fresh station generation. It polls once per second only while startup is incompl
 seconds, uses its own entity tag, never overlaps itself, suspends while hidden, and applies the same capped
 retry backoff. This state is small and changes rarely; it is not folded into the 1 Hz station payload.
 
-Platform, event, driver-input, and inventory diagnostics are not ordinarily polled in the background. The client performs
+Platform, MQTT, event, driver-input, and inventory diagnostics are not ordinarily polled in the background. The client performs
 one sequential, non-overlapping refresh pass when Diagnostics is opened and another only after explicit Refresh;
 that action also restarts the independent system-health read so the panels converge without merging their cache
 semantics. Sequential reads match ESP-IDF's synchronous HTTP task and avoid consuming all six browser sockets
@@ -492,10 +508,12 @@ password when owner authority is configured. Its exact top-level shape is:
 `owner_password` is omitted while authority is open. `updates` must be non-empty and may contain each
 setting key only once. The strict parser rejects unknown top-level fields, unknown/duplicate setting keys,
 invalid types/tokens, trailing input, and values outside fixed descriptor bounds. The generic route accepts
-only enabled, live-applicable, non-secret scalar descriptors that do not have a separately owned workflow;
-network, structured, secret, and restart-required settings are therefore rejected. The enabled registry is
-the authority for accepted tokens and bounds. The first implemented eligible setting is
-`indicator.brightness_level` with `off`, `dim`, `normal`, and `bright`.
+only enabled, live-applicable scalar descriptors that do not have a separately owned workflow. Secret
+settings are rejected except for the explicitly write-only `mqtt.password`; its submitted bytes use the
+same scrubbed request buffer and never appear in a read projection or operation observer. Network,
+structured, and restart-required settings remain rejected. The enabled registry is the authority for
+accepted tokens and bounds. Implemented eligible settings include `indicator.brightness_level` and the
+coherent MQTT draft selected by its dedicated Settings form.
 
 The HTTP task authorizes the complete request, reserves one fixed depth-one mailbox, returns
 `202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}`, and only then releases the

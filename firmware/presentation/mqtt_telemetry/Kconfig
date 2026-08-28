@@ -1,0 +1,11 @@
+menu "MQTT telemetry"
+
+    config ENENRA_CAPACITY_MQTT_SETTINGS
+        int
+        default 6
+
+    config ENENRA_CAPACITY_MQTT_SETTING_BYTES
+        int
+        default 644
+
+endmenu

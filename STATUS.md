@@ -4,7 +4,7 @@ Last updated: 2026-08-28
 
 Stage: phase 7 implementation
 
-Active item: none. `ENG-CODE-STRUCTURE-02` is complete.
+Active item: none selected; `MQTT-TELEMETRY-01` is complete.
 
 ## Current outcome
 
@@ -23,22 +23,28 @@ Active item: none. `ENG-CODE-STRUCTURE-02` is complete.
   configuration/inventory, volatile history/events, network/captive Web, RGB, optional SSD1306, UTC/time-zone,
   shared location, and a default-disabled bounded Open-Meteo path. No runtime behavior, task, allocation, or
   dependency was added by the refactor.
-- The accepted always-powered MQTT model remains one retained QoS-0 complete-state snapshot plus separate
-  retained QoS-1 online/offline availability/LWT. Exact identity, schema, cadence, transport/trust, and credential
-  bounds remain open under `Q-MQTT-001`.
+- `Q-MQTT-001` is resolved by `DEC-149`; `MQTT-TELEMETRY-01` is implemented and target-verified.
+- The bounded MQTT slice is implemented end to end: six shared settings, a write-only broker secret,
+  full-MAC identity/topics, exact complete-model JSON, cadence/material coalescing, a pinned official
+  ESP-MQTT target adapter, retained availability/Last Will, reconnect-latest-only behavior, secret-free
+  diagnostics, and the bundled Settings/Diagnostics UI.
 
 ## Current verified baseline
 
 - Native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA slots and separate
   system/project NVS.
-- `./tools/check.sh full --metrics` passes 13 stages: 26 normal/sanitized host executables, formatting and policy
-  gates, parallel Clang-Tidy over 79 files, protected target, reproducible Web, and driver/OLED graph evidence.
-  Images: ordinary 1,265,552 B; protected-storage 1,274,240 B; no-sensors 1,192,768 B.
-- `<serial-port>` was fully erased and flashed with the verified ordinary image. A 26-second UART
-  observation showed stable boot and active sensor acquisition without panic/reset loop. SPS30 continued to
-  report its existing typed `accuracy_not_guaranteed` warnings for extreme readings.
-- The erased target has clean project storage and requires ordinary owner/network setup. No network was joined or
-  changed during verification. Ordinary WARN logging suppresses successful first-enrollment INFO details.
+- `./tools/check.sh full --metrics` passes 13 stages: 27 normal/sanitized host executables, formatting and policy
+  gates, parallel Clang-Tidy over 84 files, protected target, reproducible Web, and driver/OLED graph evidence.
+  Images: ordinary 1,308,800 B; protected-storage 1,317,424 B; no-sensors 1,235,984 B.
+- The verified ordinary image was flashed to the attached target. A bounded UART observation showed stable boot
+  and active sensor acquisition without panic/reset loop. SPS30 continued to report its existing typed
+  `accuracy_not_guaranteed` warnings for extreme readings.
+- Configuration schema 6 intentionally has no development migration from schema 5. Owner-managed re-enrollment
+  completed, and live MQTT verification against a temporary local broker passed: retained `online` and complete
+  state were observed, the next non-retained periodic state arrived after approximately 60 seconds, and a
+  controlled target reset produced Last Will `offline`, then `online`, then only current post-boot state. No
+  offline snapshot backlog was replayed. Final diagnostics reported a usable connection, no active error, and no
+  publication failures.
 
 ## Blockers and limits
 
@@ -50,5 +56,4 @@ Active item: none. `ENG-CODE-STRUCTURE-02` is complete.
 
 ## Exact next action
 
-Resolve `Q-MQTT-001`, then open one bounded MQTT implementation task. Do not infer the remaining public and
-security contracts from the accepted high-level publication model.
+Select and packetize the next bounded phase-7 connected-service or presentation task; MQTT no longer blocks it.

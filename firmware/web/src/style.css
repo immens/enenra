@@ -96,7 +96,7 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .settings-error { color: var(--red); }
 .settings-layout { display: grid; width: min(100%, 780px); margin: 0 auto; gap: 16px; }
 .network-settings-group { display: grid; gap: 16px; }
-.owner-password, .network-settings, .device-settings, .weather-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
+.owner-password, .network-settings, .device-settings, .weather-settings, .mqtt-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
 .owner-password { display: grid; gap: 18px; padding: 20px; }
 .owner-password h3, .owner-password h4 { margin: 4px 0 0; }
 .owner-password p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
@@ -130,6 +130,15 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .weather-settings .checkbox-field { display: flex; align-items: center; flex-direction: row; }
 .weather-settings .checkbox-field input { width: auto; }
 .weather-settings form > button, .time-zone-suggestion button { justify-self: start; padding: 10px 14px; border: 1px solid #2a675f; border-radius: 8px; background: #10332f; color: var(--teal); cursor: pointer; }
+.mqtt-settings { display: grid; gap: 18px; padding: 20px; border-color: #2a675f; }
+.mqtt-settings h3 { margin: 4px 0 0; }
+.mqtt-settings p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
+.mqtt-settings form { display: grid; gap: 12px; }
+.mqtt-settings label { display: grid; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.mqtt-settings label small { color: var(--muted); font-weight: 400; }
+.mqtt-settings .checkbox-field { display: flex; align-items: center; flex-direction: row; }
+.mqtt-settings .checkbox-field input { width: auto; }
+.mqtt-settings form > button { justify-self: start; padding: 10px 14px; border: 1px solid #2a675f; border-radius: 8px; background: #10332f; color: var(--teal); cursor: pointer; }
 .location-search { padding: 14px; border: 1px solid #16353d; border-radius: 10px; background: #091b20; }
 .location-search > button { justify-self: start; }
 .location-results { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
