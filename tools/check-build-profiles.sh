@@ -149,6 +149,28 @@ assert_partition_profile() {
     fi
 }
 
+assert_factory_reset_profile() {
+    local config="$1"
+    local required
+
+    for required in \
+        CONFIG_BOOTLOADER_FACTORY_RESET=y \
+        CONFIG_BOOTLOADER_NUM_PIN_FACTORY_RESET=8 \
+        CONFIG_BOOTLOADER_FACTORY_RESET_PIN_LOW=y \
+        'CONFIG_BOOTLOADER_DATA_FACTORY_RESET="enenra_data"' \
+        CONFIG_BOOTLOADER_HOLD_TIME_GPIO=3; do
+        if ! rg -q "^${required}$" "${config}"; then
+            echo "${config} does not retain the GPIO8 active-low project-data reset (${required})." >&2
+            exit 1
+        fi
+    done
+    if rg -q '^CONFIG_BOOTLOADER_FACTORY_RESET_PIN_HIGH=y$' "${config}" ||
+        rg -q '^CONFIG_BOOTLOADER_OTA_DATA_ERASE=y$' "${config}"; then
+        echo "${config} enables an incompatible factory-reset level or OTA-data erase." >&2
+        exit 1
+    fi
+}
+
 assert_ordinary_log_profile() {
     local config="$1"
     local required
@@ -195,6 +217,8 @@ assert_profile_contract() {
     assert_main_task_stack "${no_sensors_config}"
     assert_partition_profile "${default_config}"
     assert_partition_profile "${no_sensors_config}"
+    assert_factory_reset_profile "${default_config}"
+    assert_factory_reset_profile "${no_sensors_config}"
     assert_ordinary_log_profile "${default_config}"
     assert_ordinary_log_profile "${no_sensors_config}"
 

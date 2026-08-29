@@ -4,6 +4,9 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [REQ-FACTORY-RESET-UX-01](REQ_FACTORY_RESET_UX_01_2026-08-29.md) | Bootloader-owned active-low GPIO8 project-data reset, obsolete runtime erase removal, and target acceptance |
+| REQ-DATA-STABILIZATION-01 | Unsmoothed one-observation-once canonical path and fixed browser-owned Web cadence (`DEC-153`) |
+| [PHASE7-CONTRACT-RESOLUTION-01](PHASE7_CONTRACT_RESOLUTION_01_2026-08-28.md) | Conditioning ownership, fixed sensor-state persistence, and physical GPIO8 project-data-reset contracts |
 | [WEB-WEATHER-DIAGNOSTICS-01](WEB_WEATHER_DIAGNOSTICS_01_2026-08-28.md) | Existing Weather health projected as a target-verified Diagnostics card without another API/state owner |
 | [MQTT-TELEMETRY-01](MQTT_TELEMETRY_01_2026-08-28.md) | Runtime-optional bounded MQTT state/availability publisher with live broker and reconnect verification |
 | [ENG-CODE-STRUCTURE-02](ENG_CODE_STRUCTURE_02_2026-08-28.md) | Responsibility-oriented source/test tree, obsolete wrapper cleanup, and clean target reflash |

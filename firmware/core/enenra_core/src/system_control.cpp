@@ -91,35 +91,12 @@ SystemControlStatus SystemControl::request_reject() noexcept {
   return last_status_ = SystemControlStatus::ok;
 }
 
-SystemControlStatus SystemControl::request_factory_reset(
-    const FactoryResetConfirmation confirmation) noexcept {
-  if (confirmation != FactoryResetConfirmation::confirmed) {
-    return last_status_ = SystemControlStatus::confirmation_required;
-  }
-  if (state_ != SystemControlState::idle) {
-    return last_status_ = SystemControlStatus::invalid_state;
-  }
-  clear_proposal();
-  state_ = SystemControlState::factory_reset_requested;
-  return last_status_ = SystemControlStatus::ok;
-}
-
-SystemControlStatus SystemControl::complete_factory_reset(const bool erased) noexcept {
-  if (state_ != SystemControlState::factory_reset_requested) {
-    return last_status_ = SystemControlStatus::invalid_state;
-  }
-  state_ = SystemControlState::restart_required;
-  return last_status_ = erased ? SystemControlStatus::ok : SystemControlStatus::storage_error;
-}
-
 SystemControlAction SystemControl::action() const noexcept {
   switch (state_) {
     case SystemControlState::rescan_requested:
       return SystemControlAction::perform_rescan;
     case SystemControlState::accept_requested:
       return SystemControlAction::commit_rescan_proposal;
-    case SystemControlState::factory_reset_requested:
-      return SystemControlAction::erase_application_storage;
     case SystemControlState::restart_required:
       return SystemControlAction::restart;
     case SystemControlState::idle:
@@ -183,8 +160,6 @@ std::string_view to_string(const SystemControlState state) noexcept {
       return "awaiting_rescan_decision";
     case SystemControlState::accept_requested:
       return "accept_requested";
-    case SystemControlState::factory_reset_requested:
-      return "factory_reset_requested";
     case SystemControlState::restart_required:
       return "restart_required";
   }
@@ -199,8 +174,6 @@ std::string_view to_string(const SystemControlStatus status) noexcept {
       return "unchanged";
     case SystemControlStatus::invalid_state:
       return "invalid_state";
-    case SystemControlStatus::confirmation_required:
-      return "confirmation_required";
     case SystemControlStatus::no_authoritative_inventory:
       return "no_authoritative_inventory";
     case SystemControlStatus::invalid_proposal:

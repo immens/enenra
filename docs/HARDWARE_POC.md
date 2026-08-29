@@ -27,6 +27,8 @@ The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [of
 - GPIO0, GPIO3, GPIO45, and GPIO46 are strapping pins and are not assigned to PoC peripherals, following the [official ESP32-S3 GPIO restrictions](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32s3/api-reference/peripherals/gpio.html).
 - GPIO35, GPIO36, and GPIO37 are not assigned because the N16R8 module uses octal PSRAM, as documented by the [ESP32-S3-DevKitC-1 guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
 - GPIO39 through GPIO42 remain available for JTAG/debug.
+- GPIO8 is reserved for the dedicated active-low project-data factory-reset input. It is a
+  non-strapping exposed GPIO and is not used by the current buses, USB/UART, PSRAM, or RGB profile.
 - A visually distinct two-candidate probe on the actual reference carrier established that the on-board
   WS2812B-compatible RGB pixel is driven by GPIO48. GPIO47 produced no LED response. The maintained
   profile therefore reserves GPIO48 for this optional local `StationModel` output and leaves GPIO47
@@ -93,6 +95,23 @@ Any later ambient-light sensor also belongs on this local-system bus. It is a bo
 presentation behavior such as auto-dimming, not an environmental `ISensorDriver`, accepted-inventory
 device, canonical room metric source, evaluator input, or Weather dependency. No concrete light-sensor
 endpoint is selected or enabled yet.
+
+### Reserved project-data reset input
+
+| Function | AI-S3 contact marking | Firmware GPIO | Planned wiring |
+|---|---|---|---|
+| Factory-reset input | `8` | GPIO8, active low | Momentary switch to GND; bootloader internal pull-up |
+
+The pinned ESP-IDF bootloader shall evaluate GPIO8 before the application can open project NVS. A continuous
+three-second low level requests the project-data-only reset defined by `CFG-006`; early release continues ordinary
+boot without erasing data, while a confirmed hold erases `enenra_data` and continues directly into first enrollment.
+The hold interval supplies the maintained debounce/confirmation behavior, so the development wiring requires no
+external debounce capacitor or resistor. The [official Waveshare 29318 ESP32-S3 reference
+mapping](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD#Working_with_ESP32S3) uses GPIO1, GPIO2,
+GPIO6, GPIO7, GPIO15, GPIO16, GPIO17, and GPIO38 through GPIO42 for its display, touch, card, reset, interrupt,
+and backlight signals, not GPIO8. Reserving GPIO8 therefore does not conflict with that candidate mapping; the
+already documented GPIO6 sensor-bus conflict still requires remapping the display backlight. This input remains
+unpopulated and unverified until the switch is physically added.
 
 ## Available sensor test matrix
 

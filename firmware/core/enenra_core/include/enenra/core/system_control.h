@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief Bounded presentation-independent rescan and factory-reset control state.
+/// @brief Bounded presentation-independent inventory-rescan control state.
 
 #include <cstdint>
 
@@ -16,7 +16,6 @@ enum class SystemControlState : std::uint8_t {
   rescanning,
   awaiting_rescan_decision,
   accept_requested,
-  factory_reset_requested,
   restart_required,
 };
 
@@ -25,7 +24,6 @@ enum class SystemControlStatus : std::uint8_t {
   ok,
   unchanged,
   invalid_state,
-  confirmation_required,
   no_authoritative_inventory,
   invalid_proposal,
   reconciliation_failed,
@@ -33,18 +31,11 @@ enum class SystemControlStatus : std::uint8_t {
   storage_error,
 };
 
-/// Explicit destructive-operation confirmation; callers shall not substitute an unchecked bool.
-enum class FactoryResetConfirmation : std::uint8_t {
-  absent,
-  confirmed,
-};
-
 /// Work requested from target orchestration. The state machine performs no platform I/O itself.
 enum class SystemControlAction : std::uint8_t {
   none,
   perform_rescan,
   commit_rescan_proposal,
-  erase_application_storage,
   restart,
 };
 
@@ -78,10 +69,6 @@ class SystemControl final {
   [[nodiscard]] SystemControlStatus request_accept() noexcept;
   [[nodiscard]] SystemControlStatus complete_accept(InventoryCommitStatus status) noexcept;
   [[nodiscard]] SystemControlStatus request_reject() noexcept;
-
-  [[nodiscard]] SystemControlStatus request_factory_reset(
-      FactoryResetConfirmation confirmation) noexcept;
-  [[nodiscard]] SystemControlStatus complete_factory_reset(bool erased) noexcept;
 
   [[nodiscard]] SystemControlAction action() const noexcept;
   [[nodiscard]] SystemControlSnapshot snapshot() const noexcept;

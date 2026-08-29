@@ -13,7 +13,6 @@ namespace {
 using enenra::core::AcceptedInventory;
 using enenra::core::CapabilityId;
 using enenra::core::DriverIdentity;
-using enenra::core::FactoryResetConfirmation;
 using enenra::core::InventoryBlob;
 using enenra::core::InventoryBuildStatus;
 using enenra::core::InventoryCommitStatus;
@@ -239,26 +238,6 @@ TEST_CASE("failed proposal commit remains reviewable and preserves previous auth
     return;
   }
   CHECK(enenra::core::equivalent_inventory(*repository.current(), accepted, false));
-}
-
-TEST_CASE("factory reset requires confirmation and reports reset work explicitly") {
-  SystemControl control;
-  CHECK_EQ(control.request_factory_reset(FactoryResetConfirmation::absent),
-           SystemControlStatus::confirmation_required);
-  CHECK_EQ(control.snapshot().state, SystemControlState::idle);
-  CHECK_EQ(control.action(), SystemControlAction::none);
-
-  CHECK_EQ(control.request_factory_reset(FactoryResetConfirmation::confirmed),
-           SystemControlStatus::ok);
-  CHECK_EQ(control.action(), SystemControlAction::erase_application_storage);
-  CHECK_EQ(control.complete_factory_reset(false), SystemControlStatus::storage_error);
-  CHECK_EQ(control.action(), SystemControlAction::restart);
-
-  SystemControl successful_control;
-  CHECK_EQ(successful_control.request_factory_reset(FactoryResetConfirmation::confirmed),
-           SystemControlStatus::ok);
-  CHECK_EQ(successful_control.complete_factory_reset(true), SystemControlStatus::ok);
-  CHECK_EQ(successful_control.action(), SystemControlAction::restart);
 }
 
 TEST_CASE("rescan failures and invalid command order retain typed outcomes") {

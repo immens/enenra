@@ -573,7 +573,8 @@ and refreshes the active configuration after success or a revision conflict.
 The client shall not split one coherent settings page into one mutation per field. Network changes that
 may remove the access path, owner-password replacement, firmware update, maintenance/destructive
 operations, and locally confirmed actions use separately explained requests because their side effects or
-confirmation rules differ. Factory reset cannot be completed solely through this API.
+confirmation rules differ. Factory reset has no Web mutation route: the client may only explain the dedicated
+GPIO8 boot-time procedure defined by `CFG-006`/`HW-028`.
 
 There is no login name, login route, cookie, bearer token, server-side session, or browser-stored owner
 credential. The submitted password is removed from client state after the request completes. When no owner

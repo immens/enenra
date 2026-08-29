@@ -295,9 +295,9 @@ A local system/diagnostics rescan quiesces affected acquisition, temporarily exp
 provider set, and presents the diff. New or replacement identities remain diagnostic-only until the
 complete proposed record is accepted atomically; rejection retains the previous topology and record.
 
-### Controlled rescan and reset flow
+### Controlled rescan and physical reset flow
 
-The control path deliberately has one executor and three short user-visible flows. Its explicit states
+The runtime control path deliberately has one executor and three short user-visible rescan flows. Its explicit states
 are not a second scheduler: they distinguish a request waiting for the station task, an I2C/NVS operation
 owned by that task, a proposal waiting for a local decision, and a required restart. This prevents a
 display callback from blocking on I2C/NVS and makes it impossible to use a newly found device before its
@@ -313,7 +313,6 @@ to the station task; the existing station loop remains the sole executor:
 | Rescan, difference found | Keep the complete proposal and diff in RAM, then wait | None until acceptance |
 | Accept proposal | Recheck the authoritative generation, atomically write and verify the proposal, restart | Replace complete accepted inventory |
 | Reject proposal | Discard the RAM proposal and restart | None |
-| Confirmed factory reset | Stop acquisition, erase only project-owned `enenra_data`, restart | Remove all project application/settings records |
 
 There is intentionally no generic command bus, dynamically allocated transaction, additional RTOS task,
 or live topology-reconfiguration framework. The small explicit state is needed only because a rescan may
@@ -334,25 +333,24 @@ flowchart TD
     guard --> commit[InventoryRepository atomically writes and verifies complete proposal]
     commit -- failure --> decision
     commit -- success --> restartNew[Restart and construct topology from new authority]
-    request -- confirmed factory reset --> stopReset[Station task stops acquisition]
-    stopReset --> erase[Close NVS and erase only enenra_data]
-    erase --> restartEnroll[Restart; absent inventory triggers first enrollment]
 ```
 
 Restart is the bounded topology-reconstruction mechanism after a rescan result. Providers own one static
 driver instance and the aggregator/input/evaluator graphs are intentionally immutable during ordinary
 operation; restart reuses the already verified startup path instead of adding reset methods to every
-component and risking a partially rebuilt graph. Rescan and reset are explicit infrequent maintenance
-operations, not ordinary recovery. Reject and an unchanged result never write inventory. Accept first
+component and risking a partially rebuilt graph. Rescan is an explicit infrequent maintenance operation,
+not ordinary recovery. Reject and an unchanged result never write inventory. Accept first
 checks that the authoritative generation has not changed, then commits the complete proposal through the
 existing A/B repository; a failed commit leaves the RAM proposal available for retry or rejection.
 
-Factory reset requires an explicit typed confirmation. The target closes the project-NVS handle,
-deinitializes and erases only `enenra_data`, then restarts whether erase reports success or failure so no code
-continues using a closed or uncertain storage domain. It does not erase system NVS, OTA metadata,
-applications, coredump reservation, external RTC state, or manufacturer-owned sensor NVM. A successful
-erase is observed on the next boot as an absent inventory and therefore follows the normal first-enrollment
-path.
+Factory reset is deliberately outside the application and runtime command mailbox. Before application startup,
+the pinned ESP-IDF bootloader enables the internal pull-up on dedicated GPIO8 and requires one continuous
+three-second active-low sample. A momentary switch to ground therefore supplies physical confirmation rather than
+a Web/UI authorization token; early release continues ordinary boot without changing project data. A confirmed
+hold erases only `enenra_data` and then continues directly into the selected application. It does not erase system
+NVS, OTA metadata, applications, coredump reservation, external RTC state, or manufacturer-owned sensor NVM. The
+application observes an absent inventory and configuration and follows the normal first-enrollment path. Web and
+local diagnostics only explain this procedure.
 
 The two complete inventory records are read sequentially through one scratch blob. Each record carries
 its own schema, exact length, CRC, and monotonic generation, so the highest valid complete generation is
@@ -405,8 +403,7 @@ flowchart LR
     service --> result[DriverOperationResult]
     result --> events[Lifecycle and acquisition events]
     result --> raw[Validated raw Metric view]
-
-    raw --> ingest[Aggregator::ingest]
+    raw --> ingest[Aggregator::ingest once per new observation]
     health[Driver state] --> select
     ingest --> select[Aggregator::canonical per capability]
     select --> canonical[Canonical metrics with selected-source provenance]
@@ -444,6 +441,17 @@ flowchart LR
     publication --> mqtt[MQTT telemetry adapter]
     mqtt --> broker[Configured local MQTT broker]
 ```
+
+One scheduler pass is not one measurement. A driver emits a metric only when its physical device has completed a new
+observation; readiness polls and more frequent service calls do not re-emit or statistically duplicate the prior
+sample. The validated value enters `Aggregator::ingest` unchanged. Holding the last accepted observation preserves
+its original evidence time and lets freshness age normally.
+
+The current iteration intentionally has no common source-conditioning stage. Manufacturer-configured device filters
+remain driver/profile behavior; the PM assessment window and category hysteresis remain evaluator state; the trend
+service performs its own non-overlapping reduction; and presentation controls only request/repaint cadence and
+formatting. None of those consumers feeds a hidden smoothed value back into aggregation or driver inputs. A future
+source-specific conditioner requires a new demonstrated need and accepted contract rather than a dormant seam.
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
 
@@ -622,9 +630,10 @@ measured run-time accounting profile; it is not inferred from these values.
 Startup/persistent-subsystem health remains a separate event-driven `SystemHealthSnapshot` because it
 must remain available when no `StationModel` can be published. The Web Diagnostics view joins that stable
 health snapshot with request-time platform evidence as presentation only. Recovery/reinitialization and
-factory-reset commands remain separately confirmed control operations; diagnostics cannot become an
-alternate acquisition, evaluation, or mutation path. A future selected main display may consume the
-same bounded contracts, while the completed temporary SSD1306 summary remains unchanged.
+rescan commands remain separately confirmed control operations; the physical boot-time factory reset remains a
+storage-owned recovery path that diagnostics can only explain. Diagnostics cannot become an alternate acquisition,
+evaluation, or mutation path. A future selected main display may consume the same bounded contracts, while the
+completed temporary SSD1306 summary remains unchanged.
 
 ## Data contracts and ownership
 
@@ -842,7 +851,7 @@ because the current product has no accepted runtime substitution need at those s
 | Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/core/enenra_core/include/enenra/core/inventory.h`](../firmware/core/enenra_core/include/enenra/core/inventory.h) |
 | Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/core/enenra_core/include/enenra/core/configuration.h`](../firmware/core/enenra_core/include/enenra/core/configuration.h) |
 | Bounded station credentials and encoded DHCP/static/SNTP configuration | [`firmware/services/network_service/include/enenra/network/network_configuration.h`](../firmware/services/network_service/include/enenra/network/network_configuration.h), [`network_profile.h`](../firmware/services/network_service/include/enenra/network/network_profile.h) |
-| Controlled rescan/accept/reject/factory-reset command state | [`firmware/core/enenra_core/include/enenra/core/system_control.h`](../firmware/core/enenra_core/include/enenra/core/system_control.h) |
+| Controlled rescan/accept/reject command state | [`firmware/core/enenra_core/include/enenra/core/system_control.h`](../firmware/core/enenra_core/include/enenra/core/system_control.h) |
 | Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/core/enenra_core/include/enenra/core/system_health.h`](../firmware/core/enenra_core/include/enenra/core/system_health.h) |
 | Current multi-device station view | [`firmware/core/enenra_core/include/enenra/core/station_model.h`](../firmware/core/enenra_core/include/enenra/core/station_model.h) |
 | Optional bounded volatile trend ring and revision-bound range reads | [`firmware/services/trend_history/include/enenra/history/trend_history.h`](../firmware/services/trend_history/include/enenra/history/trend_history.h) |
@@ -1267,15 +1276,19 @@ The local display remains deliberately narrower than Web. System/diagnostics or 
 invokes presentation-independent configuration transactions for minimal controls such as brightness/night
 mode and selected local recovery actions. Web exposes the complete enabled registry, including the same
 settings while no external network exists through captive access. Inventory acceptance, maintenance, and
-factory reset retain their dedicated service ownership; a UI invokes them but cannot redefine them as
-ordinary settings. The RGB subscriber uses slow dim-blue breathing only while no complete current model
-exists and does not indicate ordinary publication activity.
+factory-reset guidance retain their dedicated service ownership; a UI may invoke inventory/maintenance services
+and explain the physical boot-reset procedure but cannot redefine them as ordinary settings or complete factory
+reset remotely. The RGB subscriber uses slow dim-blue breathing only while no complete current model exists and
+does not indicate ordinary publication activity.
 
 Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded
 diagnostic event ring remain volatile. The project does not periodically checkpoint them to non-volatile
 memory; loss of the complete volatile set on reset or power failure is accepted. Persistent ownership is
 limited to explicit configuration, accepted-inventory, reset, and concretely enabled component-state
-transactions.
+transactions. A sensor component may own a reviewed fixed installation/integration parameter through that
+configuration path; measurements, evaluator or presentation filter state, learned baselines, algorithm state, and maintenance
+progress never become periodic persistence. The preferred device-setting flow stores the authoritative value in
+project NVS and reapplies it at initialization rather than consuming sensor-NVM endurance.
 
 The event ring is not a second text log or measurement history. Each record stores one enum event kind,
 monotonic time and sequence, typed operation error, bounded device/source identities, optional capability,
@@ -1297,7 +1310,7 @@ accepted inventory registers only inventory-relevant compiled provider families.
 The following accepted or deferred paths remain outside the currently implemented flow:
 
 - the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
-  or confirmed factory-reset requests to the implemented station executor;
+  while explaining the separate physical boot-time factory-reset procedure;
 - the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
 - the remaining setting families, restart-required generations, and configuration presentation clients;
 - the final common populated-bus discovery/recovery service;

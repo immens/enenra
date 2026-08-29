@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief Single initialization and erase owner for the project-owned NVS partition.
+/// @brief Single initialization owner for the project-owned NVS partition.
 
 #include <cstdint>
 #include <string_view>
@@ -24,7 +24,6 @@ enum class ProjectNvsStatus : std::uint8_t {
   security_provider_error,
   key_derivation_error,
   partition_error,
-  erase_error,
 };
 
 struct ProjectNvsSnapshot {
@@ -64,8 +63,6 @@ struct ProjectNvsSnapshot {
       return "key_derivation_error";
     case ProjectNvsStatus::partition_error:
       return "partition_error";
-    case ProjectNvsStatus::erase_error:
-      return "erase_error";
   }
   return "unknown";
 }
@@ -80,7 +77,6 @@ class ProjectNvsPartition final {
   ~ProjectNvsPartition();
 
   [[nodiscard]] bool initialize() noexcept;
-  [[nodiscard]] bool erase() noexcept;
   [[nodiscard]] bool ready() const noexcept { return snapshot_.ready(); }
   [[nodiscard]] const ProjectNvsSnapshot& snapshot() const noexcept { return snapshot_; }
 

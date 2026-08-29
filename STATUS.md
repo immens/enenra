@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-08-28
+Last updated: 2026-08-29
 
 Stage: phase 7 implementation
 
@@ -8,21 +8,16 @@ Active item: none.
 
 ## Current outcome
 
-- Production ownership is visible in the source tree: domain contracts under `firmware/core`, narrow
-  multi-owner infrastructure under `firmware/shared`, mandatory capabilities under `firmware/services`,
-  output adapters under `firmware/presentation`, physical sensors and driver-only helpers under
-  `firmware/drivers`, and target composition/adapters under `firmware/main`. Host tests mirror these groups.
-- Web and Weather use one shared allocation-free complementary JSON codec. Private Web JSON forwarding
-  headers are gone; public presentation contracts remain stable.
-- Current persistence codecs retain corruption/unsupported-format detection but no development-data migration,
-  fallback reader, legacy setting alias, or automatic rewrite. Incompatible development data requires explicit
-  project-data reset/reinitialization.
-- Default time-zone storage and the project NVS partition name each have one immutable definition rather than
-  parallel text/byte or per-adapter copies.
-- The fixed-capacity product graph still has five sensor families, canonical evaluation, transactional
-  configuration/inventory, volatile history/events, network/captive Web, RGB, optional SSD1306, UTC/time-zone,
-  shared location, and a default-disabled bounded Open-Meteo path. No runtime behavior, task, allocation, or
-  dependency was added by the refactor.
+- `DEC-154` supersedes `DEC-151`: the pinned ESP-IDF bootloader owns an internally pulled-up active-low GPIO8
+  project-data reset with a continuous three-second hold and `enenra_data`-only erase. The obsolete runtime
+  `SystemControl`/project-NVS erase path is removed; Web and diagnostics retain explanation-only authority.
+- `DEC-152` permits only explicit slowly changed fixed sensor integration settings in project NVS. Measurements,
+  filter state, learned baselines, algorithm state, and maintenance progress are never persisted; concrete
+  per-family settings and operations remain `Q-MAINT-001`.
+- The responsibility-oriented fixed-capacity product graph contains five sensor families, canonical evaluation,
+  transactional configuration/inventory, volatile history/events, connected services, RGB, and optional SSD1306.
+  Web/Weather share one allocation-free JSON codec; persistence retains corruption/version detection but no
+  development migration or legacy aliases.
 - `Q-MQTT-001` is resolved by `DEC-149`; `MQTT-TELEMETRY-01` is implemented and target-verified.
 - The bounded MQTT slice is implemented end to end: six shared settings, a write-only broker secret,
   full-MAC identity/topics, exact complete-model JSON, cadence/material coalescing, a pinned official
@@ -42,13 +37,15 @@ Active item: none.
 
 ## Current verified baseline
 
+- The stabilization clarification passes the context audit and `./tools/check.sh quick`; no firmware change was required.
 - Native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA slots and separate
   system/project NVS.
-- `./tools/check.sh full --metrics` passes 13 stages: 27 normal/sanitized host executables, formatting and policy
-  gates, parallel Clang-Tidy, protected target, reproducible Web, and driver/OLED graph evidence. Images: ordinary
-  1,313,024 B; protected-storage 1,321,712 B; no-sensors 1,240,288 B. The embedded Web bundle is 54,909 B.
-- The verified ordinary image was flashed to the attached target. A bounded UART observation showed stable boot
-  and active sensor acquisition without panic/reset loop. SPS30 continued to report its existing typed
+- `./tools/check.sh full` passes: normal/sanitized host tests, formatting and policy gates, parallel Clang-Tidy,
+  protected target, reproducible Web, and driver/OLED graph evidence. Images: ordinary 1,312,640 B;
+  protected-storage 1,321,328 B; no-sensors 1,239,888 B. The embedded Web bundle remains 54,909 B.
+- The verified ordinary image and its factory-reset-enabled bootloader are flashed. Exact generated settings retain
+  GPIO8 active low, a three-second hold, `enenra_data` only, and disabled OTA-data erase. The owner confirmed the
+  physical reset behavior on the target. SPS30 retains typed
   `accuracy_not_guaranteed` warnings for extreme readings.
 - Configuration schema 6 intentionally has no development migration from schema 5. Owner-managed re-enrollment
   completed, and live MQTT verification against a temporary local broker passed: retained `online` and complete
@@ -56,10 +53,8 @@ Active item: none.
   controlled target reset produced Last Will `offline`, then `online`, then only current post-boot state. No
   offline snapshot backlog was replayed. Final diagnostics reported a usable connection, no active error, and no
   publication failures.
-- Live JSON and browser inspection verified the Weather and Network Diagnostics cards, explicit Refresh, current
-  station/address and captive/reconnect evidence. Device configuration was not changed during verification.
-- Flashed ordinary image; live inspection verified human-readable Weather
-  `Ready`/`Fresh`/`Success` labels, presentation units, and no underscore-delimited visible Diagnostics lines.
+- Live JSON/browser inspection verified Weather/Network Diagnostics, explicit Refresh, current network evidence,
+  human-readable presentation labels/units, and no visible underscore-delimited Diagnostics text.
 
 ## Blockers and limits
 
@@ -71,5 +66,4 @@ Active item: none.
 
 ## Exact next action
 
-Select the next unblocked phase 7 slice from current SRS/open-question state. `REQ-I2C-01` remains blocked
-independently.
+Select the next phase 7 task. Sensor maintenance remains clarification work; `REQ-I2C-01` remains blocked.

@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-08-28
+Last updated: 2026-08-29
 
 Plan status: no task is active; phase 7 remains in progress.
 
@@ -24,15 +24,22 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| REQ-SENSOR-MAINTENANCE-01 | `clarification` | Explicit safe per-device settings and maintenance-operation allowlists |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
-## Next selection
+## Active task
 
-Select the next unblocked phase 7 slice from current SRS/open-question state. `REQ-I2C-01` remains blocked
-independently.
+No task is active.
+
+## Pending clarification summaries
+
+- `REQ-SENSOR-MAINTENANCE-01` must inventory concrete manufacturer-supported settings and operations per maintained
+  family and explicitly classify read-only, volatile, persistent, disruptive, destructive, calibration, and
+  factory-oriented commands. `DEC-152` permits only explicit fixed integration/configuration persistence and forbids
+  automatically changing state; only an accepted per-family allowlist may enter authorization/lifecycle/UI work.
 
 ## Blocked task summary: `REQ-I2C-01`
 

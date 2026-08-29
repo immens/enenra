@@ -118,19 +118,6 @@ bool ProjectNvsPartition::initialize() noexcept {
   return true;
 }
 
-bool ProjectNvsPartition::erase() noexcept {
-  deinitialize();
-  const esp_err_t status = nvs_flash_erase_partition(kProjectNvsPartitionName);
-  if (status != ESP_OK) {
-    snapshot_.status = ProjectNvsStatus::erase_error;
-    snapshot_.detail = detail(status);
-    return false;
-  }
-  snapshot_.status = ProjectNvsStatus::not_initialized;
-  snapshot_.detail = 0U;
-  return true;
-}
-
 void ProjectNvsPartition::deinitialize() noexcept {
   if (!initialized_) {
     return;

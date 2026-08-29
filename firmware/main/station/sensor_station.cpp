@@ -1626,21 +1626,6 @@ void commit_controlled_rescan(StationRuntime& runtime) noexcept {
   log_system_control_snapshot(runtime.system_control);
 }
 
-void perform_factory_reset(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  quiesce_station_for_system_control(runtime, now_ms);
-  runtime.owner_credential_storage.close();
-  runtime.configuration_storage.close();
-  runtime.inventory_storage.close();
-  const bool erased = runtime.project_storage.erase();
-  static_cast<void>(runtime.system_control.complete_factory_reset(erased));
-  publish_inventory_control_state(runtime, monotonic_ms());
-  log_system_control_snapshot(runtime.system_control);
-  if (!erased) {
-    ESP_LOGE(kStationLogTag, "event=system_control.factory_reset_failed detail=0x%08" PRIX32,
-             runtime.project_storage.snapshot().detail);
-  }
-}
-
 void log_owner_authorization_platform_failure(const core::AuthenticationHealth& health) noexcept {
   ESP_LOGE(kStationLogTag,
            "event=authentication.initialization_failed storage_detail=0x%08" PRIX32
@@ -1711,9 +1696,6 @@ void initialize_owner_authorization(StationRuntime& runtime) noexcept {
       return false;
     case core::SystemControlAction::commit_rescan_proposal:
       commit_controlled_rescan(runtime);
-      return false;
-    case core::SystemControlAction::erase_application_storage:
-      perform_factory_reset(runtime, now_ms);
       return false;
     case core::SystemControlAction::restart:
       log_system_control_snapshot(runtime.system_control);

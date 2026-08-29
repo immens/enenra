@@ -60,6 +60,22 @@ if ! rg -q '^CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y$' "${profile_config}" ||
     echo "The protected-storage profile does not retain the ordinary WARN-only logging contract." >&2
     exit 1
 fi
+for required in \
+    CONFIG_BOOTLOADER_FACTORY_RESET=y \
+    CONFIG_BOOTLOADER_NUM_PIN_FACTORY_RESET=8 \
+    CONFIG_BOOTLOADER_FACTORY_RESET_PIN_LOW=y \
+    'CONFIG_BOOTLOADER_DATA_FACTORY_RESET="enenra_data"' \
+    CONFIG_BOOTLOADER_HOLD_TIME_GPIO=3; do
+    if ! rg -q "^${required}$" "${profile_config}"; then
+        echo "The protected-storage profile does not retain the factory-reset contract (${required})." >&2
+        exit 1
+    fi
+done
+if rg -q '^CONFIG_BOOTLOADER_FACTORY_RESET_PIN_HIGH=y$' "${profile_config}" ||
+    rg -q '^CONFIG_BOOTLOADER_OTA_DATA_ERASE=y$' "${profile_config}"; then
+    echo "The protected-storage profile enables an incompatible factory-reset level or OTA-data erase." >&2
+    exit 1
+fi
 if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then
     echo "The project HMAC profile must not enable implicit/default NVS encryption." >&2
     exit 1

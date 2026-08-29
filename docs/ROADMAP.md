@@ -56,20 +56,23 @@ These items are intentionally absent from the PoC implementation but retained fo
 selection. Their presence here does not authorize an implementation until the item is promoted into the
 SRS with sensor-specific prerequisites, outcomes, persistence rules, and acceptance evidence.
 
+The accepted persistence boundary is narrower than the maintenance command set: only explicit slowly changed
+fixed installation/integration configuration may be promoted. Measurements, filter windows, learned baselines,
+adaptive algorithm state, and maintenance progress are not planned persistent data. Reopening that boundary would
+require a new product decision rather than an implementation convenience.
+
 - Replace the PoC SGP30 profile with an SGP41 profile, including VOC/NOx Gas Index processing, cadence,
   temperature/humidity input, lifecycle, evaluator semantics, and source priority.
-- Reconsider manufacturer-supported algorithm-state continuity only if a selected future sensor and
-  observed reset/outage behavior demonstrate material benefit. The default future strategy is one
-  eligible dirty-state checkpoint at controlled low-battery shutdown, with manufacturer maximum-age,
-  sensor identity, algorithm version, integrity, and invalidation checks on restore.
 - Add manual SPS30/SEN5x fan cleaning or automatic-cleaning interval control only if continuous internal
   manufacturer cleaning proves insufficient for the selected operating/power profile.
 - Add opt-in manufacturer self-tests only as explicit assembly/service diagnostics with exact duration,
   acquisition interruption, result interpretation, and recovery behavior.
-- Add persistent ASC or other sensor configuration only for a concrete product need, with EEPROM-wear,
-  validation, defaults, diagnostics, reset, and migration rules.
+- Add fixed ASC enablement/interval or other sensor configuration only for a concrete product need, with
+  validation, defaults, diagnostics, reset behavior, and project-NVS ownership. Reapply the setting at device
+  initialization by default; writing sensor NVM additionally requires explicit endurance and verification evidence.
 - Add future sensor-persistent reset/configuration operations only behind an explicit destructive-
-  operation contract. The PoC application/settings factory-reset boundary is already fixed by `DEC-089`.
+  operation contract. The application/settings factory-reset boundary and its physical invocation are fixed by
+  `DEC-089`/`DEC-154`; fixed sensor-configuration persistence is bounded by `DEC-152`.
 
 The following sensor families were named during requirements and hardware discussions. They are an
 evaluation register, not a production BOM, promised support matrix, or accepted source-priority order:
