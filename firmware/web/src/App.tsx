@@ -316,6 +316,23 @@ export function App() {
   }, [page, configurationRefresh]);
 
   useEffect(() => {
+    if (page !== 'settings') return;
+    let stopped = false;
+    const load = async () => {
+      try {
+        const update = await fetchSystemTime();
+        if (!stopped && update.value) setSystemTime(update.value);
+      } catch {
+        if (!stopped) setSystemTime(undefined);
+      }
+    };
+    void load();
+    return () => {
+      stopped = true;
+    };
+  }, [page]);
+
+  useEffect(() => {
     if (page !== 'settings' || timeZoneCatalog !== undefined) return;
     let stopped = false;
     const load = async () => {
@@ -467,6 +484,7 @@ export function App() {
       configuration={configuration}
       timeZoneCatalog={timeZoneCatalog}
       timeZoneCatalogError={timeZoneCatalogError}
+      systemTime={systemTime}
       error={configurationError}
       expert={expert}
       authority={systemHealth?.subsystems.authentication.authority}
@@ -475,6 +493,10 @@ export function App() {
       onConfigurationChanged={() => {
         configurationEtag.current = undefined;
         setConfigurationRefresh((value) => value + 1);
+      }}
+      onSystemTimeChanged={async () => {
+        const update = await fetchSystemTime();
+        if (update.value) setSystemTime(update.value);
       }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}

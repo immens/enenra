@@ -424,6 +424,7 @@ network::NetworkPlatformDiagnostics EspWifiPlatform::diagnostics() const noexcep
   taskENTER_CRITICAL(&event_lock_);
   const network::NetworkPlatformDiagnostics diagnostics{
       .dropped_event_count = dropped_event_count_,
+      .sntp_event_revision = sntp_event_revision_,
       .sntp_source = sntp_source_,
       .sntp_state = sntp_state_,
       .last_sntp_success_unix_seconds = last_sntp_success_unix_seconds_,
@@ -540,6 +541,9 @@ void EspWifiPlatform::configure_sntp(const network::StationNetworkProfile& profi
   sntp_state_ = status == ESP_OK ? network::SntpSynchronizationState::synchronizing
                                  : network::SntpSynchronizationState::failed;
   last_sntp_failure_detail_ = status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
+  if (status != ESP_OK) {
+    ++sntp_event_revision_;
+  }
   taskEXIT_CRITICAL(&event_lock_);
 }
 
@@ -723,6 +727,7 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
     self.sntp_state_ = network::SntpSynchronizationState::synchronized;
     self.last_sntp_success_unix_seconds_ = synchronized.tv.tv_sec;
     self.last_sntp_failure_detail_ = 0U;
+    ++self.sntp_event_revision_;
     taskEXIT_CRITICAL(&self.event_lock_);
   }
 }

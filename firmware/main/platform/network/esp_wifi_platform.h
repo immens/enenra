@@ -82,6 +82,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   network::SntpSynchronizationState sntp_state_{network::SntpSynchronizationState::inactive};
   std::int64_t last_sntp_success_unix_seconds_{};
   std::uint32_t last_sntp_failure_detail_{};
+  std::uint32_t sntp_event_revision_{};
   bool initialized_{};
   bool event_loop_owned_{};
   bool mdns_initialized_{};

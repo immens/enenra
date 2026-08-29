@@ -2,7 +2,7 @@
 
 Last updated: 2026-08-29
 
-Plan status: no task is active; phase 7 remains in progress.
+Plan status: no task is active; `SCD4X-DATA-READY-STALL-DIAG-01` is the next ready item and phase 7 remains in progress.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,15 +24,11 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
+| SCD4X-DATA-READY-STALL-DIAG-01 | `ready` | Reproduce or bound the observed long SCD41 no-frame interval before changing lifecycle policy |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
-
-## Active task
-
-None. The completed `EVALUATOR-PROFILE-01` packet and evidence are archived in
-[`docs/archive/EVALUATOR_PROFILE_01_2026-08-29.md`](docs/archive/EVALUATOR_PROFILE_01_2026-08-29.md).
 
 ## Blocked task summary: `REQ-I2C-01`
 

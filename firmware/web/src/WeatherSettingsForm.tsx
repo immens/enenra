@@ -140,7 +140,7 @@ export function WeatherSettingsForm({
     </div>
 
     <div class="weather-location-summary">
-      <strong>{configuredLocation ? active.label : 'Location not configured'}</strong>
+      <strong>{configuredLocation ? active.label : 'Display label required for Weather'}</strong>
       <small>{active.latitude.toFixed(6)}, {active.longitude.toFixed(6)}</small>
     </div>
 
@@ -148,9 +148,6 @@ export function WeatherSettingsForm({
       <label class="checkbox-field"><input type="checkbox" checked={enabled}
         onChange={(event) => { setEnabled(event.currentTarget.checked); clearResult(); }}
         disabled={disabled || (!configuredLocation && !enabled)} /> Enable weather</label>
-      {!configuredLocation && <div class="configuration-result error">
-        Configure a display label in Device preferences before enabling weather.
-      </div>}
       {expert && <label>Refresh interval
         <select value={refresh} onChange={(event) => { setRefresh(event.currentTarget.value); clearResult(); }}
           disabled={disabled}>

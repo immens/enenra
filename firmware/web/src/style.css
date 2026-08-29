@@ -96,7 +96,7 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .settings-error { color: var(--red); }
 .settings-layout { display: grid; width: min(100%, 780px); margin: 0 auto; gap: 16px; }
 .network-settings-group { display: grid; gap: 16px; }
-.owner-password, .network-settings, .device-settings, .weather-settings, .mqtt-settings, .evaluator-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
+.owner-password, .manual-time, .network-settings, .device-settings, .weather-settings, .mqtt-settings, .evaluator-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
 .owner-password { display: grid; gap: 18px; padding: 20px; }
 .owner-password h3, .owner-password h4 { margin: 4px 0 0; }
 .owner-password p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
@@ -106,6 +106,14 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .password-result { padding: 12px 14px; border-radius: 8px; }
 .password-result.success { background: #12332f; color: var(--teal); }
 .password-result.error { background: #351d20; color: var(--red); }
+.manual-time { display: grid; gap: 14px; padding: 20px; border-color: #2a675f; }
+.manual-time h3 { margin: 4px 0 0; }
+.manual-time p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
+.manual-time label { display: grid; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.manual-time > button { justify-self: start; padding: 10px 14px; border: 1px solid #2a675f; border-radius: 8px; background: #10332f; color: var(--teal); cursor: pointer; }
+.manual-time-current { display: grid; gap: 4px; padding: 14px; border-left: 3px solid var(--teal); background: #102a31; }
+.manual-time-current strong { color: #d8e7e5; }
+.manual-time-current span { color: var(--muted); font-size: .82rem; text-transform: capitalize; }
 .network-settings { display: grid; gap: 18px; padding: 20px; border-color: #2a675f; }
 .network-settings h3 { margin: 4px 0 0; }
 .network-settings p { margin-top: 6px; color: var(--muted); line-height: 1.4; }

@@ -78,6 +78,7 @@ enum class SntpSynchronizationState : std::uint8_t {
 
 struct NetworkPlatformDiagnostics {
   std::uint32_t dropped_event_count{};
+  std::uint32_t sntp_event_revision{};
   SntpSourceTier sntp_source{SntpSourceTier::firmware_default};
   SntpSynchronizationState sntp_state{SntpSynchronizationState::inactive};
   std::int64_t last_sntp_success_unix_seconds{};
@@ -154,6 +155,7 @@ struct NetworkRuntimeSnapshot {
   std::uint32_t reconnect_attempt_count{};
   core::MonotonicTimeMs next_action_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   std::uint32_t dropped_platform_event_count{};
+  std::uint32_t sntp_event_revision{};
   SntpSourceTier sntp_source{SntpSourceTier::firmware_default};
   SntpSynchronizationState sntp_state{SntpSynchronizationState::inactive};
   std::int64_t last_sntp_success_unix_seconds{};

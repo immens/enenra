@@ -948,6 +948,7 @@ struct StationRuntime {
   weather::WeatherSnapshot weather_snapshot{};
   time::WallClockSnapshot web_time_snapshot{};
   core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
+  std::uint32_t last_sntp_event_revision{};
   std::uint64_t last_network_configuration_terminal_operation_id{};
   bool network_started{};
   core::SystemHealthSnapshot system_health{};
@@ -1318,26 +1319,51 @@ void publish_network_bootstrap(StationRuntime& runtime,
 #endif
 }
 
+// The two event inputs remain one ordered arbitration step; ESP-IDF logging macros inflate the
+// static complexity reported for this bounded function.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
   const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
   bool changed = false;
-  if (network_state.sntp_state == network::SntpSynchronizationState::synchronized &&
-      network_state.last_sntp_success_unix_seconds > 0) {
-    changed = runtime.wall_clock.observe_synchronization({
-        .source = time::WallClockSource::sntp,
-        .utc_unix_seconds = network_state.last_sntp_success_unix_seconds,
-        .observed_ms = now_ms,
-    });
-  } else if (network_state.sntp_state == network::SntpSynchronizationState::failed) {
-    changed = runtime.wall_clock.observe_failure({
-        .source = time::WallClockSource::sntp,
-        .detail = network_state.last_sntp_failure_detail,
-        .observed_ms = now_ms,
-    });
+  bool manual_processed = false;
+  if (network_state.sntp_event_revision != runtime.last_sntp_event_revision) {
+    runtime.last_sntp_event_revision = network_state.sntp_event_revision;
+    if (network_state.sntp_state == network::SntpSynchronizationState::synchronized &&
+        network_state.last_sntp_success_unix_seconds > 0) {
+      changed = runtime.wall_clock.observe_synchronization({
+          .source = time::WallClockSource::sntp,
+          .utc_unix_seconds = network_state.last_sntp_success_unix_seconds,
+          .observed_ms = now_ms,
+      });
+    } else if (network_state.sntp_state == network::SntpSynchronizationState::failed) {
+      changed = runtime.wall_clock.observe_failure({
+          .source = time::WallClockSource::sntp,
+          .detail = network_state.last_sntp_failure_detail,
+          .observed_ms = now_ms,
+      });
+    }
+  }
+
+  web::ManualTimeSubmissionRequest manual_request{};
+  if (web::take_manual_time_request(manual_request, now_ms)) {
+    manual_processed = true;
+    const time::ManualTimeSynchronizationResult result =
+        runtime.wall_clock.synchronize_manual(manual_request.utc_unix_seconds, now_ms);
+    web::publish_manual_time_result(manual_request.request_id, result, now_ms);
+    changed = true;
+    const std::string_view status = time::to_string(result.status);
+    const esp_log_level_t level = result.status == time::ManualTimeSynchronizationStatus::applied
+                                      ? ESP_LOG_INFO
+                                      : ESP_LOG_WARN;
+    ESP_LOG_LEVEL(level, kStationLogTag,
+                  "event=system_time.manual_synchronization request_id=%" PRIu64
+                  " status=%.*s utc_unix_seconds=%" PRId64 " detail=0x%08" PRIX32,
+                  manual_request.request_id, static_cast<int>(status.size()), status.data(),
+                  manual_request.utc_unix_seconds, result.detail);
   }
   const time::WallClockSnapshot snapshot = runtime.wall_clock.snapshot(now_ms);
   web::publish_system_time(snapshot);
-  if (!changed) {
+  if (!changed || manual_processed) {
     return;
   }
   const std::string_view result = time::to_string(snapshot.last_result);
@@ -1345,9 +1371,11 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
                                     ? ESP_LOG_WARN
                                     : ESP_LOG_INFO;
   ESP_LOG_LEVEL(level, kStationLogTag,
-                "event=system_time.synchronization result=%.*s source=sntp "
+                "event=system_time.synchronization result=%.*s source=%.*s "
                 "utc_unix_seconds=%" PRId64 " detail=0x%08" PRIX32,
-                static_cast<int>(result.size()), result.data(), snapshot.utc_unix_seconds,
+                static_cast<int>(result.size()), result.data(),
+                static_cast<int>(time::to_string(snapshot.last_attempt_source).size()),
+                time::to_string(snapshot.last_attempt_source).data(), snapshot.utc_unix_seconds,
                 snapshot.last_detail);
 }
 

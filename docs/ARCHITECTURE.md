@@ -192,6 +192,17 @@ The separate `/api/time-zones` route streams sorted exact names from that same c
 Settings requests them. The browser renders a native selector; a failed catalogue read disables editing
 instead of substituting an unrestricted text field.
 
+Manual synchronization is a distinct volatile operation. Settings reads the same diagnostic snapshot, captures
+the browser's UTC Unix time only when the owner invokes “Synchronize from this browser”, and submits it through the
+ordinary Web authorization boundary. One fixed mailbox transfers the secret-free request to the station task; the
+station calls the wall-clock service, which validates years 2000..2199 and uses the target platform's
+`settimeofday()` seam. A separate operation observer reports accepted/running/succeeded/warning/failed state; NVS
+is not involved. Station composition consumes each SNTP success/failure event once, so an old network snapshot
+cannot immediately overwrite a later manual source; only a new SNTP event normally supersedes it. A future RTC
+adapter extends the service-owned writeback step. If MCU time was updated but RTC write/invalid-bit clear/readback
+fails, current-boot time remains `valid/manual`, the operation reports `system_updated_rtc_failed`, and RTC health
+stays independently visible.
+
 Weather has two deliberately separate external-data flows:
 
 ```mermaid

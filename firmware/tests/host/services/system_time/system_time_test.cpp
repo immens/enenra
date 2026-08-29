@@ -19,9 +19,19 @@ class FakePlatform final : public enenra::time::IWallClockPlatform {
     return next_result;
   }
 
+  [[nodiscard]] enenra::time::TimePlatformResult set_utc_unix_seconds(
+      const std::int64_t utc_unix_seconds) noexcept override {
+    last_utc_unix_seconds = utc_unix_seconds;
+    ++set_count;
+    return next_set_result;
+  }
+
   std::string_view last_rule;
   enenra::time::TimePlatformResult next_result{.ok = true};
+  enenra::time::TimePlatformResult next_set_result{.ok = true};
+  std::int64_t last_utc_unix_seconds{};
   std::uint32_t apply_count{};
+  std::uint32_t set_count{};
 };
 
 }  // namespace
@@ -108,4 +118,46 @@ TEST_CASE("platform failure does not replace the active time-zone name") {
   CHECK_EQ(service.snapshot(0).time_zone.view(), "Etc/UTC");
   CHECK_EQ(service.apply_time_zone("Not/AZone"),
            enenra::time::TimeZoneApplyStatus::unknown_identifier);
+}
+
+TEST_CASE("manual synchronization validates range and sets the platform clock") {
+  FakePlatform platform;
+  enenra::time::WallClockService service{platform};
+
+  CHECK_EQ(service.synchronize_manual(enenra::time::kMinimumManualUtcUnixSeconds - 1, 10).status,
+           enenra::time::ManualTimeSynchronizationStatus::invalid_time);
+  CHECK_EQ(service.synchronize_manual(enenra::time::kMaximumManualUtcUnixSeconds + 1, 20).status,
+           enenra::time::ManualTimeSynchronizationStatus::invalid_time);
+  CHECK_EQ(platform.set_count, 0U);
+
+  const auto applied =
+      service.synchronize_manual(enenra::time::kMinimumManualUtcUnixSeconds, 1'000);
+  CHECK_EQ(applied.status, enenra::time::ManualTimeSynchronizationStatus::applied);
+  CHECK_EQ(platform.last_utc_unix_seconds, enenra::time::kMinimumManualUtcUnixSeconds);
+  CHECK_EQ(platform.set_count, 1U);
+  const auto snapshot = service.snapshot(3'500);
+  CHECK_EQ(snapshot.validity, enenra::time::WallClockValidity::valid);
+  CHECK_EQ(snapshot.source, enenra::time::WallClockSource::manual);
+  CHECK_EQ(snapshot.utc_unix_seconds, enenra::time::kMinimumManualUtcUnixSeconds + 2);
+}
+
+TEST_CASE("manual platform failure preserves previously usable wall time") {
+  FakePlatform platform;
+  enenra::time::WallClockService service{platform};
+  CHECK(service.observe_synchronization({
+      .source = enenra::time::WallClockSource::sntp,
+      .utc_unix_seconds = 1'700'000'000,
+      .observed_ms = 100,
+  }));
+  platform.next_set_result = {.ok = false, .detail = 55U};
+
+  const auto failed = service.synchronize_manual(1'800'000'000, 200);
+  CHECK_EQ(failed.status, enenra::time::ManualTimeSynchronizationStatus::platform_error);
+  CHECK_EQ(failed.detail, 55U);
+  const auto snapshot = service.snapshot(300);
+  CHECK_EQ(snapshot.validity, enenra::time::WallClockValidity::valid);
+  CHECK_EQ(snapshot.source, enenra::time::WallClockSource::sntp);
+  CHECK_EQ(snapshot.last_result, enenra::time::WallClockSynchronizationResult::failed);
+  CHECK_EQ(snapshot.last_attempt_source, enenra::time::WallClockSource::manual);
+  CHECK_EQ(snapshot.last_detail, 55U);
 }

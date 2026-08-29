@@ -406,6 +406,7 @@ void NetworkRuntime::refresh_snapshot() noexcept {
   snapshot_.next_action_ms = std::min(reconnect_deadline_ms_, captive_transition_.next_action_ms());
   const NetworkPlatformDiagnostics diagnostics = platform_.diagnostics();
   snapshot_.dropped_platform_event_count = diagnostics.dropped_event_count;
+  snapshot_.sntp_event_revision = diagnostics.sntp_event_revision;
   snapshot_.sntp_source = diagnostics.sntp_source;
   snapshot_.sntp_state = diagnostics.sntp_state;
   snapshot_.last_sntp_success_unix_seconds = diagnostics.last_sntp_success_unix_seconds;

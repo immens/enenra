@@ -21,6 +21,7 @@
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/maintenance_api.h"
+#include "enenra/web/manual_time_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/network_diagnostics_api.h"
@@ -2084,4 +2085,57 @@ TEST_CASE("weather JSON hides expired numeric data") {
   CHECK(capture.body.find("\"hourly\":[]") != std::string::npos);
   CHECK(capture.body.find("\"today\"") == std::string::npos);
   CHECK(capture.body.find("99") == std::string::npos);
+}
+
+TEST_CASE("manual time request parser accepts exact bounded UTC and rejects schema errors") {
+  std::string body = R"({"utc_unix_seconds":1800000000,"client_request_id":91,)"
+                     R"("owner_password":"owner\u002Dpassword"})";
+  web::ParsedManualTimeRequest parsed{};
+  CHECK_EQ(web::parse_manual_time_request(mutable_bytes(body), parsed),
+           web::ManualTimeParseStatus::ok);
+  CHECK_EQ(parsed.utc_unix_seconds, 1'800'000'000);
+  CHECK_EQ(parsed.client_request_id, 91U);
+  CHECK_EQ(decoded_text(parsed.owner_password), "owner-password");
+
+  const auto parse = [](std::string text) {
+    web::ParsedManualTimeRequest output{};
+    return web::parse_manual_time_request(mutable_bytes(text), output);
+  };
+  CHECK_EQ(parse(R"({"utc_unix_seconds":946684799,"client_request_id":1})"),
+           web::ManualTimeParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"utc_unix_seconds":7258118400,"client_request_id":1})"),
+           web::ManualTimeParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"utc_unix_seconds":1800000000,"client_request_id":0})"),
+           web::ManualTimeParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"utc_unix_seconds":1800000000,"utc_unix_seconds":1800000001,)"
+                 R"("client_request_id":1})"),
+           web::ManualTimeParseStatus::invalid_schema);
+}
+
+TEST_CASE("manual time mailbox correlates one terminal operation and streams no secret") {
+  web::ManualTimeMailbox mailbox;
+  const web::ManualTimeSubmitResult submitted = mailbox.submit(1'800'000'000, 101U);
+  CHECK_EQ(submitted.status, web::ManualTimeSubmitStatus::accepted);
+  CHECK_EQ(mailbox.submit(1'800'000'001, 102U).status, web::ManualTimeSubmitStatus::busy);
+  CHECK(mailbox.release_to_station(submitted.request_id));
+  web::ManualTimeSubmissionRequest request{};
+  CHECK(mailbox.take(request, 1'000U));
+  CHECK_EQ(request.utc_unix_seconds, 1'800'000'000);
+  CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::running);
+  mailbox.publish_result(
+      request.request_id,
+      {.status = time::ManualTimeSynchronizationStatus::system_updated_rtc_failed, .detail = 77U},
+      1'050U);
+  CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::warning);
+
+  Capture capture;
+  CHECK_EQ(web::stream_manual_time_operation_json(mailbox.snapshot(), sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"state\":\"warning\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"system_updated_rtc_failed\"") != std::string::npos);
+  CHECK(capture.body.find("\"requested_utc_unix_seconds\":1800000000") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+
+  const web::ManualTimeSubmitResult next = mailbox.submit(1'800'000'002, 103U);
+  CHECK_EQ(next.status, web::ManualTimeSubmitStatus::accepted);
 }

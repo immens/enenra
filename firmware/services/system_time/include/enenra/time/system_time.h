@@ -38,6 +38,17 @@ enum class TimeZoneApplyStatus : std::uint8_t {
   platform_error,
 };
 
+inline constexpr std::int64_t kMinimumManualUtcUnixSeconds = 946'684'800;
+inline constexpr std::int64_t kMaximumManualUtcUnixSeconds = 7'258'118'399;
+
+enum class ManualTimeSynchronizationStatus : std::uint8_t {
+  none,
+  applied,
+  invalid_time,
+  platform_error,
+  system_updated_rtc_failed,
+};
+
 struct TimePlatformResult {
   bool ok{};
   std::uint32_t detail{};
@@ -48,6 +59,13 @@ class IWallClockPlatform {
   virtual ~IWallClockPlatform() = default;
   [[nodiscard]] virtual TimePlatformResult apply_time_zone(
       std::string_view posix_rule) noexcept = 0;
+  [[nodiscard]] virtual TimePlatformResult set_utc_unix_seconds(
+      std::int64_t utc_unix_seconds) noexcept = 0;
+};
+
+struct ManualTimeSynchronizationResult {
+  ManualTimeSynchronizationStatus status{ManualTimeSynchronizationStatus::none};
+  std::uint32_t detail{};
 };
 
 struct WallClockSnapshot {
@@ -84,6 +102,8 @@ class WallClockService final {
   explicit WallClockService(IWallClockPlatform& platform) noexcept : platform_(&platform) {}
 
   [[nodiscard]] TimeZoneApplyStatus apply_time_zone(std::string_view iana_name) noexcept;
+  [[nodiscard]] ManualTimeSynchronizationResult synchronize_manual(
+      std::int64_t utc_unix_seconds, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] bool observe_synchronization(
       const WallClockSynchronizationObservation& observation) noexcept;
   [[nodiscard]] bool observe_failure(const WallClockSynchronizationFailure& failure) noexcept;
@@ -105,5 +125,6 @@ class WallClockService final {
 [[nodiscard]] std::string_view to_string(WallClockValidity value) noexcept;
 [[nodiscard]] std::string_view to_string(WallClockSource value) noexcept;
 [[nodiscard]] std::string_view to_string(WallClockSynchronizationResult value) noexcept;
+[[nodiscard]] std::string_view to_string(ManualTimeSynchronizationStatus value) noexcept;
 
 }  // namespace enenra::time

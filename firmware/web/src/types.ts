@@ -253,6 +253,30 @@ export interface SystemTimeResponse {
   };
 }
 
+export interface ManualTimeRequest {
+  utc_unix_seconds: number;
+  client_request_id: number;
+  owner_password?: string;
+}
+
+export interface ManualTimeAcceptedResponse {
+  status: 'accepted';
+  request_id: number;
+  client_request_id: number;
+}
+
+export interface ManualTimeOperationResponse {
+  state: 'idle' | 'queued' | 'running' | 'succeeded' | 'warning' | 'failed';
+  status: 'none' | 'applied' | 'invalid_time' | 'platform_error' |
+    'system_updated_rtc_failed';
+  request_id: number;
+  client_request_id: number;
+  requested_utc_unix_seconds: number;
+  started_ms: number;
+  completed_ms: number;
+  detail: number;
+}
+
 export interface TimeZoneCatalogResponse {
   catalog_version: string;
   count: number;

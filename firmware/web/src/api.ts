@@ -4,6 +4,7 @@ import type {
   DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
   MaintenanceAcceptedResponse, MaintenanceDiagnosticsResponse, MaintenanceRequest,
+  ManualTimeAcceptedResponse, ManualTimeOperationResponse, ManualTimeRequest,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest,
   NetworkDiagnosticsResponse, NetworkProfileRequest,
   MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
@@ -74,6 +75,17 @@ export class MaintenanceMutationError extends Error {
   }
 }
 
+export class ManualTimeMutationError extends Error {
+  readonly statusCode: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(statusCode: number, retryAfterSeconds?: number) {
+    super(`Manual time request failed: HTTP ${statusCode}`);
+    this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal): Promise<Update<T>> {
   const headers = new Headers();
   if (etag) headers.set('If-None-Match', etag);
@@ -116,6 +128,11 @@ export const fetchSystemTime = (signal?: AbortSignal) =>
 
 export const fetchTimeZoneCatalog = (signal?: AbortSignal) =>
   fetchEntity<TimeZoneCatalogResponse>('/api/time-zones', undefined, signal);
+
+export const fetchManualTimeOperation = (signal?: AbortSignal) =>
+  fetchEntity<ManualTimeOperationResponse>(
+    '/api/time/synchronization-operation', undefined, signal,
+  );
 
 export const fetchDiagnosticEvents = (signal?: AbortSignal) =>
   fetchEntity<DiagnosticEventsResponse>('/api/diagnostics/events', undefined, signal);
@@ -262,6 +279,34 @@ export async function mutateMaintenance(
     );
   }
   return await response.json() as MaintenanceAcceptedResponse;
+}
+
+export async function synchronizeManualTime(
+  payload: ManualTimeRequest,
+  signal?: AbortSignal,
+): Promise<ManualTimeAcceptedResponse> {
+  const response = await fetch('/api/time/synchronize', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Enenra-Request': '1',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'same-origin',
+    signal,
+  });
+  if (!response.ok) {
+    const retryHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
+    throw new ManualTimeMutationError(
+      response.status,
+      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+    );
+  }
+  return await response.json() as ManualTimeAcceptedResponse;
 }
 
 export async function mutateOwnerPassword(

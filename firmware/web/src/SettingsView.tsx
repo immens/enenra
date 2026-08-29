@@ -7,23 +7,26 @@ import {
 import { DevicePreferencesForm } from './DevicePreferencesForm';
 import { EvaluatorProfileSettingsForm } from './EvaluatorProfileSettingsForm';
 import { MqttSettingsForm } from './MqttSettingsForm';
+import { ManualTimeSyncForm } from './ManualTimeSyncForm';
 import { NetworkSettingsForm } from './NetworkSettingsForm';
 import { PasswordInput } from './PasswordInput';
 import { WeatherSettingsForm } from './WeatherSettingsForm';
 import type {
-  ConfigurationResponse, SystemHealthResponse, TimeZoneCatalogResponse,
+  ConfigurationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
 
 interface SettingsViewProps {
   configuration?: ConfigurationResponse;
   timeZoneCatalog?: TimeZoneCatalogResponse;
   timeZoneCatalogError?: string;
+  systemTime?: SystemTimeResponse;
   error?: string;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onExpertChange: (enabled: boolean) => void;
   onAuthorityChanged: () => void;
   onConfigurationChanged: () => void;
+  onSystemTimeChanged: () => Promise<void>;
 }
 
 const passwordFailureText = (reason: unknown) => {
@@ -47,9 +50,9 @@ const passwordFailureText = (reason: unknown) => {
 };
 
 export function SettingsView({
-  configuration, timeZoneCatalog, timeZoneCatalogError, error, expert, authority,
+  configuration, timeZoneCatalog, timeZoneCatalogError, systemTime, error, expert, authority,
   onExpertChange, onAuthorityChanged,
-  onConfigurationChanged,
+  onConfigurationChanged, onSystemTimeChanged,
 }: SettingsViewProps) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string>();
@@ -171,6 +174,9 @@ export function SettingsView({
         authority={authority}
         onConfigurationChanged={onConfigurationChanged}
       />}
+
+      <ManualTimeSyncForm time={systemTime} authority={authority}
+        onTimeChanged={onSystemTimeChanged} />
 
       {configuration?.state === 'ready' && <WeatherSettingsForm
         configuration={configuration}

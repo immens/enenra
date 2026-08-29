@@ -292,6 +292,7 @@ export function DevicePreferencesForm({
         </div>
         <div class="weather-coordinate-grid">
           <label>Display label
+            <small>Required for Weather; otherwise optional.</small>
             <input value={locationName} maxlength={labelSetting.maximum_size}
               onInput={(event) => { setLocationName(event.currentTarget.value); clearResult(); }}
               disabled={disabled} />

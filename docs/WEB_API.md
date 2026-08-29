@@ -1,13 +1,14 @@
 # Private Web API
 
-Status: station/history/weather/configuration/system-health/inventory/significant-event/MQTT reads,
+Status: station/history/weather/configuration/system-health/inventory/significant-event/MQTT/time reads,
 owner-password create/replace, separate station credential and IP/time-profile transactions, generic
-non-network live-configuration mutation, MQTT settings, and inventory rescan/proposal decisions are
-implemented. Maintenance routes remain accepted contracts for later slices.
+non-network live-configuration mutation, manual wall-clock synchronization, MQTT settings, and inventory
+rescan/proposal decisions are
+implemented, including maintenance and manual-time operation observers.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
 `WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-012`, `MQTT-001` through
-`MQTT-008`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
+`MQTT-008`, `TIME-001` through `TIME-004`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
 
 ## Boundary
 
@@ -61,6 +62,7 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/network` | Implemented | Public bounded station/captive state, accepted non-secret network name, usable IPv4 context, public device naming, reconnect/failure evidence, and dropped platform-event count. It uses `Cache-Control: no-store`, has no entity tag, and contains no passphrase, verifier, BSSID, or raw driver structure. |
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
+| `GET /api/time/synchronization-operation` | Implemented | Public secret-free latest manual-time correlation, requested UTC value, monotonic timing, terminal status, and bounded platform detail. It is volatile, non-cacheable, and grants no mutation authority. |
 | `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
@@ -68,6 +70,7 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
 | Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted component diagnostics not covered by the implemented routes. |
 | `POST /api/maintenance/execute` | Implemented | Owner-authorized, explicitly confirmed, concrete-instance execution of an operation advertised by that driver. The initial allowlist contains only SPS30 `fan_cleaning`. |
+| `POST /api/time/synchronize` | Implemented | Owner-authorized, non-persistent synchronization of MCU UTC from the bundled browser through the station-owned wall-clock service. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
 because the owning service contracts, not the Web client, define their operations.
@@ -330,6 +333,56 @@ configuration transaction cannot originate a misspelled or otherwise unknown nam
 is unavailable, the current accepted value remains visible but the selector is disabled; it does not fall
 back to unrestricted text entry.
 
+### Manual wall-clock synchronization
+
+`POST /api/time/synchronize` uses the common mutation guard and owner authorization with a 256-byte body. Its exact
+request object is:
+
+```json
+{
+  "utc_unix_seconds": 1800000000,
+  "client_request_id": 601,
+  "owner_password": "<current system password>"
+}
+```
+
+`owner_password` is omitted while owner authority is open. UTC and correlation values are required exact integers;
+UTC is bounded inclusively to `946684800..7258118399` (calendar years 2000..2199), and the correlation value is
+non-zero and JSON-safe. Unknown, duplicate, missing, malformed, trailing, and over-capacity values are rejected
+before authorization. After authorization the HTTP task reserves one fixed depth-one mailbox and returns
+`202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}` before releasing the secret-free request.
+A failed response cancels the reservation. Only the station task may call the wall-clock service; the HTTP task
+cannot set platform time, modify configuration, or persist state.
+
+`GET /api/time/synchronization-operation` returns the latest volatile observer:
+
+```json
+{
+  "state": "succeeded",
+  "status": "applied",
+  "request_id": 1,
+  "client_request_id": 601,
+  "requested_utc_unix_seconds": 1800000000,
+  "started_ms": 1200,
+  "completed_ms": 1201,
+  "detail": 0
+}
+```
+
+State is `idle`, `queued`, `running`, `succeeded`, `warning`, or `failed`. Status is `none`, `applied`,
+`invalid_time`, `platform_error`, or the future-RTC warning `system_updated_rtc_failed`. That warning means the MCU
+time remains usable for the current boot while separate RTC diagnostics require attention. The observer and request
+are never persisted. A later genuinely new SNTP event normally changes the shared source to `sntp`; an unchanged
+already-consumed network snapshot cannot replay over a manual success.
+
+Settings displays the shared time in the configured IANA zone and offers only “Synchronize from this browser”. It
+captures browser UTC at activation, contains no free-form calendar editor, clears the password draft after
+submission, correlates both IDs, polls the observer at 2 Hz, and stops with an explicit result or a 15-second UI
+registration bound. Invalid input returns `400 invalid_request`; failed/missing authorization returns
+`401 authentication_failed`; throttling returns `429 too_many_requests`; an active operation returns
+`409 operation_in_progress`; bounded service failures return `503 temporarily_unavailable`; oversized input returns
+`413 request_rejected`. Common `403`/`405`/`415` mutation-guard mapping is unchanged.
+
 ## Current-state polling
 
 The visible client polls `GET /api/station` no more often than once per second. It sends the previous
@@ -349,9 +402,10 @@ Platform, MQTT, event, driver-input, and inventory diagnostics are not ordinaril
 one sequential, non-overlapping refresh pass when Diagnostics is opened and another only after explicit Refresh;
 that action also restarts the independent system-health read so the panels converge without merging their cache
 semantics. Sequential reads match ESP-IDF's synchronous HTTP task and avoid consuming all six browser sockets
-without providing parallel response work. The only exception is an accepted user-initiated inventory operation:
-its one observer is polled at 2 Hz until station-task admission, and a rescan temporarily refreshes only the inventory
-snapshot at 750 ms until a complete proposal, restart-required state, or 30-second UI bound is observed.
+without providing parallel response work. Accepted user-initiated inventory and manual-time operations poll only
+their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
+refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or 30-second UI
+bound is observed; manual time uses its separate 15-second UI registration bound.
 
 ## Implemented inventory-control transactions
 

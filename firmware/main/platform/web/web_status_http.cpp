@@ -14,6 +14,7 @@
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/maintenance_api.h"
+#include "enenra/web/manual_time_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/network_diagnostics_api.h"
@@ -69,7 +70,7 @@ constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
               kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes,
-              kMaximumMaintenanceRequestBytes});
+              kMaximumMaintenanceRequestBytes, kMaximumManualTimeRequestBytes});
 
 struct TargetState {
   history::TrendHistoryService* history{};
@@ -84,6 +85,7 @@ struct TargetState {
   StaticSemaphore_t network_configuration_mutex_storage{};
   StaticSemaphore_t inventory_control_mutex_storage{};
   StaticSemaphore_t maintenance_mutex_storage{};
+  StaticSemaphore_t manual_time_mutex_storage{};
   SemaphoreHandle_t station_mutex{};
   SemaphoreHandle_t history_mutex{};
   SemaphoreHandle_t configuration_mutex{};
@@ -93,6 +95,7 @@ struct TargetState {
   SemaphoreHandle_t network_configuration_mutex{};
   SemaphoreHandle_t inventory_control_mutex{};
   SemaphoreHandle_t maintenance_mutex{};
+  SemaphoreHandle_t manual_time_mutex{};
   const core::ConfigurationRegistry* configuration_registry{};
   core::SignificantEventRing* significant_events{};
   core::StationSnapshot latest_station{};
@@ -128,6 +131,8 @@ struct TargetState {
   InventoryControlSubmissionSnapshot request_inventory_control{};
   MaintenanceMailbox maintenance_mailbox{};
   MaintenanceSubmissionSnapshot request_maintenance{};
+  ManualTimeMailbox manual_time_mailbox{};
+  ManualTimeSubmissionSnapshot request_manual_time{};
   network::DeviceNetworkNames network_names{};
   std::array<char, kMaximumContentTypeHeaderBytes> content_type_header{};
   std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
@@ -1507,6 +1512,104 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return ESP_OK;
 }
 
+[[nodiscard]] esp_err_t manual_time_operation_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (!take(state.manual_time_mutex, kRequestLockWaitTicks)) {
+    return send_temporarily_unavailable(request);
+  }
+  state.request_manual_time = state.manual_time_mailbox.snapshot();
+  give(state.manual_time_mutex);
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_manual_time_operation_json(
+      state.request_manual_time, {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+// Parsing, authorization, receipt-first release, and ESP-IDF response macros form one atomic HTTP
+// transaction; splitting it would duplicate the secret-scrubbing and reservation cleanup paths.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] esp_err_t manual_time_synchronize_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (state.owner_credentials == nullptr) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  CapturedMutationHeaders headers{};
+  if (!capture_mutation_headers(request, state, headers)) {
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=header_bound");
+    return send_status_json(request, kHttpBadRequest, kStatusRequestRejected);
+  }
+  const WebMutationGuardStatus guard = validate_web_mutation({
+      .method_allowed = request->method == HTTP_POST,
+      .content_type = headers.content_type,
+      .request_header = headers.request_marker,
+      .host = headers.host,
+      .origin = headers.origin,
+  });
+  if (guard != WebMutationGuardStatus::ok) {
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=%s", to_string(guard));
+    return send_guard_failure(request, guard, "POST");
+  }
+
+  state.owner_credentials->scrub_plaintext(state.mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  std::span<std::uint8_t> body;
+  if (!receive_mutation_body(state, request, kMaximumManualTimeRequestBytes, body)) {
+    const char* const status_line =
+        request->content_len > static_cast<ssize_t>(kMaximumManualTimeRequestBytes)
+            ? kHttpPayloadTooLarge
+            : kHttpBadRequest;
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=body_bound");
+    return send_status_json(request, status_line, kStatusRequestRejected);
+  }
+  ParsedManualTimeRequest parsed{};
+  const ManualTimeParseStatus parsed_status = parse_manual_time_request(body, parsed);
+  if (parsed_status != ManualTimeParseStatus::ok) {
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=%s", to_string(parsed_status));
+    return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+  }
+  const WebMutationAuthorizationResult authorization =
+      authorize_web_mutation(*state.owner_credentials, parsed.owner_password, monotonic_ms());
+  if (authorization.status != WebMutationAuthorizationStatus::authorized) {
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=%s",
+             to_string(authorization.status));
+    return send_authorization_failure(request, authorization);
+  }
+
+  if (!take(state.manual_time_mutex, kRequestLockWaitTicks)) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  const ManualTimeSubmitResult submitted =
+      state.manual_time_mailbox.submit(parsed.utc_unix_seconds, parsed.client_request_id);
+  if (submitted.status != ManualTimeSubmitStatus::accepted) {
+    give(state.manual_time_mutex);
+    ESP_LOGW(kLogTag, "event=manual_time.request_rejected reason=operation_in_progress");
+    return send_status_json(request, kHttpConflict, kStatusOperationInProgress, 1U);
+  }
+  const esp_err_t response_status =
+      send_mutation_accepted(request, submitted.request_id, parsed.client_request_id);
+  const bool released = response_status == ESP_OK
+                            ? state.manual_time_mailbox.release_to_station(submitted.request_id)
+                            : state.manual_time_mailbox.cancel_submission(submitted.request_id);
+  give(state.manual_time_mutex);
+  if (!released) {
+    ESP_LOGE(kLogTag, "event=manual_time.request_release_failed request_id=%" PRIu64,
+             submitted.request_id);
+    return ESP_FAIL;
+  }
+  if (response_status != ESP_OK) {
+    ESP_LOGW(kLogTag, "event=manual_time.response_failed request_id=%" PRIu64,
+             submitted.request_id);
+    return response_status;
+  }
+  ESP_LOGI(kLogTag, "event=manual_time.request_accepted request_id=%" PRIu64, submitted.request_id);
+  return ESP_OK;
+}
+
 [[nodiscard]] esp_err_t significant_events_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   SignificantEventRequestContext context{.state = &state};
@@ -1558,11 +1661,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (state.maintenance_mutex == nullptr) {
     state.maintenance_mutex = xSemaphoreCreateMutexStatic(&state.maintenance_mutex_storage);
   }
+  if (state.manual_time_mutex == nullptr) {
+    state.manual_time_mutex = xSemaphoreCreateMutexStatic(&state.manual_time_mutex_storage);
+  }
   return state.station_mutex != nullptr && state.history_mutex != nullptr &&
          state.configuration_mutex != nullptr && state.system_health_mutex != nullptr &&
          state.weather_mutex != nullptr && state.significant_events_mutex != nullptr &&
          state.network_configuration_mutex != nullptr && state.inventory_control_mutex != nullptr &&
-         state.maintenance_mutex != nullptr;
+         state.maintenance_mutex != nullptr && state.manual_time_mutex != nullptr;
 }
 
 [[nodiscard]] bool start_http_transport(TargetState& state, history::TrendHistoryService& history,
@@ -1593,7 +1699,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 29U;
+  configuration.max_uri_handlers = 31U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1616,7 +1722,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 29> routes{{
+  const std::array<httpd_uri_t, 31> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1682,6 +1788,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .method = HTTP_GET,
        .handler = time_zone_catalog_handler,
        .user_ctx = &state},
+      {.uri = "/api/time/synchronize",
+       .method = HTTP_POST,
+       .handler = manual_time_synchronize_handler,
+       .user_ctx = &state},
+      {.uri = "/api/time/synchronization-operation",
+       .method = HTTP_GET,
+       .handler = manual_time_operation_handler,
+       .user_ctx = &state},
       {.uri = "/api/diagnostics/driver-inputs",
        .method = HTTP_GET,
        .handler = driver_input_diagnostics_handler,
@@ -1731,7 +1845,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=29 captive_fallback=redirect mutations=9");
+      "event=web_status.started connections=6 routes=31 captive_fallback=redirect mutations=10");
 }
 
 }  // namespace
@@ -1785,6 +1899,7 @@ void stop_status_server() noexcept {
   target_state.network_configuration_mailbox = {};
   target_state.inventory_control_mailbox = {};
   target_state.maintenance_mailbox = {};
+  target_state.manual_time_mailbox = {};
   target_state.network_names = {};
 }
 
@@ -1864,6 +1979,26 @@ void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept {
   }
   target_state.latest_system_time = snapshot;
   give(target_state.system_health_mutex);
+}
+
+bool take_manual_time_request(ManualTimeSubmissionRequest& output,
+                              const core::MonotonicTimeMs now_ms) noexcept {
+  if (!take(target_state.manual_time_mutex, kStationLockWaitTicks)) {
+    return false;
+  }
+  const bool available = target_state.manual_time_mailbox.take(output, now_ms);
+  give(target_state.manual_time_mutex);
+  return available;
+}
+
+void publish_manual_time_result(const std::uint64_t request_id,
+                                const time::ManualTimeSynchronizationResult& result,
+                                const core::MonotonicTimeMs now_ms) noexcept {
+  if (!take(target_state.manual_time_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.manual_time_mailbox.publish_result(request_id, result, now_ms);
+  give(target_state.manual_time_mutex);
 }
 
 void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept {

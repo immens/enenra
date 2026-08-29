@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { ConfigurationMutationError, mutateConfiguration } from './api';
 import { createClientRequestId } from './clientRequestId';
@@ -135,12 +135,17 @@ export function EvaluatorProfileSettingsForm({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const acknowledgedRevision = useRef<number>();
 
   useEffect(() => {
+    const preserveAcknowledgement = acknowledgedRevision.current === configuration.revision;
+    acknowledgedRevision.current = undefined;
     setDraft(active === undefined ? undefined : cloneProfile(active));
     setOwnerPassword('');
-    setMessage(undefined);
-    setFailure(undefined);
+    if (!preserveAcknowledgement) {
+      setMessage(undefined);
+      setFailure(undefined);
+    }
   }, [configuration.revision]);
 
   const dirty = useMemo(() => active !== undefined && draft !== undefined &&
@@ -253,6 +258,7 @@ export function EvaluatorProfileSettingsForm({
     if (operation.state === 'succeeded') {
       setFailure(undefined);
       setMessage('Evaluator profile applied. Its windows and pending transitions restarted.');
+      acknowledgedRevision.current = operation.resulting_revision;
       onConfigurationChanged();
       return;
     }

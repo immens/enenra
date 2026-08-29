@@ -21,6 +21,7 @@
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/maintenance_api.h"
+#include "enenra/web/manual_time_api.h"
 #include "enenra/web/network_configuration_api.h"
 
 namespace enenra::web {
@@ -74,6 +75,15 @@ void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
 
 /// Replaces the latest bounded shared wall-clock snapshot used by diagnostics clients.
 void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept;
+
+/// Moves one authorized manual-UTC request into station-task ownership.
+[[nodiscard]] bool take_manual_time_request(ManualTimeSubmissionRequest& output,
+                                            core::MonotonicTimeMs now_ms) noexcept;
+
+/// Publishes the terminal result of the matching station-owned manual-time operation.
+void publish_manual_time_result(std::uint64_t request_id,
+                                const time::ManualTimeSynchronizationResult& result,
+                                core::MonotonicTimeMs now_ms) noexcept;
 
 /// Replaces the latest coherent weather snapshot copied by the Web adapter.
 void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;

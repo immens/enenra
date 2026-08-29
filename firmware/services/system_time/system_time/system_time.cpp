@@ -24,6 +24,31 @@ TimeZoneApplyStatus WallClockService::apply_time_zone(const std::string_view ian
   return TimeZoneApplyStatus::applied;
 }
 
+ManualTimeSynchronizationResult WallClockService::synchronize_manual(
+    const std::int64_t utc_unix_seconds, const core::MonotonicTimeMs now_ms) noexcept {
+  if (utc_unix_seconds < kMinimumManualUtcUnixSeconds ||
+      utc_unix_seconds > kMaximumManualUtcUnixSeconds) {
+    return {.status = ManualTimeSynchronizationStatus::invalid_time};
+  }
+
+  const TimePlatformResult applied = platform_->set_utc_unix_seconds(utc_unix_seconds);
+  if (!applied.ok) {
+    static_cast<void>(observe_failure({
+        .source = WallClockSource::manual,
+        .detail = applied.detail,
+        .observed_ms = now_ms,
+    }));
+    return {.status = ManualTimeSynchronizationStatus::platform_error, .detail = applied.detail};
+  }
+
+  static_cast<void>(observe_synchronization({
+      .source = WallClockSource::manual,
+      .utc_unix_seconds = utc_unix_seconds,
+      .observed_ms = now_ms,
+  }));
+  return {.status = ManualTimeSynchronizationStatus::applied};
+}
+
 bool WallClockService::observe_synchronization(
     const WallClockSynchronizationObservation& observation) noexcept {
   if (observation.source == WallClockSource::none || observation.utc_unix_seconds < 0) {
@@ -118,6 +143,22 @@ std::string_view to_string(const WallClockSynchronizationResult value) noexcept 
       return "success";
     case WallClockSynchronizationResult::failed:
       return "failed";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const ManualTimeSynchronizationStatus value) noexcept {
+  switch (value) {
+    case ManualTimeSynchronizationStatus::none:
+      return "none";
+    case ManualTimeSynchronizationStatus::applied:
+      return "applied";
+    case ManualTimeSynchronizationStatus::invalid_time:
+      return "invalid_time";
+    case ManualTimeSynchronizationStatus::platform_error:
+      return "platform_error";
+    case ManualTimeSynchronizationStatus::system_updated_rtc_failed:
+      return "system_updated_rtc_failed";
   }
   return "unknown";
 }

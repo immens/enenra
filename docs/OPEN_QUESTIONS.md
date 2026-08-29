@@ -57,13 +57,14 @@ live/reset semantics закрыты в `DEC-156`. Build-time source
 priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
-defaults и manual-time-setting operation surface. `system.time_zone` уже принят как ordinary/non-secret/live
+defaults. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation
+(`DEC-157`, `TIME-004`), а не setting. `system.time_zone` уже принят как ordinary/non-secret/live
 IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
 Common location уже зафиксирован как ordinary/non-secret/live `system.location.latitude`,
 `system.location.longitude` и `system.location.label` до 96 valid UTF-8 bytes с empty default;
 Weather владеет только `enabled` и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`,
-`DEC-141`, `DEC-147`). Для system time остаётся manual-time-setting operation contract; geocoding
-suggestion не может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
+`DEC-141`, `DEC-147`). Geocoding suggestion не может применяться без явного подтверждения
+(`DEC-137`, `DEC-140`).
 
 ## P1 — maintenance and local recovery controls
 

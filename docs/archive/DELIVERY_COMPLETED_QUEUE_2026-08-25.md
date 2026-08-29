@@ -4,6 +4,12 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [WEB-LOCATION-TIME-COPY-01](WEB_LOCATION_TIME_COPY_01_2026-08-29.md) | Conditional Weather display-label prerequisite and acronym-correct SNTP presentation |
+| [EVALUATOR-PROFILE-TARGET-VERIFY-01](EVALUATOR_PROFILE_TARGET_VERIFY_01_2026-08-29.md) | Revision-aware success feedback, live bounded profile apply/exact restore, and target acceptance |
+| [MANUAL-TIME-TARGET-VERIFY-01](MANUAL_TIME_TARGET_VERIFY_01_2026-08-29.md) | Flashed and live-verified authorized browser UTC, observer completion, password clearing, and stale-SNTP replay protection |
+| [PHASE7-CLOSURE-AUDIT-01](PHASE7_CLOSURE_AUDIT_01_2026-08-29.md) | Requirement-linked closure map, mandatory-composition SRS correction, and next hardware test |
+| [MANUAL-TIME-SYNC-01](MANUAL_TIME_SYNC_01_2026-08-29.md) | Authorized non-persistent browser-to-system UTC synchronization with consume-once SNTP events |
+| [EVALUATOR-PROFILE-01](EVALUATOR_PROFILE_01_2026-08-29.md) | Transactional fixed-size expert Room-condition profile and complete Web editor |
 | CLEAN-DEAD-PROCESSES-01 | Removed unreachable inventory/configuration erase contracts, evaluator runtime-reset seam, and redundant MAC-suffix helper without changing product behavior |
 | [REQ-FACTORY-RESET-UX-01](REQ_FACTORY_RESET_UX_01_2026-08-29.md) | Bootloader-owned active-low GPIO8 project-data reset, obsolete runtime erase removal, and target acceptance |
 | REQ-DATA-STABILIZATION-01 | Unsmoothed one-observation-once canonical path and fixed browser-owned Web cadence (`DEC-153`) |
