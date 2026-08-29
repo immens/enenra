@@ -64,9 +64,10 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
+| `GET /api/diagnostics/maintenance` | Implemented | Public secret-free operation capabilities, current per-device maintenance state, and latest correlated control result. It uses `Cache-Control: no-store`, has no entity tag, and grants no mutation authority. |
 | `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
 | Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted component diagnostics not covered by the implemented routes. |
-| `/api/maintenance/*` | Planned | Public supported-operation/state/result descriptions; reading capability does not authorize execution. |
+| `POST /api/maintenance/execute` | Implemented | Owner-authorized, explicitly confirmed, concrete-instance execution of an operation advertised by that driver. The initial allowlist contains only SPS30 `fan_cleaning`. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
 because the owning service contracts, not the Web client, define their operations.
@@ -78,12 +79,13 @@ because the owning service contracts, not the Web client, define their operation
 `timestamp_ms`; stable `category`, `severity`, and `event` names; nullable current/previous/preferred device
 identities; nullable capability and lifecycle transition; common symbolic operation status/context plus
 numeric detail; and a reconciliation count object only for inventory enrollment/reconciliation records.
-Unused typed fields are JSON `null`, not ambiguous sentinel strings. The bundled Diagnostics view may
+Unused typed fields are JSON `null`, not ambiguous sentinel strings. Maintenance records additionally carry the
+typed `operation`. The bundled Diagnostics view may
 reverse the bounded array to show the newest event first and may join a device identity to the current
 `StationModel`; firmware event ownership and meaning do not move into the client.
 
-The current event vocabulary distinguishes lifecycle, recovery, inventory, source selection, and future
-maintenance outcomes. In particular, `source.fallback` and `source.restored` name canonical-selection
+The current event vocabulary distinguishes lifecycle, recovery, inventory, source selection, and maintenance
+outcomes. In particular, `source.fallback` and `source.restored` name canonical-selection
 changes independently of `sensor.state_changed`, `sensor.failed`, or `inventory.device_unavailable`.
 Measurement samples, repeated ordinary acquisition failures below a lifecycle transition, and raw
 competing values do not enter this ring.
@@ -368,6 +370,46 @@ refreshes the authoritative inventory: an advanced generation confirms acceptanc
 confirms Keep-current, and a complete proposal confirms rescan. Ambiguous combinations remain explicit failures rather
 than inferred success. Accept replaces the complete record atomically; Keep-current discards only the RAM proposal and
 preserves the former generation. Neither action is live hot-plug adoption.
+
+## Implemented sensor-maintenance transaction
+
+`GET /api/diagnostics/maintenance` joins one station-task-owned capability snapshot with the same current
+`StationSnapshot` device identities and health used by presentation. Until both are available it returns
+`{"state":"startup","captured_ms":0,"devices":[],...}`. A ready response contains one `devices[]` record per
+live driver with identity, `operations[]`, and current `maintenance`: eligibility, operation, state, common typed
+result, and monotonic request/start/completion/deadline times. Drivers that advertise no operation remain explicit
+and the bundled client filters them from action controls. The top-level `control` object is the latest volatile
+correlated submission with `idle`, `queued`, `accepted`, `running`, `succeeded`, `failed`, `busy`, or `unavailable`
+state. The response contains no owner password, persisted history, calibration data, or raw measurement.
+
+`POST /api/maintenance/execute` uses the common mutation guard, system-password authorization, a 512-byte body
+limit, and this exact request shape:
+
+```json
+{
+  "instance": "0xA123B456C789DEF0",
+  "operation": "fan_cleaning",
+  "client_request_id": 401,
+  "owner_password": "<current system password>"
+}
+```
+
+`owner_password` is omitted while authority is open. `instance` is exactly `0x` plus 16 hexadecimal digits;
+the client correlation value is non-zero and JSON-safe. Unknown, duplicate, missing, trailing, invalid-operation,
+and over-capacity input is rejected. Authorization reserves one depth-one mailbox and returns
+`202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}` before releasing the typed request to
+the station task. Failed response transmission cancels the reservation. Only station orchestration routes the
+request to the matching live driver; the HTTP task cannot invoke a sensor or infer eligibility.
+
+The current allowlist contains only SPS30 `fan_cleaning`. The bundled Diagnostics client requires an explicit
+confirmation immediately before submission, clears its password draft after transmission, correlates both IDs,
+and polls the read route until a terminal result. Accepted cleaning pauses SPS30 acquisition for the manufacturer
+ten-second interval and succeeds only after a fresh validated frame; ordinary metrics age naturally. The operation
+and its significant events are volatile and never enter NVS. Invalid input returns `400 invalid_request`;
+failed/missing authorization returns `401 authentication_failed`; throttling returns `429 too_many_requests`;
+an active submission returns `409 operation_in_progress`; bounded service failures return
+`503 temporarily_unavailable`; oversized input returns `413 request_rejected`. Common `403`/`405`/`415`
+mutation-guard mapping is unchanged.
 
 ## Implemented owner-password transactions
 
@@ -703,9 +745,12 @@ Wire-level status, reason, capability, and unit values remain stable machine ide
 maps them through its frontend-owned presentation catalogue: closed weather state/freshness vocabularies are
 exhaustive TypeScript maps; metric names and canonical unit symbols have one shared source for tiles, diagnostics,
 settings, and charts; metric cards prefer a specific non-`none` quality reason over the generic quality label; and
-extensible diagnostic identifiers use a readable acronym-aware fallback. For example,
+extensible diagnostic identifiers use a readable acronym-aware fallback. System, Network, MQTT, and Weather
+diagnostic states additionally share one exhaustive semantic-tone map: disabled is neutral, ordinary dependency or
+connection work is progress, degraded/stale/unconfigured is warning, usable is healthy, and terminal failure is
+failure. The wire state and visible label remain explicit, so tone is never the sole encoding. For example,
 `degraded/accuracy_not_guaranteed` is presented as `Accuracy limited`, not as a device fault. This layer changes no
-API value, CSS state selector, measurement value, unit conversion, or assessment rule.
+API value, measurement value, unit conversion, or assessment rule.
 
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full

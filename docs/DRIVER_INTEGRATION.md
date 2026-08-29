@@ -1,6 +1,6 @@
 # Sensor-driver integration contract
 
-Last updated: 2026-08-22
+Last updated: 2026-08-29
 
 [Architecture](ARCHITECTURE.md) shows how the station discovers drivers, reads sensors
 and sends compensation inputs back to them.
@@ -47,6 +47,13 @@ a family absent from manufacturer taxonomy; such a component lists the supported
 family-level protocol helper may coexist with a model-specific provider without registering the other
 family variants.
 
+User-invokable maintenance is opt-in per operation, not implied by implementing `ISensorDriver::maintain()`.
+A driver advertises only operations separately accepted by the SRS and manufacturer audit. For each advertised
+operation, its README and tests must fix valid lifecycle/mode prerequisites, acquisition exclusion, timing/deadline,
+success evidence, exact failure mapping, recovery, retry policy, persistence/NVM behavior, and whether presentation
+must react. An empty operation span is the complete unsupported contract. Station/Web code routes typed operations
+by concrete instance and must not contain a sensor-family branch or expose an unadvertised enum value as an action.
+
 Instead, validation remains linear:
 
 1. Every driver has deterministic host protocol/provider/driver tests through the common contracts.
@@ -77,11 +84,11 @@ family therefore requires no model-specific composition expression and cannot di
 | `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `ENENRA_DRIVER_*` flag, hidden conditional `ENENRA_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `ENENRA_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
 | `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_ENENRA_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
 | `firmware/drivers/<family>/include/enenra/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
-| `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; separate hard protocol/admissible-domain failures from accepted manufacturer accuracy/performance caveats; assign initial metric quality in the driver; map every known failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
+| `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; separate hard protocol/admissible-domain failures from accepted manufacturer accuracy/performance caveats; assign initial metric quality in the driver; map every known failure to a specific common status and operation context; propagate the fixed-size native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; advertise only accepted maintenance operations and keep their non-blocking state/result in the common diagnostic; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
 | `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_ENENRA_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
-| `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, maintenance rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
+| `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, non-zero fake native transport-detail retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping, exact advertised maintenance success/busy/unavailable/failure/timeout behavior or empty-span rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
 | `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, official implementation/revision audit or explicit absence, compared surface, deliberate differences, manufacturer-code provenance, supported family variants, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
@@ -101,9 +108,9 @@ second manual list.
    endpoint/bus profile in `station_profile.h`, and explicit default/
    no-sensors selections.
 4. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
-   non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, and either
-   the safe manufacturer status/error path or evidence that automatic status/self-test access is unsupported
-   or disruptive.
+   non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, exact advertised
+   maintenance behavior or empty-span rejection, and either the safe manufacturer status/error path or evidence
+   that automatic status/self-test access is unsupported or disruptive.
 5. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
 6. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.

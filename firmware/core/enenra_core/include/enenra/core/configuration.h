@@ -220,7 +220,6 @@ class IConfigurationStorage {
       std::span<std::uint8_t> output) noexcept = 0;
   [[nodiscard]] virtual ConfigurationStorageResult write(
       std::span<const std::uint8_t> bytes) noexcept = 0;
-  [[nodiscard]] virtual ConfigurationStorageResult erase_domain() noexcept = 0;
 };
 
 enum class ConfigurationLoadStatus : std::uint8_t {

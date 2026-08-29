@@ -649,6 +649,7 @@ static capability catalog and are not repeated in each metric instance.
 | Device health | `DriverDiagnosticSnapshot`, `OperationError`, and `DiagnosticEvent` | Concrete driver owns lifecycle and optional manufacturer-status state; operation returns at most two bounded events | Typed transport/protocol/validation/lifecycle evidence and safe device-reported faults, separate from environmental quality |
 | Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
 | Inventory diagnostics | `InventoryDiagnosticsSnapshot` | Station task builds one self-contained profile-sized value from repository, complete observed set, reconciliation, and `SystemControlSnapshot`; presentation receives value copies | Read-only accepted/current-or-proposed identities and per-device match state without discovery, persistence, or mutation authority |
+| Sensor maintenance | `MaintenanceOperation`, driver-owned `MaintenanceDiagnostic`, and compact `MaintenanceDiagnosticsSnapshot` | Concrete driver owns eligibility/progress/result; station task serializes one typed concrete-instance request and publishes capability copies/events | Explicit allowlisted operation control without persistence, raw measurement ownership, or family-specific upper-layer branches |
 | Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor, and action |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
@@ -715,6 +716,8 @@ classDiagram
         +start(now) DriverOperationResult
         +service(now) DriverOperationResult
         +update_input(update, now) DriverInputResult
+        +maintenance_operations() span
+        +maintain(operation, now) OperationStatus
         +diagnostics() DriverDiagnosticSnapshot
         +shutdown(now) DriverOperationResult
     }
@@ -831,6 +834,22 @@ The first such episode, and a later change in its affected-channel mask, emits a
 `measurement_accuracy_not_guaranteed` warning; identical contiguous repeats are suppressed using only
 volatile driver state and never enter lifecycle recovery.
 
+Maintenance is a separate typed control path over the same driver boundary, not a special measurement or
+presentation state. Each `ISensorDriver` advertises a fixed operation span and owns its current
+`MaintenanceDiagnostic`; unsupported drivers advertise an empty span. The generic core router accepts one concrete
+instance and operation, verifies that advertisement, and invokes only the matching driver. A depth-one Web mailbox
+hands an authorized request to serialized station orchestration; the HTTP task never calls a driver. Station
+orchestration records admission/progress/terminal transitions, publishes a compact capability snapshot, and appends
+typed volatile significant events. The Web read joins those capabilities with identity and current health already
+present in `StationSnapshot`, avoiding a second full device snapshot. Driver state remains the authority for whether
+acquisition is excluded, when a result is terminal, and how ordinary recovery begins.
+
+For SPS30 `fan_cleaning`, the driver issues command `0x5607` once in Measurement-Mode, waits ten seconds without
+ordinary acquisition, and then resumes data-ready polling. Success requires a fresh validated frame; a 15-second
+deadline enters ordinary SPS30 recovery, while an immediate command transport failure resumes acquisition without
+blind retry. Existing canonical values only age and become stale. No maintenance progress or event is persisted,
+and neither environmental attention nor RGB/SSD1306 presentation interprets cleaning as a sensor fault.
+
 `Aggregator`, `SensorProviderRegistry`, `DriverInputGraph`, `EvaluatorPipeline`, and `StationRuntime` are
 also not subclasses of a framework base. They are cohesive fixed-storage services composed directly
 because the current product has no accepted runtime substitution need at those seams.
@@ -843,6 +862,7 @@ because the current product has no accepted runtime substitution need at those s
 | I2C, provider, runtime-driver, input, lifecycle-operation contracts | [`firmware/core/enenra_core/include/enenra/core/sensor_driver.h`](../firmware/core/enenra_core/include/enenra/core/sensor_driver.h) |
 | Positive-match provider registry | [`firmware/core/enenra_core/include/enenra/core/sensor_registry.h`](../firmware/core/enenra_core/include/enenra/core/sensor_registry.h) |
 | Common lifecycle policy helper | [`firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h`](../firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h) |
+| Typed maintenance capabilities, concrete-instance routing, and bounded diagnostics | [`firmware/core/enenra_core/include/enenra/core/maintenance.h`](../firmware/core/enenra_core/include/enenra/core/maintenance.h) |
 | Canonical source selection | [`firmware/core/enenra_core/include/enenra/core/aggregator.h`](../firmware/core/enenra_core/include/enenra/core/aggregator.h) |
 | Driver-input graph and dispatch | [`firmware/core/enenra_core/include/enenra/core/driver_input.h`](../firmware/core/enenra_core/include/enenra/core/driver_input.h) |
 | Evaluator interface and DAG | [`firmware/core/enenra_core/include/enenra/core/evaluator.h`](../firmware/core/enenra_core/include/enenra/core/evaluator.h) |
@@ -971,12 +991,16 @@ second sensor pipeline or a new owner of station truth:
   display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
   persist measurements;
 - a mandatory significant-event service owns one 32-record volatile ring. Station orchestration appends
-  typed lifecycle/recovery, inventory, and canonical source-selection transitions at their existing
-  ownership boundaries; the accepted maintenance outcome vocabulary shares the same contract when a
-  maintenance operation is later promoted. Full capacity overwrites the oldest record and increments a
+  typed lifecycle/recovery, inventory, canonical source-selection, and accepted maintenance transitions at their
+  existing ownership boundaries. Full capacity overwrites the oldest record and increments a
   saturating observable counter. The target Web adapter serializes append and short snapshot/item copies
   with one static mutex, releases it before socket I/O, and aborts a response whose captured revision is
   changed by a concurrent event;
+- one depth-one maintenance mailbox carries a concrete instance, typed advertised operation, and correlation
+  metadata from the guarded Web handler to the station task. The station task serializes admission against rescan,
+  routes through the common driver contract, and mirrors driver-owned progress into secret-free diagnostics and
+  volatile events. No generic command registry, maintenance task, persistent history, or model-specific HTTP branch
+  exists;
 - the station task also owns one profile-sized `InventoryDiagnosticsSnapshot`. It publishes only complete
   accepted and observed sets: a controlled rescan changes the copied control state while discovery is in
   progress, then replaces the observation with the complete proposal after discovery. The Web adapter takes a
@@ -1204,8 +1228,12 @@ compressed assets and fixed adapter/service state. Exact payload schemas and res
 
 Stable API identifiers remain machine-facing. One frontend presentation catalogue supplies intentional metric,
 unit, weather-state, freshness, and metric-quality-reason labels plus an acronym-aware fallback for extensible
-diagnostic tokens. A metric card prefers its specific caveat over the generic quality label, while the raw quality
-continues to drive CSS/state semantics. The catalogue does not alter wire values, conversions, or evaluator meaning.
+diagnostic tokens. It also exhaustively maps System, Network, MQTT, and Weather service states onto the shared
+human-facing tones `neutral`, `healthy`, `progress`, `warning`, and `failure`; equivalent disabled services therefore
+cannot acquire different urgency merely because their cards have different owners. A metric card prefers its
+specific caveat over the generic quality label, while raw metric quality continues to drive metric CSS/state
+semantics. The catalogue does not alter wire values, conversions, evaluator meaning, or the explicit text that keeps
+state distinguishable without color.
 
 The connected release deliberately uses a narrow owner-controlled security boundary. In the implemented
 protected build path, secret-setting NVS is initialized through the ESP32-S3 HMAC security provider with

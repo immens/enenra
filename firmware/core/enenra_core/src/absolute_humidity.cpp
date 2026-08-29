@@ -153,6 +153,4 @@ EvaluationStatus AbsoluteHumidityEvaluator::evaluate(
   return outputs.push_back(derived) ? EvaluationStatus::ok : EvaluationStatus::capacity_exceeded;
 }
 
-void AbsoluteHumidityEvaluator::reset() noexcept {}
-
 }  // namespace enenra::core

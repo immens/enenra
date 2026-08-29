@@ -631,10 +631,10 @@ EvaluationStatus AttentionEvaluator::evaluate(
 
 void AttentionEvaluator::configure(const AttentionProfile profile) noexcept {
   profile_ = profile;
-  reset();
+  reset_state();
 }
 
-void AttentionEvaluator::reset() noexcept {
+void AttentionEvaluator::reset_state() noexcept {
   co2_tracker_.reset();
   pm2_5_tracker_.reset();
   pm10_tracker_.reset();

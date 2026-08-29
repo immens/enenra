@@ -4,6 +4,7 @@
 #include "sdkconfig.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstddef>
@@ -24,12 +25,15 @@ constexpr std::uint16_t kReadMeasurementCommand = 0x0300;
 constexpr std::uint16_t kReadProductTypeCommand = 0xD002;
 constexpr std::uint16_t kReadSerialNumberCommand = 0xD033;
 constexpr std::uint16_t kReadDeviceStatusCommand = 0xD206;
+constexpr std::uint16_t kStartFanCleaningCommand = 0x5607;
 constexpr std::uint16_t kFloatOutputFormat = 0x0300;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 20;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 30'000;
 constexpr core::MonotonicTimeMs kFreshnessMs = 3'000;
 constexpr core::MonotonicTimeMs kFailedReprobeMs = 300'000;
+constexpr core::MonotonicTimeMs kFanCleaningDurationMs = 10'000;
+constexpr core::MonotonicTimeMs kFanCleaningCompletionTimeoutMs = 15'000;
 
 constexpr core::DriverTimingProfile kTimingProfile{
     .readiness_poll_ms = kMeasurementIntervalMs,
@@ -42,6 +46,8 @@ constexpr core::DriverTimingProfile kTimingProfile{
 };
 
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddress}});
+constexpr auto kMaintenanceOperations =
+    std::to_array<core::MaintenanceOperation>({core::MaintenanceOperation::fan_cleaning});
 constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::pm_mass_concentration_1_0, "sps30.pm_mass_concentration_1_0",
      core::ValueType::float32, kFreshnessMs, 30'000, "sensirion_sps30_datasheet_v2"},
@@ -217,9 +223,47 @@ core::DriverOperationResult Sps30Driver::service(const core::MonotonicTimeMs now
   if (now_ms < next_action_ms_) {
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
+  if (maintenance_requested_ && phase_ == Phase::normal_poll) {
+    return start_fan_cleaning(now_ms);
+  }
+  if (phase_ == Phase::maintenance_cleaning_wait) {
+    if (now_ms >= maintenance_.deadline_ms) {
+      return fail_maintenance_and_recover(
+          core::operation_error(core::OperationStatus::timeout,
+                                core::OperationContext::maintenance),
+          now_ms);
+    }
+    phase_ = Phase::normal_poll;
+    next_action_ms_ = now_ms;
+    return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+  }
   if (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
       phase_ == Phase::normal_measurement_response) {
-    return service_normal(now_ms);
+    core::DriverOperationResult result = service_normal(now_ms);
+    if (maintenance_.state == core::MaintenanceState::running && phase_ == Phase::normal_poll &&
+        now_ms >= maintenance_.deadline_ms) {
+      if (result.status == core::OperationStatus::ok && !result.metrics.empty()) {
+        maintenance_.state = core::MaintenanceState::succeeded;
+        maintenance_.last_result =
+            core::operation_error(core::OperationStatus::ok, core::OperationContext::maintenance);
+        maintenance_.completed_ms = now_ms;
+      } else {
+        return fail_maintenance_and_recover(
+            core::operation_error(core::OperationStatus::timeout,
+                                  core::OperationContext::maintenance),
+            now_ms);
+      }
+    } else if (maintenance_.state == core::MaintenanceState::running &&
+               result.status == core::OperationStatus::ok && !result.metrics.empty()) {
+      maintenance_.state = core::MaintenanceState::succeeded;
+      maintenance_.last_result =
+          core::operation_error(core::OperationStatus::ok, core::OperationContext::maintenance);
+      maintenance_.completed_ms = now_ms;
+    } else if (maintenance_requested_ && phase_ == Phase::normal_poll) {
+      next_action_ms_ = now_ms;
+      result.next_action_ms = next_action_ms_;
+    }
+    return result;
   }
   return service_recovery(now_ms);
 }
@@ -227,18 +271,49 @@ core::DriverOperationResult Sps30Driver::service(const core::MonotonicTimeMs now
 core::DriverDiagnosticSnapshot Sps30Driver::diagnostics() const noexcept {
   core::DriverDiagnosticSnapshot snapshot = lifecycle_.diagnostics();
   snapshot.device_status = device_status_;
+  snapshot.maintenance = maintenance_;
+  snapshot.maintenance.available =
+      lifecycle_.state() == core::DriverState::operational && !maintenance_requested_ &&
+      !maintenance_needs_fresh_measurement_ &&
+      maintenance_.state != core::MaintenanceState::accepted &&
+      maintenance_.state != core::MaintenanceState::running &&
+      (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
+       phase_ == Phase::normal_measurement_response);
   return snapshot;
 }
 
 std::span<const core::MaintenanceOperation> Sps30Driver::maintenance_operations() const noexcept {
-  return {};
+  return kMaintenanceOperations;
 }
 
 core::OperationStatus Sps30Driver::maintain(const core::MaintenanceOperation operation,
                                             const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
+  if (operation != core::MaintenanceOperation::fan_cleaning) {
+    return core::OperationStatus::unsupported;
+  }
+  if (maintenance_requested_ || maintenance_.state == core::MaintenanceState::accepted ||
+      maintenance_.state == core::MaintenanceState::running) {
+    return core::OperationStatus::busy;
+  }
+  if (maintenance_needs_fresh_measurement_) {
+    return core::OperationStatus::not_ready;
+  }
+  if (bus_ == nullptr || lifecycle_.state() != core::DriverState::operational ||
+      (phase_ != Phase::normal_poll && phase_ != Phase::normal_ready_response &&
+       phase_ != Phase::normal_measurement_response)) {
+    return core::OperationStatus::invalid_state;
+  }
+  maintenance_requested_ = true;
+  maintenance_needs_fresh_measurement_ = true;
+  maintenance_ = {
+      .operation = operation,
+      .state = core::MaintenanceState::accepted,
+      .last_result = core::operation_error(core::OperationStatus::pending,
+                                           core::OperationContext::maintenance),
+      .requested_ms = now_ms,
+  };
+  next_action_ms_ = std::min(next_action_ms_, now_ms);
+  return core::OperationStatus::pending;
 }
 
 core::DriverOperationResult Sps30Driver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
@@ -276,7 +351,55 @@ void Sps30Driver::reset_instance() noexcept {
   device_status_.supported = true;
   device_status_.last_read_error = core::operation_error(core::OperationStatus::not_ready,
                                                          core::OperationContext::device_status);
+  maintenance_ = {
+      .operation = core::MaintenanceOperation::none,
+      .state = core::MaintenanceState::idle,
+      .last_result =
+          core::operation_error(core::OperationStatus::ok, core::OperationContext::maintenance),
+  };
+  maintenance_requested_ = false;
+  maintenance_needs_fresh_measurement_ = false;
   metrics_.clear();
+}
+
+core::DriverOperationResult Sps30Driver::start_fan_cleaning(
+    const core::MonotonicTimeMs now_ms) noexcept {
+  maintenance_requested_ = false;
+  const core::OperationError error = core::map_io_error(write_command(kStartFanCleaningCommand),
+                                                        core::OperationContext::maintenance);
+  if (error.status != core::OperationStatus::ok) {
+    maintenance_.state = core::MaintenanceState::failed;
+    maintenance_.last_result = error;
+    maintenance_.completed_ms = now_ms;
+    phase_ = Phase::normal_poll;
+    next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
+    return {.status = error.status, .next_action_ms = next_action_ms_};
+  }
+  maintenance_.state = core::MaintenanceState::running;
+  maintenance_.last_result =
+      core::operation_error(core::OperationStatus::pending, core::OperationContext::maintenance);
+  maintenance_.started_ms = now_ms;
+  maintenance_.deadline_ms =
+      core::monotonic_deadline_after(maintenance_.requested_ms, kFanCleaningCompletionTimeoutMs);
+  phase_ = Phase::maintenance_cleaning_wait;
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, kFanCleaningDurationMs);
+  return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+}
+
+core::DriverOperationResult Sps30Driver::fail_maintenance_and_recover(
+    const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  maintenance_requested_ = false;
+  maintenance_.state = core::MaintenanceState::failed;
+  maintenance_.last_result = error;
+  maintenance_.completed_ms = now_ms;
+  const core::RecoveryDirective recovery = lifecycle_.begin_recovery(error);
+  reprobe_mode_ = false;
+  phase_ = Phase::recovery_wait;
+  next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
+  core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
+  static_cast<void>(result.events.push_back(error_event(
+      now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
+  return result;
 }
 
 core::DriverOperationResult Sps30Driver::service_normal(
@@ -504,6 +627,7 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
     lifecycle_.measurement_accepted(now_ms);
   }
   phase_ = Phase::normal_poll;
+  maintenance_needs_fresh_measurement_ = false;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
 
   const std::uint16_t accuracy_mask = sps30::accuracy_not_guaranteed_mask(measurement);
@@ -555,6 +679,13 @@ core::DriverOperationResult Sps30Driver::acquisition_error(
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
     result.next_action_ms = next_action_ms_;
     return result;
+  }
+  if (maintenance_requested_ || maintenance_.state == core::MaintenanceState::accepted ||
+      maintenance_.state == core::MaintenanceState::running) {
+    maintenance_requested_ = false;
+    maintenance_.state = core::MaintenanceState::failed;
+    maintenance_.last_result = error;
+    maintenance_.completed_ms = now_ms;
   }
   reprobe_mode_ = false;
   phase_ = Phase::recovery_wait;

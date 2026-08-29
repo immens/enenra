@@ -300,7 +300,7 @@ TEST_CASE("attention evaluator applies comfort recovery margins") {
            ConditionLevel::fair);
 }
 
-TEST_CASE("attention evaluator applies timed hysteresis and reset") {
+TEST_CASE("attention evaluator applies timed hysteresis and resets on profile configuration") {
   AttentionEvaluator evaluator;
   CHECK_EQ(evaluator.evaluate(inputs(700.0F), 0).co2.level, ConditionLevel::good);
   CHECK_EQ(evaluator.evaluate(inputs(1'200.0F), 1).co2.level, ConditionLevel::good);
@@ -313,7 +313,8 @@ TEST_CASE("attention evaluator applies timed hysteresis and reset") {
   CHECK_EQ(evaluator.evaluate(inputs(900.0F), 321'000).co2.level, ConditionLevel::fair);
 
   static_cast<void>(evaluator.evaluate(inputs(1'600.0F), 321'001));
-  evaluator.reset();
+  const auto profile = evaluator.profile();
+  evaluator.configure(profile);
   CHECK_EQ(evaluator.evaluate(inputs(1'600.0F), 321'002).co2.level, ConditionLevel::very_poor);
 }
 

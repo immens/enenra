@@ -63,11 +63,12 @@ class AttentionEvaluator final : public IEvaluator {
       BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept override;
   /// Replaces the startup profile and clears all transition history.
   void configure(AttentionProfile profile) noexcept;
-  void reset() noexcept override;
   [[nodiscard]] const AttentionSnapshot& last_snapshot() const noexcept { return last_snapshot_; }
   [[nodiscard]] const AttentionProfile& profile() const noexcept { return profile_; }
 
  private:
+  void reset_state() noexcept;
+
   struct ClassifiedValue {
     ConditionLevel level{ConditionLevel::good};
     FactorId factor{FactorId::none};

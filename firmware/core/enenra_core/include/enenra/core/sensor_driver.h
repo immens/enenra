@@ -69,6 +69,7 @@ enum class OperationStatus : std::uint8_t {
   device_fault,
   invalid_argument,
   invalid_state,
+  busy,
   unsupported,
   capacity_exceeded,
 };
@@ -81,6 +82,7 @@ enum class OperationContext : std::uint8_t {
   readiness,
   measurement,
   runtime_input,
+  maintenance,
   recovery,
   device_status,
   shutdown,
@@ -207,6 +209,40 @@ struct DriverTimingProfile {
   MonotonicTimeMs failed_reprobe_ms{};
 };
 
+enum class MaintenanceOperation : std::uint8_t {
+  none,
+  fan_cleaning,
+  forced_recalibration,
+  set_temperature_offset,
+  set_altitude,
+  set_automatic_self_calibration,
+  count,
+};
+
+enum class MaintenanceState : std::uint8_t {
+  unavailable,
+  idle,
+  accepted,
+  running,
+  succeeded,
+  failed,
+};
+
+/// Latest bounded maintenance state owned by one runtime driver.
+///
+/// `available` describes whether another operation may be accepted now; terminal state remains
+/// visible until the next request so diagnostics can report the last result without persistence.
+struct MaintenanceDiagnostic {
+  MaintenanceOperation operation{MaintenanceOperation::none};
+  MaintenanceState state{MaintenanceState::unavailable};
+  OperationError last_result{OperationStatus::unsupported, OperationContext::maintenance, 0};
+  MonotonicTimeMs requested_ms{};
+  MonotonicTimeMs started_ms{};
+  MonotonicTimeMs completed_ms{};
+  MonotonicTimeMs deadline_ms{};
+  bool available{};
+};
+
 struct DriverDiagnosticSnapshot {
   DriverState state{DriverState::detected};
   MonotonicTimeMs last_success_ms{};
@@ -223,13 +259,7 @@ struct DriverDiagnosticSnapshot {
     bool supported{};
     bool available{};
   } device_status{};
-};
-
-enum class MaintenanceOperation : std::uint8_t {
-  forced_recalibration,
-  set_temperature_offset,
-  set_altitude,
-  set_automatic_self_calibration,
+  MaintenanceDiagnostic maintenance{};
 };
 
 struct ProbeEndpoint {
@@ -297,6 +327,8 @@ class ISensorDriverProvider {
 [[nodiscard]] OperationError map_io_error(IoResult result, OperationContext context) noexcept;
 [[nodiscard]] std::string_view to_string(OperationStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(OperationContext context) noexcept;
+[[nodiscard]] std::string_view to_string(MaintenanceOperation operation) noexcept;
+[[nodiscard]] std::string_view to_string(MaintenanceState state) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputPurpose purpose) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputRequirement requirement) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputQualityPolicy policy) noexcept;

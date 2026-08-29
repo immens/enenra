@@ -48,7 +48,6 @@ class IEvaluator {
   [[nodiscard]] virtual EvaluationStatus evaluate(
       std::span<const Metric> inputs, MonotonicTimeMs now_ms,
       BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept = 0;
-  virtual void reset() noexcept = 0;
 };
 
 enum class PipelineStatus : std::uint8_t {
@@ -76,7 +75,6 @@ class EvaluatorPipeline {
   /// Returns pipeline-owned output storage, valid until the next evaluate() or pipeline
   /// destruction.
   [[nodiscard]] std::span<const Metric> derived_outputs() const noexcept;
-  void reset_evaluators() noexcept;
 
   [[nodiscard]] bool built() const noexcept { return built_; }
   [[nodiscard]] std::size_t size() const noexcept { return evaluator_count_; }

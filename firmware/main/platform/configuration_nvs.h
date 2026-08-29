@@ -31,7 +31,6 @@ class NvsConfigurationStorage final : public core::IConfigurationStorage {
       std::span<std::uint8_t> output) noexcept override;
   [[nodiscard]] core::ConfigurationStorageResult write(
       std::span<const std::uint8_t> bytes) noexcept override;
-  [[nodiscard]] core::ConfigurationStorageResult erase_domain() noexcept override;
 
  private:
   NvsConfigurationStorage(const NvsConfigurationStorage&) noexcept = delete;

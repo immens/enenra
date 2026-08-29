@@ -13,6 +13,7 @@
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
+#include "enenra/web/maintenance_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/network_diagnostics_api.h"
@@ -65,7 +66,8 @@ constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
-              kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes});
+              kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes,
+              kMaximumMaintenanceRequestBytes});
 
 struct TargetState {
   history::TrendHistoryService* history{};
@@ -79,6 +81,7 @@ struct TargetState {
   StaticSemaphore_t significant_events_mutex_storage{};
   StaticSemaphore_t network_configuration_mutex_storage{};
   StaticSemaphore_t inventory_control_mutex_storage{};
+  StaticSemaphore_t maintenance_mutex_storage{};
   SemaphoreHandle_t station_mutex{};
   SemaphoreHandle_t history_mutex{};
   SemaphoreHandle_t configuration_mutex{};
@@ -87,6 +90,7 @@ struct TargetState {
   SemaphoreHandle_t significant_events_mutex{};
   SemaphoreHandle_t network_configuration_mutex{};
   SemaphoreHandle_t inventory_control_mutex{};
+  SemaphoreHandle_t maintenance_mutex{};
   const core::ConfigurationRegistry* configuration_registry{};
   core::SignificantEventRing* significant_events{};
   core::StationSnapshot latest_station{};
@@ -95,6 +99,8 @@ struct TargetState {
   core::DriverInputDiagnosticsSnapshot request_driver_input_diagnostics{};
   core::InventoryDiagnosticsSnapshot latest_inventory_diagnostics{};
   core::InventoryDiagnosticsSnapshot request_inventory_diagnostics{};
+  core::MaintenanceDiagnosticsSnapshot latest_maintenance_diagnostics{};
+  core::MaintenanceDiagnosticsSnapshot request_maintenance_diagnostics{};
   core::ConfigurationSnapshot latest_configuration{};
   core::ConfigurationSnapshot request_configuration{};
   core::SystemHealthSnapshot latest_system_health{};
@@ -118,6 +124,8 @@ struct TargetState {
   NetworkConfigurationSubmissionSnapshot request_network_configuration{};
   InventoryControlMailbox inventory_control_mailbox{};
   InventoryControlSubmissionSnapshot request_inventory_control{};
+  MaintenanceMailbox maintenance_mailbox{};
+  MaintenanceSubmissionSnapshot request_maintenance{};
   network::DeviceNetworkNames network_names{};
   std::array<char, kMaximumContentTypeHeaderBytes> content_type_header{};
   std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
@@ -128,6 +136,7 @@ struct TargetState {
   bool has_station{};
   bool has_driver_input_diagnostics{};
   bool has_inventory_diagnostics{};
+  bool has_maintenance_diagnostics{};
   bool has_configuration{};
 };
 
@@ -142,6 +151,11 @@ struct HistoryRequestContext {
 struct SignificantEventRequestContext {
   TargetState* state{};
   core::SignificantEventRingSnapshot snapshot{};
+};
+
+struct MaintenanceCopyAvailability {
+  bool diagnostics{};
+  bool station{};
 };
 
 TargetState target_state;
@@ -480,6 +494,30 @@ template <std::size_t Size>
     output = state.latest_inventory_diagnostics;
   }
   give(state.station_mutex);
+  return true;
+}
+
+[[nodiscard]] bool copy_maintenance_diagnostics(
+    TargetState& state, core::MaintenanceDiagnosticsSnapshot& output,
+    core::StationSnapshot& station, MaintenanceSubmissionSnapshot& submission,
+    MaintenanceCopyAvailability& availability) noexcept {
+  if (!take(state.station_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  availability.diagnostics = state.has_maintenance_diagnostics;
+  availability.station = state.has_station;
+  if (availability.diagnostics) {
+    output = state.latest_maintenance_diagnostics;
+  }
+  if (availability.station) {
+    station = state.latest_station;
+  }
+  give(state.station_mutex);
+  if (!take(state.maintenance_mutex, kRequestLockWaitTicks)) {
+    return false;
+  }
+  submission = state.maintenance_mailbox.snapshot();
+  give(state.maintenance_mutex);
   return true;
 }
 
@@ -1364,6 +1402,109 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t maintenance_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  MaintenanceCopyAvailability available{};
+  if (!copy_maintenance_diagnostics(state, state.request_maintenance_diagnostics,
+                                    state.request_station, state.request_maintenance, available)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_maintenance_diagnostics_json(
+      available.diagnostics ? &state.request_maintenance_diagnostics : nullptr,
+      available.station ? &state.request_station : nullptr, state.request_maintenance,
+      {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+// Parsing and authorization run in the bounded HTTP task; only the station task may invoke a
+// driver operation. NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[nodiscard]] esp_err_t maintenance_execute_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  if (state.owner_credentials == nullptr) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  CapturedMutationHeaders headers{};
+  if (!capture_mutation_headers(request, state, headers)) {
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=header_bound");
+    return send_status_json(request, kHttpBadRequest, kStatusRequestRejected);
+  }
+  const WebMutationGuardStatus guard = validate_web_mutation({
+      .method_allowed = request->method == HTTP_POST,
+      .content_type = headers.content_type,
+      .request_header = headers.request_marker,
+      .host = headers.host,
+      .origin = headers.origin,
+  });
+  if (guard != WebMutationGuardStatus::ok) {
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=%s", to_string(guard));
+    return send_guard_failure(request, guard, "POST");
+  }
+
+  state.owner_credentials->scrub_plaintext(state.mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  std::span<std::uint8_t> body;
+  if (!receive_mutation_body(state, request, kMaximumMaintenanceRequestBytes, body)) {
+    const char* const status_line =
+        request->content_len > static_cast<ssize_t>(kMaximumMaintenanceRequestBytes)
+            ? kHttpPayloadTooLarge
+            : kHttpBadRequest;
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=body_bound");
+    return send_status_json(request, status_line, kStatusRequestRejected);
+  }
+  ParsedMaintenanceRequest parsed{};
+  const MaintenanceParseStatus parsed_status = parse_maintenance_request(body, parsed);
+  if (parsed_status != MaintenanceParseStatus::ok) {
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=%s", to_string(parsed_status));
+    return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+  }
+  const WebMutationAuthorizationResult authorization =
+      authorize_web_mutation(*state.owner_credentials, parsed.owner_password, monotonic_ms());
+  if (authorization.status != WebMutationAuthorizationStatus::authorized) {
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=%s",
+             to_string(authorization.status));
+    return send_authorization_failure(request, authorization);
+  }
+
+  if (!take(state.maintenance_mutex, kRequestLockWaitTicks)) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  const MaintenanceSubmitResult submitted = state.maintenance_mailbox.submit(
+      parsed.instance_id, parsed.operation, parsed.client_request_id);
+  if (submitted.status != MaintenanceSubmitStatus::accepted) {
+    give(state.maintenance_mutex);
+    ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=operation_in_progress");
+    return send_status_json(request, kHttpConflict, kStatusOperationInProgress, 1U);
+  }
+  const esp_err_t response_status =
+      send_mutation_accepted(request, submitted.request_id, parsed.client_request_id);
+  const bool released = response_status == ESP_OK
+                            ? state.maintenance_mailbox.release_to_station(submitted.request_id)
+                            : state.maintenance_mailbox.cancel_submission(submitted.request_id);
+  give(state.maintenance_mutex);
+  if (!released) {
+    ESP_LOGE(kLogTag, "event=maintenance.request_release_failed request_id=%" PRIu64,
+             submitted.request_id);
+    return ESP_FAIL;
+  }
+  if (response_status != ESP_OK) {
+    ESP_LOGW(kLogTag, "event=maintenance.response_failed request_id=%" PRIu64,
+             submitted.request_id);
+    return response_status;
+  }
+  ESP_LOGI(kLogTag,
+           "event=maintenance.request_accepted operation=%.*s instance=0x%016" PRIX64
+           " request_id=%" PRIu64,
+           static_cast<int>(core::to_string(parsed.operation).size()),
+           core::to_string(parsed.operation).data(), parsed.instance_id, submitted.request_id);
+  return ESP_OK;
+}
+
 [[nodiscard]] esp_err_t significant_events_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   SignificantEventRequestContext context{.state = &state};
@@ -1412,10 +1553,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     state.inventory_control_mutex =
         xSemaphoreCreateMutexStatic(&state.inventory_control_mutex_storage);
   }
+  if (state.maintenance_mutex == nullptr) {
+    state.maintenance_mutex = xSemaphoreCreateMutexStatic(&state.maintenance_mutex_storage);
+  }
   return state.station_mutex != nullptr && state.history_mutex != nullptr &&
          state.configuration_mutex != nullptr && state.system_health_mutex != nullptr &&
          state.weather_mutex != nullptr && state.significant_events_mutex != nullptr &&
-         state.network_configuration_mutex != nullptr && state.inventory_control_mutex != nullptr;
+         state.network_configuration_mutex != nullptr && state.inventory_control_mutex != nullptr &&
+         state.maintenance_mutex != nullptr;
 }
 
 [[nodiscard]] bool start_http_transport(TargetState& state, history::TrendHistoryService& history,
@@ -1446,7 +1591,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 27U;
+  configuration.max_uri_handlers = 29U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1469,7 +1614,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 27> routes{{
+  const std::array<httpd_uri_t, 29> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1559,6 +1704,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .method = HTTP_GET,
        .handler = inventory_control_operation_handler,
        .user_ctx = &state},
+      {.uri = "/api/diagnostics/maintenance",
+       .method = HTTP_GET,
+       .handler = maintenance_diagnostics_handler,
+       .user_ctx = &state},
+      {.uri = "/api/maintenance/execute",
+       .method = HTTP_POST,
+       .handler = maintenance_execute_handler,
+       .user_ctx = &state},
       {.uri = "/api/diagnostics/events",
        .method = HTTP_GET,
        .handler = significant_events_handler,
@@ -1576,7 +1729,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=27 captive_fallback=redirect mutations=8");
+      "event=web_status.started connections=6 routes=29 captive_fallback=redirect mutations=9");
 }
 
 }  // namespace
@@ -1624,10 +1777,12 @@ void stop_status_server() noexcept {
   target_state.authentication_revision = 0U;
   target_state.has_driver_input_diagnostics = false;
   target_state.has_inventory_diagnostics = false;
+  target_state.has_maintenance_diagnostics = false;
   target_state.has_configuration = false;
   target_state.configuration_mutation_mailbox = {};
   target_state.network_configuration_mailbox = {};
   target_state.inventory_control_mailbox = {};
+  target_state.maintenance_mailbox = {};
   target_state.network_names = {};
 }
 
@@ -1666,6 +1821,18 @@ void publish_inventory_diagnostics(
   target_state.has_inventory_diagnostics = snapshot != nullptr;
   if (snapshot != nullptr) {
     target_state.latest_inventory_diagnostics = *snapshot;
+  }
+  give(target_state.station_mutex);
+}
+
+void publish_maintenance_diagnostics(
+    const core::MaintenanceDiagnosticsSnapshot* const snapshot) noexcept {
+  if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.has_maintenance_diagnostics = snapshot != nullptr;
+  if (snapshot != nullptr) {
+    target_state.latest_maintenance_diagnostics = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -1807,6 +1974,34 @@ void publish_inventory_control_result(const std::uint64_t request_id,
   }
   target_state.inventory_control_mailbox.publish_result(request_id, status);
   give(target_state.inventory_control_mutex);
+}
+
+bool take_maintenance_request(MaintenanceSubmissionRequest& output) noexcept {
+  if (!take(target_state.maintenance_mutex, kStationLockWaitTicks)) {
+    return false;
+  }
+  const bool available = target_state.maintenance_mailbox.take(output);
+  give(target_state.maintenance_mutex);
+  return available;
+}
+
+void publish_maintenance_admission(const std::uint64_t request_id,
+                                   const core::OperationStatus status,
+                                   const core::MonotonicTimeMs now_ms) noexcept {
+  if (!take(target_state.maintenance_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.maintenance_mailbox.publish_admission(request_id, status, now_ms);
+  give(target_state.maintenance_mutex);
+}
+
+void publish_maintenance_progress(const std::uint64_t request_id,
+                                  const core::MaintenanceDiagnostic& diagnostic) noexcept {
+  if (!take(target_state.maintenance_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.maintenance_mailbox.publish_progress(request_id, diagnostic);
+  give(target_state.maintenance_mutex);
 }
 
 history::TrendHistoryStatus ingest_status_history(const core::StationSnapshot& snapshot) noexcept {

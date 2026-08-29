@@ -109,12 +109,6 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
     return {.status = InventoryStorageStatus::ok};
   }
 
-  [[nodiscard]] InventoryStorageResult erase_domain() noexcept override {
-    present_ = {};
-    slots_ = {};
-    return {.status = InventoryStorageStatus::ok};
-  }
-
   void set_write_behavior(const WriteBehavior behavior) noexcept { write_behavior_ = behavior; }
   [[nodiscard]] InventoryBlob& slot(const std::size_t index) noexcept { return slots_[index]; }
   void set_present(const std::size_t index, const bool present) noexcept {
@@ -347,17 +341,6 @@ TEST_CASE("controlled rescan changes authority only after explicit acceptance") 
     return;
   }
   CHECK(enenra::core::equivalent_inventory(*after_acceptance.current(), proposed, false));
-}
-
-TEST_CASE("factory erase removes only the inventory storage domain") {
-  constexpr std::array identities{identity("fake_a", 1, 0x40)};
-  const AcceptedInventory candidate = inventory_with(identities);
-  FakeInventoryStorage storage;
-  InventoryRepository repository(storage);
-  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
-  CHECK_EQ(repository.commit(candidate), InventoryCommitStatus::committed);
-  CHECK_EQ(repository.erase(), enenra::core::InventoryEraseStatus::erased);
-  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
 }
 
 TEST_CASE("inventory diagnostics retain one complete accepted-versus-observed reconciliation") {

@@ -22,6 +22,7 @@ constexpr std::uint16_t kMeasurementCommand = 0x0300;
 constexpr std::uint16_t kProductCommand = 0xD002;
 constexpr std::uint16_t kSerialCommand = 0xD033;
 constexpr std::uint16_t kDeviceStatusCommand = 0xD206;
+constexpr std::uint16_t kFanCleaningCommand = 0x5607;
 constexpr std::uint64_t kSerialNumber = 0xABCD0123456789EFULL;
 constexpr std::array<float, 10> kValues{1.0F,  2.0F,  3.0F,  4.0F,   20.0F,
                                         40.0F, 60.0F, 80.0F, 100.0F, 0.5F};
@@ -235,12 +236,134 @@ TEST_CASE("SPS30 provider positively identifies product and serial") {
   CHECK_EQ(driver->capabilities()[0].priority, 30'000);
   CHECK_EQ(driver->capabilities()[0].freshness_ms, 3'000);
   CHECK(driver->input_descriptors().empty());
-  CHECK(driver->maintenance_operations().empty());
+  CHECK_EQ(driver->maintenance_operations().size(), 1U);
+  if (!driver->maintenance_operations().empty()) {
+    CHECK_EQ(driver->maintenance_operations()[0], MaintenanceOperation::fan_cleaning);
+  }
+  CHECK_FALSE(driver->diagnostics().maintenance.available);
   CHECK(driver->diagnostics().device_status.supported);
   CHECK_FALSE(driver->diagnostics().device_status.available);
   CHECK_EQ(driver->diagnostics().device_status.last_read_error.status, OperationStatus::not_ready);
   CHECK_EQ(driver->maintain(MaintenanceOperation::forced_recalibration, 0),
            OperationStatus::unsupported);
+}
+
+TEST_CASE("SPS30 manual fan cleaning waits for a fresh frame without restarting warm-up") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+  CHECK(driver->diagnostics().maintenance.available);
+
+  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::pending);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::accepted);
+  CHECK_FALSE(driver->diagnostics().maintenance.available);
+  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::busy);
+  CHECK(bus.expect_write(kFanCleaningCommand));
+  DriverOperationResult result = driver->service(32'000);
+  CHECK_EQ(result.status, OperationStatus::pending);
+  CHECK_EQ(result.next_action_ms, 42'000);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::running);
+  CHECK_EQ(driver->service(41'999).status, OperationStatus::pending);
+
+  result = driver->service(42'000);
+  CHECK_EQ(result.status, OperationStatus::pending);
+  CHECK_EQ(result.next_action_ms, 42'000);
+  result = collect_measurement(*driver, bus, 42'000);
+  CHECK_EQ(result.status, OperationStatus::ok);
+  CHECK_EQ(result.metrics.size(), 10U);
+  if (!result.metrics.empty()) {
+    CHECK_EQ(result.metrics[0].quality, MetricQuality::valid);
+    CHECK_EQ(result.metrics[0].reason, QualityReason::none);
+  }
+  CHECK_EQ(driver->state(), DriverState::operational);
+  const MaintenanceDiagnostic maintenance = driver->diagnostics().maintenance;
+  CHECK_EQ(maintenance.operation, MaintenanceOperation::fan_cleaning);
+  CHECK_EQ(maintenance.state, MaintenanceState::succeeded);
+  CHECK_EQ(maintenance.last_result.status, OperationStatus::ok);
+  CHECK_EQ(maintenance.requested_ms, 31'000);
+  CHECK_EQ(maintenance.started_ms, 32'000);
+  CHECK_EQ(maintenance.completed_ms, 42'000);
+  CHECK_EQ(maintenance.deadline_ms, 46'000);
+  CHECK(maintenance.available);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 manual fan cleaning reports command failure without blind retry") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+
+  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::pending);
+  CHECK(bus.expect_write(kFanCleaningCommand, IoStatus::nack, 0x5607U));
+  const DriverOperationResult failed = driver->service(31'000);
+  CHECK_EQ(failed.status, OperationStatus::nack);
+  const MaintenanceDiagnostic maintenance = driver->diagnostics().maintenance;
+  CHECK_EQ(maintenance.state, MaintenanceState::failed);
+  CHECK_EQ(maintenance.last_result.status, OperationStatus::nack);
+  CHECK_EQ(maintenance.last_result.context, OperationContext::maintenance);
+  CHECK_EQ(maintenance.last_result.detail, 0x5607U);
+  CHECK_FALSE(maintenance.available);
+  CHECK_EQ(driver->state(), DriverState::operational);
+
+  const DriverOperationResult measurement = collect_measurement(*driver, bus, 32'000);
+  CHECK_EQ(measurement.status, OperationStatus::ok);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::failed);
+  CHECK(driver->diagnostics().maintenance.available);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 manual fan cleaning times out into ordinary recovery") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::pending);
+  CHECK(bus.expect_write(kFanCleaningCommand));
+  CHECK_EQ(driver->service(31'000).status, OperationStatus::pending);
+  CHECK_EQ(driver->service(41'000).status, OperationStatus::pending);
+
+  for (const MonotonicTimeMs now_ms : {41'000U, 42'000U, 43'000U, 44'000U, 45'000U}) {
+    CHECK_EQ(collect_measurement(*driver, bus, now_ms, false).status, OperationStatus::not_ready);
+    CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::running);
+  }
+  const DriverOperationResult timed_out = collect_measurement(*driver, bus, 46'000, false);
+  CHECK_EQ(timed_out.status, OperationStatus::timeout);
+  CHECK_EQ(timed_out.next_action_ms, 47'000);
+  CHECK_EQ(timed_out.events.size(), 1U);
+  CHECK_EQ(timed_out.events[0].id, DiagnosticEventId::recovery_started);
+  CHECK_EQ(timed_out.events[0].error.context, OperationContext::recovery);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::failed);
+  CHECK_EQ(driver->diagnostics().maintenance.last_result.status, OperationStatus::timeout);
+  CHECK_EQ(driver->diagnostics().maintenance.last_result.context, OperationContext::maintenance);
+  CHECK_EQ(driver->state(), DriverState::degraded);
+  CHECK_FALSE(driver->diagnostics().maintenance.available);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
 TEST_CASE("SPS30 provider rejects a different product") {

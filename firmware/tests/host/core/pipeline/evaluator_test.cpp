@@ -80,16 +80,12 @@ class FakeEvaluator final : public IEvaluator {
     return outputs.push_back(output) ? EvaluationStatus::ok : EvaluationStatus::capacity_exceeded;
   }
 
-  void reset() noexcept override { ++reset_count_; }
-  [[nodiscard]] std::uint32_t reset_count() const noexcept { return reset_count_; }
-
  private:
   std::array<CapabilityId, 1> required_;
   std::array<CapabilityId, 1> outputs_;
   EvaluatorDescriptor descriptor_;
   std::uint8_t execution_marker_;
   BoundedVector<std::uint8_t, 8>* execution_log_;
-  std::uint32_t reset_count_{};
 };
 
 TEST_CASE("evaluator pipeline orders dependencies and supports reuse") {
@@ -124,9 +120,6 @@ TEST_CASE("evaluator pipeline orders dependencies and supports reuse") {
     CHECK_EQ(execution_log[0], 1);
     CHECK_EQ(execution_log[1], 2);
   }
-  pipeline.reset_evaluators();
-  CHECK_EQ(first.reset_count(), 1);
-  CHECK_EQ(second.reset_count(), 1);
 }
 
 TEST_CASE("evaluator pipeline rejects invalid dependency graphs") {

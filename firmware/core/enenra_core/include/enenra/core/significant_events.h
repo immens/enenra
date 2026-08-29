@@ -68,6 +68,7 @@ struct SignificantEvent {
   CapabilityId capability{CapabilityId::count};
   DriverState previous_driver_state{DriverState::unavailable};
   DriverState current_driver_state{DriverState::unavailable};
+  MaintenanceOperation maintenance_operation{MaintenanceOperation::none};
 };
 
 static_assert(sizeof(SignificantEvent) <= 64U,

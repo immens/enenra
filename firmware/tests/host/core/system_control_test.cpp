@@ -90,12 +90,6 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
     return {.status = InventoryStorageStatus::ok};
   }
 
-  [[nodiscard]] InventoryStorageResult erase_domain() noexcept override {
-    slots_ = {};
-    present_ = {};
-    return {.status = InventoryStorageStatus::ok};
-  }
-
   void fail_writes(const bool fail) noexcept { fail_writes_ = fail; }
 
  private:

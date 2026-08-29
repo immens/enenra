@@ -140,17 +140,6 @@ bool EspNetworkEntropy::random_u32(std::uint32_t& value) noexcept {
 
 EspWifiPlatform::~EspWifiPlatform() { shutdown(); }
 
-bool EspWifiPlatform::read_station_mac_suffix(std::uint32_t& output) noexcept {
-  std::array<std::uint8_t, 6> address{};
-  if (!read_station_mac(address)) {
-    output = 0U;
-    return false;
-  }
-  output = (static_cast<std::uint32_t>(address[3]) << 16U) |
-           (static_cast<std::uint32_t>(address[4]) << 8U) | static_cast<std::uint32_t>(address[5]);
-  return true;
-}
-
 bool EspWifiPlatform::read_station_mac(std::array<std::uint8_t, 6>& output) noexcept {
   output = {};
   return esp_read_mac(output.data(), ESP_MAC_WIFI_STA) == ESP_OK;

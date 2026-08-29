@@ -1,4 +1,33 @@
-import type { WeatherFreshness, WeatherResponse } from './types';
+import type {
+  MqttDiagnosticsResponse, NetworkDiagnosticsResponse, SystemHealthResponse, WeatherFreshness,
+  WeatherResponse,
+} from './types';
+
+export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
+
+type DiagnosticServiceState = SystemHealthResponse['status'] |
+  MqttDiagnosticsResponse['state'] |
+  NetworkDiagnosticsResponse['station']['state'] |
+  WeatherResponse['state'];
+
+const diagnosticStateTones: Record<DiagnosticServiceState, DiagnosticStateTone> = {
+  disabled: 'neutral',
+  healthy: 'healthy',
+  connected: 'healthy',
+  ready: 'healthy',
+  starting: 'progress',
+  waiting_for_network: 'progress',
+  waiting_for_dependencies: 'progress',
+  connecting: 'progress',
+  fetching: 'progress',
+  degraded: 'warning',
+  reconnect_wait: 'warning',
+  unconfigured: 'warning',
+  stale: 'warning',
+  failed: 'failure',
+  fault: 'failure',
+  provider_failed: 'failure',
+};
 
 const tokenLabels: Record<string, string> = {
   ap: 'AP',
@@ -120,3 +149,6 @@ export const weatherStateLabel = (state: WeatherResponse['state'] | undefined) =
 
 export const weatherFreshnessLabel = (freshness: WeatherFreshness | undefined) =>
   freshness === undefined ? 'Unavailable' : weatherFreshnessLabels[freshness];
+
+export const diagnosticStateTone = (state: DiagnosticServiceState | undefined): DiagnosticStateTone =>
+  state === undefined ? 'progress' : diagnosticStateTones[state];

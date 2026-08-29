@@ -270,6 +270,7 @@ export interface DiagnosticEventRecord {
   status: string;
   context: string;
   detail: number;
+  operation: string | null;
   inventory: null | { accepted: number; found: number; missing: number; replaced: number };
 }
 
@@ -367,6 +368,69 @@ export interface InventoryControlOperationResponse {
   request_id: number;
   client_request_id: number;
   expected_generation: number;
+}
+
+export type MaintenanceOperation = 'fan_cleaning';
+export type MaintenanceState = 'unavailable' | 'idle' | 'accepted' | 'running' |
+  'succeeded' | 'failed';
+export type MaintenanceSubmissionState = 'idle' | 'queued' | 'accepted' | 'running' |
+  'succeeded' | 'failed' | 'busy' | 'unavailable';
+
+export interface MaintenanceResult {
+  status: string;
+  context: string;
+  detail: number;
+}
+
+export interface MaintenanceDeviceDiagnostic {
+  instance: string;
+  family: string;
+  manufacturer: string;
+  model: string;
+  bus: number;
+  address: number;
+  operations: MaintenanceOperation[];
+  maintenance: {
+    available: boolean;
+    operation: MaintenanceOperation | null;
+    state: MaintenanceState;
+    result: MaintenanceResult;
+    requested_ms: number;
+    started_ms: number;
+    completed_ms: number;
+    deadline_ms: number;
+  };
+}
+
+export interface MaintenanceDiagnosticsResponse {
+  state: 'startup' | 'ready';
+  captured_ms: number;
+  devices: MaintenanceDeviceDiagnostic[];
+  control: {
+    state: MaintenanceSubmissionState;
+    result: MaintenanceResult;
+    request_id: number;
+    client_request_id: number;
+    instance: string | null;
+    operation: MaintenanceOperation | null;
+    requested_ms: number;
+    started_ms: number;
+    completed_ms: number;
+    deadline_ms: number;
+  };
+}
+
+export interface MaintenanceRequest {
+  instance: string;
+  operation: MaintenanceOperation;
+  client_request_id: number;
+  owner_password?: string;
+}
+
+export interface MaintenanceAcceptedResponse {
+  status: 'accepted';
+  request_id: number;
+  client_request_id: number;
 }
 
 export interface HistoryAggregate {

@@ -46,6 +46,7 @@ class Sps30Driver final : public core::ISensorDriver {
     normal_poll,
     normal_ready_response,
     normal_measurement_response,
+    maintenance_cleaning_wait,
     recovery_wait,
     recovery_status_response,
     recovery_stop,
@@ -62,6 +63,10 @@ class Sps30Driver final : public core::ISensorDriver {
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult service_normal(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult service_recovery(core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult start_fan_cleaning(
+      core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult fail_maintenance_and_recover(
+      core::OperationError error, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult accepted_measurement(
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquisition_error(
@@ -82,6 +87,9 @@ class Sps30Driver final : public core::ISensorDriver {
   std::uint16_t accuracy_not_guaranteed_mask_{};
   bool reprobe_mode_{};
   core::DriverDiagnosticSnapshot::DeviceStatus device_status_{};
+  core::MaintenanceDiagnostic maintenance_{};
+  bool maintenance_requested_{};
+  bool maintenance_needs_fresh_measurement_{};
   core::BoundedVector<core::Metric, 10> metrics_{};
 };
 

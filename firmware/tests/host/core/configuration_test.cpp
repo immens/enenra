@@ -67,12 +67,6 @@ class FakeConfigurationStorage final : public IConfigurationStorage {
     return {.status = ConfigurationStorageStatus::ok};
   }
 
-  [[nodiscard]] ConfigurationStorageResult erase_domain() noexcept override {
-    present = false;
-    size = 0U;
-    return {.status = ConfigurationStorageStatus::ok};
-  }
-
   std::array<std::uint8_t, kConfigurationBlobCapacity> bytes{};
   std::size_t size{};
   std::size_t write_count{};

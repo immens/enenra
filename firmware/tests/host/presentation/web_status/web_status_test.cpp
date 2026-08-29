@@ -19,6 +19,7 @@
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
+#include "enenra/web/maintenance_api.h"
 #include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_configuration_api.h"
 #include "enenra/web/network_diagnostics_api.h"
@@ -290,12 +291,6 @@ struct ConfigurationStorage final : core::IConfigurationStorage {
     std::copy(input.begin(), input.end(), bytes.begin());
     size = input.size();
     present = true;
-    return {.status = core::ConfigurationStorageStatus::ok};
-  }
-
-  [[nodiscard]] core::ConfigurationStorageResult erase_domain() noexcept override {
-    size = 0U;
-    present = false;
     return {.status = core::ConfigurationStorageStatus::ok};
   }
 
@@ -1385,6 +1380,121 @@ TEST_CASE("inventory control operation JSON is bounded correlated and secret-fre
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
+TEST_CASE("maintenance parser accepts a concrete typed request and rejects ambiguous input") {
+  std::string body = R"({"instance":"0xA123B456C789DEF0","operation":"fan_cleaning",)"
+                     R"("client_request_id":401,"owner_password":"owner\u002Dpassword"})";
+  web::ParsedMaintenanceRequest parsed{};
+  CHECK_EQ(web::parse_maintenance_request(mutable_bytes(body), parsed),
+           web::MaintenanceParseStatus::ok);
+  CHECK_EQ(parsed.instance_id, 0xA123B456C789DEF0ULL);
+  CHECK_EQ(parsed.operation, core::MaintenanceOperation::fan_cleaning);
+  CHECK_EQ(parsed.client_request_id, 401U);
+  CHECK_EQ(decoded_text(parsed.owner_password), "owner-password");
+
+  const auto parse = [](std::string text) {
+    web::ParsedMaintenanceRequest output{};
+    return web::parse_maintenance_request(mutable_bytes(text), output);
+  };
+  CHECK_EQ(parse(R"({"instance":"0x0000000000000000","operation":"fan_cleaning",)"
+                 R"("client_request_id":1})"),
+           web::MaintenanceParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"instance":"0xA123B456C789DEF0","operation":"reset",)"
+                 R"("client_request_id":1})"),
+           web::MaintenanceParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"instance":"0xA123B456C789DEF0","operation":"fan_cleaning",)"
+                 R"("operation":"fan_cleaning","client_request_id":1})"),
+           web::MaintenanceParseStatus::invalid_schema);
+}
+
+TEST_CASE("maintenance mailbox serializes admission progress and terminal replacement") {
+  web::MaintenanceMailbox mailbox;
+  const web::MaintenanceSubmitResult first =
+      mailbox.submit(0xA123B456C789DEF0ULL, core::MaintenanceOperation::fan_cleaning, 501U);
+  CHECK_EQ(first.status, web::MaintenanceSubmitStatus::accepted);
+  CHECK_EQ(mailbox.submit(2U, core::MaintenanceOperation::fan_cleaning, 502U).status,
+           web::MaintenanceSubmitStatus::busy);
+  CHECK(mailbox.release_to_station(first.request_id));
+  web::MaintenanceSubmissionRequest request{};
+  CHECK(mailbox.take(request));
+  CHECK_EQ(request.instance_id, 0xA123B456C789DEF0ULL);
+  CHECK_EQ(request.operation, core::MaintenanceOperation::fan_cleaning);
+  mailbox.publish_admission(request.request_id, core::OperationStatus::pending, 1'000U);
+  CHECK_EQ(mailbox.snapshot().state, web::MaintenanceSubmissionState::accepted);
+
+  mailbox.publish_progress(
+      request.request_id, {.operation = core::MaintenanceOperation::fan_cleaning,
+                           .state = core::MaintenanceState::running,
+                           .last_result = core::operation_error(
+                               core::OperationStatus::pending, core::OperationContext::maintenance),
+                           .requested_ms = 1'000U,
+                           .started_ms = 1'010U,
+                           .deadline_ms = 16'010U});
+  CHECK_EQ(mailbox.snapshot().state, web::MaintenanceSubmissionState::running);
+  CHECK_EQ(mailbox.submit(2U, core::MaintenanceOperation::fan_cleaning, 502U).status,
+           web::MaintenanceSubmitStatus::busy);
+  mailbox.publish_progress(request.request_id,
+                           {.operation = core::MaintenanceOperation::fan_cleaning,
+                            .state = core::MaintenanceState::succeeded,
+                            .last_result = core::operation_error(
+                                core::OperationStatus::ok, core::OperationContext::maintenance),
+                            .requested_ms = 1'000U,
+                            .started_ms = 1'010U,
+                            .completed_ms = 11'100U,
+                            .deadline_ms = 16'010U,
+                            .available = true});
+  CHECK_EQ(mailbox.snapshot().state, web::MaintenanceSubmissionState::succeeded);
+  CHECK_EQ(mailbox.submit(2U, core::MaintenanceOperation::fan_cleaning, 502U).status,
+           web::MaintenanceSubmitStatus::accepted);
+}
+
+TEST_CASE("maintenance diagnostics JSON is bounded correlated and secret-free") {
+  core::MaintenanceDiagnosticsSnapshot diagnostics{.captured_ms = 1'200U};
+  core::MaintenanceDeviceCapability capability{
+      .instance_id = 0xA123B456C789DEF0ULL,
+  };
+  CHECK(capability.operations.push_back(core::MaintenanceOperation::fan_cleaning));
+  CHECK(diagnostics.devices.push_back(capability));
+
+  core::StationSnapshot station{};
+  core::StationDeviceSnapshot device{
+      .identity = {.driver_type = "sps30",
+                   .manufacturer = "Sensirion",
+                   .model = "SPS30",
+                   .bus_id = 0U,
+                   .address = 0x69U,
+                   .instance_id = 0xA123B456C789DEF0ULL},
+      .health = {.maintenance = {
+                     .operation = core::MaintenanceOperation::fan_cleaning,
+                     .state = core::MaintenanceState::running,
+                     .last_result = core::operation_error(core::OperationStatus::pending,
+                                                          core::OperationContext::maintenance),
+                     .requested_ms = 1'000U,
+                     .started_ms = 1'010U,
+                     .deadline_ms = 16'010U,
+                 }}};
+  CHECK(station.devices.push_back(device));
+  const web::MaintenanceSubmissionSnapshot submission{
+      .state = web::MaintenanceSubmissionState::running,
+      .result = core::operation_error(core::OperationStatus::pending,
+                                      core::OperationContext::maintenance),
+      .request_id = 7U,
+      .client_request_id = 601U,
+      .instance_id = 0xA123B456C789DEF0ULL,
+      .operation = core::MaintenanceOperation::fan_cleaning,
+      .requested_ms = 1'000U,
+      .started_ms = 1'010U,
+      .deadline_ms = 16'010U};
+  Capture capture;
+  CHECK_EQ(
+      web::stream_maintenance_diagnostics_json(&diagnostics, &station, submission, sink(capture)),
+      web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"operations\":[\"fan_cleaning\"]") != std::string::npos);
+  CHECK(capture.body.find("\"state\":\"running\"") != std::string::npos);
+  CHECK(capture.body.find("\"client_request_id\":601") != std::string::npos);
+  CHECK(capture.body.find("password") == std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
 TEST_CASE("network mutation parser decodes separate credential and profile requests") {
   std::string credentials_body =
       R"({"hidden":false,"passphrase":"network-password","ssid":"Home\u0020Lab",)"
@@ -1778,12 +1888,17 @@ TEST_CASE("significant diagnostic events JSON is typed chronological and bounded
                         .kind = core::SignificantEventKind::source_restored,
                         .capability = core::CapabilityId::temperature}),
            core::SignificantEventRingStatus::ok);
+  CHECK_EQ(ring.append({.timestamp_ms = 300U,
+                        .subject_instance_id = 0x30U,
+                        .kind = core::SignificantEventKind::maintenance_running,
+                        .maintenance_operation = core::MaintenanceOperation::fan_cleaning}),
+           core::SignificantEventRingStatus::ok);
 
   Capture capture;
   CHECK_EQ(web::stream_significant_events_json(event_reader(ring), sink(capture)),
            web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"capacity\":32") != std::string::npos);
-  CHECK(capture.body.find("\"count\":2") != std::string::npos);
+  CHECK(capture.body.find("\"count\":3") != std::string::npos);
   CHECK(capture.body.find("\"overwritten\":0") != std::string::npos);
   const std::size_t recovery = capture.body.find("\"event\":\"recovery.started\"");
   const std::size_t restored = capture.body.find("\"event\":\"source.restored\"");
@@ -1794,6 +1909,7 @@ TEST_CASE("significant diagnostic events JSON is typed chronological and bounded
   CHECK(capture.body.find("\"status\":\"nack\"") != std::string::npos);
   CHECK(capture.body.find("\"detail\":264") != std::string::npos);
   CHECK(capture.body.find("\"capability\":\"temperature\"") != std::string::npos);
+  CHECK(capture.body.find("\"operation\":\"fan_cleaning\"") != std::string::npos);
   CHECK(capture.body.find("password") == std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }

@@ -10,7 +10,9 @@ exposed above the component boundary.
 
 The protocol implementation is project-owned and independently checked against the official
 Sensirion SPS30 datasheet and generated C reference driver. Automatic fan-cleaning configuration is
-left unchanged, and the current profile exposes no manual maintenance operation or persistent write.
+left unchanged. The profile supports only owner-invoked manual `fan_cleaning` for maintenance: one
+Measurement-Mode command, ten seconds of acquisition exclusion, and success after a fresh validated
+frame. It performs no persistent write and does not expose cleaning-interval configuration.
 Rejected complete frames distinguish non-finite, negative, and inconsistent-bin data and retain only the
 failed output index and exact raw float bits. Finite non-negative internally consistent mass values at or
 above 1000 ug/m3 and number values at or above 3000 1/cm3 remain unchanged but publish as
@@ -30,18 +32,18 @@ portable transport category.
   status decoding, and delays match the official implementation. The official implementation decodes and
   returns the float outputs without clamping. Project code adds atomic finite/non-negative/bin-consistency
   validation, producer-owned accuracy-band quality, one bounded warning per contiguous affected-channel
-  episode, and non-blocking lifecycle handling; manual cleaning, cleaning-interval
-  writes, sleep, and reset are intentionally absent from the current maintenance contract.
+  episode, non-blocking lifecycle handling, and a bounded manual-cleaning state machine. Cleaning-interval
+  writes, sleep, reset, and all other maintenance operations are intentionally absent from the current contract.
 
 ## Requirement-linked evidence
 
 | Slice | Relevant requirements | Evidence |
 |---|---|---|
 | Positive identity and protocol | `DISC-001`-`DISC-005`, `SPS30-001`, `TEST-004` | CRC-valid product/serial vectors plus negative identity cases in `sps30_protocol_test` and `sps30_driver_test` |
-| Acquisition and lifecycle | `DRV-001`-`DRV-009`, `DRV-019`, `DRV-036`, `SPS30-002`-`SPS30-007`, `DIAG-016`, `DIAG-017` | Float wire-order, hard-rejection, accepted accuracy-band degradation, exact value/reason/index/bits, native transport-detail retention, atomic ten-metric result, startup gate, data-ready, independent device-status evidence, recovery, re-probe, maintenance rejection, and shutdown cases in `sps30_driver_test` |
+| Acquisition and lifecycle | `DRV-001`-`DRV-009`, `DRV-019`, `DRV-036`, `SPS30-002`-`SPS30-008`, `MAINT-001`, `MAINT-002`, `MAINT-006`, `MAINT-009`, `MAINT-011`, `DIAG-016`, `DIAG-017` | Float wire-order, hard rejection, accepted accuracy-band degradation, exact value/reason/index/bits, native transport-detail retention, atomic ten-metric result, startup gate, data-ready, independent device-status evidence, recovery, re-probe, manual-cleaning success/command-failure/timeout, unsupported maintenance rejection, and shutdown cases in `sps30_driver_test` |
 | Particulate assessment | Applicable `AQI-001`-`AQI-018` requirements | Five-minute PM2.5/PM10 window, boundary, quality, hysteresis, dominant-factor, and summary cases in `attention_test` and `enenra_pipeline_test` |
 | Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
 
 Selected-hardware identity and runtime evidence are recorded only after a real flash in `STATUS.md`
-and `docs/HARDWARE_POC.md`. Manual cleaning, cleaning-interval configuration, presentation of retained
-device-status evidence in a future UI, long-duration stability, and accuracy remain outside the current scope.
+and `docs/HARDWARE_POC.md`. The test did not cover cleaning-interval settings, other SPS30 commands, repeated manual
+cleaning over long periods, stability in the final assembly or accuracy.

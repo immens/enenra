@@ -180,9 +180,10 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .diagnostic-panel, .resource-card { padding: 18px; }
 .diagnostic-panel > strong, .resource-card strong { display: block; margin-top: 8px; color: #d8e7e5; font-size: 1.15rem; }
 .diagnostic-state { text-transform: uppercase; }
+.diagnostic-state.neutral { color: var(--muted); }
 .diagnostic-state.healthy { color: var(--teal); }
-.diagnostic-state.degraded, .diagnostic-state.starting { color: var(--amber); }
-.diagnostic-state.failed { color: var(--red); }
+.diagnostic-state.progress, .diagnostic-state.warning { color: var(--amber); }
+.diagnostic-state.failure { color: var(--red); }
 .diagnostic-panel dl, .resource-card dl { display: grid; gap: 8px; margin: 18px 0 0; }
 .diagnostic-panel dl div, .resource-card dl div { display: flex; justify-content: space-between; gap: 14px; }
 .diagnostic-panel dt, .resource-card dt { color: var(--muted); }
@@ -220,6 +221,15 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .inventory-control-result { padding: 12px 14px; border-radius: 8px; }
 .inventory-control-result.progress { background: #12332f; color: var(--teal); }
 .inventory-control-result.error { background: #351d20; color: var(--red); }
+.maintenance-panel { display: grid; gap: 14px; }
+.maintenance-panel > label { display: grid; max-width: 430px; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.maintenance-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #091b20; }
+.maintenance-record > div:first-child { display: grid; gap: 4px; }
+.maintenance-record small, .maintenance-action p { color: var(--muted); }
+.maintenance-action { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.maintenance-action p { max-width: 720px; margin: 0; line-height: 1.4; }
+.maintenance-action button { flex: 0 0 auto; padding: 9px 13px; border: 1px solid #8a6c35; border-radius: 8px; background: #3b301c; color: #f8d593; cursor: pointer; }
+@media (max-width: 620px) { .maintenance-action { align-items: stretch; flex-direction: column; } }
 .event-panel { padding: 0; overflow: hidden; }
 .event-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px; border-bottom: 1px solid var(--line); }
 .event-heading strong { display: block; margin-top: 8px; color: #d8e7e5; font-size: 1.15rem; }

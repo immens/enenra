@@ -19,7 +19,6 @@ class AbsoluteHumidityEvaluator final : public IEvaluator {
   [[nodiscard]] EvaluationStatus evaluate(
       std::span<const Metric> inputs, MonotonicTimeMs now_ms,
       BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept override;
-  void reset() noexcept override;
 };
 
 }  // namespace enenra::core

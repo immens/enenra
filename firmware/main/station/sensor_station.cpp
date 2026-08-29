@@ -20,6 +20,7 @@
 #include "enenra/core/evaluator.h"
 #include "enenra/core/inventory.h"
 #include "enenra/core/inventory_diagnostics.h"
+#include "enenra/core/maintenance.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra/core/sensor_driver.h"
 #include "enenra/core/sensor_registry.h"
@@ -931,6 +932,7 @@ struct StationRuntime {
   network::StationNetworkConfiguration network_configuration{};
   web::NetworkConfigurationSubmissionRequest network_configuration_request{};
   web::InventoryControlSubmissionRequest inventory_control_request{};
+  web::MaintenanceSubmissionRequest maintenance_request{};
   network::DeviceNetworkNames network_names{};
   weather::WeatherSnapshot weather_snapshot{};
   time::WallClockSnapshot web_time_snapshot{};
@@ -941,6 +943,10 @@ struct StationRuntime {
   core::StationLoopDiagnostics station_loop_diagnostics{};
   bool inventory_reconciliation_attempted{};
   bool inventory_diagnostics_available{};
+  core::MaintenanceDiagnosticsSnapshot maintenance_diagnostics{};
+  core::MaintenanceDiagnostic active_maintenance_diagnostic{};
+  bool maintenance_diagnostics_dirty{true};
+  bool maintenance_active{};
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Ssd1306U8g2Output ssd1306_output{};
@@ -1020,6 +1026,56 @@ void publish_inventory_control_state(StationRuntime& runtime,
   web::publish_inventory_diagnostics(&runtime.inventory_diagnostics);
 }
 
+[[nodiscard]] bool same_maintenance_diagnostic(const core::MaintenanceDiagnostic& left,
+                                               const core::MaintenanceDiagnostic& right) noexcept {
+  return left.operation == right.operation && left.state == right.state &&
+         left.last_result.status == right.last_result.status &&
+         left.last_result.context == right.last_result.context &&
+         left.last_result.detail == right.last_result.detail &&
+         left.requested_ms == right.requested_ms && left.started_ms == right.started_ms &&
+         left.completed_ms == right.completed_ms && left.deadline_ms == right.deadline_ms &&
+         left.available == right.available;
+}
+
+void publish_maintenance_diagnostics_current(StationRuntime& runtime,
+                                             const core::MonotonicTimeMs now_ms) noexcept {
+  const core::MaintenanceDiagnosticsStatus status = core::build_maintenance_diagnostics(
+      runtime.discovered_drivers.values(), now_ms, runtime.maintenance_diagnostics);
+  runtime.maintenance_diagnostics_dirty = false;
+  if (status != core::MaintenanceDiagnosticsStatus::ok) {
+    web::publish_maintenance_diagnostics(nullptr);
+    const std::string_view status_name = core::to_string(status);
+    ESP_LOGE(kStationLogTag, "event=maintenance.diagnostics_failed status=%.*s",
+             static_cast<int>(status_name.size()), status_name.data());
+    return;
+  }
+  web::publish_maintenance_diagnostics(&runtime.maintenance_diagnostics);
+}
+
+void record_maintenance_event(StationRuntime& runtime, const core::SignificantEventKind kind,
+                              const core::OperationError error,
+                              const core::MonotonicTimeMs now_ms) noexcept {
+  record_significant_event(runtime.significant_events,
+                           {.timestamp_ms = now_ms,
+                            .subject_instance_id = runtime.maintenance_request.instance_id,
+                            .error = error,
+                            .kind = kind,
+                            .maintenance_operation = runtime.maintenance_request.operation});
+}
+
+[[nodiscard]] bool read_active_maintenance_diagnostic(
+    const StationRuntime& runtime, core::MaintenanceDiagnostic& output) noexcept {
+  for (std::size_t index = 0U; index < runtime.driver_count; ++index) {
+    const DriverSlot& slot = runtime.drivers[index];
+    if (slot.driver != nullptr &&
+        slot.driver->identity().instance_id == runtime.maintenance_request.instance_id) {
+      output = slot.driver->diagnostics().maintenance;
+      return true;
+    }
+  }
+  return false;
+}
+
 void update_configuration_health_after_mutation(
     StationRuntime& runtime, const web::ConfigurationMutationStatus status) noexcept {
   core::ConfigurationHealth& health = runtime.system_health.configuration;
@@ -1095,6 +1151,147 @@ void service_inventory_control_request(StationRuntime& runtime,
                 request.expected_generation, static_cast<int>(result.size()), result.data());
   if (status == web::InventoryControlExecutionStatus::accepted) {
     publish_inventory_control_state(runtime, now_ms);
+  }
+}
+
+void log_maintenance_transition(const web::MaintenanceSubmissionRequest& request,
+                                const core::MaintenanceDiagnostic& diagnostic) noexcept {
+  const std::string_view operation = core::to_string(request.operation);
+  const std::string_view state = core::to_string(diagnostic.state);
+  const std::string_view status = core::to_string(diagnostic.last_result.status);
+  const std::string_view context = core::to_string(diagnostic.last_result.context);
+  const esp_log_level_t level =
+      diagnostic.state == core::MaintenanceState::failed ? ESP_LOG_ERROR : ESP_LOG_INFO;
+  ESP_LOG_LEVEL(level, kStationLogTag,
+                "event=maintenance.state_changed request_id=%" PRIu64 " instance=0x%016" PRIX64
+                " operation=%.*s state=%.*s status=%.*s"
+                " context=%.*s detail=0x%08" PRIX32 " requested_ms=%" PRIu64 " started_ms=%" PRIu64
+                " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64,
+                request.request_id, request.instance_id, static_cast<int>(operation.size()),
+                operation.data(), static_cast<int>(state.size()), state.data(),
+                static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
+                context.data(), diagnostic.last_result.detail, diagnostic.requested_ms,
+                diagnostic.started_ms, diagnostic.completed_ms, diagnostic.deadline_ms);
+}
+
+[[nodiscard]] core::OperationStatus maintenance_admission_status(
+    StationRuntime& runtime, const web::MaintenanceSubmissionRequest& request,
+    const core::MonotonicTimeMs now_ms) noexcept {
+  if (runtime.maintenance_active) {
+    return core::OperationStatus::busy;
+  }
+  if (runtime.system_control.action() != core::SystemControlAction::none) {
+    return core::OperationStatus::invalid_state;
+  }
+  return core::request_maintenance(runtime.discovered_drivers.values(), request.instance_id,
+                                   request.operation, now_ms);
+}
+
+void publish_maintenance_unavailable(StationRuntime& runtime,
+                                     const web::MaintenanceSubmissionRequest& request,
+                                     const core::OperationStatus status,
+                                     const core::MonotonicTimeMs now_ms) noexcept {
+  web::publish_maintenance_admission(request.request_id, status, now_ms);
+  const core::OperationError error =
+      core::operation_error(status, core::OperationContext::maintenance);
+  record_maintenance_event(runtime, core::SignificantEventKind::maintenance_unavailable, error,
+                           now_ms);
+  const std::string_view operation = core::to_string(request.operation);
+  const std::string_view status_name = core::to_string(status);
+  ESP_LOGW(kStationLogTag,
+           "event=maintenance.request_unavailable request_id=%" PRIu64 " instance=0x%016" PRIX64
+           " operation=%.*s status=%.*s",
+           request.request_id, request.instance_id, static_cast<int>(operation.size()),
+           operation.data(), static_cast<int>(status_name.size()), status_name.data());
+}
+
+void publish_maintenance_accepted(StationRuntime& runtime,
+                                  const web::MaintenanceSubmissionRequest& request,
+                                  const core::MaintenanceDiagnostic& diagnostic,
+                                  const core::MonotonicTimeMs now_ms) noexcept {
+  web::publish_maintenance_admission(request.request_id, core::OperationStatus::pending, now_ms);
+  runtime.maintenance_active = true;
+  runtime.active_maintenance_diagnostic = diagnostic;
+  web::publish_maintenance_progress(request.request_id, diagnostic);
+  record_maintenance_event(runtime, core::SignificantEventKind::maintenance_accepted,
+                           diagnostic.last_result, now_ms);
+  log_maintenance_transition(request, diagnostic);
+}
+
+void service_maintenance_request(StationRuntime& runtime,
+                                 const core::MonotonicTimeMs now_ms) noexcept {
+  web::MaintenanceSubmissionRequest request{};
+  if (!web::take_maintenance_request(request)) {
+    return;
+  }
+  runtime.maintenance_request = request;
+  runtime.maintenance_diagnostics_dirty = true;
+  const core::OperationStatus status = maintenance_admission_status(runtime, request, now_ms);
+  if (status != core::OperationStatus::pending) {
+    publish_maintenance_unavailable(runtime, request, status, now_ms);
+    return;
+  }
+
+  core::MaintenanceDiagnostic diagnostic{};
+  if (!read_active_maintenance_diagnostic(runtime, diagnostic)) {
+    publish_maintenance_unavailable(runtime, request, core::OperationStatus::no_match, now_ms);
+    return;
+  }
+  publish_maintenance_accepted(runtime, request, diagnostic, now_ms);
+}
+
+void service_active_maintenance(StationRuntime& runtime,
+                                const core::MonotonicTimeMs now_ms) noexcept {
+  if (!runtime.maintenance_active) {
+    return;
+  }
+  core::MaintenanceDiagnostic current{};
+  if (!read_active_maintenance_diagnostic(runtime, current)) {
+    current = {
+        .operation = runtime.maintenance_request.operation,
+        .state = core::MaintenanceState::failed,
+        .last_result = core::operation_error(core::OperationStatus::no_match,
+                                             core::OperationContext::maintenance),
+        .requested_ms = runtime.active_maintenance_diagnostic.requested_ms,
+        .completed_ms = now_ms,
+    };
+  }
+  if (same_maintenance_diagnostic(current, runtime.active_maintenance_diagnostic)) {
+    return;
+  }
+  web::publish_maintenance_progress(runtime.maintenance_request.request_id, current);
+  runtime.maintenance_diagnostics_dirty = true;
+
+  core::SignificantEventKind kind = core::SignificantEventKind::none;
+  switch (current.state) {
+    case core::MaintenanceState::accepted:
+      kind = core::SignificantEventKind::maintenance_accepted;
+      break;
+    case core::MaintenanceState::running:
+      kind = core::SignificantEventKind::maintenance_running;
+      break;
+    case core::MaintenanceState::succeeded:
+      kind = core::SignificantEventKind::maintenance_succeeded;
+      break;
+    case core::MaintenanceState::failed:
+      kind = core::SignificantEventKind::maintenance_failed;
+      break;
+    case core::MaintenanceState::unavailable:
+    case core::MaintenanceState::idle:
+      kind = core::SignificantEventKind::maintenance_unavailable;
+      break;
+  }
+  if (current.state != runtime.active_maintenance_diagnostic.state &&
+      kind != core::SignificantEventKind::none) {
+    record_maintenance_event(runtime, kind, current.last_result, now_ms);
+    log_maintenance_transition(runtime.maintenance_request, current);
+  }
+  runtime.active_maintenance_diagnostic = current;
+  if (current.state == core::MaintenanceState::succeeded ||
+      current.state == core::MaintenanceState::failed ||
+      current.state == core::MaintenanceState::unavailable ||
+      current.state == core::MaintenanceState::idle) {
+    runtime.maintenance_active = false;
   }
 }
 
@@ -1571,6 +1768,7 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.station_model.invalidate();
   web::publish_status(nullptr);
   web::publish_driver_input_diagnostics(nullptr);
+  web::publish_maintenance_diagnostics(nullptr);
   runtime.rgb_output.publish(nullptr, now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   runtime.ssd1306_output.publish(nullptr, now_ms);
@@ -1688,6 +1886,10 @@ void initialize_owner_authorization(StationRuntime& runtime) noexcept {
 
 [[nodiscard]] bool service_system_control(StationRuntime& runtime,
                                           const core::MonotonicTimeMs now_ms) noexcept {
+  if (runtime.maintenance_active &&
+      runtime.system_control.action() != core::SystemControlAction::none) {
+    return true;
+  }
   switch (runtime.system_control.action()) {
     case core::SystemControlAction::none:
       return runtime.system_control.snapshot().state == core::SystemControlState::idle;
@@ -1869,7 +2071,12 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     if (now_ms < slot.operation.next_action_ms) {
       continue;
     }
+    const core::MaintenanceDiagnostic maintenance_before = slot.driver->diagnostics().maintenance;
     slot.operation = slot.driver->service(now_ms);
+    const core::MaintenanceDiagnostic maintenance_after = slot.driver->diagnostics().maintenance;
+    if (!same_maintenance_diagnostic(maintenance_before, maintenance_after)) {
+      runtime.maintenance_diagnostics_dirty = true;
+    }
     runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
     log_driver_state(runtime.significant_events, slot, now_ms, cycle_id);
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
@@ -2515,6 +2722,9 @@ void run_sensor_station() noexcept {
 #endif
   const bool station_ready = application_storage_ready && initialize_station(runtime);
   finalize_system_health(runtime, station_ready);
+  if (station_ready) {
+    publish_maintenance_diagnostics_current(runtime, monotonic_ms());
+  }
   if (!station_ready) {
     runtime.bus.shutdown();
     if (runtime.rgb_output.initialized()) {
@@ -2550,6 +2760,7 @@ void run_sensor_station() noexcept {
     service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
     service_inventory_control_request(runtime, now_ms);
+    service_maintenance_request(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);
@@ -2559,6 +2770,10 @@ void run_sensor_station() noexcept {
     }
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
+    service_active_maintenance(runtime, now_ms);
+    if (runtime.maintenance_diagnostics_dirty) {
+      publish_maintenance_diagnostics_current(runtime, now_ms);
+    }
     update_canonical(runtime, now_ms, runtime.cycle_id);
 
     runtime.evaluator_inputs[0] = runtime.co2.metric;

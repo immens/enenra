@@ -20,6 +20,7 @@
 #include "enenra/weather/weather.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/inventory_control_api.h"
+#include "enenra/web/maintenance_api.h"
 #include "enenra/web/network_configuration_api.h"
 
 namespace enenra::web {
@@ -56,6 +57,10 @@ void publish_driver_input_diagnostics(
 /// Replaces the latest self-contained accepted-versus-observed inventory diagnostics copy.
 /// A null snapshot explicitly publishes startup/unavailable state.
 void publish_inventory_diagnostics(const core::InventoryDiagnosticsSnapshot* snapshot) noexcept;
+
+/// Replaces the latest self-contained maintenance capability/state diagnostics copy.
+/// A null snapshot explicitly publishes startup/unavailable state.
+void publish_maintenance_diagnostics(const core::MaintenanceDiagnosticsSnapshot* snapshot) noexcept;
 
 /// Replaces the latest complete active configuration copied by the Web adapter.
 ///
@@ -115,6 +120,17 @@ void publish_network_configuration_operation(
 /// Publishes the station-owned admission result for one correlated inventory command.
 void publish_inventory_control_result(std::uint64_t request_id,
                                       InventoryControlExecutionStatus status) noexcept;
+
+/// Moves one authorized concrete-instance maintenance request into station-task ownership.
+[[nodiscard]] bool take_maintenance_request(MaintenanceSubmissionRequest& output) noexcept;
+
+/// Publishes the station-owned admission result for one correlated maintenance request.
+void publish_maintenance_admission(std::uint64_t request_id, core::OperationStatus status,
+                                   core::MonotonicTimeMs now_ms) noexcept;
+
+/// Publishes current driver-owned progress for one correlated maintenance request.
+void publish_maintenance_progress(std::uint64_t request_id,
+                                  const core::MaintenanceDiagnostic& diagnostic) noexcept;
 
 /// Serializes history mutation against bounded HTTP snapshot/range reads.
 [[nodiscard]] history::TrendHistoryStatus ingest_status_history(

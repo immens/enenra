@@ -62,6 +62,8 @@ std::string_view to_string(const OperationStatus status) noexcept {
       return "invalid_argument";
     case OperationStatus::invalid_state:
       return "invalid_state";
+    case OperationStatus::busy:
+      return "busy";
     case OperationStatus::unsupported:
       return "unsupported";
     case OperationStatus::capacity_exceeded:
@@ -86,12 +88,52 @@ std::string_view to_string(const OperationContext context) noexcept {
       return "measurement";
     case OperationContext::runtime_input:
       return "runtime_input";
+    case OperationContext::maintenance:
+      return "maintenance";
     case OperationContext::recovery:
       return "recovery";
     case OperationContext::device_status:
       return "device_status";
     case OperationContext::shutdown:
       return "shutdown";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const MaintenanceOperation operation) noexcept {
+  switch (operation) {
+    case MaintenanceOperation::none:
+      return "none";
+    case MaintenanceOperation::fan_cleaning:
+      return "fan_cleaning";
+    case MaintenanceOperation::forced_recalibration:
+      return "forced_recalibration";
+    case MaintenanceOperation::set_temperature_offset:
+      return "set_temperature_offset";
+    case MaintenanceOperation::set_altitude:
+      return "set_altitude";
+    case MaintenanceOperation::set_automatic_self_calibration:
+      return "set_automatic_self_calibration";
+    case MaintenanceOperation::count:
+      return "count";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const MaintenanceState state) noexcept {
+  switch (state) {
+    case MaintenanceState::unavailable:
+      return "unavailable";
+    case MaintenanceState::idle:
+      return "idle";
+    case MaintenanceState::accepted:
+      return "accepted";
+    case MaintenanceState::running:
+      return "running";
+    case MaintenanceState::succeeded:
+      return "succeeded";
+    case MaintenanceState::failed:
+      return "failed";
   }
   return "unknown";
 }

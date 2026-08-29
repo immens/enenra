@@ -29,7 +29,6 @@ class NvsInventoryStorage final : public core::IInventoryStorage {
       std::size_t slot, std::span<std::uint8_t> output) noexcept override;
   [[nodiscard]] core::InventoryStorageResult write_slot(
       std::size_t slot, std::span<const std::uint8_t> bytes) noexcept override;
-  [[nodiscard]] core::InventoryStorageResult erase_domain() noexcept override;
 
  private:
   NvsInventoryStorage(const NvsInventoryStorage&) noexcept = delete;

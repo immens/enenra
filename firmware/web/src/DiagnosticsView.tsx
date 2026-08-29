@@ -1,12 +1,13 @@
 import type {
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
-  InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MqttDiagnosticsResponse,
-  NetworkDiagnosticsResponse, PlatformDiagnosticsResponse, StationDevice, SystemHealthResponse,
-  SystemTimeResponse, WeatherResponse,
+  InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MaintenanceDiagnosticsResponse,
+  MqttDiagnosticsResponse, NetworkDiagnosticsResponse, PlatformDiagnosticsResponse, StationDevice,
+  SystemHealthResponse, SystemTimeResponse, WeatherResponse,
 } from './types';
 import { InventoryControlPanel } from './InventoryControlPanel';
+import { MaintenancePanel } from './MaintenancePanel';
 import {
-  identifierLabel, metricLabel, weatherFreshnessLabel, weatherStateLabel,
+  diagnosticStateTone, identifierLabel, metricLabel, weatherFreshnessLabel, weatherStateLabel,
 } from './presentation';
 
 interface DiagnosticsViewProps {
@@ -17,6 +18,7 @@ interface DiagnosticsViewProps {
   events?: DiagnosticEventsResponse;
   driverInputs?: DriverInputDiagnosticsResponse;
   inventory?: InventoryDiagnosticsResponse;
+  maintenance?: MaintenanceDiagnosticsResponse;
   devices?: StationDevice[];
   system?: SystemHealthResponse;
   time?: SystemTimeResponse;
@@ -24,6 +26,7 @@ interface DiagnosticsViewProps {
   loading: boolean;
   onRefresh: () => void;
   onInventoryRefresh: () => Promise<InventoryDiagnosticsResponse | undefined>;
+  onMaintenanceRefresh: () => Promise<MaintenanceDiagnosticsResponse | undefined>;
 }
 
 const bytes = (value: number) => {
@@ -50,19 +53,6 @@ const interval = (milliseconds: number) => {
   return `${Math.floor(hours / 24)} d`;
 };
 
-const weatherStateTone = (weather?: WeatherResponse) => {
-  switch (weather?.state) {
-    case 'ready': return 'healthy';
-    case 'stale':
-    case 'unconfigured': return 'degraded';
-    case 'provider_failed': return 'failed';
-    case 'waiting_for_dependencies':
-    case 'fetching': return 'starting';
-    case 'disabled': return '';
-    default: return 'starting';
-  }
-};
-
 const weatherResult = (weather?: WeatherResponse) => {
   if (!weather) return 'unavailable';
   const context = [identifierLabel(weather.result.status)];
@@ -78,14 +68,10 @@ const weatherNextAction = (weather?: WeatherResponse) => {
 };
 
 const networkStateTone = (network?: NetworkDiagnosticsResponse) => {
-  switch (network?.station.state) {
-    case 'connected': return 'healthy';
-    case 'reconnect_wait': return 'degraded';
-    case 'fault': return 'failed';
-    case 'connecting': return 'starting';
-    case 'disabled': return network.captive.active ? 'starting' : 'degraded';
-    default: return 'starting';
+  if (network?.station.state === 'disabled' && network.captive.active) {
+    return 'progress';
   }
+  return diagnosticStateTone(network?.station.state);
 };
 
 const networkState = (network?: NetworkDiagnosticsResponse) => {
@@ -174,6 +160,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
   const subject = deviceName(event.subject, devices);
   if (subject) parts.push(subject);
   if (event.capability) parts.push(metricLabel(event.capability));
+  if (event.operation) parts.push(identifierLabel(event.operation));
   if (event.previous_state && event.current_state) {
     parts.push(`${identifierLabel(event.previous_state)} → ${identifierLabel(event.current_state)}`);
   }
@@ -189,8 +176,8 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 };
 
 export function DiagnosticsView({
-  platform, mqtt, network, weather, events, driverInputs, inventory, devices, system, time, error,
-  loading, onRefresh, onInventoryRefresh,
+  platform, mqtt, network, weather, events, driverInputs, inventory, maintenance, devices, system,
+  time, error, loading, onRefresh, onInventoryRefresh, onMaintenanceRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
     {
@@ -255,7 +242,7 @@ export function DiagnosticsView({
       <div class="diagnostics-summary">
         <article class="diagnostic-panel">
           <p class="eyebrow">System</p>
-          <strong class={`diagnostic-state ${system?.status ?? 'starting'}`}>
+          <strong class={`diagnostic-state ${diagnosticStateTone(system?.status)}`}>
             {identifierLabel(system?.status ?? 'starting')}
           </strong>
           <dl>
@@ -330,8 +317,7 @@ export function DiagnosticsView({
         </article>
         <article class="diagnostic-panel">
           <p class="eyebrow">MQTT telemetry</p>
-          <strong class={`diagnostic-state ${mqtt?.state === 'fault' ? 'failed' :
-            mqtt?.state === 'connected' ? 'healthy' : 'starting'}`}>
+          <strong class={`diagnostic-state ${diagnosticStateTone(mqtt?.state)}`}>
             {identifierLabel(mqtt?.state)}
           </strong>
           <dl>
@@ -350,7 +336,7 @@ export function DiagnosticsView({
         </article>
         <article class="diagnostic-panel">
           <p class="eyebrow">Weather provider</p>
-          <strong class={`diagnostic-state ${weatherStateTone(weather)}`}>
+          <strong class={`diagnostic-state ${diagnosticStateTone(weather?.state)}`}>
             {weatherStateLabel(weather?.state)}
           </strong>
           <dl>
@@ -472,6 +458,10 @@ export function DiagnosticsView({
             onInventoryRefresh={onInventoryRefresh} />
         </>}
       </article>
+
+      <MaintenancePanel maintenance={maintenance}
+        authority={system?.subsystems.authentication.authority}
+        onMaintenanceRefresh={onMaintenanceRefresh} />
 
       <article class="diagnostic-panel input-panel">
         <div class="event-heading">

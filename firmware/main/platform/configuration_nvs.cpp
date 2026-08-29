@@ -77,18 +77,4 @@ core::ConfigurationStorageResult NvsConfigurationStorage::write(
           .detail = detail(status)};
 }
 
-core::ConfigurationStorageResult NvsConfigurationStorage::erase_domain() noexcept {
-  if (handle_ == 0U) {
-    return {.status = core::ConfigurationStorageStatus::io_error,
-            .detail = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE)};
-  }
-  esp_err_t status = nvs_erase_all(handle_);
-  if (status == ESP_OK) {
-    status = nvs_commit(handle_);
-  }
-  return {.status = status == ESP_OK ? core::ConfigurationStorageStatus::ok
-                                     : core::ConfigurationStorageStatus::io_error,
-          .detail = detail(status)};
-}
-
 }  // namespace enenra::station

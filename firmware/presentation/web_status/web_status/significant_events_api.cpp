@@ -27,6 +27,10 @@ namespace {
          kind == core::SignificantEventKind::inventory_reconciled;
 }
 
+[[nodiscard]] bool has_maintenance_operation(const core::SignificantEventKind kind) noexcept {
+  return core::significant_event_category(kind) == core::SignificantEventCategory::maintenance;
+}
+
 [[nodiscard]] bool append_event(json::Writer& writer,
                                 const core::SignificantEvent& event) noexcept {
   const core::SignificantEventCategory category = core::significant_event_category(event.kind);
@@ -55,6 +59,10 @@ namespace {
          writer.append(",\"status\":") && writer.quoted(core::to_string(event.error.status)) &&
          writer.append(",\"context\":") && writer.quoted(core::to_string(event.error.context)) &&
          writer.append(",\"detail\":") && writer.unsigned_value(event.error.detail) &&
+         writer.append(",\"operation\":") &&
+         (has_maintenance_operation(event.kind)
+              ? writer.quoted(core::to_string(event.maintenance_operation))
+              : writer.append("null")) &&
          writer.append(",\"inventory\":") &&
          (has_inventory_summary(event.kind)
               ? writer.append("{\"accepted\":") && writer.unsigned_value(event.accepted_count) &&

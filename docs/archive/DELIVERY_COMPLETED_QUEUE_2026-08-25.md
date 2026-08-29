@@ -4,6 +4,7 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| CLEAN-DEAD-PROCESSES-01 | Removed unreachable inventory/configuration erase contracts, evaluator runtime-reset seam, and redundant MAC-suffix helper without changing product behavior |
 | [REQ-FACTORY-RESET-UX-01](REQ_FACTORY_RESET_UX_01_2026-08-29.md) | Bootloader-owned active-low GPIO8 project-data reset, obsolete runtime erase removal, and target acceptance |
 | REQ-DATA-STABILIZATION-01 | Unsmoothed one-observation-once canonical path and fixed browser-owned Web cadence (`DEC-153`) |
 | [PHASE7-CONTRACT-RESOLUTION-01](PHASE7_CONTRACT_RESOLUTION_01_2026-08-28.md) | Conditioning ownership, fixed sensor-state persistence, and physical GPIO8 project-data-reset contracts |

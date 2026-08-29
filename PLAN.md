@@ -24,7 +24,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| REQ-SENSOR-MAINTENANCE-01 | `clarification` | Explicit safe per-device settings and maintenance-operation allowlists |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
@@ -32,14 +31,10 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Active task
 
-No task is active.
-
-## Pending clarification summaries
-
-- `REQ-SENSOR-MAINTENANCE-01` must inventory concrete manufacturer-supported settings and operations per maintained
-  family and explicitly classify read-only, volatile, persistent, disruptive, destructive, calibration, and
-  factory-oriented commands. `DEC-152` permits only explicit fixed integration/configuration persistence and forbids
-  automatically changing state; only an accepted per-family allowlist may enter authorization/lifecycle/UI work.
+No task is active. The latest completed packet is
+[`WEB_PRESENTATION_STATES_01_2026-08-29.md`](docs/archive/WEB_PRESENTATION_STATES_01_2026-08-29.md); the completed
+SPS30 maintenance packet remains in
+[`SENSOR_MAINTENANCE_01_2026-08-29.md`](docs/archive/SENSOR_MAINTENANCE_01_2026-08-29.md).
 
 ## Blocked task summary: `REQ-I2C-01`
 

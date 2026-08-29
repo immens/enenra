@@ -520,16 +520,6 @@ InventoryCommitStatus InventoryRepository::commit(const AcceptedInventory& candi
   return InventoryCommitStatus::storage_error;
 }
 
-InventoryEraseStatus InventoryRepository::erase() noexcept {
-  const InventoryStorageResult erased = storage_->erase_domain();
-  const std::uint32_t erase_detail = erased.detail;
-  if (load() == InventoryLoadStatus::absent) {
-    return InventoryEraseStatus::erased;
-  }
-  last_storage_detail_ = erase_detail;
-  return InventoryEraseStatus::storage_error;
-}
-
 const AcceptedInventory* InventoryRepository::current() const noexcept {
   return load_status_ == InventoryLoadStatus::valid ? &current_ : nullptr;
 }

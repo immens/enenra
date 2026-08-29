@@ -3,6 +3,7 @@ import type {
   ConfigurationMutationRequest, ConfigurationResponse, DiagnosticEventsResponse, HistoryResponse,
   DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
+  MaintenanceAcceptedResponse, MaintenanceDiagnosticsResponse, MaintenanceRequest,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest,
   NetworkDiagnosticsResponse, NetworkProfileRequest,
   MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
@@ -62,6 +63,17 @@ export class InventoryControlMutationError extends Error {
   }
 }
 
+export class MaintenanceMutationError extends Error {
+  readonly statusCode: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(statusCode: number, retryAfterSeconds?: number) {
+    super(`Maintenance request failed: HTTP ${statusCode}`);
+    this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal): Promise<Update<T>> {
   const headers = new Headers();
   if (etag) headers.set('If-None-Match', etag);
@@ -113,6 +125,9 @@ export const fetchDriverInputDiagnostics = (signal?: AbortSignal) =>
 
 export const fetchInventoryDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<InventoryDiagnosticsResponse>('/api/diagnostics/inventory', undefined, signal);
+
+export const fetchMaintenanceDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<MaintenanceDiagnosticsResponse>('/api/diagnostics/maintenance', undefined, signal);
 
 export const fetchInventoryControlOperation = (signal?: AbortSignal) =>
   fetchEntity<InventoryControlOperationResponse>(
@@ -219,6 +234,34 @@ export async function mutateInventoryControl(
     );
   }
   return await response.json() as InventoryControlAcceptedResponse;
+}
+
+export async function mutateMaintenance(
+  payload: MaintenanceRequest,
+  signal?: AbortSignal,
+): Promise<MaintenanceAcceptedResponse> {
+  const response = await fetch('/api/maintenance/execute', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Enenra-Request': '1',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'same-origin',
+    signal,
+  });
+  if (!response.ok) {
+    const retryHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
+    throw new MaintenanceMutationError(
+      response.status,
+      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+    );
+  }
+  return await response.json() as MaintenanceAcceptedResponse;
 }
 
 export async function mutateOwnerPassword(

@@ -120,7 +120,6 @@ class IInventoryStorage {
       std::size_t slot, std::span<std::uint8_t> output) noexcept = 0;
   [[nodiscard]] virtual InventoryStorageResult write_slot(
       std::size_t slot, std::span<const std::uint8_t> bytes) noexcept = 0;
-  [[nodiscard]] virtual InventoryStorageResult erase_domain() noexcept = 0;
 };
 
 enum class InventoryLoadStatus : std::uint8_t {
@@ -140,11 +139,6 @@ enum class InventoryCommitStatus : std::uint8_t {
   storage_error,
 };
 
-enum class InventoryEraseStatus : std::uint8_t {
-  erased,
-  storage_error,
-};
-
 /// Owns A/B generation selection and verified atomic inventory replacement.
 class InventoryRepository final {
  public:
@@ -152,7 +146,6 @@ class InventoryRepository final {
 
   [[nodiscard]] InventoryLoadStatus load() noexcept;
   [[nodiscard]] InventoryCommitStatus commit(const AcceptedInventory& candidate) noexcept;
-  [[nodiscard]] InventoryEraseStatus erase() noexcept;
 
   [[nodiscard]] const AcceptedInventory* current() const noexcept;
   [[nodiscard]] InventoryLoadStatus load_status() const noexcept { return load_status_; }

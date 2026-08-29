@@ -109,12 +109,6 @@ std::span<const Metric> EvaluatorPipeline::derived_outputs() const noexcept {
   return workspace_.values().subspan(derived_begin_, derived_count_);
 }
 
-void EvaluatorPipeline::reset_evaluators() noexcept {
-  for (std::size_t index = 0; index < evaluator_count_; ++index) {
-    evaluators_[index]->reset();
-  }
-}
-
 bool EvaluatorPipeline::descriptor_is_valid(const EvaluatorDescriptor& descriptor) noexcept {
   if (descriptor.evaluator_id.empty() || descriptor.outputs.empty() ||
       descriptor.required_inputs.size() + descriptor.optional_inputs.size() >

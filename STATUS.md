@@ -4,57 +4,37 @@ Last updated: 2026-08-29
 
 Stage: phase 7 implementation
 
-Active item: none.
+Active item: none; `WEB-PRESENTATION-STATES-01` is complete.
 
 ## Current outcome
 
-- `DEC-154` supersedes `DEC-151`: the pinned ESP-IDF bootloader owns an internally pulled-up active-low GPIO8
-  project-data reset with a continuous three-second hold and `enenra_data`-only erase. The obsolete runtime
-  `SystemControl`/project-NVS erase path is removed; Web and diagnostics retain explanation-only authority.
-- `DEC-152` permits only explicit slowly changed fixed sensor integration settings in project NVS. Measurements,
-  filter state, learned baselines, algorithm state, and maintenance progress are never persisted; concrete
-  per-family settings and operations remain `Q-MAINT-001`.
-- The responsibility-oriented fixed-capacity product graph contains five sensor families, canonical evaluation,
-  transactional configuration/inventory, volatile history/events, connected services, RGB, and optional SSD1306.
-  Web/Weather share one allocation-free JSON codec; persistence retains corruption/version detection but no
-  development migration or legacy aliases.
-- `Q-MQTT-001` is resolved by `DEC-149`; `MQTT-TELEMETRY-01` is implemented and target-verified.
-- The bounded MQTT slice is implemented end to end: six shared settings, a write-only broker secret,
-  full-MAC identity/topics, exact complete-model JSON, cadence/material coalescing, a pinned official
-  ESP-MQTT target adapter, retained availability/Last Will, reconnect-latest-only behavior, secret-free
-  diagnostics, and the bundled Settings/Diagnostics UI.
-- Diagnostics now presents the existing coherent Weather snapshot in a dedicated provider-health card with
-  service state, current/forecast freshness, acquisition age, typed provider result, failure count, retry hint,
-  and next action. Explicit Refresh reads the same `/api/weather` representation sequentially; no duplicate
-  endpoint, provider request, state owner, task, allocation, or dependency was added.
-- Network diagnostics now exposes one allocation-free, secret-free runtime snapshot through
-  `/api/diagnostics/network` and a dedicated Web card. It reports station/captive state, accepted public identity,
-  usable IPv4 context, reconnect/failure evidence, and dropped platform events without polling the radio or
-  duplicating network transaction ownership.
-- Web presentation now maps stable machine-facing weather/status/reason, metric, unit, and diagnostic identifiers
-  to intentional human-readable labels. Metric cards prefer a specific caveat over a generic quality label, so an
-  operational SPS30 value with `accuracy_not_guaranteed` reads `Accuracy limited`, not `Degraded`.
+- `WEB-PRESENTATION-STATES-01` is complete. System, Network, MQTT, and Weather diagnostics use one exhaustive
+  frontend-owned neutral/healthy/progress/warning/failure tone map. Equivalent disabled services now render the
+  same neutral state while explicit text remains the primary meaning.
+- `REQ-SENSOR-MAINTENANCE-01` is complete. SPS30 now advertises only typed
+  `fan_cleaning`, issues command `0x5607` once in Measurement-Mode, excludes acquisition for ten seconds, and
+  succeeds only after a fresh validated frame. A 15-second total deadline enters ordinary recovery; command failure
+  resumes acquisition without blind retry. Metrics age naturally and the operation neither persists state nor
+  changes RGB/SSD1306 behavior.
+- Generic fixed-capacity maintenance routing targets one concrete live instance without family branches. Station
+  orchestration serializes one request, publishes compact capabilities/current driver state, and records volatile
+  significant events. Web Diagnostics adds a confirmed, system-password-authorized action with correlated terminal
+  feedback. Other families and SPS30 operations remain unavailable under `Q-MAINT-001`.
+- The previous connected baseline remains: five sensor families, transactional configuration/inventory, volatile
+  history/events, Weather, MQTT, network/time diagnostics, RGB, and optional SSD1306. GPIO8 boot-time factory reset
+  erases only `enenra_data`; automatically changing sensor/measurement/maintenance state is never persisted.
 
 ## Current verified baseline
 
-- The stabilization clarification passes the context audit and `./tools/check.sh quick`; no firmware change was required.
 - Native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA slots and separate
   system/project NVS.
-- `./tools/check.sh full` passes: normal/sanitized host tests, formatting and policy gates, parallel Clang-Tidy,
-  protected target, reproducible Web, and driver/OLED graph evidence. Images: ordinary 1,312,640 B;
-  protected-storage 1,321,328 B; no-sensors 1,239,888 B. The embedded Web bundle remains 54,909 B.
-- The verified ordinary image and its factory-reset-enabled bootloader are flashed. Exact generated settings retain
-  GPIO8 active low, a three-second hold, `enenra_data` only, and disabled OTA-data erase. The owner confirmed the
-  physical reset behavior on the target. SPS30 retains typed
-  `accuracy_not_guaranteed` warnings for extreme readings.
-- Configuration schema 6 intentionally has no development migration from schema 5. Owner-managed re-enrollment
-  completed, and live MQTT verification against a temporary local broker passed: retained `online` and complete
-  state were observed, the next non-retained periodic state arrived after approximately 60 seconds, and a
-  controlled target reset produced Last Will `offline`, then `online`, then only current post-boot state. No
-  offline snapshot backlog was replayed. Final diagnostics reported a usable connection, no active error, and no
-  publication failures.
-- Live JSON/browser inspection verified Weather/Network Diagnostics, explicit Refresh, current network evidence,
-  human-readable presentation labels/units, and no visible underscore-delimited Diagnostics text.
+- `./tools/check.sh quick` and `./tools/check.sh full` pass: 27 normal/sanitized host executables, TypeScript,
+  formatting/policy gates, Clang-Tidy over 87 files, protected target, reproducible Web, and target profile evidence.
+  Images: ordinary 1,324,624 B; protected-storage 1,333,520 B; no-sensors 1,249,008 B.
+- Live browser inspection confirms identical neutral class and computed color for disabled MQTT and Weather while
+  inventory mismatch and unavailable expected PM capabilities remain explicit.
+- Configuration schema 6 intentionally has no development migration. Live MQTT, Weather/Network Diagnostics,
+  factory reset, and human-readable presentation evidence remain valid for the preceding flashed baseline.
 
 ## Blockers and limits
 
@@ -66,4 +46,4 @@ Active item: none.
 
 ## Exact next action
 
-Select the next phase 7 task. Sensor maintenance remains clarification work; `REQ-I2C-01` remains blocked.
+Select the next phase-7 task.

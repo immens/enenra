@@ -83,20 +83,6 @@ core::InventoryStorageResult NvsInventoryStorage::write_slot(
           .detail = detail(status)};
 }
 
-core::InventoryStorageResult NvsInventoryStorage::erase_domain() noexcept {
-  if (handle_ == 0U) {
-    return {.status = core::InventoryStorageStatus::io_error,
-            .detail = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE)};
-  }
-  esp_err_t status = nvs_erase_all(handle_);
-  if (status == ESP_OK) {
-    status = nvs_commit(handle_);
-  }
-  return {.status = status == ESP_OK ? core::InventoryStorageStatus::ok
-                                     : core::InventoryStorageStatus::io_error,
-          .detail = detail(status)};
-}
-
 const char* NvsInventoryStorage::slot_key(const std::size_t slot) noexcept {
   if (slot == 0U) {
     return kPrimarySlotKey;

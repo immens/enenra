@@ -25,8 +25,6 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   EspWifiPlatform() noexcept = default;
   ~EspWifiPlatform() override;
 
-  /// Reads the public station-MAC suffix used only for device naming.
-  [[nodiscard]] static bool read_station_mac_suffix(std::uint32_t& output) noexcept;
   /// Reads the stable Wi-Fi STA base MAC used by integration identities.
   [[nodiscard]] static bool read_station_mac(std::array<std::uint8_t, 6>& output) noexcept;
 

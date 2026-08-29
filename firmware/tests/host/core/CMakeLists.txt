@@ -17,6 +17,7 @@ add_executable(sensor_registry_test
     sensor_registry_test.cpp
     driver_input_test.cpp
     driver_lifecycle_test.cpp
+    maintenance_test.cpp
 )
 target_link_libraries(sensor_registry_test PRIVATE enenra_core_host enenra_doctest_main)
 enenra_configure_host_target(sensor_registry_test)
