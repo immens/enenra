@@ -96,7 +96,7 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .settings-error { color: var(--red); }
 .settings-layout { display: grid; width: min(100%, 780px); margin: 0 auto; gap: 16px; }
 .network-settings-group { display: grid; gap: 16px; }
-.owner-password, .network-settings, .device-settings, .weather-settings, .mqtt-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
+.owner-password, .network-settings, .device-settings, .weather-settings, .mqtt-settings, .evaluator-settings { border: 1px solid #254951; border-radius: 12px; background: #0a1d22; }
 .owner-password { display: grid; gap: 18px; padding: 20px; }
 .owner-password h3, .owner-password h4 { margin: 4px 0 0; }
 .owner-password p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
@@ -139,6 +139,31 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .mqtt-settings .checkbox-field { display: flex; align-items: center; flex-direction: row; }
 .mqtt-settings .checkbox-field input { width: auto; }
 .mqtt-settings form > button { justify-self: start; padding: 10px 14px; border: 1px solid #2a675f; border-radius: 8px; background: #10332f; color: var(--teal); cursor: pointer; }
+.evaluator-settings { display: grid; gap: 18px; padding: 20px; border-color: #6b5b87; }
+.evaluator-settings h3 { margin: 4px 0 0; }
+.evaluator-settings p { margin-top: 6px; color: var(--muted); line-height: 1.4; }
+.evaluator-settings-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
+.evaluator-settings form { display: grid; gap: 16px; }
+.evaluator-settings form > label { display: grid; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.evaluator-settings button { padding: 8px 11px; border: 1px solid #6b5b87; border-radius: 8px; background: #251f30; color: #d8c9f5; cursor: pointer; }
+.evaluator-settings button.secondary { align-self: start; white-space: nowrap; }
+.evaluator-settings form > button[type="submit"] { justify-self: start; padding: 10px 14px; }
+.evaluator-bands { display: grid; gap: 12px; }
+.evaluator-band, .evaluator-timing, .evaluator-priority, .evaluator-actions { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid #263b47; border-radius: 10px; }
+.evaluator-band legend, .evaluator-timing legend, .evaluator-priority legend, .evaluator-actions legend { padding: 0 7px; color: #d8e7e5; font-size: .82rem; font-weight: 700; }
+.evaluator-number-grid, .evaluator-timing { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.evaluator-number-grid { display: grid; gap: 10px; }
+.evaluator-number-grid label, .evaluator-timing label { display: grid; gap: 6px; color: var(--muted); font-size: .75rem; }
+.evaluator-priority ol { display: grid; gap: 6px; margin: 0; padding-left: 28px; }
+.evaluator-priority li { display: list-item; padding-left: 4px; }
+.evaluator-priority li::marker { color: var(--muted); }
+.evaluator-priority li > span:first-child { display: inline-block; min-width: 190px; color: #d8e7e5; }
+.factor-buttons { display: inline-flex; gap: 5px; }
+.factor-buttons button { min-width: 34px; padding: 4px 8px; }
+.evaluator-actions .checkbox-field { display: flex; align-items: center; gap: 10px; }
+.evaluator-actions .checkbox-field input { width: auto; }
+.evaluator-actions .checkbox-field span { display: grid; gap: 2px; }
+.evaluator-actions .checkbox-field small { color: var(--muted); }
 .location-search { padding: 14px; border: 1px solid #16353d; border-radius: 10px; background: #091b20; }
 .location-search > button { justify-self: start; }
 .location-results { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -269,6 +294,8 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
   .hourly-forecast { margin-right: -15px; margin-left: -15px; padding-right: 15px; padding-left: 15px; }
   .weather-coordinate-grid { grid-template-columns: 1fr; }
   .time-zone-suggestion { align-items: flex-start; flex-direction: column; }
+  .evaluator-settings-heading { align-items: stretch; flex-direction: column; }
+  .evaluator-settings button.secondary { align-self: start; white-space: normal; }
   .setting { flex-direction: column; gap: 12px; }
   .diagnostics-summary, .resource-grid { grid-template-columns: 1fr; }
   .input-record { grid-template-columns: 1fr; }

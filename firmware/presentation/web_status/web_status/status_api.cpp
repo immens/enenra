@@ -204,6 +204,14 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  append_age(writer, now_ms, snapshot->created_at_ms) &&
                  writer.append(",\"attention\":{\"overall\":") &&
                  append_condition(writer, snapshot->attention.overall) &&
+                 writer.append(",\"profile\":{\"id\":") &&
+                 writer.quoted(core::AttentionEvaluator::kProfileId) &&
+                 writer.append(",\"base_factory_version\":") &&
+                 writer.unsigned_value(snapshot->attention.base_factory_version) &&
+                 writer.append(",\"configuration_generation\":") &&
+                 writer.unsigned_value(snapshot->attention.profile_generation) &&
+                 writer.append(",\"modified\":") &&
+                 writer.append(snapshot->attention.profile_modified ? "true}" : "false}") &&
                  writer.append(",\"factor\":") &&
                  writer.quoted(core::to_string(snapshot->attention.dominant_factor)) &&
                  writer.append(",\"action\":") &&

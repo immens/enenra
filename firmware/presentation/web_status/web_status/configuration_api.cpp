@@ -8,6 +8,7 @@
 #include <span>
 #include <string_view>
 
+#include "attention_profile_json.h"
 #include "enenra/json/json.h"
 #include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
@@ -81,6 +82,7 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::mqtt_username:
     case core::SettingId::mqtt_password:
     case core::SettingId::mqtt_publish_interval:
+    case core::SettingId::evaluator_attention_profile:
       return false;
   }
   return false;
@@ -92,7 +94,8 @@ enum class MutationField : std::uint8_t {
          (descriptor.sensitivity == core::SettingSensitivity::non_secret || mutable_secret) &&
          (descriptor.type != core::SettingValueType::structured ||
           descriptor.id == core::SettingId::system_location_latitude ||
-          descriptor.id == core::SettingId::system_location_longitude) &&
+          descriptor.id == core::SettingId::system_location_longitude ||
+          descriptor.id == core::SettingId::evaluator_attention_profile) &&
          !separately_owned_setting(descriptor.id);
 }
 
@@ -136,60 +139,102 @@ enum class MutationField : std::uint8_t {
   return ConfigurationMutationParseStatus::invalid_value;
 }
 
+[[nodiscard]] ConfigurationMutationParseStatus mutation_append_status(
+    const bool appended) noexcept {
+  return appended ? ConfigurationMutationParseStatus::ok
+                  : ConfigurationMutationParseStatus::decoded_value_too_long;
+}
+
+[[nodiscard]] ConfigurationMutationParseStatus parse_boolean_update(
+    JsonReader& reader, const core::SettingDescriptor& descriptor,
+    ConfigurationMutationUpdates& updates) noexcept {
+  bool decoded{};
+  if (!reader.boolean(decoded)) {
+    return ConfigurationMutationParseStatus::invalid_value;
+  }
+  const std::array<std::uint8_t, 1> decoded_value{{static_cast<std::uint8_t>(decoded)}};
+  return mutation_append_status(updates.append(descriptor.id, descriptor.type, decoded_value));
+}
+
+[[nodiscard]] ConfigurationMutationParseStatus parse_utf8_update(
+    JsonReader& reader, const core::SettingDescriptor& descriptor,
+    ConfigurationMutationUpdates& updates) noexcept {
+  std::size_t size{};
+  const JsonReadStatus status =
+      reader.string(updates.writable_value_bytes(), descriptor.maximum_size, size);
+  if (status != JsonReadStatus::ok) {
+    return map_json_status(status);
+  }
+  if (size < descriptor.minimum_size ||
+      !updates.commit_decoded_value(descriptor.id, descriptor.type, size)) {
+    return ConfigurationMutationParseStatus::invalid_value;
+  }
+  return ConfigurationMutationParseStatus::ok;
+}
+
+[[nodiscard]] ConfigurationMutationParseStatus parse_attention_profile_update(
+    JsonReader& reader, const core::SettingDescriptor& descriptor,
+    ConfigurationMutationUpdates& updates) noexcept {
+  core::AttentionProfile profile{};
+  const AttentionProfileJsonStatus status = parse_attention_profile_json(reader, profile);
+  if (status != AttentionProfileJsonStatus::ok) {
+    return status == AttentionProfileJsonStatus::capacity_exceeded
+               ? ConfigurationMutationParseStatus::decoded_value_too_long
+               : ConfigurationMutationParseStatus::invalid_value;
+  }
+  std::array<std::uint8_t, core::kEncodedAttentionProfileSize> encoded{};
+  if (core::encode_attention_profile(profile, encoded) != core::AttentionProfileStatus::ok) {
+    return ConfigurationMutationParseStatus::invalid_value;
+  }
+  return mutation_append_status(updates.append(descriptor.id, descriptor.type, encoded));
+}
+
+[[nodiscard]] ConfigurationMutationParseStatus parse_coordinate_update(
+    JsonReader& reader, const core::SettingDescriptor& descriptor,
+    ConfigurationMutationUpdates& updates) noexcept {
+  const bool latitude = descriptor.id == core::SettingId::system_location_latitude;
+  double degrees{};
+  const double minimum = latitude ? -90.0 : -180.0;
+  const double maximum = latitude ? 90.0 : 180.0;
+  if (!reader.number(degrees) || !std::isfinite(degrees) || degrees < minimum ||
+      degrees > maximum) {
+    return ConfigurationMutationParseStatus::invalid_value;
+  }
+  const double scaled = std::round(degrees * location::kCoordinateScale);
+  if (scaled < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
+      scaled > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
+    return ConfigurationMutationParseStatus::invalid_value;
+  }
+  std::array<std::uint8_t, 4> encoded{};
+  static_cast<void>(location::encode_coordinate(static_cast<std::int32_t>(scaled), encoded));
+  return mutation_append_status(updates.append(descriptor.id, descriptor.type, encoded));
+}
+
+[[nodiscard]] ConfigurationMutationParseStatus parse_structured_update(
+    JsonReader& reader, const core::SettingDescriptor& descriptor,
+    ConfigurationMutationUpdates& updates) noexcept {
+  if (descriptor.id == core::SettingId::evaluator_attention_profile) {
+    return parse_attention_profile_update(reader, descriptor, updates);
+  }
+  if (descriptor.id == core::SettingId::system_location_latitude ||
+      descriptor.id == core::SettingId::system_location_longitude) {
+    return parse_coordinate_update(reader, descriptor, updates);
+  }
+  return ConfigurationMutationParseStatus::ineligible_setting;
+}
+
 [[nodiscard]] ConfigurationMutationParseStatus parse_update_value(
     JsonReader& reader, const core::SettingDescriptor& descriptor,
     ConfigurationMutationUpdates& updates) noexcept {
   switch (descriptor.type) {
     case core::SettingValueType::enumerated_u8:
       return parse_enumerated_update(reader, descriptor, updates);
-    case core::SettingValueType::boolean: {
-      bool decoded{};
-      if (!reader.boolean(decoded)) {
-        return ConfigurationMutationParseStatus::invalid_value;
-      }
-      const std::array<std::uint8_t, 1> decoded_value{{static_cast<std::uint8_t>(decoded)}};
-      return updates.append(descriptor.id, descriptor.type, decoded_value)
-                 ? ConfigurationMutationParseStatus::ok
-                 : ConfigurationMutationParseStatus::decoded_value_too_long;
-    }
-    case core::SettingValueType::utf8_text: {
-      std::size_t size{};
-      const JsonReadStatus status =
-          reader.string(updates.writable_value_bytes(), descriptor.maximum_size, size);
-      if (status != JsonReadStatus::ok) {
-        return map_json_status(status);
-      }
-      if (size < descriptor.minimum_size ||
-          !updates.commit_decoded_value(descriptor.id, descriptor.type, size)) {
-        return ConfigurationMutationParseStatus::invalid_value;
-      }
-      return ConfigurationMutationParseStatus::ok;
-    }
-    case core::SettingValueType::structured: {
-      if (descriptor.id != core::SettingId::system_location_latitude &&
-          descriptor.id != core::SettingId::system_location_longitude) {
-        return ConfigurationMutationParseStatus::ineligible_setting;
-      }
-      double degrees{};
-      const double minimum =
-          descriptor.id == core::SettingId::system_location_latitude ? -90.0 : -180.0;
-      const double maximum =
-          descriptor.id == core::SettingId::system_location_latitude ? 90.0 : 180.0;
-      if (!reader.number(degrees) || !std::isfinite(degrees) || degrees < minimum ||
-          degrees > maximum) {
-        return ConfigurationMutationParseStatus::invalid_value;
-      }
-      const double scaled = std::round(degrees * location::kCoordinateScale);
-      if (scaled < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
-          scaled > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
-        return ConfigurationMutationParseStatus::invalid_value;
-      }
-      std::array<std::uint8_t, 4> encoded{};
-      static_cast<void>(location::encode_coordinate(static_cast<std::int32_t>(scaled), encoded));
-      return updates.append(descriptor.id, descriptor.type, encoded)
-                 ? ConfigurationMutationParseStatus::ok
-                 : ConfigurationMutationParseStatus::decoded_value_too_long;
-    }
+    case core::SettingValueType::boolean:
+      return parse_boolean_update(reader, descriptor, updates);
+    case core::SettingValueType::utf8_text:
+      return parse_utf8_update(reader, descriptor, updates);
+    case core::SettingValueType::structured:
+      return parse_structured_update(reader, descriptor, updates);
   }
   return ConfigurationMutationParseStatus::invalid_value;
 }
@@ -371,6 +416,11 @@ enum class MutationField : std::uint8_t {
                         static_cast<long long>(magnitude % location::kCoordinateScale));
       return length > 0 && static_cast<std::size_t>(length) < text.size() &&
              writer.append({text.data(), static_cast<std::size_t>(length)});
+    }
+    case core::SettingId::evaluator_attention_profile: {
+      core::AttentionProfile profile{};
+      return core::decode_attention_profile(value, profile) == core::AttentionProfileStatus::ok &&
+             append_attention_profile_json(writer, profile);
     }
     case core::SettingId::indicator_brightness_level:
     case core::SettingId::network_station_ssid:

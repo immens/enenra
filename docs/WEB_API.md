@@ -146,7 +146,7 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `state` | `"starting"` when no complete model is published, otherwise `"ready"`. |
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
-| `attention` | `null` during startup; otherwise overall availability/level/quality/reason plus stable `factor`, `action`, and presentation text. |
+| `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`). |
 | `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed last error, and consecutive-error count. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
@@ -168,7 +168,7 @@ and one `settings[]` entry for every descriptor in the enabled immutable registr
 | `sensitivity` | `"non_secret"` or `"secret"`. |
 | `disclosure` | `"ordinary"` or `"expert"`; this controls UI visibility only, not authority. |
 | `minimum_size`, `maximum_size`, `options[]` | Registry-owned validation metadata. `options[]` contains stable tokens for enumerated settings and is empty otherwise. |
-| `active`, `default` | Typed non-secret values. A network IP/time profile is owner-decoded into assignment, static IPv4 address/prefix/gateway/DNS, and explicit SNTP servers rather than exposing persisted bytes. Both fields are always `null` for a secret. |
+| `active`, `default` | Typed non-secret values. Network and evaluator profiles are owner-decoded into their JSON contracts rather than exposing persisted bytes. Both fields are always `null` for a secret. |
 | `configured` | `true`/`false` only for a secret and `null` otherwise. It reveals no secret length, bytes, default, or recoverable representation. |
 
 The serializer validates the complete snapshot before writing and uses the same 256-byte fixed JSON
@@ -177,6 +177,40 @@ under a bounded mutex, releases the mutex, and only then performs HTTP output. T
 storage is immutable and borrowed for the server lifetime. Generic scalar projection is type-driven;
 every structured setting requires an explicit owner-aware projection, so adding one cannot silently leak
 its internal persistence format.
+
+`evaluator.attention_profile` is one expert, non-secret, live structured value. Both `active` and
+`default` have this complete shape; arrays preserve the displayed order and contain no optional fields:
+
+```json
+{
+  "carbon_dioxide": [800, 1000, 1500],
+  "tvoc": [200, 600, 2000],
+  "pm2_5": [15, 37.5, 50],
+  "pm10": [45, 75, 100],
+  "temperature": [12, 16, 18, 24, 27, 30],
+  "relative_humidity": [20, 25, 30, 50, 60, 70],
+  "recovery_margin": [50, 2, 5, 50, 0.5, 3],
+  "particulate_window_seconds": 300,
+  "worsening_dwell_seconds": 30,
+  "recovery_dwell_seconds": 120,
+  "factor_order": [
+    "pm2_5", "pm10", "carbon_dioxide", "tvoc",
+    "humidity_high", "humidity_low", "temperature_high", "temperature_low"
+  ],
+  "factor_actions": [
+    "reduce_particle_sources", "reduce_particle_sources",
+    "improve_ventilation_if_outdoor_air_allows",
+    "reduce_voc_sources_and_ventilate_if_outdoor_air_allows",
+    "reduce_humidity", "increase_humidity_cautiously", "cool_room", "warm_room"
+  ]
+}
+```
+
+The increasing arrays are `good/fair/poor` upper boundaries. Temperature and RH arrays are
+`low_very_poor/low_poor/low_fair/good/high_fair/high_poor` boundaries. Recovery margins are ordered
+CO2/PM2.5/PM10/TVOC/temperature/RH. `factor_actions` uses the fixed canonical factor order shown by the factory
+`factor_order` above, independently of the active priority permutation. The parser requires every field exactly
+once and validates the complete object under `AQI-019`; persisted codec bytes are not a Web contract.
 
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
 an explicit local disclosure toggle. Eligible descriptors form one browser-side preferences draft;
@@ -192,6 +226,11 @@ preferences form includes `system.location.latitude`, `system.location.longitude
 is temporary UI composition rather than a stable private-API hierarchy. Settings uses one primary vertical
 reading order on every viewport. The persistent unset-password action navigates and focuses the
 authorization region rather than merely switching to an already visible Settings page.
+
+Expert disclosure also reveals one evaluator-profile editor. Threshold groups, PM window/dwell, recovery
+margins, factor priority, and compatible recommendation enablement remain one browser draft and one authorized
+mutation. Restore factory values selects the exact `default` object and uses the same transaction; it is not a
+second reset endpoint.
 
 ## Implemented startup/system-health representation
 
@@ -549,7 +588,7 @@ generation, application, persistence, or rollback failure. Success gives the sta
 existing 120-second captive handover keeps the old page reachable; 30 seconds is only the inconclusive
 station trial bound, never the post-success handover interval.
 
-## Implemented ordinary-configuration transaction
+## Implemented configuration transaction
 
 `PATCH /api/config` submits one bounded draft containing the expected configuration revision, a fresh
 non-zero JSON-safe client correlation value, all coherent dirty setting replacements, and the owner
@@ -569,12 +608,14 @@ password when owner authority is configured. Its exact top-level shape is:
 `owner_password` is omitted while authority is open. `updates` must be non-empty and may contain each
 setting key only once. The strict parser rejects unknown top-level fields, unknown/duplicate setting keys,
 invalid types/tokens, trailing input, and values outside fixed descriptor bounds. The generic route accepts
-only enabled, live-applicable scalar descriptors that do not have a separately owned workflow. Secret
+enabled, live-applicable scalar descriptors that do not have a separately owned workflow, plus the explicitly
+owner-decoded complete `evaluator.attention_profile`. Secret
 settings are rejected except for the explicitly write-only `mqtt.password`; its submitted bytes use the
 same scrubbed request buffer and never appear in a read projection or operation observer. Network,
-structured, and restart-required settings remain rejected. The enabled registry is the authority for
+other structured, and restart-required settings remain rejected. The enabled registry is the authority for
 accepted tokens and bounds. Implemented eligible settings include `indicator.brightness_level` and the
-coherent MQTT draft selected by its dedicated Settings form.
+coherent MQTT/evaluator drafts selected by their dedicated Settings forms. Evaluator profile validation is
+whole-object and failure leaves both the active and persisted generation unchanged.
 
 The HTTP task authorizes the complete request, reserves one fixed depth-one mailbox, returns
 `202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}`, and only then releases the

@@ -40,6 +40,12 @@ export interface StationResponse {
   age_ms: number | null;
   attention: null | {
     overall: Condition;
+    profile: {
+      id: string;
+      base_factory_version: number;
+      configuration_generation: number;
+      modified: boolean;
+    };
     factor: string;
     action: string;
     action_text: string;
@@ -473,7 +479,32 @@ export interface NetworkIpTimeProfile {
   sntp_servers: string[];
 }
 
-export type ConfigurationValue = string | number | boolean | NetworkIpTimeProfile | null;
+export type AttentionFactor = 'pm2_5' | 'pm10' | 'carbon_dioxide' | 'tvoc' |
+  'humidity_high' | 'humidity_low' | 'temperature_high' | 'temperature_low';
+
+export type AttentionAction = 'none' | 'improve_ventilation_if_outdoor_air_allows' |
+  'reduce_particle_sources' | 'reduce_voc_sources_and_ventilate_if_outdoor_air_allows' |
+  'warm_room' | 'cool_room' | 'increase_humidity_cautiously' | 'reduce_humidity';
+
+export interface EvaluatorAttentionProfile {
+  carbon_dioxide: [number, number, number];
+  tvoc: [number, number, number];
+  pm2_5: [number, number, number];
+  pm10: [number, number, number];
+  temperature: [number, number, number, number, number, number];
+  relative_humidity: [number, number, number, number, number, number];
+  recovery_margin: [number, number, number, number, number, number];
+  particulate_window_seconds: 60 | 180 | 300;
+  worsening_dwell_seconds: number;
+  recovery_dwell_seconds: number;
+  factor_order: [AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor,
+    AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor];
+  factor_actions: [AttentionAction, AttentionAction, AttentionAction, AttentionAction,
+    AttentionAction, AttentionAction, AttentionAction, AttentionAction];
+}
+
+export type ConfigurationValue = string | number | boolean | NetworkIpTimeProfile |
+  EvaluatorAttentionProfile | null;
 
 export interface ConfigurationSetting {
   id: number;
@@ -496,7 +527,7 @@ export interface ConfigurationResponse {
   settings: ConfigurationSetting[];
 }
 
-export type ConfigurationMutationValue = string | number | boolean;
+export type ConfigurationMutationValue = string | number | boolean | EvaluatorAttentionProfile;
 
 export interface ConfigurationMutationRequest {
   expected_revision: number;

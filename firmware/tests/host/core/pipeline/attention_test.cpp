@@ -8,16 +8,23 @@
 namespace {
 
 using enenra::core::ActionId;
+using enenra::core::attention_factor_index;
 using enenra::core::AttentionEvaluator;
 using enenra::core::AttentionInputs;
+using enenra::core::AttentionProfile;
+using enenra::core::AttentionProfileStatus;
+using enenra::core::AttentionSnapshot;
 using enenra::core::CapabilityId;
 using enenra::core::ConditionLevel;
 using enenra::core::FactorId;
+using enenra::core::kAttentionFactoryProfileVersion;
+using enenra::core::kFactoryAttentionProfile;
 using enenra::core::Metric;
 using enenra::core::MetricKind;
 using enenra::core::MetricQuality;
 using enenra::core::MetricValue;
 using enenra::core::QualityReason;
+using enenra::core::validate_attention_profile;
 
 [[nodiscard]] Metric value(const CapabilityId capability, const float number,
                            const std::uint64_t timestamp = 0,
@@ -304,7 +311,10 @@ TEST_CASE("attention evaluator applies timed hysteresis and resets on profile co
   AttentionEvaluator evaluator;
   CHECK_EQ(evaluator.evaluate(inputs(700.0F), 0).co2.level, ConditionLevel::good);
   CHECK_EQ(evaluator.evaluate(inputs(1'200.0F), 1).co2.level, ConditionLevel::good);
-  CHECK_EQ(evaluator.evaluate(inputs(1'200.0F), 30'000).co2.level, ConditionLevel::good);
+  evaluator.set_profile_generation(7U);
+  const AttentionSnapshot pending = evaluator.evaluate(inputs(1'200.0F), 30'000);
+  CHECK_EQ(pending.co2.level, ConditionLevel::good);
+  CHECK_EQ(pending.profile_generation, 7U);
   CHECK_EQ(evaluator.evaluate(inputs(1'200.0F), 30'001).co2.level, ConditionLevel::poor);
 
   CHECK_EQ(evaluator.evaluate(inputs(980.0F), 31'000).co2.level, ConditionLevel::poor);
@@ -314,8 +324,51 @@ TEST_CASE("attention evaluator applies timed hysteresis and resets on profile co
 
   static_cast<void>(evaluator.evaluate(inputs(1'600.0F), 321'001));
   const auto profile = evaluator.profile();
-  evaluator.configure(profile);
+  evaluator.configure_profile(profile, 1U);
   CHECK_EQ(evaluator.evaluate(inputs(1'600.0F), 321'002).co2.level, ConditionLevel::very_poor);
+}
+
+TEST_CASE("attention evaluator consumes one validated custom profile generation") {
+  AttentionEvaluator evaluator;
+  AttentionProfile profile = kFactoryAttentionProfile;
+  profile.carbon_dioxide = {.good_upper = 1'000.0F, .fair_upper = 1'200.0F, .poor_upper = 1'600.0F};
+  profile.recovery_margin.carbon_dioxide = 25.0F;
+  profile.worsening_dwell_seconds = 0U;
+  profile.factor_order = {
+      FactorId::temperature_high, FactorId::pm2_5,          FactorId::pm10,
+      FactorId::carbon_dioxide,   FactorId::tvoc,           FactorId::humidity_high,
+      FactorId::humidity_low,     FactorId::temperature_low};
+  profile.factor_actions[attention_factor_index(FactorId::temperature_high)] = ActionId::none;
+  CHECK_EQ(validate_attention_profile(profile), AttentionProfileStatus::ok);
+  evaluator.configure_profile(profile, 9U);
+
+  const AttentionSnapshot good = evaluator.evaluate(inputs(900.0F), 1U);
+  CHECK_EQ(good.co2.level, ConditionLevel::good);
+  CHECK_EQ(good.profile_generation, 9U);
+  CHECK_EQ(good.base_factory_version, kAttentionFactoryProfileVersion);
+  CHECK(good.profile_modified);
+
+  const AttentionSnapshot tied = evaluator.evaluate(inputs(1'300.0F, 29.0F, 40.0F), 2U);
+  CHECK_EQ(tied.overall.level, ConditionLevel::poor);
+  CHECK_EQ(tied.dominant_factor, FactorId::temperature_high);
+  CHECK_EQ(tied.primary_action, ActionId::none);
+}
+
+TEST_CASE("shorter PM profile window reuses fixed storage and warms at its selected boundary") {
+  AttentionEvaluator evaluator{{.particulate_enabled = true}};
+  AttentionProfile profile = kFactoryAttentionProfile;
+  profile.particulate_window_seconds = 60U;
+  evaluator.configure_profile(profile, 4U);
+
+  AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0U; second < 60U; ++second) {
+    AttentionInputs sample = inputs(700.0F);
+    sample.pm2_5 = value(CapabilityId::pm_mass_concentration_2_5, 10.0F, second * 1'000U);
+    sample.pm10 = value(CapabilityId::pm_mass_concentration_10, 20.0F, second * 1'000U);
+    snapshot = evaluator.evaluate(sample, second * 1'000U);
+  }
+  CHECK_EQ(snapshot.particulate.quality, MetricQuality::valid);
+  CHECK_EQ(snapshot.particulate.reason, QualityReason::none);
 }
 
 TEST_CASE("attention evaluator reports partial input quality and actions") {

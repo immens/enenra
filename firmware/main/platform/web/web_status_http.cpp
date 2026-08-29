@@ -60,7 +60,9 @@ constexpr std::size_t kMaximumContentTypeHeaderBytes = 64U;
 constexpr std::size_t kMaximumRequestMarkerHeaderBytes = 8U;
 constexpr std::size_t kMaximumHostHeaderBytes = 96U;
 constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
-constexpr std::size_t kMaximumStaticAdapterBytes = 40U * 1'024U;
+// Two complete configuration copies and the depth-one atomic mutation path intentionally carry
+// the fixed expert evaluator profile. Keep the bound close enough to expose accidental duplication.
+constexpr std::size_t kMaximumStaticAdapterBytes = 42U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);

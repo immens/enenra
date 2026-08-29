@@ -411,6 +411,7 @@ flowchart LR
     canonical --> eval[EvaluatorPipeline]
     eval --> humidity[absolute_humidity_sensirion_v1]
     eval --> attention[indoor_attention_v1 results]
+    profile[Active transactional evaluator profile] --> attention
 
     canonical --> inputSet[Driver-input candidate set]
     humidity --> inputSet
@@ -452,6 +453,17 @@ remain driver/profile behavior; the PM assessment window and category hysteresis
 service performs its own non-overlapping reduction; and presentation controls only request/repaint cadence and
 formatting. None of those consumers feeds a hidden smoothed value back into aggregation or driver inputs. A future
 source-specific conditioner requires a new demonstrated need and accepted contract rather than a dormant seam.
+
+`AttentionProfile` is one fixed 143-byte encoded domain value, not a rule engine or collection of independent settings.
+The configuration registry persists and validates one complete generation; station composition decodes it and
+applies it to `AttentionEvaluator`. A changed generation clears only the evaluator's 300-bucket PM windows and
+hysteresis candidates before the next evaluation. It does not change canonical metrics, inventory-derived domain
+enablement, source priorities, or driver state. An unrelated configuration commit advances the diagnostic
+configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
+byte-exact default and restore source.
+The shared profile identity/generation/default flag in `AttentionSnapshot` qualifies every attention-derived
+member emitted by that evaluation. It is not overloaded into `MetricProvenance::source_instance_id`, which remains
+reserved for physical-source identity.
 
 The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
 
@@ -650,7 +662,8 @@ static capability catalog and are not repeated in each metric instance.
 | Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
 | Inventory diagnostics | `InventoryDiagnosticsSnapshot` | Station task builds one self-contained profile-sized value from repository, complete observed set, reconciliation, and `SystemControlSnapshot`; presentation receives value copies | Read-only accepted/current-or-proposed identities and per-device match state without discovery, persistence, or mutation authority |
 | Sensor maintenance | `MaintenanceOperation`, driver-owned `MaintenanceDiagnostic`, and compact `MaintenanceDiagnosticsSnapshot` | Concrete driver owns eligibility/progress/result; station task serializes one typed concrete-instance request and publishes capability copies/events | Explicit allowlisted operation control without persistence, raw measurement ownership, or family-specific upper-layer branches |
-| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor, and action |
+| Evaluator policy | `AttentionProfile` stable 143-byte codec | Configuration owns the persisted generation; `AttentionEvaluator` owns one active value and transient PM/hysteresis state | Immutable factory identity plus one coherently validated expert override; runtime domains remain inventory-derived |
+| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor/action, and active-profile diagnostics |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
 source identities, and contributor capabilities. Canonical selection preserves physical provenance;
@@ -946,7 +959,9 @@ The accepted connected iteration adds services and adapters around the same doma
 second sensor pipeline or a new owner of station truth:
 
 - a presentation-independent configuration registry owns descriptors, validation, transactional apply,
-  persistence classification, secret classification, and active/pending/restart-required state;
+  persistence classification, secret classification, and active/pending/restart-required state. The evaluator
+  profile is one expert/non-secret/live structured descriptor: its owner-aware codec rejects an incoherent object
+  before the ordinary configuration transaction can apply or persist any part of it;
 - one owner-authorization service owns the versioned verifier record, fixed password verification, and
   single volatile global throttle. Web handlers call it before an owning service may mutate state; it
   does not own configuration validation, operation confirmation, or product data;

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.90 |
+| Version | 0.91 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -643,7 +643,7 @@ human-facing concept is **Room condition**; its technical capability remains `ov
 | AQI-003 | The profile shall use exactly the ordered condition levels `good`, `fair`, `poor`, and `very_poor`, where `good < fair < poor < very_poor` for deterministic comparison. These labels describe only the station-owned Room condition and domain attention states, not categories from a formal named index, external guideline, or certified health classification. |
 | AQI-004 | The initial derived catalog shall contain the outputs in the table below. Each output shall retain its evaluator profile version, evaluation time, quality/reason, and contributing metric provenance according to section 7.2. |
 | AQI-005 | `overall_attention` shall be the worst current level among the enabled domain assessments. It shall not average levels or hide a poor domain behind good domains. |
-| AQI-006 | `dominant_factor` shall identify the factor responsible for `overall_attention`. Equal-level ties shall use this fixed order: `pm2_5`, `pm10`, `carbon_dioxide`, `tvoc`, `humidity_high`, `humidity_low`, `temperature_high`, `temperature_low`. If all current domain assessments are `good`, the factor shall be `none`. |
+| AQI-006 | `dominant_factor` shall identify the factor responsible for `overall_attention`. The factory profile shall resolve equal-level ties in this order: `pm2_5`, `pm10`, `carbon_dioxide`, `tvoc`, `humidity_high`, `humidity_low`, `temperature_high`, `temperature_low`; one active profile may replace it only with the complete validated permutation defined by `AQI-019`. If all current domain assessments are `good`, the factor shall be `none`. |
 | AQI-007 | `equivalent_carbon_dioxide`, atmospheric pressure, PM1.0, PM4.0, particle-number concentrations, and typical particle size shall remain informational and shall not determine `indoor_attention_v1`. Equivalent CO2 shall never substitute for measured `carbon_dioxide`. |
 | AQI-008 | Input quality and freshness shall propagate as defined below. Loss or degradation of data shall never be converted into a worse environmental condition level merely to attract attention. |
 | AQI-009 | Environmental attention and accepted-inventory/device health shall remain separate outputs. A hardware fault may coexist with `overall_attention=good`; the presentation layer shall expose both and apply its separately defined display priority. |
@@ -716,7 +716,7 @@ product may activate one validated persisted profile derived from that factory g
 | AQI-016 | `particulate_condition` may use either PM2.5 or PM10 when only one is current, and `comfort_condition` may use either temperature or relative humidity when only one is current. Such a partial domain result shall have quality `degraded` with reason `partial_inputs`; if no domain input is current, that domain shall be unavailable. |
 | AQI-017 | `overall_attention` shall be current when at least one enabled domain condition is current. If another domain required by the active product profile is unavailable/stale/invalid, or any contributing current domain is degraded, the overall output shall be `degraded` with an appropriate coverage/input reason while retaining the worst level from current domains. A domain intentionally disabled by the build profile shall not count as missing. If no domain is current, overall attention shall be unavailable. |
 | AQI-018 | The factory profile shall use the mapping below whenever `overall_attention` is `fair`, `poor`, or `very_poor`; `good` shall map to `none`. An active profile override shall map only to registered typed action IDs and shall preserve mandatory outdoor-air caveats and non-reliance constraints. The level conveys urgency, while the selected action ID remains stable for the published generation. Presentation shall not add emergency, medical, or regulatory claims. |
-| AQI-019 | One active evaluator-profile generation may override factory thresholds, bounded windows, dwell/hysteresis/recovery values, deterministic factor order, and factor-to-action mappings through expert configuration. The complete candidate shall be coherently validated and transactionally committed or rejected as one generation. It shall not change capability units/identity, sensor-domain validation, metric quality/device health semantics, build-time source priorities, or product non-reliance constraints. The current active profile identity, base factory version, and modified/default state shall be diagnostic and restorable to the factory profile. |
+| AQI-019 | One active evaluator-profile generation may override factory thresholds, bounded windows, dwell/hysteresis/recovery values, deterministic factor order, and factor-to-action mappings through expert configuration. The complete candidate shall be coherently validated and transactionally committed or rejected as one generation. Thresholds shall be finite and inside the canonical capability's physical domain, strictly ordered within each band family, and compatible with the configured recovery margin. PM window selection is limited to 60, 180, or 300 one-second buckets inside the fixed 300-bucket capacity. Worsening and recovery dwell are whole seconds from 0 through 3600. Factor order is one complete permutation of the eight non-`none` factors. Each factor maps only to `none` or its registered factory-compatible typed action, preserving mandatory caveats. It shall not change capability units/identity, sensor-domain validation, metric quality/device health semantics, build-time source priorities, or product non-reliance constraints. Applying or restoring a profile is live and clears only evaluator windows and transition candidates; it neither restarts the device nor persists transient evaluator state. The current active profile identity, base factory version, configuration generation, and modified/default state shall be diagnostic and restorable to the exact factory profile. |
 
 | Dominant factor | Action ID | Default English presentation text |
 |---|---|---|
@@ -1310,6 +1310,10 @@ the selected application continues into first enrollment (`DEC-154`).
 Revision note (2026-08-29): version 0.90 promotes SPS30 manual fan cleaning as the first explicit user maintenance
 operation with concrete-instance routing, owner-authorized Web confirmation, ten-second acquisition exclusion,
 fresh-frame completion, bounded failure/recovery, and no persistence or automatic-interval change (`DEC-155`).
+
+Revision note (2026-08-29): version 0.91 resolves the evaluator-profile transaction as one fixed-size expert
+setting with immutable factory values, coherent whole-object validation, bounded PM windows and dwell, compatible
+typed actions, live transient-state reset, exact restore, and diagnostic generation/default identity (`DEC-156`).
 
 ## 16. Release baseline and traceability
 

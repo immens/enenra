@@ -525,15 +525,27 @@ ConfigurationInitializeStatus ConfigurationService::initialize() noexcept {
     }
     return ConfigurationInitializeStatus::ready_stored;
   }
-  if (registry_->defaults(active_) != ConfigurationValidationStatus::ok ||
-      !applier_->apply(active_)) {
+  if (registry_->defaults(active_) != ConfigurationValidationStatus::ok) {
+    return ConfigurationInitializeStatus::apply_failed;
+  }
+  if (load != ConfigurationLoadStatus::absent) {
+    initialized_ = applier_->apply(active_);
+    if (!initialized_) {
+      return ConfigurationInitializeStatus::apply_failed;
+    }
+    return ConfigurationInitializeStatus::ready_safe_defaults;
+  }
+  candidate_ = active_;
+  candidate_.generation = 1U;
+  if (!applier_->apply(candidate_)) {
     return ConfigurationInitializeStatus::apply_failed;
   }
   initialized_ = true;
-  if (load != ConfigurationLoadStatus::absent) {
-    return ConfigurationInitializeStatus::ready_safe_defaults;
-  }
-  if (repository_->commit(active_) != ConfigurationCommitStatus::committed) {
+  if (repository_->commit(candidate_) != ConfigurationCommitStatus::committed) {
+    if (!applier_->apply(active_)) {
+      initialized_ = false;
+      return ConfigurationInitializeStatus::apply_failed;
+    }
     return ConfigurationInitializeStatus::ready_safe_defaults;
   }
   active_ = *repository_->current();
@@ -571,6 +583,9 @@ ConfigurationTransactionStatus ConfigurationService::update(
   }
   if (registry_->validate(candidate_) != ConfigurationValidationStatus::ok) {
     return ConfigurationTransactionStatus::invalid_update;
+  }
+  if (active_.generation != std::numeric_limits<std::uint64_t>::max()) {
+    candidate_.generation = active_.generation + 1U;
   }
   if (!applier_->apply(candidate_)) {
     return ConfigurationTransactionStatus::apply_failed;

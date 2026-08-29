@@ -14,7 +14,7 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 6;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 7;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
@@ -45,6 +45,7 @@ enum class SettingId : std::uint16_t {
   mqtt_username = 403,
   mqtt_password = 404,
   mqtt_publish_interval = 405,
+  evaluator_attention_profile = 500,
 };
 
 enum class SettingValueType : std::uint8_t {

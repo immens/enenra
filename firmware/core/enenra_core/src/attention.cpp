@@ -8,8 +8,6 @@
 namespace enenra::core {
 namespace {
 
-constexpr MonotonicTimeMs kWorseningDwellMs = 30'000;
-constexpr MonotonicTimeMs kRecoveryDwellMs = 120'000;
 constexpr MonotonicTimeMs kParticulateFreshnessMs = 3'000;
 constexpr auto kRequiredInputs = std::to_array<CapabilityId>(
     {CapabilityId::carbon_dioxide, CapabilityId::temperature, CapabilityId::relative_humidity});
@@ -32,28 +30,14 @@ constexpr EvaluatorDescriptor kDescriptor{
   return static_cast<std::uint8_t>(left) > static_cast<std::uint8_t>(right);
 }
 
-[[nodiscard]] int factor_rank(const FactorId factor) noexcept {
-  switch (factor) {
-    case FactorId::pm2_5:
-      return 0;
-    case FactorId::pm10:
-      return 1;
-    case FactorId::carbon_dioxide:
-      return 2;
-    case FactorId::tvoc:
-      return 3;
-    case FactorId::humidity_high:
-      return 4;
-    case FactorId::humidity_low:
-      return 5;
-    case FactorId::temperature_high:
-      return 6;
-    case FactorId::temperature_low:
-      return 7;
-    case FactorId::none:
-      return 8;
+[[nodiscard]] std::size_t factor_rank(const AttentionProfile& profile,
+                                      const FactorId factor) noexcept {
+  for (std::size_t index = 0U; index < profile.factor_order.size(); ++index) {
+    if (profile.factor_order[index] == factor) {
+      return index;
+    }
   }
-  return 8;
+  return profile.factor_order.size();
 }
 
 struct ConditionSummary {
@@ -64,6 +48,7 @@ struct ConditionSummary {
 };
 
 [[nodiscard]] ConditionSummary summarize_conditions(
+    const AttentionProfile& profile,
     const std::array<const ConditionResult*, 4>& conditions) noexcept {
   ConditionSummary summary{};
   for (const ConditionResult* const condition : conditions) {
@@ -79,7 +64,8 @@ struct ConditionSummary {
         summary.degraded_input || condition->quality == MetricQuality::degraded;
     if (summary.dominant == nullptr || is_worse(condition->level, summary.dominant->level) ||
         (condition->level == summary.dominant->level &&
-         factor_rank(condition->factor) < factor_rank(summary.dominant->factor))) {
+         factor_rank(profile, condition->factor) <
+             factor_rank(profile, summary.dominant->factor))) {
       summary.dominant = condition;
     }
   }
@@ -116,125 +102,135 @@ struct ObservedCondition {
   FactorId factor;
 };
 
-[[nodiscard]] ObservedCondition classify_co2(const float value) noexcept {
-  if (value <= 800.0F) {
+[[nodiscard]] ObservedCondition classify_co2(const float value,
+                                             const IncreasingAttentionBands& bands) noexcept {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::carbon_dioxide};
   }
-  if (value <= 1'000.0F) {
+  if (value <= bands.fair_upper) {
     return {ConditionLevel::fair, FactorId::carbon_dioxide};
   }
-  if (value <= 1'500.0F) {
+  if (value <= bands.poor_upper) {
     return {ConditionLevel::poor, FactorId::carbon_dioxide};
   }
   return {ConditionLevel::very_poor, FactorId::carbon_dioxide};
 }
 
-[[nodiscard]] ObservedCondition classify_voc(const std::uint32_t value) noexcept {
-  if (value <= 200U) {
+[[nodiscard]] ObservedCondition classify_voc(
+    const std::uint32_t value, const UnsignedIncreasingAttentionBands& bands) noexcept {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::tvoc};
   }
-  if (value <= 600U) {
+  if (value <= bands.fair_upper) {
     return {ConditionLevel::fair, FactorId::tvoc};
   }
-  if (value <= 2'000U) {
+  if (value <= bands.poor_upper) {
     return {ConditionLevel::poor, FactorId::tvoc};
   }
   return {ConditionLevel::very_poor, FactorId::tvoc};
 }
 
-[[nodiscard]] ObservedCondition classify_pm2_5(const float value) noexcept {
-  if (value <= 15.0F) {
+[[nodiscard]] ObservedCondition classify_pm2_5(const float value,
+                                               const IncreasingAttentionBands& bands) noexcept {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::pm2_5};
   }
-  if (value <= 37.5F) {
+  if (value <= bands.fair_upper) {
     return {ConditionLevel::fair, FactorId::pm2_5};
   }
-  if (value <= 50.0F) {
+  if (value <= bands.poor_upper) {
     return {ConditionLevel::poor, FactorId::pm2_5};
   }
   return {ConditionLevel::very_poor, FactorId::pm2_5};
 }
 
-[[nodiscard]] ObservedCondition classify_pm10(const float value) noexcept {
-  if (value <= 45.0F) {
+[[nodiscard]] ObservedCondition classify_pm10(const float value,
+                                              const IncreasingAttentionBands& bands) noexcept {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::pm10};
   }
-  if (value <= 75.0F) {
+  if (value <= bands.fair_upper) {
     return {ConditionLevel::fair, FactorId::pm10};
   }
-  if (value <= 100.0F) {
+  if (value <= bands.poor_upper) {
     return {ConditionLevel::poor, FactorId::pm10};
   }
   return {ConditionLevel::very_poor, FactorId::pm10};
 }
 
-[[nodiscard]] ObservedCondition classify_temperature(const float value) noexcept {
-  if (value < 12.0F) {
+[[nodiscard]] ObservedCondition classify_temperature(
+    const float value, const BidirectionalAttentionBands& bands) noexcept {
+  if (value < bands.low_very_poor_upper) {
     return {ConditionLevel::very_poor, FactorId::temperature_low};
   }
-  if (value < 16.0F) {
+  if (value < bands.low_poor_upper) {
     return {ConditionLevel::poor, FactorId::temperature_low};
   }
-  if (value < 18.0F) {
+  if (value < bands.low_fair_upper) {
     return {ConditionLevel::fair, FactorId::temperature_low};
   }
-  if (value <= 24.0F) {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::none};
   }
-  if (value <= 27.0F) {
+  if (value <= bands.high_fair_upper) {
     return {ConditionLevel::fair, FactorId::temperature_high};
   }
-  if (value <= 30.0F) {
+  if (value <= bands.high_poor_upper) {
     return {ConditionLevel::poor, FactorId::temperature_high};
   }
   return {ConditionLevel::very_poor, FactorId::temperature_high};
 }
 
-[[nodiscard]] ObservedCondition classify_humidity(const float value) noexcept {
-  if (value < 20.0F) {
+[[nodiscard]] ObservedCondition classify_humidity(
+    const float value, const BidirectionalAttentionBands& bands) noexcept {
+  if (value < bands.low_very_poor_upper) {
     return {ConditionLevel::very_poor, FactorId::humidity_low};
   }
-  if (value < 25.0F) {
+  if (value < bands.low_poor_upper) {
     return {ConditionLevel::poor, FactorId::humidity_low};
   }
-  if (value < 30.0F) {
+  if (value < bands.low_fair_upper) {
     return {ConditionLevel::fair, FactorId::humidity_low};
   }
-  if (value <= 50.0F) {
+  if (value <= bands.good_upper) {
     return {ConditionLevel::good, FactorId::none};
   }
-  if (value <= 60.0F) {
+  if (value <= bands.high_fair_upper) {
     return {ConditionLevel::fair, FactorId::humidity_high};
   }
-  if (value <= 70.0F) {
+  if (value <= bands.high_poor_upper) {
     return {ConditionLevel::poor, FactorId::humidity_high};
   }
   return {ConditionLevel::very_poor, FactorId::humidity_high};
 }
 
-[[nodiscard]] bool co2_recovery_ready(const float value, const ConditionLevel candidate) noexcept {
+[[nodiscard]] bool co2_recovery_ready(const float value, const ConditionLevel candidate,
+                                      const IncreasingAttentionBands& bands,
+                                      const float margin) noexcept {
   switch (candidate) {
     case ConditionLevel::good:
-      return value <= 750.0F;
+      return value <= bands.good_upper - margin;
     case ConditionLevel::fair:
-      return value <= 950.0F;
+      return value <= bands.fair_upper - margin;
     case ConditionLevel::poor:
-      return value <= 1'450.0F;
+      return value <= bands.poor_upper - margin;
     case ConditionLevel::very_poor:
       return true;
   }
   return false;
 }
 
-[[nodiscard]] bool voc_recovery_ready(const std::uint32_t value,
-                                      const ConditionLevel candidate) noexcept {
+[[nodiscard]] bool voc_recovery_ready(const std::uint32_t value, const ConditionLevel candidate,
+                                      const UnsignedIncreasingAttentionBands& bands,
+                                      const float margin) noexcept {
+  const float numeric = static_cast<float>(value);
   switch (candidate) {
     case ConditionLevel::good:
-      return value <= 150U;
+      return numeric <= static_cast<float>(bands.good_upper) - margin;
     case ConditionLevel::fair:
-      return value <= 550U;
+      return numeric <= static_cast<float>(bands.fair_upper) - margin;
     case ConditionLevel::poor:
-      return value <= 1'950U;
+      return numeric <= static_cast<float>(bands.poor_upper) - margin;
     case ConditionLevel::very_poor:
       return true;
   }
@@ -322,27 +318,10 @@ struct HighRecoveryBoundaries {
   };
 }
 
-[[nodiscard]] ActionId action_for_factor(const FactorId factor) noexcept {
-  switch (factor) {
-    case FactorId::carbon_dioxide:
-      return ActionId::improve_ventilation_if_outdoor_air_allows;
-    case FactorId::pm2_5:
-    case FactorId::pm10:
-      return ActionId::reduce_particle_sources;
-    case FactorId::tvoc:
-      return ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows;
-    case FactorId::temperature_low:
-      return ActionId::warm_room;
-    case FactorId::temperature_high:
-      return ActionId::cool_room;
-    case FactorId::humidity_low:
-      return ActionId::increase_humidity_cautiously;
-    case FactorId::humidity_high:
-      return ActionId::reduce_humidity;
-    case FactorId::none:
-      return ActionId::none;
-  }
-  return ActionId::none;
+[[nodiscard]] ActionId action_for_factor(const AttentionProfile& profile,
+                                         const FactorId factor) noexcept {
+  const std::size_t index = attention_factor_index(factor);
+  return index < profile.factor_actions.size() ? profile.factor_actions[index] : ActionId::none;
 }
 
 }  // namespace
@@ -363,8 +342,8 @@ ConditionResult AttentionEvaluator::non_current_result(HysteresisTracker& tracke
 }
 
 AttentionEvaluator::ClassifiedValue AttentionEvaluator::HysteresisTracker::update(
-    const ClassifiedValue observed, const bool recovery_ready,
-    const MonotonicTimeMs now_ms) noexcept {
+    const ClassifiedValue observed, const bool recovery_ready, const MonotonicTimeMs now_ms,
+    const TransitionDwell dwell) noexcept {
   if (!active_ || !has_committed_) {
     committed_ = observed;
     has_committed_ = true;
@@ -390,16 +369,21 @@ AttentionEvaluator::ClassifiedValue AttentionEvaluator::HysteresisTracker::updat
     return committed_;
   }
 
+  const MonotonicTimeMs required_dwell = worsening ? dwell.worsening_ms : dwell.recovery_ms;
   if (!has_candidate_ || candidate_.level != observed.level ||
       candidate_.factor != observed.factor) {
+    if (required_dwell == 0U) {
+      committed_ = observed;
+      has_candidate_ = false;
+      return committed_;
+    }
     candidate_ = observed;
     candidate_since_ms_ = now_ms;
     has_candidate_ = true;
     return committed_;
   }
 
-  const MonotonicTimeMs required_dwell = worsening ? kWorseningDwellMs : kRecoveryDwellMs;
-  if (now_ms >= candidate_since_ms_ && now_ms - candidate_since_ms_ >= required_dwell) {
+  if (monotonic_elapsed(now_ms, candidate_since_ms_) >= required_dwell) {
     committed_ = candidate_;
     has_candidate_ = false;
   }
@@ -421,13 +405,14 @@ void AttentionEvaluator::HysteresisTracker::reset() noexcept {
 }
 
 AttentionEvaluator::ParticulateWindow::Result AttentionEvaluator::ParticulateWindow::update(
-    const Metric& metric) noexcept {
+    const Metric& metric, const std::uint16_t window_seconds) noexcept {
+  const std::size_t bucket_count = window_seconds;
   if (has_sample_ && metric.timestamp_ms == last_sample_timestamp_ms_) {
     return {
         .mean = populated_bucket_count_ == 0
                     ? 0.0F
                     : bucket_mean_sum_ / static_cast<float>(populated_bucket_count_),
-        .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= kBucketCount,
+        .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= bucket_count,
     };
   }
   if (has_sample_ && (metric.timestamp_ms < last_sample_timestamp_ms_ ||
@@ -448,7 +433,7 @@ AttentionEvaluator::ParticulateWindow::Result AttentionEvaluator::ParticulateWin
     has_sample_ = true;
   } else if (second > last_second_) {
     for (MonotonicTimeMs clear_second = last_second_ + 1U; clear_second <= second; ++clear_second) {
-      Bucket& expired = buckets_[static_cast<std::size_t>(clear_second % kBucketCount)];
+      Bucket& expired = buckets_[static_cast<std::size_t>(clear_second % bucket_count)];
       if (expired.count != 0U) {
         bucket_mean_sum_ -= expired.sum / static_cast<float>(expired.count);
         --populated_bucket_count_;
@@ -458,7 +443,7 @@ AttentionEvaluator::ParticulateWindow::Result AttentionEvaluator::ParticulateWin
     last_second_ = second;
   }
 
-  Bucket& bucket = buckets_[static_cast<std::size_t>(second % kBucketCount)];
+  Bucket& bucket = buckets_[static_cast<std::size_t>(second % bucket_count)];
   if (bucket.count != 0U) {
     bucket_mean_sum_ -= bucket.sum / static_cast<float>(bucket.count);
   } else {
@@ -473,7 +458,7 @@ AttentionEvaluator::ParticulateWindow::Result AttentionEvaluator::ParticulateWin
 
   return {
       .mean = bucket_mean_sum_ / static_cast<float>(populated_bucket_count_),
-      .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= kBucketCount,
+      .ready = last_second_ >= first_second_ && last_second_ - first_second_ + 1U >= bucket_count,
   };
 }
 
@@ -498,29 +483,32 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
   AttentionSnapshot& snapshot = last_snapshot_;
   snapshot = {};
   snapshot.evaluated_at_ms = now_ms;
-  snapshot.co2 = profile_.co2_enabled ? evaluate_co2(inputs.carbon_dioxide, now_ms)
+  snapshot.profile_generation = profile_generation_;
+  snapshot.base_factory_version = kAttentionFactoryProfileVersion;
+  snapshot.profile_modified = !attention_profile_is_factory(profile_);
+  snapshot.co2 = domains_.co2_enabled ? evaluate_co2(inputs.carbon_dioxide, now_ms)
                                       : ConditionResult{.quality = MetricQuality::unavailable,
                                                         .reason = QualityReason::input_unavailable};
-  snapshot.particulate = profile_.particulate_enabled
+  snapshot.particulate = domains_.particulate_enabled
                              ? evaluate_particulate(inputs, now_ms)
                              : ConditionResult{.quality = MetricQuality::unavailable,
                                                .reason = QualityReason::input_unavailable};
-  snapshot.voc = profile_.voc_enabled
+  snapshot.voc = domains_.voc_enabled
                      ? evaluate_voc(inputs.total_volatile_organic_compounds, now_ms)
                      : ConditionResult{.quality = MetricQuality::unavailable,
                                        .reason = QualityReason::input_unavailable};
-  snapshot.comfort = profile_.comfort_enabled
+  snapshot.comfort = domains_.comfort_enabled
                          ? evaluate_comfort(inputs, now_ms)
                          : ConditionResult{.quality = MetricQuality::unavailable,
                                            .reason = QualityReason::input_unavailable};
 
   const std::array<const ConditionResult*, 4> enabled_conditions{
-      profile_.co2_enabled ? &snapshot.co2 : nullptr,
-      profile_.particulate_enabled ? &snapshot.particulate : nullptr,
-      profile_.voc_enabled ? &snapshot.voc : nullptr,
-      profile_.comfort_enabled ? &snapshot.comfort : nullptr,
+      domains_.co2_enabled ? &snapshot.co2 : nullptr,
+      domains_.particulate_enabled ? &snapshot.particulate : nullptr,
+      domains_.voc_enabled ? &snapshot.voc : nullptr,
+      domains_.comfort_enabled ? &snapshot.comfort : nullptr,
   };
-  const ConditionSummary summary = summarize_conditions(enabled_conditions);
+  const ConditionSummary summary = summarize_conditions(profile_, enabled_conditions);
   snapshot.overall = overall_condition(summary);
 
   snapshot.dominant_factor =
@@ -529,7 +517,7 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
           : FactorId::none;
   snapshot.primary_action =
       snapshot.overall.has_level && snapshot.overall.level != ConditionLevel::good
-          ? action_for_factor(snapshot.dominant_factor)
+          ? action_for_factor(profile_, snapshot.dominant_factor)
           : ActionId::none;
 
   static_cast<void>(snapshot.derived_metrics.push_back(
@@ -614,8 +602,8 @@ EvaluationStatus AttentionEvaluator::evaluate(
         break;
     }
   }
-  if (!has_co2 || !has_temperature || !has_humidity || (profile_.voc_enabled && !has_voc) ||
-      (profile_.particulate_enabled && !has_pm2_5 && !has_pm10)) {
+  if (!has_co2 || !has_temperature || !has_humidity || (domains_.voc_enabled && !has_voc) ||
+      (domains_.particulate_enabled && !has_pm2_5 && !has_pm10)) {
     return EvaluationStatus::missing_input;
   }
 
@@ -629,8 +617,15 @@ EvaluationStatus AttentionEvaluator::evaluate(
   return EvaluationStatus::ok;
 }
 
-void AttentionEvaluator::configure(const AttentionProfile profile) noexcept {
+void AttentionEvaluator::configure_domains(const AttentionDomains domains) noexcept {
+  domains_ = domains;
+  reset_state();
+}
+
+void AttentionEvaluator::configure_profile(const AttentionProfile& profile,
+                                           const std::uint64_t generation) noexcept {
   profile_ = profile;
+  profile_generation_ = generation;
   reset_state();
 }
 
@@ -672,10 +667,14 @@ ConditionResult AttentionEvaluator::evaluate_voc(const Metric& metric,
   }
 
   const std::uint32_t value = metric.value.uint32_value;
-  const ObservedCondition classified = classify_voc(value);
+  const ObservedCondition classified = classify_voc(value, profile_.tvoc);
   const ClassifiedValue observed{classified.level, classified.factor};
-  const ClassifiedValue committed =
-      voc_tracker_.update(observed, voc_recovery_ready(value, observed.level), now_ms);
+  const ClassifiedValue committed = voc_tracker_.update(
+      observed,
+      voc_recovery_ready(value, observed.level, profile_.tvoc, profile_.recovery_margin.tvoc),
+      now_ms,
+      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -712,20 +711,28 @@ ConditionResult AttentionEvaluator::evaluate_particulate_metric(
     };
   }
 
-  const ParticulateWindow::Result window_result = window.update(metric);
+  const ParticulateWindow::Result window_result =
+      window.update(metric, profile_.particulate_window_seconds);
   const ObservedCondition classified = factor == FactorId::pm2_5
-                                           ? classify_pm2_5(window_result.mean)
-                                           : classify_pm10(window_result.mean);
+                                           ? classify_pm2_5(window_result.mean, profile_.pm2_5)
+                                           : classify_pm10(window_result.mean, profile_.pm10);
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (tracker.has_committed() && is_worse(tracker.committed().level, observed.level)) {
     recovery_ready = factor == FactorId::pm2_5
                          ? high_recovery_ready(window_result.mean, observed.level, recovery_margin,
-                                               {.good = 15.0F, .fair = 37.5F, .poor = 50.0F})
+                                               {.good = profile_.pm2_5.good_upper,
+                                                .fair = profile_.pm2_5.fair_upper,
+                                                .poor = profile_.pm2_5.poor_upper})
                          : high_recovery_ready(window_result.mean, observed.level, recovery_margin,
-                                               {.good = 45.0F, .fair = 75.0F, .poor = 100.0F});
+                                               {.good = profile_.pm10.good_upper,
+                                                .fair = profile_.pm10.fair_upper,
+                                                .poor = profile_.pm10.poor_upper});
   }
-  const ClassifiedValue committed = tracker.update(observed, recovery_ready, now_ms);
+  const ClassifiedValue committed = tracker.update(
+      observed, recovery_ready, now_ms,
+      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -738,12 +745,12 @@ ConditionResult AttentionEvaluator::evaluate_particulate_metric(
 
 ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& inputs,
                                                          const MonotonicTimeMs now_ms) noexcept {
-  const ConditionResult pm2_5 =
-      evaluate_particulate_metric(inputs.pm2_5, CapabilityId::pm_mass_concentration_2_5,
-                                  FactorId::pm2_5, 2.0F, pm2_5_window_, pm2_5_tracker_, now_ms);
-  const ConditionResult pm10 =
-      evaluate_particulate_metric(inputs.pm10, CapabilityId::pm_mass_concentration_10,
-                                  FactorId::pm10, 5.0F, pm10_window_, pm10_tracker_, now_ms);
+  const ConditionResult pm2_5 = evaluate_particulate_metric(
+      inputs.pm2_5, CapabilityId::pm_mass_concentration_2_5, FactorId::pm2_5,
+      profile_.recovery_margin.pm2_5, pm2_5_window_, pm2_5_tracker_, now_ms);
+  const ConditionResult pm10 = evaluate_particulate_metric(
+      inputs.pm10, CapabilityId::pm_mass_concentration_10, FactorId::pm10,
+      profile_.recovery_margin.pm10, pm10_window_, pm10_tracker_, now_ms);
   const bool pm2_5_current = is_current(pm2_5.quality) && pm2_5.has_level;
   const bool pm10_current = is_current(pm10.quality) && pm10.has_level;
   const CapabilityMask contributors = pm2_5.contributor_mask | pm10.contributor_mask;
@@ -760,7 +767,8 @@ ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& 
   const ConditionResult* selected = pm2_5_current ? &pm2_5 : &pm10;
   if (pm2_5_current && pm10_current &&
       (is_worse(pm10.level, pm2_5.level) ||
-       (pm10.level == pm2_5.level && factor_rank(pm10.factor) < factor_rank(pm2_5.factor)))) {
+       (pm10.level == pm2_5.level &&
+        factor_rank(profile_, pm10.factor) < factor_rank(profile_, pm2_5.factor)))) {
     selected = &pm10;
   }
 
@@ -806,10 +814,16 @@ ConditionResult AttentionEvaluator::evaluate_co2(const Metric& metric,
     };
   }
 
-  const ObservedCondition classified = classify_co2(metric.value.float32_value);
+  const ObservedCondition classified =
+      classify_co2(metric.value.float32_value, profile_.carbon_dioxide);
   const ClassifiedValue observed{classified.level, classified.factor};
   const ClassifiedValue committed = co2_tracker_.update(
-      observed, co2_recovery_ready(metric.value.float32_value, observed.level), now_ms);
+      observed,
+      co2_recovery_ready(metric.value.float32_value, observed.level, profile_.carbon_dioxide,
+                         profile_.recovery_margin.carbon_dioxide),
+      now_ms,
+      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -845,18 +859,26 @@ ConditionResult AttentionEvaluator::evaluate_temperature(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ObservedCondition classified = classify_temperature(value);
+  const ObservedCondition classified = classify_temperature(value, profile_.temperature);
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (temperature_tracker_.has_committed() &&
       is_worse(temperature_tracker_.committed().level, observed.level)) {
-    recovery_ready = temperature_tracker_.committed().factor == FactorId::temperature_low
-                         ? low_recovery_ready(value, observed.level, 0.5F,
-                                              {.poor = 12.0F, .fair = 16.0F, .good = 18.0F})
-                         : high_recovery_ready(value, observed.level, 0.5F,
-                                               {.good = 24.0F, .fair = 27.0F, .poor = 30.0F});
+    recovery_ready =
+        temperature_tracker_.committed().factor == FactorId::temperature_low
+            ? low_recovery_ready(value, observed.level, profile_.recovery_margin.temperature,
+                                 {.poor = profile_.temperature.low_very_poor_upper,
+                                  .fair = profile_.temperature.low_poor_upper,
+                                  .good = profile_.temperature.low_fair_upper})
+            : high_recovery_ready(value, observed.level, profile_.recovery_margin.temperature,
+                                  {.good = profile_.temperature.good_upper,
+                                   .fair = profile_.temperature.high_fair_upper,
+                                   .poor = profile_.temperature.high_poor_upper});
   }
-  const ClassifiedValue committed = temperature_tracker_.update(observed, recovery_ready, now_ms);
+  const ClassifiedValue committed = temperature_tracker_.update(
+      observed, recovery_ready, now_ms,
+      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -892,18 +914,26 @@ ConditionResult AttentionEvaluator::evaluate_humidity(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ObservedCondition classified = classify_humidity(value);
+  const ObservedCondition classified = classify_humidity(value, profile_.relative_humidity);
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (humidity_tracker_.has_committed() &&
       is_worse(humidity_tracker_.committed().level, observed.level)) {
-    recovery_ready = humidity_tracker_.committed().factor == FactorId::humidity_low
-                         ? low_recovery_ready(value, observed.level, 3.0F,
-                                              {.poor = 20.0F, .fair = 25.0F, .good = 30.0F})
-                         : high_recovery_ready(value, observed.level, 3.0F,
-                                               {.good = 50.0F, .fair = 60.0F, .poor = 70.0F});
+    recovery_ready =
+        humidity_tracker_.committed().factor == FactorId::humidity_low
+            ? low_recovery_ready(value, observed.level, profile_.recovery_margin.relative_humidity,
+                                 {.poor = profile_.relative_humidity.low_very_poor_upper,
+                                  .fair = profile_.relative_humidity.low_poor_upper,
+                                  .good = profile_.relative_humidity.low_fair_upper})
+            : high_recovery_ready(value, observed.level, profile_.recovery_margin.relative_humidity,
+                                  {.good = profile_.relative_humidity.good_upper,
+                                   .fair = profile_.relative_humidity.high_fair_upper,
+                                   .poor = profile_.relative_humidity.high_poor_upper});
   }
-  const ClassifiedValue committed = humidity_tracker_.update(observed, recovery_ready, now_ms);
+  const ClassifiedValue committed = humidity_tracker_.update(
+      observed, recovery_ready, now_ms,
+      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -937,7 +967,8 @@ ConditionResult AttentionEvaluator::evaluate_comfort(const AttentionInputs& inpu
   if (temperature_current && humidity_current &&
       (is_worse(humidity_result.level, temperature_result.level) ||
        (humidity_result.level == temperature_result.level &&
-        factor_rank(humidity_result.factor) < factor_rank(temperature_result.factor)))) {
+        factor_rank(profile_, humidity_result.factor) <
+            factor_rank(profile_, temperature_result.factor)))) {
     selected = &humidity_result;
   }
 

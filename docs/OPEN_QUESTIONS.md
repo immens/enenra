@@ -52,9 +52,8 @@
 mutability, sensitivity, restart requirement и ordinary/expert disclosure? Один presentation-independent
 registry используется локальным UI, LAN Web и captive access; inventory остаётся отдельным persistent
 system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT,
-timezone/time, display и одна active
-evaluator-profile generation. Для evaluator нужны безопасные bounds и cross-field validation для
-thresholds, windows, factor order, dwell/hysteresis/recovery и action mappings. Build-time source
+timezone/time и display. Одна active evaluator-profile generation, её bounds, cross-field validation и
+live/reset semantics закрыты в `DEC-156`. Build-time source
 priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
@@ -65,11 +64,6 @@ Common location уже зафиксирован как ordinary/non-secret/live 
 Weather владеет только `enabled` и expert refresh enum 15m/30m/1h/3h с default 1h (`DEC-138`,
 `DEC-141`, `DEC-147`). Для system time остаётся manual-time-setting operation contract; geocoding
 suggestion не может применяться без явного подтверждения (`DEC-137`, `DEC-140`).
-
-28. **Q-CFG-005.** Какие exact bounds и dependency rules применяются к expert evaluator overrides?
-`indoor_attention_v1` остаётся immutable factory generation; пользователь хранит не более одной active
-validated generation и может восстановить default. Нужно определить, какие action mappings доступны и
-требуют ли изменения window capacity restart/rebuild вместо live application.
 
 ## P1 — maintenance and local recovery controls
 

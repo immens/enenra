@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <span>
 
+#include "enenra/core/attention_profile.h"
 #include "enenra/core/crc32.h"
 
 namespace {
@@ -96,6 +97,19 @@ class FakeApplier final : public IConfigurationApplier {
   bool fail_next{};
 };
 
+class AttentionProfileApplier final : public IConfigurationApplier {
+ public:
+  [[nodiscard]] bool apply(const ConfigurationSnapshot& snapshot) noexcept override {
+    ++apply_count;
+    generation = snapshot.generation;
+    return read_attention_profile(snapshot, profile);
+  }
+
+  AttentionProfile profile{};
+  std::uint64_t generation{};
+  std::size_t apply_count{};
+};
+
 [[nodiscard]] ConfigurationRegistry registry() {
   ConfigurationRegistry result;
   CHECK_EQ(result.register_setting(kBrightness), ConfigurationRegistryStatus::ok);
@@ -114,6 +128,148 @@ void rewrite_schema(ConfigurationBlob& blob, const std::uint16_t schema) noexcep
 }
 
 }  // namespace
+
+TEST_CASE("factory attention profile has one stable round-trip encoding") {
+  CHECK_EQ(validate_attention_profile(kFactoryAttentionProfile), AttentionProfileStatus::ok);
+  CHECK(attention_profile_is_factory(kFactoryAttentionProfile));
+  std::array<std::uint8_t, kEncodedAttentionProfileSize> encoded{};
+  CHECK_EQ(encode_attention_profile(kFactoryAttentionProfile, encoded), AttentionProfileStatus::ok);
+  AttentionProfile decoded{};
+  CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::ok);
+  CHECK_EQ(decoded, kFactoryAttentionProfile);
+  CHECK_EQ(encoded.size(), 143U);
+
+  CHECK_EQ(decode_attention_profile(std::span<const std::uint8_t>{encoded}.first(142U), decoded),
+           AttentionProfileStatus::invalid_size);
+  encoded.front() = static_cast<std::uint8_t>(kAttentionFactoryProfileVersion + 1U);
+  CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::unsupported_version);
+}
+
+TEST_CASE("attention profile accepts one coherent override of every configurable group") {
+  AttentionProfile candidate{
+      .carbon_dioxide = {.good_upper = 700.0F, .fair_upper = 900.0F, .poor_upper = 1'400.0F},
+      .tvoc = {.good_upper = 150U, .fair_upper = 500U, .poor_upper = 1'800U},
+      .pm2_5 = {.good_upper = 10.0F, .fair_upper = 30.0F, .poor_upper = 45.0F},
+      .pm10 = {.good_upper = 35.0F, .fair_upper = 65.0F, .poor_upper = 90.0F},
+      .temperature = {.low_very_poor_upper = 10.0F,
+                      .low_poor_upper = 15.0F,
+                      .low_fair_upper = 17.0F,
+                      .good_upper = 23.0F,
+                      .high_fair_upper = 26.0F,
+                      .high_poor_upper = 29.0F},
+      .relative_humidity = {.low_very_poor_upper = 15.0F,
+                            .low_poor_upper = 22.0F,
+                            .low_fair_upper = 28.0F,
+                            .good_upper = 48.0F,
+                            .high_fair_upper = 58.0F,
+                            .high_poor_upper = 68.0F},
+      .recovery_margin = {.carbon_dioxide = 25.0F,
+                          .pm2_5 = 1.0F,
+                          .pm10 = 2.0F,
+                          .tvoc = 25.0F,
+                          .temperature = 0.25F,
+                          .relative_humidity = 2.0F},
+      .particulate_window_seconds = 60U,
+      .worsening_dwell_seconds = 0U,
+      .recovery_dwell_seconds = kMaximumAttentionDwellSeconds,
+      .factor_order = {FactorId::temperature_low, FactorId::temperature_high,
+                       FactorId::humidity_low, FactorId::humidity_high, FactorId::tvoc,
+                       FactorId::carbon_dioxide, FactorId::pm10, FactorId::pm2_5},
+      .factor_actions = {ActionId::none, ActionId::none, ActionId::none, ActionId::none,
+                         ActionId::none, ActionId::none, ActionId::none, ActionId::none},
+  };
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
+  std::array<std::uint8_t, kEncodedAttentionProfileSize> encoded{};
+  CHECK_EQ(encode_attention_profile(candidate, encoded), AttentionProfileStatus::ok);
+  AttentionProfile decoded{};
+  CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::ok);
+  CHECK_EQ(decoded, candidate);
+}
+
+TEST_CASE("attention profile rejects every incoherent cross-field family") {
+  AttentionProfile candidate = kFactoryAttentionProfile;
+  candidate.carbon_dioxide.fair_upper = candidate.carbon_dioxide.good_upper;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_thresholds);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.particulate_window_seconds = 120U;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_window);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.recovery_dwell_seconds = kMaximumAttentionDwellSeconds + 1U;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_dwell);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.recovery_margin.pm2_5 = 15.0F;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_recovery_margin);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.factor_order[1] = candidate.factor_order[0];
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_factor_order);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.factor_actions[attention_factor_index(FactorId::carbon_dioxide)] = ActionId::warm_room;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_action_mapping);
+
+  candidate.factor_actions[attention_factor_index(FactorId::carbon_dioxide)] = ActionId::none;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
+}
+
+TEST_CASE("attention profile is one expert structured configuration setting") {
+  ConfigurationRegistry settings;
+  CHECK_EQ(register_attention_configuration(settings), ConfigurationRegistryStatus::ok);
+  CHECK_EQ(settings.descriptors().size(), 1U);
+  const SettingDescriptor& descriptor = settings.descriptors().front();
+  CHECK_EQ(descriptor.id, SettingId::evaluator_attention_profile);
+  CHECK_EQ(descriptor.type, SettingValueType::structured);
+  CHECK_EQ(descriptor.disclosure, SettingDisclosure::expert);
+  CHECK_EQ(descriptor.mutability, SettingMutability::live);
+  CHECK_EQ(descriptor.default_value.size(), kEncodedAttentionProfileSize);
+
+  ConfigurationSnapshot defaults{};
+  CHECK_EQ(settings.defaults(defaults), ConfigurationValidationStatus::ok);
+  AttentionProfile profile{};
+  CHECK(read_attention_profile(defaults, profile));
+  CHECK_EQ(profile, kFactoryAttentionProfile);
+}
+
+TEST_CASE("attention profile persists reloads and restores exact factory bytes") {
+  ConfigurationRegistry settings;
+  CHECK_EQ(register_attention_configuration(settings), ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(settings, storage);
+  AttentionProfileApplier applier;
+  ConfigurationService service(settings, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+  CHECK_EQ(applier.profile, kFactoryAttentionProfile);
+  CHECK_EQ(applier.generation, 1U);
+
+  AttentionProfile custom = kFactoryAttentionProfile;
+  custom.carbon_dioxide = {.good_upper = 900.0F, .fair_upper = 1'100.0F, .poor_upper = 1'600.0F};
+  custom.recovery_margin.carbon_dioxide = 25.0F;
+  std::array<std::uint8_t, kEncodedAttentionProfileSize> custom_bytes{};
+  CHECK_EQ(encode_attention_profile(custom, custom_bytes), AttentionProfileStatus::ok);
+  const SettingUpdate custom_update{.id = SettingId::evaluator_attention_profile,
+                                    .value = custom_bytes};
+  CHECK_EQ(service.update({&custom_update, 1U}), ConfigurationTransactionStatus::applied);
+  CHECK_EQ(applier.profile, custom);
+  CHECK_EQ(applier.generation, 2U);
+
+  ConfigurationRepository reloaded_repository(settings, storage);
+  AttentionProfileApplier reloaded_applier;
+  ConfigurationService reloaded(settings, reloaded_repository, reloaded_applier);
+  CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
+  CHECK_EQ(reloaded_applier.profile, custom);
+  CHECK_EQ(reloaded_applier.generation, 2U);
+
+  std::array<std::uint8_t, kEncodedAttentionProfileSize> factory_bytes{};
+  CHECK_EQ(encode_attention_profile(kFactoryAttentionProfile, factory_bytes),
+           AttentionProfileStatus::ok);
+  const SettingUpdate restore{.id = SettingId::evaluator_attention_profile, .value = factory_bytes};
+  CHECK_EQ(reloaded.update({&restore, 1U}), ConfigurationTransactionStatus::applied);
+  CHECK_EQ(reloaded_applier.profile, kFactoryAttentionProfile);
+  CHECK_EQ(reloaded_applier.generation, 3U);
+}
 
 TEST_CASE("configuration registry owns exact bounded descriptor validation") {
   ConfigurationRegistry settings;

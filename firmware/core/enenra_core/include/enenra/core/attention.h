@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "enenra/core/attention_profile.h"
 #include "enenra/core/evaluator.h"
 #include "enenra/core/metric.h"
 
@@ -30,11 +31,12 @@ struct AttentionInputs {
   Metric pm10{};
 };
 
-struct AttentionProfile {
+struct AttentionDomains {
   bool co2_enabled{true};
   bool voc_enabled{false};
   bool comfort_enabled{true};
   bool particulate_enabled{false};
+  friend constexpr bool operator==(const AttentionDomains&, const AttentionDomains&) = default;
 };
 
 struct AttentionSnapshot {
@@ -46,6 +48,9 @@ struct AttentionSnapshot {
   FactorId dominant_factor{FactorId::none};
   ActionId primary_action{ActionId::none};
   MonotonicTimeMs evaluated_at_ms{};
+  std::uint64_t profile_generation{};
+  std::uint8_t base_factory_version{kAttentionFactoryProfileVersion};
+  bool profile_modified{};
   BoundedVector<Metric, 7> derived_metrics{};
 };
 
@@ -53,7 +58,7 @@ class AttentionEvaluator final : public IEvaluator {
  public:
   static constexpr std::string_view kProfileId = "indoor_attention_v1";
 
-  explicit AttentionEvaluator(AttentionProfile profile = {}) noexcept : profile_(profile) {}
+  explicit AttentionEvaluator(AttentionDomains domains = {}) noexcept : domains_(domains) {}
 
   [[nodiscard]] AttentionSnapshot evaluate(const AttentionInputs& inputs,
                                            MonotonicTimeMs now_ms) noexcept;
@@ -61,10 +66,18 @@ class AttentionEvaluator final : public IEvaluator {
   [[nodiscard]] EvaluationStatus evaluate(
       std::span<const Metric> inputs, MonotonicTimeMs now_ms,
       BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept override;
-  /// Replaces the startup profile and clears all transition history.
-  void configure(AttentionProfile profile) noexcept;
+  /// Replaces inventory-derived domain enablement and clears transition/window history.
+  void configure_domains(AttentionDomains domains) noexcept;
+  /// Applies one validated persisted profile generation and clears transition/window history.
+  void configure_profile(const AttentionProfile& profile, std::uint64_t generation) noexcept;
+  /// Advances the owning configuration generation without changing evaluator state.
+  void set_profile_generation(std::uint64_t generation) noexcept {
+    profile_generation_ = generation;
+  }
   [[nodiscard]] const AttentionSnapshot& last_snapshot() const noexcept { return last_snapshot_; }
   [[nodiscard]] const AttentionProfile& profile() const noexcept { return profile_; }
+  [[nodiscard]] const AttentionDomains& domains() const noexcept { return domains_; }
+  [[nodiscard]] std::uint64_t profile_generation() const noexcept { return profile_generation_; }
 
  private:
   void reset_state() noexcept;
@@ -74,10 +87,15 @@ class AttentionEvaluator final : public IEvaluator {
     FactorId factor{FactorId::none};
   };
 
+  struct TransitionDwell {
+    MonotonicTimeMs worsening_ms{};
+    MonotonicTimeMs recovery_ms{};
+  };
+
   class HysteresisTracker {
    public:
     [[nodiscard]] ClassifiedValue update(ClassifiedValue observed, bool recovery_ready,
-                                         MonotonicTimeMs now_ms) noexcept;
+                                         MonotonicTimeMs now_ms, TransitionDwell dwell) noexcept;
     void suspend() noexcept;
     void reset() noexcept;
     [[nodiscard]] bool has_committed() const noexcept { return has_committed_; }
@@ -99,7 +117,7 @@ class AttentionEvaluator final : public IEvaluator {
       bool ready{};
     };
 
-    [[nodiscard]] Result update(const Metric& metric) noexcept;
+    [[nodiscard]] Result update(const Metric& metric, std::uint16_t window_seconds) noexcept;
     void reset() noexcept;
 
    private:
@@ -124,7 +142,7 @@ class AttentionEvaluator final : public IEvaluator {
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_voc(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] static ConditionResult evaluate_particulate_metric(
+  [[nodiscard]] ConditionResult evaluate_particulate_metric(
       const Metric& metric, CapabilityId capability, FactorId factor, float recovery_margin,
       ParticulateWindow& window, HysteresisTracker& tracker, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_particulate(const AttentionInputs& inputs,
@@ -136,7 +154,9 @@ class AttentionEvaluator final : public IEvaluator {
   [[nodiscard]] ConditionResult evaluate_comfort(const AttentionInputs& inputs,
                                                  MonotonicTimeMs now_ms) noexcept;
 
-  AttentionProfile profile_;
+  AttentionProfile profile_{kFactoryAttentionProfile};
+  AttentionDomains domains_{};
+  std::uint64_t profile_generation_{};
   HysteresisTracker co2_tracker_{};
   HysteresisTracker pm2_5_tracker_{};
   HysteresisTracker pm10_tracker_{};

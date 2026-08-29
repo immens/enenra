@@ -31,10 +31,8 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Active task
 
-No task is active. The latest completed packet is
-[`WEB_PRESENTATION_STATES_01_2026-08-29.md`](docs/archive/WEB_PRESENTATION_STATES_01_2026-08-29.md); the completed
-SPS30 maintenance packet remains in
-[`SENSOR_MAINTENANCE_01_2026-08-29.md`](docs/archive/SENSOR_MAINTENANCE_01_2026-08-29.md).
+None. The completed `EVALUATOR-PROFILE-01` packet and evidence are archived in
+[`docs/archive/EVALUATOR_PROFILE_01_2026-08-29.md`](docs/archive/EVALUATOR_PROFILE_01_2026-08-29.md).
 
 ## Blocked task summary: `REQ-I2C-01`
 

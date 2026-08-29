@@ -1,0 +1,11 @@
+menu "Room-condition evaluator"
+
+    config ENENRA_CAPACITY_EVALUATOR_SETTINGS
+        int
+        default 1
+
+    config ENENRA_CAPACITY_EVALUATOR_SETTING_BYTES
+        int
+        default 143
+
+endmenu

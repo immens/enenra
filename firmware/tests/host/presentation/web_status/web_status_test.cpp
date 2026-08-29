@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
+#include "enenra/core/attention_profile.h"
 #include "enenra/location/location_configuration.h"
 #include "enenra/mqtt/mqtt_configuration.h"
 #include "enenra/network/network_configuration.h"
@@ -42,8 +43,22 @@ namespace network = enenra::network;
 namespace presentation = enenra::presentation;
 namespace time = enenra::time;
 namespace weather = enenra::weather;
-namespace weather = enenra::weather;
 namespace web = enenra::web;
+
+constexpr std::string_view kFactoryAttentionProfileJson =
+    R"({"carbon_dioxide":[800,1000,1500],"tvoc":[200,600,2000],)"
+    R"("pm2_5":[15,37.5,50],"pm10":[45,75,100],)"
+    R"("temperature":[12,16,18,24,27,30],)"
+    R"("relative_humidity":[20,25,30,50,60,70],)"
+    R"("recovery_margin":[50,2,5,50,0.5,3],)"
+    R"("particulate_window_seconds":300,"worsening_dwell_seconds":30,)"
+    R"("recovery_dwell_seconds":120,)"
+    R"("factor_order":["pm2_5","pm10","carbon_dioxide","tvoc",)"
+    R"("humidity_high","humidity_low","temperature_high","temperature_low"],)"
+    R"("factor_actions":["reduce_particle_sources","reduce_particle_sources",)"
+    R"("improve_ventilation_if_outdoor_air_allows",)"
+    R"("reduce_voc_sources_and_ventilate_if_outdoor_air_allows","reduce_humidity",)"
+    R"("increase_humidity_cautiously","cool_room","warm_room"]})";
 
 struct Capture {
   std::string body;
@@ -167,6 +182,8 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
 
 [[nodiscard]] bool register_complete_configuration(core::ConfigurationRegistry& registry) noexcept {
   return presentation::register_rgb_configuration(registry) ==
+             core::ConfigurationRegistryStatus::ok &&
+         core::register_attention_configuration(registry) ==
              core::ConfigurationRegistryStatus::ok &&
          time::register_time_configuration(registry) == core::ConfigurationRegistryStatus::ok &&
          location::register_location_configuration(registry) ==
@@ -402,6 +419,7 @@ struct ConfigurationHarness {
       case core::SettingId::mqtt_broker_host:
       case core::SettingId::mqtt_broker_port:
       case core::SettingId::mqtt_publish_interval:
+      case core::SettingId::evaluator_attention_profile:
         break;
     }
     CHECK(result.append(entry.id, entry.type, value));
@@ -434,6 +452,9 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   };
   model.attention.dominant_factor = core::FactorId::temperature_high;
   model.attention.primary_action = core::ActionId::cool_room;
+  model.attention.profile_generation = 7U;
+  model.attention.base_factory_version = 1U;
+  model.attention.profile_modified = true;
   core::DriverIdentity identity{
       .driver_type = "fake",
       .manufacturer = "Test \"Lab\"",
@@ -457,6 +478,9 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   CHECK(capture.body.find("\"overall\":{\"available\":true,\"level\":\"fair\"") !=
         std::string::npos);
   CHECK(capture.body.find("\"action\":\"cool_room\"") != std::string::npos);
+  CHECK(capture.body.find("\"profile\":{\"id\":\"indoor_attention_v1\","
+                          "\"base_factory_version\":1,\"configuration_generation\":7,"
+                          "\"modified\":true}") != std::string::npos);
   CHECK(capture.body.find("Test \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("Line\\nBreak") != std::string::npos);
   CHECK(capture.body.find("\"state\":\"degraded\"") != std::string::npos);
@@ -746,6 +770,9 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK(capture.body.find("\"key\":\"system.location.latitude\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.longitude\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.label\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"evaluator.attention_profile\"") != std::string::npos);
+  CHECK(capture.body.find(std::string{"\"active\":"} + std::string{kFactoryAttentionProfileJson}) !=
+        std::string::npos);
   CHECK(capture.body.find("\"key\":\"weather.enabled\"") != std::string::npos);
   CHECK(capture.body.find("Home \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"network.station.passphrase\"") != std::string::npos);
@@ -859,6 +886,45 @@ TEST_CASE("configuration mutation parser decodes shared system location values")
     CHECK(location::decode_coordinate(parsed.updates.value(*latitude), decoded));
     CHECK_EQ(decoded, 55'755'800);
   }
+}
+
+TEST_CASE("configuration mutation profile JSON is complementary with the read projection") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  std::string body =
+      std::string{
+          R"({"expected_revision":7,"client_request_id":308,"updates":{"evaluator.attention_profile":)"} +
+      std::string{kFactoryAttentionProfileJson} + "}}";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::ok);
+  CHECK_EQ(parsed.updates.entries.size(), 1U);
+  const core::ConfigurationEntry& update = parsed.updates.entries[0];
+  CHECK_EQ(update.id, core::SettingId::evaluator_attention_profile);
+  core::AttentionProfile decoded{};
+  CHECK_EQ(core::decode_attention_profile(parsed.updates.value(update), decoded),
+           core::AttentionProfileStatus::ok);
+  CHECK_EQ(decoded, core::kFactoryAttentionProfile);
+}
+
+TEST_CASE("configuration mutation rejects invalid attention profile as one update") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  std::string invalid{kFactoryAttentionProfileJson};
+  const std::string original{"\"particulate_window_seconds\":300"};
+  const std::size_t offset = invalid.find(original);
+  CHECK_NE(offset, std::string::npos);
+  if (offset != std::string::npos) {
+    invalid.replace(offset, original.size(), "\"particulate_window_seconds\":120");
+  }
+  std::string body =
+      std::string{
+          R"({"expected_revision":7,"client_request_id":309,"updates":{"evaluator.attention_profile":)"} +
+      invalid + "}}";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::invalid_value);
+  CHECK(parsed.updates.entries.empty());
 }
 
 TEST_CASE("configuration mutation parser rejects unknown separate duplicate and invalid settings") {

@@ -70,10 +70,11 @@ struct ParsedConfigurationMutationRequest {
   std::uint64_t client_request_id{};
 };
 
-/// Parses the strict private ordinary-configuration mutation schema.
+/// Parses the strict private configuration-mutation schema.
 ///
-/// Only enabled live ordinary descriptors, the write-only MQTT broker password, and the two
-/// owner-projected system coordinates are accepted; network credentials remain separately owned.
+/// Enabled live scalar descriptors, the write-only MQTT broker password, owner-projected system
+/// coordinates, and the evaluator's complete expert profile are accepted. Network credentials
+/// remain separately owned. Every structured value requires an explicit component-owned decoder.
 /// The decoded update values are owned by `output`; only the owner-password view borrows from
 /// `body`. No configured secret is returned by the complementary read projection.
 [[nodiscard]] ConfigurationMutationParseStatus parse_configuration_mutation_request(

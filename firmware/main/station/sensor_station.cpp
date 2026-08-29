@@ -840,37 +840,43 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
   StationConfigurationApplier(presentation::RgbStatusOutput& output,
                               time::WallClockService& wall_clock,
                               weather::WeatherService& weather_service,
-                              mqtt::MqttTelemetry& mqtt_telemetry) noexcept
+                              mqtt::MqttTelemetry& mqtt_telemetry,
+                              core::AttentionEvaluator& attention_evaluator) noexcept
       : output_(&output),
         wall_clock_(&wall_clock),
         weather_service_(&weather_service),
-        mqtt_telemetry_(&mqtt_telemetry) {}
+        mqtt_telemetry_(&mqtt_telemetry),
+        attention_evaluator_(&attention_evaluator) {}
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
     std::uint8_t value{};
-    time::TimeZoneName time_zone{};
-    weather::WeatherConfiguration weather_configuration{};
-    mqtt::MqttConfiguration mqtt_configuration{};
     if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
                                      value) ||
         value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright) ||
-        !time::read_configured_time_zone(snapshot, time_zone) ||
-        !weather::read_weather_configuration(snapshot, weather_configuration) ||
-        mqtt::read_mqtt_configuration(snapshot, mqtt_configuration) !=
-            mqtt::ConfigurationStatus::ok) {
+        !time::read_configured_time_zone(snapshot, time_zone_scratch_) ||
+        !weather::read_weather_configuration(snapshot, weather_configuration_scratch_) ||
+        mqtt::read_mqtt_configuration(snapshot, mqtt_configuration_scratch_) !=
+            mqtt::ConfigurationStatus::ok ||
+        !core::read_attention_profile(snapshot, attention_profile_scratch_)) {
       return false;
     }
-    if (wall_clock_->apply_time_zone(time_zone.view()) != time::TimeZoneApplyStatus::applied) {
+    if (wall_clock_->apply_time_zone(time_zone_scratch_.view()) !=
+        time::TimeZoneApplyStatus::applied) {
       return false;
     }
-    if (!weather_service_->apply_configuration(weather_configuration, monotonic_ms())) {
+    if (!weather_service_->apply_configuration(weather_configuration_scratch_, monotonic_ms())) {
       return false;
     }
-    if (!mqtt_telemetry_->apply_configuration(mqtt_configuration, monotonic_ms())) {
+    if (!mqtt_telemetry_->apply_configuration(mqtt_configuration_scratch_, monotonic_ms())) {
       return false;
     }
     output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
                                   monotonic_ms());
+    if (attention_profile_scratch_ != attention_evaluator_->profile()) {
+      attention_evaluator_->configure_profile(attention_profile_scratch_, snapshot.generation);
+    } else {
+      attention_evaluator_->set_profile_generation(snapshot.generation);
+    }
     return true;
   }
 
@@ -879,6 +885,11 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
   time::WallClockService* wall_clock_{};
   weather::WeatherService* weather_service_{};
   mqtt::MqttTelemetry* mqtt_telemetry_{};
+  core::AttentionEvaluator* attention_evaluator_{};
+  time::TimeZoneName time_zone_scratch_{};
+  weather::WeatherConfiguration weather_configuration_scratch_{};
+  mqtt::MqttConfiguration mqtt_configuration_scratch_{};
+  core::AttentionProfile attention_profile_scratch_{};
 };
 
 // Keep the bounded lifetime orchestration state in static storage rather than on the station/main
@@ -900,12 +911,13 @@ struct StationRuntime {
   weather::WeatherService weather_service{open_meteo_provider, weather_storage};
   EspMqttPlatform mqtt_platform;
   mqtt::MqttTelemetry mqtt_telemetry{mqtt_platform, mqtt_payload_storage, {}};
+  core::AttentionEvaluator attention_evaluator;
   core::ConfigurationRegistry configuration_registry{};
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
   StationConfigurationApplier configuration_applier{rgb_output, wall_clock, weather_service,
-                                                    mqtt_telemetry};
+                                                    mqtt_telemetry, attention_evaluator};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
@@ -917,7 +929,6 @@ struct StationRuntime {
   core::DriverInputDiagnosticsSnapshot driver_input_diagnostics{};
   core::Aggregator aggregator{};
   core::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
-  core::AttentionEvaluator attention_evaluator;
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
   history::TrendHistoryService trend_history{trend_history_storage};
@@ -2483,7 +2494,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   }
 #endif
 
-  runtime.attention_evaluator.configure({
+  runtime.attention_evaluator.configure_domains({
       .co2_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::carbon_dioxide),
       .voc_enabled = capability_available(runtime.expected_capabilities,
@@ -2615,6 +2626,9 @@ void run_sensor_station() noexcept {
     core::ConfigurationRegistryStatus registration = core::ConfigurationRegistryStatus::ok;
     registration = presentation::register_rgb_configuration(runtime.configuration_registry,
                                                             product_brightness);
+    if (registration == core::ConfigurationRegistryStatus::ok) {
+      registration = core::register_attention_configuration(runtime.configuration_registry);
+    }
     if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = time::register_time_configuration(runtime.configuration_registry);
     }
