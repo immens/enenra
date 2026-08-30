@@ -26,6 +26,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | ID | Status | Outcome |
 |---|---|---|
 | SGP30-TRANSIENT-NACK-01 | `in_progress` | Explain recurring SGP30 measurement NACKs and enforce every runtime-input command completion deadline |
+| FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
+| WEB-UI-TAILWIND-DAISY-01 | `pending` | After tokens, migrate Preact styling within `DEC-164`; use the repository Web UI/QA skills |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
 ## Active task: `SGP30-TRANSIENT-NACK-01`
@@ -49,13 +51,10 @@ start, end, and device error/state changes. Routine terminal output remains boun
 sleeps, persistent target history, a private task, or another generic command-state framework. Do not flash until the
 current 24-hour comparison snapshot is captured.
 
-Existing-component assessment: use the already pinned Sensirion implementations as protocol/timing authority. The
-Espressif Component Registry has no official Espressif SGP30 component; the visible `chiehmin/sgp30` and
-`pedrominatel/sgp30` packages are third-party wrappers and do not replace the project contract or official upstream.
-Keep ESP-IDF v6.0.2 `i2c_master` as the target transport; its `ESP_ERR_INVALID_RESPONSE` reports a transaction NACK but
-cannot identify whether the project invoked a write or read unless that bounded operation is retained above the adapter.
-The helper is project-only orchestration over private HTTP contracts; a network/data-analysis dependency would increase
-its portability and maintenance cost.
+Existing-component assessment: use the pinned Sensirion implementations as timing authority. The Component Registry
+has no official Espressif SGP30 component; visible third-party wrappers do not replace the project contract. Keep
+ESP-IDF v6.0.2 `i2c_master`; retain the attempted operation above its transaction-level NACK. The private-HTTP helper
+remains dependency-free project orchestration.
 
 Acceptance: SGP30 waits the official 10 ms after a physically applied humidity word before any measurement command;
 SCD4x waits the official 1 ms after a physically applied pressure word before another command; SCD30's existing 10 ms

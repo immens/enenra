@@ -1,8 +1,8 @@
 # Project memory
 
-Last updated: 2026-08-28
+Last updated: 2026-08-30
 
-SRS baseline: draft v0.83, connected standalone iteration, not approved
+SRS baseline: draft v0.96, connected standalone iteration, not approved
 
 Use the SRS, architecture, decision log, plan and status to resolve discrepancies.
 
@@ -21,6 +21,11 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   derivation; current dew point is provider-supplied and presentation-only (`DEC-141`, `DEC-144`, `DEC-145`).
   MQTT is the next connected slice: one retained QoS-0 complete-state snapshot plus separate retained QoS-1
   availability/LWT, with no commands, offline history, per-metric topics, or current HA Discovery (`DEC-146`).
+- The accepted pending Web styling migration retains Preact/Vite/uPlot, depends on one project-owned shared token
+  source, and uses build-time Tailwind plus a strict prefixed DaisyUI family whitelist. Six shared presentation
+  primitives and genuinely semantic domain components replace per-module style variants; Svelte/SvelteKit,
+  built-in Daisy themes, runtime CSS/CDN, dynamic utility construction, and a custom widget framework remain out
+  (`DEC-164`). Portable project workflows live under `.agents/skills/`; skills are not build inputs or product authority.
 - Maintained release secrets use HMAC-NVS against passive flash dumps while owner reflash/debug stays open;
   there is no Flash Encryption, Secure Boot, TLS, or debug lockdown. Captive uses volatile eight-digit WPA2
   PoP; Web uses per-request PBKDF2-backed owner confirmation without login/session (`DEC-118`).

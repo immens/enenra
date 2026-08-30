@@ -471,6 +471,17 @@ measured decision, hash/license review, and the full repository gate.
   builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime
   external asset service exists. The documented HTTP API is private and unversioned: firmware and bundled
   client are one compatibility unit and unsupported external clients create no maintenance obligation.
+- The accepted but not yet implemented Web styling migration keeps Preact/Vite/uPlot and begins only after one
+  project-owned design-token source can generate both the Web CSS/Daisy theme and future display C/C++ constants.
+  Tailwind is a build-time compiler over explicitly bounded checked-in Web sources; it adds no browser runtime.
+  DaisyUI disables built-in themes, uses a visible prefix, and includes only the component families fixed by
+  `DEC-164`. Domain/API states map through one explicit presentation-tone vocabulary rather than dynamic utility
+  class construction. The common project vocabulary is limited to `Panel`, `Notice`, `StatusBadge`,
+  `StatusIndicator`, `FormField`, and `RecordList`; `MetricCard`, `WeatherSummary`, and `HistoryChart` are domain
+  composition, not a generic widget framework. Page- or service-named styling wrappers are not added merely to
+  rename Daisy classes. The migration retains project CSS for genuinely product-specific composition and does not
+  adopt Svelte/SvelteKit or the Arduino/PlatformIO ESP32-sveltekit backend. Exact dependency pins and complete asset,
+  license, deterministic-build, ordinary-browser, and captive-browser evidence belong to the migration task.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
   validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
   of resetting their TCP sockets; explicit abort timeouts are reserved for state-changing transaction recovery.
@@ -628,6 +639,13 @@ measured decision, hash/license review, and the full repository gate.
   `npm ci` is the only maintained installation path; ignored `node_modules` and generated assets are not
   edited or committed. Runtime Preact/uPlot license texts are retained beside the Web sources and every
   direct dependency is registered in `THIRD_PARTY_NOTICES.md`.
+- When the accepted Tailwind/DaisyUI migration starts, their exact direct pins, lock graph, distributed generated
+  CSS license obligations, and retained upstream license texts enter the same dependency/notice gate. Optional
+  upstream agent skills are local authoring aids only: they are not checked-in build inputs, requirements,
+  or authority over the SRS and project component boundary.
+- Project workflows shared across tools use the open Agent Skills `SKILL.md` format under `.agents/skills/` without
+  host-specific metadata. They provide progressive task routing and cannot override `AGENTS.md`, the SRS, or accepted
+  decisions. Copied third-party skill material follows the normal source-pin, license, and notice policy.
 - U8g2 is pinned to an exact upstream git revision for the temporary OLED adapter. ESP-IDF v6 project
   configuration cannot reliably make first-time git dependency discovery conditional on a project Kconfig
   symbol, so the managed component remains discoverable in both configured graphs. Conditional local
