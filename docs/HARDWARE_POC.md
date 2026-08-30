@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-08-27
+Last updated: 2026-08-29
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -133,6 +133,24 @@ pull-up/rise-time characterization is a diagnostic step when those checks fail, 
 
 ## Verified bring-up evidence
 
+On 2026-08-29 focused SCD4x diagnostics established that a long missing-measurement interval was not an ESP32 reset,
+an I2C NACK, or a corrupt readiness frame: the SCD41 remained addressable and returned CRC-valid `data not ready`
+responses for 750,563 ms while the former lifecycle still reported it operational. A driver-specific progress
+deadline then reproduced the condition, entered the bounded wake/stop/reinit/start recovery sequence, and accepted a
+new measurement. A subsequent target-only A/B image preserved the pressure-input contract but suppressed the
+`set_ambient_pressure` command; it delivered fresh approximately five-second samples for more than five minutes,
+past the preceding run's approximately 228-second failure point. This bounded success is not proof that pressure
+compensation caused an intermittent event. The device does not expose a safe runtime discriminator between a
+sensor-only reset into idle mode and an internal measurement-state stall, so longer/repeated evidence remains needed.
+
+The same run exposed an analogous SCD30 readiness timeout at 65,847 ms while that driver's ambient-pressure update
+remained enabled. Its recovery succeeded at 68,863 ms and the new warm-up completed at 189,417 ms. In a second
+target-only image, both SCD4x and SCD30 retained their driver-input contracts but suppressed the physical pressure
+commands. SCD30 then accepted fresh samples throughout its first 138 seconds and reached operational at 123,867 ms
+without recovery; SCD41 also remained fresh. The timing makes pressure-command interaction worth extended A/B
+observation, but one differing run cannot exclude an intermittent electrical or internal-device fault, especially
+because both runtime pressure-update forms are documented as supported by Sensirion.
+
 On 2026-08-21 the 277,280-byte post-reference-audit default image was flashed through native USB and the
 project-owned `enenra_data` partition alone was erased for the intentional persistent-identity rename. Empty
 storage enrolled generation 1 with five positively identified devices: SCD41 at `0x62`, SCD30 at
@@ -245,7 +263,7 @@ stream TVOC varied from 0 to 75 ppb and eCO2 from 400 to 561 ppm; these transien
 and routing only, not sensor accuracy or an indoor-air claim.
 
 In the same run BME280 remained the canonical temperature/RH source. The
-`absolute_humidity_sensirion_v1` evaluator produced approximately 9.7-9.8 g/m3 with BME280 provenance,
+the evaluator now named `absolute_humidity_magnus_v1` produced approximately 9.7-9.8 g/m3 with BME280 provenance,
 and the common driver-input graph applied the first eligible value to SGP30 immediately after
 initialization. At the 30-second snapshot SCD41, BME280, and SGP30 were all `operational` with no recorded
 acquisition or recovery error. This proves the selected canonical-to-derived-to-physical-driver path and
@@ -358,6 +376,15 @@ An iOS device then connected to the device-specific `Enenra-XXXXXX` AP. The oper
 its captive Web view automatically after a short detection delay; direct captive-gateway access also loaded the same
 application, and an unknown path redirected to the main page. This closes the current captive-discovery
 smoke check while retaining best-effort wording across other clients and OS versions.
+
+On 2026-08-30 the changed-only driver-input image remained continuously powered for 12 h 6 min. SCD41, SCD30,
+BME280, and SPS30 retained zero acquisition errors; all five drivers were operational. SGP30 retained 73 recovered
+measurement NACKs with native `ESP_ERR_INVALID_RESPONSE`, approximately six per hour over the aggregate interval,
+without a lifecycle transition. The pinned manufacturer implementation then exposed a project timing violation: a
+physical SGP30 humidity command requires 10 ms completion time, but the running image could retain an earlier measurement
+deadline inside that interval. The same host audit found a missing one-millisecond SCD4x pressure-command exclusion and
+confirmed SCD30's existing 10 ms exclusion. The target remained on the pre-fix image for a 24-hour comparison; therefore
+this evidence motivates the host correction but does not yet validate it on hardware or prove every NACK had this cause.
 
 ## Next bring-up sequence
 

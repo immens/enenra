@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 
 namespace enenra::core {
 
@@ -11,6 +12,10 @@ void DriverLifecycle::configure(const DriverTimingProfile& profile) noexcept {
   last_success_ms_ = 0;
   last_error_ = {};
   consecutive_errors_ = 0;
+  acquisition_error_count_ = 0;
+  last_acquisition_error_ = {};
+  last_acquisition_error_ms_ = 0;
+  has_acquisition_error_ = false;
   recovery_cycle_ = 0;
 }
 
@@ -46,8 +51,15 @@ void DriverLifecycle::measurement_accepted(const MonotonicTimeMs now_ms) noexcep
 
 void DriverLifecycle::communication_succeeded() noexcept { consecutive_errors_ = 0; }
 
-RecoveryDirective DriverLifecycle::acquisition_failed(const OperationError error) noexcept {
+RecoveryDirective DriverLifecycle::acquisition_failed(const OperationError error,
+                                                      const MonotonicTimeMs now_ms) noexcept {
   last_error_ = error;
+  if (acquisition_error_count_ < std::numeric_limits<std::uint32_t>::max()) {
+    ++acquisition_error_count_;
+  }
+  last_acquisition_error_ = error;
+  last_acquisition_error_ms_ = now_ms;
+  has_acquisition_error_ = true;
   ++consecutive_errors_;
   const std::uint8_t threshold = std::max<std::uint8_t>(profile_.consecutive_errors_before_recovery,
                                                         static_cast<std::uint8_t>(1));
@@ -107,6 +119,10 @@ DriverDiagnosticSnapshot DriverLifecycle::diagnostics(
       .last_success_ms = last_success_ms_,
       .last_error = last_error_,
       .consecutive_errors = consecutive_errors_,
+      .acquisition_error_count = acquisition_error_count_,
+      .last_acquisition_error = last_acquisition_error_,
+      .last_acquisition_error_ms = last_acquisition_error_ms_,
+      .has_acquisition_error = has_acquisition_error_,
       .recovery_cycle = recovery_cycle_,
       .automatic_self_calibration_enabled = automatic_self_calibration_enabled,
   };

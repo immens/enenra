@@ -32,7 +32,8 @@ portable transport category.
   status decoding, and delays match the official implementation. The official implementation decodes and
   returns the float outputs without clamping. Project code adds atomic finite/non-negative/bin-consistency
   validation, producer-owned accuracy-band quality, one bounded warning per contiguous affected-channel
-  episode, non-blocking lifecycle handling, and a bounded manual-cleaning state machine. Cleaning-interval
+  episode, non-blocking lifecycle handling, a 15-second ready-progress deadline that accommodates the
+  manufacturer's ten-second cleaning interval, and a bounded manual-cleaning state machine. Cleaning-interval
   writes, sleep, reset, and all other maintenance operations are intentionally absent from the current contract.
 
 ## Requirement-linked evidence

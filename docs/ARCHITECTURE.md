@@ -6,7 +6,7 @@ The diagrams show how the C++ components exchange readings, compensation inputs 
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
 The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` through `DISC-019`,
-`DRV-001` through `DRV-035`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
+`DRV-001` through `DRV-037`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
 `EVAL-001` through `EVAL-013`.
 
 ## Architectural boundary
@@ -420,7 +420,7 @@ flowchart LR
     select --> canonical[Canonical metrics with selected-source provenance]
 
     canonical --> eval[EvaluatorPipeline]
-    eval --> humidity[absolute_humidity_sensirion_v1]
+    eval --> humidity[absolute_humidity_magnus_v1]
     eval --> attention[indoor_attention_v1 results]
     profile[Active transactional evaluator profile] --> attention
 
@@ -480,7 +480,11 @@ The solid path is the forward measurement path. The dashed feedback edge is deli
 
 - its source is a canonical or derived metric, never another driver's raw value;
 - `DriverInputGraph` checks capability, quality, age, domain, driver state, coalescing, and minimum
-  application interval before calling `update_input`;
+  dispatch interval before calling `update_input`;
+- the concrete driver encodes an eligible value into its wire representation and reports either a real
+  `applied` command or an `unchanged` no-op; only reinitialization invalidates that device-state comparison;
+- after a physical input command, the concrete driver advances its existing next-command deadline by the
+  manufacturer-defined completion time; common dispatch pacing does not replace device command sequencing;
 - input application does not change source priority and does not cause recursive re-aggregation in the
   same cycle;
 - an applied pressure or absolute-humidity value affects the sensor's later physical measurements;
@@ -492,15 +496,28 @@ The implemented feedback paths are:
 |---|---|---|---|
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD4x | Ephemeral pressure compensation |
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
-| `AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
+| `evaluation::AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 
 SPS30 and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+
+`AbsoluteHumidityEvaluator` is a concrete stateless leaf in `firmware/evaluators`, not a sensor driver and not a
+special core stage. Its `absolute_humidity_magnus_v1` producer ID names the coefficient set; the generic pipeline owns
+dependency order, and the SGP30 driver separately owns its fixed-point command encoding. The target source graph omits
+the concrete evaluator when SGP30 is disabled because no other maintained consumer currently declares the metric.
+
+Source freshness remains a producer-profile value, but it is reviewed with acquisition cadence, command completion,
+tolerated misses, and recovery rather than copied from the nominal sample interval. If a profile intends to preserve a
+current source through tolerated transient misses, its freshness strictly covers that complete attempt window and
+scheduler slack. Common `DriverLifecycle` separately retains current/consecutive error state and saturating boot-lifetime
+acquisition-error evidence; a successful sample clears only the former. Thus Diagnostics can explain a recovered 60-ms
+source incident without persistence, an unbounded event stream, or family-specific presentation logic.
 
 `DriverInputGraph` is also the only owner allowed to assemble the cross-driver diagnostic view. After one
 dispatch it matches every driver-owned input descriptor to exactly one driver-owned diagnostic record and
 copies the result into `DriverInputDiagnosticsSnapshot`, whose capacity is the configured
 `kDriverInputCapacity`. A missing or duplicate diagnostic is a contract error rather than a silently omitted
-row. The station task then publishes the self-contained copy to Web under the existing bounded handoff; the
+row. The snapshot distinguishes the most recent `applied`/`unchanged` outcome while last-application time and
+provenance continue to mean a successful physical device command. The station task then publishes the self-contained copy to Web under the existing bounded handoff; the
 HTTP task never traverses live driver pointers. The view preserves last successful provenance across later
 missing/stale/rejected/failed states, adds no sensor transaction, and is neither history nor persistent state.
 
@@ -636,6 +653,11 @@ ESP-IDF dependency. The target `platform_diagnostics` adapter maps official ESP-
 heap-capability, monotonic-time, and current-task stack-high-water APIs into those values. It does not
 implement `ISensorDriver` or `IEvaluator`, enter discovery/inventory, or become a canonical source,
 derived environmental metric, or driver input.
+
+Firmware identity includes the exact `esp_app_desc_t` compiler date/time strings already embedded in the running
+image. They remain non-time-zoned diagnostic labels: the adapter does not parse them, persist them, or feed them into
+the wall-clock service. Driver-input presentation similarly combines the typed application outcome with retained
+physical-application time; `unchanged` means an earlier value remains applied, not that application never occurred.
 
 Heap, PSRAM, uptime, and the requesting task's stack are captured only while serving a diagnostics
 request. There is no dedicated diagnostics task, timer, periodic resource sampler, runtime log registry,
@@ -839,11 +861,13 @@ types. Every concrete provider contains one concrete driver value. Every concret
 Sensor protocol phases, command timing, conversion, and warm-up rules remain in the concrete driver;
 `DriverLifecycle` is intentionally not a base-class state-machine hierarchy.
 
-`IoResult` is the fixed-size bus-adapter result: a portable transport category plus opaque native numeric
-detail. Concrete drivers base policy only on the category and map a runtime failure into `OperationError`,
-so upper layers remain independent of ESP-IDF while the triggering native result survives diagnostics.
+`IoResult` is the fixed-size bus-adapter result: a portable transport category, the attempted bounded I/O
+operation (`probe`, `write`, `read`, or `write_read`), and opaque native numeric detail. Concrete drivers base
+policy only on the category and map a runtime failure into `OperationError`, so upper layers remain independent
+of ESP-IDF while diagnostics can distinguish a rejected command from a missing response.
 `OperationError` is the allocation-free cross-driver failure value: a stable common status, an operation
-context, and bounded numeric detail. `DriverLifecycle` retains the triggering/recovery error, while the
+context, the attempted I/O operation when applicable, and bounded numeric detail. Both common values remain at
+most eight bytes. `DriverLifecycle` retains the triggering/recovery error, while the
 optional device-status member of `DriverDiagnosticSnapshot` separately retains the last safe manufacturer
 status read, raw register, and known fault mask. Only SPS30 currently exposes such a runtime-safe hardware
 status register. Other drivers report the capability unsupported; their production or disruptive self-test
@@ -890,7 +914,7 @@ because the current product has no accepted runtime substitution need at those s
 | Canonical source selection | [`firmware/core/enenra_core/include/enenra/core/aggregator.h`](../firmware/core/enenra_core/include/enenra/core/aggregator.h) |
 | Driver-input graph and dispatch | [`firmware/core/enenra_core/include/enenra/core/driver_input.h`](../firmware/core/enenra_core/include/enenra/core/driver_input.h) |
 | Evaluator interface and DAG | [`firmware/core/enenra_core/include/enenra/core/evaluator.h`](../firmware/core/enenra_core/include/enenra/core/evaluator.h) |
-| Absolute-humidity derivation | [`firmware/core/enenra_core/include/enenra/core/absolute_humidity.h`](../firmware/core/enenra_core/include/enenra/core/absolute_humidity.h) |
+| Absolute-humidity derivation | [`firmware/evaluators/absolute_humidity/include/enenra/evaluation/absolute_humidity.h`](../firmware/evaluators/absolute_humidity/include/enenra/evaluation/absolute_humidity.h) |
 | Indoor attention evaluation | [`firmware/core/enenra_core/include/enenra/core/attention.h`](../firmware/core/enenra_core/include/enenra/core/attention.h) |
 | Accepted-inventory identity, codec, repository, and reconciliation | [`firmware/core/enenra_core/include/enenra/core/inventory.h`](../firmware/core/enenra_core/include/enenra/core/inventory.h) |
 | Fixed-capacity setting descriptors, codec, validation, and live transaction service | [`firmware/core/enenra_core/include/enenra/core/configuration.h`](../firmware/core/enenra_core/include/enenra/core/configuration.h) |

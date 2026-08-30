@@ -77,6 +77,8 @@ class Sgp30Driver final : public core::ISensorDriver {
   core::MonotonicTimeMs last_measurement_command_ms_{};
   std::uint8_t initialization_samples_{};
   bool reprobe_mode_{};
+  std::uint16_t applied_humidity_word_{};
+  bool has_applied_humidity_{};
   core::DriverInputDiagnostic humidity_input_{};
   core::BoundedVector<core::Metric, 2> metrics_{};
 };

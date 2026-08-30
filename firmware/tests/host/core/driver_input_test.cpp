@@ -82,6 +82,7 @@ class FakeDriver final : public ISensorDriver {
   }
 
   void fail_next_update() noexcept { fail_next_update_ = true; }
+  void leave_next_update_unchanged() noexcept { leave_next_update_unchanged_ = true; }
   void omit_input_diagnostics() noexcept { diagnostic_count_ = 0U; }
   void set_state(const DriverState state) noexcept { state_ = state; }
 
@@ -100,6 +101,7 @@ class FakeDriver final : public ISensorDriver {
     ++update_count_;
     last_update_ = update;
     DriverInputDiagnostic& diagnostic = diagnostics_[diagnostic_index(update.capability)];
+    diagnostic.last_application = DriverInputApplication::none;
     diagnostic.last_observed_ms = now_ms;
     diagnostic.last_result = operation_error(OperationStatus::ok, OperationContext::runtime_input);
     if (update.state != DriverInputState::pending) {
@@ -115,12 +117,23 @@ class FakeDriver final : public ISensorDriver {
               .state = DriverInputState::apply_failed,
               .next_action_ms = now_ms + 25};
     }
+    if (leave_next_update_unchanged_) {
+      leave_next_update_unchanged_ = false;
+      diagnostic.state = DriverInputState::active;
+      diagnostic.last_application = DriverInputApplication::unchanged;
+      return {.status = OperationStatus::ok,
+              .state = DriverInputState::active,
+              .application = DriverInputApplication::unchanged};
+    }
     diagnostic.state = DriverInputState::active;
     diagnostic.last_applied_ms = now_ms;
     diagnostic.last_applied_provenance = update.metric.provenance;
     diagnostic.has_last_applied = true;
+    diagnostic.last_application = DriverInputApplication::applied;
     ++application_count_;
-    return {.status = OperationStatus::ok, .state = DriverInputState::active};
+    return {.status = OperationStatus::ok,
+            .state = DriverInputState::active,
+            .application = DriverInputApplication::applied};
   }
   [[nodiscard]] std::span<const DriverInputDiagnostic> input_diagnostics() const noexcept override {
     return {diagnostics_.data(), diagnostic_count_};
@@ -166,6 +179,7 @@ class FakeDriver final : public ISensorDriver {
   std::size_t application_count_{};
   DriverState state_{DriverState::operational};
   bool fail_next_update_{};
+  bool leave_next_update_unchanged_{};
 };
 
 TEST_CASE(
@@ -276,8 +290,16 @@ TEST_CASE("driver input dispatcher coalesces and paces source-independent metric
   CHECK_EQ(consumer.application_count(), 2);
   CHECK_EQ(consumer.last_update().metric.value.float32_value, doctest::Approx(1002.0F));
 
-  sample = pressure_metric(1003.0F, 1100, MetricQuality::valid, 99);
+  consumer.leave_next_update_unchanged();
+  sample = pressure_metric(1002.0F, 1070);
   result = graph.dispatch({&sample, 1}, 1100);
+  CHECK_EQ(result.applied_count, 0);
+  CHECK_EQ(result.unchanged_count, 1);
+  CHECK_EQ(consumer.application_count(), 2);
+  CHECK_EQ(consumer.input_diagnostics()[0].last_application, DriverInputApplication::unchanged);
+
+  sample = pressure_metric(1003.0F, 1150, MetricQuality::valid, 99);
+  result = graph.dispatch({&sample, 1}, 1150);
   CHECK_EQ(result.applied_count, 1);
   CHECK_EQ(consumer.input_diagnostics()[0].last_applied_provenance.source_instance_id, 99);
 }

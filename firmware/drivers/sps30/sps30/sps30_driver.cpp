@@ -29,6 +29,7 @@ constexpr std::uint16_t kStartFanCleaningCommand = 0x5607;
 constexpr std::uint16_t kFloatOutputFormat = 0x0300;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 20;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
+constexpr core::MonotonicTimeMs kReadinessProgressTimeoutMs = 15'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 30'000;
 constexpr core::MonotonicTimeMs kFreshnessMs = 3'000;
 constexpr core::MonotonicTimeMs kFailedReprobeMs = 300'000;
@@ -114,8 +115,10 @@ static_assert(CONFIG_ENENRA_CAPACITY_SPS30_INPUTS == 0);
                                                 const core::DiagnosticEventId id,
                                                 const core::OperationError error,
                                                 const std::uint32_t event_detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
-          event_detail};
+  return {
+      now_ms, id,
+      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
+      event_detail};
 }
 
 [[nodiscard]] core::OperationStatus validation_status(
@@ -210,6 +213,7 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
   }
   lifecycle_.initializing();
   measurement_started_ms_ = now_ms;
+  measurement_progress_ms_ = now_ms;
   accuracy_not_guaranteed_mask_ = 0;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -345,6 +349,7 @@ void Sps30Driver::reset_instance() noexcept {
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
+  measurement_progress_ms_ = 0;
   accuracy_not_guaranteed_mask_ = 0;
   reprobe_mode_ = false;
   device_status_ = {};
@@ -429,6 +434,13 @@ core::DriverOperationResult Sps30Driver::service_normal(
           now_ms);
     }
     if (!data_ready) {
+      const bool manual_cleaning = maintenance_.state == core::MaintenanceState::running;
+      if (!manual_cleaning &&
+          core::monotonic_elapsed(now_ms, measurement_progress_ms_) > kReadinessProgressTimeoutMs) {
+        return acquisition_error(core::operation_error(core::OperationStatus::timeout,
+                                                       core::OperationContext::readiness),
+                                 now_ms);
+      }
       phase_ = Phase::normal_poll;
       next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
       return {.status = core::OperationStatus::not_ready, .next_action_ms = next_action_ms_};
@@ -584,6 +596,7 @@ core::DriverOperationResult Sps30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     measurement_started_ms_ = now_ms;
+    measurement_progress_ms_ = now_ms;
     accuracy_not_guaranteed_mask_ = 0;
     phase_ = Phase::recovery_complete;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
@@ -626,6 +639,7 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
   } else {
     lifecycle_.measurement_accepted(now_ms);
   }
+  measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   maintenance_needs_fresh_measurement_ = false;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -671,7 +685,7 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
 core::DriverOperationResult Sps30Driver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms,
     const core::DiagnosticEventId event_id, const std::uint32_t event_detail) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   core::DriverOperationResult result{.status = error.status};
   static_cast<void>(result.events.push_back(error_event(now_ms, event_id, error, event_detail)));
   if (recovery.action == core::RecoveryAction::continue_acquisition) {

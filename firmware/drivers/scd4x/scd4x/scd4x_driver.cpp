@@ -4,6 +4,7 @@
 #include "sdkconfig.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -34,6 +35,7 @@ constexpr core::MonotonicTimeMs kWakeUpDelayMs = 30;
 constexpr core::MonotonicTimeMs kStopDelayMs = 500;
 constexpr core::MonotonicTimeMs kReinitDelayMs = 30;
 constexpr core::MonotonicTimeMs kPollIntervalMs = 1'000;
+constexpr core::MonotonicTimeMs kReadinessProgressTimeoutMs = 15'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 120'000;
 constexpr core::MonotonicTimeMs kFailedReprobeMs = 300'000;
 constexpr core::DriverTimingProfile kTimingProfile{
@@ -159,8 +161,10 @@ static_assert(CONFIG_ENENRA_CAPACITY_SCD4X_INPUTS == kInputDescriptors.size());
                                                 const core::DiagnosticEventId id,
                                                 const core::OperationError error,
                                                 const std::uint32_t event_detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
-          event_detail};
+  return {
+      now_ms, id,
+      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
+      event_detail};
 }
 
 [[nodiscard]] bool valid_measurement(const scd4x::Measurement& measurement) noexcept {
@@ -201,6 +205,7 @@ std::span<const core::DriverInputDescriptor> Scd4xDriver::input_descriptors() co
 core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate& update,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
   pressure_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
+  pressure_input_.last_application = core::DriverInputApplication::none;
   if (update.contract_version != core::kDriverInputContractVersion ||
       update.capability != core::CapabilityId::atmospheric_pressure) {
     pressure_input_.state = core::DriverInputState::rejected;
@@ -254,6 +259,15 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
 
   const auto pressure_hpa =
       static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
+  if (has_applied_pressure_ && pressure_hpa == applied_pressure_hpa_) {
+    pressure_input_.state = core::DriverInputState::active;
+    pressure_input_.last_result =
+        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
+    pressure_input_.last_application = core::DriverInputApplication::unchanged;
+    return {.status = core::OperationStatus::ok,
+            .state = core::DriverInputState::active,
+            .application = core::DriverInputApplication::unchanged};
+  }
   pressure_input_.last_result = core::map_io_error(write_ambient_pressure(pressure_hpa),
                                                    core::OperationContext::runtime_input);
   if (pressure_input_.last_result.status != core::OperationStatus::ok) {
@@ -264,10 +278,18 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
         .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
   }
   pressure_input_.state = core::DriverInputState::active;
+  next_action_ms_ =
+      std::max(next_action_ms_, core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   pressure_input_.last_applied_ms = now_ms;
   pressure_input_.last_applied_provenance = update.metric.provenance;
+  pressure_input_.last_application = core::DriverInputApplication::applied;
   pressure_input_.has_last_applied = true;
-  return {.status = core::OperationStatus::ok, .state = core::DriverInputState::active};
+  applied_pressure_hpa_ = pressure_hpa;
+  has_applied_pressure_ = true;
+  return {.status = core::OperationStatus::ok,
+          .state = core::DriverInputState::active,
+          .next_action_ms = next_action_ms_,
+          .application = core::DriverInputApplication::applied};
 }
 
 std::span<const core::DriverInputDiagnostic> Scd4xDriver::input_diagnostics() const noexcept {
@@ -295,6 +317,7 @@ core::DriverOperationResult Scd4xDriver::start(const core::MonotonicTimeMs now_m
   lifecycle_.initializing();
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
+  measurement_progress_ms_ = now_ms;
   has_warmup_start_ = false;
   return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
 }
@@ -361,10 +384,13 @@ void Scd4xDriver::reset_instance() noexcept {
   variant_ = scd4x::Variant::unknown;
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
+  measurement_progress_ms_ = 0;
   warmup_started_ms_ = 0;
   has_warmup_start_ = false;
   automatic_self_calibration_enabled_ = false;
   reprobe_mode_ = false;
+  applied_pressure_hpa_ = 0;
+  has_applied_pressure_ = false;
   pressure_input_ = {.capability = core::CapabilityId::atmospheric_pressure};
 }
 
@@ -394,8 +420,13 @@ core::DriverOperationResult Scd4xDriver::service_normal(
       return acquisition_error(core::operation_error(decode, core::OperationContext::measurement),
                                now_ms);
     }
-    lifecycle_.communication_succeeded();
     if ((words[0] & kDataReadyMask) == 0U) {
+      if (core::monotonic_elapsed(now_ms, measurement_progress_ms_) > kReadinessProgressTimeoutMs) {
+        return acquisition_error(core::operation_error(core::OperationStatus::timeout,
+                                                       core::OperationContext::readiness),
+                                 now_ms);
+      }
+      lifecycle_.communication_succeeded();
       phase_ = Phase::normal_poll;
       next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
       return {.status = core::OperationStatus::not_ready, .next_action_ms = next_action_ms_};
@@ -515,6 +546,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_start) {
+    has_applied_pressure_ = false;
     const core::OperationError error = core::map_io_error(
         write_command(kStartPeriodicMeasurementCommand), core::OperationContext::recovery);
     if (error.status != core::OperationStatus::ok) {
@@ -523,6 +555,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
     lifecycle_.recovery_succeeded();
     phase_ = Phase::normal_poll;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
+    measurement_progress_ms_ = now_ms;
     has_warmup_start_ = false;
     reprobe_mode_ = false;
     core::DriverOperationResult result{.status = core::OperationStatus::ok,
@@ -536,7 +569,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
 
 core::DriverOperationResult Scd4xDriver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
   static_cast<void>(result.events.push_back(
@@ -610,6 +643,7 @@ core::DriverOperationResult Scd4xDriver::accepted_measurement(
           ? core::MetricQuality::degraded
           : core::MetricQuality::valid;
   lifecycle_.measurement_accepted(now_ms);
+  measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
 

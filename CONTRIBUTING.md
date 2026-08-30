@@ -149,8 +149,9 @@ instead of forwarding. They are workflow evidence, not a performance benchmark; 
 profiles only.
 
 The full gate begins with `./tools/clean.sh`, then includes the normal and ASan/UBSan host profiles,
-formatting, embedded/context-policy checks, Clang-Tidy, shell syntax, patch whitespace, byte-identical
-generated Web assets, the static sensor-driver integration contract, and fresh target profile checks.
+formatting, embedded/context-policy checks, dependency-free Python tool regressions, Clang-Tidy, shell
+syntax, patch whitespace, byte-identical generated Web assets, the static sensor-driver integration
+contract, and fresh target profile checks.
 The focused profile command may reuse fingerprinted no-sensors exclusion evidence while iterating. Run
 `./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
@@ -214,6 +215,50 @@ pinned `run-clang-tidy -j 0` runner, where zero selects all logical CPUs; a cons
 The focused static-analysis command is concise by default and follows the same bounded-tail/preserved-log
 failure contract as the aggregate gate. Use `./tools/check-static.sh --verbose` only when the native
 per-translation-unit runner output is useful.
+
+## Reporting a hardware or firmware issue
+
+Open one GitHub issue per independently reproducible problem. State the observed and expected behavior,
+the shortest reproduction sequence, relevant board/sensor/module revisions and power/wiring conditions,
+whether the failure survives reset or power removal, and the approximate first-observed time. Do not
+combine an electrical experiment, a firmware regression, and a UI preference into one report merely
+because they were noticed during the same session.
+
+For an immediate or current-state failure, capture one complete bounded diagnostic bundle:
+
+```sh
+./tools/capture-soak-evidence.py capture \
+  --base-url http://<device-address> \
+  --output <directory-outside-the-repository>/enenra-issue.json
+```
+
+For an intermittent failure, leave the target image, wiring, and power arrangement unchanged and run the
+monitor separately from the serial console:
+
+```sh
+./tools/capture-soak-evidence.py monitor \
+  --base-url http://<device-address> \
+  --output <directory-outside-the-repository>/enenra-issue.jsonl \
+  --duration 24h \
+  --interval 1m
+```
+
+The monitor uses host monotonic scheduling. It writes one compact sample per interval and complete
+station/platform/driver-input/significant-event checkpoints only at the start, end, and sensor error or
+lifecycle changes. It never stores the target URL. Each JSON line is independently complete, so an
+interrupted file remains usable through its last complete line; mention the interruption in the issue.
+The command prints only start, change/failure, and final summaries instead of every successful poll.
+The interval is also the incident-resolution bound: a counter delta still reveals multiple errors between
+samples, but the station contract retains only their latest detailed cause. Select a shorter interval when
+the exact clustering matters; do not increase polling merely to collect more data.
+
+Attach the resulting `.json` or `.jsonl` file and paste the command's final compact summary. Before making
+a public report, still inspect attachments for deployment-specific context. Never attach configuration
+exports, NVS/flash dumps, browser password drafts, credentials, private network names/addresses, or an
+unbounded raw serial log. If a serial excerpt materially establishes ordering, include only the bounded
+interval around the failure and retain exact symbolic status/context/I/O-operation fields. The evidence
+bundle intentionally includes firmware build identity and sensor instance identities needed to compare
+runs; point this out if the report's privacy context makes those identities sensitive.
 
 ## Context health and recurring audit
 

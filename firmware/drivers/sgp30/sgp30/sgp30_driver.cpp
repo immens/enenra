@@ -4,6 +4,7 @@
 #include "sdkconfig.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -30,7 +31,9 @@ constexpr core::MonotonicTimeMs kFeatureDelayMs = 10;
 constexpr core::MonotonicTimeMs kIaqInitDelayMs = 10;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
 constexpr core::MonotonicTimeMs kMeasurementDelayMs = 12;
-constexpr core::MonotonicTimeMs kFreshnessMs = 3'000;
+constexpr core::MonotonicTimeMs kHumidityCommandDelayMs = 10;
+constexpr core::MonotonicTimeMs kSourceFreshnessMs = 4'000;
+constexpr core::MonotonicTimeMs kHumidityMaximumAgeMs = 3'000;
 constexpr core::MonotonicTimeMs kFailedReprobeMs = 300'000;
 constexpr core::MonotonicTimeMs kHumidityApplicationIntervalMs = 60'000;
 constexpr std::uint8_t kInitializationSampleCount = 15;
@@ -53,7 +56,7 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
         .capability = core::CapabilityId::total_volatile_organic_compounds,
         .source_id = "sgp30.total_volatile_organic_compounds",
         .value_type = core::ValueType::uint32,
-        .freshness_ms = kFreshnessMs,
+        .freshness_ms = kSourceFreshnessMs,
         .priority = 30'000,
         .evidence_id = "sensirion_sgp30_datasheet_v1",
     },
@@ -61,7 +64,7 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
         .capability = core::CapabilityId::equivalent_carbon_dioxide,
         .source_id = "sgp30.equivalent_carbon_dioxide",
         .value_type = core::ValueType::uint32,
-        .freshness_ms = kFreshnessMs,
+        .freshness_ms = kSourceFreshnessMs,
         .priority = 30'000,
         .evidence_id = "sensirion_sgp30_datasheet_v1",
     },
@@ -71,7 +74,7 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
     .purpose = core::DriverInputPurpose::runtime_compensation,
     .requirement = core::DriverInputRequirement::optional,
     .quality_policy = core::DriverInputQualityPolicy::valid_only,
-    .maximum_age_ms = kFreshnessMs,
+    .maximum_age_ms = kHumidityMaximumAgeMs,
     .minimum_application_interval_ms = kHumidityApplicationIntervalMs,
     .minimum_value = kMinimumAbsoluteHumidity,
     .maximum_value = kMaximumAbsoluteHumidity,
@@ -123,8 +126,10 @@ static_assert(CONFIG_ENENRA_CAPACITY_SGP30_INPUTS == kInputDescriptors.size());
                                                 const core::DiagnosticEventId id,
                                                 const core::OperationError error,
                                                 const std::uint32_t event_detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
-          event_detail};
+  return {
+      now_ms, id,
+      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
+      event_detail};
 }
 
 [[nodiscard]] core::OperationStatus decode_status(const sensirion::DecodeStatus status) noexcept {
@@ -157,6 +162,7 @@ std::span<const core::DriverInputDescriptor> Sgp30Driver::input_descriptors() co
 
 core::DriverInputResult Sgp30Driver::update_input(const core::DriverInputUpdate& update,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
+  humidity_input_.last_application = core::DriverInputApplication::none;
   humidity_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
   if (update.contract_version != core::kDriverInputContractVersion ||
       update.capability != core::CapabilityId::absolute_humidity) {
@@ -179,7 +185,7 @@ core::DriverInputResult Sgp30Driver::update_input(const core::DriverInputUpdate&
       update.metric.value.type == core::ValueType::float32 &&
       update.metric.quality == core::MetricQuality::valid &&
       update.metric.kind == core::MetricKind::derived && update.metric.timestamp_ms <= now_ms &&
-      core::monotonic_elapsed(now_ms, update.metric.timestamp_ms) <= kFreshnessMs &&
+      core::monotonic_elapsed(now_ms, update.metric.timestamp_ms) <= kHumidityMaximumAgeMs &&
       std::isfinite(update.metric.value.float32_value) &&
       update.metric.value.float32_value >= kMinimumAbsoluteHumidity &&
       update.metric.value.float32_value <= kMaximumAbsoluteHumidity;
@@ -217,6 +223,15 @@ core::DriverInputResult Sgp30Driver::update_input(const core::DriverInputUpdate&
     return {.status = core::OperationStatus::invalid_argument,
             .state = core::DriverInputState::rejected};
   }
+  if (has_applied_humidity_ && humidity_word == applied_humidity_word_) {
+    humidity_input_.state = core::DriverInputState::active;
+    humidity_input_.last_result =
+        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
+    humidity_input_.last_application = core::DriverInputApplication::unchanged;
+    return {.status = core::OperationStatus::ok,
+            .state = core::DriverInputState::active,
+            .application = core::DriverInputApplication::unchanged};
+  }
   humidity_input_.last_result = core::map_io_error(write_absolute_humidity(humidity_word),
                                                    core::OperationContext::runtime_input);
   if (humidity_input_.last_result.status != core::OperationStatus::ok) {
@@ -227,10 +242,18 @@ core::DriverInputResult Sgp30Driver::update_input(const core::DriverInputUpdate&
         .next_action_ms = core::monotonic_deadline_after(now_ms, kHumidityApplicationIntervalMs)};
   }
   humidity_input_.state = core::DriverInputState::active;
+  next_action_ms_ =
+      std::max(next_action_ms_, core::monotonic_deadline_after(now_ms, kHumidityCommandDelayMs));
   humidity_input_.last_applied_ms = now_ms;
   humidity_input_.last_applied_provenance = update.metric.provenance;
   humidity_input_.has_last_applied = true;
-  return {.status = core::OperationStatus::ok, .state = core::DriverInputState::active};
+  humidity_input_.last_application = core::DriverInputApplication::applied;
+  applied_humidity_word_ = humidity_word;
+  has_applied_humidity_ = true;
+  return {.status = core::OperationStatus::ok,
+          .state = core::DriverInputState::active,
+          .next_action_ms = next_action_ms_,
+          .application = core::DriverInputApplication::applied};
 }
 
 std::span<const core::DriverInputDiagnostic> Sgp30Driver::input_diagnostics() const noexcept {
@@ -317,6 +340,8 @@ void Sgp30Driver::reset_instance() noexcept {
   last_measurement_command_ms_ = 0;
   initialization_samples_ = 0;
   reprobe_mode_ = false;
+  applied_humidity_word_ = 0;
+  has_applied_humidity_ = false;
   humidity_input_ = {.capability = core::CapabilityId::absolute_humidity};
 }
 
@@ -480,7 +505,7 @@ core::DriverOperationResult Sgp30Driver::accepted_measurement(
 
 core::DriverOperationResult Sgp30Driver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
   static_cast<void>(result.events.push_back(
@@ -547,6 +572,7 @@ void Sgp30Driver::restart_initialization(const core::MonotonicTimeMs now_ms) noe
   last_measurement_command_ms_ = 0;
   initialization_samples_ = 0;
   reprobe_mode_ = false;
+  has_applied_humidity_ = false;
   humidity_input_.state = core::DriverInputState::missing;
   humidity_input_.last_result =
       core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);

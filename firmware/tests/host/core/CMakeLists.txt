@@ -9,7 +9,8 @@ add_executable(enenra_pipeline_test
     pipeline/attention_test.cpp
     pipeline/evaluator_test.cpp
 )
-target_link_libraries(enenra_pipeline_test PRIVATE enenra_core_host enenra_doctest_main)
+target_link_libraries(enenra_pipeline_test PRIVATE absolute_humidity_host enenra_core_host
+    enenra_doctest_main)
 enenra_configure_host_target(enenra_pipeline_test)
 add_test(NAME enenra_pipeline_test COMMAND enenra_pipeline_test)
 

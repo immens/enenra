@@ -31,6 +31,7 @@ constexpr std::uint16_t kRequiredMeasurementIntervalSeconds = 2;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 10;
 constexpr core::MonotonicTimeMs kSoftResetDelayMs = 2'000;
 constexpr core::MonotonicTimeMs kReadinessPollMs = 1'000;
+constexpr core::MonotonicTimeMs kReadinessProgressTimeoutMs = 6'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 120'000;
 constexpr core::MonotonicTimeMs kFreshnessMs = 6'000;
 constexpr core::MonotonicTimeMs kPressureMaximumAgeMs = 3'000;
@@ -104,8 +105,10 @@ static_assert(CONFIG_ENENRA_CAPACITY_SCD30_INPUTS == kInputDescriptors.size());
                                                 const core::DiagnosticEventId id,
                                                 const core::OperationError error,
                                                 const std::uint32_t event_detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
-          event_detail};
+  return {
+      now_ms, id,
+      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
+      event_detail};
 }
 
 [[nodiscard]] core::OperationStatus decode_status(const scd30::DecodeStatus status) noexcept {
@@ -158,6 +161,7 @@ std::span<const core::DriverInputDescriptor> Scd30Driver::input_descriptors() co
 core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate& update,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
   pressure_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
+  pressure_input_.last_application = core::DriverInputApplication::none;
   if (update.contract_version != core::kDriverInputContractVersion ||
       update.capability != core::CapabilityId::atmospheric_pressure) {
     pressure_input_.state = core::DriverInputState::rejected;
@@ -211,6 +215,15 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
 
   const auto pressure_hpa =
       static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
+  if (has_applied_pressure_ && pressure_hpa == applied_pressure_hpa_) {
+    pressure_input_.state = core::DriverInputState::active;
+    pressure_input_.last_result =
+        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
+    pressure_input_.last_application = core::DriverInputApplication::unchanged;
+    return {.status = core::OperationStatus::ok,
+            .state = core::DriverInputState::active,
+            .application = core::DriverInputApplication::unchanged};
+  }
   const core::IoResult io_result = write_start_measurement(pressure_hpa);
   pressure_input_.last_result =
       core::map_io_error(io_result, core::OperationContext::runtime_input);
@@ -226,8 +239,14 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
   pressure_input_.state = core::DriverInputState::active;
   pressure_input_.last_applied_ms = now_ms;
   pressure_input_.last_applied_provenance = update.metric.provenance;
+  pressure_input_.last_application = core::DriverInputApplication::applied;
   pressure_input_.has_last_applied = true;
-  return {.status = core::OperationStatus::ok, .state = core::DriverInputState::active};
+  applied_pressure_hpa_ = pressure_hpa;
+  has_applied_pressure_ = true;
+  return {.status = core::OperationStatus::ok,
+          .state = core::DriverInputState::active,
+          .next_action_ms = next_action_ms_,
+          .application = core::DriverInputApplication::applied};
 }
 
 std::span<const core::DriverInputDiagnostic> Scd30Driver::input_diagnostics() const noexcept {
@@ -309,14 +328,19 @@ void Scd30Driver::reset_instance() noexcept {
   phase_ = Phase::inactive;
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
+  measurement_progress_ms_ = 0;
   reprobe_mode_ = false;
+  applied_pressure_hpa_ = 0;
+  has_applied_pressure_ = false;
   pressure_input_ = {.capability = core::CapabilityId::atmospheric_pressure};
 }
 
 void Scd30Driver::restart_measurement(const core::MonotonicTimeMs now_ms) noexcept {
   measurement_started_ms_ = now_ms;
+  measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
+  has_applied_pressure_ = false;
   pressure_input_.state = core::DriverInputState::missing;
   pressure_input_.last_result =
       core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
@@ -348,6 +372,11 @@ core::DriverOperationResult Scd30Driver::service_normal(
                                now_ms);
     }
     if (!ready) {
+      if (core::monotonic_elapsed(now_ms, measurement_progress_ms_) > kReadinessProgressTimeoutMs) {
+        return acquisition_error(core::operation_error(core::OperationStatus::timeout,
+                                                       core::OperationContext::readiness),
+                                 now_ms);
+      }
       lifecycle_.communication_succeeded();
       phase_ = Phase::normal_poll;
       next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
@@ -553,6 +582,7 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
   } else {
     lifecycle_.measurement_accepted(now_ms);
   }
+  measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
   const core::MetricQuality quality =
@@ -580,7 +610,7 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
 
 core::DriverOperationResult Scd30Driver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error);
+  const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
   static_cast<void>(result.events.push_back(

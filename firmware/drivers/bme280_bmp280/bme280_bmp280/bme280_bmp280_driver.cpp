@@ -74,8 +74,10 @@ static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
                                                 const core::DiagnosticEventId id,
                                                 const core::OperationError error,
                                                 const std::uint32_t event_detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(error.status, core::event_context(id), error.detail),
-          event_detail};
+  return {
+      now_ms, id,
+      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
+      event_detail};
 }
 
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
@@ -386,7 +388,7 @@ core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
 
 core::DriverOperationResult Bme280Bmp280Driver::handle_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
-  const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error);
+  const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error, now_ms);
   core::DriverOperationResult result{.status = error.status};
   static_cast<void>(
       result.events.push_back(error_event(now_ms, core::DiagnosticEventId::acquisition_error, error,

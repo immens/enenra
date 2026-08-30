@@ -4,6 +4,7 @@ enenra_configure_host_target(sgp30_protocol_test)
 add_test(NAME sgp30_protocol_test COMMAND sgp30_protocol_test)
 
 add_executable(sgp30_driver_test sgp30_driver_test.cpp)
-target_link_libraries(sgp30_driver_test PRIVATE sgp30_host enenra_doctest_main)
+target_link_libraries(sgp30_driver_test PRIVATE absolute_humidity_host sgp30_host
+    enenra_doctest_main)
 enenra_configure_host_target(sgp30_driver_test)
 add_test(NAME sgp30_driver_test COMMAND sgp30_driver_test)

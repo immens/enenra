@@ -73,10 +73,14 @@ namespace {
          writer.quoted(core::to_string(diagnostic.last_result.status)) &&
          writer.append(",\"context\":") &&
          writer.quoted(core::to_string(diagnostic.last_result.context)) &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(diagnostic.last_result.operation)) &&
          writer.append(",\"detail\":") && writer.unsigned_value(diagnostic.last_result.detail) &&
          writer.append("},\"last_observed_ms\":") &&
          append_nullable_time(writer, diagnostic.last_observed_ms != 0U,
                               diagnostic.last_observed_ms) &&
+         writer.append(",\"last_application\":") &&
+         writer.quoted(core::to_string(diagnostic.last_application)) &&
          writer.append(",\"last_applied_ms\":") &&
          append_nullable_time(writer, diagnostic.has_last_applied, diagnostic.last_applied_ms) &&
          writer.append(",\"last_applied_provenance\":") && append_provenance(writer, diagnostic) &&

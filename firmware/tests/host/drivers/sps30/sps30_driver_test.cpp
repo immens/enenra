@@ -342,18 +342,18 @@ TEST_CASE("SPS30 manual fan cleaning times out into ordinary recovery") {
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
-  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::pending);
+  CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 45'000), OperationStatus::pending);
   CHECK(bus.expect_write(kFanCleaningCommand));
-  CHECK_EQ(driver->service(31'000).status, OperationStatus::pending);
-  CHECK_EQ(driver->service(41'000).status, OperationStatus::pending);
+  CHECK_EQ(driver->service(45'000).status, OperationStatus::pending);
+  CHECK_EQ(driver->service(55'000).status, OperationStatus::pending);
 
-  for (const MonotonicTimeMs now_ms : {41'000U, 42'000U, 43'000U, 44'000U, 45'000U}) {
+  for (const MonotonicTimeMs now_ms : {55'000U, 56'000U, 57'000U, 58'000U, 59'000U}) {
     CHECK_EQ(collect_measurement(*driver, bus, now_ms, false).status, OperationStatus::not_ready);
     CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::running);
   }
-  const DriverOperationResult timed_out = collect_measurement(*driver, bus, 46'000, false);
+  const DriverOperationResult timed_out = collect_measurement(*driver, bus, 60'000, false);
   CHECK_EQ(timed_out.status, OperationStatus::timeout);
-  CHECK_EQ(timed_out.next_action_ms, 47'000);
+  CHECK_EQ(timed_out.next_action_ms, 61'000);
   CHECK_EQ(timed_out.events.size(), 1U);
   CHECK_EQ(timed_out.events[0].id, DiagnosticEventId::recovery_started);
   CHECK_EQ(timed_out.events[0].error.context, OperationContext::recovery);
@@ -410,6 +410,42 @@ TEST_CASE("SPS30 publishes ten metrics atomically after data-ready and gates sta
     CHECK_EQ(driver->state(), DriverState::operational);
     CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
   }
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 allows the cleaning window then bounds a persistent not-ready response") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+
+  DriverOperationResult result = collect_measurement(*driver, bus, 45'000, false);
+  CHECK_EQ(result.status, OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(result.events[0].error.context, OperationContext::measurement);
+  CHECK_EQ(driver->diagnostics().last_error.context, OperationContext::readiness);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 2);
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(result.events.size(), 2U);
+  CHECK_EQ(result.events[1].id, DiagnosticEventId::recovery_started);
+  CHECK_EQ(result.events[1].error.context, OperationContext::recovery);
+  CHECK_EQ(driver->diagnostics().last_error.context, OperationContext::readiness);
+  CHECK_EQ(driver->state(), DriverState::degraded);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

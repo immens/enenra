@@ -6,6 +6,10 @@ polling, the 120-second startup gate, optional canonical-pressure compensation, 
 recovery. It implements the common provider, driver, lifecycle, identity, and input contracts; no
 SCD30-specific type is exposed above its registration boundary.
 
+Pressure updates use the official in-band start-continuous-measurement command only when the rounded whole-hPa word
+changes or after measurement reinitialization. Ordinary compensation does not stop/restart acquisition or restart the
+product warm-up; a less frequent scheduled refresh remains a target-evidence fallback rather than dormant code.
+
 The protocol code is checked against Sensirion's SCD30 interface
 description and generated reference driver. The driver never writes the stored measurement interval,
 calibration, ASC, temperature offset, altitude, or other persistent configuration and exposes no
@@ -20,9 +24,12 @@ maintenance operation.
   start/stop, stored interval, readiness, measurement, pressure input, soft reset, clock-stretching
   constraints, and calibration/configuration commands.
 - **Result and deliberate differences:** command values, payload sizes, CRC/float order, and required
-  delays match the official implementation. The project uses STOP-separated bounded asynchronous bus
+  delays match the official implementation. The in-band pressure update already advances the shared
+  non-blocking next-command deadline by the official 10 ms. The project uses STOP-separated bounded asynchronous bus
   operations, requires the existing two-second stored interval instead of writing it, and intentionally
-  omits ASC, FRC, altitude, temperature-offset, and other persistent configuration operations.
+  bounds repeated ready=false responses at the SRS-owned six-second progress deadline instead of waiting
+  indefinitely, and intentionally omits ASC, FRC, altitude, temperature-offset, and other persistent
+  configuration operations.
 
 ## Requirement-linked evidence
 

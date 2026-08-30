@@ -1,5 +1,6 @@
 export type MetricQuality = 'valid' | 'degraded' | 'stale' | 'invalid' | 'unavailable';
 export type ConditionLevel = 'good' | 'fair' | 'poor' | 'very_poor';
+export type IoOperation = 'none' | 'probe' | 'write' | 'read' | 'write_read';
 
 export interface Condition {
   available: boolean;
@@ -29,8 +30,17 @@ export interface StationDevice {
   state: string;
   last_success_ms: number;
   last_success_age_ms: number | null;
-  last_error: { status: string; context: string; detail: number };
+  last_error: { status: string; context: string; io_operation: IoOperation; detail: number };
   consecutive_errors: number;
+  acquisition_error_count: number;
+  last_acquisition_error: null | {
+    status: string;
+    context: string;
+    io_operation: IoOperation;
+    detail: number;
+    occurred_ms: number;
+    age_ms: number | null;
+  };
 }
 
 export interface StationResponse {
@@ -169,6 +179,8 @@ export interface PlatformDiagnosticsResponse {
   build: {
     project: string;
     version: string;
+    compiled_date: string;
+    compiled_time: string;
     idf_version: string;
     app_elf_sha256: string;
     board_profile: string;
@@ -299,6 +311,7 @@ export interface DiagnosticEventRecord {
   current_state: string | null;
   status: string;
   context: string;
+  io_operation: IoOperation;
   detail: number;
   operation: string | null;
   inventory: null | { accepted: number; found: number; missing: number; replaced: number };
@@ -321,8 +334,9 @@ export interface DriverInputDiagnosticRecord {
   maximum_age_ms: number;
   minimum_application_interval_ms: number;
   state: 'missing' | 'pending' | 'active' | 'stale' | 'rejected' | 'apply_failed';
-  last_result: { status: string; context: string; detail: number };
+  last_result: { status: string; context: string; io_operation: IoOperation; detail: number };
   last_observed_ms: number | null;
+  last_application: 'none' | 'applied' | 'unchanged';
   last_applied_ms: number | null;
   last_applied_provenance: null | { producer: string; sources: string[] };
 }
@@ -409,6 +423,7 @@ export type MaintenanceSubmissionState = 'idle' | 'queued' | 'accepted' | 'runni
 export interface MaintenanceResult {
   status: string;
   context: string;
+  io_operation: IoOperation;
   detail: number;
 }
 

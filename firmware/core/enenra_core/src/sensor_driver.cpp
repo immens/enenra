@@ -17,7 +17,7 @@ OperationStatus map_io_status(const IoStatus status) noexcept {
 }
 
 OperationError map_io_error(const IoResult result, const OperationContext context) noexcept {
-  return operation_error(map_io_status(result.status), context, result.detail);
+  return operation_error(map_io_status(result.status), context, result.detail, result.operation);
 }
 
 std::string_view to_string(const OperationStatus status) noexcept {
@@ -96,6 +96,22 @@ std::string_view to_string(const OperationContext context) noexcept {
       return "device_status";
     case OperationContext::shutdown:
       return "shutdown";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const IoOperation operation) noexcept {
+  switch (operation) {
+    case IoOperation::none:
+      return "none";
+    case IoOperation::probe:
+      return "probe";
+    case IoOperation::write:
+      return "write";
+    case IoOperation::read:
+      return "read";
+    case IoOperation::write_read:
+      return "write_read";
   }
   return "unknown";
 }
@@ -182,6 +198,18 @@ std::string_view to_string(const DriverInputState state) noexcept {
       return "rejected";
     case DriverInputState::apply_failed:
       return "apply_failed";
+  }
+  return "unknown";
+}
+
+std::string_view to_string(const DriverInputApplication application) noexcept {
+  switch (application) {
+    case DriverInputApplication::none:
+      return "none";
+    case DriverInputApplication::applied:
+      return "applied";
+    case DriverInputApplication::unchanged:
+      return "unchanged";
   }
   return "unknown";
 }

@@ -12,7 +12,6 @@
 
 #include "diagnostics/cycle_log_format.h"
 #include "enenra/auth/owner_auth.h"
-#include "enenra/core/absolute_humidity.h"
 #include "enenra/core/aggregator.h"
 #include "enenra/core/attention.h"
 #include "enenra/core/configuration.h"
@@ -66,6 +65,7 @@
 #include "enenra/sensors/scd30_registration.h"
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP30
+#include "enenra/evaluation/absolute_humidity.h"
 #include "enenra/sensors/sgp30_registration.h"
 #endif
 #if CONFIG_ENENRA_DRIVER_SPS30
@@ -258,6 +258,7 @@ void log_event(core::SignificantEventRing& ring, const core::DriverIdentity& ide
   const std::string_view model = identity.model;
   const std::string_view status = core::to_string(event.error.status);
   const std::string_view context = core::to_string(event.error.context);
+  const std::string_view io_operation = core::to_string(event.error.operation);
   core::SignificantEventKind significant_kind = core::SignificantEventKind::none;
   switch (event.id) {
     case core::DiagnosticEventId::recovery_started:
@@ -293,15 +294,16 @@ void log_event(core::SignificantEventRing& ring, const core::DriverIdentity& ide
   }
   switch (event.id) {
     case core::DiagnosticEventId::acquisition_error:
-      ESP_LOGW(identity.driver_type,
-               ENENRA_CYCLE_LOG_PREFIX
-               "event=sensor.acquisition_error model=%.*s instance=0x%012" PRIX64
-               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32
-               " consecutive_errors=%" PRIu32,
-               cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
-               identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
-               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
-               diagnostics.consecutive_errors);
+      ESP_LOGW(
+          identity.driver_type,
+          ENENRA_CYCLE_LOG_PREFIX "event=sensor.acquisition_error model=%.*s instance=0x%012" PRIX64
+                                  " event_ms=%" PRIu64
+                                  " status=%.*s context=%.*s io_operation=%.*s detail=0x%08" PRIX32
+                                  " consecutive_errors=%" PRIu32,
+          cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
+          identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()), status.data(),
+          static_cast<int>(context.size()), context.data(), static_cast<int>(io_operation.size()),
+          io_operation.data(), event.error.detail, diagnostics.consecutive_errors);
       break;
     case core::DiagnosticEventId::measurement_rejected:
       ESP_LOGW(identity.driver_type,
@@ -333,10 +335,12 @@ void log_event(core::SignificantEventRing& ring, const core::DriverIdentity& ide
       ESP_LOGW(identity.driver_type,
                ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.recovery_started model=%.*s instance=0x%012" PRIX64
-               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
+               " event_ms=%" PRIu64
+               " status=%.*s context=%.*s io_operation=%.*s detail=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
-               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
+               status.data(), static_cast<int>(context.size()), context.data(),
+               static_cast<int>(io_operation.size()), io_operation.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::recovery_succeeded:
       ESP_LOGI(identity.driver_type,
@@ -350,31 +354,35 @@ void log_event(core::SignificantEventRing& ring, const core::DriverIdentity& ide
       ESP_LOGW(identity.driver_type,
                ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.recovery_failed model=%.*s instance=0x%012" PRIX64 " event_ms=%" PRIu64
-               " status=%.*s context=%.*s"
+               " status=%.*s context=%.*s io_operation=%.*s"
                " detail=0x%08" PRIX32 " recovery_cycle=%" PRIu32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
-               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail,
+               status.data(), static_cast<int>(context.size()), context.data(),
+               static_cast<int>(io_operation.size()), io_operation.data(), event.error.detail,
                event.event_detail);
       break;
     case core::DiagnosticEventId::driver_failed:
       ESP_LOGE(identity.driver_type,
                ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.driver_failed model=%.*s instance=0x%012" PRIX64 " event_ms=%" PRIu64
-               " status=%.*s context=%.*s"
+               " status=%.*s context=%.*s io_operation=%.*s"
                " detail=0x%08" PRIX32 " reprobe=rate_limited",
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
-               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
+               status.data(), static_cast<int>(context.size()), context.data(),
+               static_cast<int>(io_operation.size()), io_operation.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::device_status_read_failed:
       ESP_LOGW(identity.driver_type,
                ENENRA_CYCLE_LOG_PREFIX
                "event=sensor.device_status_read_failed model=%.*s instance=0x%012" PRIX64
-               " event_ms=%" PRIu64 " status=%.*s context=%.*s detail=0x%08" PRIX32,
+               " event_ms=%" PRIu64
+               " status=%.*s context=%.*s io_operation=%.*s detail=0x%08" PRIX32,
                cycle_id.value, kPhaseLifecycle, static_cast<int>(model.size()), model.data(),
                identity.instance_id, event.timestamp_ms, static_cast<int>(status.size()),
-               status.data(), static_cast<int>(context.size()), context.data(), event.error.detail);
+               status.data(), static_cast<int>(context.size()), context.data(),
+               static_cast<int>(io_operation.size()), io_operation.data(), event.error.detail);
       break;
     case core::DiagnosticEventId::device_fault:
       ESP_LOGE(identity.driver_type,
@@ -718,8 +726,8 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool configure_evaluator_pipeline(
-    core::EvaluatorPipeline& pipeline, core::AbsoluteHumidityEvaluator& humidity_evaluator,
-    core::AttentionEvaluator& attention_evaluator) noexcept {
+    core::EvaluatorPipeline& pipeline, core::AttentionEvaluator& attention_evaluator,
+    core::IEvaluator* const runtime_input_evaluator) noexcept {
   constexpr std::array<core::CapabilityId, 6> external_inputs{
       core::CapabilityId::carbon_dioxide,
       core::CapabilityId::total_volatile_organic_compounds,
@@ -728,7 +736,10 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       core::CapabilityId::pm_mass_concentration_2_5,
       core::CapabilityId::pm_mass_concentration_10,
   };
-  core::PipelineStatus status = pipeline.add(humidity_evaluator);
+  core::PipelineStatus status = core::PipelineStatus::ok;
+  if (runtime_input_evaluator != nullptr) {
+    status = pipeline.add(*runtime_input_evaluator);
+  }
   if (status == core::PipelineStatus::ok) {
     status = pipeline.add(attention_evaluator);
   }
@@ -928,7 +939,9 @@ struct StationRuntime {
   core::DriverInputGraph input_graph{};
   core::DriverInputDiagnosticsSnapshot driver_input_diagnostics{};
   core::Aggregator aggregator{};
-  core::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
+#if CONFIG_ENENRA_DRIVER_SGP30
+  evaluation::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
+#endif
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
   history::TrendHistoryService trend_history{trend_history_storage};
@@ -1043,6 +1056,7 @@ void publish_inventory_control_state(StationRuntime& runtime,
   return left.operation == right.operation && left.state == right.state &&
          left.last_result.status == right.last_result.status &&
          left.last_result.context == right.last_result.context &&
+         left.last_result.operation == right.last_result.operation &&
          left.last_result.detail == right.last_result.detail &&
          left.requested_ms == right.requested_ms && left.started_ms == right.started_ms &&
          left.completed_ms == right.completed_ms && left.deadline_ms == right.deadline_ms &&
@@ -1172,18 +1186,20 @@ void log_maintenance_transition(const web::MaintenanceSubmissionRequest& request
   const std::string_view state = core::to_string(diagnostic.state);
   const std::string_view status = core::to_string(diagnostic.last_result.status);
   const std::string_view context = core::to_string(diagnostic.last_result.context);
+  const std::string_view io_operation = core::to_string(diagnostic.last_result.operation);
   const esp_log_level_t level =
       diagnostic.state == core::MaintenanceState::failed ? ESP_LOG_ERROR : ESP_LOG_INFO;
   ESP_LOG_LEVEL(level, kStationLogTag,
                 "event=maintenance.state_changed request_id=%" PRIu64 " instance=0x%016" PRIX64
                 " operation=%.*s state=%.*s status=%.*s"
-                " context=%.*s detail=0x%08" PRIX32 " requested_ms=%" PRIu64 " started_ms=%" PRIu64
-                " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64,
+                " context=%.*s io_operation=%.*s detail=0x%08" PRIX32 " requested_ms=%" PRIu64
+                " started_ms=%" PRIu64 " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64,
                 request.request_id, request.instance_id, static_cast<int>(operation.size()),
                 operation.data(), static_cast<int>(state.size()), state.data(),
                 static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
-                context.data(), diagnostic.last_result.detail, diagnostic.requested_ms,
-                diagnostic.started_ms, diagnostic.completed_ms, diagnostic.deadline_ms);
+                context.data(), static_cast<int>(io_operation.size()), io_operation.data(),
+                diagnostic.last_result.detail, diagnostic.requested_ms, diagnostic.started_ms,
+                diagnostic.completed_ms, diagnostic.deadline_ms);
 }
 
 [[nodiscard]] core::OperationStatus maintenance_admission_status(
@@ -2016,6 +2032,7 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
   const core::DriverIdentity& identity = slot.driver->identity();
   const std::string_view error_status = core::to_string(diagnostics.last_error.status);
   const std::string_view error_context = core::to_string(diagnostics.last_error.context);
+  const std::string_view error_io_operation = core::to_string(diagnostics.last_error.operation);
   record_significant_event(ring, {.timestamp_ms = now_ms,
                                   .subject_instance_id = identity.instance_id,
                                   .error = diagnostics.last_error,
@@ -2027,7 +2044,8 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
                                    " address=0x%02X transition_ms=%" PRIu64
                                    " previous=%.*s current=%.*s "
                                    "last_success_ms=%" PRIu64
-                                   " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
+                                   " last_error=%.*s error_context=%.*s"
+                                   " error_io_operation=%.*s error_detail=0x%08" PRIX32
                                    " consecutive_errors=%" PRIu32 " recovery_cycle=%u",
            cycle_id.value, kPhaseLifecycle, static_cast<int>(identity.model.size()),
            identity.model.data(), identity.instance_id, identity.address, now_ms,
@@ -2036,6 +2054,7 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
            static_cast<int>(core::to_string(state).size()), core::to_string(state).data(),
            diagnostics.last_success_ms, static_cast<int>(error_status.size()), error_status.data(),
            static_cast<int>(error_context.size()), error_context.data(),
+           static_cast<int>(error_io_operation.size()), error_io_operation.data(),
            diagnostics.last_error.detail, diagnostics.consecutive_errors,
            static_cast<unsigned>(diagnostics.recovery_cycle));
   slot.last_logged_state = state;
@@ -2062,6 +2081,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     const std::string_view state = core::to_string(health.state);
     const std::string_view error_status = core::to_string(health.last_error.status);
     const std::string_view error_context = core::to_string(health.last_error.context);
+    const std::string_view error_io_operation = core::to_string(health.last_error.operation);
     const std::string_view device_status =
         core::to_string(health.device_status.last_read_error.status);
     const core::MonotonicTimeMs success_age =
@@ -2069,21 +2089,23 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
             ? 0U
             : core::monotonic_elapsed(snapshot.created_at_ms, health.last_success_ms);
     ESP_LOGD(identity.driver_type,
-             ENENRA_CYCLE_LOG_PREFIX "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
-                                     " address=0x%02X state=%.*s last_success_ms=%" PRIu64
-                                     " success_age_ms=%" PRIu64
-                                     " last_error=%.*s error_context=%.*s error_detail=0x%08" PRIX32
-                                     " consecutive_errors=%" PRIu32
-                                     " recovery_cycle=%u"
-                                     " device_status_supported=%s device_status_available=%s"
-                                     " device_status_last_error=%.*s device_status_raw=0x%08" PRIX32
-                                     " device_fault_mask=0x%08" PRIX32,
+             ENENRA_CYCLE_LOG_PREFIX
+             "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
+             " address=0x%02X state=%.*s last_success_ms=%" PRIu64 " success_age_ms=%" PRIu64
+             " last_error=%.*s error_context=%.*s"
+             " error_io_operation=%.*s error_detail=0x%08" PRIX32 " consecutive_errors=%" PRIu32
+             " recovery_cycle=%u"
+             " device_status_supported=%s device_status_available=%s"
+             " device_status_last_error=%.*s device_status_raw=0x%08" PRIX32
+             " device_fault_mask=0x%08" PRIX32,
              cycle_id.value, kPhaseSnapshot, static_cast<int>(identity.model.size()),
              identity.model.data(), identity.instance_id, identity.address,
              static_cast<int>(state.size()), state.data(), health.last_success_ms, success_age,
              static_cast<int>(error_status.size()), error_status.data(),
-             static_cast<int>(error_context.size()), error_context.data(), health.last_error.detail,
-             health.consecutive_errors, static_cast<unsigned>(health.recovery_cycle),
+             static_cast<int>(error_context.size()), error_context.data(),
+             static_cast<int>(error_io_operation.size()), error_io_operation.data(),
+             health.last_error.detail, health.consecutive_errors,
+             static_cast<unsigned>(health.recovery_cycle),
              health.device_status.supported ? "true" : "false",
              health.device_status.available ? "true" : "false",
              static_cast<int>(device_status.size()), device_status.data(),
@@ -2544,8 +2566,12 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
              static_cast<unsigned>(input_graph.status), input_graph.driver_instance_id);
     return false;
   }
-  if (!configure_evaluator_pipeline(runtime.evaluator_pipeline, runtime.absolute_humidity_evaluator,
-                                    runtime.attention_evaluator)) {
+  core::IEvaluator* runtime_input_evaluator = nullptr;
+#if CONFIG_ENENRA_DRIVER_SGP30
+  runtime_input_evaluator = &runtime.absolute_humidity_evaluator;
+#endif
+  if (!configure_evaluator_pipeline(runtime.evaluator_pipeline, runtime.attention_evaluator,
+                                    runtime_input_evaluator)) {
     return false;
   }
 

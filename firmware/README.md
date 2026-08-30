@@ -14,6 +14,8 @@ main/
     diagnostics/             target-only resource diagnostics and shared cycle-log layout
 core/
     enenra_core/             mandatory hardware-independent contracts and processing
+evaluators/
+    absolute_humidity/       stateless vendor-neutral derived-metric leaf, consumer-gated in target graph
 shared/
     json_codec/              allocation-free complementary JSON reader/writer
 services/

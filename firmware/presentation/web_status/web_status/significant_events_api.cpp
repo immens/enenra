@@ -58,8 +58,9 @@ namespace {
               : writer.append("null")) &&
          writer.append(",\"status\":") && writer.quoted(core::to_string(event.error.status)) &&
          writer.append(",\"context\":") && writer.quoted(core::to_string(event.error.context)) &&
-         writer.append(",\"detail\":") && writer.unsigned_value(event.error.detail) &&
-         writer.append(",\"operation\":") &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(event.error.operation)) && writer.append(",\"detail\":") &&
+         writer.unsigned_value(event.error.detail) && writer.append(",\"operation\":") &&
          (has_maintenance_operation(event.kind)
               ? writer.quoted(core::to_string(event.maintenance_operation))
               : writer.append("null")) &&

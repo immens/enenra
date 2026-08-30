@@ -40,12 +40,15 @@ TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {
   CHECK_EQ(monotonic_elapsed(1'000, 1'250), maximum);
 }
 
-TEST_CASE("I2C transport detail survives common error mapping") {
+TEST_CASE("I2C transport operation and detail survive common error mapping") {
   constexpr std::uint32_t native_detail = 0xA5A5'0107U;
   const enenra::core::OperationError error = enenra::core::map_io_error(
-      {enenra::core::IoStatus::nack, native_detail}, enenra::core::OperationContext::measurement);
+      {enenra::core::IoStatus::nack, native_detail, enenra::core::IoOperation::read},
+      enenra::core::OperationContext::measurement);
 
   CHECK_EQ(error.status, enenra::core::OperationStatus::nack);
   CHECK_EQ(error.context, enenra::core::OperationContext::measurement);
+  CHECK_EQ(error.operation, enenra::core::IoOperation::read);
+  CHECK_EQ(enenra::core::to_string(error.operation), "read");
   CHECK_EQ(error.detail, native_detail);
 }

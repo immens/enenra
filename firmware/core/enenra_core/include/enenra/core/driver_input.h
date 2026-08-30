@@ -36,6 +36,7 @@ struct DriverInputDispatchResult {
   DriverInputGraphStatus status{DriverInputGraphStatus::ok};
   MonotonicTimeMs next_action_ms{};
   std::uint16_t applied_count{};
+  std::uint16_t unchanged_count{};
   std::uint16_t pending_count{};
   std::uint16_t rejected_count{};
   std::uint16_t failed_count{};
@@ -91,13 +92,13 @@ class DriverInputGraph final {
     DriverInputDescriptor descriptor{};
     Metric pending_metric{};
     Metric last_observed_metric{};
-    MonotonicTimeMs last_applied_ms{};
+    MonotonicTimeMs last_dispatch_ms{};
     MonotonicTimeMs retry_not_before_ms{};
     DriverState last_driver_state{DriverState::unavailable};
     DriverInputState last_notified_state{DriverInputState::missing};
     bool has_pending{};
     bool has_last_observed{};
-    bool has_last_applied{};
+    bool has_last_dispatch{};
     bool has_driver_state{};
     bool has_notified_state{};
   };

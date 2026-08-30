@@ -12,18 +12,19 @@ namespace {
 
 constexpr char kLogTag[] = "station";
 
-[[nodiscard]] constexpr core::IoResult map_esp_result(const esp_err_t status) noexcept {
+[[nodiscard]] constexpr core::IoResult map_esp_result(
+    const esp_err_t status, const core::IoOperation operation = core::IoOperation::none) noexcept {
   const std::uint32_t detail = status == ESP_OK ? 0U : static_cast<std::uint32_t>(status);
   if (status == ESP_OK) {
-    return {core::IoStatus::ok, detail};
+    return {core::IoStatus::ok, detail, operation};
   }
   if (status == ESP_ERR_TIMEOUT) {
-    return {core::IoStatus::timeout, detail};
+    return {core::IoStatus::timeout, detail, operation};
   }
   if (status == ESP_ERR_NOT_FOUND || status == ESP_ERR_INVALID_RESPONSE) {
-    return {core::IoStatus::nack, detail};
+    return {core::IoStatus::nack, detail, operation};
   }
-  return {core::IoStatus::bus_error, detail};
+  return {core::IoStatus::bus_error, detail, operation};
 }
 
 static_assert(map_esp_result(ESP_ERR_TIMEOUT).status == core::IoStatus::timeout);
@@ -35,28 +36,31 @@ static_assert(map_esp_result(ESP_FAIL).detail == static_cast<std::uint32_t>(ESP_
 
 core::IoResult EspI2cEndpoint::write(const std::span<const std::uint8_t> bytes) const noexcept {
   if (handle_ == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::write};
   }
   return map_esp_result(
-      i2c_master_transmit(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_));
+      i2c_master_transmit(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_),
+      core::IoOperation::write);
 }
 
 core::IoResult EspI2cEndpoint::read(const std::span<std::uint8_t> bytes) const noexcept {
   if (handle_ == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::read};
   }
   return map_esp_result(
-      i2c_master_receive(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_));
+      i2c_master_receive(handle_, bytes.data(), bytes.size(), transaction_timeout_ms_),
+      core::IoOperation::read);
 }
 
 core::IoResult EspI2cEndpoint::write_read(const std::span<const std::uint8_t> write_bytes,
                                           const std::span<std::uint8_t> read_bytes) const noexcept {
   if (handle_ == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::write_read};
   }
-  return map_esp_result(i2c_master_transmit_receive(handle_, write_bytes.data(), write_bytes.size(),
-                                                    read_bytes.data(), read_bytes.size(),
-                                                    transaction_timeout_ms_));
+  return map_esp_result(
+      i2c_master_transmit_receive(handle_, write_bytes.data(), write_bytes.size(),
+                                  read_bytes.data(), read_bytes.size(), transaction_timeout_ms_),
+      core::IoOperation::write_read);
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -84,9 +88,9 @@ bool EspI2cMasterBus::initialize() noexcept {
 
 core::IoResult EspI2cMasterBus::probe(const std::uint8_t address, const int timeout_ms) noexcept {
   if (bus_ == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::probe};
   }
-  return map_esp_result(i2c_master_probe(bus_, address, timeout_ms));
+  return map_esp_result(i2c_master_probe(bus_, address, timeout_ms), core::IoOperation::probe);
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -187,7 +191,7 @@ core::IoResult EspI2cBus::write(const std::uint8_t address,
                                 const std::span<const std::uint8_t> bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
   if (device == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::write};
   }
   return device->endpoint.write(bytes);
 }
@@ -196,7 +200,7 @@ core::IoResult EspI2cBus::read(const std::uint8_t address,
                                const std::span<std::uint8_t> bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
   if (device == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::read};
   }
   return device->endpoint.read(bytes);
 }
@@ -206,7 +210,7 @@ core::IoResult EspI2cBus::write_read(const std::uint8_t address,
                                      const std::span<std::uint8_t> read_bytes) noexcept {
   const DeviceSlot* const device = find_device(address);
   if (device == nullptr) {
-    return core::IoStatus::bus_error;
+    return {core::IoStatus::bus_error, 0, core::IoOperation::write_read};
   }
   return device->endpoint.write_read(write_bytes, read_bytes);
 }

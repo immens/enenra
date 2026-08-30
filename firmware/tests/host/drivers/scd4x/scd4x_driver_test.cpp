@@ -103,7 +103,7 @@ class ScriptedI2cBus final : public enenra::core::II2cBus {
         return enenra::core::IoStatus::bus_error;
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, enenra::core::IoOperation::write};
   }
 
   [[nodiscard]] enenra::core::IoResult read(const std::uint8_t address,
@@ -122,7 +122,7 @@ class ScriptedI2cBus final : public enenra::core::II2cBus {
         bytes[index] = step.response[index];
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, enenra::core::IoOperation::read};
   }
 
   [[nodiscard]] enenra::core::IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
@@ -195,6 +195,16 @@ class ScriptedI2cBus final : public enenra::core::II2cBus {
     result = driver.service(result.next_action_ms);
   }
   return result;
+}
+
+[[nodiscard]] enenra::core::DriverOperationResult poll_not_ready(
+    enenra::core::ISensorDriver& driver, ScriptedI2cBus& bus,
+    const enenra::core::MonotonicTimeMs now_ms) {
+  const std::array<std::uint16_t, 1> not_ready_words{0};
+  static_cast<void>(bus.expect_write(kReady));
+  static_cast<void>(bus.expect_read(not_ready_words));
+  const enenra::core::DriverOperationResult pending = driver.service(now_ms);
+  return driver.service(pending.next_action_ms);
 }
 
 TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
@@ -355,6 +365,7 @@ TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acqu
   const auto applied = driver->update_input(pressure, 10);
   CHECK_EQ(applied.status, enenra::core::OperationStatus::ok);
   CHECK_EQ(applied.state, enenra::core::DriverInputState::active);
+  CHECK_EQ(applied.application, enenra::core::DriverInputApplication::applied);
   CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
 
   const auto diagnostics = driver->input_diagnostics();
@@ -366,6 +377,7 @@ TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acqu
   CHECK_EQ(diagnostics[0].last_applied_ms, 10);
   CHECK_EQ(diagnostics[0].last_applied_provenance.source_instance_id, 0xB07658);
   CHECK(diagnostics[0].has_last_applied);
+  CHECK_EQ(diagnostics[0].last_application, enenra::core::DriverInputApplication::applied);
 
   const enenra::core::DriverInputUpdate missing{
       .capability = enenra::core::CapabilityId::atmospheric_pressure,
@@ -376,17 +388,72 @@ TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acqu
   CHECK_EQ(unavailable.state, enenra::core::DriverInputState::missing);
   CHECK(driver->input_diagnostics()[0].has_last_applied);
 
-  constexpr std::uint32_t kInputTimeoutDetail = 0xA401U;
-  CHECK(bus.expect_raw_write(command, enenra::core::IoStatus::timeout, kInputTimeoutDetail));
   enenra::core::DriverInputUpdate retry = pressure;
   retry.metric.timestamp_ms = 60'010;
-  const auto failed = driver->update_input(retry, 60'010);
+  const auto unchanged = driver->update_input(retry, 60'010);
+  CHECK_EQ(unchanged.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(unchanged.state, enenra::core::DriverInputState::active);
+  CHECK_EQ(unchanged.application, enenra::core::DriverInputApplication::unchanged);
+  CHECK_EQ(driver->input_diagnostics()[0].last_applied_ms, 10);
+
+  constexpr std::uint32_t kInputTimeoutDetail = 0xA401U;
+  std::array<std::uint8_t, 5> changed_command{0xE0, 0x00, 0x03, 0xF6, 0};
+  changed_command[4] = enenra::sensors::sensirion::crc8({changed_command.data() + 2, 2});
+  CHECK(
+      bus.expect_raw_write(changed_command, enenra::core::IoStatus::timeout, kInputTimeoutDetail));
+  retry.metric.value = enenra::core::MetricValue::from_float(1'014.0F);
+  const auto failed = driver->update_input(retry, 60'011);
   CHECK_EQ(failed.status, enenra::core::OperationStatus::timeout);
   CHECK_EQ(failed.state, enenra::core::DriverInputState::apply_failed);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.context,
            enenra::core::OperationContext::runtime_input);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
+  CHECK_EQ(driver->input_diagnostics()[0].last_application,
+           enenra::core::DriverInputApplication::none);
   CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SCD4x honors the pressure command completion time before polling") {
+  enenra::sensors::Scd4xProvider provider;
+  ScriptedI2cBus bus;
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
+
+  std::array<std::uint8_t, 5> command{0xE0, 0x00, 0x03, 0xE8, 0};
+  command[4] = enenra::sensors::sensirion::crc8({command.data() + 2, 2});
+  CHECK(bus.expect_raw_write(command));
+  const enenra::core::DriverInputUpdate pressure{
+      .capability = enenra::core::CapabilityId::atmospheric_pressure,
+      .state = enenra::core::DriverInputState::pending,
+      .metric =
+          {
+              .capability = enenra::core::CapabilityId::atmospheric_pressure,
+              .value = enenra::core::MetricValue::from_float(1'000.0F),
+              .timestamp_ms = 1'000,
+              .quality = enenra::core::MetricQuality::valid,
+              .kind = enenra::core::MetricKind::canonical,
+              .provenance = {"bme280", 0xB07660, 8},
+              .has_value = true,
+          },
+  };
+  const auto applied = driver->update_input(pressure, 1'000);
+  CHECK_EQ(applied.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(applied.next_action_ms, 1'001);
+
+  const auto too_early = driver->service(1'000);
+  CHECK_EQ(too_early.status, enenra::core::OperationStatus::pending);
+  CHECK_EQ(too_early.next_action_ms, 1'001);
+
+  CHECK(bus.expect_write(kReady));
+  const auto poll = driver->service(1'001);
+  CHECK_EQ(poll.status, enenra::core::OperationStatus::pending);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -658,6 +725,42 @@ TEST_CASE("SCD4x handles NACK, not-ready, and range rejection") {
   result = collect_measurement(*driver, result.next_action_ms);
   CHECK_EQ(result.status, enenra::core::OperationStatus::invalid_measurement);
   CHECK(result.metrics.empty());
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SCD4x bounds a persistent not-ready response and enters recovery") {
+  enenra::sensors::Scd4xProvider provider;
+  ScriptedI2cBus bus;
+  enenra::core::ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);
+  CHECK(append_measurement(bus));
+  CHECK_EQ(collect_measurement(*driver, 1'000).status, enenra::core::OperationStatus::ok);
+
+  enenra::core::DriverOperationResult result = poll_not_ready(*driver, bus, 16'001);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+
+  result = poll_not_ready(*driver, bus, result.next_action_ms);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::timeout);
+  CHECK_EQ(result.events[0].error.context, enenra::core::OperationContext::measurement);
+  CHECK_EQ(driver->diagnostics().last_error.context, enenra::core::OperationContext::readiness);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
+  result = poll_not_ready(*driver, bus, result.next_action_ms);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::timeout);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 2);
+  result = poll_not_ready(*driver, bus, result.next_action_ms);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::timeout);
+  CHECK_EQ(result.events.size(), 2U);
+  CHECK_EQ(result.events[1].id, enenra::core::DiagnosticEventId::recovery_started);
+  CHECK_EQ(result.events[1].error.context, enenra::core::OperationContext::recovery);
+  CHECK_EQ(driver->diagnostics().last_error.context, enenra::core::OperationContext::readiness);
+  CHECK_EQ(driver->state(), enenra::core::DriverState::degraded);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

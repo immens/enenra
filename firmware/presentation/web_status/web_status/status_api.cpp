@@ -54,6 +54,25 @@ using JsonWriter = json::Writer;
          writer.append("}");
 }
 
+[[nodiscard]] bool append_last_acquisition_error(JsonWriter& writer,
+                                                 const core::DriverDiagnosticSnapshot& health,
+                                                 const core::MonotonicTimeMs now_ms) noexcept {
+  if (!health.has_acquisition_error) {
+    return writer.append("null");
+  }
+  return writer.append("{\"status\":") &&
+         writer.quoted(core::to_string(health.last_acquisition_error.status)) &&
+         writer.append(",\"context\":") &&
+         writer.quoted(core::to_string(health.last_acquisition_error.context)) &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(health.last_acquisition_error.operation)) &&
+         writer.append(",\"detail\":") &&
+         writer.unsigned_value(health.last_acquisition_error.detail) &&
+         writer.append(",\"occurred_ms\":") &&
+         writer.unsigned_value(health.last_acquisition_error_ms) && writer.append(",\"age_ms\":") &&
+         append_age(writer, now_ms, health.last_acquisition_error_ms) && writer.append("}");
+}
+
 [[nodiscard]] bool append_device(JsonWriter& writer, const core::StationDeviceSnapshot& device,
                                  const core::MonotonicTimeMs now_ms) noexcept {
   const core::DriverIdentity& identity = device.identity;
@@ -72,9 +91,15 @@ using JsonWriter = json::Writer;
          writer.quoted(core::to_string(health.last_error.status)) &&
          writer.append(",\"context\":") &&
          writer.quoted(core::to_string(health.last_error.context)) &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(health.last_error.operation)) &&
          writer.append(",\"detail\":") && writer.unsigned_value(health.last_error.detail) &&
          writer.append("},\"consecutive_errors\":") &&
-         writer.unsigned_value(health.consecutive_errors) && writer.append("}");
+         writer.unsigned_value(health.consecutive_errors) &&
+         writer.append(",\"acquisition_error_count\":") &&
+         writer.unsigned_value(health.acquisition_error_count) &&
+         writer.append(",\"last_acquisition_error\":") &&
+         append_last_acquisition_error(writer, health, now_ms) && writer.append("}");
 }
 
 [[nodiscard]] bool append_metric(JsonWriter& writer, const core::Metric& metric,

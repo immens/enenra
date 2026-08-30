@@ -108,6 +108,8 @@ struct PayloadSink {
          writer.quoted(core::to_string(health.last_error.status)) &&
          writer.append(",\"context\":") &&
          writer.quoted(core::to_string(health.last_error.context)) &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(health.last_error.operation)) &&
          writer.append(",\"detail\":") && writer.unsigned_value(health.last_error.detail) &&
          writer.append("},\"consecutive_errors\":") &&
          writer.unsigned_value(health.consecutive_errors) && writer.append("}");

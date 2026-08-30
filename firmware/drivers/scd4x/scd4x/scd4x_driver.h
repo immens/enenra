@@ -80,10 +80,13 @@ class Scd4xDriver final : public core::ISensorDriver {
   scd4x::Variant variant_{scd4x::Variant::unknown};
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
+  core::MonotonicTimeMs measurement_progress_ms_{};
   core::MonotonicTimeMs warmup_started_ms_{};
   bool has_warmup_start_{};
   bool automatic_self_calibration_enabled_{};
   bool reprobe_mode_{};
+  std::uint16_t applied_pressure_hpa_{};
+  bool has_applied_pressure_{};
   core::DriverInputDiagnostic pressure_input_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };

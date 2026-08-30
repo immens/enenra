@@ -213,7 +213,7 @@ void DriverInputGraph::dispatch_binding(Binding& binding, const std::span<const 
       // selected metric did not change, so forget dispatcher pacing and force a fresh application.
       binding.has_pending = false;
       binding.has_last_observed = false;
-      binding.has_last_applied = false;
+      binding.has_last_dispatch = false;
       binding.has_notified_state = false;
       binding.retry_not_before_ms = 0;
     }
@@ -282,9 +282,9 @@ void DriverInputGraph::apply_pending(Binding& binding, const MonotonicTimeMs now
   }
 
   MonotonicTimeMs due_ms = binding.retry_not_before_ms;
-  if (binding.has_last_applied) {
+  if (binding.has_last_dispatch) {
     due_ms = std::max(due_ms,
-                      monotonic_deadline_after(binding.last_applied_ms,
+                      monotonic_deadline_after(binding.last_dispatch_ms,
                                                binding.descriptor.minimum_application_interval_ms));
   }
   if (now_ms < due_ms) {
@@ -300,13 +300,18 @@ void DriverInputGraph::apply_pending(Binding& binding, const MonotonicTimeMs now
   };
   const DriverInputResult input_result = binding.driver->update_input(update, now_ms);
   if (input_result.status == OperationStatus::ok &&
-      input_result.state == DriverInputState::active) {
+      input_result.state == DriverInputState::active &&
+      input_result.application != DriverInputApplication::none) {
     binding.has_pending = false;
-    binding.has_last_applied = true;
-    binding.last_applied_ms = now_ms;
+    binding.has_last_dispatch = true;
+    binding.last_dispatch_ms = now_ms;
     binding.retry_not_before_ms = 0;
     binding.last_notified_state = DriverInputState::active;
-    ++result.applied_count;
+    if (input_result.application == DriverInputApplication::unchanged) {
+      ++result.unchanged_count;
+    } else {
+      ++result.applied_count;
+    }
     return;
   }
 

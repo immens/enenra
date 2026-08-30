@@ -168,6 +168,7 @@ run_quick() {
     run_step "Embedded policy" "${project_root}/tools/check-embedded.sh"
     run_step "Context policy" "${project_root}/tools/check-context.sh"
     run_step "Tool portability" python3 "${project_root}/tools/check-tool-portability.py"
+    run_step "Python tool tests" python3 -m unittest discover -s "${project_root}/tools/tests" -p 'test_*.py'
     run_step "Shell syntax" run_shell_syntax_check
     run_step "Patch whitespace" git -C "${project_root}" diff --check
 }

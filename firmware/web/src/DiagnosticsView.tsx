@@ -7,7 +7,8 @@ import type {
 import { InventoryControlPanel } from './InventoryControlPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import {
-  diagnosticStateTone, identifierLabel, metricLabel, weatherFreshnessLabel, weatherStateLabel,
+  diagnosticStateTone, identifierLabel, ioOperationLabel, metricLabel, weatherFreshnessLabel,
+  weatherStateLabel,
 } from './presentation';
 
 interface DiagnosticsViewProps {
@@ -139,6 +140,16 @@ const eventAge = (now: number, timestamp: number) => {
   return `${Math.floor(minutes / 60)} h ago`;
 };
 
+const driverInputApplication = (
+  input: DriverInputDiagnosticsResponse['inputs'][number], capturedMs: number,
+) => {
+  if (input.last_applied_ms === null) return 'No value applied to device yet';
+  const applied = `Applied to device ${eventAge(capturedMs, input.last_applied_ms)}`;
+  return input.last_application === 'unchanged'
+    ? `${applied} · current value unchanged`
+    : applied;
+};
+
 const deviceName = (identity: string | null, devices?: StationDevice[]) => {
   if (!identity) return undefined;
   const device = devices?.find((candidate) => candidate.instance === identity);
@@ -171,6 +182,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
   }
   if (event.status !== 'ok') {
     parts.push(`${identifierLabel(event.status)} · ${identifierLabel(event.context)}`);
+    if (event.io_operation !== 'none') parts.push(ioOperationLabel(event.io_operation));
   }
   return parts.join(' · ');
 };
@@ -277,6 +289,7 @@ export function DiagnosticsView({
           <p class="eyebrow">Firmware</p>
           <strong>{platform.build.project} {platform.build.version}</strong>
           <dl>
+            <div><dt>Built</dt><dd>{platform.build.compiled_date} · {platform.build.compiled_time}</dd></div>
             <div><dt>ESP-IDF</dt><dd>{platform.build.idf_version}</dd></div>
             <div><dt>Board</dt><dd>{platform.build.board_profile}</dd></div>
             <div><dt>ELF SHA-256</dt><dd class="diagnostic-hash">{platform.build.app_elf_sha256}</dd></div>
@@ -391,6 +404,36 @@ export function DiagnosticsView({
           <span class={enabled ? 'enabled' : 'disabled'} key={name}>{name}</span>)}</div>
       </article>
 
+      <article class="diagnostic-panel input-panel">
+        <div class="event-heading">
+          <div><p class="eyebrow">Sensor acquisition</p><strong>{devices?.length ?? 0} devices</strong></div>
+          <small>Boot-lifetime volatile evidence</small>
+        </div>
+        {!devices?.length && <div class="settings-empty">No live sensor diagnostics available.</div>}
+        {!!devices?.length && <div class="acquisition-list">
+          {devices.map((device) => <div class="acquisition-record" key={`health-${device.instance}`}>
+            <div class="acquisition-identity">
+              <strong>{device.model}</strong>
+              <small>{device.instance}</small>
+            </div>
+            <div class="acquisition-result">
+              <strong class={device.state}>{identifierLabel(device.state)}</strong>
+              <small>{device.acquisition_error_count} acquisition errors this boot</small>
+              {device.last_acquisition_error
+                ? <small>Last: {identifierLabel(device.last_acquisition_error.status)} · {' '}
+                  {identifierLabel(device.last_acquisition_error.context)} · {' '}
+                  {device.last_acquisition_error.io_operation !== 'none' && <>
+                    {ioOperationLabel(device.last_acquisition_error.io_operation)} · {' '}
+                  </>}
+                  {device.last_acquisition_error.age_ms === null
+                    ? 'time unavailable'
+                    : `${interval(device.last_acquisition_error.age_ms)} ago`}</small>
+                : <small>No acquisition error observed</small>}
+            </div>
+          </div>)}
+        </div>}
+      </article>
+
       <article class="diagnostic-panel inventory-panel">
         <div class="event-heading">
           <div>
@@ -484,10 +527,13 @@ export function DiagnosticsView({
               <strong class={input.state}>{identifierLabel(input.state)}</strong>
               <small>{identifierLabel(input.last_result.status)} · {' '}
                 {identifierLabel(input.last_result.context)}
+                {input.last_result.io_operation !== 'none'
+                  ? ` · ${ioOperationLabel(input.last_result.io_operation)}`
+                  : ''}
                 {input.last_result.detail ? ` · ${input.last_result.detail}` : ''}</small>
-              <small>{input.last_applied_ms === null
-                ? 'Never applied'
-                : `Applied ${eventAge(platform.uptime_ms, input.last_applied_ms)}`}</small>
+              <small>{driverInputApplication(
+                input, driverInputs?.captured_ms ?? platform.uptime_ms,
+              )}</small>
               {input.last_applied_provenance && <small>
                 {identifierLabel(input.last_applied_provenance.producer)} · {' '}
                 {input.last_applied_provenance.sources

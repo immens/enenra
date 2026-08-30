@@ -203,6 +203,7 @@ needed; review template/static-polymorphism use for duplicated code size.
 | `./tools/check-format.sh` | Repository C/C++ formatting |
 | `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, ownership, safe virtual destructors, and explicit override diagnostics |
 | `./tools/check-embedded.sh` | Header extension/docs and prohibited project-owned allocation facilities |
+| Python tool tests in `./tools/check.sh quick` | Dependency-free host-tool parsing, evidence, and failure contracts |
 | `./tools/check-build-profiles.sh` | Fingerprinted default/sensor-disabled graph exclusion; clean paired attribution in explicit `measure` mode or after profile-contract change |
 | host CMake/CTest commands | Deterministic hardware-independent behavior |
 | `./tools/idf.sh build` | Default ESP32-S3 profile, warnings and frame/VLA guards |

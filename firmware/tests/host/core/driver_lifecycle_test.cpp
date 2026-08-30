@@ -26,13 +26,13 @@ TEST_CASE("driver lifecycle applies one bounded recovery policy") {
   CHECK_EQ(lifecycle.state(), DriverState::initializing);
 
   auto directive = lifecycle.acquisition_failed(
-      operation_error(OperationStatus::timeout, OperationContext::measurement));
+      operation_error(OperationStatus::timeout, OperationContext::measurement), 100);
   CHECK_EQ(directive.action, RecoveryAction::continue_acquisition);
   directive = lifecycle.acquisition_failed(
-      operation_error(OperationStatus::nack, OperationContext::measurement));
+      operation_error(OperationStatus::nack, OperationContext::measurement), 200);
   CHECK_EQ(directive.action, RecoveryAction::continue_acquisition);
   directive = lifecycle.acquisition_failed(
-      operation_error(OperationStatus::bus_error, OperationContext::measurement, 42));
+      operation_error(OperationStatus::bus_error, OperationContext::measurement, 42), 300);
   CHECK_EQ(directive.action, RecoveryAction::start_recovery);
   CHECK_EQ(directive.delay_ms, 1000);
   CHECK_EQ(directive.recovery_cycle, 0);
@@ -42,6 +42,12 @@ TEST_CASE("driver lifecycle applies one bounded recovery policy") {
   CHECK_EQ(diagnostics.last_error.status, OperationStatus::bus_error);
   CHECK_EQ(diagnostics.last_error.context, OperationContext::measurement);
   CHECK_EQ(diagnostics.last_error.detail, 42);
+  CHECK_EQ(diagnostics.acquisition_error_count, 3);
+  CHECK_EQ(diagnostics.last_acquisition_error.status, OperationStatus::bus_error);
+  CHECK_EQ(diagnostics.last_acquisition_error.context, OperationContext::measurement);
+  CHECK_EQ(diagnostics.last_acquisition_error.detail, 42);
+  CHECK_EQ(diagnostics.last_acquisition_error_ms, 300);
+  CHECK(diagnostics.has_acquisition_error);
 
   directive = lifecycle.recovery_failed(
       operation_error(OperationStatus::timeout, OperationContext::recovery), false);
@@ -77,10 +83,13 @@ TEST_CASE("driver lifecycle keeps device phases outside shared recovery state") 
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 0);
 
   static_cast<void>(lifecycle.acquisition_failed(
-      operation_error(OperationStatus::timeout, OperationContext::measurement)));
+      operation_error(OperationStatus::timeout, OperationContext::measurement), 1'250));
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 1);
   lifecycle.communication_succeeded();
   CHECK_EQ(lifecycle.diagnostics().consecutive_errors, 0);
+  CHECK_EQ(lifecycle.diagnostics().acquisition_error_count, 1);
+  CHECK_EQ(lifecycle.diagnostics().last_acquisition_error_ms, 1'250);
+  CHECK(lifecycle.diagnostics().has_acquisition_error);
 
   const RecoveryDirective reprobe = lifecycle.recovery_failed(
       operation_error(OperationStatus::no_match, OperationContext::identity), true);

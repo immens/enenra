@@ -109,6 +109,8 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       writer.append("{\"uptime_ms\":") && writer.unsigned_value(snapshot.uptime_ms) &&
       writer.append(",\"build\":{\"project\":") && writer.quoted(snapshot.build.project.view()) &&
       writer.append(",\"version\":") && writer.quoted(snapshot.build.version.view()) &&
+      writer.append(",\"compiled_date\":") && writer.quoted(snapshot.build.compiled_date.view()) &&
+      writer.append(",\"compiled_time\":") && writer.quoted(snapshot.build.compiled_time.view()) &&
       writer.append(",\"idf_version\":") && writer.quoted(snapshot.build.idf_version.view()) &&
       writer.append(",\"app_elf_sha256\":") &&
       writer.quoted(snapshot.build.app_elf_sha256.view()) && writer.append(",\"board_profile\":") &&

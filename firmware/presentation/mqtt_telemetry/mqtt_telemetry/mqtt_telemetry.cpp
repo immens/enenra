@@ -11,7 +11,7 @@ namespace {
 [[nodiscard]] bool same_error(const core::OperationError& left,
                               const core::OperationError& right) noexcept {
   return left.status == right.status && left.context == right.context &&
-         left.detail == right.detail;
+         left.operation == right.operation && left.detail == right.detail;
 }
 
 [[nodiscard]] bool same_room(const core::ConditionResult& left,

@@ -6,6 +6,7 @@ set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/shared"
     "${CMAKE_CURRENT_LIST_DIR}/services"
     "${CMAKE_CURRENT_LIST_DIR}/presentation"
+    "${CMAKE_CURRENT_LIST_DIR}/evaluators"
     "${CMAKE_CURRENT_LIST_DIR}/drivers"
     "${CMAKE_CURRENT_LIST_DIR}/drivers/common"
     "${CMAKE_CURRENT_LIST_DIR}/main/platform/diagnostics"

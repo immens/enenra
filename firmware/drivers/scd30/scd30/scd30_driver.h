@@ -82,7 +82,10 @@ class Scd30Driver final : public core::ISensorDriver {
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
+  core::MonotonicTimeMs measurement_progress_ms_{};
   bool reprobe_mode_{};
+  std::uint16_t applied_pressure_hpa_{};
+  bool has_applied_pressure_{};
   core::DriverInputDiagnostic pressure_input_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };

@@ -14,10 +14,14 @@ namespace enenra::core {
 inline constexpr std::size_t kDiagnosticIdentityTextCapacity = 32U;
 inline constexpr std::size_t kDiagnosticSha256TextCapacity = 64U;
 inline constexpr std::size_t kDiagnosticBoardTextCapacity = 64U;
+inline constexpr std::size_t kDiagnosticBuildDateTextCapacity = 15U;
+inline constexpr std::size_t kDiagnosticBuildTimeTextCapacity = 15U;
 
 using DiagnosticIdentityText = BoundedText<kDiagnosticIdentityTextCapacity>;
 using DiagnosticSha256Text = BoundedText<kDiagnosticSha256TextCapacity>;
 using DiagnosticBoardText = BoundedText<kDiagnosticBoardTextCapacity>;
+using DiagnosticBuildDateText = BoundedText<kDiagnosticBuildDateTextCapacity>;
+using DiagnosticBuildTimeText = BoundedText<kDiagnosticBuildTimeTextCapacity>;
 
 enum class PlatformResetReason : std::uint8_t {
   unknown,
@@ -41,6 +45,8 @@ enum class PlatformResetReason : std::uint8_t {
 struct FirmwareBuildIdentity {
   DiagnosticIdentityText project{};
   DiagnosticIdentityText version{};
+  DiagnosticBuildDateText compiled_date{};
+  DiagnosticBuildTimeText compiled_time{};
   DiagnosticIdentityText idf_version{};
   DiagnosticSha256Text app_elf_sha256{};
   DiagnosticBoardText board_profile{};

@@ -63,7 +63,7 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
 | `GET /api/time/synchronization-operation` | Implemented | Public secret-free latest manual-time correlation, requested UTC value, monotonic timing, terminal status, and bounded platform detail. It is volatile, non-cacheable, and grants no mutation authority. |
-| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, monotonic observation/application times, and last successful provenance. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, most recent physical `applied`/encoded-`unchanged`/none outcome, monotonic observation/application times, and last successful physical-command provenance. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
 | `GET /api/diagnostics/maintenance` | Implemented | Public secret-free operation capabilities, current per-device maintenance state, and latest correlated control result. It uses `Cache-Control: no-store`, has no entity tag, and grants no mutation authority. |
@@ -80,8 +80,8 @@ because the owning service contracts, not the Web client, define their operation
 `GET /api/diagnostics/events` returns `revision`, fixed `capacity`, retained `count`, saturating
 `overwritten`, and `events[]` in chronological order. Every event contains sequence and monotonic
 `timestamp_ms`; stable `category`, `severity`, and `event` names; nullable current/previous/preferred device
-identities; nullable capability and lifecycle transition; common symbolic operation status/context plus
-numeric detail; and a reconciliation count object only for inventory enrollment/reconciliation records.
+identities; nullable capability and lifecycle transition; common symbolic operation status/context, attempted
+I/O operation, and numeric detail; and a reconciliation count object only for inventory enrollment/reconciliation records.
 Unused typed fields are JSON `null`, not ambiguous sentinel strings. Maintenance records additionally carry the
 typed `operation`. The bundled Diagnostics view may
 reverse the bounded array to show the newest event first and may join a device identity to the current
@@ -102,9 +102,14 @@ and one `inputs[]` record for every descriptor declared by the configured live d
 - target instance/family/model/bus/address and the input capability;
 - stable purpose, required/optional policy, accepted-quality policy, maximum age, and minimum application interval;
 - current `missing`, `pending`, `active`, `stale`, `rejected`, or `apply_failed` state;
-- the driver's last common symbolic operation status/context plus bounded native detail;
+- the driver's last common symbolic operation status/context, attempted I/O operation, and bounded native detail;
+- the most recent `last_application` outcome: `none`, physical `applied`, or encoded-value `unchanged`;
 - nullable last-observed and last-successfully-applied monotonic times;
 - nullable last-successful producer and bounded physical-source identity list.
+
+The bundled Diagnostics client combines `last_application` with `last_applied_ms`: it states explicitly that no value
+has ever been applied, that a value was physically applied and when, or that the current value was already applied and
+therefore required no new device command. It does not present `unchanged` as absence of prior application.
 
 The station task is the sole reader of live driver views. It creates one self-contained value copy sized
 from `kDriverInputCapacity`; the HTTP task copies that value under the existing short station mutex and
@@ -150,7 +155,7 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`). |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed last error, and consecutive-error count. |
+| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, and nullable last acquisition status/context/I/O-operation/detail/time/age. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
 Instance/source identities are fixed hexadecimal strings. This route exposes neither raw competing
@@ -274,7 +279,7 @@ The top-level members are:
 | Member | Fields and meaning |
 |---|---|
 | `uptime_ms` | Request-time monotonic uptime. |
-| `build` | Project/version, exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. |
+| `build` | Project/version, exact compiler-provided `compiled_date`/`compiled_time` strings with no inferred timezone, exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. Build time identifies the image and never establishes operational wall-clock validity. |
 | `platform` | Fixed ESP32-S3 target, core count, silicon revision, configured CPU clock, and symbolic plus native numeric reset reason. |
 | `resources.internal_heap`, `resources.psram` | Presence, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages, and `healthy`/`degraded` headroom against the accepted 25% reserve. An absent PSRAM pool is explicit `not_present`; core correctness does not depend on it. |
 | `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |
@@ -470,7 +475,7 @@ preserves the former generation. Neither action is live hot-plug adoption.
 `StationSnapshot` device identities and health used by presentation. Until both are available it returns
 `{"state":"startup","captured_ms":0,"devices":[],...}`. A ready response contains one `devices[]` record per
 live driver with identity, `operations[]`, and current `maintenance`: eligibility, operation, state, common typed
-result, and monotonic request/start/completion/deadline times. Drivers that advertise no operation remain explicit
+result including attempted I/O operation, and monotonic request/start/completion/deadline times. Drivers that advertise no operation remain explicit
 and the bundled client filters them from action controls. The top-level `control` object is the latest volatile
 correlated submission with `idle`, `queued`, `accepted`, `running`, `succeeded`, `failed`, `busy`, or `unavailable`
 state. The response contains no owner password, persisted history, calibration data, or raw measurement.

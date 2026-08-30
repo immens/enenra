@@ -149,6 +149,7 @@ enum class Field : std::uint8_t {
 [[nodiscard]] bool append_error(json::Writer& writer, const core::OperationError& error) noexcept {
   return writer.append("{\"status\":") && writer.quoted(core::to_string(error.status)) &&
          writer.append(",\"context\":") && writer.quoted(core::to_string(error.context)) &&
+         writer.append(",\"io_operation\":") && writer.quoted(core::to_string(error.operation)) &&
          writer.append(",\"detail\":") && writer.unsigned_value(error.detail) && writer.append("}");
 }
 

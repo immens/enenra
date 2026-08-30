@@ -20,15 +20,25 @@ enum class IoStatus : std::uint8_t {
   bus_error,
 };
 
+enum class IoOperation : std::uint8_t {
+  none,
+  probe,
+  write,
+  read,
+  write_read,
+};
+
 /// One allocation-free transport result. `detail` is an opaque adapter-native
 /// numeric code; portable driver policy must depend only on `status`.
 struct IoResult {
   constexpr IoResult() noexcept = default;
-  constexpr IoResult(const IoStatus status_value, const std::uint32_t detail_value = 0) noexcept
-      : detail(detail_value), status(status_value) {}
+  constexpr IoResult(const IoStatus status_value, const std::uint32_t detail_value = 0,
+                     const IoOperation operation_value = IoOperation::none) noexcept
+      : detail(detail_value), status(status_value), operation(operation_value) {}
 
   std::uint32_t detail{};
   IoStatus status{IoStatus::ok};
+  IoOperation operation{IoOperation::none};
 };
 
 static_assert(sizeof(IoResult) <= 8U);
@@ -91,13 +101,16 @@ enum class OperationContext : std::uint8_t {
 struct OperationError {
   OperationStatus status{OperationStatus::ok};
   OperationContext context{OperationContext::none};
+  IoOperation operation{IoOperation::none};
   std::uint32_t detail{};
 };
 
+static_assert(sizeof(OperationError) <= 8U);
+
 [[nodiscard]] constexpr OperationError operation_error(
     const OperationStatus status, const OperationContext context = OperationContext::none,
-    const std::uint32_t detail = 0) noexcept {
-  return {.status = status, .context = context, .detail = detail};
+    const std::uint32_t detail = 0, const IoOperation operation = IoOperation::none) noexcept {
+  return {.status = status, .context = context, .operation = operation, .detail = detail};
 }
 
 inline constexpr std::uint8_t kDriverInputContractVersion = 1;
@@ -124,6 +137,13 @@ enum class DriverInputState : std::uint8_t {
   stale,
   rejected,
   apply_failed,
+};
+
+/// Describes whether one successful pending-input update changed device state.
+enum class DriverInputApplication : std::uint8_t {
+  none,
+  applied,
+  unchanged,
 };
 
 /// Declares one source-independent input accepted by a driver.
@@ -155,6 +175,7 @@ struct DriverInputResult {
   OperationStatus status{OperationStatus::ok};
   DriverInputState state{DriverInputState::missing};
   MonotonicTimeMs next_action_ms{};
+  DriverInputApplication application{DriverInputApplication::none};
 };
 
 struct DriverInputDiagnostic {
@@ -164,6 +185,7 @@ struct DriverInputDiagnostic {
   MonotonicTimeMs last_observed_ms{};
   MonotonicTimeMs last_applied_ms{};
   MetricProvenance last_applied_provenance{};
+  DriverInputApplication last_application{DriverInputApplication::none};
   bool has_last_applied{};
 };
 
@@ -235,7 +257,8 @@ enum class MaintenanceState : std::uint8_t {
 struct MaintenanceDiagnostic {
   MaintenanceOperation operation{MaintenanceOperation::none};
   MaintenanceState state{MaintenanceState::unavailable};
-  OperationError last_result{OperationStatus::unsupported, OperationContext::maintenance, 0};
+  OperationError last_result{.status = OperationStatus::unsupported,
+                             .context = OperationContext::maintenance};
   MonotonicTimeMs requested_ms{};
   MonotonicTimeMs started_ms{};
   MonotonicTimeMs completed_ms{};
@@ -248,12 +271,16 @@ struct DriverDiagnosticSnapshot {
   MonotonicTimeMs last_success_ms{};
   OperationError last_error{};
   std::uint32_t consecutive_errors{};
+  std::uint32_t acquisition_error_count{};
+  OperationError last_acquisition_error{};
+  MonotonicTimeMs last_acquisition_error_ms{};
+  bool has_acquisition_error{};
   std::uint8_t recovery_cycle{};
   bool automatic_self_calibration_enabled{};
   struct DeviceStatus {
     MonotonicTimeMs checked_ms{};
-    OperationError last_read_error{OperationStatus::unsupported, OperationContext::device_status,
-                                   0};
+    OperationError last_read_error{.status = OperationStatus::unsupported,
+                                   .context = OperationContext::device_status};
     std::uint32_t raw_status{};
     std::uint32_t fault_mask{};
     bool supported{};
@@ -327,12 +354,14 @@ class ISensorDriverProvider {
 [[nodiscard]] OperationError map_io_error(IoResult result, OperationContext context) noexcept;
 [[nodiscard]] std::string_view to_string(OperationStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(OperationContext context) noexcept;
+[[nodiscard]] std::string_view to_string(IoOperation operation) noexcept;
 [[nodiscard]] std::string_view to_string(MaintenanceOperation operation) noexcept;
 [[nodiscard]] std::string_view to_string(MaintenanceState state) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputPurpose purpose) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputRequirement requirement) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputQualityPolicy policy) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputState state) noexcept;
+[[nodiscard]] std::string_view to_string(DriverInputApplication application) noexcept;
 [[nodiscard]] OperationContext event_context(DiagnosticEventId id) noexcept;
 
 }  // namespace enenra::core

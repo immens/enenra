@@ -1,49 +1,39 @@
 # Project status
 
-Last updated: 2026-08-29
+Last updated: 2026-08-30
 
 Stage: phase 7 implementation
 
-Active item: none. `SCD4X-DATA-READY-STALL-DIAG-01` is the next ready item.
+Active item: `SGP30-TRANSIENT-NACK-01` — host-side command-duration and retained transport-phase correction while the
+accepted target image continues its uninterrupted comparison run.
 
 ## Current outcome
 
-- `MANUAL-TIME-SYNC-01` is complete. Settings now exposes one authorized, non-persistent browser-to-system UTC
-  synchronization operation with bounded progress/result feedback and no free-form calendar editor.
-- Manual time passes through a fixed-capacity Web/station mailbox and the common wall-clock service. The pinned target
-  adapter uses `settimeofday()`; accepted input is limited to 2000..2199. SNTP events are consumed once, so an old
-  snapshot cannot undo a later manual update while a genuinely new synchronization can supersede it.
-- Owner credentials never leave the HTTP authentication boundary. The observer is secret-free, current-boot manual
-  time remains usable after a later platform/RTC-side failure, and no time value or operation state is persisted.
-- The connected baseline remains: five sensor families, transactional configuration/inventory, SPS30 maintenance,
-  volatile history/events, Weather, MQTT, network/time diagnostics, RGB, optional SSD1306, and GPIO8 bootloader-owned
-  project-data reset. Automatically changing sensor/measurement/evaluator/maintenance state is never persisted.
-- `PHASE7-CLOSURE-AUDIT-01` found no forgotten ready runtime subsystem. It corrected stale SRS composition wording
-  left behind by `DEC-130`: current product services are mandatory in the source graph, while MQTT and Weather remain
-  runtime-optional. The remaining boundaries are physical/owner decisions or release evidence, not hidden code tasks.
-- `MANUAL-TIME-TARGET-VERIFY-01` is complete: the ordinary image is flashed, authorized browser UTC reached
-  `succeeded/applied`, the password cleared, and source `manual` survived unchanged SNTP snapshots for 148 seconds.
-- `EVALUATOR-PROFILE-TARGET-VERIFY-01` is complete. Profile success feedback now survives only its exact resulting
-  configuration revision; external revisions still reset stale drafts. Live target review applied 30-to-31-second
-  dwell, cleared the password, and restored exact factory value 30 with `modified=false` and generation 5.
-- Weather's missing-location prerequisite now has one explanation in its summary instead of a duplicate error.
-- `WEB-LOCATION-TIME-COPY-01` is complete. Settings now distinguishes saved coordinates from Weather's conditional
-  display-label prerequisite and presents the typed wall-clock source as `SNTP` through the shared label mapper.
+- The phase-7 baseline covers configuration/inventory, diagnostics, network/time, Web, Weather, MQTT, maintenance,
+  volatile history/events, RGB, optional SSD1306, project-data reset, manual time, and evaluator profiles.
+- SCD4x, SCD30, and SPS30 bound ready-false progress; encoded SCD4x/SCD30/SGP30 inputs are changed-only and retain
+  physical-application evidence. Common diagnostics preserve boot-lifetime acquisition counts and the latest cause.
+- Absolute humidity is a consumer-gated stateless evaluator under `firmware/evaluators`; SGP30 owns wire encoding.
+- The current changed-only image ran 12 h 6 min with SCD41/SCD30/BME280/SPS30 at zero acquisition errors and all five
+  drivers operational. SGP30 retained 73 recovered measurement NACKs, approximately six per hour; aggregate evidence
+  does not establish their distribution.
+- The pinned SGP30 implementation requires 10 ms after humidity application. Enenra previously allowed the next
+  measurement sooner; the same audit found a missing official 1 ms SCD4x pressure delay and confirmed SCD30's existing
+  10 ms delay. Host code now enforces all three through existing deadlines and retains attempted I/O operation so a NACK
+  is attributable to command write or response read. Fixed common results remain at most eight bytes.
+- A dependency-free host helper now captures one bounded snapshot or a monotonic timed JSON-lines run. Minute samples are
+  compact; complete endpoint payloads are retained only at start/end, restart, station transition, or device error/state
+  changes. It records no target URL, remains usable after interruption, and has a documented public issue-report flow.
 
 ## Current verified baseline
 
-- Native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA slots and separate
-  system/project NVS.
-- `./tools/check-host.sh normal`, `./tools/check.sh quick`, and `./tools/check.sh full` pass: 27 normal/sanitized host
-  executables, TypeScript, formatting/policy gates, Clang-Tidy over 89 files, protected target, reproducible Web, and
-  target profile evidence.
-  Images: ordinary 1,341,616 B; protected-storage 1,350,144 B; no-sensors 1,265,808 B.
-- Generated compressed Web assets are 60,224 B. The fixed target Web state is 42,536 B against its 42 KiB guard,
-  leaving 472 B of guard headroom.
-- The final ordinary image was flashed and live-verified with application ELF digest. Live Web showed the saved coordinates,
-  conditional Weather label prerequisite, and acronym-correct SNTP source; target resource headroom remained healthy.
-- The phase-7 closure update passes `./tools/check.sh quick`; `./tools/check-context.sh audit` passes with 3,006
-  always-read words, no exact duplicate prose candidates, and valid active-document links.
+- Native ESP-IDF v6.0.2, ESP32-S3, C++20 without exceptions/RTTI; two 4 MiB OTA slots and separate system/project NVS.
+- The last complete gate passed 27 normal/sanitized host executables, Web, policy/static checks, protected target, and
+  profile evidence. Images: ordinary 1,344,240 B; protected 1,352,624 B; no-sensors 1,265,280 B.
+- The running image is still the pre-fix gate build `Aug 30 2026 00:28:43`; it has not
+  been interrupted or flashed during this host correction.
+- The correction and helper pass seven Python regressions plus the complete normal/sanitized/Clang-Tidy/Web/target gate.
+  New unflashed images: ordinary 1,345,216 B; protected 1,353,584 B; no-sensors 1,265,824 B.
 
 ## Blockers and limits
 
@@ -52,8 +42,15 @@ Active item: none. `SCD4X-DATA-READY-STALL-DIAG-01` is the next ready item.
 - Final-display brightness/night settings remain under `Q-CFG-002`; release
   HMAC provisioning requires `Q-SEC-003`.
 - Release acceptance still needs final-assembly resource/concurrency evidence and a 72-hour run.
+- SCD4x exposes no safe runtime reset-cause/measurement-mode discriminator. The observed valid ready-false stream
+  proves sensor-side no-progress but cannot distinguish a sensor-only supply reset into idle state from an internal
+  measurement-state stall. External pressure compensation correlates with the reproduced failures but is not yet
+  identified as their cause; the manufacturer documents both runtime pressure-update commands as supported.
+- The pressure correlation is not a reproduced root cause. A current 20-minute run of the former ordinary image also
+  remained healthy; the earlier incidents were much rarer. The changed-only image therefore needs a long run, and an
+  infrequent scheduled SCD30 refresh remains the first fallback if the official in-band path still correlates with stalls.
 
 ## Exact next action
 
-Start `SCD4X-DATA-READY-STALL-DIAG-01`: inspect the readiness path and run bounded focused SCD4x diagnostics for at
-least the previously observed nine-minute interval before proposing any lifecycle/recovery change.
+Keep the current target image uninterrupted until its 24-hour snapshot, capture that pre-fix evidence with the new host
+helper, then flash the already verified correction and begin the corresponding monitored post-fix run.

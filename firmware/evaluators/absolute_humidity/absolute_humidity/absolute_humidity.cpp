@@ -1,11 +1,13 @@
-#include "enenra/core/absolute_humidity.h"
+#include "enenra/evaluation/absolute_humidity.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace enenra::core {
+namespace enenra::evaluation {
 namespace {
+
+using namespace core;
 
 constexpr auto kRequiredInputs =
     std::to_array<CapabilityId>({CapabilityId::temperature, CapabilityId::relative_humidity});
@@ -78,13 +80,13 @@ constexpr EvaluatorDescriptor kDescriptor{
 
 }  // namespace
 
-const EvaluatorDescriptor& AbsoluteHumidityEvaluator::descriptor() const noexcept {
+const core::EvaluatorDescriptor& AbsoluteHumidityEvaluator::descriptor() const noexcept {
   return kDescriptor;
 }
 
-EvaluationStatus AbsoluteHumidityEvaluator::evaluate(
-    const std::span<const Metric> inputs, const MonotonicTimeMs now_ms,
-    BoundedVector<Metric, kMaximumEvaluatorOutputs>& outputs) noexcept {
+core::EvaluationStatus AbsoluteHumidityEvaluator::evaluate(
+    const std::span<const core::Metric> inputs, const core::MonotonicTimeMs now_ms,
+    core::BoundedVector<core::Metric, core::kMaximumEvaluatorOutputs>& outputs) noexcept {
   const Metric* const temperature = find_metric(inputs, CapabilityId::temperature);
   const Metric* const humidity = find_metric(inputs, CapabilityId::relative_humidity);
   if (temperature == nullptr || humidity == nullptr) {
@@ -153,4 +155,4 @@ EvaluationStatus AbsoluteHumidityEvaluator::evaluate(
   return outputs.push_back(derived) ? EvaluationStatus::ok : EvaluationStatus::capacity_exceeded;
 }
 
-}  // namespace enenra::core
+}  // namespace enenra::evaluation

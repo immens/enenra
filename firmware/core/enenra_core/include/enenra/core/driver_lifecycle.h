@@ -35,7 +35,8 @@ class DriverLifecycle final {
   void measurement_accepted(MonotonicTimeMs now_ms) noexcept;
   void communication_succeeded() noexcept;
 
-  [[nodiscard]] RecoveryDirective acquisition_failed(OperationError error) noexcept;
+  [[nodiscard]] RecoveryDirective acquisition_failed(OperationError error,
+                                                     MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] RecoveryDirective begin_recovery(OperationError error) noexcept;
   [[nodiscard]] RecoveryDirective recovery_failed(OperationError error,
                                                   bool reprobe_attempt) noexcept;
@@ -53,6 +54,10 @@ class DriverLifecycle final {
   MonotonicTimeMs last_success_ms_{};
   OperationError last_error_{};
   std::uint32_t consecutive_errors_{};
+  std::uint32_t acquisition_error_count_{};
+  OperationError last_acquisition_error_{};
+  MonotonicTimeMs last_acquisition_error_ms_{};
+  bool has_acquisition_error_{};
   std::uint8_t recovery_cycle_{};
 };
 

@@ -76,3 +76,7 @@ Follow the task links for measurements and test results.
 | PERSIST-INVENTORY-01 | Transactional accepted inventory, reconciliation, partition profile, and target evidence |
 | WEB-NETWORK-DIAGNOSTICS-01 | Secret-free network runtime snapshot, private diagnostics route, and live-verified Web card |
 | WEB-PRESENTATION-LABELS-01 | Human-readable Web labels and units over unchanged stable API identifiers |
+| SCD4X-DATA-READY-STALL-DIAG-01 | Bounded ready=false lifecycle gaps and restored the ordinary image after the pressure-disabled A/B run |
+| SENSOR-AVAILABILITY-DIAGNOSTICS-01 | Four-second SGP30 source freshness and retained boot-lifetime typed acquisition-error evidence without persistence |
+| DERIVED-EVALUATOR-OWNERSHIP-01 | Consumer-gated vendor-neutral absolute-humidity evaluator outside core with algorithm-specific provenance |
+| WEB-DIAGNOSTICS-POLISH-01 | Responsive acquisition evidence, explicit prior driver-input application, and compiler build identity in Diagnostics |

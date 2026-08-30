@@ -75,6 +75,16 @@ target_compile_definitions(enenra_core_host PUBLIC
 )
 enenra_configure_host_target(enenra_core_host)
 
+file(GLOB absolute_humidity_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../evaluators/absolute_humidity/absolute_humidity/*.cpp"
+)
+add_library(absolute_humidity_host STATIC ${absolute_humidity_sources})
+target_include_directories(absolute_humidity_host PUBLIC
+    ../../evaluators/absolute_humidity/include
+)
+target_link_libraries(absolute_humidity_host PUBLIC enenra_core_host)
+enenra_configure_host_target(absolute_humidity_host)
+
 file(GLOB json_codec_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../shared/json_codec/json_codec/*.cpp"
 )

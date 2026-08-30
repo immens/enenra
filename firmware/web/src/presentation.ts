@@ -1,6 +1,6 @@
 import type {
-  MqttDiagnosticsResponse, NetworkDiagnosticsResponse, SystemHealthResponse, WeatherFreshness,
-  WeatherResponse,
+  IoOperation, MqttDiagnosticsResponse, NetworkDiagnosticsResponse, SystemHealthResponse,
+  WeatherFreshness, WeatherResponse,
 } from './types';
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
@@ -121,6 +121,14 @@ const weatherFreshnessLabels: Record<WeatherFreshness, string> = {
   expired: 'Expired',
 };
 
+const ioOperationLabels: Record<IoOperation, string> = {
+  none: 'No bus operation',
+  probe: 'Address probe',
+  write: 'Command write',
+  read: 'Response read',
+  write_read: 'Combined write/read',
+};
+
 export const identifierLabel = (
   value: string | null | undefined,
   fallback = 'Unavailable',
@@ -136,6 +144,8 @@ export const identifierLabel = (
 };
 
 export const metricLabel = (id: string) => metricLabels[id] ?? identifierLabel(id);
+
+export const ioOperationLabel = (operation: IoOperation) => ioOperationLabels[operation];
 
 export const unitLabel = (unit: string) => unitLabels[unit] ?? identifierLabel(unit);
 

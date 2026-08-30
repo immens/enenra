@@ -8,9 +8,10 @@ is exposed above the component boundary.
 
 The driver declares one optional derived `absolute_humidity` runtime input. Common orchestration
 selects canonical temperature and relative humidity, the versioned
-`absolute_humidity_sensirion_v1` evaluator derives the input with complete bounded provenance, and the
+`absolute_humidity_magnus_v1` evaluator derives the input with complete bounded provenance, and the
 common input graph validates, coalesces, paces, and delivers it. The SGP30 driver therefore has no
-dependency on BME280 or any other physical source.
+dependency on BME280 or any other physical source. It sends the humidity command only when the encoded unsigned 8.8
+word changes or after `iaq_init`; equal encoded values remain successful diagnostic no-ops.
 
 ## Manufacturer reference audit
 
@@ -21,7 +22,9 @@ dependency on BME280 or any other physical source.
   and self-test/reset behavior.
 - **Result and deliberate differences:** implemented commands, product-type/feature checks, outputs,
   humidity conversion, and minimum timings match the official SGP30 implementation; the 1 ms serial
-  wait deliberately rounds its 500 us minimum upward. SGP30 has its own driver because
+  wait deliberately rounds its 500 us minimum upward, and a changed humidity word advances the shared
+  non-blocking next-command deadline by the official 10 ms before measurement can resume. SGP30 has
+  its own driver because
   SGP40/SGP41 use different raw-signal, compensation, and gas-index contracts. Baseline persistence,
   raw-signal output, General Call reset, and production self-test remain intentionally outside PoC.
 
@@ -31,13 +34,13 @@ dependency on BME280 or any other physical source.
 |---|---|---|
 | Positive identity and shared wire codec | `DISC-001`-`DISC-005`, `SGP30-001`, `TEST-004` | Official CRC/command vectors plus positive and negative serial/feature-set fake-I2C cases in `sensirion_i2c_test`, `sgp30_protocol_test`, and `sgp30_driver_test` |
 | Runtime acquisition and lifecycle | `DRV-001`-`DRV-005`, `DRV-007`-`DRV-009`, `SGP30-002`-`SGP30-005` | Deterministic command/read timing, 15-sample initialization, range validation, exact cadence, recovery, failed re-probe, maintenance rejection, and shutdown cases in `sgp30_driver_test` |
-| Derived humidity input | `DRV-026`-`DRV-035`, `SGP30-006`, `SGP30-007`, `DATA-024`-`DATA-026` | Formula/provenance evaluator tests, fixed-point command vectors, driver-input pacing/error cases, and generic reinitialization reapplication coverage |
+| Derived humidity input | `DRV-026`-`DRV-035`, `SGP30-006`, `SGP30-007`, `DATA-024`-`DATA-026` | Formula/provenance evaluator tests, fixed-point command vectors, driver-input pacing/error cases, 10 ms post-write exclusion, and generic reinitialization reapplication coverage |
 | TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `enenra_pipeline_test` |
 | Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
 
 Selected-hardware evidence positively validated the manufacturer identity response at `0x58`, kept
 the first 15 fixed IAQ frames raw and ineligible while `initializing`, then observed an `operational`
-driver with valid canonical TVOC/eCO2. BME280-backed `absolute_humidity_sensirion_v1` output was applied
+driver with valid canonical TVOC/eCO2. BME280-backed `absolute_humidity_magnus_v1` output was applied
 through the common input graph with derived provenance; the driver has no BME-specific dependency.
 Exact evidence and its limits are recorded in `STATUS.md` and `docs/HARDWARE_POC.md`.
 

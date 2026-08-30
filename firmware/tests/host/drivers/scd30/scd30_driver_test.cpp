@@ -128,7 +128,7 @@ class ScriptedI2cBus final : public II2cBus {
         bytes[index] = step.bytes[index];
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, IoOperation::read};
   }
 
   [[nodiscard]] IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
@@ -160,7 +160,7 @@ class ScriptedI2cBus final : public II2cBus {
         return IoStatus::bus_error;
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, IoOperation::write};
   }
 
   BoundedVector<Step, 96> steps_{};
@@ -377,13 +377,17 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
       .state = DriverInputState::pending,
       .metric = canonical_pressure(1'000.6F, 1'000),
   };
-  CHECK_EQ(driver->update_input(update, 1'000).status, OperationStatus::ok);
+  const DriverInputResult applied = driver->update_input(update, 1'000);
+  CHECK_EQ(applied.status, OperationStatus::ok);
+  CHECK_EQ(applied.application, DriverInputApplication::applied);
+  CHECK_EQ(applied.next_action_ms, 1'010);
   CHECK_EQ(driver->input_diagnostics().size(), 1);
   if (driver->input_diagnostics().empty()) {
     return;
   }
   CHECK_EQ(driver->input_diagnostics()[0].state, DriverInputState::active);
   CHECK_EQ(driver->input_diagnostics()[0].last_applied_provenance.source_instance_id, 0xB07658);
+  CHECK_EQ(driver->input_diagnostics()[0].last_application, DriverInputApplication::applied);
 
   DriverInputUpdate invalid = update;
   invalid.metric = canonical_pressure(1'401.0F, 1'000);
@@ -391,12 +395,54 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
   CHECK_EQ(driver->input_diagnostics()[0].state, DriverInputState::rejected);
 
   constexpr std::uint32_t kInputTimeoutDetail = 0xA300U;
-  CHECK(bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 1'001}),
+  const DriverInputResult unchanged = driver->update_input(update, 2'000);
+  CHECK_EQ(unchanged.status, OperationStatus::ok);
+  CHECK_EQ(unchanged.application, DriverInputApplication::unchanged);
+  CHECK_EQ(driver->input_diagnostics()[0].last_applied_ms, 1'000);
+
+  CHECK(bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 1'002}),
                              IoStatus::timeout, kInputTimeoutDetail));
-  CHECK_EQ(driver->update_input(update, 2'000).status, OperationStatus::timeout);
+  DriverInputUpdate changed = update;
+  changed.metric = canonical_pressure(1'002.0F, 2'001);
+  CHECK_EQ(driver->update_input(changed, 2'001).status, OperationStatus::timeout);
   CHECK_EQ(driver->input_diagnostics()[0].state, DriverInputState::apply_failed);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.context, OperationContext::runtime_input);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
+  CHECK_EQ(driver->input_diagnostics()[0].last_application, DriverInputApplication::none);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SCD30 bounds a persistent not-ready response and enters recovery") {
+  enenra::sensors::Scd30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 1'010).status, OperationStatus::ok);
+
+  DriverOperationResult result = collect_measurement(*driver, bus, 7'020, false);
+  CHECK_EQ(result.status, OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(result.events[0].error.context, OperationContext::measurement);
+  CHECK_EQ(driver->diagnostics().last_error.context, OperationContext::readiness);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 1);
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(driver->diagnostics().consecutive_errors, 2);
+  result = collect_measurement(*driver, bus, result.next_action_ms, false);
+  CHECK_EQ(result.status, OperationStatus::timeout);
+  CHECK_EQ(result.events.size(), 2U);
+  CHECK_EQ(result.events[1].id, DiagnosticEventId::recovery_started);
+  CHECK_EQ(result.events[1].error.context, OperationContext::recovery);
+  CHECK_EQ(driver->diagnostics().last_error.context, OperationContext::readiness);
+  CHECK_EQ(driver->state(), DriverState::degraded);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

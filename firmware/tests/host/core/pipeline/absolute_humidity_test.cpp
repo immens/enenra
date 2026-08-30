@@ -1,4 +1,4 @@
-#include "enenra/core/absolute_humidity.h"
+#include "enenra/evaluation/absolute_humidity.h"
 
 #include <doctest/doctest.h>
 
@@ -26,8 +26,8 @@ using namespace enenra::core;
   };
 }
 
-TEST_CASE("absolute humidity uses the versioned Sensirion formula and complete provenance") {
-  AbsoluteHumidityEvaluator evaluator;
+TEST_CASE("absolute humidity uses the versioned Magnus formula and complete provenance") {
+  enenra::evaluation::AbsoluteHumidityEvaluator evaluator;
   const std::array<Metric, 2> inputs{
       canonical(CapabilityId::temperature, 25.0F, 1'000, 0x1111),
       canonical(CapabilityId::relative_humidity, 50.0F, 900, 0x2222),
@@ -50,7 +50,8 @@ TEST_CASE("absolute humidity uses the versioned Sensirion formula and complete p
   CHECK_EQ(result.value.float32_value, doctest::Approx(11.48F).epsilon(0.01));
   CHECK_EQ(result.timestamp_ms, 900);
   CHECK_EQ(result.quality, MetricQuality::valid);
-  CHECK_EQ(result.provenance.producer_id, AbsoluteHumidityEvaluator::kProfileId);
+  CHECK_EQ(result.provenance.producer_id,
+           enenra::evaluation::AbsoluteHumidityEvaluator::kProfileId);
   CHECK_EQ(result.provenance.source_instance_id, 0x1111);
   CHECK_EQ(result.provenance.additional_source_instance_ids[0], 0x2222);
   CHECK_EQ(result.provenance.contributor_mask, capability_bit(CapabilityId::temperature) |
@@ -59,7 +60,7 @@ TEST_CASE("absolute humidity uses the versioned Sensirion formula and complete p
 }
 
 TEST_CASE("absolute humidity never improves contributor quality") {
-  AbsoluteHumidityEvaluator evaluator;
+  enenra::evaluation::AbsoluteHumidityEvaluator evaluator;
   BoundedVector<Metric, kMaximumEvaluatorOutputs> outputs;
   std::array<Metric, 2> inputs{
       canonical(CapabilityId::temperature, 20.0F, 100, 1, MetricQuality::degraded),

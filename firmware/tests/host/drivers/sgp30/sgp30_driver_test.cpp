@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <span>
 
-#include "enenra/core/absolute_humidity.h"
 #include "enenra/core/driver_input.h"
 #include "enenra/core/evaluator.h"
+#include "enenra/evaluation/absolute_humidity.h"
 #include "enenra/sensors/sensirion_i2c.h"
 
 namespace {
@@ -93,7 +93,7 @@ class ScriptedI2cBus final : public II2cBus {
         return IoStatus::bus_error;
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, IoOperation::write};
   }
 
   [[nodiscard]] IoResult read(const std::uint8_t address,
@@ -112,7 +112,7 @@ class ScriptedI2cBus final : public II2cBus {
         bytes[index] = step.bytes[index];
       }
     }
-    return {step.status, step.detail};
+    return {step.status, step.detail, IoOperation::read};
   }
 
   [[nodiscard]] IoResult write_read(std::uint8_t, std::span<const std::uint8_t>,
@@ -214,7 +214,7 @@ TEST_CASE("SGP30 provider positively identifies serial and feature set") {
   CHECK_EQ(driver->capabilities()[0].capability, CapabilityId::total_volatile_organic_compounds);
   CHECK_EQ(driver->capabilities()[1].capability, CapabilityId::equivalent_carbon_dioxide);
   CHECK_EQ(driver->capabilities()[0].priority, 30'000);
-  CHECK_EQ(driver->capabilities()[0].freshness_ms, 3'000);
+  CHECK_EQ(driver->capabilities()[0].freshness_ms, 4'000);
   CHECK_EQ(driver->input_descriptors().size(), 1);
   CHECK_EQ(driver->input_descriptors()[0].capability, CapabilityId::absolute_humidity);
   CHECK_EQ(driver->input_descriptors()[0].minimum_application_interval_ms, 60'000);
@@ -301,6 +301,31 @@ TEST_CASE("SGP30 reports a measurement checksum failure specifically") {
   CHECK(bus.matched());
 }
 
+TEST_CASE("SGP30 attributes a measurement response NACK to the read transaction") {
+  enenra::sensors::Sgp30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kIaqInitCommand));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kMeasureCommand));
+  const DriverOperationResult command = driver->service(1'000);
+  CHECK_EQ(command.status, OperationStatus::pending);
+  constexpr std::uint32_t kNativeNackDetail = 0x108U;
+  CHECK(bus.expect_read(std::array<std::uint16_t, 2>{}, IoStatus::nack, false, kNativeNackDetail));
+  const DriverOperationResult response = driver->service(command.next_action_ms);
+  CHECK_EQ(response.status, OperationStatus::nack);
+  CHECK_EQ(response.events[0].error.operation, IoOperation::read);
+  CHECK_EQ(response.events[0].error.detail, kNativeNackDetail);
+  CHECK_EQ(driver->diagnostics().last_error.operation, IoOperation::read);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
 TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input errors") {
   enenra::sensors::Sgp30Provider provider;
   ScriptedI2cBus bus;
@@ -326,7 +351,7 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
               .quality = MetricQuality::valid,
               .reason = QualityReason::none,
               .kind = MetricKind::derived,
-              .provenance = {.producer_id = "absolute_humidity_sensirion_v1",
+              .provenance = {.producer_id = "absolute_humidity_magnus_v1",
                              .source_instance_id = 0x1111,
                              .contributor_mask = capability_bit(CapabilityId::temperature) |
                                                  capability_bit(CapabilityId::relative_humidity),
@@ -337,23 +362,83 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
   const DriverInputResult applied = driver->update_input(humidity, 10);
   CHECK_EQ(applied.status, OperationStatus::ok);
   CHECK_EQ(applied.state, DriverInputState::active);
+  CHECK_EQ(applied.application, DriverInputApplication::applied);
   CHECK_EQ(driver->state(), DriverState::initializing);
   CHECK_EQ(driver->input_diagnostics()[0].last_applied_provenance.source_instance_id, 0x1111);
   CHECK_EQ(driver->input_diagnostics()[0].last_applied_provenance.additional_source_instance_ids[0],
            0x2222);
 
+  DriverInputUpdate unchanged_input = humidity;
+  unchanged_input.metric.timestamp_ms = 60'010;
+  const DriverInputResult unchanged = driver->update_input(unchanged_input, 60'010);
+  CHECK_EQ(unchanged.status, OperationStatus::ok);
+  CHECK_EQ(unchanged.application, DriverInputApplication::unchanged);
+  CHECK_EQ(driver->input_diagnostics()[0].last_applied_ms, 10);
+
   DriverInputUpdate failed_input = humidity;
-  failed_input.metric.timestamp_ms = 60'010;
+  failed_input.metric.timestamp_ms = 60'011;
+  failed_input.metric.value = MetricValue::from_float(11.50F);
   constexpr std::uint32_t kInputTimeoutDetail = 0xA301U;
-  CHECK(bus.expect_raw_write(
-      enenra::sensors::sensirion::command_with_word({kHumidityCommand, humidity_word}),
-      IoStatus::timeout, kInputTimeoutDetail));
-  const DriverInputResult failed = driver->update_input(failed_input, 60'010);
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kHumidityCommand, 2'944}),
+                           IoStatus::timeout, kInputTimeoutDetail));
+  const DriverInputResult failed = driver->update_input(failed_input, 60'011);
   CHECK_EQ(failed.status, OperationStatus::timeout);
   CHECK_EQ(failed.state, DriverInputState::apply_failed);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.context, OperationContext::runtime_input);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
+  CHECK_EQ(driver->input_diagnostics()[0].last_application, DriverInputApplication::none);
   CHECK_EQ(driver->state(), DriverState::initializing);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SGP30 honors the humidity command completion time before measuring") {
+  enenra::sensors::Sgp30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kIaqInitCommand));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+
+  constexpr MonotonicTimeMs kInputMs = 995;
+  constexpr std::uint16_t kHumidityWord = 2'939;
+  CHECK(bus.expect_raw_write(
+      enenra::sensors::sensirion::command_with_word({kHumidityCommand, kHumidityWord})));
+  const DriverInputUpdate humidity{
+      .capability = CapabilityId::absolute_humidity,
+      .state = DriverInputState::pending,
+      .metric =
+          {
+              .capability = CapabilityId::absolute_humidity,
+              .value = MetricValue::from_float(11.48F),
+              .timestamp_ms = kInputMs,
+              .quality = MetricQuality::valid,
+              .reason = QualityReason::none,
+              .kind = MetricKind::derived,
+              .provenance = {.producer_id = "absolute_humidity_magnus_v1",
+                             .source_instance_id = 0x1111,
+                             .contributor_mask = capability_bit(CapabilityId::temperature) |
+                                                 capability_bit(CapabilityId::relative_humidity)},
+              .has_value = true,
+          },
+  };
+  const DriverInputResult applied = driver->update_input(humidity, kInputMs);
+  CHECK_EQ(applied.status, OperationStatus::ok);
+  CHECK_EQ(applied.application, DriverInputApplication::applied);
+  CHECK_EQ(applied.next_action_ms, 1'005);
+
+  const DriverOperationResult too_early = driver->service(1'000);
+  CHECK_EQ(too_early.status, OperationStatus::pending);
+  CHECK_EQ(too_early.next_action_ms, 1'005);
+
+  CHECK(bus.expect_write(kMeasureCommand));
+  const DriverOperationResult command = driver->service(1'005);
+  CHECK_EQ(command.status, OperationStatus::pending);
+  CHECK_EQ(command.next_action_ms, 1'017);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -369,7 +454,7 @@ TEST_CASE("canonical temperature and humidity reach SGP30 through evaluator and 
   CHECK(bus.expect_write(kIaqInitCommand));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
-  AbsoluteHumidityEvaluator humidity_evaluator;
+  enenra::evaluation::AbsoluteHumidityEvaluator humidity_evaluator;
   EvaluatorPipeline pipeline;
   CHECK_EQ(pipeline.add(humidity_evaluator), PipelineStatus::ok);
   constexpr std::array<CapabilityId, 2> external_capabilities{
@@ -418,7 +503,9 @@ TEST_CASE("SGP30 uses shared bounded recovery and restarts initialization") {
   DriverOperationResult operation = driver->service(1'000);
   CHECK_EQ(operation.status, OperationStatus::timeout);
   CHECK_EQ(operation.events[0].error.detail, kNativeTimeoutDetail);
+  CHECK_EQ(operation.events[0].error.operation, IoOperation::write);
   CHECK_EQ(driver->diagnostics().last_error.detail, kNativeTimeoutDetail);
+  CHECK_EQ(driver->diagnostics().last_error.operation, IoOperation::write);
   CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout));
   CHECK_EQ(driver->service(2'000).status, OperationStatus::timeout);
   CHECK(bus.expect_write(kMeasureCommand, IoStatus::timeout));

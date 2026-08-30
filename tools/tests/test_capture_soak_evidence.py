@@ -1,0 +1,216 @@
+"""Regression tests for the dependency-free soak-evidence helper."""
+
+from __future__ import annotations
+
+from contextlib import redirect_stdout
+import copy
+import importlib.util
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "capture-soak-evidence.py"
+SPEC = importlib.util.spec_from_file_location("capture_soak_evidence", SCRIPT_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Cannot load {SCRIPT_PATH}")
+SOAK = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = SOAK
+SPEC.loader.exec_module(SOAK)
+
+
+def fixture_bundle(errors: int = 0, occurred_ms: int | None = None) -> dict[str, object]:
+    """Build one minimal complete bundle using the current private API contracts."""
+    last_acquisition_error: dict[str, object] | None = None
+    if occurred_ms is not None:
+        last_acquisition_error = {
+            "status": "nack",
+            "context": "measurement",
+            "io_operation": "write",
+            "detail": 264,
+            "occurred_ms": occurred_ms,
+            "age_ms": 100,
+        }
+    return {
+        "kind": SOAK.BUNDLE_KIND,
+        "captured_at_utc": "2026-08-30T12:00:00+00:00",
+        "payloads": {
+            "station": {
+                "state": "ready",
+                "devices": [
+                    {
+                        "instance": "0x000001234567",
+                        "family": "sgp30",
+                        "manufacturer": "Sensirion",
+                        "model": "SGP30",
+                        "bus": 0,
+                        "address": 88,
+                        "state": "operational",
+                        "last_success_ms": 3_599_000,
+                        "last_success_age_ms": 1_000,
+                        "last_error": {
+                            "status": "ok",
+                            "context": "none",
+                            "io_operation": "none",
+                            "detail": 0,
+                        },
+                        "consecutive_errors": 0,
+                        "acquisition_error_count": errors,
+                        "last_acquisition_error": last_acquisition_error,
+                    }
+                ],
+                "metrics": [],
+            },
+            "platform": {
+                "uptime_ms": 3_600_000,
+                "build": {
+                    "project": "enenra",
+                    "version": "0.1.0-dev",
+                    "compiled_date": "Aug 30 2026",
+                    "compiled_time": "12:00:00",
+                    "idf_version": "v6.0.2",
+                    "app_elf_sha256": "0123456789abcdef",
+                    "board_profile": "test-board",
+                },
+                "resources": {
+                    "internal_heap": {"minimum_free_bytes": 150_000},
+                    "station_loop": {
+                        "available": True,
+                        "cycle_wall_max_us": 42_000,
+                        "scheduler_late_max_ms": 7,
+                    },
+                },
+            },
+            "driver_inputs": {
+                "state": "ready",
+                "captured_ms": 3_600_000,
+                "inputs": [{"state": "active"}],
+            },
+            "events": {
+                "revision": 1,
+                "capacity": 32,
+                "count": 1,
+                "overwritten": 0,
+                "events": [
+                    {
+                        "severity": "warning",
+                        "category": "recovery",
+                    }
+                ],
+            },
+        },
+    }
+
+
+class FakeClock:
+    """Advance monitor scheduling without sleeping in real time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class SoakEvidenceTest(unittest.TestCase):
+    """Exercise extraction, privacy, comparison, and JSON-lines monitoring."""
+
+    def test_capture_does_not_retain_target_url(self) -> None:
+        payloads = fixture_bundle()["payloads"]
+        assert isinstance(payloads, dict)
+
+        def fetcher(url: str, timeout_seconds: float) -> dict[str, object]:
+            self.assertEqual(timeout_seconds, 5.0)
+            name = next(name for name, path in SOAK.ENDPOINTS.items() if url.endswith(path))
+            value = payloads[name]
+            assert isinstance(value, dict)
+            return copy.deepcopy(value)
+
+        bundle = SOAK.capture_bundle("http://private-device.local", 5.0, fetcher)
+        self.assertNotIn("private-device.local", json.dumps(bundle))
+        self.assertEqual(set(bundle["payloads"]), set(SOAK.ENDPOINTS))
+
+    def test_summary_preserves_error_operation_and_rate(self) -> None:
+        summary = SOAK.summarize(fixture_bundle(errors=6, occurred_ms=3_500_000))
+        self.assertEqual(summary.uptime_ms, 3_600_000)
+        self.assertEqual(summary.devices[0].last_io_operation, "write")
+        self.assertEqual(SOAK.error_rate(summary.devices[0], summary.uptime_ms), 6.0)
+
+    def test_malformed_bundle_is_rejected(self) -> None:
+        with self.assertRaisesRegex(SOAK.EvidenceError, "bundle.payloads"):
+            SOAK.summarize({"kind": SOAK.BUNDLE_KIND, "captured_at_utc": "now"})
+
+    def test_comparison_labels_independent_boot_lifetime_rates(self) -> None:
+        before = SOAK.summarize(fixture_bundle(errors=6, occurred_ms=3_500_000))
+        after_bundle = fixture_bundle(errors=1, occurred_ms=3_500_000)
+        after_platform = after_bundle["payloads"]["platform"]
+        assert isinstance(after_platform, dict)
+        after_platform["uptime_ms"] = 7_200_000
+        after = SOAK.summarize(after_bundle)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            SOAK.print_comparison(before, after)
+        self.assertIn("independent boot-lifetime", output.getvalue())
+        self.assertIn("6@6.000/h -> 1@0.500/h", output.getvalue())
+
+    def test_uptime_regression_requires_target_restart_checkpoint(self) -> None:
+        before = SOAK.summarize(fixture_bundle())
+        after_bundle = fixture_bundle()
+        after_platform = after_bundle["payloads"]["platform"]
+        assert isinstance(after_platform, dict)
+        after_platform["uptime_ms"] = 1_000
+        after = SOAK.summarize(after_bundle)
+        self.assertEqual(SOAK.checkpoint_reason(before, after, []), "target_restart")
+
+    def test_monitor_writes_periodic_samples_and_change_checkpoints(self) -> None:
+        clock = FakeClock()
+        captures = [
+            fixture_bundle(),
+            fixture_bundle(errors=1, occurred_ms=900),
+            fixture_bundle(errors=1, occurred_ms=900),
+        ]
+
+        def capture(base_url: str, timeout_seconds: float) -> dict[str, object]:
+            self.assertEqual(base_url, "http://private-device.local")
+            self.assertEqual(timeout_seconds, 5.0)
+            bundle = copy.deepcopy(captures.pop(0))
+            bundle["captured_at_utc"] = f"2026-08-30T12:00:0{2 - len(captures)}+00:00"
+            return bundle
+
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = Path(directory) / "run.jsonl"
+            terminal = io.StringIO()
+            with redirect_stdout(terminal):
+                status = SOAK.monitor_run(
+                    base_url="http://private-device.local",
+                    output_path=output_path,
+                    duration_seconds=2,
+                    interval_seconds=1,
+                    timeout_seconds=5.0,
+                    force=False,
+                    capture=capture,
+                    clock=clock.monotonic,
+                    sleep=clock.sleep,
+                )
+            self.assertEqual(status, 0)
+            records = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(sum(record["record"] == "sample" for record in records), 3)
+            self.assertEqual(
+                [record["reason"] for record in records if record["record"] == "checkpoint"],
+                ["start", "device_change", "end"],
+            )
+            self.assertNotIn("private-device.local", output_path.read_text(encoding="utf-8"))
+
+    def test_repository_local_output_is_rejected(self) -> None:
+        with self.assertRaisesRegex(SOAK.EvidenceError, "outside the repository"):
+            SOAK.external_output_path(SOAK.PROJECT_ROOT / "evidence.jsonl", {".jsonl"})
+
+
+if __name__ == "__main__":
+    unittest.main()

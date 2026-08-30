@@ -470,6 +470,11 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   health.last_error = core::operation_error(core::OperationStatus::nack,
                                             core::OperationContext::measurement, 0x108U);
   health.consecutive_errors = 1U;
+  health.acquisition_error_count = 7U;
+  health.last_acquisition_error = core::operation_error(core::OperationStatus::timeout,
+                                                        core::OperationContext::readiness, 0x55U);
+  health.last_acquisition_error_ms = 925U;
+  health.has_acquisition_error = true;
   CHECK(model.devices.push_back({.identity = identity, .health = health}));
   CHECK(model.canonical_metrics.push_back(temperature(23.5F, 950U)));
 
@@ -483,6 +488,11 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"base_factory_version\":1,\"configuration_generation\":7,"
                           "\"modified\":true}") != std::string::npos);
   CHECK(capture.body.find("Test \\\"Lab\\\"") != std::string::npos);
+  CHECK(capture.body.find("\"acquisition_error_count\":7") != std::string::npos);
+  CHECK(capture.body.find("\"last_acquisition_error\":{\"status\":\"timeout\","
+                          "\"context\":\"readiness\",\"io_operation\":\"none\","
+                          "\"detail\":85,"
+                          "\"occurred_ms\":925,\"age_ms\":125}") != std::string::npos);
   CHECK(capture.body.find("Line\\nBreak") != std::string::npos);
   CHECK(capture.body.find("\"state\":\"degraded\"") != std::string::npos);
   CHECK(capture.body.find("\"status\":\"nack\"") != std::string::npos);
@@ -630,6 +640,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   core::PlatformDiagnosticsSnapshot snapshot{};
   CHECK(snapshot.build.project.assign("enenra"));
   CHECK(snapshot.build.version.assign("0.1.0-dev"));
+  CHECK(snapshot.build.compiled_date.assign("Aug 30 2026"));
+  CHECK(snapshot.build.compiled_time.assign("00:42:17"));
   CHECK(snapshot.build.idf_version.assign("v6.0.2"));
   CHECK(snapshot.build.app_elf_sha256.assign(
       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
@@ -684,6 +696,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
            web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"uptime_ms\":123456") != std::string::npos);
   CHECK(capture.body.find("\"version\":\"0.1.0-dev\"") != std::string::npos);
+  CHECK(capture.body.find("\"compiled_date\":\"Aug 30 2026\"") != std::string::npos);
+  CHECK(capture.body.find("\"compiled_time\":\"00:42:17\"") != std::string::npos);
   CHECK(capture.body.find("\"reset\":{\"reason\":\"brownout\",\"code\":9}") != std::string::npos);
   CHECK(capture.body.find("\"headroom_status\":\"healthy\"") != std::string::npos);
   CHECK(capture.body.find("\"used_percent\":25") != std::string::npos);
@@ -1816,6 +1830,7 @@ TEST_CASE("driver input diagnostics JSON is typed self-contained and bounded") {
                      .last_applied_provenance = {.producer_id = "absolute_humidity_v1",
                                                  .source_instance_id = 0xA0U,
                                                  .additional_source_instance_ids = {0xB0U, 0U, 0U}},
+                     .last_application = core::DriverInputApplication::unchanged,
                      .has_last_applied = true},
   }));
 
@@ -1827,9 +1842,10 @@ TEST_CASE("driver input diagnostics JSON is typed self-contained and bounded") {
   CHECK(capture.body.find("\"family\":\"sgp30\"") != std::string::npos);
   CHECK(capture.body.find("\"capability\":\"absolute_humidity\"") != std::string::npos);
   CHECK(capture.body.find("\"state\":\"apply_failed\"") != std::string::npos);
-  CHECK(capture.body.find("\"status\":\"nack\",\"context\":\"runtime_input\",\"detail\":264") !=
-        std::string::npos);
+  CHECK(capture.body.find("\"status\":\"nack\",\"context\":\"runtime_input\","
+                          "\"io_operation\":\"none\",\"detail\":264") != std::string::npos);
   CHECK(capture.body.find("\"last_applied_ms\":1000") != std::string::npos);
+  CHECK(capture.body.find("\"last_application\":\"unchanged\"") != std::string::npos);
   CHECK(capture.body.find("\"producer\":\"absolute_humidity_v1\"") != std::string::npos);
   CHECK(capture.body.find("\"sources\":[\"0x00000000000000A0\",\"0x00000000000000B0\"]") !=
         std::string::npos);
