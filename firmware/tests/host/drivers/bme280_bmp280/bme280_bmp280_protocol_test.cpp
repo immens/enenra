@@ -93,6 +93,7 @@ TEST_CASE("Bosch parser rejects invalid sizes, calibration, and sentinel samples
 
   const std::array<std::uint8_t, 6> sentinel{0x80, 0x00, 0x00, 0x80, 0x00, 0x00};
   RawMeasurement raw{};
-  CHECK_EQ(parse_measurement(sentinel, Variant::bmp280, raw), DecodeStatus::invalid_measurement);
+  CHECK_EQ(parse_measurement(sentinel, Variant::bmp280, raw),
+           DecodeStatus::raw_measurement_unavailable);
   CHECK_EQ(parse_measurement(sentinel, Variant::bme280, raw), DecodeStatus::size_mismatch);
 }

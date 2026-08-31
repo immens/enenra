@@ -262,8 +262,9 @@ TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence")
   }
   CHECK_EQ(driver->identity().manufacturer_serial.text_view(), kSerial);
   CHECK_EQ(driver->capabilities().size(), 3);
-  CHECK_EQ(driver->capabilities()[0].priority, 40'000);
-  CHECK_EQ(driver->capabilities()[1].priority, 30'000);
+  CHECK_EQ(driver->capabilities()[0].source_id, "scd30.carbon_dioxide");
+  CHECK_EQ(driver->capabilities()[1].source_id, "scd30.temperature");
+  CHECK_EQ(driver->capabilities()[2].source_id, "scd30.relative_humidity");
   CHECK_EQ(driver->capabilities()[0].freshness_ms, 6'000);
   CHECK_EQ(driver->input_descriptors().size(), 1);
   if (driver->input_descriptors().empty()) {

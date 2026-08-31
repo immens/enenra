@@ -18,6 +18,7 @@ enum class DecodeStatus : std::uint8_t {
   ok,
   size_mismatch,
   invalid_calibration,
+  raw_measurement_unavailable,
   invalid_measurement,
 };
 

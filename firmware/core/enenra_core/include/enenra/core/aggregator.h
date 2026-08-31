@@ -17,8 +17,7 @@ enum class AggregatorStatus : std::uint8_t {
   full,
   invalid_descriptor,
   invalid_source_id,
-  invalid_priority,
-  duplicate_priority,
+  duplicate_preference_rank,
   duplicate_source,
   unknown_source,
   type_mismatch,
@@ -26,6 +25,9 @@ enum class AggregatorStatus : std::uint8_t {
   invalid_quality,
   out_of_order,
 };
+
+/// Compact station-composition ordinal. Lower values are preferred.
+using SourcePreferenceRank = std::uint16_t;
 
 struct CanonicalResult {
   Metric metric{};
@@ -39,7 +41,8 @@ struct CanonicalResult {
 class Aggregator {
  public:
   [[nodiscard]] AggregatorStatus add_source(const SourceCapabilityDescriptor& descriptor,
-                                            std::uint64_t source_instance_id) noexcept;
+                                            std::uint64_t source_instance_id,
+                                            SourcePreferenceRank preference_rank) noexcept;
   [[nodiscard]] AggregatorStatus ingest(const Metric& raw_metric) noexcept;
   void set_driver_state(std::uint64_t source_instance_id, DriverState state) noexcept;
   [[nodiscard]] CanonicalResult canonical(CapabilityId capability, MonotonicTimeMs now_ms) noexcept;
@@ -49,6 +52,7 @@ class Aggregator {
   struct SourceSlot {
     SourceCapabilityDescriptor descriptor{};
     std::uint64_t source_instance_id{};
+    SourcePreferenceRank preference_rank{};
     DriverState driver_state{DriverState::detected};
     Metric last_metric{};
     bool has_metric{};

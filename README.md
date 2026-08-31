@@ -6,7 +6,7 @@ Enenra is native ESP-IDF firmware for the standalone indoor-environment station 
 [`docs/SRS.md`](docs/SRS.md). The current sensor-first development profile includes one SCD4x family driver
 for SCD40/SCD41/SCD42/SCD43 plus SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
 has verified SCD41, SCD30, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
-provider/input/lifecycle contracts, priority aggregation,
+provider/input/lifecycle contracts, composition-owned source-preference aggregation,
 canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
 CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
 volatile trends, an optional generated read-only local Web status page, and a bounded diagnostic
@@ -198,12 +198,12 @@ driver-input feedback path, class hierarchy, and static/non-owning ownership map
 
 The SCD41, SCD30, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5
 and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all five through static registration seams,
-schedules them with the bounded dependency graph, selects canonical sources by fixed priority, applies
+schedules them with the bounded dependency graph, selects canonical sources by one ordered per-capability product profile, applies
 paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical BME280 temperature/RH
 and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presentation-neutral metrics,
 attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
 diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
-paths, and SCD30 priority selection after its 120-second gate. The station-view composition is host-tested,
+paths, and expected SCD30 CO2 selection after its 120-second gate. The station-view composition is host-tested,
 target-built, and observed on the reference hardware. The ordinary profile now retains only WARN/ERROR;
 deliberately selected project tags provide INFO/DEBUG diagnostics in isolated build trees.
 See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence, boot-time

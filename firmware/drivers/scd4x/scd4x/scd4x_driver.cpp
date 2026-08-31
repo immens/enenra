@@ -64,15 +64,13 @@ constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddre
 
 [[nodiscard]] constexpr std::array<core::SourceCapabilityDescriptor, 3> make_capabilities(
     const std::string_view co2_source_id, const std::string_view temperature_source_id,
-    const std::string_view humidity_source_id, const std::uint16_t co2_priority,
-    const std::string_view evidence_id) noexcept {
+    const std::string_view humidity_source_id, const std::string_view evidence_id) noexcept {
   return {{
       {
           .capability = core::CapabilityId::carbon_dioxide,
           .source_id = co2_source_id,
           .value_type = core::ValueType::float32,
           .freshness_ms = 15'000,
-          .priority = co2_priority,
           .evidence_id = evidence_id,
       },
       {
@@ -80,7 +78,6 @@ constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddre
           .source_id = temperature_source_id,
           .value_type = core::ValueType::float32,
           .freshness_ms = 15'000,
-          .priority = 10'000,
           .evidence_id = evidence_id,
       },
       {
@@ -88,7 +85,6 @@ constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddre
           .source_id = humidity_source_id,
           .value_type = core::ValueType::float32,
           .freshness_ms = 15'000,
-          .priority = 10'000,
           .evidence_id = evidence_id,
       },
   }};
@@ -96,16 +92,16 @@ constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddre
 
 constexpr auto kScd40Capabilities =
     make_capabilities("scd40.carbon_dioxide", "scd40.temperature", "scd40.relative_humidity",
-                      20'000, "sensirion_scd4x_datasheet_d1");
+                      "sensirion_scd4x_datasheet_d1");
 constexpr auto kScd41Capabilities =
     make_capabilities("scd41.carbon_dioxide", "scd41.temperature", "scd41.relative_humidity",
-                      30'000, "sensirion_scd4x_datasheet_d1");
+                      "sensirion_scd4x_datasheet_d1");
 constexpr auto kScd42Capabilities =
     make_capabilities("scd42.carbon_dioxide", "scd42.temperature", "scd42.relative_humidity",
-                      25'000, "sensirion_scd42_datasheet_d1_2022");
+                      "sensirion_scd42_datasheet_d1_2022");
 constexpr auto kScd43Capabilities =
     make_capabilities("scd43.carbon_dioxide", "scd43.temperature", "scd43.relative_humidity",
-                      35'000, "sensirion_scd4x_datasheet_d1");
+                      "sensirion_scd4x_datasheet_d1");
 
 [[nodiscard]] std::span<const core::SourceCapabilityDescriptor> capabilities_for(
     const scd4x::Variant variant) noexcept {

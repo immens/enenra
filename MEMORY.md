@@ -81,8 +81,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 
 ## Durable architecture facts
 
-- Drivers acquire and validate physical data. The aggregator selects one canonical source per capability
-  by fixed driver-owned priority. Evaluators create derived/attention results. Presentation consumes only
+- Drivers acquire and validate physical data. One ordered product-composition catalogue ranks every enabled
+  source-capability pair; the aggregator selects one canonical source using its compact resolved rank.
+  Evaluators create derived/attention results. Presentation consumes only
   complete `StationModel` generations plus bounded startup/system state when no model can exist.
 - Value contracts distinguish the capability-wide semantic domain, each sensor's technically admissible
   output domain, and any narrower manufacturer-guaranteed accuracy/performance interval. Drivers own the

@@ -302,6 +302,7 @@ target_link_libraries(sps30_host PUBLIC enenra_core_host sensirion_i2c_host)
 enenra_configure_host_target(sps30_host)
 
 add_subdirectory(core)
+add_subdirectory(main/station)
 add_subdirectory(presentation/rgb_status)
 add_subdirectory(presentation/ssd1306_summary)
 add_subdirectory(presentation/mqtt_telemetry)

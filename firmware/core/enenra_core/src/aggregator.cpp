@@ -1,7 +1,5 @@
 #include "enenra/core/aggregator.h"
 
-#include <limits>
-
 namespace enenra::core {
 namespace {
 
@@ -22,7 +20,8 @@ namespace {
 }  // namespace
 
 AggregatorStatus Aggregator::add_source(const SourceCapabilityDescriptor& descriptor,
-                                        const std::uint64_t source_instance_id) noexcept {
+                                        const std::uint64_t source_instance_id,
+                                        const SourcePreferenceRank preference_rank) noexcept {
   if (!is_known_capability(descriptor.capability) || descriptor.source_id.empty() ||
       descriptor.evidence_id.empty() || descriptor.freshness_ms == 0U ||
       descriptor.value_type != capability_descriptor(descriptor.capability).value_type) {
@@ -30,10 +29,6 @@ AggregatorStatus Aggregator::add_source(const SourceCapabilityDescriptor& descri
   }
   if (source_instance_id == 0U) {
     return AggregatorStatus::invalid_source_id;
-  }
-  if (descriptor.priority == 0U ||
-      descriptor.priority == std::numeric_limits<std::uint16_t>::max()) {
-    return AggregatorStatus::invalid_priority;
   }
   if (source_count_ >= sources_.size()) {
     return AggregatorStatus::full;
@@ -47,14 +42,15 @@ AggregatorStatus Aggregator::add_source(const SourceCapabilityDescriptor& descri
     if (source.source_instance_id == source_instance_id) {
       return AggregatorStatus::duplicate_source;
     }
-    if (source.descriptor.priority == descriptor.priority) {
-      return AggregatorStatus::duplicate_priority;
+    if (source.preference_rank == preference_rank) {
+      return AggregatorStatus::duplicate_preference_rank;
     }
   }
 
   sources_[source_count_] = SourceSlot{
       .descriptor = descriptor,
       .source_instance_id = source_instance_id,
+      .preference_rank = preference_rank,
       .driver_state = DriverState::detected,
       .last_metric = {},
       .has_metric = false,
@@ -192,7 +188,7 @@ const Aggregator::SourceSlot* Aggregator::select(const CapabilityId capability,
     if (age > source.descriptor.freshness_ms) {
       continue;
     }
-    if (selected == nullptr || source.descriptor.priority > selected->descriptor.priority) {
+    if (selected == nullptr || source.preference_rank < selected->preference_rank) {
       selected = &source;
     }
   }
@@ -206,8 +202,7 @@ const Aggregator::SourceSlot* Aggregator::preferred(const CapabilityId capabilit
     if (source.descriptor.capability != capability) {
       continue;
     }
-    if (preferred_source == nullptr ||
-        source.descriptor.priority > preferred_source->descriptor.priority) {
+    if (preferred_source == nullptr || source.preference_rank < preferred_source->preference_rank) {
       preferred_source = &source;
     }
   }

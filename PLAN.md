@@ -1,9 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-08-30
+Last updated: 2026-08-31
 
-Plan status: `SGP30-TRANSIENT-NACK-01` is active; the station remains on the accepted overnight image
-while the host-side protocol/timing fix is prepared.
+Plan status: no code task is active; the guarded SGP30 image is ready for independent owner-run observation.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -25,54 +24,32 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| SGP30-TRANSIENT-NACK-01 | `in_progress` | Explain recurring SGP30 measurement NACKs and enforce every runtime-input command completion deadline |
+| CORE-AFFINITY-01 | `pending` | Explicitly place the lifetime station/main task on CPU1 while retaining the ESP-IDF Wi-Fi task on CPU0; add no project/per-sensor tasks, leave other ESP-IDF service affinities at their pinned upstream defaults unless evidence requires a change, and verify the connected target under representative concurrent load |
 | FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
 | WEB-UI-TAILWIND-DAISY-01 | `pending` | After tokens, migrate Preact styling within `DEC-164`; use the repository Web UI/QA skills |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
 
-## Active task: `SGP30-TRANSIENT-NACK-01`
-
-Requirements: DRV-007, DRV-008, DRV-011, DRV-019; DRV-026 through DRV-034; SCD4X-002; SCD30-007;
-SGP30-002, SGP30-005, SGP30-007; DIAG-019; TEST-018
-
-Depends on: `DRIVER-INPUT-APPLICATION-01`; `SENSOR-AVAILABILITY-DIAGNOSTICS-01`
-
-Objective: explain the 73 retained SGP30 measurement NACKs observed over 12 h 6 min and remove any project-owned
-command-timing violation without hiding a remaining physical or transport failure.
-
-Scope: preserve the running target unchanged; compare the pinned official SGP30/SCD4x/SCD30 command durations with
-all three runtime-input paths; enforce required post-command quiet time through each driver's existing non-blocking
-deadline; distinguish failed measurement command writes from response reads in retained common diagnostics; add fake-bus
-regressions and update the driver contract; provide one read-only host capture/monitor/compare utility for the current
-24-hour, post-fix, and final soak evidence. The utility receives its target URL, duration, interval, and output path
-explicitly, stores no deployment identity, uses monotonic host scheduling and Python's standard library, and writes
-crash-tolerant JSON lines: compact samples plus complete endpoint checkpoints at the
-start, end, and device error/state changes. Routine terminal output remains bounded. Do not add retries, blocking target
-sleeps, persistent target history, a private task, or another generic command-state framework. Do not flash until the
-current 24-hour comparison snapshot is captured.
-
-Existing-component assessment: use the pinned Sensirion implementations as timing authority. The Component Registry
-has no official Espressif SGP30 component; visible third-party wrappers do not replace the project contract. Keep
-ESP-IDF v6.0.2 `i2c_master`; retain the attempted operation above its transaction-level NACK. The private-HTTP helper
-remains dependency-free project orchestration.
-
-Acceptance: SGP30 waits the official 10 ms after a physically applied humidity word before any measurement command;
-SCD4x waits the official 1 ms after a physically applied pressure word before another command; SCD30's existing 10 ms
-deadline remains covered; unchanged inputs add no delay; command-write and response-read transport failures remain
-separately observable without increasing the fixed common error size; a host-only command captures the bounded station,
-platform, driver-input, and significant-event endpoints, monitors at a bounded caller-selected cadence/duration without
-retaining the target URL, survives interruption as valid JSON lines, and compares
-independent boot-lifetime error rates without claiming two snapshots belong to the same boot; synthetic regressions cover
-extraction, malformed input, monitoring records, and comparison; host regressions and the complete repository gate pass.
-Target validation starts only after the current comparison run is recorded.
-
-Host result: the deadline and I/O-operation contract is implemented, its fake-bus regressions pass, the Web enum has
-explicit human labels, and the complete gate passes. The reproducible capture/monitor/compare helper, its Python
-regressions, concise gate integration, and public issue-report flow are complete. Target validation remains deliberately
-pending the 24-hour snapshot.
-
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
+
+## Pending task summary: `CORE-AFFINITY-01`
+
+Requirements: ARCH-008; DRV-018; NET-001; DIAG-015; NFR-009, NFR-013, NFR-015
+
+The maintained ESP32-S3 profile shall make the existing concurrency intent explicit: the lifetime
+station/main task runs on CPU1 and remains the sole project scheduler for sensor acquisition,
+maintenance, aggregation, evaluation, driver inputs, and presentation publication, while the ESP-IDF
+Wi-Fi task remains on CPU0. The task shall not introduce another project task, a task per driver, a
+runtime affinity layer, or a claimed per-core utilization percentage. HTTP, lwIP, MQTT, event-loop,
+timer, and other ESP-IDF-owned services retain their pinned upstream affinity/default unless the pinned
+ESP-IDF source or measured target evidence identifies a concrete conflict.
+
+Acceptance shall confirm dual-core operation and the intended generated affinities, pass the ordinary
+repository/target gates, and exercise the complete connected composition with sensors, Web traffic,
+MQTT, and weather activity. Compare station-loop maximum pass/lateness and station/Web stack reserves
+with an equivalent pre-change window; investigate a material regression instead of inventing a new
+CPU-utilization target. The official implementation source is the pinned ESP-IDF Kconfig/startup and
+FreeRTOS affinity facility; no external component or custom scheduler applies.
 
 ## Blocked task summary: `REQ-I2C-01`
 

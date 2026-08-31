@@ -268,7 +268,8 @@ flowchart TD
     decision -- no --> absent[Try remaining matching providers, then report optional device absent]
     absent --> more
     decision -- yes --> create[Provider returns its statically owned ISensorDriver]
-    create --> sources[Register source descriptors in Aggregator]
+    create --> preference[Resolve each source-capability ID through ordered product preference]
+    preference --> sources[Register descriptor plus compact rank in Aggregator]
     create --> inputs[Register driver and input descriptors in DriverInputGraph]
     sources --> more{More configured endpoints?}
     inputs --> more
@@ -417,6 +418,7 @@ flowchart LR
     raw --> ingest[Aggregator::ingest once per new observation]
     health[Driver state] --> select
     ingest --> select[Aggregator::canonical per capability]
+    preference[Composition-owned source preference rank] --> select
     select --> canonical[Canonical metrics with selected-source provenance]
 
     canonical --> eval[EvaluatorPipeline]
@@ -469,7 +471,7 @@ source-specific conditioner requires a new demonstrated need and accepted contra
 The configuration registry persists and validates one complete generation; station composition decodes it and
 applies it to `AttentionEvaluator`. A changed generation clears only the evaluator's 300-bucket PM windows and
 hysteresis candidates before the next evaluation. It does not change canonical metrics, inventory-derived domain
-enablement, source priorities, or driver state. An unrelated configuration commit advances the diagnostic
+enablement, source preference, or driver state. An unrelated configuration commit advances the diagnostic
 configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
 byte-exact default and restore source.
 The shared profile identity/generation/default flag in `AttentionSnapshot` qualifies every attention-derived
@@ -485,7 +487,7 @@ The solid path is the forward measurement path. The dashed feedback edge is deli
   `applied` command or an `unchanged` no-op; only reinitialization invalidates that device-state comparison;
 - after a physical input command, the concrete driver advances its existing next-command deadline by the
   manufacturer-defined completion time; common dispatch pacing does not replace device command sequencing;
-- input application does not change source priority and does not cause recursive re-aggregation in the
+- input application does not change source preference and does not cause recursive re-aggregation in the
   same cycle;
 - an applied pressure or absolute-humidity value affects the sensor's later physical measurements;
 - a missing, rejected, stale, or failed optional input remains diagnostic and does not block acquisition.
@@ -523,8 +525,9 @@ missing/stale/rejected/failed states, adds no sensor transaction, and is neither
 
 Component names express the implemented hardware boundary. `scd4x` follows Sensirion's family taxonomy:
 one `Scd4xProvider` positively identifies SCD40/SCD41/SCD42/SCD43 at the single fixed `0x62` endpoint and
-creates one `Scd4xDriver` whose immutable variant profile supplies exact identity, provenance, evidence,
-and source priorities to the common periodic state machine. `bme280_bmp280` is instead an explicit
+creates one `Scd4xDriver` whose immutable variant profile supplies exact identity, provenance, and evidence
+to the common periodic state machine. Product composition ranks those sources separately.
+`bme280_bmp280` is instead an explicit
 combined-product component: positive chip identity selects the BME280 or BMP280 capability set, and the
 name deliberately does not imply a broader Bosch environmental-sensor family.
 
@@ -688,7 +691,7 @@ static capability catalog and are not repeated in each metric instance.
 | Stage | Kind/contract | Owner and lifetime | Meaning |
 |---|---|---|---|
 | Driver output | `MetricKind::raw`, `DriverOperationResult::metrics` | Concrete driver owns a bounded metric buffer; returned `span` is valid until its next mutating operation | One validated source measurement with acquisition time, quality, and physical-instance provenance |
-| Source selection | `CanonicalResult` / `MetricKind::canonical` | `Aggregator` owns one bounded source slot per registered source/capability | Highest-priority currently eligible source for one capability; no averaging or fusion |
+| Source selection | `CanonicalResult` / `MetricKind::canonical` | Product composition resolves ordered preferences once; `Aggregator` owns one bounded descriptor/rank slot per registered source/capability | Earliest-tier currently eligible source for one capability; no averaging or fusion |
 | Evaluation | `MetricKind::derived`, `EvaluatorPipeline::derived_outputs()` | Pipeline owns bounded workspace until its next evaluation | Absolute humidity and typed attention outputs derived from canonical/earlier derived inputs |
 | Driver feedback | `DriverInputUpdate` and `DriverInputDiagnostic` | `DriverInputGraph` owns bounded binding/pending state; driver owns its diagnostic state | Validated, paced manufacturer-supported context plus observable application state |
 | Device health | `DriverDiagnosticSnapshot`, `OperationError`, and `DiagnosticEvent` | Concrete driver owns lifecycle and optional manufacturer-status state; operation returns at most two bounded events | Typed transport/protocol/validation/lifecycle evidence and safe device-reported faults, separate from environmental quality |
@@ -912,6 +915,7 @@ because the current product has no accepted runtime substitution need at those s
 | Common lifecycle policy helper | [`firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h`](../firmware/core/enenra_core/include/enenra/core/driver_lifecycle.h) |
 | Typed maintenance capabilities, concrete-instance routing, and bounded diagnostics | [`firmware/core/enenra_core/include/enenra/core/maintenance.h`](../firmware/core/enenra_core/include/enenra/core/maintenance.h) |
 | Canonical source selection | [`firmware/core/enenra_core/include/enenra/core/aggregator.h`](../firmware/core/enenra_core/include/enenra/core/aggregator.h) |
+| Ordered product source preference and descriptor-to-rank resolution | [`firmware/main/station/source_preferences.h`](../firmware/main/station/source_preferences.h) |
 | Driver-input graph and dispatch | [`firmware/core/enenra_core/include/enenra/core/driver_input.h`](../firmware/core/enenra_core/include/enenra/core/driver_input.h) |
 | Evaluator interface and DAG | [`firmware/core/enenra_core/include/enenra/core/evaluator.h`](../firmware/core/enenra_core/include/enenra/core/evaluator.h) |
 | Absolute-humidity derivation | [`firmware/evaluators/absolute_humidity/include/enenra/evaluation/absolute_humidity.h`](../firmware/evaluators/absolute_humidity/include/enenra/evaluation/absolute_humidity.h) |
@@ -933,7 +937,7 @@ because the current product has no accepted runtime substitution need at those s
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
 | Private ESP-IDF HTTPS Open-Meteo transport adapter | [`firmware/main/platform/open_meteo_provider.cpp`](../firmware/main/platform/open_meteo_provider.cpp) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/presentation/rgb_status`](../firmware/presentation/rgb_status) |
-| Maintained target endpoint/capability composition profile | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
+| Maintained target endpoint/capability composition and source preference | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h), [`source_preferences.h`](../firmware/main/station/source_preferences.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
 | ESP-IDF NVS inventory adapter and confirmed project-partition erase | [`firmware/main/platform/inventory_nvs.h`](../firmware/main/platform/inventory_nvs.h), [`inventory_nvs.cpp`](../firmware/main/platform/inventory_nvs.cpp) |
 | ESP-IDF NVS user-configuration adapter | [`firmware/main/platform/configuration_nvs.h`](../firmware/main/platform/configuration_nvs.h), [`configuration_nvs.cpp`](../firmware/main/platform/configuration_nvs.cpp) |

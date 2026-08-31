@@ -19,13 +19,12 @@ using enenra::core::QualityReason;
 using enenra::core::SourceCapabilityDescriptor;
 using enenra::core::ValueType;
 
-[[nodiscard]] SourceCapabilityDescriptor source(const char* id, const std::uint16_t priority) {
+[[nodiscard]] SourceCapabilityDescriptor source(const char* id) {
   return SourceCapabilityDescriptor{
       .capability = CapabilityId::carbon_dioxide,
       .source_id = id,
       .value_type = ValueType::float32,
       .freshness_ms = 15'000,
-      .priority = priority,
       .evidence_id = "test",
   };
 }
@@ -50,30 +49,27 @@ using enenra::core::ValueType;
 
 TEST_CASE("aggregator validates source profiles and uniqueness") {
   Aggregator aggregator;
-  auto invalid_type = source("invalid_type", 20'000);
+  auto invalid_type = source("invalid_type");
   invalid_type.value_type = ValueType::uint32;
-  auto invalid_freshness = source("invalid_freshness", 20'000);
+  auto invalid_freshness = source("invalid_freshness");
   invalid_freshness.freshness_ms = 0;
-  CHECK_EQ(aggregator.add_source(source("invalid", 0), 1), AggregatorStatus::invalid_priority);
-  CHECK_EQ(aggregator.add_source(source("reserved", 65'535), 1),
-           AggregatorStatus::invalid_priority);
-  CHECK_EQ(aggregator.add_source(source("zero_instance", 20'000), 0),
+  CHECK_EQ(aggregator.add_source(source("zero_instance"), 0, 1),
            AggregatorStatus::invalid_source_id);
-  CHECK_EQ(aggregator.add_source(invalid_type, 1), AggregatorStatus::invalid_descriptor);
-  CHECK_EQ(aggregator.add_source(invalid_freshness, 1), AggregatorStatus::invalid_descriptor);
-  CHECK_EQ(aggregator.add_source(source("low", 30'000), 1), AggregatorStatus::ok);
-  CHECK_EQ(aggregator.add_source(source("duplicate_priority", 30'000), 2),
-           AggregatorStatus::duplicate_priority);
-  CHECK_EQ(aggregator.add_source(source("duplicate_source", 40'000), 1),
+  CHECK_EQ(aggregator.add_source(invalid_type, 1, 1), AggregatorStatus::invalid_descriptor);
+  CHECK_EQ(aggregator.add_source(invalid_freshness, 1, 1), AggregatorStatus::invalid_descriptor);
+  CHECK_EQ(aggregator.add_source(source("preferred"), 1, 0), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("duplicate_rank"), 2, 0),
+           AggregatorStatus::duplicate_preference_rank);
+  CHECK_EQ(aggregator.add_source(source("duplicate_source"), 1, 1),
            AggregatorStatus::duplicate_source);
-  CHECK_EQ(aggregator.add_source(source("high", 40'000), 2), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("fallback"), 2, 1), AggregatorStatus::ok);
   CHECK_EQ(aggregator.source_count(), 2);
 }
 
-TEST_CASE("aggregator selects highest priority and falls back on failure") {
+TEST_CASE("aggregator selects first preference and falls back on failure") {
   Aggregator aggregator;
-  CHECK_EQ(aggregator.add_source(source("low", 30'000), 1), AggregatorStatus::ok);
-  CHECK_EQ(aggregator.add_source(source("high", 40'000), 2), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("fallback"), 1, 1), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("preferred"), 2, 0), AggregatorStatus::ok);
   aggregator.set_driver_state(1, DriverState::operational);
   aggregator.set_driver_state(2, DriverState::degraded);
   CHECK_EQ(aggregator.ingest(sample(1, 800.0F, 1'000, MetricQuality::valid)), AggregatorStatus::ok);
@@ -124,7 +120,7 @@ TEST_CASE("aggregator selects highest priority and falls back on failure") {
 
 TEST_CASE("aggregator rejects invalid and out-of-order samples") {
   Aggregator aggregator;
-  CHECK_EQ(aggregator.add_source(source("source", 30'000), 1), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("source"), 1, 0), AggregatorStatus::ok);
   CHECK_EQ(aggregator.ingest(sample(2, 700.0F, 1'000, MetricQuality::valid)),
            AggregatorStatus::unknown_source);
   CHECK_EQ(aggregator.ingest(sample(1, 700.0F, 2'000, MetricQuality::valid)), AggregatorStatus::ok);
@@ -145,7 +141,7 @@ TEST_CASE("aggregator rejects invalid and out-of-order samples") {
 
 TEST_CASE("aggregator preserves producer-owned degraded accuracy classification") {
   Aggregator aggregator;
-  CHECK_EQ(aggregator.add_source(source("source", 30'000), 1), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.add_source(source("source"), 1, 0), AggregatorStatus::ok);
   aggregator.set_driver_state(1, DriverState::operational);
   CHECK_EQ(aggregator.ingest(sample(1, 3'541.34326F, 1'000, MetricQuality::degraded,
                                     QualityReason::accuracy_not_guaranteed)),

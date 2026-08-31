@@ -23,8 +23,10 @@ word changes or after `iaq_init`; equal encoded values remain successful diagnos
 - **Result and deliberate differences:** implemented commands, product-type/feature checks, outputs,
   humidity conversion, and minimum timings match the official SGP30 implementation; the 1 ms serial
   wait deliberately rounds its 500 us minimum upward, and a changed humidity word advances the shared
-  non-blocking next-command deadline by the official 10 ms before measurement can resume. SGP30 has
-  its own driver because
+  non-blocking next-command deadline by the official 10 ms before measurement can resume. The 12 ms
+  `measure_iaq` maximum becomes a 16 ms pre-command scheduler deadline so the complete command transfer
+  at the supported 10 kHz minimum and whole-millisecond timestamp truncation cannot shorten the physical
+  processing interval. SGP30 has its own driver because
   SGP40/SGP41 use different raw-signal, compensation, and gas-index contracts. Baseline persistence,
   raw-signal output, General Call reset, and production self-test remain intentionally outside PoC.
 

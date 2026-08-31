@@ -226,7 +226,6 @@ struct SourceCapabilityDescriptor {
   std::string_view source_id;
   ValueType value_type;
   MonotonicTimeMs freshness_ms;
-  std::uint16_t priority;
   std::string_view evidence_id;
 };
 

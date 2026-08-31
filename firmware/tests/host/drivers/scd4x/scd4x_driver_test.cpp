@@ -249,11 +249,11 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
     return;
   }
   CHECK_EQ(capabilities[0].capability, enenra::core::CapabilityId::carbon_dioxide);
-  CHECK_EQ(capabilities[0].priority, 30'000);
+  CHECK_EQ(capabilities[0].source_id, "scd41.carbon_dioxide");
   CHECK_EQ(capabilities[1].capability, enenra::core::CapabilityId::temperature);
-  CHECK_EQ(capabilities[1].priority, 10'000);
+  CHECK_EQ(capabilities[1].source_id, "scd41.temperature");
   CHECK_EQ(capabilities[2].capability, enenra::core::CapabilityId::relative_humidity);
-  CHECK_EQ(capabilities[2].priority, 10'000);
+  CHECK_EQ(capabilities[2].source_id, "scd41.relative_humidity");
   for (const auto& capability : capabilities) {
     const auto& catalog = enenra::core::capability_descriptor(capability.capability);
     CHECK_EQ(capability.value_type, catalog.value_type);
@@ -287,13 +287,12 @@ TEST_CASE("SCD4x provider runs every official family variant through the common 
     std::string_view model;
     std::string_view producer;
     std::string_view source_id;
-    std::uint16_t co2_priority;
   };
   constexpr auto cases = std::to_array<VariantCase>({
-      {0x0440, "SCD40", "scd40", "scd40.carbon_dioxide", 20'000},
-      {0x1440, "SCD41", "scd41", "scd41.carbon_dioxide", 30'000},
-      {0x2440, "SCD42", "scd42", "scd42.carbon_dioxide", 25'000},
-      {0x5441, "SCD43", "scd43", "scd43.carbon_dioxide", 35'000},
+      {0x0440, "SCD40", "scd40", "scd40.carbon_dioxide"},
+      {0x1440, "SCD41", "scd41", "scd41.carbon_dioxide"},
+      {0x2440, "SCD42", "scd42", "scd42.carbon_dioxide"},
+      {0x5441, "SCD43", "scd43", "scd43.carbon_dioxide"},
   });
 
   for (const auto& expected : cases) {
@@ -317,7 +316,6 @@ TEST_CASE("SCD4x provider runs every official family variant through the common 
       continue;
     }
     CHECK_EQ(driver->capabilities()[0].source_id, expected.source_id);
-    CHECK_EQ(driver->capabilities()[0].priority, expected.co2_priority);
 
     CHECK(bus.expect_write(kStart));
     CHECK_EQ(driver->start(0).status, enenra::core::OperationStatus::ok);

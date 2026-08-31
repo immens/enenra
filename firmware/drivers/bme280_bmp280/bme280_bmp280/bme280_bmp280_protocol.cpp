@@ -151,7 +151,7 @@ DecodeStatus parse_measurement(const std::span<const std::uint8_t> bytes, const 
           : 0U;
   if (measurement.pressure == 0x80000U || measurement.temperature == 0x80000U ||
       (variant == Variant::bme280 && measurement.humidity == 0x8000U)) {
-    return DecodeStatus::invalid_measurement;
+    return DecodeStatus::raw_measurement_unavailable;
   }
   return DecodeStatus::ok;
 }

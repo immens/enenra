@@ -16,6 +16,10 @@ DEFAULTS = (FIRMWARE / "sdkconfig.defaults").read_text(encoding="utf-8")
 NO_SENSORS = (FIRMWARE / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
 STATION = (FIRMWARE / "main/station/sensor_station.cpp").read_text(encoding="utf-8")
 STATION_PROFILE = (FIRMWARE / "main/station/station_profile.h").read_text(encoding="utf-8")
+SOURCE_PREFERENCES = (FIRMWARE / "main/station/source_preferences.h").read_text(encoding="utf-8")
+METRIC_CONTRACT = (
+    FIRMWARE / "core/enenra_core/include/enenra/core/metric.h"
+).read_text(encoding="utf-8")
 
 CONFIG_RE = re.compile(r"(?m)^\s*config\s+(ENENRA_DRIVER_[A-Z0-9_]+)\s*$")
 LIVE_CAPACITY_FIELDS = {
@@ -40,6 +44,19 @@ REVIEWED_REVISION_RE = re.compile(
     r"(?m)^- \*\*Reviewed revision:\*\* "
     r"(?:`[0-9a-f]{40}`|not applicable(?:\s|$))"
 )
+CAPABILITY_ENUM = re.search(
+    r"enum class CapabilityId\s*:\s*std::uint8_t\s*\{(?P<body>.*?)\};",
+    METRIC_CONTRACT,
+    re.DOTALL,
+)
+if CAPABILITY_ENUM is None:
+    raise RuntimeError("Unable to parse CapabilityId from the core metric contract")
+CAPABILITY_NAMES = {
+    name
+    for name in re.findall(r"(?m)^\s*([a-z][a-z0-9_]*)\s*(?:=\s*[^,]+)?\s*,", CAPABILITY_ENUM.group("body"))
+    if name != "count"
+}
+SOURCE_ID_RE = re.compile(r'"([a-z][a-z0-9_]*\.([a-z][a-z0-9_]*))"')
 
 
 def parse_args() -> argparse.Namespace:
@@ -143,6 +160,25 @@ def main() -> int:
                 f"firmware/main/station/station_profile.h must conditionally profile {config_token}",
                 failures,
             )
+        if config_token not in SOURCE_PREFERENCES:
+            fail(
+                f"firmware/main/station/source_preferences.h must conditionally rank {config_token}",
+                failures,
+            )
+        source_ids = {
+            source_id
+            for source_id, capability in SOURCE_ID_RE.findall(production_text)
+            if capability in CAPABILITY_NAMES
+        }
+        if not source_ids:
+            fail(f"{directory.relative_to(ROOT)} must declare at least one source capability", failures)
+        for source_id in sorted(source_ids):
+            if SOURCE_PREFERENCES.count(f'"{source_id}"') != 1:
+                fail(
+                    "firmware/main/station/source_preferences.h must contain "
+                    f"{source_id} exactly once",
+                    failures,
+                )
 
         registration_headers = sorted(
             (directory / "include/enenra/sensors").glob("*_registration.h")

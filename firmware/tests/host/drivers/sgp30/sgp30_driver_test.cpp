@@ -213,7 +213,8 @@ TEST_CASE("SGP30 provider positively identifies serial and feature set") {
   CHECK_EQ(driver->capabilities().size(), 2);
   CHECK_EQ(driver->capabilities()[0].capability, CapabilityId::total_volatile_organic_compounds);
   CHECK_EQ(driver->capabilities()[1].capability, CapabilityId::equivalent_carbon_dioxide);
-  CHECK_EQ(driver->capabilities()[0].priority, 30'000);
+  CHECK_EQ(driver->capabilities()[0].source_id, "sgp30.total_volatile_organic_compounds");
+  CHECK_EQ(driver->capabilities()[1].source_id, "sgp30.equivalent_carbon_dioxide");
   CHECK_EQ(driver->capabilities()[0].freshness_ms, 4'000);
   CHECK_EQ(driver->input_descriptors().size(), 1);
   CHECK_EQ(driver->input_descriptors()[0].capability, CapabilityId::absolute_humidity);
@@ -276,7 +277,7 @@ TEST_CASE("SGP30 keeps fifteen accepted initialization samples out of canonical 
   CHECK_EQ(operation.metrics[0].value.uint32_value, 12);
   CHECK_EQ(operation.metrics[1].value.uint32_value, 450);
   CHECK_EQ(driver->state(), DriverState::operational);
-  CHECK_EQ(driver->diagnostics().last_success_ms, 16'012);
+  CHECK_EQ(driver->diagnostics().last_success_ms, 16'016);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -322,6 +323,33 @@ TEST_CASE("SGP30 attributes a measurement response NACK to the read transaction"
   CHECK_EQ(response.events[0].error.operation, IoOperation::read);
   CHECK_EQ(response.events[0].error.detail, kNativeNackDetail);
   CHECK_EQ(driver->diagnostics().last_error.operation, IoOperation::read);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SGP30 waits through the guarded measurement response deadline") {
+  enenra::sensors::Sgp30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kIaqInitCommand));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kMeasureCommand));
+  const DriverOperationResult command = driver->service(1'000);
+  CHECK_EQ(command.status, OperationStatus::pending);
+  CHECK_EQ(command.next_action_ms, 1'016);
+
+  const DriverOperationResult too_early = driver->service(1'015);
+  CHECK_EQ(too_early.status, OperationStatus::pending);
+  CHECK_EQ(too_early.next_action_ms, 1'016);
+
+  CHECK(bus.expect_read(std::array<std::uint16_t, 2>{400, 0}));
+  const DriverOperationResult response = driver->service(1'016);
+  CHECK_EQ(response.status, OperationStatus::ok);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -438,7 +466,7 @@ TEST_CASE("SGP30 honors the humidity command completion time before measuring") 
   CHECK(bus.expect_write(kMeasureCommand));
   const DriverOperationResult command = driver->service(1'005);
   CHECK_EQ(command.status, OperationStatus::pending);
-  CHECK_EQ(command.next_action_ms, 1'017);
+  CHECK_EQ(command.next_action_ms, 1'021);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

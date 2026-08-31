@@ -305,8 +305,8 @@ so acquisition started without a persistent write or configuration repair.
 Canonical BME280 pressure around 986.5 hPa was applied through the common driver-input graph to both
 SCD41 and SCD30. Early SCD30 frames, including approximately 463 ppm CO2, 28.84 degrees C, and 37.36% RH,
 were retained only as raw `degraded/warming_up` diagnostics. After the 120-second gate, SCD30 entered
-`operational`; valid values around 447-449 ppm became canonical CO2 because its fixed priority 40000
-outranks SCD41 priority 30000. BME280 remained canonical for temperature and relative humidity. No SCD30
+`operational`; valid values around 447-449 ppm became canonical CO2 because the maintained product order
+prefers SCD30 over SCD41. BME280 remained canonical for temperature and relative humidity. No SCD30
 acquisition, input-application, or recovery error occurred during the observed run. This proves the
 selected endpoint transport, identity, input, lifecycle, and priority route; it does not establish final
 populated-bus recovery, long-duration stability, or sensor/assembled-device accuracy.
@@ -385,6 +385,30 @@ physical SGP30 humidity command requires 10 ms completion time, but the running 
 deadline inside that interval. The same host audit found a missing one-millisecond SCD4x pressure-command exclusion and
 confirmed SCD30's existing 10 ms exclusion. The target remained on the pre-fix image for a 24-hour comparison; therefore
 this evidence motivates the host correction but does not yet validate it on hardware or prove every NACK had this cause.
+
+The same unchanged image reached 24 h 2 min on 2026-08-31 with all five drivers operational. SGP30 retained 174
+recovered measurement NACKs (7.240/h); SCD30, SCD41, and SPS30 retained zero acquisition errors. BME280 changed from
+zero errors at the 12 h 6 min checkpoint to 50 `invalid_measurement` results (2.080/h), including bounded recovery
+episodes. The event ring retained 32 of 91 significant events, while the common boot-lifetime counters preserved the
+complete totals. Internal-heap low water was 131,823 bytes, station-pass maximum 46,484 us, and maximum scheduler
+lateness 38 ms. This pre-fix evidence neither identifies the SGP30 NACK phase nor distinguishes a Bosch raw-unavailable
+sentinel from compensated-domain rejection because the running image predates those diagnostic fields. It motivates the
+12 ms Bosch conversion guard and split sentinel status accepted in `DEC-165`; only a subsequent independent run can
+test whether either timing correction changes the corresponding boot-lifetime rate.
+
+The corrected runtime-input/transport image was then observed for about 56 minutes before the intended long run was
+stopped. SGP30 retained nine recovered `nack/measurement/read` acquisition errors while remaining operational; all
+physical absolute-humidity applications reported success, and the other four drivers retained zero acquisition errors.
+This localizes the residual error to the `measure_iaq` response boundary rather than the preceding humidity command.
+The image used an exact 12 scheduler-ms response deadline even though the timestamp is truncated and captured before
+the I2C command transfer. `DEC-167` therefore adds a bounded guard; the short observation motivates that correction but
+does not yet validate it.
+
+The first external-power run of the guarded `Aug 31 2026 11:26:25` image recorded another recovered
+`nack/measurement/read` at uptime 207.437 seconds. SGP30 remained operational, the next measurement succeeded, no other
+driver acquired an error, and retained humidity applications were not adjacent to the event. The 16 ms guard therefore
+fixes the scheduler-boundary violation but does not eliminate the physical NACK class. The run remains useful for a
+comparable 24-hour rate; further changes require an isolated transport/hardware A/B rather than another assumed delay.
 
 ## Next bring-up sequence
 

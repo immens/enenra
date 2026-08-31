@@ -37,7 +37,8 @@ Before implementing or materially changing a driver:
    copied/adapted material still requires license retention and `THIRD_PARTY_NOTICES.md`.
 4. Add protocol vectors and negative cases from independently usable published evidence without copying
    test code blindly. The project still owns positive discovery, non-blocking lifecycle, fixed storage,
-   capability/priority mapping, input contracts, diagnostics, and error semantics.
+   capability/source-ID mapping, input contracts, diagnostics, and error semantics. Product preference is
+   reviewed separately in station composition.
 
 Component taxonomy follows the manufacturer's current product-family classification rather than the
 project's current SRS subset. A family component may therefore begin with one supported model, but it
@@ -59,7 +60,7 @@ Instead, validation remains linear:
 
 1. Every driver has deterministic host protocol/provider/driver tests through the common contracts.
 2. The default target profile builds all currently maintained drivers together, catching integration,
-   priority, registration, symbol, and resource interactions.
+   source-preference mapping, registration, symbol, and resource interactions.
 3. The no-sensors target profile disables all optional drivers and proves source/image exclusion.
 4. `tools/check-driver-integration.py` discovers every driver component and rejects a missing Kconfig
    selection, capacity metadata family, source gate, registration seam/call, profile entry, host-test
@@ -81,12 +82,12 @@ family therefore requires no model-specific composition expression and cannot di
 
 | Location | Required change | Enforced by |
 |---|---|---|
-| `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, priorities, timing, failure, maintenance, and verification boundary before implementation | Project review |
+| `docs/SRS.md`, `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md` | Accept model behavior, capability/input descriptors, product source preference, timing, failure, maintenance, and verification boundary before implementation | Project review |
 | `firmware/drivers/<family>/Kconfig` | Declare exactly one positive `ENENRA_DRIVER_*` flag, hidden conditional `ENENRA_CAPACITY_<FAMILY>_{PROVIDERS,INSTANCES,ENDPOINTS,SOURCES,INPUTS}` values that become zero when disabled, and unconditional `ENENRA_CAPACITY_<FAMILY>_INVENTORY_DEVICES` retained for accepted-inventory compatibility | Driver-integration check and target-profile build |
 | `firmware/drivers/<family>/CMakeLists.txt` | Gate private source directories with that exact `CONFIG_ENENRA_DRIVER_*`; keep public registration headers available | Driver-integration check plus target builds |
 | `firmware/drivers/<family>/include/enenra/sensors/*_registration.h` | Expose exactly one narrow `register_*_provider(SensorProviderRegistry&)` seam; do not expose the concrete driver | Driver-integration check |
 | `firmware/drivers/<family>/<family>/` | Keep private protocol, provider, and runtime implementation together; use `.h`; retain fixed ownership and no recurring allocation; separate hard protocol/admissible-domain failures from accepted manufacturer accuracy/performance caveats; assign initial metric quality in the driver; for a polled ready flag, retain normal ready=false semantics only through the manufacturer/SRS-owned no-progress deadline and then enter lifecycle policy with a specific status and retained `readiness` context; for each runtime input, compare the encoded device value, report `unchanged` without a command, preserve last physical application evidence, invalidate the comparison after reinitialization, and advance the existing non-blocking next-command deadline by every manufacturer-required post-command completion time after a physical write; map every known failure to a specific common status and operation context; propagate the fixed-size attempted I/O operation and native bus detail whenever a runtime transport failure enters lifecycle policy; expose a safe manufacturer status register through the common device-status snapshot when available; advertise only accepted maintenance operations and keep their non-blocking state/result in the common diagnostic; statically assert capacity metadata against provider/endpoint/capability/input descriptors | Driver-integration check, compiler, embedded policy, format, static analysis, host tests |
-| `firmware/main/station/sensor_station.cpp` and `station_profile.h` | Under the same `CONFIG_ENENRA_DRIVER_*`, include/call the registration seam and add the current board-profile discovery endpoint and fixed bus profile. Do not add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; target/default hardware review for discovery/profile |
+| `firmware/main/station/sensor_station.cpp`, `station_profile.h`, and `source_preferences.h` | Under the same `CONFIG_ENENRA_DRIVER_*`, include/call the registration seam, add the current board-profile discovery endpoint/fixed bus profile, and insert every source-capability ID in the single ordered product-preference catalogue. Do not put preference back in driver descriptors or add model branches to aggregation, input delivery, evaluation, or presentation | Driver-integration check for include/call; catalogue host tests and runtime missing-mapping rejection; target/default hardware review for discovery/profile |
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
 | `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, cadence/command-completion/freshness/tolerated-error/recovery consistency, normal ready=false behavior through the exact no-progress boundary and recovery after the configured consecutive overdue misses, current-error clearing without erasing boot-lifetime acquisition evidence, non-zero fake native transport-detail and write/read attribution retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping including changed-write/unchanged-no-write/reinitialization reapply/post-write quiet time, exact advertised maintenance success/busy/unavailable/failure/timeout behavior or empty-span rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
@@ -106,7 +107,8 @@ second manual list.
 2. Create the component, positive flag, six capacity-metadata entries, public registration interface, private
    implementation and metadata assertions, README, and any required third-party attribution.
 3. Add the conditional registration/discovery entry in `firmware/main/station/sensor_station.cpp`, the
-   endpoint/bus profile in `station_profile.h`, and explicit default/
+   endpoint/bus profile in `station_profile.h`, every source-capability pair at its product position in
+   `source_preferences.h`, and explicit default/
    no-sensors selections.
 4. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
    non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, exact advertised

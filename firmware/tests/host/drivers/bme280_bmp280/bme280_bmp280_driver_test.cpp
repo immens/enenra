@@ -223,11 +223,50 @@ TEST_CASE("BME280 driver emits the accepted three-capability forced-mode sample"
   CHECK_EQ(result.metrics[0].quality, enenra::core::MetricQuality::valid);
   CHECK(result.metrics[2].value.float32_value > 1'006.0F);
   CHECK(result.metrics[2].value.float32_value < 1'007.0F);
+  CHECK_EQ(driver->timing_profile().readiness_poll_ms, 12);
   CHECK_EQ(driver->timing_profile().expected_update_ms, 1'000);
   CHECK_EQ(driver->timing_profile().warmup_ms, 0);
   CHECK_EQ(driver->timing_profile().consecutive_errors_before_recovery, 3);
   CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::forced_recalibration, 0),
            enenra::core::OperationStatus::unsupported);
+}
+
+TEST_CASE("BME280 driver reports a raw unavailable sentinel separately") {
+  enenra::sensors::Bme280Bmp280Provider provider;
+  ScriptedBus bus;
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+
+  const std::array<std::uint8_t, 7> humidity_calibration{0x6A, 0x01, 0x00, 0x14, 0x2E, 0x03, 0xE2};
+  const std::array<std::uint8_t, 8> unavailable{0x80, 0x00, 0x00, 0x80, 0x00, 0x00, 0x80, 0x00};
+  CHECK(bus.expect_write(0x76, 0xE0, 0xB6));
+  CHECK(bus.expect_read(0x76, 0x88, calibration_bytes()));
+  CHECK(bus.expect_read(0x76, 0xE1, humidity_calibration));
+  CHECK(bus.expect_write(0x76, 0xF2, 0x01));
+  CHECK(bus.expect_write(0x76, 0xF5, 0x00));
+  CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+  CHECK(bus.expect_read(0x76, 0xF7, unavailable));
+
+  enenra::core::DriverOperationResult result = driver->start(0);
+  for (std::size_t step = 0; step < 4; ++step) {
+    result = driver->service(result.next_action_ms);
+  }
+  const enenra::core::MonotonicTimeMs triggered_ms = result.next_action_ms;
+  result = driver->service(result.next_action_ms);
+  CHECK_EQ(result.next_action_ms, triggered_ms + 12);
+  result = driver->service(result.next_action_ms);
+
+  CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().last_acquisition_error.status,
+           enenra::core::OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().last_acquisition_error.context,
+           enenra::core::OperationContext::measurement);
+  CHECK_EQ(driver->diagnostics().acquisition_error_count, 1);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
 }
 
 TEST_CASE("BMP280 driver never exposes or emits humidity") {

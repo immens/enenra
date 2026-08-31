@@ -321,7 +321,12 @@ def parse_device(value: Any, index: int) -> DeviceEvidence:
         last = require_object(last_acquisition, f"station.devices[{index}].last_acquisition_error")
         last_status = require_string(last.get("status"), "last acquisition status")
         last_context = require_string(last.get("context"), "last acquisition context")
-        last_io_operation = require_string(last.get("io_operation"), "last acquisition I/O operation")
+        operation = last.get("io_operation")
+        last_io_operation = (
+            "unavailable"
+            if operation is None
+            else require_string(operation, "last acquisition I/O operation")
+        )
         last_detail = require_integer(last.get("detail"), "last acquisition detail")
         last_occurred_ms = require_integer(last.get("occurred_ms"), "last acquisition time")
     return DeviceEvidence(

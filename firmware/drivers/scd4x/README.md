@@ -10,16 +10,17 @@ provider registry matches devices and creates drivers.
 The provider masks the official variant response with `0xF000` and accepts exactly the family identifiers
 below. Only one device can occupy the maintained non-multiplexed `0x62` endpoint.
 
-| Model | Variant field | CO2 priority | Performance evidence |
-|---|---:|---:|---|
-| SCD40 | `0x0000` | 20000 | Current SCD4x datasheet v1.7 |
-| SCD41 | `0x1000` | 30000 | Current SCD4x datasheet v1.7; physically verified |
-| SCD42 | `0x2000` | 25000 | Legacy SCD42 datasheet v1 plus current official embedded implementation |
-| SCD43 | `0x5000` | 35000 | Current SCD4x datasheet v1.7 |
+| Model | Variant field | Performance evidence |
+|---|---:|---|
+| SCD40 | `0x0000` | Current SCD4x datasheet v1.7 |
+| SCD41 | `0x1000` | Current SCD4x datasheet v1.7; physically verified |
+| SCD42 | `0x2000` | Legacy SCD42 datasheet v1 plus current official embedded implementation |
+| SCD43 | `0x5000` | Current SCD4x datasheet v1.7 |
 
-Every variant uses priority 10000 for temperature and relative humidity. Those equal priorities are
-safe because one provider owns one fixed address and can instantiate only one variant. SCD30 remains a
-separate family/provider and keeps the higher CO2 priority 40000.
+The driver descriptors contain no product preference. The ordered station catalogue ranks SCD43 before
+SCD41 before SCD42 before SCD40 for CO2, below SCD30, and declares all mutually exclusive SCD4x
+temperature alternatives equivalent, as it does their relative-humidity alternatives. The shared tier is
+safe because one provider owns one fixed address and can instantiate only one variant.
 
 The provider uses CRC-checked variant, serial, and ASC queries before creating a driver. The driver
 runs standard periodic mode with one-second readiness checks, five-second expected updates,
@@ -57,7 +58,7 @@ calibration, ASC change, or sensor-persistent write.
 | Static provider registration | `ARCH-004`, `ARCH-006`, `ARCH-007`, `ARCH-009`, `ARCH-010`, `DISC-001`–`DISC-004`, `DRV-013`, `DRV-014`, `DRV-016`–`DRV-023`, `DRV-025`, `TEST-002`, `TEST-009`, `SCD4X-001` | `sensor_registry_test`, the real family registry case in `scd4x_driver_test`, default/no-sensors build graphs, and the target composition path |
 | Driver contract and lifecycle | `DRV-001`–`DRV-004`, `DRV-007`–`DRV-025`, `SCD41-001`–`SCD41-006`, `SCD4X-002`, `DATA-001`–`DATA-023` | Fake-I2C all-variant periodic acquisition plus lifecycle, timing, CRC/range, recovery, capacity, maintenance, and shutdown cases in `scd4x_driver_test` |
 | Canonical pressure input | `DRV-026`–`DRV-035`, `SCD41-007`, `SCD4X-002`, `DATA-024`, `DATA-025`, `MEAS-006`–`MEAS-010`, `DIAG-012`, `TEST-018` | Fake-I2C command/CRC, eligibility, pacing, coalescing, provenance, one-millisecond post-write exclusion, and failure cases plus selected SCD41 hardware applications at the 60-second cadence |
-| Canonical selection | `AGG-001`–`AGG-012` | Deterministic priority, eligibility, provenance, fallback/failback, and stale-history cases in `enenra_pipeline_test` |
+| Canonical selection | `AGG-001`–`AGG-012` | Deterministic composition preference, eligibility, provenance, fallback/failback, and stale-history cases in `enenra_pipeline_test` and `source_preferences_test` |
 | Derived attention | `EVAL-001`–`EVAL-013`, applicable CO2/comfort portions of `AQI-001`–`AQI-018` | Evaluator DAG and exact attention boundary/hysteresis/quality/action cases in `enenra_pipeline_test` |
 | End-to-end test on hardware | `ARCH-001`, `ARCH-002`, `ARCH-006`, `ARCH-007`, `ARCH-013`, `DIAG-002`, `DIAG-004`, `DIAG-009` | ESP-IDF v6.0.2 target build plus uninterrupted hardware stream through the 120-second warm-up transition |
 

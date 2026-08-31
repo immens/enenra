@@ -341,11 +341,11 @@ measured decision, hash/license review, and the full repository gate.
 - Measurements, the optional fixed 24-hour trend ring, text logs, and diagnostic events remain volatile
   and are never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
   interrupted transaction selects either the previous or new complete generation after reboot.
-- The public source descriptor uses the SRS `uint16` priority contract, keeps capability metadata separate
-  from source freshness/performance evidence, and compares priorities only within one capability. Concrete
-  producers own device-specific admissible domains and initial quality rather than exposing numeric ranges
-  for the aggregator to reapply. `0` and `65535` are invalid sentinels; maintained-profile values come from
-  SRS section 7.4 and are not compacted when a driver is disabled.
+- The public source descriptor contains producer facts only: source/capability identity, value type,
+  freshness, and performance evidence. Concrete producers own device-specific admissible domains and
+  initial quality rather than exposing numeric ranges for the aggregator to reapply. Product composition
+  owns one ordered preference catalogue per capability and resolves the enabled table once to compact
+  private ordinals; those ordinals are neither driver metadata nor stable/persisted/public values.
 - The first concrete interface implementation shall include a reusable conformance fixture. A driver is not conforming merely because it builds or returns measurements from real hardware.
 - The Bosch BME280/BMP280 component keeps the project driver/provider boundary and adapts the
   manufacturer SensorAPI's BSD-3-Clause integer compensation formulas as reviewed project-owned protocol

@@ -146,13 +146,11 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
      .source_id = "test.temperature",
      .value_type = core::ValueType::float32,
      .freshness_ms = 5'000U,
-     .priority = 100,
      .evidence_id = "test"},
     {.capability = core::CapabilityId::relative_humidity,
      .source_id = "test.humidity",
      .value_type = core::ValueType::float32,
      .freshness_ms = 5'000U,
-     .priority = 100,
      .evidence_id = "test"},
 }};
 

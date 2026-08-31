@@ -30,7 +30,10 @@ constexpr core::MonotonicTimeMs kSerialDelayMs = 1;
 constexpr core::MonotonicTimeMs kFeatureDelayMs = 10;
 constexpr core::MonotonicTimeMs kIaqInitDelayMs = 10;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
-constexpr core::MonotonicTimeMs kMeasurementDelayMs = 12;
+// The service timestamp precedes the command transfer. Cover the documented 12 ms processing
+// maximum, the complete two-byte command at the supported 10 kHz minimum, and whole-millisecond
+// truncation.
+constexpr core::MonotonicTimeMs kMeasurementDelayMs = 16;
 constexpr core::MonotonicTimeMs kHumidityCommandDelayMs = 10;
 constexpr core::MonotonicTimeMs kSourceFreshnessMs = 4'000;
 constexpr core::MonotonicTimeMs kHumidityMaximumAgeMs = 3'000;
@@ -57,7 +60,6 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
         .source_id = "sgp30.total_volatile_organic_compounds",
         .value_type = core::ValueType::uint32,
         .freshness_ms = kSourceFreshnessMs,
-        .priority = 30'000,
         .evidence_id = "sensirion_sgp30_datasheet_v1",
     },
     {
@@ -65,7 +67,6 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
         .source_id = "sgp30.equivalent_carbon_dioxide",
         .value_type = core::ValueType::uint32,
         .freshness_ms = kSourceFreshnessMs,
-        .priority = 30'000,
         .evidence_id = "sensirion_sgp30_datasheet_v1",
     },
 });

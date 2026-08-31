@@ -54,7 +54,7 @@ registry используется локальным UI, LAN Web и captive acce
 system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT,
 timezone/time и display. Одна active evaluator-profile generation, её bounds, cross-field validation и
 live/reset semantics закрыты в `DEC-156`. Build-time source
-priorities, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
+source preference, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
 defaults. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation

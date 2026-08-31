@@ -10,8 +10,8 @@ provider registry, static driver storage, input graph, scheduling, aggregation, 
 default reference profile registers and schedules this component; the no-sensors profile excludes it.
 
 Selected-hardware evidence positively identified the current breakout as BME280 chip ID `0x60` at
-`0x76`, observed its transition to `operational`, selected its temperature/humidity/pressure outputs by
-fixed priority, and supplied canonical pressure to SCD41. This does not close the final all-address I2C
+`0x76`, observed its transition to `operational`, selected its temperature/humidity/pressure outputs through
+the composition-owned per-capability preference, and supplied canonical pressure to SCD41. This does not close the final all-address I2C
 discovery/electrical/recovery contract or establish assembled-device accuracy.
 
 Compensation formulas are adapted from Bosch Sensortec's maintained BME280 SensorAPI under its
@@ -35,6 +35,10 @@ humidity path.
   Sensortec's verified GitHub organization during this audit.
 - **Result and deliberate differences:** BME280 calibration/compensation formulas and register semantics
   match the official SensorAPI, while BMP280 reuses only the datasheet-compatible shared temperature and
-  pressure path. The project treats out-of-range/sentinel samples as invalid instead of publishing a
-  clamped value, uses fixed injected I2C/state-machine ownership, and derives explicit fallback identity
-  because neither device exposes a manufacturer serial number.
+  pressure path. The selected x1/x1/x1 profile uses a 12 ms scheduler deadline: Bosch calculates a 9.3 ms
+  maximum, and the extra whole-millisecond guard guarantees at least 11 ms across Enenra's millisecond
+  timestamp truncation without another recurring status read. A documented raw unavailable sentinel is
+  reported as `not_ready` in measurement context, while compensated-domain failures remain
+  `invalid_measurement`; neither is clamped, hidden, or silently retried. The driver uses fixed injected
+  I2C/state-machine ownership and derives explicit fallback identity because neither device exposes a
+  manufacturer serial number.

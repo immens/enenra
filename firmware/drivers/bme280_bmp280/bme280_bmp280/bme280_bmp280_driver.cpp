@@ -26,7 +26,9 @@ constexpr std::uint8_t kHumidityOversampling1 = 0x01;
 constexpr std::uint8_t kFilterOff = 0x00;
 constexpr std::uint8_t kForcedTemperaturePressureOversampling1 = 0x25;
 constexpr core::MonotonicTimeMs kStartupDelayMs = 2;
-constexpr core::MonotonicTimeMs kMeasurementDelayMs = 10;
+// Bosch calculates 9.3 ms for the selected x1/x1/x1 conversion. Twelve scheduler
+// milliseconds guarantee at least 11 ms after millisecond timestamp truncation.
+constexpr core::MonotonicTimeMs kMeasurementDelayMs = 12;
 constexpr core::MonotonicTimeMs kCadenceMs = 1'000;
 constexpr core::MonotonicTimeMs kFreshnessMs = 3'000;
 constexpr core::DriverTimingProfile kTimingProfile{
@@ -41,17 +43,17 @@ constexpr core::DriverTimingProfile kTimingProfile{
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, 0x76}, {0, 0x77}});
 constexpr auto kBmeCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::temperature, "bme280.temperature", core::ValueType::float32, kFreshnessMs,
-     50'000, "bosch_bme280_datasheet"},
+     "bosch_bme280_datasheet"},
     {core::CapabilityId::relative_humidity, "bme280.relative_humidity", core::ValueType::float32,
-     kFreshnessMs, 50'000, "bosch_bme280_datasheet"},
+     kFreshnessMs, "bosch_bme280_datasheet"},
     {core::CapabilityId::atmospheric_pressure, "bme280.atmospheric_pressure",
-     core::ValueType::float32, kFreshnessMs, 30'000, "bosch_bme280_datasheet"},
+     core::ValueType::float32, kFreshnessMs, "bosch_bme280_datasheet"},
 });
 constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::temperature, "bmp280.temperature", core::ValueType::float32, kFreshnessMs,
-     20'000, "bosch_bmp280_datasheet"},
+     "bosch_bmp280_datasheet"},
     {core::CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure",
-     core::ValueType::float32, kFreshnessMs, 40'000, "bosch_bmp280_datasheet"},
+     core::ValueType::float32, kFreshnessMs, "bosch_bmp280_datasheet"},
 });
 
 #if defined(ESP_PLATFORM)
@@ -114,6 +116,8 @@ static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
       return core::OperationStatus::response_size_mismatch;
     case bme280_bmp280::DecodeStatus::invalid_calibration:
       return core::OperationStatus::configuration_mismatch;
+    case bme280_bmp280::DecodeStatus::raw_measurement_unavailable:
+      return core::OperationStatus::not_ready;
     case bme280_bmp280::DecodeStatus::invalid_measurement:
       return core::OperationStatus::invalid_measurement;
   }

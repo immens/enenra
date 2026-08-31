@@ -62,7 +62,7 @@ adaptive algorithm state, and maintenance progress are not planned persistent da
 require a new product decision rather than an implementation convenience.
 
 - Replace the PoC SGP30 profile with an SGP41 profile, including VOC/NOx Gas Index processing, cadence,
-  temperature/humidity input, lifecycle, evaluator semantics, and source priority.
+  temperature/humidity input, lifecycle, evaluator semantics, and source preference.
 - Add manual SPS30/SEN5x fan cleaning or automatic-cleaning interval control only if continuous internal
   manufacturer cleaning proves insufficient for the selected operating/power profile.
 - Add opt-in manufacturer self-tests only as explicit assembly/service diagnostics with exact duration,

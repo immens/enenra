@@ -51,11 +51,11 @@ constexpr core::DriverTimingProfile kTimingProfile{
 constexpr auto kEndpoints = std::to_array<core::ProbeEndpoint>({{0, kSensorAddress}});
 constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
     {core::CapabilityId::carbon_dioxide, "scd30.carbon_dioxide", core::ValueType::float32,
-     kFreshnessMs, 40'000, "sensirion_scd30_datasheet_v1"},
+     kFreshnessMs, "sensirion_scd30_datasheet_v1"},
     {core::CapabilityId::temperature, "scd30.temperature", core::ValueType::float32, kFreshnessMs,
-     30'000, "sensirion_scd30_datasheet_v1"},
+     "sensirion_scd30_datasheet_v1"},
     {core::CapabilityId::relative_humidity, "scd30.relative_humidity", core::ValueType::float32,
-     kFreshnessMs, 30'000, "sensirion_scd30_datasheet_v1"},
+     kFreshnessMs, "sensirion_scd30_datasheet_v1"},
 });
 
 constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{

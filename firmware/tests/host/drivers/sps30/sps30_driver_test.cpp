@@ -233,7 +233,6 @@ TEST_CASE("SPS30 provider positively identifies product and serial") {
   CHECK_EQ(driver->capabilities()[1].capability, CapabilityId::pm_mass_concentration_2_5);
   CHECK_EQ(driver->capabilities()[3].capability, CapabilityId::pm_mass_concentration_10);
   CHECK_EQ(driver->capabilities()[9].capability, CapabilityId::typical_particle_size);
-  CHECK_EQ(driver->capabilities()[0].priority, 30'000);
   CHECK_EQ(driver->capabilities()[0].freshness_ms, 3'000);
   CHECK(driver->input_descriptors().empty());
   CHECK_EQ(driver->maintenance_operations().size(), 1U);

@@ -54,6 +54,7 @@
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
+#include "station/source_preferences.h"
 #include "station/station_profile.h"
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
 #include "enenra/sensors/bme280_bmp280_registration.h"
@@ -711,8 +712,15 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 [[nodiscard]] bool configure_aggregator(core::Aggregator& aggregator,
                                         const core::ISensorDriver& driver) noexcept {
   for (const core::SourceCapabilityDescriptor& capability : driver.capabilities()) {
+    const auto preference_rank =
+        profile::source_preference_rank(capability.capability, capability.source_id);
+    if (!preference_rank.has_value()) {
+      ESP_LOGE(kAggregatorLogTag, "Missing source preference for %.*s",
+               static_cast<int>(capability.source_id.size()), capability.source_id.data());
+      return false;
+    }
     const core::AggregatorStatus status =
-        aggregator.add_source(capability, driver.identity().instance_id);
+        aggregator.add_source(capability, driver.identity().instance_id, *preference_rank);
     if (status != core::AggregatorStatus::ok) {
       ESP_LOGE(kAggregatorLogTag, "Invalid source profile for %.*s: status=%u",
                static_cast<int>(core::to_string(capability.capability).size()),

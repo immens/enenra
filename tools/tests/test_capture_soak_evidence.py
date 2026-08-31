@@ -142,6 +142,20 @@ class SoakEvidenceTest(unittest.TestCase):
         self.assertEqual(summary.devices[0].last_io_operation, "write")
         self.assertEqual(SOAK.error_rate(summary.devices[0], summary.uptime_ms), 6.0)
 
+    def test_summary_marks_pre_operation_contract_as_unavailable(self) -> None:
+        bundle = fixture_bundle(errors=6, occurred_ms=3_500_000)
+        station = bundle["payloads"]["station"]
+        assert isinstance(station, dict)
+        devices = station["devices"]
+        assert isinstance(devices, list)
+        last_error = devices[0]["last_acquisition_error"]
+        assert isinstance(last_error, dict)
+        del last_error["io_operation"]
+
+        summary = SOAK.summarize(bundle)
+
+        self.assertEqual(summary.devices[0].last_io_operation, "unavailable")
+
     def test_malformed_bundle_is_rejected(self) -> None:
         with self.assertRaisesRegex(SOAK.EvidenceError, "bundle.payloads"):
             SOAK.summarize({"kind": SOAK.BUNDLE_KIND, "captured_at_utc": "now"})

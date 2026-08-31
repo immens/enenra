@@ -19,7 +19,6 @@ using namespace enenra::core;
       .source_id = source_id,
       .value_type = metadata.value_type,
       .freshness_ms = 1000,
-      .priority = 10'000,
       .evidence_id = "test",
   };
 }
