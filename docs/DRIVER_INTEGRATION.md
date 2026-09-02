@@ -49,6 +49,14 @@ a family absent from manufacturer taxonomy; such a component lists the supported
 family-level protocol helper may coexist with a model-specific provider without registering the other
 family variants.
 
+When the official protocol exposes no variant identity and the enumerated variants differ only in a
+specification that Enenra does not represent or use, the component may intentionally collapse them to one
+family-level runtime model and source contract. The SRS and component README must record the supported
+variants, the reviewed differences, why none changes capabilities, admissible domains, quality, timing,
+lifecycle, maintenance, inputs, persistence, or product preference, and that firmware does not claim to
+identify the physical accuracy variant. Do not add a user setting or hardware-profile assertion solely to
+manufacture an exact model label that has no behavioral consequence.
+
 User-invokable maintenance is opt-in per operation, not implied by implementing `ISensorDriver::maintain()`.
 A driver advertises only operations separately accepted by the SRS and manufacturer audit. For each advertised
 operation, its README and tests must fix valid lifecycle/mode prerequisites, acquisition exclusion, timing/deadline,
@@ -91,6 +99,7 @@ family therefore requires no model-specific composition expression and cannot di
 | `firmware/sdkconfig.defaults` | Explicitly enable the driver when it belongs to the maintained default profile | Driver-integration check and default build |
 | `firmware/profiles/no-sensors.sdkconfig.defaults` | Explicitly disable the driver | Driver-integration check and no-sensors build |
 | `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, cadence/command-completion/freshness/tolerated-error/recovery consistency, normal ready=false behavior through the exact no-progress boundary and recovery after the configured consecutive overdue misses, current-error clearing without erasing boot-lifetime acquisition evidence, non-zero fake native transport-detail and write/read attribution retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping including changed-write/unchanged-no-write/reinitialization reapply/post-write quiet time, exact advertised maintenance success/busy/unavailable/failure/timeout behavior or empty-span rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
+| `firmware/web/src/presentation.ts` | Add an explicit human-facing label for every project-owned driver family/model identifier exposed by the Web API when acronym/case/punctuation cannot be recovered generically. Keep the machine identifier unchanged; the generic formatter is only a fallback for extensible technical diagnostics, not the authority for known product vocabulary | Web type/build check and target browser QA |
 | `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, official implementation/revision audit or explicit absence, compared surface, deliberate differences, manufacturer-code provenance, supported family variants, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
 | Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
@@ -115,8 +124,10 @@ second manual list.
    maintenance behavior or empty-span rejection, and either the safe manufacturer status/error path or evidence
    that automatic status/self-test access is unsupported or disruptive. A periodic status path must also prove its
    exact bounded cadence, acquisition/lifecycle isolation, and suppression of identical contiguous reports.
-5. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
-6. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
+5. Add any required explicit Web presentation label for the family/model token and verify its rendered spelling/case;
+   do not alter the stable API, log, MQTT, inventory, or driver identity to fix presentation.
+6. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
+7. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.
 
 Do not add per-driver target profiles solely to demonstrate flag permutations. If the integration check

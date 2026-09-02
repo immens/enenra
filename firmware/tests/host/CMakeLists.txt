@@ -64,12 +64,12 @@ target_include_directories(enenra_core_host PUBLIC
     ../../core/enenra_core/include
 )
 target_compile_definitions(enenra_core_host PUBLIC
-    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=5
-    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=5
-    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=6
-    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=21
+    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=6
+    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=6
+    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=9
+    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=23
     ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
-    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=5
+    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=6
     ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=18
     ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1838
 )
@@ -253,6 +253,18 @@ target_include_directories(scd4x_host PUBLIC
 target_link_libraries(scd4x_host PUBLIC enenra_core_host sensirion_i2c_host)
 enenra_configure_host_target(scd4x_host)
 
+file(GLOB sht4x_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../drivers/sht4x/sht4x/*.cpp"
+)
+
+add_library(sht4x_host STATIC ${sht4x_sources})
+target_include_directories(sht4x_host PUBLIC
+    ../../drivers/sht4x/sht4x
+    ../../drivers/sht4x/include
+)
+target_link_libraries(sht4x_host PUBLIC enenra_core_host sensirion_i2c_host)
+enenra_configure_host_target(sht4x_host)
+
 file(GLOB scd30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/scd30/scd30/*.cpp"
 )
@@ -316,6 +328,7 @@ add_subdirectory(presentation/web_status)
 add_subdirectory(drivers/common/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
 add_subdirectory(drivers/scd4x)
+add_subdirectory(drivers/sht4x)
 add_subdirectory(drivers/scd30)
 add_subdirectory(drivers/sgp30)
 add_subdirectory(drivers/sps30)

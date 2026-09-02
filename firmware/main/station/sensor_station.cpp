@@ -69,6 +69,9 @@
 #include "enenra/evaluation/absolute_humidity.h"
 #include "enenra/sensors/sgp30_registration.h"
 #endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+#include "enenra/sensors/sht4x_registration.h"
+#endif
 #if CONFIG_ENENRA_DRIVER_SPS30
 #include "enenra/sensors/sps30_registration.h"
 #endif
@@ -762,8 +765,9 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   return true;
 }
 
-#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 || \
-    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 || CONFIG_ENENRA_DRIVER_SPS30
+#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 ||         \
+    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 || \
+    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30
 [[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
                                              const std::string_view family) noexcept {
   return std::ranges::any_of(
@@ -784,6 +788,18 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     const core::ProviderRegistryStatus status = sensors::register_scd4x_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
       ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd4x status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "sht4x"))) {
+    const core::ProviderRegistryStatus status = sensors::register_sht4x_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sht4x status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -1666,6 +1682,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     return true;
   }
 #endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+  if (family == "sht4x") {
+    return true;
+  }
+#endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
   if (family == "bme280_bmp280") {
     return true;
@@ -1703,59 +1724,50 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
   return true;
 }
 
+[[nodiscard]] bool discover_optional_family(
+    StationRuntime& runtime, core::SensorProviderRegistry& registry, const std::string_view family,
+    const std::span<const core::ProbeEndpoint> endpoints) noexcept {
+  for (const core::ProbeEndpoint endpoint : endpoints) {
+    core::ISensorDriver* const driver = discover(runtime, registry, endpoint);
+    if (driver != nullptr) {
+      return record_discovered(runtime, *driver);
+    }
+  }
+  log_optional_not_identified(family, runtime.probe.probe.status);
+  return true;
+}
+
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime,
                                              core::SensorProviderRegistry& registry) noexcept {
 #if CONFIG_ENENRA_DRIVER_SCD4X
-  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd4xEndpoint);
-      driver != nullptr) {
-    if (!record_discovered(runtime, *driver)) {
-      return false;
-    }
-  } else {
-    log_optional_not_identified("scd4x", runtime.probe.probe.status);
+  if (!discover_optional_family(runtime, registry, "scd4x", profile::kScd4xProbeEndpoints)) {
+    return false;
   }
 #endif
 #if CONFIG_ENENRA_DRIVER_SCD30
-  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kScd30Endpoint);
-      driver != nullptr) {
-    if (!record_discovered(runtime, *driver)) {
-      return false;
-    }
-  } else {
-    log_optional_not_identified("scd30", runtime.probe.probe.status);
+  if (!discover_optional_family(runtime, registry, "scd30", profile::kScd30ProbeEndpoints)) {
+    return false;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+  if (!discover_optional_family(runtime, registry, "sht4x", profile::kSht4xProbeEndpoints)) {
+    return false;
   }
 #endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
-  core::ISensorDriver* bme280_bmp280 = discover(runtime, registry, profile::kBme280Bmp280Endpoint);
-  if (bme280_bmp280 == nullptr) {
-    bme280_bmp280 = discover(runtime, registry, {profile::kBme280Bmp280Endpoint.bus_id, 0x77});
-  }
-  if (bme280_bmp280 != nullptr) {
-    if (!record_discovered(runtime, *bme280_bmp280)) {
-      return false;
-    }
-  } else {
-    log_optional_not_identified("bme280_bmp280", runtime.probe.probe.status);
+  if (!discover_optional_family(runtime, registry, "bme280_bmp280",
+                                profile::kBme280Bmp280ProbeEndpoints)) {
+    return false;
   }
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP30
-  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSgp30Endpoint);
-      driver != nullptr) {
-    if (!record_discovered(runtime, *driver)) {
-      return false;
-    }
-  } else {
-    log_optional_not_identified("sgp30", runtime.probe.probe.status);
+  if (!discover_optional_family(runtime, registry, "sgp30", profile::kSgp30ProbeEndpoints)) {
+    return false;
   }
 #endif
 #if CONFIG_ENENRA_DRIVER_SPS30
-  if (core::ISensorDriver* const driver = discover(runtime, registry, profile::kSps30Endpoint);
-      driver != nullptr) {
-    if (!record_discovered(runtime, *driver)) {
-      return false;
-    }
-  } else {
-    log_optional_not_identified("sps30", runtime.probe.probe.status);
+  if (!discover_optional_family(runtime, registry, "sps30", profile::kSps30ProbeEndpoints)) {
+    return false;
   }
 #endif
   return true;

@@ -1,0 +1,38 @@
+menu "Indoor environment SHT4x driver"
+
+    config ENENRA_DRIVER_SHT4X
+        bool "Enable the SHT4x family driver"
+        default y
+        help
+            Compile one family-level provider for the common
+            SHT40/SHT41/SHT43/SHT45 wire protocol.
+
+    config ENENRA_CAPACITY_SHT4X_PROVIDERS
+        int
+        default 1 if ENENRA_DRIVER_SHT4X
+        default 0
+
+    config ENENRA_CAPACITY_SHT4X_INSTANCES
+        int
+        default 1 if ENENRA_DRIVER_SHT4X
+        default 0
+
+    config ENENRA_CAPACITY_SHT4X_ENDPOINTS
+        int
+        default 3 if ENENRA_DRIVER_SHT4X
+        default 0
+
+    config ENENRA_CAPACITY_SHT4X_SOURCES
+        int
+        default 2 if ENENRA_DRIVER_SHT4X
+        default 0
+
+    config ENENRA_CAPACITY_SHT4X_INPUTS
+        int
+        default 0
+
+    config ENENRA_CAPACITY_SHT4X_INVENTORY_DEVICES
+        int
+        default 1
+
+endmenu

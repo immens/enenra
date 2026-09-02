@@ -17,13 +17,13 @@ TEST_CASE("host scaffold exposes the project identity") {
 }
 
 TEST_CASE("host composition exposes one complete sensor capacity profile") {
-  CHECK_EQ(enenra::core::kSensorProviderCapacity, 5);
-  CHECK_EQ(enenra::core::kSensorDriverCapacity, 5);
-  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 6);
-  CHECK_EQ(enenra::core::kSensorSourceCapacity, 21);
+  CHECK_EQ(enenra::core::kSensorProviderCapacity, 6);
+  CHECK_EQ(enenra::core::kSensorDriverCapacity, 6);
+  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 9);
+  CHECK_EQ(enenra::core::kSensorSourceCapacity, 23);
   CHECK_EQ(enenra::core::kDriverInputCapacity, 3);
   CHECK_EQ(enenra::core::kExternalInputProducerCapacity, 3);
-  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 5);
+  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 6);
 }
 
 TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {

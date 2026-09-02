@@ -423,8 +423,10 @@ that action also restarts the independent system-health read so the panels conve
 semantics. Sequential reads match ESP-IDF's synchronous HTTP task and avoid consuming all six browser sockets
 without providing parallel response work. Accepted user-initiated inventory and manual-time operations poll only
 their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
-refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or 30-second UI
-bound is observed; manual time uses its separate 15-second UI registration bound.
+refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or post-restart
+idle snapshot with the unchanged authoritative generation is observed; otherwise the UI reports the 30-second bound.
+Its non-secret session correlation survives station-task admission so a missed transient restart state or browser
+reload can still reconcile the authoritative result. Manual time uses its separate 15-second UI registration bound.
 
 ## Implemented inventory-control transactions
 
@@ -859,8 +861,11 @@ Wire-level status, reason, capability, and unit values remain stable machine ide
 maps them through its frontend-owned presentation catalogue: closed attention factor/action, station/device,
 system/time/network/service, inventory, driver-input, weather state/freshness, and maintenance vocabularies use
 exhaustive TypeScript maps; metric names and canonical unit symbols have one shared source for tiles, diagnostics,
-settings, and charts; metric cards prefer a specific non-`none` quality reason over the generic quality label; and
-only extensible diagnostic identifiers use the readable acronym-aware fallback. System, Network, MQTT, and Weather
+settings, and charts; known project-owned driver family/model identifiers have explicit human-facing labels whenever
+their acronym, case, or punctuation cannot be recovered generically; metric cards prefer a specific non-`none`
+quality reason over the generic quality label; and only extensible diagnostic identifiers use the readable
+acronym-aware fallback. These labels never alter the stable family/model value carried by the API, logs, MQTT,
+inventory, or driver contracts. System, Network, MQTT, and Weather
 diagnostic states additionally share one exhaustive semantic-tone map: disabled is neutral, ordinary dependency or
 connection work is progress, degraded/stale/unconfigured is warning, usable is healthy, and terminal failure is
 failure. The wire state and visible label remain explicit, so tone is never the sole encoding. For example,

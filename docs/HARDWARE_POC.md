@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-09-01
+Last updated: 2026-09-02
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -46,7 +46,7 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active when the temporary SSD1306 output is enabled; RTC remains pending physical acceptance |
+| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with the temporary SSD1306; VEML7700 is owner-reported connected but unsupported; RTC remains pending physical acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -81,6 +81,7 @@ pull-up/capacitance profile support that rate.
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
 | Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
+| VEML7700 endpoint | N/A | Expected address `0x10`; rate pending | Owner-reported connected; not yet probed, identified, or enabled |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
 GPIO15/GPIO7 are the accepted local-system pin assignment. The firmware instantiates I2C1 only when an
@@ -124,6 +125,13 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SPS30 | Confirmed and positively identified | Manufacturer identity response validated at `0x69`; ten particulate outputs |
 | Sensirion SGP30 | Confirmed and positively identified | Manufacturer identity response validated at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
+| Sensirion SHT45 module | Confirmed and positively identified as SHT4x | CRC-valid family serial and temperature/humidity responses verified at `0x44`; firmware deliberately reports family-level `SHT4x` because the serial cannot identify the accuracy variant |
+| Sensirion SGP41 | Owner-reported connected; unverified | Expected SGP4x endpoint `0x59`; current firmware has no provider and has not probed or positively identified it |
+
+The owner also reports the VEML7700 physically connected on the local-system bus. Unlike SGP41,
+it is not an environmental inventory member: its planned role is board-owned illuminance input for presentation
+behavior. The remaining unsupported modules require powered-bus verification in their implementation tasks; physical
+connection alone is not ACK, identity, electrical, or measurement evidence.
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
 encode one temporary parallel resistance or require it to be remeasured after every module change. It
@@ -132,6 +140,14 @@ termination, and shall use bounded communication/error evidence for the populate
 pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
+
+On 2026-09-02 the corrected sensor-bus wiring and a controlled rescan produced accepted-inventory generation 2
+with six observed and six matched devices and no missing, replaced, or additional identity. The new endpoint was
+positively identified as family-level `SHT4x` at `0x44`; its temperature and relative-humidity outputs became the
+canonical sources ahead of BME280, and the derived absolute-humidity path applied that provenance to SGP30 through
+the existing driver-input contract. This verifies the connected SHT4x family identity, acquisition, aggregation,
+and downstream-input path without claiming that the electronic protocol distinguishes SHT40/SHT41/SHT43/SHT45.
+Device-specific serial values remain intentionally absent from repository evidence.
 
 On 2026-09-01 the 1,346,832-byte ordinary image added the SPS30 non-clearing Device Status Register read at a
 60-second Measurement-Mode cadence and was flashed through native USB. All five accepted devices reached

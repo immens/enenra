@@ -79,9 +79,9 @@ evaluation register, not a production BOM, promised support matrix, or accepted 
 
 - **SGP41** — intended successor to the PoC SGP30, evaluated with the manufacturer VOC/NOx algorithms
   and canonical temperature/humidity inputs rather than by preserving the SGP30 eCO2/TVOC contract.
-- **SHT4x, especially SHT45** — candidate dedicated ambient temperature/humidity source and compensation
-  input, evaluated against BME280 for module availability, placement sensitivity, self-heating, accuracy,
-  and cost.
+- **VEML7700** — connected candidate local-system ambient-light peripheral for display/night behavior. It
+  remains outside environmental inventory, canonical metrics, and assessment; implementation requires an
+  explicit automatic-brightness policy and populated-I2C1 evidence.
 - **SFA30/SFA40** — optional formaldehyde capability; adding it requires its own metric/evaluator meaning
   and must not relabel the reading as generic VOC or air safety.
 - **SCD43** — compact true-CO2 alternative to the maintained SCD30/SCD41 families, subject to the same

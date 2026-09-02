@@ -54,6 +54,7 @@ const tokenLabels: Record<string, string> = {
   scd4x: 'SCD4x',
   sensirion: 'Sensirion',
   sgp30: 'SGP30',
+  sht4x: 'SHT4x',
   sntp: 'SNTP',
   sps30: 'SPS30',
   ssd1306: 'SSD1306',

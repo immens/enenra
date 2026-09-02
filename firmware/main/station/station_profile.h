@@ -49,23 +49,43 @@ inline constexpr I2cEndpointProfile kSsd1306Endpoint{
 #endif
 
 #if CONFIG_ENENRA_DRIVER_SCD4X
-inline constexpr core::ProbeEndpoint kScd4xEndpoint{kSensorLogicalBusId, 0x62};
+inline constexpr auto kScd4xProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x62}});
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+inline constexpr auto kSht4xProbeEndpoints = std::to_array<core::ProbeEndpoint>(
+    {{kSensorLogicalBusId, 0x44}, {kSensorLogicalBusId, 0x45}, {kSensorLogicalBusId, 0x46}});
 #endif
 #if CONFIG_ENENRA_DRIVER_SCD30
-inline constexpr core::ProbeEndpoint kScd30Endpoint{kSensorLogicalBusId, 0x61};
+inline constexpr auto kScd30ProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x61}});
 #endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
-inline constexpr core::ProbeEndpoint kBme280Bmp280Endpoint{kSensorLogicalBusId, 0x76};
+inline constexpr auto kBme280Bmp280ProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x76}, {kSensorLogicalBusId, 0x77}});
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP30
-inline constexpr core::ProbeEndpoint kSgp30Endpoint{kSensorLogicalBusId, 0x58};
+inline constexpr auto kSgp30ProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x58}});
 #endif
 #if CONFIG_ENENRA_DRIVER_SPS30
-inline constexpr core::ProbeEndpoint kSps30Endpoint{kSensorLogicalBusId, 0x69};
+inline constexpr auto kSps30ProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x69}});
 #endif
 
 inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> kI2cEndpointProfiles{
     {
+#if CONFIG_ENENRA_DRIVER_SHT4X
+        {.address = 0x44,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x45,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+        {.address = 0x46,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
 #if CONFIG_ENENRA_DRIVER_SGP30
         {.address = 0x58,
          .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,

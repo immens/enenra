@@ -67,6 +67,7 @@ flowchart LR
 
     subgraph optional[build-time optional sensor drivers]
         scd4x[firmware/drivers/scd4x]
+        sht4x[firmware/drivers/sht4x]
         scd30[firmware/drivers/scd30]
         bosch[firmware/drivers/bme280_bmp280]
         sgp30[firmware/drivers/sgp30]
@@ -500,7 +501,7 @@ The implemented feedback paths are:
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
 | `evaluation::AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 
-SPS30 and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+SPS30, SHT4x, and the BME280/BMP280 driver declare no runtime inputs in the current profile.
 
 `AbsoluteHumidityEvaluator` is a concrete stateless leaf in `firmware/evaluators`, not a sensor driver and not a
 special core stage. Its `absolute_humidity_magnus_v1` producer ID names the coefficient set; the generic pipeline owns
@@ -527,6 +528,12 @@ Component names express the implemented hardware boundary. `scd4x` follows Sensi
 one `Scd4xProvider` positively identifies SCD40/SCD41/SCD42/SCD43 at the single fixed `0x62` endpoint and
 creates one `Scd4xDriver` whose immutable variant profile supplies exact identity, provenance, and evidence
 to the common periodic state machine. Product composition ranks those sources separately.
+`sht4x` likewise owns the manufacturer's common SHT40/SHT41/SHT43/SHT45 wire protocol. Its CRC-protected
+serial has no documented model encoding and the device exposes no product-ID command, so positive matching
+proves only the SHT4x family and physical serial. One bounded driver reports `model=SHT4x` and exposes the
+family-level temperature and humidity sources. Accuracy-class differences do not leak into identity, discovery,
+aggregation, inputs, or presentation because every supported variant has the same capabilities, source domain,
+and maintained product preference.
 `bme280_bmp280` is instead an explicit
 combined-product component: positive chip identity selects the BME280 or BMP280 capability set, and the
 name deliberately does not imply a broader Bosch environmental-sensor family.
@@ -949,7 +956,7 @@ because the current product has no accepted runtime substitution need at those s
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Platform/resource diagnostics contract and ESP-IDF capture | [`firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h`](../firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h), [`firmware/main/platform/diagnostics/platform_diagnostics.cpp`](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) |
-| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
+| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/sht4x`](../firmware/drivers/sht4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
 
 ## Current endpoint and deferred boundaries
 

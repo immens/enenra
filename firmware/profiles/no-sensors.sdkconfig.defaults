@@ -1,6 +1,7 @@
 # Compile-only profile proving that sensor drivers and the temporary OLED can be excluded.
 # CONFIG_ENENRA_OUTPUT_SSD1306 is not set
 # CONFIG_ENENRA_DRIVER_SCD4X is not set
+# CONFIG_ENENRA_DRIVER_SHT4X is not set
 # CONFIG_ENENRA_DRIVER_SCD30 is not set
 # CONFIG_ENENRA_DRIVER_BME280_BMP280 is not set
 # CONFIG_ENENRA_DRIVER_SGP30 is not set

@@ -41,21 +41,23 @@ TEST_CASE("source preference catalogue is ordered per capability") {
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 1U);
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 2U);
 #else
-  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 32U);
+  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 34U);
   CHECK_EQ(*source_preference_rank(CapabilityId::carbon_dioxide, "scd30.carbon_dioxide"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::carbon_dioxide, "scd43.carbon_dioxide"), 1U);
   CHECK_EQ(*source_preference_rank(CapabilityId::carbon_dioxide, "scd41.carbon_dioxide"), 2U);
   CHECK_EQ(*source_preference_rank(CapabilityId::carbon_dioxide, "scd42.carbon_dioxide"), 3U);
   CHECK_EQ(*source_preference_rank(CapabilityId::carbon_dioxide, "scd40.carbon_dioxide"), 4U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bme280.temperature"), 0U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd30.temperature"), 1U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 2U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 3U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd43.temperature"), 3U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "sht4x.temperature"), 0U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bme280.temperature"), 1U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd30.temperature"), 2U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 3U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 4U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd43.temperature"), 4U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "sht4x.relative_humidity"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "bme280.relative_humidity"),
-           0U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd30.relative_humidity"), 1U);
-  CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd41.relative_humidity"), 2U);
+           1U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd30.relative_humidity"), 2U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd41.relative_humidity"), 3U);
   CHECK_EQ(
       *source_preference_rank(CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure"),
       0U);

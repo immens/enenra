@@ -2,6 +2,7 @@ add_executable(source_preferences_test source_preferences_test.cpp)
 target_include_directories(source_preferences_test PRIVATE ../../../../main)
 target_compile_definitions(source_preferences_test PRIVATE
     CONFIG_ENENRA_DRIVER_SCD4X=1
+    CONFIG_ENENRA_DRIVER_SHT4X=1
     CONFIG_ENENRA_DRIVER_SCD30=1
     CONFIG_ENENRA_DRIVER_BME280_BMP280=1
     CONFIG_ENENRA_DRIVER_SGP30=1
@@ -16,6 +17,7 @@ target_include_directories(source_preferences_subset_test PRIVATE ../../../../ma
 target_compile_definitions(source_preferences_subset_test PRIVATE
     ENENRA_SOURCE_PREFERENCE_SUBSET_TEST=1
     CONFIG_ENENRA_DRIVER_SCD4X=1
+    CONFIG_ENENRA_DRIVER_SHT4X=0
     CONFIG_ENENRA_DRIVER_SCD30=0
     CONFIG_ENENRA_DRIVER_BME280_BMP280=1
     CONFIG_ENENRA_DRIVER_SGP30=0

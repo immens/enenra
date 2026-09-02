@@ -174,6 +174,7 @@ export function InventoryControlPanel({
   const [watchingRescan, setWatchingRescan] = useState(false);
   const refresh = useRef(onInventoryRefresh);
   const rescanWatchStarted = useRef(0);
+  const rescanWatchCapturedMs = useRef(0);
   const submissionRequest = useRef<{ clientRequestId: number; controller: AbortController }>();
   refresh.current = onInventoryRefresh;
 
@@ -181,7 +182,7 @@ export function InventoryControlPanel({
   const controlState = inventory.control?.state;
   const proposalReady = inventory.control?.has_proposal === true &&
     controlState === 'awaiting_rescan_decision';
-  const busy = submitting || pending !== undefined;
+  const busy = submitting || pending !== undefined || watchingRescan;
   const authorizationReady = authority === 'open' || (authority === 'configured' && password !== '');
   const canRescan = generation !== undefined && controlState === 'idle' && !busy && authorizationReady;
 
@@ -243,16 +244,19 @@ export function InventoryControlPanel({
           setMessage('Request accepted by Web and queued for the station task…');
           return;
         }
-        clearPendingOperation();
         setPending(undefined);
         if (current.state === 'accepted') {
           setMessage(acceptedText(current.command));
           if (current.command === 'rescan') {
             rescanWatchStarted.current = Date.now();
+            rescanWatchCapturedMs.current = inventory.captured_ms ?? 0;
             setWatchingRescan(true);
+          } else {
+            clearPendingOperation();
           }
           void refresh.current();
         } else {
+          clearPendingOperation();
           setMessage(undefined);
           setFailure(operationFailureText(current));
           void refresh.current();
@@ -279,13 +283,24 @@ export function InventoryControlPanel({
   useEffect(() => {
     if (!watchingRescan) return;
     if (proposalReady) {
+      clearPendingOperation();
       setWatchingRescan(false);
       setMessage('Rescan complete. Review the full proposal, then accept it or keep the current inventory.');
       return;
     }
     if (controlState === 'restart_required') {
+      clearPendingOperation();
       setWatchingRescan(false);
       setMessage('Rescan found no inventory change. Enenra is restarting the sensor topology.');
+      return;
+    }
+    if (rescanWatchCapturedMs.current > 0 &&
+        inventory.captured_ms !== null &&
+        inventory.captured_ms < rescanWatchCapturedMs.current &&
+        controlState === 'idle' && inventory.control?.has_proposal === false) {
+      clearPendingOperation();
+      setWatchingRescan(false);
+      setMessage('Rescan found no inventory change. The accepted inventory remains unchanged.');
       return;
     }
     let stopped = false;

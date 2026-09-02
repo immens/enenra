@@ -4,8 +4,8 @@
 
 Enenra is native ESP-IDF firmware for the standalone indoor-environment station specified in
 [`docs/SRS.md`](docs/SRS.md). The current sensor-first development profile includes one SCD4x family driver
-for SCD40/SCD41/SCD42/SCD43 plus SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
-has verified SCD41, SCD30, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
+for SCD40/SCD41/SCD42/SCD43 plus family-level SHT4x, SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
+has verified SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
 provider/input/lifecycle contracts, composition-owned source-preference aggregation,
 canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
 CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
@@ -196,13 +196,13 @@ checklist and the deliberately non-combinatorial profile-test strategy.
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the implemented startup/runtime data flow,
 driver-input feedback path, class hierarchy, and static/non-owning ownership map.
 
-The SCD41, SCD30, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5
-and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all five through static registration seams,
+The SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5
+and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all six through static registration seams,
 schedules them with the bounded dependency graph, selects canonical sources by one ordered per-capability product profile, applies
-paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical BME280 temperature/RH
+paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical SHT4x temperature/RH
 and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presentation-neutral metrics,
 attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
-diagnostics consume that same object. Hardware runs confirmed all five devices, their expected warm-up
+diagnostics consume that same object. Hardware runs confirmed all six devices, their expected warm-up
 paths, and expected SCD30 CO2 selection after its 120-second gate. The station-view composition is host-tested,
 target-built, and observed on the reference hardware. The ordinary profile now retains only WARN/ERROR;
 deliberately selected project tags provide INFO/DEBUG diagnostics in isolated build trees.
@@ -210,5 +210,5 @@ See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory p
 reconciliation, and the first fixed-capacity persisted runtime setting (`indicator.brightness_level`) are
 implemented; the Web client also exposes the complete currently enabled registry through a secret-redacted
 ordinary/expert Settings view. The separately explained station-network mutation is implemented; atomic
-mutation of the remaining non-disruptive enabled settings, controlled rescan/recovery presentation, the
+mutation of the remaining non-disruptive enabled settings, the
 final common I2C contract, and final display/input remain later work.

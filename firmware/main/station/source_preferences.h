@@ -31,6 +31,9 @@ inline constexpr std::size_t kSourcePreferenceEntryCount =
 #if CONFIG_ENENRA_DRIVER_SCD30
     3U +
 #endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+    2U +
+#endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
     5U +
 #endif
@@ -55,6 +58,9 @@ inline constexpr std::array<SourcePreferenceEntry, kSourcePreferenceEntryCount> 
     {core::CapabilityId::carbon_dioxide, "scd42.carbon_dioxide", false},
     {core::CapabilityId::carbon_dioxide, "scd40.carbon_dioxide", false},
 #endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+    {core::CapabilityId::temperature, "sht4x.temperature", false},
+#endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
     {core::CapabilityId::temperature, "bme280.temperature", false},
 #endif
@@ -69,6 +75,9 @@ inline constexpr std::array<SourcePreferenceEntry, kSourcePreferenceEntryCount> 
     {core::CapabilityId::temperature, "scd41.temperature", true},
     {core::CapabilityId::temperature, "scd42.temperature", true},
     {core::CapabilityId::temperature, "scd43.temperature", true},
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+    {core::CapabilityId::relative_humidity, "sht4x.relative_humidity", false},
 #endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
     {core::CapabilityId::relative_humidity, "bme280.relative_humidity", false},
