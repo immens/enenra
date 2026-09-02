@@ -473,7 +473,19 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                                                         core::OperationContext::readiness, 0x55U);
   health.last_acquisition_error_ms = 925U;
   health.has_acquisition_error = true;
+  health.device_status.supported = true;
+  health.device_status.available = true;
+  health.device_status.checked_ms = 975U;
+  health.device_status.last_read_error =
+      core::operation_error(core::OperationStatus::ok, core::OperationContext::device_status);
+  health.device_status.raw_status = (1U << 21U) | (1U << 4U);
+  health.device_status.fault_mask = 1U << 21U;
   CHECK(model.devices.push_back({.identity = identity, .health = health}));
+  core::DriverIdentity unsupported_identity = identity;
+  unsupported_identity.model = "No status";
+  unsupported_identity.address = 0x41U;
+  unsupported_identity.instance_id = 0x5678U;
+  CHECK(model.devices.push_back({.identity = unsupported_identity, .health = {}}));
   CHECK(model.canonical_metrics.push_back(temperature(23.5F, 950U)));
 
   Capture capture;
@@ -491,6 +503,16 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"context\":\"readiness\",\"io_operation\":\"none\","
                           "\"detail\":85,"
                           "\"occurred_ms\":925,\"age_ms\":125}") != std::string::npos);
+  CHECK(capture.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
+                          "\"checked_ms\":975,\"age_ms\":75,\"last_error\":{"
+                          "\"status\":\"ok\",\"context\":\"device_status\","
+                          "\"io_operation\":\"none\",\"detail\":0},"
+                          "\"raw_status\":2097168,\"fault_mask\":2097152}") != std::string::npos);
+  CHECK(capture.body.find("\"device_status\":{\"supported\":false,\"available\":false,"
+                          "\"checked_ms\":null,\"age_ms\":null,\"last_error\":{"
+                          "\"status\":\"unsupported\",\"context\":\"device_status\","
+                          "\"io_operation\":\"none\",\"detail\":0},"
+                          "\"raw_status\":0,\"fault_mask\":0}") != std::string::npos);
   CHECK(capture.body.find("Line\\nBreak") != std::string::npos);
   CHECK(capture.body.find("\"state\":\"degraded\"") != std::string::npos);
   CHECK(capture.body.find("\"status\":\"nack\"") != std::string::npos);

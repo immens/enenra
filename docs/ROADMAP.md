@@ -97,9 +97,10 @@ power evidence, evaluator/presentation semantics, and proportional host plus rea
 Older accessible drivers may remain build-time options even when a newer release profile selects a better
 default sensor; replacement does not imply deleting compatibility support.
 
-User calibration, forced calibration, and offset tuning that require controlled external references are
-not roadmap candidates by default; `DEC-084` remains authoritative unless the owner explicitly reopens
-that product boundary.
+User calibration, forced calibration, calibration wizards, and offset tuning that require controlled external
+references are not roadmap candidates. Enenra does not treat outdoor placement as a known reference and does not
+claim metrological traceability. Only a new explicit product decision satisfying `MAINT-012` may reopen that boundary;
+fixed per-family ASC policy and read-only ASC diagnostics remain separate configuration work.
 
 ## Promoted bounded trends and deferred long-term history
 

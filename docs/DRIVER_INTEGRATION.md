@@ -113,7 +113,8 @@ second manual list.
 4. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
    non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, exact advertised
    maintenance behavior or empty-span rejection, and either the safe manufacturer status/error path or evidence
-   that automatic status/self-test access is unsupported or disruptive.
+   that automatic status/self-test access is unsupported or disruptive. A periodic status path must also prove its
+   exact bounded cadence, acquisition/lifecycle isolation, and suppression of identical contiguous reports.
 5. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
 6. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.

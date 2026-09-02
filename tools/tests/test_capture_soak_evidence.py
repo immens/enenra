@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import redirect_stdout
 import copy
+from http.client import IncompleteRead
 import importlib.util
 import io
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "capture-soak-evidence.py"
@@ -136,6 +138,36 @@ class SoakEvidenceTest(unittest.TestCase):
         self.assertNotIn("private-device.local", json.dumps(bundle))
         self.assertEqual(set(bundle["payloads"]), set(SOAK.ENDPOINTS))
 
+    def test_fetch_maps_incomplete_chunked_body_to_bounded_evidence_error(self) -> None:
+        class Headers:
+            @staticmethod
+            def get_content_type() -> str:
+                return "application/json"
+
+        class Response:
+            headers = Headers()
+
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            @staticmethod
+            def read(size: int) -> bytes:
+                self.assertEqual(size, SOAK.MAXIMUM_RESPONSE_BYTES + 1)
+                raise IncompleteRead(b"partial")
+
+        class Opener:
+            @staticmethod
+            def open(request: object, timeout: float) -> Response:
+                self.assertEqual(timeout, 5.0)
+                return Response()
+
+        with patch.object(SOAK, "build_opener", return_value=Opener()):
+            with self.assertRaisesRegex(SOAK.EvidenceError, "ended early after 7 bytes"):
+                SOAK.fetch_json("http://private-device.local/api/station", 5.0)
+
     def test_summary_preserves_error_operation_and_rate(self) -> None:
         summary = SOAK.summarize(fixture_bundle(errors=6, occurred_ms=3_500_000))
         self.assertEqual(summary.uptime_ms, 3_600_000)
@@ -220,6 +252,48 @@ class SoakEvidenceTest(unittest.TestCase):
                 ["start", "device_change", "end"],
             )
             self.assertNotIn("private-device.local", output_path.read_text(encoding="utf-8"))
+
+    def test_monitor_continues_after_one_failed_sample(self) -> None:
+        clock = FakeClock()
+        captures: list[dict[str, object] | SOAK.EvidenceError] = [
+            fixture_bundle(),
+            SOAK.EvidenceError("station endpoint: response body ended early after 1792 bytes"),
+            fixture_bundle(),
+        ]
+
+        def capture(base_url: str, timeout_seconds: float) -> dict[str, object]:
+            self.assertEqual(base_url, "http://private-device.local")
+            self.assertEqual(timeout_seconds, 5.0)
+            value = captures.pop(0)
+            if isinstance(value, SOAK.EvidenceError):
+                raise value
+            return copy.deepcopy(value)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = Path(directory) / "run.jsonl"
+            terminal = io.StringIO()
+            with redirect_stdout(terminal):
+                status = SOAK.monitor_run(
+                    base_url="http://private-device.local",
+                    output_path=output_path,
+                    duration_seconds=2,
+                    interval_seconds=1,
+                    timeout_seconds=5.0,
+                    force=False,
+                    capture=capture,
+                    clock=clock.monotonic,
+                    sleep=clock.sleep,
+                )
+            self.assertEqual(status, 0)
+            records = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(sum(record["record"] == "sample" for record in records), 2)
+            failures = [record for record in records if record["record"] == "sample_failed"]
+            self.assertEqual(len(failures), 1)
+            self.assertIn("ended early after 1792 bytes", failures[0]["failure"])
+            completed = [record for record in records if record["record"] == "run_completed"]
+            self.assertEqual(completed[0]["successes"], 2)
+            self.assertEqual(completed[0]["failures"], 1)
+            self.assertTrue(completed[0]["has_final_checkpoint"])
 
     def test_repository_local_output_is_rejected(self) -> None:
         with self.assertRaisesRegex(SOAK.EvidenceError, "outside the repository"):

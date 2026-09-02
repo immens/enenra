@@ -5,7 +5,7 @@ import {
 } from './api';
 import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
-import { identifierLabel } from './presentation';
+import { manualTimeStatusLabel, timeSourceLabel } from './presentation';
 import type {
   ManualTimeOperationResponse, SystemHealthResponse, SystemTimeResponse,
 } from './types';
@@ -50,7 +50,7 @@ const terminalText = (operation: ManualTimeOperationResponse) => {
     case 'failed':
       return { failure: operation.status === 'invalid_time'
         ? 'The browser time is outside the supported years 2000–2199.'
-        : `System time could not be updated (${operation.status.replaceAll('_', ' ')}).` };
+        : `System time could not be updated (${manualTimeStatusLabel(operation.status)}).` };
     default: return undefined;
   }
 };
@@ -195,7 +195,7 @@ export function ManualTimeSyncForm({
     <div class="manual-time-current" aria-live="polite">
       <strong>{formattedTime(time, elapsedSeconds)}</strong>
       <span>{time?.validity === 'valid'
-        ? `Source: ${identifierLabel(time.source)}` : 'Not synchronized'}</span>
+        ? `Source: ${timeSourceLabel(time.source)}` : 'Not synchronized'}</span>
     </div>
     {authority === 'configured' && <label>System password
       <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}

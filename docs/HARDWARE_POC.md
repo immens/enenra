@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-08-29
+Last updated: 2026-09-01
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -132,6 +132,13 @@ termination, and shall use bounded communication/error evidence for the populate
 pull-up/rise-time characterization is a diagnostic step when those checks fail, not a product constant.
 
 ## Verified bring-up evidence
+
+On 2026-09-01 the 1,346,832-byte ordinary image added the SPS30 non-clearing Device Status Register read at a
+60-second Measurement-Mode cadence and was flashed through native USB. All five accepted devices reached
+`operational`. The first completed periodic SPS30 status read reported `raw_status=0`, `fault_mask=0`, and no
+SPS30 acquisition error; the four other maintained drivers exposed the common status capability as unsupported.
+This verifies the healthy path and acquisition isolation at one sampled point. It does not reproduce the earlier
+correlated SPS30/SCD30 incident or exclude a shorter electrical/mechanical/optical fault between status reads.
 
 On 2026-08-29 focused SCD4x diagnostics established that a long missing-measurement interval was not an ESP32 reset,
 an I2C NACK, or a corrupt readiness frame: the SCD41 remained addressable and returned CRC-valid `data not ready`

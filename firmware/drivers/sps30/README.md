@@ -2,9 +2,11 @@
 
 This optional component owns positive SPS30 product/serial identification, CRC-protected float wire
 decoding, one-second data-ready polling, all ten particulate outputs, the maximum documented
-30-second startup-stability gate, and bounded stop/start recovery. At the start of recovery it makes
-one best-effort CRC-protected Device Status Register read and retains fan, laser, and fan-speed fault
-bits separately from the acquisition error that triggered recovery. It implements the common
+30-second startup-stability gate, and bounded stop/start recovery. While Measurement-Mode is active it
+reads the non-clearing CRC-protected Device Status Register once per 60 seconds and once when recovery
+starts. It retains fan, laser, and fan-speed fault bits separately from acquisition state; a failed
+background status transaction neither increments acquisition errors nor changes lifecycle or metrics.
+It implements the common
 provider/driver contracts and reuses the shared Sensirion word codec; no SPS30-specific type is
 exposed above the component boundary.
 
@@ -33,8 +35,9 @@ portable transport category.
   returns the float outputs without clamping. Project code adds atomic finite/non-negative/bin-consistency
   validation, producer-owned accuracy-band quality, one bounded warning per contiguous affected-channel
   episode, non-blocking lifecycle handling, a 15-second ready-progress deadline that accommodates the
-  manufacturer's ten-second cleaning interval, and a bounded manual-cleaning state machine. Cleaning-interval
-  writes, sleep, reset, and all other maintenance operations are intentionally absent from the current contract.
+  manufacturer's ten-second cleaning interval, independent bounded periodic hardware-status evidence with
+  contiguous duplicate suppression, and a bounded manual-cleaning state machine. Cleaning-interval writes,
+  sleep, reset, and all other maintenance operations are intentionally absent from the current contract.
 
 ## Requirement-linked evidence
 

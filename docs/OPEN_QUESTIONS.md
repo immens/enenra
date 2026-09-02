@@ -75,8 +75,10 @@ exclusion; timeout/progress/result; authorization/confirmation; write-endurance 
 datasheet или vendor library само по себе не делает её безопасной product feature. `DEC-152` уже ограничивает
 persistence редкими explicit fixed integration/configuration values через project NVS и запрещает measurements,
 filter state, learned baselines, algorithm state и maintenance progress; это не является разрешением конкретной
-команды или reference-dependent field calibration. SPS30 manual `fan_cleaning` полностью принят в `DEC-155` и
-`MAINT-011`; вопрос остаётся открытым только для остальных команд SPS30 и остальных maintained sensor families.
+команды. Reference-dependent field/forced calibration and calibration wizards are closed as unavailable product
+features by `DEC-168`/`MAINT-012`; a fixed per-family ASC policy remains a separate configuration decision. SPS30
+manual `fan_cleaning` полностью принят в `DEC-155` и `MAINT-011`; вопрос остаётся открытым только для остальных
+команд SPS30 и остальных maintained sensor families.
 
 ## P0 — connected security и bootstrap
 

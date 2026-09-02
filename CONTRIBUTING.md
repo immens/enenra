@@ -247,6 +247,9 @@ The monitor uses host monotonic scheduling. It writes one compact sample per int
 station/platform/driver-input/significant-event checkpoints only at the start, end, and sensor error or
 lifecycle changes. It never stores the target URL. Each JSON line is independently complete, so an
 interrupted file remains usable through its last complete line; mention the interruption in the issue.
+After at least one successful sample, one timeout, truncated response body, or peer disconnect is recorded as a
+bounded `sample_failed` line and monitoring continues at the next interval; startup still fails if no complete
+baseline can be obtained. A transport failure therefore remains visible without discarding later recovery evidence.
 The command prints only start, change/failure, and final summaries instead of every successful poll.
 The interval is also the incident-resolution bound: a counter delta still reveals multiple errors between
 samples, but the station contract retains only their latest detailed cause. Select a shorter interval when

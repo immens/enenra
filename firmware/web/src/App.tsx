@@ -8,7 +8,10 @@ import {
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
-import { identifierLabel, metricLabel, metricStatusLabel, unitLabel } from './presentation';
+import {
+  attentionFactorLabel, conditionLevelLabel, driverStateLabel, metricLabel, metricStatusLabel,
+  systemHealthIssueLabel, unitLabel,
+} from './presentation';
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
 import type {
@@ -390,7 +393,7 @@ export function App() {
   const metrics = useMemo(() => [...(station?.metrics ?? [])]
     .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
   const healthyDevices = station?.devices.filter((device) => device.state === 'operational').length ?? 0;
-  const condition = station?.attention?.overall.level ?? 'starting';
+  const condition = station?.attention?.overall.level;
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
   const showOwnerPassword = () => {
     setPage('settings');
@@ -423,7 +426,7 @@ export function App() {
 
   return <main>
     <header>
-      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{identifierLabel(condition)}</h1></div>
+      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{conditionLevelLabel(condition)}</h1></div>
       <div class={`connection ${error ? 'fault' : ''}`}>{error ? 'Disconnected' : station ? 'Live' : 'Connecting'}</div>
     </header>
 
@@ -443,13 +446,13 @@ export function App() {
 
     {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
     <section class={`system-alert ${systemHealth.status}`} role="alert">
-      <div><p class="eyebrow">System health</p><strong>{identifierLabel(systemHealth.issue)}</strong></div>
+      <div><p class="eyebrow">System health</p><strong>{systemHealthIssueLabel(systemHealth.issue)}</strong></div>
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
     <section class="recommendation">
       <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
-      <small>{identifierLabel(station?.attention?.factor, 'No current factor')}</small>
+      <small>{attentionFactorLabel(station?.attention?.factor)}</small>
     </section>
 
     {weather && <WeatherPanel weather={weather} />}
@@ -477,7 +480,7 @@ export function App() {
     <section class="hardware">
       <div class="panel-heading"><div><p class="eyebrow">Hardware</p><h2>{healthyDevices}/{station?.devices.length ?? 0} operational</h2></div></div>
       <div class="device-list">{station?.devices.map((device) => <div class="device" key={device.instance}>
-        <span>{device.model}</span><strong class={device.state}>{identifierLabel(device.state)}</strong>
+        <span>{device.model}</span><strong class={device.state}>{driverStateLabel(device.state)}</strong>
       </div>)}</div>
     </section>
     </> : page === 'settings' ? <SettingsView

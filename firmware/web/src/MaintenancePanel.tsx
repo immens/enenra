@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { MaintenanceMutationError, mutateMaintenance } from './api';
 import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
-import { identifierLabel } from './presentation';
+import {
+  identifierLabel, maintenanceStateLabel, maintenanceSubmissionStateLabel,
+} from './presentation';
 import type {
   MaintenanceDeviceDiagnostic, MaintenanceDiagnosticsResponse, MaintenanceOperation,
-  SystemHealthResponse,
+  MaintenanceSubmissionState, SystemHealthResponse,
 } from './types';
 
 interface MaintenancePanelProps {
@@ -22,7 +24,7 @@ interface PendingOperation {
   operation: MaintenanceOperation;
 }
 
-const activeState = (state?: string) => state === 'queued' || state === 'accepted' ||
+const activeState = (state?: MaintenanceSubmissionState) => state === 'queued' || state === 'accepted' ||
   state === 'running';
 
 const operationLabel = (operation: MaintenanceOperation) => {
@@ -178,7 +180,7 @@ export function MaintenancePanel({
         <small>{deviceContext(device)}</small>
       </div>
       <span class={`inventory-match ${device.maintenance.available ? 'matched' : 'pending'}`}>
-        {device.maintenance.available ? 'available' : identifierLabel(device.maintenance.state)}
+        {device.maintenance.available ? 'Available' : maintenanceStateLabel(device.maintenance.state)}
       </span>
       {device.operations.map((operation) => <div class="maintenance-action" key={operation}>
         <p>{operationDescription(operation)}</p>
@@ -197,7 +199,8 @@ export function MaintenancePanel({
     {(authority === 'failed_closed' || authority === 'starting' || authority === undefined) &&
       <small class="diagnostic-note">Maintenance is disabled until system authorization is available.</small>}
     {!pending && serverBusy && <div class="inventory-control-result progress" role="status">
-      A maintenance operation is already {maintenance?.control.state}.
+      A maintenance operation is already {' '}
+      {maintenance ? maintenanceSubmissionStateLabel(maintenance.control.state).toLowerCase() : 'active'}.
     </div>}
     {message && <div class="inventory-control-result progress" role="status">{message}</div>}
     {failure && <div class="inventory-control-result error" role="alert">{failure}</div>}

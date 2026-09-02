@@ -44,6 +44,7 @@ class Sps30Driver final : public core::ISensorDriver {
   enum class Phase : std::uint8_t {
     inactive,
     normal_poll,
+    normal_status_response,
     normal_ready_response,
     normal_measurement_response,
     maintenance_cleaning_wait,
@@ -59,10 +60,16 @@ class Sps30Driver final : public core::ISensorDriver {
     failed_wait,
   };
 
+  enum class DeviceStatusReadMode : std::uint8_t { background, recovery };
+
   void configure(core::II2cBus& bus, core::DriverIdentity identity) noexcept;
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult service_normal(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult service_recovery(core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] core::DriverOperationResult begin_device_status_read(
+      core::MonotonicTimeMs now_ms, DeviceStatusReadMode mode) noexcept;
+  [[nodiscard]] core::DriverOperationResult complete_device_status_read(
+      core::MonotonicTimeMs now_ms, DeviceStatusReadMode mode) noexcept;
   [[nodiscard]] core::DriverOperationResult start_fan_cleaning(
       core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult fail_maintenance_and_recover(
@@ -85,8 +92,11 @@ class Sps30Driver final : public core::ISensorDriver {
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
   core::MonotonicTimeMs measurement_progress_ms_{};
+  core::MonotonicTimeMs next_device_status_ms_{};
   std::uint16_t accuracy_not_guaranteed_mask_{};
+  std::uint32_t reported_device_fault_mask_{};
   bool reprobe_mode_{};
+  bool device_status_read_failed_{};
   core::DriverDiagnosticSnapshot::DeviceStatus device_status_{};
   core::MaintenanceDiagnostic maintenance_{};
   bool maintenance_requested_{};

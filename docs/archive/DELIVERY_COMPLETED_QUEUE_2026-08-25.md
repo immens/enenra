@@ -4,6 +4,8 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| WEB-PRESENTATION-LABEL-AUDIT-01 | Typed exhaustive Web labels for closed domain/API vocabularies, a guarded technical fallback, and target/browser verification without raw `pm2_5` presentation |
+| [SPS30-RUNTIME-STATUS-01](SPS30_RUNTIME_STATUS_01_2026-09-01.md) | Periodic non-clearing SPS30 hardware status, common Web/API projection, resilient soak transport, and target verification |
 | [WEB-LOCATION-TIME-COPY-01](WEB_LOCATION_TIME_COPY_01_2026-08-29.md) | Conditional Weather display-label prerequisite and acronym-correct SNTP presentation |
 | [EVALUATOR-PROFILE-TARGET-VERIFY-01](EVALUATOR_PROFILE_TARGET_VERIFY_01_2026-08-29.md) | Revision-aware success feedback, live bounded profile apply/exact restore, and target acceptance |
 | [MANUAL-TIME-TARGET-VERIFY-01](MANUAL_TIME_TARGET_VERIFY_01_2026-08-29.md) | Flashed and live-verified authorized browser UTC, observer completion, password clearing, and stale-SNTP replay protection |

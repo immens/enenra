@@ -1,6 +1,8 @@
 export type MetricQuality = 'valid' | 'degraded' | 'stale' | 'invalid' | 'unavailable';
 export type ConditionLevel = 'good' | 'fair' | 'poor' | 'very_poor';
 export type IoOperation = 'none' | 'probe' | 'write' | 'read' | 'write_read';
+export type DriverState = 'detected' | 'initializing' | 'operational' | 'degraded' | 'failed' |
+  'unavailable';
 
 export interface Condition {
   available: boolean;
@@ -27,7 +29,7 @@ export interface StationDevice {
   model: string;
   bus: number;
   address: number;
-  state: string;
+  state: DriverState;
   last_success_ms: number;
   last_success_age_ms: number | null;
   last_error: { status: string; context: string; io_operation: IoOperation; detail: number };
@@ -40,6 +42,15 @@ export interface StationDevice {
     detail: number;
     occurred_ms: number;
     age_ms: number | null;
+  };
+  device_status: {
+    supported: boolean;
+    available: boolean;
+    checked_ms: number | null;
+    age_ms: number | null;
+    last_error: { status: string; context: string; io_operation: IoOperation; detail: number };
+    raw_status: number;
+    fault_mask: number;
   };
 }
 
@@ -56,8 +67,8 @@ export interface StationResponse {
       configuration_generation: number;
       modified: boolean;
     };
-    factor: string;
-    action: string;
+    factor: StationAttentionFactor;
+    action: AttentionAction;
     action_text: string;
   };
   devices: StationDevice[];
@@ -328,9 +339,9 @@ export interface DiagnosticEventsResponse {
 export interface DriverInputDiagnosticRecord {
   target: { instance: string; family: string; model: string; bus: number; address: number };
   capability: string;
-  purpose: string;
-  requirement: string;
-  quality_policy: string;
+  purpose: 'runtime_compensation' | 'calibration_reference';
+  requirement: 'optional' | 'required';
+  quality_policy: 'valid_only' | 'valid_or_degraded';
   maximum_age_ms: number;
   minimum_application_interval_ms: number;
   state: 'missing' | 'pending' | 'active' | 'stale' | 'rejected' | 'apply_failed';
@@ -362,17 +373,17 @@ export interface InventoryDiagnosticDevice {
 export interface InventoryDiagnosticsResponse {
   state: 'starting' | 'ready';
   captured_ms: number | null;
-  repository: null | { load: string; generation: number | null; storage_detail: number };
+  repository: null | { load: InventoryLoadStatus; generation: number | null; storage_detail: number };
   control: null | {
-    state: string;
-    last_status: string;
+    state: SystemControlState;
+    last_status: SystemControlStatus;
     base_generation: number | null;
     has_proposal: boolean;
     proposed_devices: number;
   };
   observation: null | {
     kind: 'current_discovery' | 'rescan_proposal' | null;
-    reconciliation: string | null;
+    reconciliation: InventoryReconciliationStatus | null;
     summary: {
       accepted: number;
       observed: number;
@@ -521,9 +532,24 @@ export interface NetworkIpTimeProfile {
 export type AttentionFactor = 'pm2_5' | 'pm10' | 'carbon_dioxide' | 'tvoc' |
   'humidity_high' | 'humidity_low' | 'temperature_high' | 'temperature_low';
 
+export type StationAttentionFactor = AttentionFactor | 'none';
+
 export type AttentionAction = 'none' | 'improve_ventilation_if_outdoor_air_allows' |
   'reduce_particle_sources' | 'reduce_voc_sources_and_ventilate_if_outdoor_air_allows' |
   'warm_room' | 'cool_room' | 'increase_humidity_cautiously' | 'reduce_humidity';
+
+export type SystemControlState = 'idle' | 'rescan_requested' | 'rescanning' |
+  'awaiting_rescan_decision' | 'accept_requested' | 'restart_required';
+
+export type SystemControlStatus = 'ok' | 'unchanged' | 'invalid_state' |
+  'no_authoritative_inventory' | 'invalid_proposal' | 'reconciliation_failed' |
+  'discovery_failed' | 'storage_error';
+
+export type InventoryLoadStatus = 'not_loaded' | 'valid' | 'absent' | 'corrupt' |
+  'incompatible' | 'storage_error';
+
+export type InventoryReconciliationStatus = 'ok' | 'invalid_accepted' | 'invalid_found' |
+  'capacity_exceeded';
 
 export interface EvaluatorAttentionProfile {
   carbon_dioxide: [number, number, number];

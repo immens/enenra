@@ -872,9 +872,13 @@ of ESP-IDF while diagnostics can distinguish a rejected command from a missing r
 context, the attempted I/O operation when applicable, and bounded numeric detail. Both common values remain at
 most eight bytes. `DriverLifecycle` retains the triggering/recovery error, while the
 optional device-status member of `DriverDiagnosticSnapshot` separately retains the last safe manufacturer
-status read, raw register, and known fault mask. Only SPS30 currently exposes such a runtime-safe hardware
-status register. Other drivers report the capability unsupported; their production or disruptive self-test
-commands are not part of startup, acquisition, or automatic recovery.
+status read, raw register, known fault mask, and its own typed read error. Only SPS30 currently exposes such a
+runtime-safe hardware status register: its driver reads the non-clearing register every 60 seconds in
+Measurement-Mode and when recovery starts. The periodic path is diagnostic work, not acquisition: a failed read
+does not replace a measurement result, increment acquisition counters, change lifecycle, alter metrics, or start
+recovery. Other drivers report the capability unsupported; their ordinary data/status paths already feed typed
+acquisition diagnostics, while production or disruptive self-test commands are not part of startup, acquisition,
+or automatic recovery.
 
 SPS30 hard validation emits a bounded `measurement_rejected` event for non-finite, negative, or
 internally inconsistent cumulative-bin data. Its numeric detail is the failed output index and the event

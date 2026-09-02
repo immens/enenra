@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from http.client import IncompleteRead, RemoteDisconnected
 import json
 import os
 from pathlib import Path
@@ -217,6 +218,12 @@ def fetch_json(url: str, timeout_seconds: float) -> JsonObject:
         raise EvidenceError(f"request failed: {detail}") from error
     except TimeoutError as error:
         raise EvidenceError("request timed out") from error
+    except IncompleteRead as error:
+        raise EvidenceError(
+            f"response body ended early after {len(error.partial)} bytes"
+        ) from error
+    except (RemoteDisconnected, ConnectionError) as error:
+        raise EvidenceError(f"response connection ended: {type(error).__name__}") from error
 
     if len(body) > MAXIMUM_RESPONSE_BYTES:
         raise EvidenceError(f"response exceeded the {MAXIMUM_RESPONSE_BYTES}-byte capture limit")

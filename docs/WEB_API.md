@@ -155,12 +155,26 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`). |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, and nullable last acquisition status/context/I/O-operation/detail/time/age. |
+| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
 Instance/source identities are fixed hexadecimal strings. This route exposes neither raw competing
 measurements nor driver-private state. JSON string escaping is performed by the allocation-free encoder;
 the target copies one stable bounded station snapshot before serialization.
+
+Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
+not need a model list:
+
+| Field | Type and meaning |
+|---|---|
+| `supported` | `true` only when this driver exposes a manufacturer status/error read that is safe and non-disruptive in the maintained operating mode. |
+| `available` | Whether the most recent attempted status read produced a valid register snapshot. |
+| `checked_ms`, `age_ms` | Monotonic time and request-time age of the last attempt, or `null` before any attempt/when unsupported. |
+| `last_error` | Typed `status`, `context`, `io_operation`, and native numeric `detail` for the status path itself. |
+| `raw_status`, `fault_mask` | Complete decoded register and the driver-known hardware-fault subset; both are unsigned integers and zero when unavailable or unsupported. |
+
+At present SPS30 is the only supported runtime hardware-status source. `supported=false` is not a device fault and
+does not imply missing diagnostics: ordinary acquisition/lifecycle evidence remains available for every driver.
 
 ## Implemented configuration representation
 
@@ -842,10 +856,11 @@ checking, Vite minification, deterministic gzip compression, and C++ embedding. 
 `node_modules/`, `build-web-assets/`, and byte arrays are ignored and never authoritative.
 
 Wire-level status, reason, capability, and unit values remain stable machine identifiers. The bundled client
-maps them through its frontend-owned presentation catalogue: closed weather state/freshness vocabularies are
+maps them through its frontend-owned presentation catalogue: closed attention factor/action, station/device,
+system/time/network/service, inventory, driver-input, weather state/freshness, and maintenance vocabularies use
 exhaustive TypeScript maps; metric names and canonical unit symbols have one shared source for tiles, diagnostics,
 settings, and charts; metric cards prefer a specific non-`none` quality reason over the generic quality label; and
-extensible diagnostic identifiers use a readable acronym-aware fallback. System, Network, MQTT, and Weather
+only extensible diagnostic identifiers use the readable acronym-aware fallback. System, Network, MQTT, and Weather
 diagnostic states additionally share one exhaustive semantic-tone map: disabled is neutral, ordinary dependency or
 connection work is progress, degraded/stale/unconfigured is warning, usable is healthy, and terminal failure is
 failure. The wire state and visible label remain explicit, so tone is never the sole encoding. For example,

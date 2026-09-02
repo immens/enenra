@@ -73,6 +73,46 @@ using JsonWriter = json::Writer;
          append_age(writer, now_ms, health.last_acquisition_error_ms) && writer.append("}");
 }
 
+[[nodiscard]] bool append_device_status(JsonWriter& writer,
+                                        const core::DriverDiagnosticSnapshot::DeviceStatus& status,
+                                        const core::MonotonicTimeMs now_ms) noexcept {
+  const bool checked =
+      status.supported && (status.available || status.checked_ms != 0U ||
+                           status.last_read_error.status != core::OperationStatus::not_ready);
+  if (!writer.append("{\"supported\":") ||
+      !writer.append(status.supported ? "true,\"available\":" : "false,\"available\":") ||
+      !writer.append(status.available ? "true,\"checked_ms\":" : "false,\"checked_ms\":")) {
+    return false;
+  }
+  if (checked) {
+    if (!writer.unsigned_value(status.checked_ms)) {
+      return false;
+    }
+  } else if (!writer.append("null")) {
+    return false;
+  }
+  if (!writer.append(",\"age_ms\":")) {
+    return false;
+  }
+  if (checked) {
+    if (!append_age(writer, now_ms, status.checked_ms)) {
+      return false;
+    }
+  } else if (!writer.append("null")) {
+    return false;
+  }
+  return writer.append(",\"last_error\":{\"status\":") &&
+         writer.quoted(core::to_string(status.last_read_error.status)) &&
+         writer.append(",\"context\":") &&
+         writer.quoted(core::to_string(status.last_read_error.context)) &&
+         writer.append(",\"io_operation\":") &&
+         writer.quoted(core::to_string(status.last_read_error.operation)) &&
+         writer.append(",\"detail\":") && writer.unsigned_value(status.last_read_error.detail) &&
+         writer.append("},\"raw_status\":") && writer.unsigned_value(status.raw_status) &&
+         writer.append(",\"fault_mask\":") && writer.unsigned_value(status.fault_mask) &&
+         writer.append("}");
+}
+
 [[nodiscard]] bool append_device(JsonWriter& writer, const core::StationDeviceSnapshot& device,
                                  const core::MonotonicTimeMs now_ms) noexcept {
   const core::DriverIdentity& identity = device.identity;
@@ -99,7 +139,9 @@ using JsonWriter = json::Writer;
          writer.append(",\"acquisition_error_count\":") &&
          writer.unsigned_value(health.acquisition_error_count) &&
          writer.append(",\"last_acquisition_error\":") &&
-         append_last_acquisition_error(writer, health, now_ms) && writer.append("}");
+         append_last_acquisition_error(writer, health, now_ms) &&
+         writer.append(",\"device_status\":") &&
+         append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
 
 [[nodiscard]] bool append_metric(JsonWriter& writer, const core::Metric& metric,

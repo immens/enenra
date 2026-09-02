@@ -7,8 +7,13 @@ import type {
 import { InventoryControlPanel } from './InventoryControlPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import {
-  diagnosticStateTone, identifierLabel, ioOperationLabel, metricLabel, weatherFreshnessLabel,
-  weatherStateLabel,
+  authenticationAuthorityLabel, diagnosticStateTone, driverInputPurposeLabel,
+  driverInputQualityPolicyLabel, driverInputRequirementLabel, driverInputStateLabel, driverStateLabel,
+  identifierLabel, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
+  inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel,
+  mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
+  systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
+  timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
 } from './presentation';
 
 interface DiagnosticsViewProps {
@@ -85,7 +90,7 @@ const networkState = (network?: NetworkDiagnosticsResponse) => {
   }
   if (network.station.state === 'reconnect_wait') return 'reconnecting';
   if (network.station.state === 'disabled' && network.captive.active) return 'captive only';
-  return identifierLabel(network.station.state);
+  return networkStationStateLabel(network.station.state);
 };
 
 const localWallTime = (time?: SystemTimeResponse) => {
@@ -255,12 +260,12 @@ export function DiagnosticsView({
         <article class="diagnostic-panel">
           <p class="eyebrow">System</p>
           <strong class={`diagnostic-state ${diagnosticStateTone(system?.status)}`}>
-            {identifierLabel(system?.status ?? 'starting')}
+            {systemSubsystemStatusLabel(system?.status ?? 'starting')}
           </strong>
           <dl>
-            <div><dt>Issue</dt><dd>{identifierLabel(system?.issue ?? 'none')}</dd></div>
+            <div><dt>Issue</dt><dd>{systemHealthIssueLabel(system?.issue ?? 'none')}</dd></div>
             <div><dt>Owner authority</dt><dd>
-              {identifierLabel(system?.subsystems.authentication.authority ?? 'starting')}
+              {authenticationAuthorityLabel(system?.subsystems.authentication.authority ?? 'starting')}
             </dd></div>
             {(system?.subsystems.authentication.storage_detail ?? 0) !== 0 &&
               <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
@@ -275,11 +280,11 @@ export function DiagnosticsView({
           <p class="eyebrow">System time</p>
           <strong>{localWallTime(time)}</strong>
           <dl>
-            <div><dt>Validity / source</dt><dd>{identifierLabel(time?.validity)} · {' '}
-              {identifierLabel(time?.source, 'None')}</dd></div>
+            <div><dt>Validity / source</dt><dd>{timeValidityLabel(time?.validity)} · {' '}
+              {timeSourceLabel(time?.source)}</dd></div>
             <div><dt>Time zone</dt><dd>{time?.time_zone || 'unavailable'}</dd></div>
             <div><dt>Last synchronization</dt><dd>
-              {identifierLabel(time?.last_synchronization.result, 'None')}
+              {timeSynchronizationResultLabel(time?.last_synchronization.result)}
               {time?.last_synchronization.age_ms !== null && time?.last_synchronization.age_ms !== undefined
                 ? ` · ${uptime(time.last_synchronization.age_ms)} ago` : ''}</dd></div>
             <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
@@ -313,7 +318,7 @@ export function DiagnosticsView({
             <div><dt>Accepted network</dt><dd>{network?.station.configured
               ? network.station.accepted_ssid : 'not configured'}</dd></div>
             <div><dt>Address / assignment</dt><dd>{network?.station.ipv4 ?? 'unavailable'} · {' '}
-              {identifierLabel(network?.station.assignment)}</dd></div>
+              {networkAssignmentLabel(network?.station.assignment)}</dd></div>
             <div><dt>Device address</dt><dd>{network?.station.mdns_name ?? 'unavailable'}</dd></div>
             <div><dt>Captive access</dt><dd>{network?.captive.active ? 'available' : 'inactive'} · {' '}
               {network?.captive.clients ?? 0} clients</dd></div>
@@ -331,7 +336,7 @@ export function DiagnosticsView({
         <article class="diagnostic-panel">
           <p class="eyebrow">MQTT telemetry</p>
           <strong class={`diagnostic-state ${diagnosticStateTone(mqtt?.state)}`}>
-            {identifierLabel(mqtt?.state)}
+            {mqttStateLabel(mqtt?.state)}
           </strong>
           <dl>
             <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
@@ -417,7 +422,7 @@ export function DiagnosticsView({
               <small>{device.instance}</small>
             </div>
             <div class="acquisition-result">
-              <strong class={device.state}>{identifierLabel(device.state)}</strong>
+              <strong class={device.state}>{driverStateLabel(device.state)}</strong>
               <small>{device.acquisition_error_count} acquisition errors this boot</small>
               {device.last_acquisition_error
                 ? <small>Last: {identifierLabel(device.last_acquisition_error.status)} · {' '}
@@ -429,6 +434,16 @@ export function DiagnosticsView({
                     ? 'time unavailable'
                     : `${interval(device.last_acquisition_error.age_ms)} ago`}</small>
                 : <small>No acquisition error observed</small>}
+              {device.device_status.supported && (device.device_status.available
+                ? <small>{device.device_status.fault_mask === 0
+                  ? 'Hardware status clear'
+                  : `Hardware fault mask 0x${device.device_status.fault_mask.toString(16).padStart(8, '0')}`}
+                  {' · '}{device.device_status.age_ms === null
+                    ? 'time unavailable'
+                    : `checked ${interval(device.device_status.age_ms)} ago`}</small>
+                : <small>{device.device_status.checked_ms === null
+                  ? 'Hardware status not checked yet'
+                  : `Hardware status unavailable · ${identifierLabel(device.device_status.last_error.status)}`}</small>)}
             </div>
           </div>)}
         </div>}
@@ -443,7 +458,7 @@ export function DiagnosticsView({
               : `Generation ${inventory.repository.generation}`}</strong>
           </div>
           <small>{inventory?.control
-            ? `${identifierLabel(inventory.control.state)} · ${identifierLabel(inventory.control.last_status)}`
+            ? `${systemControlStateLabel(inventory.control.state)} · ${systemControlStatusLabel(inventory.control.last_status)}`
             : 'Waiting for inventory state'}</small>
         </div>
         {!inventory && <div class="settings-empty">Reading hardware inventory…</div>}
@@ -451,14 +466,14 @@ export function DiagnosticsView({
           <div class="settings-empty">Hardware inventory is not initialized yet.</div>}
         {inventory?.state === 'ready' && <>
           <dl class="inventory-summary">
-            <div><dt>Repository</dt><dd>{identifierLabel(inventory.repository?.load)}
+            <div><dt>Repository</dt><dd>{inventoryLoadStatusLabel(inventory.repository?.load)}
               {(inventory.repository?.storage_detail ?? 0) !== 0
                 ? ` · detail ${inventory.repository?.storage_detail}` : ''}</dd></div>
             <div><dt>Observed set</dt><dd>{inventory.observation?.kind === 'current_discovery'
               ? 'Startup reconciliation'
-              : identifierLabel(inventory.observation?.kind)}</dd></div>
+              : inventoryObservationKindLabel(inventory.observation?.kind ?? null)}</dd></div>
             <div><dt>Reconciliation</dt><dd>
-              {identifierLabel(inventory.observation?.reconciliation)}
+              {inventoryReconciliationStatusLabel(inventory.observation?.reconciliation)}
             </dd></div>
             {inventory.observation && <div><dt>Summary</dt><dd>
               {inventory.observation.summary.matched} matched · {inventory.observation.summary.missing} missing · {' '}
@@ -474,7 +489,7 @@ export function DiagnosticsView({
                 <small>{inventoryDeviceContext(record.expected)}</small>
               </div>
               <span class={`inventory-match ${record.match ?? 'pending'}`}>
-                {identifierLabel(record.match, 'Not observed')}
+                {inventoryDeviceMatchLabel(record.match)}
               </span>
               {record.match === 'replaced' && record.observed && <div class="inventory-observed">
                 <small>Observed instead</small>
@@ -520,11 +535,12 @@ export function DiagnosticsView({
           {group.inputs.map((input) => <div class="input-record" key={`${input.target.instance}-${input.capability}`}>
             <div>
               <span>{metricLabel(input.capability)}</span>
-              <small>{identifierLabel(input.purpose)} · {identifierLabel(input.requirement)} · {' '}
-                {identifierLabel(input.quality_policy)}</small>
+              <small>{driverInputPurposeLabel(input.purpose)} · {' '}
+                {driverInputRequirementLabel(input.requirement)} · {' '}
+                {driverInputQualityPolicyLabel(input.quality_policy)}</small>
             </div>
             <div class="input-result">
-              <strong class={input.state}>{identifierLabel(input.state)}</strong>
+              <strong class={input.state}>{driverInputStateLabel(input.state)}</strong>
               <small>{identifierLabel(input.last_result.status)} · {' '}
                 {identifierLabel(input.last_result.context)}
                 {input.last_result.io_operation !== 'none'

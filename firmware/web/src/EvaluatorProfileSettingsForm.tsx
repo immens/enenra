@@ -7,7 +7,7 @@ import {
   configurationOperationFailureText, configurationSubmissionFailureText,
   observeConfigurationOperation, submissionResponseTimeoutMs,
 } from './configurationTransaction';
-import { identifierLabel } from './presentation';
+import { attentionActionLabel, attentionFactorLabel } from './presentation';
 import { PasswordInput } from './PasswordInput';
 import type {
   AttentionAction, AttentionFactor, ConfigurationResponse, EvaluatorAttentionProfile,
@@ -271,7 +271,10 @@ export function EvaluatorProfileSettingsForm({
   const directionalLabels = [
     'Very poor low', 'Poor low', 'Fair low', 'Good high', 'Fair high', 'Poor high',
   ];
-  const marginLabels = ['CO₂', 'PM2.5', 'PM10', 'TVOC', 'Temperature', 'Humidity'];
+  const marginLabels = [
+    attentionFactorLabel('carbon_dioxide'), attentionFactorLabel('pm2_5'),
+    attentionFactorLabel('pm10'), attentionFactorLabel('tvoc'), 'Temperature', 'Humidity',
+  ];
 
   return <section class="evaluator-settings" aria-labelledby="evaluator-settings-title">
     <div class="evaluator-settings-heading">
@@ -291,14 +294,18 @@ export function EvaluatorProfileSettingsForm({
 
     <form onSubmit={(event) => void submit(event)}>
       <div class="evaluator-bands">
-        <NumberFields title="CO₂ · ppm" labels={threeLabels} values={draft.carbon_dioxide}
+        <NumberFields title={`${attentionFactorLabel('carbon_dioxide')} · ppm`}
+          labels={threeLabels} values={draft.carbon_dioxide}
           step="1" disabled={disabled} onValue={(index, value) =>
             setThree('carbon_dioxide', index, value)} />
-        <NumberFields title="TVOC signal · ppb" labels={threeLabels} values={draft.tvoc}
-          step="1" disabled={disabled} onValue={(index, value) => setThree('tvoc', index, value)} />
-        <NumberFields title="PM2.5 · µg/m³" labels={threeLabels} values={draft.pm2_5}
-          step="0.1" disabled={disabled} onValue={(index, value) => setThree('pm2_5', index, value)} />
-        <NumberFields title="PM10 · µg/m³" labels={threeLabels} values={draft.pm10}
+        <NumberFields title={`${attentionFactorLabel('tvoc')} signal · ppb`}
+          labels={threeLabels} values={draft.tvoc} step="1" disabled={disabled}
+          onValue={(index, value) => setThree('tvoc', index, value)} />
+        <NumberFields title={`${attentionFactorLabel('pm2_5')} · µg/m³`}
+          labels={threeLabels} values={draft.pm2_5} step="0.1" disabled={disabled}
+          onValue={(index, value) => setThree('pm2_5', index, value)} />
+        <NumberFields title={`${attentionFactorLabel('pm10')} · µg/m³`}
+          labels={threeLabels} values={draft.pm10}
           step="0.1" disabled={disabled} onValue={(index, value) => setThree('pm10', index, value)} />
         <NumberFields title="Temperature · °C" labels={directionalLabels} values={draft.temperature}
           step="0.1" disabled={disabled} onValue={(index, value) =>
@@ -349,13 +356,14 @@ export function EvaluatorProfileSettingsForm({
         <p>Top wins when multiple factors have the same Room-condition level.</p>
         <ol>
           {draft.factor_order.map((factor, index) => <li key={factor}>
-            <span>{identifierLabel(factor)}</span>
+            <span>{attentionFactorLabel(factor)}</span>
             <span class="factor-buttons">
               <button type="button" onClick={() => moveFactor(index, -1)}
-                disabled={disabled || index === 0} aria-label={`Move ${factor} up`}>↑</button>
+                disabled={disabled || index === 0}
+                aria-label={`Move ${attentionFactorLabel(factor)} up`}>↑</button>
               <button type="button" onClick={() => moveFactor(index, 1)}
                 disabled={disabled || index + 1 === factors.length}
-                aria-label={`Move ${factor} down`}>↓</button>
+                aria-label={`Move ${attentionFactorLabel(factor)} down`}>↓</button>
             </span>
           </li>)}
         </ol>
@@ -367,8 +375,8 @@ export function EvaluatorProfileSettingsForm({
         {factors.map((factor, index) => <label class="checkbox-field" key={factor}>
           <input type="checkbox" checked={draft.factor_actions[index] !== 'none'}
             disabled={disabled} onChange={(event) => toggleAction(factor, event.currentTarget.checked)} />
-          <span><strong>{identifierLabel(factor)}</strong><small>
-            {identifierLabel(factoryActions[factor])}</small></span>
+          <span><strong>{attentionFactorLabel(factor)}</strong><small>
+            {attentionActionLabel(factoryActions[factor])}</small></span>
         </label>)}
       </fieldset>
 

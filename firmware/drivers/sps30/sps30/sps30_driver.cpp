@@ -29,6 +29,7 @@ constexpr std::uint16_t kStartFanCleaningCommand = 0x5607;
 constexpr std::uint16_t kFloatOutputFormat = 0x0300;
 constexpr core::MonotonicTimeMs kCommandDelayMs = 20;
 constexpr core::MonotonicTimeMs kMeasurementIntervalMs = 1'000;
+constexpr core::MonotonicTimeMs kDeviceStatusIntervalMs = 60'000;
 constexpr core::MonotonicTimeMs kReadinessProgressTimeoutMs = 15'000;
 constexpr core::MonotonicTimeMs kWarmupMs = 30'000;
 constexpr core::MonotonicTimeMs kFreshnessMs = 3'000;
@@ -214,6 +215,7 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
   lifecycle_.initializing();
   measurement_started_ms_ = now_ms;
   measurement_progress_ms_ = now_ms;
+  next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kDeviceStatusIntervalMs);
   accuracy_not_guaranteed_mask_ = 0;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -241,8 +243,8 @@ core::DriverOperationResult Sps30Driver::service(const core::MonotonicTimeMs now
     next_action_ms_ = now_ms;
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
-  if (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
-      phase_ == Phase::normal_measurement_response) {
+  if (phase_ == Phase::normal_poll || phase_ == Phase::normal_status_response ||
+      phase_ == Phase::normal_ready_response || phase_ == Phase::normal_measurement_response) {
     core::DriverOperationResult result = service_normal(now_ms);
     if (maintenance_.state == core::MaintenanceState::running && phase_ == Phase::normal_poll &&
         now_ms >= maintenance_.deadline_ms) {
@@ -281,8 +283,8 @@ core::DriverDiagnosticSnapshot Sps30Driver::diagnostics() const noexcept {
       !maintenance_needs_fresh_measurement_ &&
       maintenance_.state != core::MaintenanceState::accepted &&
       maintenance_.state != core::MaintenanceState::running &&
-      (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
-       phase_ == Phase::normal_measurement_response);
+      (phase_ == Phase::normal_poll || phase_ == Phase::normal_status_response ||
+       phase_ == Phase::normal_ready_response || phase_ == Phase::normal_measurement_response);
   return snapshot;
 }
 
@@ -350,8 +352,11 @@ void Sps30Driver::reset_instance() noexcept {
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
   measurement_progress_ms_ = 0;
+  next_device_status_ms_ = 0;
   accuracy_not_guaranteed_mask_ = 0;
+  reported_device_fault_mask_ = 0;
   reprobe_mode_ = false;
+  device_status_read_failed_ = false;
   device_status_ = {};
   device_status_.supported = true;
   device_status_.last_read_error = core::operation_error(core::OperationStatus::not_ready,
@@ -410,6 +415,9 @@ core::DriverOperationResult Sps30Driver::fail_maintenance_and_recover(
 core::DriverOperationResult Sps30Driver::service_normal(
     const core::MonotonicTimeMs now_ms) noexcept {
   if (phase_ == Phase::normal_poll) {
+    if (maintenance_.state != core::MaintenanceState::running && now_ms >= next_device_status_ms_) {
+      return begin_device_status_read(now_ms, DeviceStatusReadMode::background);
+    }
     const core::OperationError error = core::map_io_error(write_command(kReadDataReadyCommand),
                                                           core::OperationContext::measurement);
     if (error.status != core::OperationStatus::ok) {
@@ -418,6 +426,9 @@ core::DriverOperationResult Sps30Driver::service_normal(
     phase_ = Phase::normal_ready_response;
     next_action_ms_ = now_ms;
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+  }
+  if (phase_ == Phase::normal_status_response) {
+    return complete_device_status_read(now_ms, DeviceStatusReadMode::background);
   }
   if (phase_ == Phase::normal_ready_response) {
     std::array<std::uint8_t, 3> frame{};
@@ -462,6 +473,79 @@ core::DriverOperationResult Sps30Driver::service_normal(
                              now_ms);
   }
   return accepted_measurement(frame, now_ms);
+}
+
+core::DriverOperationResult Sps30Driver::begin_device_status_read(
+    const core::MonotonicTimeMs now_ms, const DeviceStatusReadMode mode) noexcept {
+  const bool recovery = mode == DeviceStatusReadMode::recovery;
+  const core::OperationError error = core::map_io_error(write_command(kReadDeviceStatusCommand),
+                                                        core::OperationContext::device_status);
+  if (error.status == core::OperationStatus::ok) {
+    phase_ = recovery ? Phase::recovery_status_response : Phase::normal_status_response;
+    next_action_ms_ = now_ms;
+    return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+  }
+
+  device_status_.checked_ms = now_ms;
+  device_status_.available = false;
+  device_status_.last_read_error = error;
+  next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kDeviceStatusIntervalMs);
+  phase_ = recovery ? Phase::recovery_stop : Phase::normal_poll;
+  next_action_ms_ = now_ms;
+  core::DriverOperationResult result{.status = core::OperationStatus::pending,
+                                     .next_action_ms = next_action_ms_};
+  if (recovery || !device_status_read_failed_) {
+    static_cast<void>(result.events.push_back(
+        error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+  }
+  device_status_read_failed_ = true;
+  return result;
+}
+
+core::DriverOperationResult Sps30Driver::complete_device_status_read(
+    const core::MonotonicTimeMs now_ms, const DeviceStatusReadMode mode) noexcept {
+  const bool recovery = mode == DeviceStatusReadMode::recovery;
+  std::array<std::uint8_t, 6> frame{};
+  const core::IoResult io_result = bus_->read(identity_.address, frame);
+  std::uint32_t raw_status{};
+  core::OperationError error = core::map_io_error(io_result, core::OperationContext::device_status);
+  if (io_result.status == core::IoStatus::ok) {
+    const core::OperationStatus status =
+        decode_status(sps30::decode_device_status(frame, raw_status));
+    error = core::operation_error(status, core::OperationContext::device_status);
+  }
+
+  device_status_.checked_ms = now_ms;
+  device_status_.last_read_error = error;
+  device_status_.available = error.status == core::OperationStatus::ok;
+  device_status_.raw_status = error.status == core::OperationStatus::ok ? raw_status : 0U;
+  device_status_.fault_mask =
+      error.status == core::OperationStatus::ok ? raw_status & sps30::kKnownDeviceFaultMask : 0U;
+  next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kDeviceStatusIntervalMs);
+  phase_ = recovery ? Phase::recovery_stop : Phase::normal_poll;
+  next_action_ms_ = now_ms;
+
+  core::DriverOperationResult result{.status = core::OperationStatus::pending,
+                                     .next_action_ms = next_action_ms_};
+  if (error.status != core::OperationStatus::ok) {
+    if (recovery || !device_status_read_failed_) {
+      static_cast<void>(result.events.push_back(
+          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+    }
+    device_status_read_failed_ = true;
+    return result;
+  }
+
+  device_status_read_failed_ = false;
+  if (device_status_.fault_mask == 0U) {
+    reported_device_fault_mask_ = 0U;
+  } else if (device_status_.fault_mask != reported_device_fault_mask_) {
+    reported_device_fault_mask_ = device_status_.fault_mask;
+    static_cast<void>(
+        result.events.push_back(diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
+                                                 core::OperationStatus::device_fault, raw_status)));
+  }
+  return result;
 }
 
 // Device commands remain concrete; only retry policy is shared.
@@ -530,54 +614,10 @@ core::DriverOperationResult Sps30Driver::service_recovery(
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_wait) {
-    const core::OperationError error = core::map_io_error(write_command(kReadDeviceStatusCommand),
-                                                          core::OperationContext::device_status);
-    if (error.status != core::OperationStatus::ok) {
-      device_status_.checked_ms = now_ms;
-      device_status_.available = false;
-      device_status_.last_read_error = error;
-      phase_ = Phase::recovery_stop;
-      next_action_ms_ = now_ms;
-      core::DriverOperationResult result{.status = core::OperationStatus::pending,
-                                         .next_action_ms = next_action_ms_};
-      static_cast<void>(result.events.push_back(
-          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
-      return result;
-    }
-    phase_ = Phase::recovery_status_response;
-    next_action_ms_ = now_ms;
-    return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+    return begin_device_status_read(now_ms, DeviceStatusReadMode::recovery);
   }
   if (phase_ == Phase::recovery_status_response) {
-    std::array<std::uint8_t, 6> frame{};
-    const core::IoResult io_result = bus_->read(identity_.address, frame);
-    std::uint32_t raw_status{};
-    core::OperationError error =
-        core::map_io_error(io_result, core::OperationContext::device_status);
-    if (io_result.status == core::IoStatus::ok) {
-      const core::OperationStatus status =
-          decode_status(sps30::decode_device_status(frame, raw_status));
-      error = core::operation_error(status, core::OperationContext::device_status);
-    }
-    device_status_.checked_ms = now_ms;
-    device_status_.last_read_error = error;
-    device_status_.available = error.status == core::OperationStatus::ok;
-    device_status_.raw_status = error.status == core::OperationStatus::ok ? raw_status : 0U;
-    device_status_.fault_mask =
-        error.status == core::OperationStatus::ok ? raw_status & sps30::kKnownDeviceFaultMask : 0U;
-    phase_ = Phase::recovery_stop;
-    next_action_ms_ = now_ms;
-    core::DriverOperationResult result{.status = core::OperationStatus::pending,
-                                       .next_action_ms = next_action_ms_};
-    if (error.status != core::OperationStatus::ok) {
-      static_cast<void>(result.events.push_back(
-          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
-    } else if (device_status_.fault_mask != 0U) {
-      static_cast<void>(result.events.push_back(
-          diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
-                           core::OperationStatus::device_fault, raw_status)));
-    }
-    return result;
+    return complete_device_status_read(now_ms, DeviceStatusReadMode::recovery);
   }
   if (phase_ == Phase::recovery_stop) {
     const core::OperationError error = core::map_io_error(write_command(kStopMeasurementCommand),

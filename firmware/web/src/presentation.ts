@@ -1,6 +1,10 @@
 import type {
-  IoOperation, MqttDiagnosticsResponse, NetworkDiagnosticsResponse, SystemHealthResponse,
-  WeatherFreshness, WeatherResponse,
+  AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
+  InventoryDiagnosticsResponse, InventoryLoadStatus, InventoryReconciliationStatus, IoOperation,
+  MaintenanceState, MaintenanceSubmissionState,
+  ManualTimeOperationResponse, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
+  StationAttentionFactor, SystemHealthIssue, SystemHealthResponse, SystemSubsystemStatus,
+  SystemControlState, SystemControlStatus, SystemTimeResponse, WeatherFreshness, WeatherResponse,
 } from './types';
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
@@ -87,6 +91,235 @@ const metricLabels: Record<string, string> = {
   primary_action: 'Primary action',
 };
 
+const conditionLevelLabels: Record<ConditionLevel, string> = {
+  good: 'Good',
+  fair: 'Fair',
+  poor: 'Poor',
+  very_poor: 'Very poor',
+};
+
+const attentionFactorLabels: Record<StationAttentionFactor, string> = {
+  none: 'No current factor',
+  pm2_5: 'PM2.5',
+  pm10: 'PM10',
+  carbon_dioxide: 'CO₂',
+  tvoc: 'tVOC',
+  humidity_high: 'High humidity',
+  humidity_low: 'Low humidity',
+  temperature_high: 'High temperature',
+  temperature_low: 'Low temperature',
+};
+
+const attentionActionLabels: Record<AttentionAction, string> = {
+  none: 'No recommendation',
+  improve_ventilation_if_outdoor_air_allows: 'Improve ventilation if outdoor air allows',
+  reduce_particle_sources: 'Reduce particle sources',
+  reduce_voc_sources_and_ventilate_if_outdoor_air_allows:
+    'Reduce VOC sources and ventilate if outdoor air allows',
+  warm_room: 'Warm the room',
+  cool_room: 'Cool the room',
+  increase_humidity_cautiously: 'Increase humidity cautiously',
+  reduce_humidity: 'Reduce humidity',
+};
+
+const metricQualityLabels: Record<MetricQuality, string> = {
+  valid: 'Valid',
+  degraded: 'Degraded',
+  stale: 'Stale',
+  invalid: 'Invalid',
+  unavailable: 'Unavailable',
+};
+
+const systemSubsystemStatusLabels: Record<SystemSubsystemStatus, string> = {
+  starting: 'Starting',
+  healthy: 'Healthy',
+  degraded: 'Degraded',
+  failed: 'Failed',
+};
+
+const systemHealthIssueLabels: Record<SystemHealthIssue, string> = {
+  none: 'No current issue',
+  project_storage_unavailable: 'Project storage unavailable',
+  configuration_unavailable: 'Configuration unavailable',
+  configuration_safe_defaults: 'Configuration safe defaults',
+  authentication_unavailable: 'Authentication unavailable',
+  inventory_unavailable: 'Inventory unavailable',
+  inventory_mismatch: 'Inventory mismatch',
+  station_unavailable: 'Station unavailable',
+};
+
+type AuthenticationAuthority = SystemHealthResponse['subsystems']['authentication']['authority'];
+const authenticationAuthorityLabels: Record<AuthenticationAuthority, string> = {
+  starting: 'Starting',
+  open: 'Open',
+  configured: 'Configured',
+  failed_closed: 'Failed closed',
+};
+
+const mqttStateLabels: Record<MqttDiagnosticsResponse['state'], string> = {
+  disabled: 'Disabled',
+  waiting_for_network: 'Waiting for network',
+  connecting: 'Connecting',
+  connected: 'Connected',
+  fault: 'Fault',
+};
+
+const networkStationStateLabels: Record<NetworkDiagnosticsResponse['station']['state'], string> = {
+  disabled: 'Disabled',
+  connecting: 'Connecting',
+  connected: 'Connected',
+  reconnect_wait: 'Waiting to reconnect',
+  fault: 'Fault',
+};
+
+const networkAssignmentLabels: Record<NetworkDiagnosticsResponse['station']['assignment'], string> = {
+  dhcp: 'DHCP',
+  static_ipv4: 'Static IPv4',
+};
+
+const timeValidityLabels: Record<SystemTimeResponse['validity'], string> = {
+  unavailable: 'Unavailable',
+  valid: 'Valid',
+};
+
+const timeSourceLabels: Record<SystemTimeResponse['source'], string> = {
+  none: 'None',
+  rtc: 'RTC',
+  sntp: 'SNTP',
+  manual: 'Manual',
+};
+
+const timeSynchronizationResultLabels: Record<
+  SystemTimeResponse['last_synchronization']['result'], string
+> = {
+  none: 'None',
+  success: 'Success',
+  failed: 'Failed',
+};
+
+const manualTimeStatusLabels: Record<ManualTimeOperationResponse['status'], string> = {
+  none: 'No operation',
+  applied: 'Applied',
+  invalid_time: 'Invalid time',
+  platform_error: 'Platform error',
+  system_updated_rtc_failed: 'System updated; RTC update failed',
+};
+
+const driverStateLabels: Record<DriverState, string> = {
+  detected: 'Detected',
+  initializing: 'Initializing',
+  operational: 'Operational',
+  degraded: 'Degraded',
+  failed: 'Failed',
+  unavailable: 'Unavailable',
+};
+
+const maintenanceStateLabels: Record<MaintenanceState, string> = {
+  unavailable: 'Unavailable',
+  idle: 'Idle',
+  accepted: 'Accepted',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+};
+
+const maintenanceSubmissionStateLabels: Record<MaintenanceSubmissionState, string> = {
+  idle: 'Idle',
+  queued: 'Queued',
+  accepted: 'Accepted',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  busy: 'Busy',
+  unavailable: 'Unavailable',
+};
+
+const driverInputStateLabels: Record<DriverInputDiagnosticRecord['state'], string> = {
+  missing: 'Missing',
+  pending: 'Pending',
+  active: 'Active',
+  stale: 'Stale',
+  rejected: 'Rejected',
+  apply_failed: 'Apply failed',
+};
+
+const driverInputPurposeLabels: Record<DriverInputDiagnosticRecord['purpose'], string> = {
+  runtime_compensation: 'Runtime compensation',
+  calibration_reference: 'Calibration reference',
+};
+
+const driverInputRequirementLabels: Record<DriverInputDiagnosticRecord['requirement'], string> = {
+  optional: 'Optional',
+  required: 'Required',
+};
+
+const driverInputQualityPolicyLabels: Record<
+  DriverInputDiagnosticRecord['quality_policy'], string
+> = {
+  valid_only: 'Valid only',
+  valid_or_degraded: 'Valid or accuracy-limited',
+};
+
+const systemControlStateLabels: Record<SystemControlState, string> = {
+  idle: 'Idle',
+  rescan_requested: 'Rescan requested',
+  rescanning: 'Rescanning',
+  awaiting_rescan_decision: 'Awaiting rescan decision',
+  accept_requested: 'Accept requested',
+  restart_required: 'Restart required',
+};
+
+const systemControlStatusLabels: Record<SystemControlStatus, string> = {
+  ok: 'OK',
+  unchanged: 'Unchanged',
+  invalid_state: 'Invalid state',
+  no_authoritative_inventory: 'No authoritative inventory',
+  invalid_proposal: 'Invalid proposal',
+  reconciliation_failed: 'Reconciliation failed',
+  discovery_failed: 'Discovery failed',
+  storage_error: 'Storage error',
+};
+
+const inventoryLoadStatusLabels: Record<InventoryLoadStatus, string> = {
+  not_loaded: 'Not loaded',
+  valid: 'Valid',
+  absent: 'Absent',
+  corrupt: 'Corrupt',
+  incompatible: 'Incompatible',
+  storage_error: 'Storage error',
+};
+
+const inventoryReconciliationStatusLabels: Record<InventoryReconciliationStatus, string> = {
+  ok: 'OK',
+  invalid_accepted: 'Invalid accepted inventory',
+  invalid_found: 'Invalid observed inventory',
+  capacity_exceeded: 'Capacity exceeded',
+};
+
+type InventoryObservationKind = NonNullable<
+  InventoryDiagnosticsResponse['observation']
+>['kind'];
+const inventoryObservationKindLabels: Record<Exclude<InventoryObservationKind, null>, string> = {
+  current_discovery: 'Current discovery',
+  rescan_proposal: 'Rescan proposal',
+};
+
+type InventoryDeviceMatch = InventoryDiagnosticsResponse['accepted'][number]['match'];
+const inventoryDeviceMatchLabels: Record<Exclude<InventoryDeviceMatch, null>, string> = {
+  matched: 'Matched',
+  missing: 'Missing',
+  replaced: 'Replaced',
+};
+
+// The generic fallback is reserved for extensible technical identifiers. Keep known semantic IDs
+// readable even if a future diagnostic surface routes one through that fallback by mistake.
+const knownIdentifierLabels: Readonly<Record<string, string>> = {
+  ...metricLabels,
+  ...attentionFactorLabels,
+  ...attentionActionLabels,
+  none: 'None',
+};
+
 const unitLabels: Record<string, string> = {
   none: '',
   ppm: 'ppm',
@@ -134,6 +367,8 @@ export const identifierLabel = (
   fallback = 'Unavailable',
 ) => {
   if (!value) return fallback;
+  const knownLabel = knownIdentifierLabels[value];
+  if (knownLabel !== undefined) return knownLabel;
   const words = value.split(/[._-]+/).filter(Boolean).map((word) =>
     tokenLabels[word.toLowerCase()] ?? word.toLowerCase());
   if (words.length === 0) return fallback;
@@ -145,14 +380,95 @@ export const identifierLabel = (
 
 export const metricLabel = (id: string) => metricLabels[id] ?? identifierLabel(id);
 
+export const conditionLevelLabel = (level: ConditionLevel | null | undefined, fallback = 'Starting') =>
+  level === null || level === undefined ? fallback : conditionLevelLabels[level];
+
+export const attentionFactorLabel = (
+  factor: StationAttentionFactor | null | undefined,
+  fallback = 'No current factor',
+) => factor === null || factor === undefined ? fallback : attentionFactorLabels[factor];
+
+export const attentionActionLabel = (action: AttentionAction) => attentionActionLabels[action];
+
 export const ioOperationLabel = (operation: IoOperation) => ioOperationLabels[operation];
 
 export const unitLabel = (unit: string) => unitLabels[unit] ?? identifierLabel(unit);
 
-export const metricStatusLabel = (quality: string, reason: string) =>
+export const metricStatusLabel = (quality: MetricQuality, reason: string) =>
   reason && reason !== 'none'
     ? qualityReasonLabels[reason] ?? identifierLabel(reason)
-    : identifierLabel(quality);
+    : metricQualityLabels[quality];
+
+export const systemSubsystemStatusLabel = (status: SystemSubsystemStatus) =>
+  systemSubsystemStatusLabels[status];
+
+export const systemHealthIssueLabel = (issue: SystemHealthIssue) => systemHealthIssueLabels[issue];
+
+export const authenticationAuthorityLabel = (authority: AuthenticationAuthority) =>
+  authenticationAuthorityLabels[authority];
+
+export const mqttStateLabel = (state: MqttDiagnosticsResponse['state'] | undefined) =>
+  state === undefined ? 'Unavailable' : mqttStateLabels[state];
+
+export const networkStationStateLabel = (
+  state: NetworkDiagnosticsResponse['station']['state'] | undefined,
+) => state === undefined ? 'Unavailable' : networkStationStateLabels[state];
+
+export const networkAssignmentLabel = (
+  assignment: NetworkDiagnosticsResponse['station']['assignment'] | undefined,
+) => assignment === undefined ? 'Unavailable' : networkAssignmentLabels[assignment];
+
+export const timeValidityLabel = (validity: SystemTimeResponse['validity'] | undefined) =>
+  validity === undefined ? 'Unavailable' : timeValidityLabels[validity];
+
+export const timeSourceLabel = (source: SystemTimeResponse['source'] | undefined) =>
+  source === undefined ? 'None' : timeSourceLabels[source];
+
+export const timeSynchronizationResultLabel = (
+  result: SystemTimeResponse['last_synchronization']['result'] | undefined,
+) => result === undefined ? 'None' : timeSynchronizationResultLabels[result];
+
+export const manualTimeStatusLabel = (status: ManualTimeOperationResponse['status']) =>
+  manualTimeStatusLabels[status];
+
+export const driverStateLabel = (state: DriverState) => driverStateLabels[state];
+
+export const maintenanceStateLabel = (state: MaintenanceState) => maintenanceStateLabels[state];
+
+export const maintenanceSubmissionStateLabel = (state: MaintenanceSubmissionState) =>
+  maintenanceSubmissionStateLabels[state];
+
+export const driverInputStateLabel = (state: DriverInputDiagnosticRecord['state']) =>
+  driverInputStateLabels[state];
+
+export const driverInputPurposeLabel = (purpose: DriverInputDiagnosticRecord['purpose']) =>
+  driverInputPurposeLabels[purpose];
+
+export const driverInputRequirementLabel = (
+  requirement: DriverInputDiagnosticRecord['requirement'],
+) => driverInputRequirementLabels[requirement];
+
+export const driverInputQualityPolicyLabel = (
+  policy: DriverInputDiagnosticRecord['quality_policy'],
+) => driverInputQualityPolicyLabels[policy];
+
+export const systemControlStateLabel = (state: SystemControlState) => systemControlStateLabels[state];
+
+export const systemControlStatusLabel = (status: SystemControlStatus) =>
+  systemControlStatusLabels[status];
+
+export const inventoryLoadStatusLabel = (status: InventoryLoadStatus | undefined) =>
+  status === undefined ? 'Unavailable' : inventoryLoadStatusLabels[status];
+
+export const inventoryReconciliationStatusLabel = (
+  status: InventoryReconciliationStatus | null | undefined,
+) => status === null || status === undefined ? 'Unavailable' : inventoryReconciliationStatusLabels[status];
+
+export const inventoryObservationKindLabel = (kind: InventoryObservationKind) =>
+  kind === null ? 'Unavailable' : inventoryObservationKindLabels[kind];
+
+export const inventoryDeviceMatchLabel = (match: InventoryDeviceMatch, fallback = 'Not observed') =>
+  match === null ? fallback : inventoryDeviceMatchLabels[match];
 
 export const weatherStateLabel = (state: WeatherResponse['state'] | undefined) =>
   state === undefined ? 'Unavailable' : weatherStateLabels[state];

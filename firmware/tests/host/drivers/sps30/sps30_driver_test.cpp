@@ -213,6 +213,18 @@ class ScriptedI2cBus final : public II2cBus {
   return driver.service(now_ms);
 }
 
+[[nodiscard]] DriverOperationResult collect_device_status(ISensorDriver& driver,
+                                                          ScriptedI2cBus& bus,
+                                                          const MonotonicTimeMs now_ms,
+                                                          const std::uint32_t raw_status) noexcept {
+  static_cast<void>(bus.expect_write(kDeviceStatusCommand));
+  DriverOperationResult result = driver.service(now_ms);
+  static_cast<void>(bus.expect_read(encode_words(std::array<std::uint16_t, 2>{
+      static_cast<std::uint16_t>(raw_status >> 16U), static_cast<std::uint16_t>(raw_status)})));
+  result = driver.service(now_ms);
+  return result;
+}
+
 TEST_CASE("SPS30 provider positively identifies product and serial") {
   enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
@@ -594,6 +606,123 @@ TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
   CHECK_EQ(result.events.size(), 2);
   CHECK_EQ(result.events[1].id, DiagnosticEventId::measurement_accuracy_not_guaranteed);
   CHECK_EQ(driver->diagnostics().consecutive_errors, 0);
+  CHECK_EQ(driver->state(), DriverState::operational);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 reads non-clearing hardware status every sixty seconds") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+
+  CHECK_EQ(collect_measurement(*driver, bus, 59'000).status, OperationStatus::ok);
+  DriverOperationResult result = collect_device_status(*driver, bus, 60'000, 0U);
+  CHECK_EQ(result.status, OperationStatus::pending);
+  CHECK(result.events.empty());
+  const DriverDiagnosticSnapshot status = driver->diagnostics();
+  CHECK(status.device_status.supported);
+  CHECK(status.device_status.available);
+  CHECK_EQ(status.device_status.checked_ms, 60'000U);
+  CHECK_EQ(status.device_status.last_read_error.status, OperationStatus::ok);
+  CHECK_EQ(status.device_status.raw_status, 0U);
+  CHECK_EQ(status.device_status.fault_mask, 0U);
+  CHECK_EQ(status.acquisition_error_count, 0U);
+  CHECK_EQ(status.consecutive_errors, 0U);
+  CHECK_EQ(driver->state(), DriverState::operational);
+
+  result = collect_measurement(*driver, bus, 60'000);
+  CHECK_EQ(result.status, OperationStatus::ok);
+  CHECK_EQ(result.metrics.size(), 10U);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 reports changed and post-clear recurring hardware faults once") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+
+  constexpr std::uint32_t kSpeedFault = 1U << 21U;
+  DriverOperationResult result = collect_device_status(*driver, bus, 60'000, kSpeedFault);
+  CHECK_EQ(result.events.size(), 1U);
+  CHECK_EQ(result.events[0].id, DiagnosticEventId::device_fault);
+  CHECK_EQ(result.events[0].error.detail, kSpeedFault);
+  CHECK_EQ(collect_measurement(*driver, bus, 60'000).status, OperationStatus::ok);
+
+  result = collect_device_status(*driver, bus, 120'000, kSpeedFault);
+  CHECK(result.events.empty());
+  CHECK_EQ(collect_measurement(*driver, bus, 120'000).status, OperationStatus::ok);
+
+  result = collect_device_status(*driver, bus, 180'000, 0U);
+  CHECK(result.events.empty());
+  CHECK_EQ(collect_measurement(*driver, bus, 180'000).status, OperationStatus::ok);
+
+  result = collect_device_status(*driver, bus, 240'000, kSpeedFault);
+  CHECK_EQ(result.events.size(), 1U);
+  CHECK_EQ(result.events[0].id, DiagnosticEventId::device_fault);
+  CHECK_EQ(driver->diagnostics().acquisition_error_count, 0U);
+  CHECK_EQ(driver->state(), DriverState::operational);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE("SPS30 background status-read failures do not enter acquisition lifecycle") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack, 0xD206U));
+  DriverOperationResult result = driver->service(60'000);
+  CHECK_EQ(result.status, OperationStatus::pending);
+  CHECK_EQ(result.events.size(), 1U);
+  CHECK_EQ(result.events[0].id, DiagnosticEventId::device_status_read_failed);
+  CHECK_EQ(result.events[0].error.detail, 0xD206U);
+  CHECK_EQ(collect_measurement(*driver, bus, 60'000).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack));
+  result = driver->service(120'000);
+  CHECK_EQ(result.status, OperationStatus::pending);
+  CHECK(result.events.empty());
+  CHECK_EQ(collect_measurement(*driver, bus, 120'000).status, OperationStatus::ok);
+
+  result = collect_device_status(*driver, bus, 180'000, 0U);
+  CHECK(result.events.empty());
+  CHECK_EQ(collect_measurement(*driver, bus, 180'000).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack));
+  result = driver->service(240'000);
+  CHECK_EQ(result.events.size(), 1U);
+  const DriverDiagnosticSnapshot status = driver->diagnostics();
+  CHECK_EQ(status.acquisition_error_count, 0U);
+  CHECK_EQ(status.consecutive_errors, 0U);
+  CHECK_EQ(status.last_error.status, OperationStatus::ok);
+  CHECK_FALSE(status.device_status.available);
+  CHECK_EQ(status.device_status.last_read_error.status, OperationStatus::nack);
   CHECK_EQ(driver->state(), DriverState::operational);
   CHECK(bus.consumed());
   CHECK(bus.matched());
