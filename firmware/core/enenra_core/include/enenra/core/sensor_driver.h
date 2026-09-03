@@ -76,6 +76,7 @@ enum class OperationStatus : std::uint8_t {
   inconsistent_measurement,
   accuracy_not_guaranteed,
   configuration_mismatch,
+  calibration_rejected,
   device_fault,
   invalid_argument,
   invalid_state,
@@ -239,7 +240,35 @@ enum class MaintenanceOperation : std::uint8_t {
   set_temperature_offset,
   set_altitude,
   set_automatic_self_calibration,
+  factory_reset,
   count,
+};
+
+/// Optional operation payload: reference ppm for FRC or 0/1 for ASC. Other operations require zero.
+/// Expert mutations require an explicit acknowledgement of their reference/reset consequences.
+struct MaintenanceParameters {
+  std::uint16_t value{};
+  bool confirmed{};
+};
+
+/// Read-only calibration setting, not calibration provenance or accuracy certification.
+enum class AutomaticCalibrationSchedule : std::uint8_t {
+  unavailable,
+  daily_reference,
+  weekly_reference
+};
+
+struct AutomaticCalibrationDiagnostic {
+  MonotonicTimeMs checked_ms{};
+  OperationError last_read_error{.status = OperationStatus::unsupported,
+                                 .context = OperationContext::configuration};
+  bool supported{};
+  bool available{};
+  bool enabled{};
+  std::uint16_t minimum_reference_ppm{};
+  std::uint16_t maximum_reference_ppm{};
+  MonotonicTimeMs preparation_ms{};
+  AutomaticCalibrationSchedule reference_schedule{AutomaticCalibrationSchedule::unavailable};
 };
 
 enum class MaintenanceState : std::uint8_t {
@@ -265,6 +294,7 @@ struct MaintenanceDiagnostic {
   MonotonicTimeMs completed_ms{};
   MonotonicTimeMs deadline_ms{};
   bool available{};
+  bool outcome_uncertain{};
 };
 
 struct DriverDiagnosticSnapshot {
@@ -277,7 +307,7 @@ struct DriverDiagnosticSnapshot {
   MonotonicTimeMs last_acquisition_error_ms{};
   bool has_acquisition_error{};
   std::uint8_t recovery_cycle{};
-  bool automatic_self_calibration_enabled{};
+  AutomaticCalibrationDiagnostic automatic_calibration{};
   struct DeviceStatus {
     MonotonicTimeMs checked_ms{};
     OperationError last_read_error{.status = OperationStatus::unsupported,
@@ -308,7 +338,7 @@ struct ProbeResult {
   OperationStatus status{OperationStatus::pending};
   MonotonicTimeMs next_action_ms{};
   DriverIdentity identity{};
-  bool automatic_self_calibration_enabled{};
+  AutomaticCalibrationDiagnostic automatic_calibration{};
 };
 
 class ISensorDriver {
@@ -331,8 +361,12 @@ class ISensorDriver {
   [[nodiscard]] virtual DriverDiagnosticSnapshot diagnostics() const noexcept = 0;
   [[nodiscard]] virtual std::span<const MaintenanceOperation> maintenance_operations()
       const noexcept = 0;
-  [[nodiscard]] virtual OperationStatus maintain(MaintenanceOperation operation,
-                                                 MonotonicTimeMs now_ms) noexcept = 0;
+  /// Called on the serialized station task. Validate arguments/eligibility before I/O; pending
+  /// acknowledges admission, not success. Reference-sensitive operations require confirmed=true.
+  /// Ordinary service owns bounded preparation, acquisition exclusion, result, and resume handling.
+  [[nodiscard]] virtual OperationStatus maintain(
+      MaintenanceOperation operation, MonotonicTimeMs now_ms,
+      MaintenanceParameters parameters = {}) noexcept = 0;
   [[nodiscard]] virtual DriverOperationResult shutdown(MonotonicTimeMs now_ms) noexcept = 0;
 };
 
@@ -358,6 +392,7 @@ class ISensorDriverProvider {
 [[nodiscard]] std::string_view to_string(IoOperation operation) noexcept;
 [[nodiscard]] std::string_view to_string(MaintenanceOperation operation) noexcept;
 [[nodiscard]] std::string_view to_string(MaintenanceState state) noexcept;
+[[nodiscard]] std::string_view to_string(AutomaticCalibrationSchedule schedule) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputPurpose purpose) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputRequirement requirement) noexcept;
 [[nodiscard]] std::string_view to_string(DriverInputQualityPolicy policy) noexcept;

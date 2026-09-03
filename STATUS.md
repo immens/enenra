@@ -4,31 +4,50 @@ Last updated: 2026-09-03
 
 Stage: phase 7 implementation
 
-Completed: `WEB-STATUS-NOISE-01`. Deployment is deferred to the next batch by owner request.
+Completed, not flashed: `CO2-EXPERT-MAINTENANCE-01` and prior `WEB-STATUS-NOISE-01`.
 
-## Current outcome
+Current result: accepted expert CO2 maintenance and honest ASC diagnostics are implemented and checked.
+Every mutating sensor command was tested on doubles only. The
+[delivery packet](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md) records component assessment,
+protocol coverage, browser limitations, full-gate stages, resources and safety boundaries.
 
-- SRS 0.105 / `DEC-177`: Web Status no longer announces a custom profile or lists excluded factors.
-  An available assessment with action `none` has no recommendation panel. Actual advice, loading,
-  unavailable-assessment feedback, system-health alerts, and metric tiles remain visible.
-- The condition uses typed API fields, not English text. Profile diagnostic/configuration metadata,
-  factor participation, acquisition, OLED/RGB, storage, and network behavior are unchanged. Removed the
-  obsolete disclosure CSS without adding a dependency, request, MCU state, or recurring work.
-- The preceding input grouping, next-hour weather range, and assessment-participation changes remain
-  intact. Tailwind/daisyUI migration stays separate; the current Preact/CSS stack is retained.
+## Implementation and validation
 
-## Validation
+- SRS 0.106 / `DEC-178` accepts the CO2 expert-maintenance exception. SCD30/SCD4x now use a
+  fixed driver-owned sequencer for explicit ASC/FRC; only SCD4x advertises full sensor reset.
+  Read-only ASC diagnostics distinguish unknown from disabled and retain manufacturer exposure policy.
+- The existing strict Web parser, depth-one mailbox, station routing and driver interface carry bounded
+  parameters and explicit confirmation. Expert controls are hidden initially. Reference concentration
+  has no default, rollback warnings differ, and uncertain mutation is visible without automatic replay.
+- FRC preparation preserves ordinary acquisition and holds compensation updates. Driver failures abort
+  preparation; command execution excludes acquisition and completion requires another sample. New waits
+  include the accepted endpoint transaction budget. No project calibration backup or NVS stream exists.
+- `./tools/check.sh quick` passed, including all 33 host executables, format/embedded/context/tooling
+  checks. `./tools/check-host.sh sanitized` passed all 33 executables. New cases include protocol delays,
+  CRC and transport failures, implicit/explicit persistence, no-op writes, no replay, driver integration,
+  strict parameter parsing, and fresh-sample completion.
+- The full gate began with cleanup and stopped at Clang-Tidy findings. After correction, quick,
+  sanitized host, Clang-Tidy (98 files), protected target, deterministic Web and fresh default/no-sensors
+  stages passed individually. The execution-permission failure is resolved.
+- Web assets are 64,918 bytes (+1,697). Ordinary/protected/no-sensors images are
+  1,386,080 / 1,394,784 / 1,284,848 bytes (+6,432 / +6,448 / +2,896 versus the previous baseline).
+- Synthetic desktop/narrow browser checks passed. QA corrected the expert checkbox and placed feedback
+  beside its action. Native confirmation automation was unreliable; deterministic confirmation/cancellation
+  used a temporary test-only stub. Production confirmation code was not replaced.
+- Protocol, lifecycle and API regression cases are integrated into existing host test executables.
+  The temporary browser fixture is manual QA support, not a checked-in automated browser suite.
+- No physical sensor command, target access, NVS erase or flash occurred. The synthetic server was stopped
+  and browser tabs/viewport overrides were cleaned up. The existing unflashed Web change remains included.
 
-- `./tools/check-web-assets.sh`: type check and byte-identical double build passed; embedded Web
-  63,221 bytes, down 94 bytes from the preceding delivery.
-- `./tools/check.sh full`: passed from generated-output cleanup through normal/sanitized host tests,
-  static/format/policy checks, protected target, deterministic Web, and fresh driver/OLED target profiles.
-  Ordinary/protected/no-sensors images: 1,379,648 / 1,388,336 / 1,281,952 bytes (each down 96 bytes).
-- Browser QA used synthetic local fixtures, not private deployment data. Default/custom no-action,
-  actual advice, starting, unavailable assessment, and hardware mismatch behaved as required.
-  Desktop 1280 px and narrow 390 px checks showed no horizontal overflow; metrics and independent
-  hardware warnings remained visible without the recommendation panel. Temporary server/tab stopped
-  and viewport override reset. Context audit passed with no duplicate prose or broken active links.
+## Previously completed Web change
+
+- `DEC-177` hides the custom-profile disclosure and available/no-action recommendation panel on Status;
+  metrics, actual advice and independent system-health feedback remain. This change is still unflashed.
+
+## Previous Web validation
+
+- The previous full gate and synthetic 1280/390 px browser checks passed. Comparison baseline:
+  embedded Web 63,221 bytes; ordinary/protected/no-sensors images 1,379,648 / 1,388,336 / 1,281,952 bytes.
 - No target access, settings mutation, NVS erase, reset, or flash occurred in this task. The last
   verified running image remains build `Sep 3 2026 15:22:37`, ELF digest matched at 12.6 seconds uptime.
 
@@ -38,8 +57,9 @@ retains CPU placement/load limitations.
 
 ## Limits and exact next action
 
-Include this Web change in the next owner-authorized flash batch; it is not yet on the device. Next
-planned discussion is the fixed per-family CO2 ASC policy (`CO2-ASC-POLICY-01`), without FRC or a wizard.
+Next implementation item: shared design tokens before the accepted Tailwind/daisyUI migration.
+Deploy these completed changes only after separate owner authorization; target validation remains pending.
+Do not invoke calibration/reset on physical sensors or flash without separate authorization.
 Before final GUI acceptance, characterize weather/DNS/TLS timing and settle `Q-NFR-006`; affinity does
 not authorize a weather worker. Final display/RTC, light optics and automatic brightness, long-duration
 sensor stability, `Q-HW-005`/`008`, release provisioning, and the 72-hour run remain open.

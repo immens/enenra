@@ -162,8 +162,9 @@ std::span<const core::MaintenanceOperation> Sht4xDriver::maintenance_operations(
   return {};
 }
 
-core::OperationStatus Sht4xDriver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
+core::OperationStatus Sht4xDriver::maintain(
+    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
+    const core::MaintenanceParameters /*parameters*/) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;

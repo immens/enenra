@@ -1506,7 +1506,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
   }
   const MaintenanceSubmitResult submitted = state.maintenance_mailbox.submit(
-      parsed.instance_id, parsed.operation, parsed.client_request_id);
+      parsed.instance_id, parsed.operation, parsed.client_request_id, parsed.parameters);
   if (submitted.status != MaintenanceSubmitStatus::accepted) {
     give(state.maintenance_mutex);
     ESP_LOGW(kLogTag, "event=maintenance.request_rejected reason=operation_in_progress");

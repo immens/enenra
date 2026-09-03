@@ -152,7 +152,8 @@ class FakeDriver final : public ISensorDriver {
       const noexcept override {
     return {};
   }
-  [[nodiscard]] OperationStatus maintain(MaintenanceOperation, MonotonicTimeMs) noexcept override {
+  [[nodiscard]] OperationStatus maintain(MaintenanceOperation, MonotonicTimeMs,
+                                         const MaintenanceParameters) noexcept override {
     return OperationStatus::unsupported;
   }
   [[nodiscard]] DriverOperationResult shutdown(MonotonicTimeMs) noexcept override { return {}; }

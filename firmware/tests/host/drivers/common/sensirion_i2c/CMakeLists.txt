@@ -1,4 +1,4 @@
-add_executable(sensirion_i2c_test sensirion_i2c_test.cpp)
+add_executable(sensirion_i2c_test sensirion_i2c_test.cpp scd_calibration_test.cpp)
 target_link_libraries(sensirion_i2c_test PRIVATE sensirion_i2c_host enenra_doctest_main)
 enenra_configure_host_target(sensirion_i2c_test)
 add_test(NAME sensirion_i2c_test COMMAND sensirion_i2c_test)

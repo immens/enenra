@@ -23,6 +23,8 @@ enum class Field : std::uint8_t {
   operation,
   client_request_id,
   owner_password,
+  value,
+  confirmed,
   invalid,
 };
 
@@ -38,6 +40,12 @@ enum class Field : std::uint8_t {
   }
   if (name == "owner_password") {
     return Field::owner_password;
+  }
+  if (name == "value") {
+    return Field::value;
+  }
+  if (name == "confirmed") {
+    return Field::confirmed;
   }
   return Field::invalid;
 }
@@ -122,6 +130,18 @@ enum class Field : std::uint8_t {
           reader.in_place_string(auth::kMaximumOwnerPasswordBytes, output.owner_password);
       return status == JsonReadStatus::ok ? MaintenanceParseStatus::ok : map_json_status(status);
     }
+    case Field::value: {
+      std::uint64_t value{};
+      if (!reader.unsigned_value(value) || value > 65'535U) {
+        return MaintenanceParseStatus::invalid_value;
+      }
+      output.parameters.value = static_cast<std::uint16_t>(value);
+      return MaintenanceParseStatus::ok;
+    }
+    case Field::confirmed:
+      return reader.boolean(output.parameters.confirmed) && output.parameters.confirmed
+                 ? MaintenanceParseStatus::ok
+                 : MaintenanceParseStatus::invalid_value;
     case Field::invalid:
       return MaintenanceParseStatus::invalid_schema;
   }
@@ -163,6 +183,11 @@ enum class Field : std::uint8_t {
                                  const core::MaintenanceDeviceCapability& capability,
                                  const core::StationDeviceSnapshot& device) noexcept {
   const core::MaintenanceDiagnostic& maintenance = device.health.maintenance;
+  const core::AutomaticCalibrationDiagnostic& asc = device.health.automatic_calibration;
+  std::string_view asc_enabled{"null"};
+  if (asc.available) {
+    asc_enabled = asc.enabled ? "true" : "false";
+  }
   if (!writer.append("{\"instance\":") || !writer.hex_identity(device.identity.instance_id) ||
       !writer.append(",\"family\":") || !writer.quoted(device.identity.driver_type) ||
       !writer.append(",\"manufacturer\":") || !writer.quoted(device.identity.manufacturer) ||
@@ -178,7 +203,19 @@ enum class Field : std::uint8_t {
       return false;
     }
   }
-  return writer.append("],\"maintenance\":{\"available\":") &&
+  return writer.append("],\"automatic_calibration\":{\"supported\":") &&
+         writer.append(asc.supported ? "true" : "false") && writer.append(",\"enabled\":") &&
+         writer.append(asc_enabled) && writer.append(",\"checked_ms\":") &&
+         writer.unsigned_value(asc.checked_ms) && writer.append(",\"last_error\":") &&
+         append_error(writer, asc.last_read_error) &&
+         writer.append(",\"minimum_reference_ppm\":") &&
+         writer.unsigned_value(asc.minimum_reference_ppm) &&
+         writer.append(",\"maximum_reference_ppm\":") &&
+         writer.unsigned_value(asc.maximum_reference_ppm) &&
+         writer.append(",\"preparation_ms\":") && writer.unsigned_value(asc.preparation_ms) &&
+         writer.append(",\"reference_schedule\":") &&
+         writer.quoted(core::to_string(asc.reference_schedule)) &&
+         writer.append("},\"maintenance\":{\"available\":") &&
          writer.append(maintenance.available ? "true" : "false") &&
          writer.append(",\"operation\":") &&
          append_nullable_operation(writer, maintenance.operation) && writer.append(",\"state\":") &&
@@ -187,7 +224,9 @@ enum class Field : std::uint8_t {
          writer.unsigned_value(maintenance.requested_ms) && writer.append(",\"started_ms\":") &&
          writer.unsigned_value(maintenance.started_ms) && writer.append(",\"completed_ms\":") &&
          writer.unsigned_value(maintenance.completed_ms) && writer.append(",\"deadline_ms\":") &&
-         writer.unsigned_value(maintenance.deadline_ms) && writer.append("}}");
+         writer.unsigned_value(maintenance.deadline_ms) &&
+         writer.append(",\"outcome_uncertain\":") &&
+         writer.append(maintenance.outcome_uncertain ? "true" : "false") && writer.append("}}");
 }
 
 [[nodiscard]] bool append_submission(json::Writer& writer,
@@ -203,9 +242,33 @@ enum class Field : std::uint8_t {
          append_nullable_operation(writer, submission.operation) &&
          writer.append(",\"requested_ms\":") && writer.unsigned_value(submission.requested_ms) &&
          writer.append(",\"started_ms\":") && writer.unsigned_value(submission.started_ms) &&
+         writer.append(",\"outcome_uncertain\":") &&
+         writer.append(submission.outcome_uncertain ? "true" : "false") &&
          writer.append(",\"completed_ms\":") && writer.unsigned_value(submission.completed_ms) &&
          writer.append(",\"deadline_ms\":") && writer.unsigned_value(submission.deadline_ms) &&
          writer.append("}");
+}
+
+[[nodiscard]] MaintenanceParseStatus validate_fields(const ParsedMaintenanceRequest& output,
+                                                     const std::uint8_t fields) noexcept {
+  constexpr std::uint8_t required = field_bit(Field::instance) | field_bit(Field::operation) |
+                                    field_bit(Field::client_request_id);
+  const bool expert =
+      output.operation == core::MaintenanceOperation::set_automatic_self_calibration ||
+      output.operation == core::MaintenanceOperation::forced_recalibration ||
+      output.operation == core::MaintenanceOperation::factory_reset;
+  const std::uint8_t required_fields =
+      expert ? required | field_bit(Field::value) | field_bit(Field::confirmed) : required;
+  const std::uint8_t allowed = required_fields | field_bit(Field::owner_password);
+  if ((output.operation == core::MaintenanceOperation::set_automatic_self_calibration &&
+       output.parameters.value > 1U) ||
+      (output.operation == core::MaintenanceOperation::factory_reset &&
+       output.parameters.value != 0U)) {
+    return MaintenanceParseStatus::invalid_value;
+  }
+  return (fields & required_fields) == required_fields && (fields & ~allowed) == 0U
+             ? MaintenanceParseStatus::ok
+             : MaintenanceParseStatus::invalid_schema;
 }
 
 }  // namespace
@@ -248,17 +311,13 @@ MaintenanceParseStatus parse_maintenance_request(const std::span<std::uint8_t> b
       return MaintenanceParseStatus::malformed_json;
     }
   }
-  constexpr std::uint8_t required = field_bit(Field::instance) | field_bit(Field::operation) |
-                                    field_bit(Field::client_request_id);
-  constexpr std::uint8_t allowed = required | field_bit(Field::owner_password);
-  return reader.complete() && (fields & required) == required && (fields & ~allowed) == 0U
-             ? MaintenanceParseStatus::ok
-             : MaintenanceParseStatus::invalid_schema;
+  return reader.complete() ? validate_fields(output, fields)
+                           : MaintenanceParseStatus::invalid_schema;
 }
 
-MaintenanceSubmitResult MaintenanceMailbox::submit(const std::uint64_t instance_id,
-                                                   const core::MaintenanceOperation operation,
-                                                   const std::uint64_t client_request_id) noexcept {
+MaintenanceSubmitResult MaintenanceMailbox::submit(
+    const std::uint64_t instance_id, const core::MaintenanceOperation operation,
+    const std::uint64_t client_request_id, const core::MaintenanceParameters parameters) noexcept {
   const bool active = snapshot_.state == MaintenanceSubmissionState::queued ||
                       snapshot_.state == MaintenanceSubmissionState::accepted ||
                       snapshot_.state == MaintenanceSubmissionState::running;
@@ -273,7 +332,8 @@ MaintenanceSubmitResult MaintenanceMailbox::submit(const std::uint64_t instance_
   pending_ = {.request_id = request_id,
               .client_request_id = client_request_id,
               .instance_id = instance_id,
-              .operation = operation};
+              .operation = operation,
+              .parameters = parameters};
   snapshot_ = {.state = MaintenanceSubmissionState::queued,
                .result = core::operation_error(core::OperationStatus::pending,
                                                core::OperationContext::maintenance),
@@ -353,6 +413,7 @@ void MaintenanceMailbox::publish_progress(const std::uint64_t request_id,
   snapshot_.started_ms = diagnostic.started_ms;
   snapshot_.completed_ms = diagnostic.completed_ms;
   snapshot_.deadline_ms = diagnostic.deadline_ms;
+  snapshot_.outcome_uncertain = diagnostic.outcome_uncertain;
 }
 
 WebStatusApiStatus stream_maintenance_diagnostics_json(

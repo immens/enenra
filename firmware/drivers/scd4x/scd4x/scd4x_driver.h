@@ -11,6 +11,7 @@
 #include "enenra/core/sensor_driver.h"
 #include "enenra/core/sensor_registry.h"
 #include "enenra/sensors/scd4x_registration.h"
+#include "enenra/sensors/scd_calibration.h"
 #include "scd4x_protocol.h"
 
 namespace enenra::sensors {
@@ -35,8 +36,9 @@ class Scd4xDriver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverDiagnosticSnapshot diagnostics() const noexcept override;
   [[nodiscard]] std::span<const core::MaintenanceOperation> maintenance_operations()
       const noexcept override;
-  [[nodiscard]] core::OperationStatus maintain(core::MaintenanceOperation operation,
-                                               core::MonotonicTimeMs now_ms) noexcept override;
+  [[nodiscard]] core::OperationStatus maintain(
+      core::MaintenanceOperation operation, core::MonotonicTimeMs now_ms,
+      core::MaintenanceParameters parameters = {}) noexcept override;
   [[nodiscard]] core::DriverOperationResult shutdown(
       core::MonotonicTimeMs now_ms) noexcept override;
 
@@ -45,6 +47,7 @@ class Scd4xDriver final : public core::ISensorDriver {
 
   enum class Phase : std::uint8_t {
     inactive,
+    calibration,
     normal_poll,
     normal_ready_response,
     normal_measurement_response,
@@ -60,7 +63,7 @@ class Scd4xDriver final : public core::ISensorDriver {
   };
 
   void configure(core::II2cBus& bus, core::DriverIdentity identity, scd4x::Variant variant,
-                 bool automatic_self_calibration_enabled) noexcept;
+                 core::AutomaticCalibrationDiagnostic automatic_calibration) noexcept;
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult service_normal(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult service_recovery(core::MonotonicTimeMs now_ms) noexcept;
@@ -74,6 +77,22 @@ class Scd4xDriver final : public core::ISensorDriver {
   [[nodiscard]] core::IoResult write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
+  static constexpr ScdCalibrationProfile kCalibrationProfile{
+      .get_asc = 0x2313,
+      .set_asc = 0x2416,
+      .frc = 0x362f,
+      .stop = 0x3f86,
+      .start = 0x21b1,
+      .persist = 0x3615,
+      .reset = 0x3632,
+      .command_delay_ms = 6,
+      .minimum_reference_ppm = 1,
+      .maximum_reference_ppm = 65'535,
+      .preparation_ms = 180'000,
+      .reference_schedule = core::AutomaticCalibrationSchedule::weekly_reference,
+      .transaction_budget_ms = 100};
+  ScdCalibration calibration_{kCalibrationProfile};
+  bool asc_read_pending_{};
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
   core::DriverLifecycle lifecycle_{};
@@ -83,7 +102,6 @@ class Scd4xDriver final : public core::ISensorDriver {
   core::MonotonicTimeMs measurement_progress_ms_{};
   core::MonotonicTimeMs warmup_started_ms_{};
   bool has_warmup_start_{};
-  bool automatic_self_calibration_enabled_{};
   bool reprobe_mode_{};
   std::uint16_t applied_pressure_hpa_{};
   bool has_applied_pressure_{};

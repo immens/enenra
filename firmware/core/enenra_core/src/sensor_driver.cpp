@@ -2,6 +2,18 @@
 
 namespace enenra::core {
 
+std::string_view to_string(const AutomaticCalibrationSchedule schedule) noexcept {
+  switch (schedule) {
+    case AutomaticCalibrationSchedule::unavailable:
+      return "unavailable";
+    case AutomaticCalibrationSchedule::daily_reference:
+      return "daily_reference";
+    case AutomaticCalibrationSchedule::weekly_reference:
+      return "weekly_reference";
+  }
+  return "unavailable";
+}
+
 OperationStatus map_io_status(const IoStatus status) noexcept {
   switch (status) {
     case IoStatus::ok:
@@ -56,6 +68,8 @@ std::string_view to_string(const OperationStatus status) noexcept {
       return "accuracy_not_guaranteed";
     case OperationStatus::configuration_mismatch:
       return "configuration_mismatch";
+    case OperationStatus::calibration_rejected:
+      return "calibration_rejected";
     case OperationStatus::device_fault:
       return "device_fault";
     case OperationStatus::invalid_argument:
@@ -130,6 +144,8 @@ std::string_view to_string(const MaintenanceOperation operation) noexcept {
       return "set_altitude";
     case MaintenanceOperation::set_automatic_self_calibration:
       return "set_automatic_self_calibration";
+    case MaintenanceOperation::factory_reset:
+      return "factory_reset";
     case MaintenanceOperation::count:
       return "count";
   }

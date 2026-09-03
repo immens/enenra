@@ -112,8 +112,7 @@ void DriverLifecycle::recovery_succeeded() noexcept { initializing(); }
 
 DriverState DriverLifecycle::state() const noexcept { return state_; }
 
-DriverDiagnosticSnapshot DriverLifecycle::diagnostics(
-    const bool automatic_self_calibration_enabled) const noexcept {
+DriverDiagnosticSnapshot DriverLifecycle::diagnostics() const noexcept {
   return {
       .state = state_,
       .last_success_ms = last_success_ms_,
@@ -124,7 +123,6 @@ DriverDiagnosticSnapshot DriverLifecycle::diagnostics(
       .last_acquisition_error_ms = last_acquisition_error_ms_,
       .has_acquisition_error = has_acquisition_error_,
       .recovery_cycle = recovery_cycle_,
-      .automatic_self_calibration_enabled = automatic_self_calibration_enabled,
   };
 }
 

@@ -963,6 +963,22 @@ deadline enters ordinary SPS30 recovery, while an immediate command transport fa
 blind retry. Existing canonical values only age and become stale. No maintenance progress or event is persisted,
 and neither environmental attention nor RGB/SSD1306 presentation interprets cleaning as a sensor fault.
 
+Under `MAINT-012` the same route carries explicit bounded CO2 maintenance parameters. Each SCD driver
+owns a fixed `ScdCalibration` sequencer with its manufacturer's command/delay/reference policy; it is
+composed with, not inherited from, the existing acquisition driver. Common orchestration still sees
+only operation capabilities, parameters and diagnostics, never model-name branches. FRC preparation
+keeps acquisition active and freezes runtime compensation; an acquisition failure aborts preparation.
+Only command phases exclude acquisition. SCD4x stops before idle-only commands and starts afterwards;
+SCD30 performs FRC in continuous mode. Completion requires protocol evidence and a subsequent sample,
+not a claim that the operator supplied a correct reference. Failed writes/reads do not replay mutations.
+
+ASC is a read-only, best-effort setting diagnostic distinct from lifecycle errors and calibration
+provenance. SCD30 reads at initialization/recovery; SCD4x uses its positive probe and recovery idle
+window. There is no periodic stop just to read ASC. Explicit changes read before writing and skip NVM
+when unchanged. SCD30 owns implicit setting persistence; SCD4x performs one persist/reinit/readback.
+Full SCD4x reset clears settings and learned history, whereas SCD30 has no documented factory rollback.
+No project baseline copy, calibration-history persistence, new task or dynamic allocation is added.
+
 `Aggregator`, `SensorProviderRegistry`, `DriverInputGraph`, `EvaluatorPipeline`, and `StationRuntime` are
 also not subclasses of a framework base. They are cohesive fixed-storage services composed directly
 because the current product has no accepted runtime substitution need at those seams.

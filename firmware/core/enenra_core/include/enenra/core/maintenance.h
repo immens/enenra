@@ -49,7 +49,8 @@ enum class MaintenanceDiagnosticsStatus : std::uint8_t {
 [[nodiscard]] OperationStatus request_maintenance(std::span<ISensorDriver* const> drivers,
                                                   std::uint64_t instance_id,
                                                   MaintenanceOperation operation,
-                                                  MonotonicTimeMs now_ms) noexcept;
+                                                  MonotonicTimeMs now_ms,
+                                                  MaintenanceParameters parameters = {}) noexcept;
 
 [[nodiscard]] std::string_view to_string(MaintenanceDiagnosticsStatus status) noexcept;
 

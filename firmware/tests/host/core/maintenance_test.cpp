@@ -64,8 +64,8 @@ class MaintenanceDriver final : public core::ISensorDriver {
     return {operations_.data(), operation_count_};
   }
   [[nodiscard]] core::OperationStatus maintain(
-      const core::MaintenanceOperation operation,
-      const core::MonotonicTimeMs now_ms) noexcept override {
+      const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
+      const core::MaintenanceParameters) noexcept override {
     last_operation_ = operation;
     last_request_ms_ = now_ms;
     return maintenance_result_;

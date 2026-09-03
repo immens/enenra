@@ -70,7 +70,7 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/maintenance` | Implemented | Public secret-free operation capabilities, current per-device maintenance state, and latest correlated control result. It uses `Cache-Control: no-store`, has no entity tag, and grants no mutation authority. |
 | `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
 | Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted component diagnostics not covered by the implemented routes. |
-| `POST /api/maintenance/execute` | Implemented | Owner-authorized, explicitly confirmed, concrete-instance execution of an operation advertised by that driver. The initial allowlist contains only SPS30 `fan_cleaning`. |
+| `POST /api/maintenance/execute` | Implemented | Owner-authorized, explicitly confirmed, concrete-instance execution of advertised SPS30 cleaning or CO2 expert maintenance under `MAINT-012`. |
 | `POST /api/time/synchronize` | Implemented | Owner-authorized, non-persistent synchronization of MCU UTC from the bundled browser through the station-owned wall-clock service. |
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
@@ -548,7 +548,30 @@ and over-capacity input is rejected. Authorization reserves one depth-one mailbo
 the station task. Failed response transmission cancels the reservation. Only station orchestration routes the
 request to the matching live driver; the HTTP task cannot invoke a sensor or infer eligibility.
 
-The current allowlist contains only SPS30 `fan_cleaning`. The bundled Diagnostics client requires an explicit
+The allowlist contains SPS30 `fan_cleaning`, SCD30/SCD4x `set_automatic_self_calibration` and
+`forced_recalibration`, and SCD4x-only `factory_reset`. Expert requests additionally require both
+`value` (unsigned integer) and `confirmed: true`; cleaning rejects these extra fields. ASC accepts
+0/1, FRC uses ppm within the advertised driver bounds, and reset requires zero. No reference default
+is supplied. Missing confirmation/value, fractional/negative/overflow values and wrong-operation
+parameters are rejected before admission. Capability, identity and operational eligibility are
+rechecked by the station/driver, not inferred from a client-visible checkbox.
+
+Each device includes `automatic_calibration`: `supported`, nullable boolean `enabled`, monotonic
+`checked_ms`, `last_error`, `minimum_reference_ppm`, `maximum_reference_ppm`, `preparation_ms`, and
+`reference_schedule` (`unavailable`, `daily_reference`, `weekly_reference`). Null means unknown, not
+disabled. This record describes a last confirmed setting, never factory-calibration provenance.
+SCD30 FRC references are 400–2000 ppm. SCD4x exposes the nonzero uint16 command domain (1–65535 ppm),
+not a claim that every reference in that encoding range has guaranteed metrological suitability.
+The operator must choose a valid independently known reference in the intended application range.
+
+FRC remains `accepted` during 120-second SCD30 / 180-second SCD4x preparation with live acquisition;
+then `running` covers command execution and fresh-sample recovery. `deadline_ms` includes a bounded
+20-second completion margin after preparation. `maintenance` and `control` include `outcome_uncertain`:
+on a failed unconfirmed mutation, the sensor may have changed and automatic replay is forbidden.
+ASC change and sensor reset are distinct from station configuration/factory reset. No new project NVS
+record is created. These operations are tested exclusively with synthetic sensors.
+
+The bundled Diagnostics client hides expert controls initially and requires an explicit
 confirmation immediately before submission, clears its password draft after transmission, correlates both IDs,
 and polls the read route until a terminal result. Accepted cleaning pauses SPS30 acquisition for the manufacturer
 ten-second interval and succeeds only after a fresh validated frame; ordinary metrics age naturally. The operation

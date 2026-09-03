@@ -222,7 +222,8 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   CHECK_NE(driver, nullptr);
   CHECK_EQ(result.identity.manufacturer_serial,
            enenra::core::ManufacturerSerial::from_numeric(kSerialNumber));
-  CHECK(result.automatic_self_calibration_enabled);
+  CHECK(result.automatic_calibration.available);
+  CHECK(result.automatic_calibration.enabled);
   CHECK(bus.consumed());
   CHECK(bus.matched());
   if (driver == nullptr) {
@@ -240,9 +241,9 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
       driver->update_input(unsupported_input, 0);
   CHECK_EQ(unsupported_result.status, enenra::core::OperationStatus::unsupported);
   CHECK_EQ(unsupported_result.state, enenra::core::DriverInputState::rejected);
-  CHECK(driver->maintenance_operations().empty());
+  CHECK_EQ(driver->maintenance_operations().size(), 3);
   CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::forced_recalibration, 0),
-           enenra::core::OperationStatus::unsupported);
+           enenra::core::OperationStatus::not_ready);
 
   const auto capabilities = driver->capabilities();
   if (capabilities.size() != 3) {
@@ -279,6 +280,40 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   const auto mismatch = run_probe(mismatch_provider, mismatch_bus);
   CHECK_EQ(mismatch.state, enenra::core::ProbeState::no_match);
   CHECK_EQ(mismatch_provider.create(mismatch_bus), nullptr);
+}
+
+TEST_CASE("MAINT-012 SCD4x unchanged ASC uses idle read then restores fresh acquisition") {
+  using namespace enenra::core;
+  enenra::sensors::Scd4xProvider provider;
+  ScriptedI2cBus bus;
+  auto* driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK(bus.expect_write(kStart));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK(append_measurement(bus));
+  auto result = collect_measurement(*driver, 1'000);
+  CHECK_EQ(driver->state(), DriverState::operational);
+  CHECK_EQ(driver->maintain(MaintenanceOperation::set_automatic_self_calibration, 1'100, {1, true}),
+           OperationStatus::pending);
+  CHECK(bus.expect_write(kStop));
+  CHECK(bus.expect_write(0x2313));
+  CHECK(bus.expect_read(std::array<std::uint16_t, 1>{1}));
+  CHECK(bus.expect_write(kStart));
+  for (unsigned step = 0; step < 5; ++step) {
+    result = driver->service(result.next_action_ms);
+  }
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::running);
+  CHECK_FALSE(driver->diagnostics().maintenance.available);
+  CHECK(append_measurement(bus));
+  result = collect_measurement(*driver, result.next_action_ms);
+  CHECK_EQ(result.metrics.size(), 3);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::succeeded);
+  CHECK(driver->diagnostics().automatic_calibration.enabled);
+  CHECK(bus.matched());
+  CHECK(bus.consumed());
 }
 
 TEST_CASE("SCD4x provider runs every official family variant through the common periodic path") {
@@ -623,8 +658,10 @@ TEST_CASE("SCD4x successful recovery restarts warmup") {
   CHECK(bus.expect_write(kWake));
   CHECK(bus.expect_write(kStop));
   CHECK(bus.expect_write(kReinit));
+  CHECK(bus.expect_write(0x2313));
+  CHECK(bus.expect_read(std::array<std::uint16_t, 1>{1}));
   CHECK(bus.expect_write(kStart));
-  for (std::size_t step = 0; step < 4; ++step) {
+  for (std::size_t step = 0; step < 5; ++step) {
     result = driver->service(result.next_action_ms);
   }
   CHECK_EQ(driver->state(), enenra::core::DriverState::initializing);

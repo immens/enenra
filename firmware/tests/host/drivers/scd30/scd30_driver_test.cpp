@@ -204,6 +204,14 @@ class ScriptedI2cBus final : public II2cBus {
         bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0})));
   }
   result = driver.service(10);
+  if (interval == 2U) {
+    CHECK(bus.expect_write(0x5306));
+    CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{0})));
+    result = driver.service(result.next_action_ms);
+    result = driver.service(result.next_action_ms);
+    CHECK(driver.diagnostics().automatic_calibration.available);
+    CHECK_FALSE(driver.diagnostics().automatic_calibration.enabled);
+  }
   return result;
 }
 
@@ -272,7 +280,7 @@ TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence")
   }
   CHECK_EQ(driver->input_descriptors()[0].minimum_value, 700.0F);
   CHECK_EQ(driver->input_descriptors()[0].maximum_value, 1'400.0F);
-  CHECK(driver->maintenance_operations().empty());
+  CHECK_EQ(driver->maintenance_operations().size(), 2);
 }
 
 TEST_CASE("SCD30 provider reports malformed firmware evidence specifically") {
@@ -487,6 +495,10 @@ TEST_CASE("SCD30 uses common three-error soft-reset recovery") {
   result = driver->service(6'020);
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
+  CHECK(bus.expect_write(0x5306));
+  CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{0})));
+  result = driver->service(result.next_action_ms);
+  result = driver->service(result.next_action_ms);
   CHECK_EQ(result.next_action_ms, 7'020);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -542,6 +554,11 @@ TEST_CASE("SCD30 revalidates complete identity after the failed-state delay") {
   result = driver->service(341'040);
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
+  CHECK(bus.expect_write(0x5306));
+  CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{1})));
+  result = driver->service(result.next_action_ms);
+  result = driver->service(result.next_action_ms);
+  CHECK(driver->diagnostics().automatic_calibration.enabled);
   CHECK_EQ(result.next_action_ms, 342'040);
   CHECK(bus.consumed());
   CHECK(bus.matched());
@@ -561,13 +578,48 @@ TEST_CASE("SCD30 shutdown and static registration satisfy the common contract") 
   CHECK_EQ(driver->shutdown(20).status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::unavailable);
   CHECK_EQ(driver->maintain(MaintenanceOperation::forced_recalibration, 20),
-           OperationStatus::unsupported);
+           OperationStatus::not_ready);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 
   SensorProviderRegistry registry;
   CHECK_EQ(enenra::sensors::register_scd30_provider(registry), ProviderRegistryStatus::ok);
   CHECK_EQ(registry.providers().size(), 1);
+}
+
+TEST_CASE(
+    "MAINT-012 SCD30 prepares with live acquisition and completes FRC only after a new sample") {
+  enenra::sensors::Scd30Provider provider;
+  ScriptedI2cBus bus;
+  auto* driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 120'000).status, OperationStatus::ok);
+  CHECK_EQ(driver->maintain(MaintenanceOperation::forced_recalibration, 120'100, {480, true}),
+           OperationStatus::pending);
+  CHECK_EQ(collect_measurement(*driver, bus, 121'020).status, OperationStatus::ok);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::accepted);
+  CHECK_FALSE(driver->diagnostics().maintenance.available);
+  CHECK(bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({0x5204, 480})));
+  CHECK(bus.expect_write(0x5204));
+  CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{480})));
+  DriverOperationResult result{.next_action_ms = 240'100};
+  for (unsigned step = 0; step < 8; ++step) {
+    result = driver->service(result.next_action_ms);
+    if (result.status != OperationStatus::pending) {
+      break;
+    }
+  }
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::running);
+  CHECK_FALSE(driver->diagnostics().maintenance.outcome_uncertain);
+  CHECK(bus.consumed());
+  CHECK_EQ(collect_measurement(*driver, bus, result.next_action_ms).status, OperationStatus::ok);
+  CHECK_EQ(driver->diagnostics().maintenance.state, MaintenanceState::succeeded);
+  CHECK(driver->diagnostics().maintenance.available);
+  CHECK(bus.matched());
 }
 
 }  // namespace

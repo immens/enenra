@@ -2,7 +2,7 @@
 
 Last updated: 2026-09-03
 
-Plan status: `WEB-STATUS-NOISE-01` complete; deploy with the next owner-authorized batch.
+Plan status: `CO2-EXPERT-MAINTENANCE-01` in progress; no physical calibration or flash authorized.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,7 +24,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| CO2-ASC-POLICY-01 | `pending` | Define one fixed per-family ASC policy for SCD30 and SCD4x, retain readable ASC state in diagnostics, and verify initialization/restart behavior without adding FRC, a field-calibration wizard, owner calibration controls, or a metrological accuracy claim |
+| CO2-EXPERT-MAINTENANCE-01 | `complete; not flashed` | Honest ASC diagnostics and expert ASC/FRC/SCD4x reset; full-gate stages and synthetic browser checks passed; fake-only sensor mutation |
 | FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
 | WEB-UI-TAILWIND-DAISY-01 | `pending` | After tokens, migrate Preact styling within `DEC-164`; use the repository Web UI/QA skills |
 | REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
@@ -33,6 +33,30 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
 ## Current task transition
+
+### CO2-EXPERT-MAINTENANCE-01 — complete, not flashed
+
+- Requirements: `MAINT-001` through `MAINT-012`, `DIAG-017`, `WEB-002`, `WEB-004`, `SEC-006`;
+  owner acceptance supersedes the FRC prohibition in `DEC-168` through `DEC-178`.
+- Scope: preserve sensor-owned ASC settings, report unsupported/unknown/enabled/disabled honestly,
+  and add authenticated, explicitly confirmed expert maintenance through the existing bounded route.
+  SCD30 has no factory-calibration rollback; SCD4x reset clears settings and all learned history.
+- Components: reuse the pinned ESP-IDF v6.0.2 I2C adapter and maintenance mailbox. Espressif
+  `sensor_hub` 0.1.5 supplies registration, not the missing manufacturer commands, and would duplicate
+  the accepted driver/lifecycle seam. Adapt protocol facts from the existing pinned Sensirion SCD30
+  and SCD4x references; their blocking/global HAL is not adopted. No new dependency or UI framework.
+- Cost estimate: fixed per-driver command/deadline/result state, no tasks or allocation, no recurring
+  calibration work, and a few one-shot I2C transactions per explicit operation. Sensor-owned NVM is
+  touched only by an explicit changed ASC setting, FRC, or sensor reset; no project backup/history.
+- Acceptance: protocol and lifecycle fakes cover prerequisites, delays, CRC/transport failures,
+  unconfirmed mutation, no blind replay, reacquisition, and unsupported families. Strict API tests,
+  deterministic Web build, synthetic desktop/narrow browser flows, then the full repository gate.
+- Safety: never issue ASC writes, FRC, or factory reset to physical sensors during this task. Do not
+  flash. Environment stability/reference accuracy is an operator prerequisite, not a software claim.
+- Result: quick/sanitized host, corrected Clang-Tidy (98 files), deterministic Web and all target/profile
+  stages passed. Browser QA fixed action-local feedback and the expert checkbox. Synthetic native-confirm
+  automation limits and exact resources are recorded in the
+  [delivery packet](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md). No target access or flash.
 
 ### WEB-STATUS-NOISE-01 — complete, not flashed
 
@@ -59,8 +83,7 @@ next-hour weather range, accepted factor participation, full gate stages, app-on
 authorized Web toggle/restore check. NVS was not erased and the original profile was restored exactly.
 The preceding [affinity packet](docs/archive/CORE_AFFINITY_01_2026-09-03.md) retains CPU/load evidence.
 
-Next: discuss `CO2-ASC-POLICY-01`, then create its bounded implementation packet after the per-family
-policy is accepted. Do not add FRC or a field-calibration wizard. Before final GUI acceptance, separately
+Next: shared design tokens before the accepted Tailwind/daisyUI migration. Before final GUI acceptance, separately
 characterize the startup weather/DNS/TLS latency and settle `Q-NFR-006`; no worker is implied by the
 affinity change. The actual display task and its memory/transport budget remain unimplemented.
 

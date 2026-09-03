@@ -438,7 +438,8 @@ export interface InventoryControlOperationResponse {
   expected_generation: number;
 }
 
-export type MaintenanceOperation = 'fan_cleaning';
+export type MaintenanceOperation = 'fan_cleaning' | 'set_automatic_self_calibration' |
+  'forced_recalibration' | 'factory_reset';
 export type MaintenanceState = 'unavailable' | 'idle' | 'accepted' | 'running' |
   'succeeded' | 'failed';
 export type MaintenanceSubmissionState = 'idle' | 'queued' | 'accepted' | 'running' |
@@ -459,6 +460,16 @@ export interface MaintenanceDeviceDiagnostic {
   bus: number;
   address: number;
   operations: MaintenanceOperation[];
+  automatic_calibration: {
+    supported: boolean;
+    enabled: boolean | null;
+    checked_ms: number;
+    last_error: MaintenanceResult;
+    minimum_reference_ppm: number;
+    maximum_reference_ppm: number;
+    preparation_ms: number;
+    reference_schedule: 'unavailable' | 'daily_reference' | 'weekly_reference';
+  };
   maintenance: {
     available: boolean;
     operation: MaintenanceOperation | null;
@@ -468,6 +479,7 @@ export interface MaintenanceDeviceDiagnostic {
     started_ms: number;
     completed_ms: number;
     deadline_ms: number;
+    outcome_uncertain: boolean;
   };
 }
 
@@ -486,6 +498,7 @@ export interface MaintenanceDiagnosticsResponse {
     started_ms: number;
     completed_ms: number;
     deadline_ms: number;
+    outcome_uncertain: boolean;
   };
 }
 
@@ -494,6 +507,8 @@ export interface MaintenanceRequest {
   operation: MaintenanceOperation;
   client_request_id: number;
   owner_password?: string;
+  value?: number;
+  confirmed?: boolean;
 }
 
 export interface MaintenanceAcceptedResponse {

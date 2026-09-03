@@ -4,7 +4,7 @@ import { MaintenanceMutationError, mutateMaintenance } from './api';
 import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
 import {
-  identifierLabel, maintenanceStateLabel, maintenanceSubmissionStateLabel,
+  ascReferenceDescription, identifierLabel, maintenanceOperationLabel, maintenanceStateLabel, maintenanceSubmissionStateLabel,
 } from './presentation';
 import type {
   MaintenanceDeviceDiagnostic, MaintenanceDiagnosticsResponse, MaintenanceOperation,
@@ -27,16 +27,16 @@ interface PendingOperation {
 const activeState = (state?: MaintenanceSubmissionState) => state === 'queued' || state === 'accepted' ||
   state === 'running';
 
-const operationLabel = (operation: MaintenanceOperation) => {
-  switch (operation) {
-    case 'fan_cleaning': return 'Clean fan';
-  }
-};
-
 const operationDescription = (operation: MaintenanceOperation) => {
   switch (operation) {
     case 'fan_cleaning':
       return 'Runs the SPS30 manufacturer cleaning cycle for about 10 seconds. Particle measurements pause and resume only after a fresh validated sample.';
+    case 'set_automatic_self_calibration':
+      return 'ASC learns from recurring exposure to the manufacturer reference conditions. Enabling it does not calibrate immediately; disabling it does not undo existing corrections. A changed setting is saved by the sensor, once.';
+    case 'forced_recalibration':
+      return 'Expert operation requiring laboratory-controlled, homogeneous, stable CO₂ and a trusted reference instrument or certified reference gas. Outdoor air alone is not a known reference. Maintain the reference conditions throughout preparation and calibration. The correction survives power loss. Active ASC may subsequently adjust it.';
+    case 'factory_reset':
+      return 'Erases this sensor’s settings and all ASC/FRC history. This is not undo for the last calibration, does not reset Enenra settings and cannot repair aging or damage.';
   }
 };
 
@@ -57,9 +57,11 @@ const requestFailureText = (reason: unknown) => {
 const terminalText = (snapshot: MaintenanceDiagnosticsResponse) => {
   const control = snapshot.control;
   switch (control.state) {
-    case 'succeeded': return { message: 'Fan cleaning completed and a fresh particle sample was accepted.' };
+    case 'succeeded': return { message: control.operation === 'fan_cleaning'
+      ? 'Fan cleaning completed and a fresh particle sample was accepted.'
+      : `${control.operation ? maintenanceOperationLabel(control.operation) : 'Maintenance'} completed; a fresh sample was accepted. This confirms operation completion, not measurement accuracy.` };
     case 'failed':
-      return { failure: `Fan cleaning failed: ${identifierLabel(control.result.status)}.` };
+      return { failure: `Maintenance failed: ${identifierLabel(control.result.status)}.${control.outcome_uncertain ? ' The command may have changed the sensor. Do not blindly repeat it; inspect the sensor state first.' : ''}` };
     case 'busy': return { failure: 'Another maintenance operation is already in progress.' };
     case 'unavailable':
       return { failure: `The operation is not available now: ${identifierLabel(control.result.status)}.` };
@@ -77,6 +79,10 @@ export function MaintenancePanel({
   const [pending, setPending] = useState<PendingOperation>();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const [feedbackFor, setFeedbackFor] = useState<{ instance: string; operation: MaintenanceOperation }>();
+  const [expert, setExpert] = useState(false);
+  const [references, setReferences] = useState<Record<string, string>>({});
+  const [ascSelections, setAscSelections] = useState<Record<string, string>>({});
   const refresh = useRef(onMaintenanceRefresh);
   refresh.current = onMaintenanceRefresh;
 
@@ -106,8 +112,10 @@ export function MaintenancePanel({
       }
       if (activeState(current.control.state)) {
         setMessage(current.control.state === 'running'
-          ? 'Fan cleaning is running. Particle measurements are temporarily paused.'
-          : 'Maintenance accepted. Waiting for the driver…');
+          ? 'Maintenance is running. Waiting for the command result and a fresh sample…'
+          : current.control.operation === 'forced_recalibration'
+            ? 'Preparing calibration. Keep the trusted reference conditions stable; ordinary measurements continue.'
+            : 'Maintenance accepted. Waiting for the driver…');
         timer = window.setTimeout(poll, 750);
         return;
       }
@@ -125,9 +133,29 @@ export function MaintenancePanel({
 
   const submit = async (device: MaintenanceDeviceDiagnostic, operation: MaintenanceOperation) => {
     if (pending || serverBusy || !device.maintenance.available || !authorizationReady) return;
+    const isExpert = operation !== 'fan_cleaning';
+    if (isExpert && !expert) return;
+    setFeedbackFor({ instance: device.instance, operation });
+    setMessage(undefined);
+    setFailure(undefined);
+    const text = operation === 'forced_recalibration' ? references[device.instance] ?? '' :
+      operation === 'set_automatic_self_calibration' ? ascSelections[device.instance] ?? '' : '0';
+    const value = Number(text);
+    const calibration = device.automatic_calibration;
+    if (isExpert && (text === '' || !Number.isInteger(value) ||
+      (operation === 'forced_recalibration' &&
+        (value < calibration.minimum_reference_ppm || value > calibration.maximum_reference_ppm)))) {
+      setFailure('Enter an explicit valid reference or select the ASC setting. No command was submitted.');
+      return;
+    }
+    const rollback = device.operations.includes('factory_reset')
+      ? 'Only a full sensor reset can erase the entire calibration history; the previous state cannot be restored.'
+      : 'There is no documented way to restore this sensor’s factory calibration.';
     if (!window.confirm(
-      `Run ${operationLabel(operation).toLowerCase()} on ${device.model}? ` +
-      'Particle measurements will pause for about 10 seconds.',
+      `Run ${maintenanceOperationLabel(operation).toLowerCase()} on ${device.model}? ` +
+      (operation === 'forced_recalibration' ? `${value} ppm reference. I confirm controlled stable reference conditions. ${rollback}` :
+        operation === 'set_automatic_self_calibration' ? `Set ASC ${value ? 'on' : 'off'} permanently. This does not undo prior calibration.` :
+          operationDescription(operation)),
     )) return;
 
     const candidate: PendingOperation = {
@@ -143,6 +171,7 @@ export function MaintenancePanel({
         instance: device.instance,
         operation,
         client_request_id: candidate.clientRequestId,
+        ...(isExpert ? { value, confirmed: true } : {}),
         ...(password === '' ? {} : { owner_password: password }),
       });
       if (accepted.client_request_id !== candidate.clientRequestId) {
@@ -169,6 +198,14 @@ export function MaintenancePanel({
       </strong></div>
       <small>Explicit operations only</small>
     </div>
+    <label class="checkbox-field"><input type="checkbox" checked={expert} disabled={pending !== undefined || serverBusy}
+      onChange={(event) => setExpert(event.currentTarget.checked)} /> Show expert calibration controls</label>
+    {authority === 'configured' && capableDevices.length !== 0 && <label>
+      System password
+      <PasswordInput value={password} maxLength={64} autoComplete="current-password"
+        disabled={pending !== undefined || serverBusy} onValue={setPassword}
+        onEdit={() => { setMessage(undefined); setFailure(undefined); }} />
+    </label>}
     {!maintenance && <div class="settings-empty">Reading maintenance capabilities…</div>}
     {maintenance?.state === 'startup' &&
       <div class="settings-empty">Maintenance diagnostics are not initialized yet.</div>}
@@ -182,27 +219,53 @@ export function MaintenancePanel({
       <span class={`inventory-match ${device.maintenance.available ? 'matched' : 'pending'}`}>
         {device.maintenance.available ? 'Available' : maintenanceStateLabel(device.maintenance.state)}
       </span>
-      {device.operations.map((operation) => <div class="maintenance-action" key={operation}>
+      {device.maintenance.state === 'failed' && <p class="diagnostic-note">
+        Last operation failed: {identifierLabel(device.maintenance.result.status)}.
+        {device.maintenance.outcome_uncertain && ' The sensor may have been changed; do not blindly repeat the command.'}
+      </p>}
+      {device.automatic_calibration.supported && <p class="diagnostic-note">
+        ASC: {device.automatic_calibration.enabled === null ? 'Unknown — setting could not be read' :
+          device.automatic_calibration.enabled ? 'Enabled' : 'Disabled'}.
+        {' '}This is the last confirmed setting, not calibration accuracy or provenance.
+        {device.automatic_calibration.enabled === null && ` (${identifierLabel(device.automatic_calibration.last_error.status)})`}
+      </p>}
+      {device.operations.filter((operation) => expert || operation === 'fan_cleaning').map((operation) => <div class={`maintenance-action${operation !== 'fan_cleaning' ? ' maintenance-expert' : ''}`} key={operation}>
         <p>{operationDescription(operation)}</p>
+        {operation === 'forced_recalibration' && <>
+          <p>{device.operations.includes('factory_reset')
+            ? 'No undo: full sensor reset erases all settings and learned history.'
+            : 'No factory-calibration rollback is available for this sensor.'}
+            {' '}Preparation: {device.automatic_calibration.preparation_ms / 60_000} minutes after acceptance.</p>
+          <label>Known reference CO₂ (ppm)
+            <input type="number" inputMode="numeric" step="1"
+              min={device.automatic_calibration.minimum_reference_ppm}
+              max={device.automatic_calibration.maximum_reference_ppm}
+              value={references[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
+              onInput={(event) => setReferences({ ...references, [device.instance]: event.currentTarget.value })} />
+          </label>
+        </>}
+        {operation === 'set_automatic_self_calibration' && <label>Desired ASC setting
+          <small>{ascReferenceDescription(device.automatic_calibration.reference_schedule)}</small>
+          <select value={ascSelections[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
+            onChange={(event) => setAscSelections({ ...ascSelections, [device.instance]: event.currentTarget.value })}>
+            <option value="">Select explicitly…</option><option value="1">Enabled</option><option value="0">Disabled</option>
+          </select>
+        </label>}
         <button type="button"
           disabled={!device.maintenance.available || serverBusy || pending !== undefined ||
             !authorizationReady}
-          onClick={() => void submit(device, operation)}>{operationLabel(operation)}</button>
+          onClick={() => void submit(device, operation)}>{maintenanceOperationLabel(operation)}</button>
+        {feedbackFor?.instance === device.instance && feedbackFor.operation === operation && <>
+          {message && <div class="inventory-control-result progress" role="status">{message}</div>}
+          {failure && <div class="inventory-control-result error" role="alert">{failure}</div>}
+        </>}
       </div>)}
     </section>)}
-    {authority === 'configured' && capableDevices.length !== 0 && <label>
-      System password
-      <PasswordInput value={password} maxLength={64} autoComplete="current-password"
-        disabled={pending !== undefined || serverBusy} onValue={setPassword}
-        onEdit={() => { setMessage(undefined); setFailure(undefined); }} />
-    </label>}
     {(authority === 'failed_closed' || authority === 'starting' || authority === undefined) &&
       <small class="diagnostic-note">Maintenance is disabled until system authorization is available.</small>}
     {!pending && serverBusy && <div class="inventory-control-result progress" role="status">
       A maintenance operation is already {' '}
       {maintenance ? maintenanceSubmissionStateLabel(maintenance.control.state).toLowerCase() : 'active'}.
     </div>}
-    {message && <div class="inventory-control-result progress" role="status">{message}</div>}
-    {failure && <div class="inventory-control-result error" role="alert">{failure}</div>}
   </article>;
 }

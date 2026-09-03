@@ -293,9 +293,13 @@ std::span<const core::MaintenanceOperation> Sps30Driver::maintenance_operations(
 }
 
 core::OperationStatus Sps30Driver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
+                                            const core::MonotonicTimeMs now_ms,
+                                            const core::MaintenanceParameters parameters) noexcept {
   if (operation != core::MaintenanceOperation::fan_cleaning) {
     return core::OperationStatus::unsupported;
+  }
+  if (parameters.value != 0) {
+    return core::OperationStatus::invalid_argument;
   }
   if (maintenance_requested_ || maintenance_.state == core::MaintenanceState::accepted ||
       maintenance_.state == core::MaintenanceState::running) {

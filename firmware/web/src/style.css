@@ -256,11 +256,19 @@ select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; b
 .inventory-control-result.error { background: #351d20; color: var(--red); }
 .maintenance-panel { display: grid; gap: 14px; }
 .maintenance-panel > label { display: grid; max-width: 430px; gap: 6px; color: #d8e7e5; font-size: .86rem; }
+.maintenance-panel .checkbox-field { display: flex; align-items: center; }
+.maintenance-panel .checkbox-field input { width: auto; }
 .maintenance-record { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #091b20; }
 .maintenance-record > div:first-child { display: grid; gap: 4px; }
 .maintenance-record small, .maintenance-action p { color: var(--muted); }
 .maintenance-action { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .maintenance-action p { max-width: 720px; margin: 0; line-height: 1.4; }
+.maintenance-record > .diagnostic-note { grid-column: 1 / -1; }
+.maintenance-expert { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 14px; }
+.maintenance-expert label { display: grid; gap: 8px; }
+.maintenance-expert button { justify-self: start; max-width: 100%; white-space: normal; }
+.maintenance-record { overflow-wrap: anywhere; }
+@media (max-width: 620px) { .maintenance-record { grid-template-columns: minmax(0, 1fr); } }
 .maintenance-action button { flex: 0 0 auto; padding: 9px 13px; border: 1px solid #8a6c35; border-radius: 8px; background: #3b301c; color: #f8d593; cursor: pointer; }
 @media (max-width: 620px) { .maintenance-action { align-items: stretch; flex-direction: column; } }
 .event-panel { padding: 0; overflow: hidden; }

@@ -214,8 +214,9 @@ std::span<const core::MaintenanceOperation> Bme280Bmp280Driver::maintenance_oper
   return {};
 }
 
-core::OperationStatus Bme280Bmp280Driver::maintain(const core::MaintenanceOperation operation,
-                                                   const core::MonotonicTimeMs now_ms) noexcept {
+core::OperationStatus Bme280Bmp280Driver::maintain(
+    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
+    const core::MaintenanceParameters /*parameters*/) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;

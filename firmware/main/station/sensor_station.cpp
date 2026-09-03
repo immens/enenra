@@ -1117,7 +1117,7 @@ void publish_inventory_control_state(StationRuntime& runtime,
          left.last_result.detail == right.last_result.detail &&
          left.requested_ms == right.requested_ms && left.started_ms == right.started_ms &&
          left.completed_ms == right.completed_ms && left.deadline_ms == right.deadline_ms &&
-         left.available == right.available;
+         left.available == right.available && left.outcome_uncertain == right.outcome_uncertain;
 }
 
 void publish_maintenance_diagnostics_current(StationRuntime& runtime,
@@ -1250,13 +1250,15 @@ void log_maintenance_transition(const web::MaintenanceSubmissionRequest& request
                 "event=maintenance.state_changed request_id=%" PRIu64 " instance=0x%016" PRIX64
                 " operation=%.*s state=%.*s status=%.*s"
                 " context=%.*s io_operation=%.*s detail=0x%08" PRIX32 " requested_ms=%" PRIu64
-                " started_ms=%" PRIu64 " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64,
+                " started_ms=%" PRIu64 " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64
+                " outcome_uncertain=%d",
                 request.request_id, request.instance_id, static_cast<int>(operation.size()),
                 operation.data(), static_cast<int>(state.size()), state.data(),
                 static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
                 context.data(), static_cast<int>(io_operation.size()), io_operation.data(),
                 diagnostic.last_result.detail, diagnostic.requested_ms, diagnostic.started_ms,
-                diagnostic.completed_ms, diagnostic.deadline_ms);
+                diagnostic.completed_ms, diagnostic.deadline_ms,
+                diagnostic.outcome_uncertain ? 1 : 0);
 }
 
 [[nodiscard]] core::OperationStatus maintenance_admission_status(
@@ -1269,7 +1271,7 @@ void log_maintenance_transition(const web::MaintenanceSubmissionRequest& request
     return core::OperationStatus::invalid_state;
   }
   return core::request_maintenance(runtime.discovered_drivers.values(), request.instance_id,
-                                   request.operation, now_ms);
+                                   request.operation, now_ms, request.parameters);
 }
 
 void publish_maintenance_unavailable(StationRuntime& runtime,

@@ -1644,6 +1644,42 @@ TEST_CASE("maintenance mailbox serializes admission progress and terminal replac
            web::MaintenanceSubmitStatus::accepted);
 }
 
+TEST_CASE("MAINT-012 expert payload is explicit bounded and survives the authorized mailbox") {
+  const auto parse = [](const std::string& fields, web::ParsedMaintenanceRequest& output) {
+    std::string body = R"({"instance":"0x0000000000000123","client_request_id":17,)" + fields + "}";
+    return web::parse_maintenance_request(mutable_bytes(body), output);
+  };
+  web::ParsedMaintenanceRequest parsed{};
+  CHECK_EQ(parse(R"("operation":"forced_recalibration","value":480,"confirmed":true)", parsed),
+           web::MaintenanceParseStatus::ok);
+  CHECK_EQ(parsed.parameters.value, 480);
+  CHECK(parsed.parameters.confirmed);
+  web::MaintenanceMailbox mailbox;
+  const auto accepted = mailbox.submit(parsed.instance_id, parsed.operation,
+                                       parsed.client_request_id, parsed.parameters);
+  CHECK_EQ(accepted.status, web::MaintenanceSubmitStatus::accepted);
+  web::MaintenanceSubmissionRequest request{};
+  CHECK_FALSE(mailbox.take(request));
+  CHECK(mailbox.release_to_station(accepted.request_id));
+  CHECK(mailbox.take(request));
+  CHECK_EQ(request.parameters.value, 480);
+  CHECK(request.parameters.confirmed);
+  for (const std::string fields :
+       {R"("operation":"forced_recalibration","value":480)",
+        R"("operation":"forced_recalibration","confirmed":true)",
+        R"("operation":"forced_recalibration","value":480,"confirmed":false)",
+        R"("operation":"forced_recalibration","value":65536,"confirmed":true)",
+        R"("operation":"forced_recalibration","value":480.5,"confirmed":true)",
+        R"("operation":"forced_recalibration","value":-1,"confirmed":true)",
+        R"("operation":"forced_recalibration","value":480,"value":500,"confirmed":true)",
+        R"("operation":"set_automatic_self_calibration","value":2,"confirmed":true)",
+        R"("operation":"factory_reset","value":1,"confirmed":true)",
+        R"("operation":"fan_cleaning","value":480,"confirmed":true)"}) {
+    CAPTURE(fields);
+    CHECK_NE(parse(fields, parsed), web::MaintenanceParseStatus::ok);
+  }
+}
+
 TEST_CASE("maintenance diagnostics JSON is bounded correlated and secret-free") {
   core::MaintenanceDiagnosticsSnapshot diagnostics{.captured_ms = 1'200U};
   core::MaintenanceDeviceCapability capability{

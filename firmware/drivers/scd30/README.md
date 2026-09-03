@@ -11,9 +11,9 @@ changes or after measurement reinitialization. Ordinary compensation does not st
 product warm-up; a less frequent scheduled refresh remains a target-evidence fallback rather than dormant code.
 
 The protocol code is checked against Sensirion's SCD30 interface
-description and generated reference driver. The driver never writes the stored measurement interval,
-calibration, ASC, temperature offset, altitude, or other persistent configuration and exposes no
-maintenance operation.
+description and generated reference driver. Ordinary initialization/recovery never writes the stored
+measurement interval, calibration, ASC, temperature offset, altitude or other persistent configuration.
+The explicit expert exception is documented below; no operation is invoked automatically.
 
 ## Manufacturer reference audit
 
@@ -28,8 +28,31 @@ maintenance operation.
   non-blocking next-command deadline by the official 10 ms. The project uses STOP-separated bounded asynchronous bus
   operations, requires the existing two-second stored interval instead of writing it, and intentionally
   bounds repeated ready=false responses at the SRS-owned six-second progress deadline instead of waiting
-  indefinitely, and intentionally omits ASC, FRC, altitude, temperature-offset, and other persistent
-  configuration operations.
+  indefinitely. Explicit ASC/FRC now follow `MAINT-012`; altitude, temperature-offset and other
+  persistent configuration operations remain unavailable.
+
+## Expert calibration and ASC (`MAINT-012`, `DEC-178`)
+
+ASC is read with the two-byte `0x5306` getter at initialization/recovery. A failed best-effort read
+means unknown, not disabled, and does not increment acquisition errors. Explicit ASC changes first
+read the setting and send an argument only when different; the sensor persists that change itself.
+ASC requires continuous operation for at least seven days with daily reference-air exposure for at
+least one hour. Enabling it is not immediate calibration; disabling it does not undo learned correction.
+
+FRC accepts an explicitly confirmed 400–2000 ppm reference. After acceptance, ordinary two-second
+measurements continue for 120 seconds in operator-provided stable homogeneous reference conditions.
+Runtime pressure changes are held during the operation; any acquisition failure aborts preparation.
+Then `0x5204` is written once, and its current-boot reference echo is CRC-checked before waiting for
+a new sample. This verifies command completion. Reference accuracy remains unverified. The correction is persistent;
+the getter's last-reference value is volatile and power-on 400 ppm is not evidence of factory state.
+There is no documented factory-calibration rollback, so no sensor factory-reset operation is exposed.
+
+The composed fixed `ScdCalibration` sequencer uses a 250 ms transport-budget margin plus manufacturer
+command delays because dispatch time precedes potentially stretched I2C writes. It has a 20-second
+completion margin after preparation, no retries of mutation, no new task and no project NVS writes.
+An unconfirmed failure remains recorded after ordinary acquisition recovery. Hardware calibration
+is not part of validation: `scd_calibration_test`, `scd30_driver_test` and Web parser/mailbox tests use
+only synthetic devices. Changing the endpoint timeout requires reviewing this delay budget too.
 
 ## Requirement-linked evidence
 

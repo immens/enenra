@@ -236,6 +236,7 @@ file(GLOB sensirion_i2c_sources CONFIGURE_DEPENDS
 )
 
 add_library(sensirion_i2c_host STATIC ${sensirion_i2c_sources})
+target_link_libraries(sensirion_i2c_host PUBLIC enenra_core_host)
 target_include_directories(sensirion_i2c_host PUBLIC
     ../../drivers/common/sensirion_i2c/include
 )

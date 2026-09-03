@@ -304,8 +304,9 @@ std::span<const core::MaintenanceOperation> Sgp30Driver::maintenance_operations(
   return {};
 }
 
-core::OperationStatus Sgp30Driver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
+core::OperationStatus Sgp30Driver::maintain(
+    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
+    const core::MaintenanceParameters /*parameters*/) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;

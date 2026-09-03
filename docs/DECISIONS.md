@@ -227,6 +227,26 @@ Keep unresolved proposals with the open questions.
 | DEC-173 | Extend Room condition with current VOC Index before tVOC fallback and an independent topology-enabled NOx condition. Equal-level order is PM2.5, PM10, CO2, NOx Index, VOC Index, tVOC, then existing comfort factors. VOC uses the existing source-reduction action; NOx advises reducing combustion sources and ventilating if outdoor conditions allow. Extend the existing expert profile with index bands and recovery margins; retain common 30/120-second factory dwell and zero additional index recovery offset by default. Reset VOC transition state when changing between index and concentration so unrelated units never inherit a candidate. | Owner accepted Q-SGP4X-002. Use existing evaluator, codec, and Web controls, not a new framework or persistence stream. A missing optional source is not double-counted or converted into an environmental alarm. Factory generation changes without legacy migration during development. |
 | DEC-176 | Expert profile checkboxes control factor participation, not recommendation-only muting. `none` in the compact fixed action table excludes both assessment and advice; the only other valid value includes the factor with its factory-compatible action. Exclusions never hide canonical measurements, history, compensation, or hardware health. Open-Meteo hourly data uses an explicit six-point UTC range beginning at the next whole hour after refresh start. | Prevent contradictory `FAIR` plus `No action needed`, preserve independent high/low and PM/VOC fallback semantics, avoid duplicate enablement storage, and keep weather tiles stable and future-facing between refreshes. |
 | DEC-177 | Keep profile identity/modification/exclusion metadata available through diagnostics and configuration, but do not announce a custom profile on Web Status. Omit the recommendation panel when the available assessment has action `none`; retain real advice, loading/unavailable feedback, and independent system-health warnings. | Owner-requested reduction of Status-page noise. This supersedes only `DEC-176`'s disclosure placement, not factor participation, API data, assessment, or hardware-health behavior. |
+| DEC-178 | Allow only explicit expert CO2 ASC/FRC and SCD4x full sensor reset under `MAINT-012`, preserving sensor-owned settings and using fake-only mutation validation. | Readback, persistence, and rollback differ by manufacturer; the detail below supersedes `DEC-168` for this narrow surface without adding periodic NVS writes or a calibration backup framework. |
+
+### CO2 expert maintenance detail (`DEC-178`)
+
+The owner accepts the narrow `MAINT-012` exception to `DEC-168`: read actual ASC state; permit explicit
+expert ASC/FRC for SCD30/SCD4x and full sensor factory reset for SCD4x only. Keep the existing maintenance
+route, authorization and fixed ownership. Preserve sensor-owned settings by default, writing a changed
+ASC selection once rather than maintaining a second project-NVS desired-state copy. This is a narrow
+exception to `DEC-152`'s preferred project-storage ownership, not a baseline checkpoint mechanism.
+
+SCD30's correction survives power loss; the last reference getter does not. Its power-on 400 ppm
+readback cannot prove a factory calibration. SCD30 has no documented factory-calibration rollback.
+SCD4x has a full settings/history reset, not an undo operation. Neither result proves restored accuracy
+or repairs aging/damage. Preconditions require a trusted reference and controlled conditions; Enenra
+cannot certify these. Validate changing commands only on fakes, never on the owner's physical sensors.
+
+Sources: [SCD30 interface](https://sensirion.com/media/documents/D7CEEF4A/6165372F/Sensirion_CO2_Sensors_SCD30_Interface_Description.pdf),
+[SCD4x datasheet](https://sensirion.com/media/documents/48C4B7FB/67FE0194/CD_DS_SCD4x_Datasheet_D1.pdf).
+These manufacturer documents and the pinned implementations in the driver READMEs take precedence over
+forum claims about volatile calibration.
 
 ### Comparative MQTT evidence for DEC-146
 

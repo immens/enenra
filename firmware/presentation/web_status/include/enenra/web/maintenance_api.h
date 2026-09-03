@@ -27,6 +27,7 @@ struct ParsedMaintenanceRequest {
   std::uint64_t instance_id{};
   core::MaintenanceOperation operation{core::MaintenanceOperation::none};
   std::uint64_t client_request_id{};
+  core::MaintenanceParameters parameters{};
 };
 
 [[nodiscard]] MaintenanceParseStatus parse_maintenance_request(
@@ -37,6 +38,7 @@ struct MaintenanceSubmissionRequest {
   std::uint64_t client_request_id{};
   std::uint64_t instance_id{};
   core::MaintenanceOperation operation{core::MaintenanceOperation::none};
+  core::MaintenanceParameters parameters{};
 };
 
 enum class MaintenanceSubmissionState : std::uint8_t {
@@ -71,14 +73,15 @@ struct MaintenanceSubmissionSnapshot {
   core::MonotonicTimeMs started_ms{};
   core::MonotonicTimeMs completed_ms{};
   core::MonotonicTimeMs deadline_ms{};
+  bool outcome_uncertain{};
 };
 
 /// Fixed depth-one mailbox; synchronization is supplied by the target adapter.
 class MaintenanceMailbox final {
  public:
-  [[nodiscard]] MaintenanceSubmitResult submit(std::uint64_t instance_id,
-                                               core::MaintenanceOperation operation,
-                                               std::uint64_t client_request_id) noexcept;
+  [[nodiscard]] MaintenanceSubmitResult submit(
+      std::uint64_t instance_id, core::MaintenanceOperation operation,
+      std::uint64_t client_request_id, core::MaintenanceParameters parameters = {}) noexcept;
   [[nodiscard]] bool release_to_station(std::uint64_t request_id) noexcept;
   [[nodiscard]] bool cancel_submission(std::uint64_t request_id) noexcept;
   [[nodiscard]] bool take(MaintenanceSubmissionRequest& output) noexcept;

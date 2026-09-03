@@ -148,6 +148,13 @@ second manual list.
 7. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.
 
+For an accepted maintenance extension, declare only implemented operations and preserve the typed
+parameter/confirmation route through parser, mailbox, station and driver. Document reference bounds,
+preparation and command deadlines, acquisition/input exclusion, persistence, rollback limits and
+completion evidence. Calibration state is not a lifecycle error or calibration provenance. Test every
+mutating transaction's lost acknowledgement/readback, no automatic replay, and fresh-sample admission
+after failure. Never perform a real reference-dependent calibration as a routine implementation test.
+
 Do not add per-driver target profiles solely to demonstrate flag permutations. If the integration check
 cannot express a newly required touchpoint, extend the check and this document in the same driver task.
 

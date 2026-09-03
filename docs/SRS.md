@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.105 |
+| Version | 0.106 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -424,6 +424,9 @@ and other service commands are deferred.
 
 `SCD41-007` adds only runtime pressure compensation to the behavior tested under `SCD41-006`.
 It excludes forced recalibration, temperature offset, altitude, ASC changes and persistent writes.
+
+Only explicitly confirmed expert CO2 operations may use the `MAINT-012` / `DEC-178` exception.
+Startup, acquisition and recovery never calibrate the sensor or write its persistent settings.
 
 Hardware tests covered the SCD41 (`SCD41-*`). The following family requirements cover only
 standard periodic measurement. They do not authorize variant-specific commands or establish that
@@ -913,7 +916,7 @@ The logical initialization order is:
 | MAINT-001 | Maintenance operations shall be routed to the owning driver or subsystem and shall report accepted, running, succeeded, failed, and unavailable outcomes as applicable. |
 | MAINT-002 | The system shall prevent incompatible acquisition and maintenance operations from running concurrently. |
 | MAINT-003 | PoC iteration 1 shall not persist or restore sensor algorithm-state/baseline values. Drivers shall follow their accepted cold-start lifecycle after reset or power-up. |
-| MAINT-004 | PoC iteration 1 exposed no user-invokable sensor maintenance command. In the current connected iteration, drivers other than an explicitly allowlisted family shall continue to advertise no user operation; SPS30 manual fan cleaning is the only accepted operation under `MAINT-011`. |
+| MAINT-004 | PoC iteration 1 exposed no user-invokable sensor maintenance command. Current allowlisted operations are SPS30 fan cleaning under `MAINT-011` and CO2 expert maintenance under `MAINT-012`. Other commands remain unavailable. |
 | MAINT-005 | PoC iteration 1 shall not expose user-initiated field/forced calibration, zero/span calibration, or sensor offset adjustment that depends on controlled reference conditions or an external reference instrument. Factory calibration data shall remain unchanged. Non-calibration cleaning and non-destructive diagnostics remain separate operation classes; sensor algorithm-state continuity is deferred beyond PoC under `MAINT-003`. |
 | MAINT-006 | Current maintenance eligibility, progress, result, and non-destructive manufacturer diagnostic information shall be available through bounded diagnostics and, when local presentation exists, through a system-information or maintenance surface. |
 | MAINT-007 | A maintenance procedure may run automatically only when the manufacturer documents a safe schedule or trigger and the procedure requires neither a controlled external reference nor destructive reset/configuration erasure. Other maintenance procedures shall require an explicit operation. Automatic and explicit invocation shall use the same owning-driver/subsystem outcome contract. |
@@ -921,7 +924,7 @@ The logical initialization order is:
 | MAINT-009 | The SPS30 manufacturer's internal automatic fan cleaning shall remain enabled at its existing sensor setting and shall not be duplicated by a firmware scheduler. The current connected iteration adds only the explicit manual cleaning operation in `MAINT-011`; cleaning-interval changes, opt-in self-tests, device/factory reset, persistent ASC changes, and other sensor-persistent configuration operations remain unavailable. |
 | MAINT-010 | A future maintained sensor setting may expose a fixed installation/integration parameter without enabling continuously learned state persistence. Each such parameter shall be separately allowlisted with manufacturer evidence, units, safe bounds/default, applicability by model, runtime/restart behavior, diagnostics, and project-storage ownership. This allowance does not enable field/forced calibration or offset tuning that requires a controlled external reference under `MAINT-005`, and it does not make other vendor-library maintenance commands available. |
 | MAINT-011 | SPS30 manual fan cleaning shall be classified as explicit, non-calibration, non-destructive, non-persistent, and temporarily acquisition-disruptive maintenance. It shall target one positively identified concrete sensor instance and be available only while that driver is operational in Measurement-Mode with no maintenance already active. Web invocation shall be a separate Diagnostics transaction authorized under `WEB-002`/`SEC-006` and preceded by an explicit client confirmation. Accepted, running, succeeded, failed, busy, and unavailable state plus monotonic timing and bounded failure evidence shall be exposed through diagnostics and the volatile significant-event ring; no maintenance progress/history shall be stored in NVS. One operation may be active at a time, and another may begin only after the previous operation has completed and a fresh measurement has restored ordinary acquisition. |
-| MAINT-012 | Enenra shall not expose an owner, expert, service, Web, or local-display field-calibration wizard or forced-recalibration operation for SCD30, SCD4x, or another sensor whose correction requires a controlled external reference or a trusted reference instrument. Moving the station outdoors shall not be treated as sufficient proof of a known reference concentration. Read-only calibration/ASC diagnostics and a separately accepted fixed per-family ASC configuration remain permitted, but they shall not imply metrological traceability or authorize a persistent calibration correction. Reopening forced or field calibration requires a new explicit product decision and a reference, validation, failure, and recovery contract rather than extension of the generic maintenance UI. |
+| MAINT-012 | SCD30 and SCD4x shall expose read-only ASC diagnostics with explicit unsupported, unread/unavailable, enabled, and disabled meanings. Expert-only, authenticated and explicitly confirmed per-instance operations may change ASC or perform FRC; SCD4x additionally permits a separately confirmed full sensor factory reset. FRC requires an explicitly entered known reference, controlled homogeneous stable conditions and the manufacturer's uninterrupted preparation interval; outdoor placement alone is not proof of a reference. Software may verify protocol completion, never reference accuracy. SCD30 correction persists across power loss and has no documented factory rollback; its volatile last-reference readback is not calibration provenance. SCD4x reset clears all settings and ASC/FRC history, not just the last operation. ASC off never means undoing prior correction. Preserve the existing sensor setting unless explicitly changed, persist a changed ASC setting only once through its manufacturer-supported mechanism, and do not create a project backup/restore or periodic checkpoint. Unconfirmed mutating transactions shall not be blindly replayed; report the uncertainty and restore ordinary acquisition separately. No real calibration or sensor reset is permitted as implementation validation; use protocol/lifecycle fakes. This narrow accepted exception supersedes the current prohibitions in `MAINT-009`/`MAINT-010` and `DEC-168`, not the no-baseline-persistence rule. |
 
 ## 11. Connectivity and external services
 
@@ -1394,7 +1397,7 @@ resolved once to compact private runtime ordinals; no public, persisted, or driv
 Revision note (2026-09-01): version 0.98 excludes forced/field calibration and any calibration wizard from the
 maintained product rather than leaving them as an implied future service feature. Read-only ASC diagnostics and an
 explicitly selected fixed per-family ASC policy remain separate configuration work without a metrological claim
-(`DEC-168`).
+(`DEC-168`, subsequently superseded only for the explicit CO2 operations in `DEC-178`).
 
 Revision note (2026-09-01): version 0.99 adds a non-clearing 60-second SPS30 Device Status read in Measurement-Mode,
 keeps diagnostic transport failure outside acquisition/lifecycle policy, suppresses identical contiguous device-fault

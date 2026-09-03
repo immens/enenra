@@ -106,8 +106,9 @@ core::DriverDiagnosticSnapshot Sgp4xDriver::diagnostics() const noexcept {
 std::span<const core::MaintenanceOperation> Sgp4xDriver::maintenance_operations() const noexcept {
   return {};
 }
-core::OperationStatus Sgp4xDriver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
+core::OperationStatus Sgp4xDriver::maintain(
+    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
+    const core::MaintenanceParameters /*parameters*/) noexcept {
   static_cast<void>(operation);
   static_cast<void>(now_ms);
   return core::OperationStatus::unsupported;

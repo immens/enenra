@@ -29,8 +29,9 @@ runs standard periodic mode with one-second readiness checks, five-second expect
 temperature, and relative-humidity raw metrics with exact model-specific source/provenance IDs.
 `BOSCH-ENV-01` adds an optional canonical-pressure input: eligible fresh values are coalesced and
 applied through the ephemeral ambient-pressure command no more often than once per 60 seconds. The
-driver sends a command only when the rounded whole-hPa word changes or after reinitialization; it still performs no
-calibration, ASC change, or sensor-persistent write.
+driver sends a pressure command only when the rounded whole-hPa word changes or after reinitialization.
+Ordinary acquisition/recovery performs no calibration, ASC change or sensor-persistent write;
+explicit expert operations are separately allowlisted below.
 
 ## Manufacturer reference audit
 
@@ -45,12 +46,36 @@ calibration, ASC change, or sensor-persistent write.
   1 ms after an applied pressure word. Project code advances a non-blocking fixed-storage state
   machine, accepts the four official variant identifiers, applies explicit per-model source profiles and
   stricter product range/quality policy, bounds repeated ready=false responses at the SRS-owned 15-second
-  progress deadline instead of waiting indefinitely, and omits persistent, calibration, factory-reset, single-shot,
-  and long self-test operations from the current contract. The current family datasheet covers
+  progress deadline instead of waiting indefinitely. Single-shot and long self-tests remain omitted;
+  explicit expert ASC/FRC and full sensor reset follow `MAINT-012`. The current family datasheet covers
   SCD40/SCD41/SCD43; SCD42 support is cross-checked against its official legacy datasheet because it is
   still identified by the current manufacturer repository.
 
 ## Requirement-linked evidence
+
+Expert maintenance uses the composed fixed `ScdCalibration` sequencer. The accepted preparation is
+180 seconds of uninterrupted standard-periodic measurement in controlled homogeneous reference gas;
+ordinary acquisition continues and runtime pressure updates are held. A reference is explicitly entered
+and confirmed, with no default. The command accepts a nonzero uint16 ppm word; its encoding range is
+not a guarantee of reference suitability or sensor accuracy. Acquisition error aborts preparation.
+
+Idle-only commands follow stop (`0x3f86`, at least 500 ms). ASC reads `0x2313`, changes `0x2416` only
+when necessary, and persists once with `0x3615` (800 ms), then reinitializes and checks readback. FRC
+uses `0x362f`, waits at least 400 ms, and CRC-checks the correction; `0xffff` is failure. FRC/ASC history
+is sensor-owned and does not require a project backup or an extra `persist_settings` after FRC.
+Full sensor reset `0x3632` waits at least 1200 ms, reinitializes and reads ASC before periodic restart.
+It erases all settings and ASC/FRC history, not just the previous calibration; it is not an undo action.
+
+ASC expects more than three minutes at the configured reference (factory default 400 ppm) per
+accumulated week, using uninterrupted measurement sessions of at least four hours. Disabling ASC
+does not remove its existing correction. Probe and already-idle recovery supply read-only diagnostics;
+there is no periodic stop just for diagnostics. Unknown state is not silently reported as disabled.
+
+All new waits include the accepted 100 ms transport-call budget in addition to device delays;
+changing that endpoint timeout requires reviewing the policy. A 20-second completion margin follows
+preparation. Command failure/unknown outcome is never replayed by ordinary recovery; another operation
+requires restored fresh acquisition. Success includes a subsequent sample, not a metrological claim.
+`scd_calibration_test`, `scd4x_driver_test` and Web transaction tests use only fake sensors for mutations.
 
 | Slice | Relevant requirements | Evidence |
 |---|---|---|

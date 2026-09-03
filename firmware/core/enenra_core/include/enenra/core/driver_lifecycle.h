@@ -43,8 +43,7 @@ class DriverLifecycle final {
   void recovery_succeeded() noexcept;
 
   [[nodiscard]] DriverState state() const noexcept;
-  [[nodiscard]] DriverDiagnosticSnapshot diagnostics(
-      bool automatic_self_calibration_enabled = false) const noexcept;
+  [[nodiscard]] DriverDiagnosticSnapshot diagnostics() const noexcept;
 
  private:
   [[nodiscard]] MonotonicTimeMs recovery_delay(std::uint8_t cycle) const noexcept;

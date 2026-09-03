@@ -277,6 +277,30 @@ core::DriverOperationResult Scd30Driver::service(const core::MonotonicTimeMs now
   if (now_ms < next_action_ms_) {
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
+  if (calibration_.active() && (phase_ == Phase::normal_poll || phase_ == Phase::calibration)) {
+    const auto previous = calibration_.diagnostic().state;
+    const bool operation_active =
+        previous == core::MaintenanceState::accepted || previous == core::MaintenanceState::running;
+    const bool released = calibration_.service(*bus_, identity_.address, now_ms);
+    if (released) {
+      if (operation_active && calibration_.diagnostic().state == core::MaintenanceState::failed) {
+        return start_recovery(calibration_.diagnostic().last_result, now_ms);
+      }
+      phase_ = Phase::normal_poll;
+      measurement_progress_ms_ = now_ms;
+      next_action_ms_ =
+          core::monotonic_deadline_after(now_ms, kTimingProfile.expected_update_ms + 6U);
+      if (!operation_active) {
+        next_action_ms_ = core::monotonic_deadline_after(measurement_started_ms_, kReadinessPollMs);
+      }
+      return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
+    }
+    if (calibration_.blocks_acquisition()) {
+      phase_ = Phase::calibration;
+      next_action_ms_ = calibration_.next_action_ms();
+      return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+    }
+  }
   if (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
       phase_ == Phase::normal_measurement_response) {
     return service_normal(now_ms);
@@ -285,21 +309,40 @@ core::DriverOperationResult Scd30Driver::service(const core::MonotonicTimeMs now
 }
 
 core::DriverDiagnosticSnapshot Scd30Driver::diagnostics() const noexcept {
-  return lifecycle_.diagnostics();
+  auto result = lifecycle_.diagnostics();
+  result.automatic_calibration = calibration_.asc();
+  result.maintenance = calibration_.diagnostic();
+  result.maintenance.available =
+      calibration_.ready_for_request() && lifecycle_.state() == core::DriverState::operational;
+  return result;
 }
 
 std::span<const core::MaintenanceOperation> Scd30Driver::maintenance_operations() const noexcept {
-  return {};
+  static constexpr std::array operations{core::MaintenanceOperation::set_automatic_self_calibration,
+                                         core::MaintenanceOperation::forced_recalibration};
+  return operations;
 }
 
 core::OperationStatus Scd30Driver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
+                                            const core::MonotonicTimeMs now_ms,
+                                            const core::MaintenanceParameters parameters) noexcept {
+  if (operation != core::MaintenanceOperation::set_automatic_self_calibration &&
+      operation != core::MaintenanceOperation::forced_recalibration) {
+    return core::OperationStatus::unsupported;
+  }
+  if (calibration_.active()) {
+    return core::OperationStatus::busy;
+  }
+  if (lifecycle_.state() != core::DriverState::operational) {
+    return core::OperationStatus::not_ready;
+  }
+  return calibration_.begin(operation, parameters, now_ms);
 }
 
 core::DriverOperationResult Scd30Driver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.abort(
+      core::operation_error(core::OperationStatus::invalid_state, core::OperationContext::shutdown),
+      now_ms);
   if (bus_ == nullptr) {
     return {.status = core::OperationStatus::invalid_state};
   }
@@ -322,6 +365,7 @@ void Scd30Driver::configure(core::II2cBus& bus, const core::DriverIdentity ident
 }
 
 void Scd30Driver::reset_instance() noexcept {
+  calibration_.reset();
   lifecycle_.configure(kTimingProfile);
   bus_ = nullptr;
   identity_ = {};
@@ -336,10 +380,12 @@ void Scd30Driver::reset_instance() noexcept {
 }
 
 void Scd30Driver::restart_measurement(const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.invalidate_asc();
+  calibration_.read_asc(now_ms);
   measurement_started_ms_ = now_ms;
   measurement_progress_ms_ = now_ms;
-  phase_ = Phase::normal_poll;
-  next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
+  phase_ = Phase::calibration;
+  next_action_ms_ = now_ms;
   has_applied_pressure_ = false;
   pressure_input_.state = core::DriverInputState::missing;
   pressure_input_.last_result =
@@ -582,6 +628,7 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
   } else {
     lifecycle_.measurement_accepted(now_ms);
   }
+  calibration_.sample_accepted(now_ms);
   measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
@@ -610,6 +657,7 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
 
 core::DriverOperationResult Scd30Driver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.abort(error, now_ms);
   const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
@@ -632,6 +680,7 @@ core::DriverOperationResult Scd30Driver::acquisition_error(
 
 core::DriverOperationResult Scd30Driver::start_recovery(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.abort(error, now_ms);
   const core::RecoveryDirective recovery = lifecycle_.begin_recovery(error);
   reprobe_mode_ = false;
   phase_ = Phase::recovery_wait;
@@ -675,7 +724,7 @@ core::IoResult Scd30Driver::write_start_measurement(const std::uint16_t pressure
 }
 
 bool Scd30Driver::accepts_runtime_input() const noexcept {
-  return bus_ != nullptr && phase_ == Phase::normal_poll &&
+  return !calibration_.active() && bus_ != nullptr && phase_ == Phase::normal_poll &&
          (lifecycle_.state() == core::DriverState::initializing ||
           lifecycle_.state() == core::DriverState::operational ||
           lifecycle_.state() == core::DriverState::degraded);

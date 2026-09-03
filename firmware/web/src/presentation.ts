@@ -2,13 +2,30 @@ import type {
   AmbientLightDiagnosticsResponse,
   AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
   InventoryDiagnosticsResponse, InventoryLoadStatus, InventoryReconciliationStatus, IoOperation,
-  MaintenanceState, MaintenanceSubmissionState,
+  MaintenanceDeviceDiagnostic, MaintenanceOperation, MaintenanceState, MaintenanceSubmissionState,
   ManualTimeOperationResponse, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   StationAttentionFactor, SystemHealthIssue, SystemHealthResponse, SystemSubsystemStatus,
   SystemControlState, SystemControlStatus, SystemTimeResponse, WeatherFreshness, WeatherResponse,
 } from './types';
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
+
+const maintenanceOperationLabels: Record<MaintenanceOperation, string> = {
+  fan_cleaning: 'Clean fan',
+  set_automatic_self_calibration: 'Apply ASC setting',
+  forced_recalibration: 'Calibrate against reference',
+  factory_reset: 'Reset sensor to factory settings',
+};
+export const maintenanceOperationLabel = (operation: MaintenanceOperation) =>
+  maintenanceOperationLabels[operation];
+
+const ascReferenceDescriptions: Record<MaintenanceDeviceDiagnostic['automatic_calibration']['reference_schedule'], string> = {
+  unavailable: 'Reference exposure requirements are not available.',
+  daily_reference: 'Manufacturer requirement: continuous operation for at least 7 days, with approximately 400 ppm reference air for at least 1 hour every day. Do not enable ASC where this exposure is not achievable.',
+  weekly_reference: 'Manufacturer requirement: exposure to the configured reference (factory default 400 ppm) for more than 3 minutes per accumulated week of operation, using uninterrupted measurement sessions of at least 4 hours. Do not enable ASC where this exposure is not achievable.',
+};
+export const ascReferenceDescription = (schedule: MaintenanceDeviceDiagnostic['automatic_calibration']['reference_schedule']) =>
+  ascReferenceDescriptions[schedule];
 
 type DiagnosticServiceState = SystemHealthResponse['status'] |
   AmbientLightDiagnosticsResponse['state'] |
@@ -343,6 +360,7 @@ const knownIdentifierLabels: Readonly<Record<string, string>> = {
   ...attentionFactorLabels,
   ...attentionActionLabels,
   none: 'None',
+  calibration_rejected: 'Calibration rejected by the sensor',
 };
 
 const unitLabels: Record<string, string> = {

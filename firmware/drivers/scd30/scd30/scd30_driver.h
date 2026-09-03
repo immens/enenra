@@ -10,6 +10,7 @@
 #include "enenra/core/sensor_driver.h"
 #include "enenra/core/sensor_registry.h"
 #include "enenra/sensors/scd30_registration.h"
+#include "enenra/sensors/scd_calibration.h"
 
 namespace enenra::sensors {
 
@@ -33,8 +34,9 @@ class Scd30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverDiagnosticSnapshot diagnostics() const noexcept override;
   [[nodiscard]] std::span<const core::MaintenanceOperation> maintenance_operations()
       const noexcept override;
-  [[nodiscard]] core::OperationStatus maintain(core::MaintenanceOperation operation,
-                                               core::MonotonicTimeMs now_ms) noexcept override;
+  [[nodiscard]] core::OperationStatus maintain(
+      core::MaintenanceOperation operation, core::MonotonicTimeMs now_ms,
+      core::MaintenanceParameters parameters = {}) noexcept override;
   [[nodiscard]] core::DriverOperationResult shutdown(
       core::MonotonicTimeMs now_ms) noexcept override;
 
@@ -44,6 +46,7 @@ class Scd30Driver final : public core::ISensorDriver {
   enum class Phase : std::uint8_t {
     inactive,
     startup_interval_response,
+    calibration,
     normal_poll,
     normal_ready_response,
     normal_measurement_response,
@@ -76,6 +79,21 @@ class Scd30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::IoResult write_start_measurement(std::uint16_t pressure_hpa) noexcept;
   [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
+  static constexpr ScdCalibrationProfile kCalibrationProfile{
+      .get_asc = 0x5306,
+      .set_asc = 0x5306,
+      .frc = 0x5204,
+      .stop = 0,
+      .start = 0,
+      .persist = 0,
+      .reset = 0,
+      .command_delay_ms = 16,
+      .minimum_reference_ppm = 400,
+      .maximum_reference_ppm = 2'000,
+      .preparation_ms = 120'000,
+      .reference_schedule = core::AutomaticCalibrationSchedule::daily_reference,
+      .transaction_budget_ms = 250};
+  ScdCalibration calibration_{kCalibrationProfile};
   core::II2cBus* bus_{};
   core::DriverIdentity identity_{};
   core::DriverLifecycle lifecycle_{};

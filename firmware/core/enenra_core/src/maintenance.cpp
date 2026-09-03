@@ -61,7 +61,8 @@ MaintenanceDiagnosticsStatus build_maintenance_diagnostics(
 OperationStatus request_maintenance(const std::span<ISensorDriver* const> drivers,
                                     const std::uint64_t instance_id,
                                     const MaintenanceOperation operation,
-                                    const MonotonicTimeMs now_ms) noexcept {
+                                    const MonotonicTimeMs now_ms,
+                                    const MaintenanceParameters parameters) noexcept {
   if (instance_id == 0U || !valid_operation(operation)) {
     return OperationStatus::invalid_argument;
   }
@@ -82,7 +83,7 @@ OperationStatus request_maintenance(const std::span<ISensorDriver* const> driver
   if (!contains_operation(matched->maintenance_operations(), operation)) {
     return OperationStatus::unsupported;
   }
-  return matched->maintain(operation, now_ms);
+  return matched->maintain(operation, now_ms, parameters);
 }
 
 std::string_view to_string(const MaintenanceDiagnosticsStatus status) noexcept {

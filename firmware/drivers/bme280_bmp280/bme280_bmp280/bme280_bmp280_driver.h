@@ -35,8 +35,9 @@ class Bme280Bmp280Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverDiagnosticSnapshot diagnostics() const noexcept override;
   [[nodiscard]] std::span<const core::MaintenanceOperation> maintenance_operations()
       const noexcept override;
-  [[nodiscard]] core::OperationStatus maintain(core::MaintenanceOperation operation,
-                                               core::MonotonicTimeMs now_ms) noexcept override;
+  [[nodiscard]] core::OperationStatus maintain(
+      core::MaintenanceOperation operation, core::MonotonicTimeMs now_ms,
+      core::MaintenanceParameters parameters = {}) noexcept override;
   [[nodiscard]] core::DriverOperationResult shutdown(
       core::MonotonicTimeMs now_ms) noexcept override;
 

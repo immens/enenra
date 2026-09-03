@@ -325,6 +325,44 @@ core::DriverOperationResult Scd4xDriver::service(const core::MonotonicTimeMs now
   if (now_ms < next_action_ms_) {
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
+  if (phase_ == Phase::recovery_start && !calibration_.active()) {
+    calibration_.read_asc(now_ms);
+    asc_read_pending_ = true;
+    phase_ = Phase::calibration;
+  }
+  if (calibration_.active() && (phase_ == Phase::normal_poll || phase_ == Phase::calibration)) {
+    const auto previous = calibration_.diagnostic().state;
+    const bool operation_active =
+        previous == core::MaintenanceState::accepted || previous == core::MaintenanceState::running;
+    const bool released = calibration_.service(*bus_, identity_.address, now_ms);
+    if (released) {
+      if (operation_active && calibration_.diagnostic().state == core::MaintenanceState::failed) {
+        static_cast<void>(lifecycle_.begin_recovery(calibration_.diagnostic().last_result));
+        phase_ = Phase::recovery_wait;
+        next_action_ms_ = now_ms;
+        return {.status = calibration_.diagnostic().last_result.status,
+                .next_action_ms = next_action_ms_};
+      }
+      if (asc_read_pending_) {
+        asc_read_pending_ = false;
+        phase_ = Phase::recovery_start;
+        return service_recovery(now_ms);
+      }
+      phase_ = Phase::normal_poll;
+      measurement_progress_ms_ = now_ms;
+      next_action_ms_ =
+          core::monotonic_deadline_after(now_ms, kTimingProfile.expected_update_ms + 6U);
+      if (operation_active) {
+        has_applied_pressure_ = false;
+      }
+      return {.status = core::OperationStatus::ok, .next_action_ms = next_action_ms_};
+    }
+    if (calibration_.blocks_acquisition()) {
+      phase_ = Phase::calibration;
+      next_action_ms_ = calibration_.next_action_ms();
+      return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
+    }
+  }
   if (phase_ == Phase::normal_poll || phase_ == Phase::normal_ready_response ||
       phase_ == Phase::normal_measurement_response) {
     return service_normal(now_ms);
@@ -333,21 +371,42 @@ core::DriverOperationResult Scd4xDriver::service(const core::MonotonicTimeMs now
 }
 
 core::DriverDiagnosticSnapshot Scd4xDriver::diagnostics() const noexcept {
-  return lifecycle_.diagnostics(automatic_self_calibration_enabled_);
+  auto result = lifecycle_.diagnostics();
+  result.automatic_calibration = calibration_.asc();
+  result.maintenance = calibration_.diagnostic();
+  result.maintenance.available =
+      calibration_.ready_for_request() && lifecycle_.state() == core::DriverState::operational;
+  return result;
 }
 
 std::span<const core::MaintenanceOperation> Scd4xDriver::maintenance_operations() const noexcept {
-  return {};
+  static constexpr std::array operations{core::MaintenanceOperation::set_automatic_self_calibration,
+                                         core::MaintenanceOperation::forced_recalibration,
+                                         core::MaintenanceOperation::factory_reset};
+  return operations;
 }
 
 core::OperationStatus Scd4xDriver::maintain(const core::MaintenanceOperation operation,
-                                            const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
+                                            const core::MonotonicTimeMs now_ms,
+                                            const core::MaintenanceParameters parameters) noexcept {
+  if (operation != core::MaintenanceOperation::set_automatic_self_calibration &&
+      operation != core::MaintenanceOperation::forced_recalibration &&
+      operation != core::MaintenanceOperation::factory_reset) {
+    return core::OperationStatus::unsupported;
+  }
+  if (calibration_.active()) {
+    return core::OperationStatus::busy;
+  }
+  if (lifecycle_.state() != core::DriverState::operational) {
+    return core::OperationStatus::not_ready;
+  }
+  return calibration_.begin(operation, parameters, now_ms);
 }
 
 core::DriverOperationResult Scd4xDriver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.abort(
+      core::operation_error(core::OperationStatus::invalid_state, core::OperationContext::shutdown),
+      now_ms);
   if (bus_ == nullptr) {
     return {.status = core::OperationStatus::invalid_state};
   }
@@ -362,18 +421,20 @@ core::DriverOperationResult Scd4xDriver::shutdown(const core::MonotonicTimeMs no
   return result;
 }
 
-void Scd4xDriver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
-                            const scd4x::Variant variant,
-                            const bool automatic_self_calibration_enabled) noexcept {
+void Scd4xDriver::configure(
+    core::II2cBus& bus, const core::DriverIdentity identity, const scd4x::Variant variant,
+    const core::AutomaticCalibrationDiagnostic automatic_calibration) noexcept {
   reset_instance();
   bus_ = &bus;
   identity_ = identity;
   variant_ = variant;
-  automatic_self_calibration_enabled_ = automatic_self_calibration_enabled;
+  calibration_.seed_asc(automatic_calibration.enabled, automatic_calibration.checked_ms);
   lifecycle_.detected();
 }
 
 void Scd4xDriver::reset_instance() noexcept {
+  calibration_.reset();
+  asc_read_pending_ = false;
   lifecycle_.configure(kTimingProfile);
   bus_ = nullptr;
   identity_ = {};
@@ -383,7 +444,6 @@ void Scd4xDriver::reset_instance() noexcept {
   measurement_progress_ms_ = 0;
   warmup_started_ms_ = 0;
   has_warmup_start_ = false;
-  automatic_self_calibration_enabled_ = false;
   reprobe_mode_ = false;
   applied_pressure_hpa_ = 0;
   has_applied_pressure_ = false;
@@ -468,6 +528,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_reinit) {
+    calibration_.invalidate_asc();
     const core::OperationError error =
         core::map_io_error(write_command(kReinitCommand), core::OperationContext::recovery);
     if (error.status != core::OperationStatus::ok) {
@@ -565,6 +626,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
 
 core::DriverOperationResult Scd4xDriver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
+  calibration_.abort(error, now_ms);
   const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
@@ -639,6 +701,7 @@ core::DriverOperationResult Scd4xDriver::accepted_measurement(
           ? core::MetricQuality::degraded
           : core::MetricQuality::valid;
   lifecycle_.measurement_accepted(now_ms);
+  calibration_.sample_accepted(now_ms);
   measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kPollIntervalMs);
@@ -675,7 +738,7 @@ core::IoResult Scd4xDriver::write_ambient_pressure(const std::uint16_t pressure_
 }
 
 bool Scd4xDriver::accepts_runtime_input() const noexcept {
-  return bus_ != nullptr && phase_ == Phase::normal_poll &&
+  return !calibration_.active() && bus_ != nullptr && phase_ == Phase::normal_poll &&
          (lifecycle_.state() == core::DriverState::initializing ||
           lifecycle_.state() == core::DriverState::operational ||
           lifecycle_.state() == core::DriverState::degraded);
@@ -802,7 +865,11 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
     if (words[0] > 1U) {
       return terminal(core::ProbeState::failed, core::OperationStatus::malformed_response);
     }
-    result_.automatic_self_calibration_enabled = words[0] != 0U;
+    result_.automatic_calibration = {.checked_ms = now_ms,
+                                     .last_read_error = {},
+                                     .supported = true,
+                                     .available = true,
+                                     .enabled = words[0] != 0U};
     return terminal(core::ProbeState::matched, core::OperationStatus::ok);
   }
   return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
@@ -812,7 +879,7 @@ core::ISensorDriver* Scd4xProvider::create(core::II2cBus& bus) noexcept {
   if (result_.state != core::ProbeState::matched) {
     return nullptr;
   }
-  driver_.configure(bus, result_.identity, variant_, result_.automatic_self_calibration_enabled);
+  driver_.configure(bus, result_.identity, variant_, result_.automatic_calibration);
   return &driver_;
 }
 
