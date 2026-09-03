@@ -56,6 +56,9 @@ enum class CapabilityId : std::uint8_t {
   overall_attention,
   dominant_factor,
   primary_action,
+  voc_index,
+  nox_index,
+  nox_condition,
   count,
 };
 
@@ -78,6 +81,7 @@ enum class CanonicalUnit : std::uint8_t {
   micrometres,
   parts_per_billion,
   grams_per_cubic_metre,
+  index_points,
 };
 
 enum class MetricKind : std::uint8_t {
@@ -122,6 +126,8 @@ enum class FactorId : std::uint8_t {
   pm2_5,
   pm10,
   carbon_dioxide,
+  nox_index,
+  voc_index,
   tvoc,
   // Directional causes of comfort_condition, not additional sensor capabilities.
   humidity_high,
@@ -139,6 +145,7 @@ enum class ActionId : std::uint8_t {
   cool_room,
   increase_humidity_cautiously,
   reduce_humidity,
+  reduce_combustion_sources_and_ventilate_if_outdoor_air_allows,
 };
 
 enum class DriverState : std::uint8_t {

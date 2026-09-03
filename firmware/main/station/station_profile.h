@@ -68,6 +68,10 @@ inline constexpr auto kBme280Bmp280ProbeEndpoints =
 inline constexpr auto kSgp30ProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x58}});
 #endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+inline constexpr auto kSgp4xProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x59}});
+#endif
 #if CONFIG_ENENRA_DRIVER_SPS30
 inline constexpr auto kSps30ProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x69}});
@@ -88,6 +92,11 @@ inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> k
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP30
         {.address = 0x58,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+        {.address = 0x59,
          .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
          .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(enenra_host_tests LANGUAGES CXX)
+project(enenra_host_tests LANGUAGES C CXX)
 
 include(CTest)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -64,14 +64,14 @@ target_include_directories(enenra_core_host PUBLIC
     ../../core/enenra_core/include
 )
 target_compile_definitions(enenra_core_host PUBLIC
-    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=6
-    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=6
-    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=9
-    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=23
-    ENENRA_PROFILE_DRIVER_INPUT_COUNT=3
-    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=6
+    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=7
+    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=7
+    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=10
+    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=25
+    ENENRA_PROFILE_DRIVER_INPUT_COUNT=5
+    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=7
     ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=18
-    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1838
+    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=1874
 )
 enenra_configure_host_target(enenra_core_host)
 
@@ -331,4 +331,5 @@ add_subdirectory(drivers/scd4x)
 add_subdirectory(drivers/sht4x)
 add_subdirectory(drivers/scd30)
 add_subdirectory(drivers/sgp30)
+add_subdirectory(drivers/sgp4x)
 add_subdirectory(drivers/sps30)

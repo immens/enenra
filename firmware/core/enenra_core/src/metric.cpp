@@ -50,6 +50,9 @@ constexpr auto kCatalog = std::to_array<CapabilityDescriptor>({
      "overall_attention"},
     {CapabilityId::dominant_factor, ValueType::factor_id, CanonicalUnit::none, "dominant_factor"},
     {CapabilityId::primary_action, ValueType::action_id, CanonicalUnit::none, "primary_action"},
+    {CapabilityId::voc_index, ValueType::uint32, CanonicalUnit::index_points, "voc_index"},
+    {CapabilityId::nox_index, ValueType::uint32, CanonicalUnit::index_points, "nox_index"},
+    {CapabilityId::nox_condition, ValueType::condition_level, CanonicalUnit::none, "nox_condition"},
 });
 
 static_assert(kCatalog.size() == static_cast<std::size_t>(CapabilityId::count));
@@ -100,9 +103,12 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
           return numeric >= 0.0F;
         case CapabilityId::total_volatile_organic_compounds:
         case CapabilityId::equivalent_carbon_dioxide:
+        case CapabilityId::voc_index:
+        case CapabilityId::nox_index:
         case CapabilityId::co2_condition:
         case CapabilityId::particulate_condition:
         case CapabilityId::voc_condition:
+        case CapabilityId::nox_condition:
         case CapabilityId::comfort_condition:
         case CapabilityId::overall_attention:
         case CapabilityId::dominant_factor:
@@ -113,6 +119,9 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
       return false;
     }
     case ValueType::uint32:
+      if (capability == CapabilityId::voc_index || capability == CapabilityId::nox_index) {
+        return value.uint32_value >= 1U && value.uint32_value <= 500U;
+      }
       return capability == CapabilityId::total_volatile_organic_compounds ||
              capability == CapabilityId::equivalent_carbon_dioxide;
     case ValueType::condition_level:
@@ -123,7 +132,8 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
              static_cast<std::uint8_t>(FactorId::temperature_low);
     case ValueType::action_id:
       return static_cast<std::uint8_t>(value.action_value) <=
-             static_cast<std::uint8_t>(ActionId::reduce_humidity);
+             static_cast<std::uint8_t>(
+                 ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows);
   }
   return false;
 }
@@ -152,6 +162,7 @@ std::string_view to_string(const CanonicalUnit value) noexcept {
       "um",
       "ppb",
       "g_per_m3",
+      "index_points",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : "none";
@@ -237,6 +248,8 @@ std::string_view to_string(const FactorId value) noexcept {
       "pm2_5",
       "pm10",
       "carbon_dioxide",
+      "nox_index",
+      "voc_index",
       "tvoc",
       "humidity_high",
       "humidity_low",
@@ -257,6 +270,7 @@ std::string_view to_string(const ActionId value) noexcept {
       "cool_room",
       "increase_humidity_cautiously",
       "reduce_humidity",
+      "reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : "none";
@@ -272,6 +286,7 @@ std::string_view action_text(const ActionId value) noexcept {
       "Reduce heat or cool the room.",
       "Increase humidity cautiously and avoid condensation.",
       "Reduce humidity and check moisture sources.",
+      "Reduce combustion sources; ventilate if outdoor conditions allow.",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < texts.size() ? texts[index] : texts[0];

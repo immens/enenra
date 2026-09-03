@@ -37,6 +37,7 @@ struct DriverInputDispatchResult {
   MonotonicTimeMs next_action_ms{};
   std::uint16_t applied_count{};
   std::uint16_t unchanged_count{};
+  std::uint16_t staged_count{};
   std::uint16_t pending_count{};
   std::uint16_t rejected_count{};
   std::uint16_t failed_count{};
@@ -64,8 +65,10 @@ enum class DriverInputDiagnosticsStatus : std::uint8_t {
   capacity_exceeded,
 };
 
-static_assert(sizeof(DriverInputDiagnosticsSnapshot) <= 1'024U,
-              "The configured driver-input diagnostics snapshot exceeded its static budget");
+static_assert(sizeof(DriverInputDiagnosticRecord) <= 256U,
+              "One driver-input diagnostic record exceeded its fixed budget");
+static_assert(sizeof(DriverInputDiagnosticsSnapshot) <= kDriverInputCapacity * 256U + 24U,
+              "Driver-input diagnostics must scale only with the configured input capacity");
 
 /// Owns no drivers or metrics. Registered driver storage and descriptor views
 /// must remain valid until clear(). Registration and build happen only during

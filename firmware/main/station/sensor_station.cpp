@@ -69,6 +69,9 @@
 #include "enenra/evaluation/absolute_humidity.h"
 #include "enenra/sensors/sgp30_registration.h"
 #endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+#include "enenra/sensors/sgp4x_registration.h"
+#endif
 #if CONFIG_ENENRA_DRIVER_SHT4X
 #include "enenra/sensors/sht4x_registration.h"
 #endif
@@ -662,11 +665,13 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   const core::ConditionResult& co2 = attention.co2;
   const core::ConditionResult& particulate = attention.particulate;
   const core::ConditionResult& voc = attention.voc;
+  const core::ConditionResult& nox = attention.nox;
   const core::ConditionResult& comfort = attention.comfort;
   const core::ConditionResult& overall = attention.overall;
   const std::string_view co2_level = condition_level_or_none(co2);
   const std::string_view particulate_level = condition_level_or_none(particulate);
   const std::string_view voc_level = condition_level_or_none(voc);
+  const std::string_view nox_level = condition_level_or_none(nox);
   const std::string_view comfort_level = condition_level_or_none(comfort);
   const std::string_view overall_level = condition_level_or_none(overall);
   const std::string_view factor = core::to_string(attention.dominant_factor);
@@ -676,7 +681,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       kEvaluatorLogTag,
       ENENRA_CYCLE_LOG_PREFIX "event=evaluator.snapshot profile=%.*s evaluated_ms=%" PRIu64
                               " co2=%.*s/%.*s/%.*s particulate=%.*s/%.*s/%.*s "
-                              "voc=%.*s/%.*s/%.*s "
+                              "voc=%.*s/%.*s/%.*s nox=%.*s/%.*s/%.*s "
                               "comfort=%.*s/%.*s/%.*s overall=%.*s/%.*s/%.*s factor=%.*s "
                               "action_id=%.*s action_text=\"%.*s\"",
       cycle_id.value, kPhaseEvaluation,
@@ -692,8 +697,11 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       core::to_string(particulate.reason).data(), static_cast<int>(voc_level.size()),
       voc_level.data(), static_cast<int>(core::to_string(voc.quality).size()),
       core::to_string(voc.quality).data(), static_cast<int>(core::to_string(voc.reason).size()),
-      core::to_string(voc.reason).data(), static_cast<int>(comfort_level.size()),
-      comfort_level.data(), static_cast<int>(core::to_string(comfort.quality).size()),
+      core::to_string(voc.reason).data(), static_cast<int>(nox_level.size()), nox_level.data(),
+      static_cast<int>(core::to_string(nox.quality).size()), core::to_string(nox.quality).data(),
+      static_cast<int>(core::to_string(nox.reason).size()), core::to_string(nox.reason).data(),
+      static_cast<int>(comfort_level.size()), comfort_level.data(),
+      static_cast<int>(core::to_string(comfort.quality).size()),
       core::to_string(comfort.quality).data(),
       static_cast<int>(core::to_string(comfort.reason).size()),
       core::to_string(comfort.reason).data(), static_cast<int>(overall_level.size()),
@@ -739,13 +747,15 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 [[nodiscard]] bool configure_evaluator_pipeline(
     core::EvaluatorPipeline& pipeline, core::AttentionEvaluator& attention_evaluator,
     core::IEvaluator* const runtime_input_evaluator) noexcept {
-  constexpr std::array<core::CapabilityId, 6> external_inputs{
+  constexpr std::array<core::CapabilityId, 8> external_inputs{
       core::CapabilityId::carbon_dioxide,
       core::CapabilityId::total_volatile_organic_compounds,
       core::CapabilityId::temperature,
       core::CapabilityId::relative_humidity,
       core::CapabilityId::pm_mass_concentration_2_5,
       core::CapabilityId::pm_mass_concentration_10,
+      core::CapabilityId::voc_index,
+      core::CapabilityId::nox_index,
   };
   core::PipelineStatus status = core::PipelineStatus::ok;
   if (runtime_input_evaluator != nullptr) {
@@ -767,7 +777,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
 
 #if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 ||         \
     CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 || \
-    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30
+    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30 || CONFIG_ENENRA_DRIVER_SGP4X
 [[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
                                              const std::string_view family) noexcept {
   return std::ranges::any_of(
@@ -837,6 +847,18 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     const core::ProviderRegistryStatus status = sensors::register_sgp30_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
       ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp30 status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "sgp4x"))) {
+    const core::ProviderRegistryStatus status = sensors::register_sgp4x_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp4x status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -1009,12 +1031,14 @@ struct StationRuntime {
   core::CapabilityMask expected_capabilities{};
   core::CanonicalResult co2{};
   core::CanonicalResult tvoc{};
+  core::CanonicalResult voc_index{};
+  core::CanonicalResult nox_index{};
   core::CanonicalResult equivalent_co2{};
   core::CanonicalResult temperature{};
   core::CanonicalResult humidity{};
   core::CanonicalResult pressure{};
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
-  std::array<core::Metric, 6> evaluator_inputs{};
+  std::array<core::Metric, 8> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
@@ -1697,6 +1721,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     return true;
   }
 #endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+  if (family == "sgp4x") {
+    return true;
+  }
+#endif
 #if CONFIG_ENENRA_DRIVER_SPS30
   if (family == "sps30") {
     return true;
@@ -1762,6 +1791,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP30
   if (!discover_optional_family(runtime, registry, "sgp30", profile::kSgp30ProbeEndpoints)) {
+    return false;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+  if (!discover_optional_family(runtime, registry, "sgp4x", profile::kSgp4xProbeEndpoints)) {
     return false;
   }
 #endif
@@ -2144,11 +2178,14 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
 // One non-blocking acquisition, aggregation, evaluation, input, and publication pass.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-[[nodiscard]] bool service_due_drivers(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
+[[nodiscard]] bool service_due_drivers(StationRuntime& runtime, core::MonotonicTimeMs& completed_ms,
                                        const CycleId cycle_id) noexcept {
   bool accepted_measurement = false;
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {
     DriverSlot& slot = runtime.drivers[index];
+    // Previous drivers can consume a complete I2C timeout. Device deadlines must use dispatch time,
+    // not the beginning of the station pass (especially bounded SGP41 conditioning).
+    const core::MonotonicTimeMs now_ms = monotonic_ms();
     if (now_ms < slot.operation.next_action_ms) {
       continue;
     }
@@ -2182,6 +2219,8 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
       }
     }
   }
+  // Fresh observations must not appear to come from the future during the same pass.
+  completed_ms = monotonic_ms();
   return accepted_measurement;
 }
 
@@ -2192,6 +2231,8 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   runtime.co2 = runtime.aggregator.canonical(core::CapabilityId::carbon_dioxide, now_ms);
   runtime.tvoc =
       runtime.aggregator.canonical(core::CapabilityId::total_volatile_organic_compounds, now_ms);
+  runtime.voc_index = runtime.aggregator.canonical(core::CapabilityId::voc_index, now_ms);
+  runtime.nox_index = runtime.aggregator.canonical(core::CapabilityId::nox_index, now_ms);
   runtime.equivalent_co2 =
       runtime.aggregator.canonical(core::CapabilityId::equivalent_carbon_dioxide, now_ms);
   runtime.temperature = runtime.aggregator.canonical(core::CapabilityId::temperature, now_ms);
@@ -2203,6 +2244,8 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   }
   log_source_change(runtime.significant_events, runtime.co2, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.tvoc, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.voc_index, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.nox_index, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.equivalent_co2, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.temperature, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.humidity, now_ms, cycle_id);
@@ -2210,6 +2253,19 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   for (const core::CanonicalResult& particulate : runtime.particulate) {
     log_source_change(runtime.significant_events, particulate, now_ms, cycle_id);
   }
+}
+
+[[nodiscard]] core::PipelineStatus evaluate_current_metrics(
+    StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  runtime.evaluator_inputs[0] = runtime.co2.metric;
+  runtime.evaluator_inputs[1] = runtime.tvoc.metric;
+  runtime.evaluator_inputs[2] = runtime.temperature.metric;
+  runtime.evaluator_inputs[3] = runtime.humidity.metric;
+  runtime.evaluator_inputs[4] = runtime.particulate[1].metric;
+  runtime.evaluator_inputs[5] = runtime.particulate[3].metric;
+  runtime.evaluator_inputs[6] = runtime.voc_index.metric;
+  runtime.evaluator_inputs[7] = runtime.nox_index.metric;
+  return runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
 }
 
 [[nodiscard]] core::StationModelStatus add_station_canonical(StationRuntime& runtime,
@@ -2281,6 +2337,12 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   status = add_metric(runtime.co2);
   if (status == core::StationModelStatus::ok) {
     status = add_metric(runtime.tvoc);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.voc_index);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.nox_index);
   }
   if (status == core::StationModelStatus::ok) {
     status = add_metric(runtime.equivalent_co2);
@@ -2386,6 +2448,15 @@ void log_driver_input_dispatch_failures(const core::DriverInputDispatchResult& r
 void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                             const CycleId cycle_id) noexcept {
   runtime.driver_inputs.clear();
+#if CONFIG_ENENRA_DRIVER_SGP4X
+  if (!runtime.driver_inputs.push_back(runtime.temperature.metric) ||
+      !runtime.driver_inputs.push_back(runtime.humidity.metric)) {
+    ESP_LOGE(kDriverInputLogTag,
+             ENENRA_CYCLE_LOG_PREFIX "event=driver_input.profile_capacity_exceeded", cycle_id.value,
+             kPhaseInput);
+    return;
+  }
+#endif
 #if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30
   if (!runtime.driver_inputs.push_back(runtime.pressure.metric)) {
     ESP_LOGE(kDriverInputLogTag,
@@ -2567,8 +2638,10 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   runtime.attention_evaluator.configure_domains({
       .co2_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::carbon_dioxide),
-      .voc_enabled = capability_available(runtime.expected_capabilities,
-                                          core::CapabilityId::total_volatile_organic_compounds),
+      .voc_enabled =
+          capability_available(runtime.expected_capabilities,
+                               core::CapabilityId::total_volatile_organic_compounds) ||
+          capability_available(runtime.expected_capabilities, core::CapabilityId::voc_index),
       .comfort_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::temperature) ||
           capability_available(runtime.expected_capabilities,
@@ -2577,6 +2650,10 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
                                                   core::CapabilityId::pm_mass_concentration_2_5) ||
                              capability_available(runtime.expected_capabilities,
                                                   core::CapabilityId::pm_mass_concentration_10),
+      .nox_enabled =
+          capability_available(runtime.expected_capabilities, core::CapabilityId::nox_index),
+      .voc_index_enabled =
+          capability_available(runtime.expected_capabilities, core::CapabilityId::voc_index),
   });
 
   const core::DriverInputGraphResult input_graph = runtime.input_graph.build();
@@ -2844,7 +2921,7 @@ void run_sensor_station() noexcept {
     const core::MonotonicTimeMs scheduled_deadline_ms = next_deadline(runtime);
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
-    const core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
+    core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
     service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
     service_inventory_control_request(runtime, now_ms);
@@ -2864,14 +2941,7 @@ void run_sensor_station() noexcept {
     }
     update_canonical(runtime, now_ms, runtime.cycle_id);
 
-    runtime.evaluator_inputs[0] = runtime.co2.metric;
-    runtime.evaluator_inputs[1] = runtime.tvoc.metric;
-    runtime.evaluator_inputs[2] = runtime.temperature.metric;
-    runtime.evaluator_inputs[3] = runtime.humidity.metric;
-    runtime.evaluator_inputs[4] = runtime.particulate[1].metric;
-    runtime.evaluator_inputs[5] = runtime.particulate[3].metric;
-    const core::PipelineStatus pipeline_status =
-        runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
+    const core::PipelineStatus pipeline_status = evaluate_current_metrics(runtime, now_ms);
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
       web::publish_status(nullptr);
@@ -2928,6 +2998,8 @@ void run_sensor_station() noexcept {
     if (accepted_measurement) {
       log_debug_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.tvoc.metric, now_ms, runtime.cycle_id);
+      log_debug_canonical_metric(runtime.voc_index.metric, now_ms, runtime.cycle_id);
+      log_debug_canonical_metric(runtime.nox_index.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.equivalent_co2.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.temperature.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.humidity.metric, now_ms, runtime.cycle_id);

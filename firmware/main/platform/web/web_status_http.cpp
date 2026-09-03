@@ -64,7 +64,9 @@ constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
 // Two complete configuration copies and the depth-one atomic mutation path intentionally carry
 // the fixed expert evaluator profile. The profile-derived station/diagnostic snapshots also grow
 // with each enabled sensor instance. Keep the bound close enough to expose accidental duplication.
-constexpr std::size_t kMaximumStaticAdapterBytes = 44U * 1'024U;
+// Reserve bounded headroom for the seven-driver/five-input profile's diagnostic
+// copies without changing their ownership; the target assertion checks the complete object.
+constexpr std::size_t kMaximumStaticAdapterBytes = 48U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);

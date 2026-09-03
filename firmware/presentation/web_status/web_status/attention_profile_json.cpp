@@ -14,6 +14,8 @@ namespace {
 enum class ProfileField : std::uint8_t {
   carbon_dioxide,
   tvoc,
+  voc_index,
+  nox_index,
   pm2_5,
   pm10,
   temperature,
@@ -39,6 +41,12 @@ constexpr std::uint16_t kAllFields =
   }
   if (name == "tvoc") {
     return ProfileField::tvoc;
+  }
+  if (name == "voc_index") {
+    return ProfileField::voc_index;
+  }
+  if (name == "nox_index") {
+    return ProfileField::nox_index;
   }
   if (name == "pm2_5") {
     return ProfileField::pm2_5;
@@ -146,7 +154,7 @@ template <std::size_t Size, typename Reader>
 
 [[nodiscard]] bool parse_margins(json::Reader& reader,
                                  core::AttentionRecoveryMargins& output) noexcept {
-  std::array<float, 6> values{};
+  std::array<float, 8> values{};
   if (!parse_exact_array(reader, values, read_float)) {
     return false;
   }
@@ -155,7 +163,9 @@ template <std::size_t Size, typename Reader>
             .pm10 = values[2],
             .tvoc = values[3],
             .temperature = values[4],
-            .relative_humidity = values[5]};
+            .relative_humidity = values[5],
+            .voc_index = values[6],
+            .nox_index = values[7]};
   return true;
 }
 
@@ -194,7 +204,9 @@ template <std::size_t Size, typename Reader>
 [[nodiscard]] bool action_from_token(const std::string_view token,
                                      core::ActionId& output) noexcept {
   for (std::size_t raw = static_cast<std::size_t>(core::ActionId::none);
-       raw <= static_cast<std::size_t>(core::ActionId::reduce_humidity); ++raw) {
+       raw <= static_cast<std::size_t>(
+                  core::ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows);
+       ++raw) {
     const auto candidate = static_cast<core::ActionId>(raw);
     if (core::to_string(candidate) == token) {
       output = candidate;
@@ -229,6 +241,10 @@ template <typename Value, typename Converter>
       return parse_float_bands(reader, profile.carbon_dioxide);
     case ProfileField::tvoc:
       return parse_u32_bands(reader, profile.tvoc);
+    case ProfileField::voc_index:
+      return parse_u32_bands(reader, profile.voc_index);
+    case ProfileField::nox_index:
+      return parse_u32_bands(reader, profile.nox_index);
     case ProfileField::pm2_5:
       return parse_float_bands(reader, profile.pm2_5);
     case ProfileField::pm10:
@@ -355,7 +371,9 @@ bool append_attention_profile_json(json::Writer& writer,
                                    const core::AttentionProfile& profile) noexcept {
   return writer.append("{\"carbon_dioxide\":") &&
          append_float_bands(writer, profile.carbon_dioxide) && writer.append(",\"tvoc\":") &&
-         append_u32_bands(writer, profile.tvoc) && writer.append(",\"pm2_5\":") &&
+         append_u32_bands(writer, profile.tvoc) && writer.append(",\"voc_index\":") &&
+         append_u32_bands(writer, profile.voc_index) && writer.append(",\"nox_index\":") &&
+         append_u32_bands(writer, profile.nox_index) && writer.append(",\"pm2_5\":") &&
          append_float_bands(writer, profile.pm2_5) && writer.append(",\"pm10\":") &&
          append_float_bands(writer, profile.pm10) && writer.append(",\"temperature\":") &&
          append_bidirectional(writer, profile.temperature) &&
@@ -364,10 +382,11 @@ bool append_attention_profile_json(json::Writer& writer,
          writer.append(",\"recovery_margin\":") &&
          append_float_array(
              writer,
-             std::array<float, 6>{profile.recovery_margin.carbon_dioxide,
-                                  profile.recovery_margin.pm2_5, profile.recovery_margin.pm10,
-                                  profile.recovery_margin.tvoc, profile.recovery_margin.temperature,
-                                  profile.recovery_margin.relative_humidity}) &&
+             std::array<float, 8>{
+                 profile.recovery_margin.carbon_dioxide, profile.recovery_margin.pm2_5,
+                 profile.recovery_margin.pm10, profile.recovery_margin.tvoc,
+                 profile.recovery_margin.temperature, profile.recovery_margin.relative_humidity,
+                 profile.recovery_margin.voc_index, profile.recovery_margin.nox_index}) &&
          writer.append(",\"particulate_window_seconds\":") &&
          writer.unsigned_value(profile.particulate_window_seconds) &&
          writer.append(",\"worsening_dwell_seconds\":") &&

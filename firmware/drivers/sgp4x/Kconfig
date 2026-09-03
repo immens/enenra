@@ -1,0 +1,40 @@
+menu "Indoor environment sensor drivers"
+
+    config ENENRA_DRIVER_SGP4X
+        bool "Enable the SGP40/SGP41 family driver"
+        default y
+        help
+            Compile the SGP4x provider, runtime driver, and current target
+            composition path. Disable this option to remove their code and
+            inactive registrations from the firmware image.
+
+    config ENENRA_CAPACITY_SGP4X_PROVIDERS
+        int
+        default 1 if ENENRA_DRIVER_SGP4X
+        default 0
+
+    config ENENRA_CAPACITY_SGP4X_INSTANCES
+        int
+        default 1 if ENENRA_DRIVER_SGP4X
+        default 0
+
+    config ENENRA_CAPACITY_SGP4X_ENDPOINTS
+        int
+        default 1 if ENENRA_DRIVER_SGP4X
+        default 0
+
+    config ENENRA_CAPACITY_SGP4X_SOURCES
+        int
+        default 2 if ENENRA_DRIVER_SGP4X
+        default 0
+
+    config ENENRA_CAPACITY_SGP4X_INPUTS
+        int
+        default 2 if ENENRA_DRIVER_SGP4X
+        default 0
+
+    config ENENRA_CAPACITY_SGP4X_INVENTORY_DEVICES
+        int
+        default 1
+
+endmenu

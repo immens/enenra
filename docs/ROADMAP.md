@@ -20,7 +20,7 @@ connected diagnostics/security, and shared configuration ownership were promoted
 Discovery remains deferred here; it is not implied by the accepted raw MQTT topics or by future compatibility.
 
 One deliberately small local trend view was promoted into SRS v0.66 by `DEC-117`: a build-selected,
-RAM-only, 24-hour ring with 288 five-minute buckets for seven canonical metrics. It is not long-term
+RAM-only, 24-hour ring with 288 five-minute buckets for nine canonical metrics. It is not long-term
 storage and never writes measurement samples to NVS.
 
 ## Deferred external reference projections
@@ -148,8 +148,8 @@ shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
 
 ### Operations and later architecture
 
-- **Q-SENS-FUT-001:** select and promote the SGP41 replacement profile and any evidence-justified
-  maintenance item from the deferred sensor register above.
+- **Q-SENS-FUT-001:** SGP40/SGP41 measurement and Room-condition support is promoted by `DEC-171` into
+  `SGP41-DRIVER-01`; only later evidence-justified maintenance remains deferred.
 - **Q-CFG-004:** whether configuration import/export/backup is needed and how compatibility and secrets are handled.
 - **Q-UI-005:** whether later releases need runtime localization and how locale formatting remains separate from contract units.
 - **Q-OPS-001:** support-bundle content and privacy.

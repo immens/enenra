@@ -139,11 +139,12 @@ enum class DriverInputState : std::uint8_t {
   apply_failed,
 };
 
-/// Describes whether one successful pending-input update changed device state.
+/// Distinguishes cached input from a successful physical device command.
 enum class DriverInputApplication : std::uint8_t {
   none,
   applied,
   unchanged,
+  staged,
 };
 
 /// Declares one source-independent input accepted by a driver.

@@ -334,10 +334,16 @@ TEST_CASE("attention evaluator consumes one validated custom profile generation"
   profile.carbon_dioxide = {.good_upper = 1'000.0F, .fair_upper = 1'200.0F, .poor_upper = 1'600.0F};
   profile.recovery_margin.carbon_dioxide = 25.0F;
   profile.worsening_dwell_seconds = 0U;
-  profile.factor_order = {
-      FactorId::temperature_high, FactorId::pm2_5,          FactorId::pm10,
-      FactorId::carbon_dioxide,   FactorId::tvoc,           FactorId::humidity_high,
-      FactorId::humidity_low,     FactorId::temperature_low};
+  profile.factor_order = {FactorId::temperature_high,
+                          FactorId::pm2_5,
+                          FactorId::pm10,
+                          FactorId::carbon_dioxide,
+                          FactorId::tvoc,
+                          FactorId::humidity_high,
+                          FactorId::humidity_low,
+                          FactorId::temperature_low,
+                          FactorId::voc_index,
+                          FactorId::nox_index};
   profile.factor_actions[attention_factor_index(FactorId::temperature_high)] = ActionId::none;
   CHECK_EQ(validate_attention_profile(profile), AttentionProfileStatus::ok);
   evaluator.configure_profile(profile, 9U);
@@ -431,15 +437,15 @@ TEST_CASE("attention evaluator reports partial input quality and actions") {
 TEST_CASE("attention evaluator emits the derived metric contract") {
   AttentionEvaluator evaluator;
   const auto snapshot = evaluator.evaluate(inputs(900.0F), 123);
-  CHECK_EQ(snapshot.derived_metrics.size(), 7);
-  if (snapshot.derived_metrics.size() != 7) {
+  CHECK_EQ(snapshot.derived_metrics.size(), 8);
+  if (snapshot.derived_metrics.size() != 8) {
     return;
   }
-  constexpr std::array<CapabilityId, 7> expected{
+  constexpr std::array<CapabilityId, 8> expected{
       CapabilityId::co2_condition,     CapabilityId::particulate_condition,
       CapabilityId::voc_condition,     CapabilityId::comfort_condition,
       CapabilityId::overall_attention, CapabilityId::dominant_factor,
-      CapabilityId::primary_action,
+      CapabilityId::primary_action,    CapabilityId::nox_condition,
   };
   for (std::size_t index = 0; index < expected.size(); ++index) {
     const Metric& metric = snapshot.derived_metrics[index];
@@ -462,6 +468,152 @@ TEST_CASE("attention evaluator preserves explainable level for stale input") {
   CHECK(result.co2.has_level);
   CHECK_EQ(result.co2.level, ConditionLevel::very_poor);
   CHECK_EQ(result.co2.quality, MetricQuality::stale);
+}
+
+TEST_CASE("SGP4X-008 SGP30 alone retains concentration assessment without a missing NOx domain") {
+  AttentionEvaluator evaluator({.voc_enabled = true});
+  auto sample = inputs(500.0F);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 2500U);
+  const auto result = evaluator.evaluate(sample, 0);
+  CHECK_EQ(result.dominant_factor, FactorId::tvoc);
+  CHECK_EQ(result.voc.level, ConditionLevel::very_poor);
+  CHECK_FALSE(result.nox.has_level);
+  CHECK_EQ(result.overall.quality, MetricQuality::valid);
+}
+
+TEST_CASE("SGP4X-008 current VOC Index wins over tVOC without double counting") {
+  AttentionEvaluator evaluator({.voc_enabled = true, .voc_index_enabled = true});
+  auto sample = inputs(500.0F);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 2500U);
+  sample.voc_index = unsigned_value(CapabilityId::voc_index, 100U, 0, MetricQuality::degraded,
+                                    QualityReason::accuracy_not_guaranteed);
+  const auto result = evaluator.evaluate(sample, 0);
+  CHECK_EQ(result.voc.level, ConditionLevel::good);
+  CHECK_EQ(result.voc.factor, FactorId::voc_index);
+  CHECK_EQ(result.voc.quality, MetricQuality::degraded);
+  CHECK_EQ(result.voc.reason, QualityReason::accuracy_not_guaranteed);
+  CHECK_EQ(result.voc.contributor_mask, enenra::core::capability_bit(CapabilityId::voc_index));
+  CHECK_EQ(result.overall.level, ConditionLevel::good);
+  CHECK_EQ(result.overall.quality, MetricQuality::degraded);
+  CHECK_EQ(result.overall.contributor_mask &
+               enenra::core::capability_bit(CapabilityId::total_volatile_organic_compounds),
+           0U);
+  CHECK_EQ(result.primary_action, ActionId::none);
+}
+
+TEST_CASE("SGP4X-008 index-only blackout and independent NOx preserve domain quality") {
+  AttentionEvaluator evaluator(
+      {.voc_enabled = true, .nox_enabled = true, .voc_index_enabled = true});
+  auto sample = inputs(500.0F);
+  sample.total_volatile_organic_compounds =
+      unavailable(CapabilityId::total_volatile_organic_compounds);
+  auto result = evaluator.evaluate(sample, 0);
+  CHECK_FALSE(result.voc.has_level);
+  CHECK_EQ(result.voc.contributor_mask, enenra::core::capability_bit(CapabilityId::voc_index));
+  CHECK_EQ(result.overall.level, ConditionLevel::good);
+  CHECK_EQ(result.overall.quality, MetricQuality::degraded);
+  sample.voc_index = unsigned_value(CapabilityId::voc_index, 100U);
+  sample.nox_index = unsigned_value(CapabilityId::nox_index, 200U, 1, MetricQuality::degraded,
+                                    QualityReason::accuracy_not_guaranteed);
+  result = evaluator.evaluate(sample, 1);
+  CHECK_EQ(result.voc.quality, MetricQuality::valid);
+  CHECK_EQ(result.nox.level, ConditionLevel::poor);
+  CHECK_EQ(result.nox.quality, MetricQuality::degraded);
+  CHECK_EQ(result.dominant_factor, FactorId::nox_index);
+  CHECK_EQ(result.primary_action,
+           ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows);
+  sample.nox_index = unavailable(CapabilityId::nox_index);
+  result = evaluator.evaluate(sample, 2);
+  CHECK_EQ(result.overall.level, ConditionLevel::good);
+  CHECK_EQ(result.overall.reason, QualityReason::input_unavailable);
+}
+
+TEST_CASE("SGP4X-008 fallback switches units immediately without inheriting hysteresis") {
+  AttentionEvaluator evaluator({.voc_enabled = true, .voc_index_enabled = true});
+  auto sample = inputs(500.0F);
+  sample.voc_index = unsigned_value(CapabilityId::voc_index, 450U);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 100U);
+  CHECK_EQ(evaluator.evaluate(sample, 0).voc.level, ConditionLevel::very_poor);
+  sample.voc_index.quality = MetricQuality::stale;
+  sample.voc_index.reason = QualityReason::input_stale;
+  auto result = evaluator.evaluate(sample, 1);
+  CHECK_EQ(result.voc.level, ConditionLevel::good);
+  CHECK_EQ(result.voc.factor, FactorId::tvoc);
+  sample.voc_index.quality = MetricQuality::valid;
+  result = evaluator.evaluate(sample, 2);
+  CHECK_EQ(result.voc.level, ConditionLevel::very_poor);
+  CHECK_EQ(result.voc.factor, FactorId::voc_index);
+}
+
+TEST_CASE("DEC-173 index bands and equal-level preference use the accepted factory profile") {
+  for (const bool nox : {false, true}) {
+    AttentionEvaluator evaluator({.co2_enabled = false,
+                                  .voc_enabled = !nox,
+                                  .comfort_enabled = false,
+                                  .nox_enabled = nox,
+                                  .voc_index_enabled = !nox});
+    const auto& bands =
+        nox ? kFactoryAttentionProfile.nox_index : kFactoryAttentionProfile.voc_index;
+    const std::array<std::uint32_t, 8> values{1,
+                                              bands.good_upper,
+                                              bands.good_upper + 1,
+                                              bands.fair_upper,
+                                              bands.fair_upper + 1,
+                                              bands.poor_upper,
+                                              bands.poor_upper + 1,
+                                              500};
+    for (std::size_t index = 0; index < values.size(); ++index) {
+      evaluator.configure_profile(kFactoryAttentionProfile, 0);
+      auto sample = inputs(500.0F);
+      sample.voc_index = unsigned_value(CapabilityId::voc_index, values[index]);
+      sample.nox_index = unsigned_value(CapabilityId::nox_index, values[index]);
+      const auto result = evaluator.evaluate(sample, index);
+      CHECK_EQ(result.overall.level, static_cast<ConditionLevel>(index / 2));
+    }
+  }
+  AttentionEvaluator evaluator(
+      {.voc_enabled = true, .nox_enabled = true, .voc_index_enabled = true});
+  auto sample = inputs(500.0F);
+  sample.voc_index = unsigned_value(CapabilityId::voc_index, 200U);
+  sample.nox_index = unsigned_value(CapabilityId::nox_index, 100U);
+  CHECK_EQ(evaluator.evaluate(sample, 0).dominant_factor, FactorId::nox_index);
+  sample.carbon_dioxide = value(CapabilityId::carbon_dioxide, 900.0F);
+  evaluator.configure_profile(kFactoryAttentionProfile, 1);
+  CHECK_EQ(evaluator.evaluate(sample, 1).dominant_factor, FactorId::carbon_dioxide);
+}
+
+TEST_CASE("AQI-013 index assessments share dwell while quality changes remain immediate") {
+  for (const bool nox : {false, true}) {
+    AttentionEvaluator evaluator({.co2_enabled = false,
+                                  .voc_enabled = !nox,
+                                  .comfort_enabled = false,
+                                  .nox_enabled = nox,
+                                  .voc_index_enabled = !nox});
+    auto sample = inputs(500.0F);
+    Metric& gas = nox ? sample.nox_index : sample.voc_index;
+    const auto capability = nox ? CapabilityId::nox_index : CapabilityId::voc_index;
+    const auto measure = [&](const std::uint32_t reading, const std::uint64_t now_ms,
+                             const MetricQuality quality = MetricQuality::valid) {
+      gas =
+          unsigned_value(capability, reading, now_ms, quality,
+                         quality == MetricQuality::degraded ? QualityReason::accuracy_not_guaranteed
+                                                            : QualityReason::none);
+      return evaluator.evaluate(sample, now_ms);
+    };
+    CHECK_EQ(measure(1, 0).overall.level, ConditionLevel::good);
+    CHECK_EQ(measure(500, 1).overall.level, ConditionLevel::good);
+    const auto learning = measure(500, 5'000, MetricQuality::degraded);
+    CHECK_EQ(learning.overall.level, ConditionLevel::good);
+    CHECK_EQ(learning.overall.quality, MetricQuality::degraded);
+    CHECK_EQ(measure(500, 30'000).overall.level, ConditionLevel::good);
+    CHECK_EQ(measure(500, 30'001).overall.level, ConditionLevel::very_poor);
+    CHECK_EQ(measure(1, 30'002).overall.level, ConditionLevel::very_poor);
+    CHECK_EQ(measure(1, 150'001).overall.level, ConditionLevel::very_poor);
+    CHECK_EQ(measure(1, 150'002).overall.level, ConditionLevel::good);
+  }
 }
 
 }  // namespace

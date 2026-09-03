@@ -13,9 +13,9 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint8_t kAttentionFactoryProfileVersion = 1U;
-inline constexpr std::size_t kAttentionFactorCount = 8U;
-inline constexpr std::size_t kEncodedAttentionProfileSize = 143U;
+inline constexpr std::uint8_t kAttentionFactoryProfileVersion = 2U;
+inline constexpr std::size_t kAttentionFactorCount = 10U;
+inline constexpr std::size_t kEncodedAttentionProfileSize = 179U;
 inline constexpr std::uint16_t kMaximumAttentionDwellSeconds = 3'600U;
 
 struct IncreasingAttentionBands {
@@ -53,6 +53,8 @@ struct AttentionRecoveryMargins {
   float tvoc{};
   float temperature{};
   float relative_humidity{};
+  float voc_index{};
+  float nox_index{};
   friend constexpr bool operator==(const AttentionRecoveryMargins&,
                                    const AttentionRecoveryMargins&) = default;
 };
@@ -61,6 +63,8 @@ struct AttentionRecoveryMargins {
 struct AttentionProfile {
   IncreasingAttentionBands carbon_dioxide{};
   UnsignedIncreasingAttentionBands tvoc{};
+  UnsignedIncreasingAttentionBands voc_index{};
+  UnsignedIncreasingAttentionBands nox_index{};
   IncreasingAttentionBands pm2_5{};
   IncreasingAttentionBands pm10{};
   BidirectionalAttentionBands temperature{};
@@ -77,6 +81,8 @@ struct AttentionProfile {
 inline constexpr AttentionProfile kFactoryAttentionProfile{
     .carbon_dioxide = {.good_upper = 800.0F, .fair_upper = 1'000.0F, .poor_upper = 1'500.0F},
     .tvoc = {.good_upper = 200U, .fair_upper = 600U, .poor_upper = 2'000U},
+    .voc_index = {.good_upper = 150U, .fair_upper = 250U, .poor_upper = 400U},
+    .nox_index = {.good_upper = 20U, .fair_upper = 150U, .poor_upper = 300U},
     .pm2_5 = {.good_upper = 15.0F, .fair_upper = 37.5F, .poor_upper = 50.0F},
     .pm10 = {.good_upper = 45.0F, .fair_upper = 75.0F, .poor_upper = 100.0F},
     .temperature = {.low_very_poor_upper = 12.0F,
@@ -96,15 +102,19 @@ inline constexpr AttentionProfile kFactoryAttentionProfile{
                         .pm10 = 5.0F,
                         .tvoc = 50.0F,
                         .temperature = 0.5F,
-                        .relative_humidity = 3.0F},
+                        .relative_humidity = 3.0F,
+                        .voc_index = 0.0F,
+                        .nox_index = 0.0F},
     .particulate_window_seconds = 300U,
     .worsening_dwell_seconds = 30U,
     .recovery_dwell_seconds = 120U,
-    .factor_order = {FactorId::pm2_5, FactorId::pm10, FactorId::carbon_dioxide, FactorId::tvoc,
-                     FactorId::humidity_high, FactorId::humidity_low, FactorId::temperature_high,
-                     FactorId::temperature_low},
+    .factor_order = {FactorId::pm2_5, FactorId::pm10, FactorId::carbon_dioxide, FactorId::nox_index,
+                     FactorId::voc_index, FactorId::tvoc, FactorId::humidity_high,
+                     FactorId::humidity_low, FactorId::temperature_high, FactorId::temperature_low},
     .factor_actions = {ActionId::reduce_particle_sources, ActionId::reduce_particle_sources,
                        ActionId::improve_ventilation_if_outdoor_air_allows,
+                       ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows,
+                       ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows,
                        ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows,
                        ActionId::reduce_humidity, ActionId::increase_humidity_cautiously,
                        ActionId::cool_room, ActionId::warm_room},

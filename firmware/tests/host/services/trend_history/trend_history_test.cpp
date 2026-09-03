@@ -68,7 +68,7 @@ namespace history = enenra::history;
 TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendBucketCapacity, 288U);
   CHECK_EQ(history::kTrendBucketDurationMs, 300'000U);
-  CHECK_EQ(history::kTrendCapabilities.size(), 7U);
+  CHECK_EQ(history::kTrendCapabilities.size(), 9U);
   CHECK_EQ(history::kTrendCapabilities[0], core::CapabilityId::carbon_dioxide);
   CHECK_EQ(history::kTrendCapabilities[1], core::CapabilityId::pm_mass_concentration_2_5);
   CHECK_EQ(history::kTrendCapabilities[2], core::CapabilityId::pm_mass_concentration_10);
@@ -76,6 +76,8 @@ TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendCapabilities[4], core::CapabilityId::temperature);
   CHECK_EQ(history::kTrendCapabilities[5], core::CapabilityId::relative_humidity);
   CHECK_EQ(history::kTrendCapabilities[6], core::CapabilityId::atmospheric_pressure);
+  CHECK_EQ(history::kTrendCapabilities[7], core::CapabilityId::voc_index);
+  CHECK_EQ(history::kTrendCapabilities[8], core::CapabilityId::nox_index);
   CHECK_EQ(sizeof(history::TrendHistoryStorage), history::kTrendHistoryBackingStorageBytes);
   CHECK_LE(sizeof(history::TrendHistoryService), history::kTrendHistoryMaximumHotStateBytes);
   CHECK_LE(sizeof(history::TrendHistoryStorage) + sizeof(history::TrendHistoryService),
@@ -109,7 +111,7 @@ TEST_CASE("history aggregates usable canonical observations and suppresses dupli
   CHECK_FALSE(aggregate.source_changed);
 }
 
-TEST_CASE("history retains all seven metrics and explicit gaps") {
+TEST_CASE("history retains all configured metrics and explicit gaps") {
   history::TrendHistoryStorage storage{};
   history::TrendHistoryService service{storage};
   core::StationSnapshot snapshot{};
@@ -117,7 +119,7 @@ TEST_CASE("history retains all seven metrics and explicit gaps") {
   for (std::size_t index = 0; index < history::kTrendCapabilities.size(); ++index) {
     const core::CapabilityId capability = history::kTrendCapabilities[index];
     const core::Metric sample =
-        capability == core::CapabilityId::total_volatile_organic_compounds
+        core::capability_descriptor(capability).value_type == core::ValueType::uint32
             ? uint_metric(capability, 100U + index, 99'000U)
             : metric(capability, 10.0F + static_cast<float>(index), 99'000U);
     CHECK(snapshot.canonical_metrics.push_back(sample));

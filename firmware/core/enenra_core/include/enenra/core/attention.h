@@ -29,6 +29,8 @@ struct AttentionInputs {
   Metric relative_humidity{};
   Metric pm2_5{};
   Metric pm10{};
+  Metric voc_index{.capability = CapabilityId::voc_index};
+  Metric nox_index{.capability = CapabilityId::nox_index};
 };
 
 struct AttentionDomains {
@@ -36,6 +38,9 @@ struct AttentionDomains {
   bool voc_enabled{false};
   bool comfort_enabled{true};
   bool particulate_enabled{false};
+  bool nox_enabled{false};
+  /// Expected VOC contributor before the first current sample; supplied by accepted topology.
+  bool voc_index_enabled{false};
   friend constexpr bool operator==(const AttentionDomains&, const AttentionDomains&) = default;
 };
 
@@ -43,6 +48,7 @@ struct AttentionSnapshot {
   ConditionResult co2{};
   ConditionResult particulate{};
   ConditionResult voc{};
+  ConditionResult nox{};
   ConditionResult comfort{};
   ConditionResult overall{};
   FactorId dominant_factor{FactorId::none};
@@ -51,7 +57,7 @@ struct AttentionSnapshot {
   std::uint64_t profile_generation{};
   std::uint8_t base_factory_version{kAttentionFactoryProfileVersion};
   bool profile_modified{};
-  BoundedVector<Metric, 7> derived_metrics{};
+  BoundedVector<Metric, 8> derived_metrics{};
 };
 
 class AttentionEvaluator final : public IEvaluator {
@@ -141,7 +147,14 @@ class AttentionEvaluator final : public IEvaluator {
                                                           CapabilityId contributor) noexcept;
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] ConditionResult evaluate_voc(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_voc(const AttentionInputs& inputs,
+                                             MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_unsigned_gas(const Metric& metric, CapabilityId capability,
+                                                      FactorId factor,
+                                                      const UnsignedIncreasingAttentionBands& bands,
+                                                      float recovery_margin,
+                                                      HysteresisTracker& tracker,
+                                                      MonotonicTimeMs now_ms) const noexcept;
   [[nodiscard]] ConditionResult evaluate_particulate_metric(
       const Metric& metric, CapabilityId capability, FactorId factor, float recovery_margin,
       ParticulateWindow& window, HysteresisTracker& tracker, MonotonicTimeMs now_ms) noexcept;
@@ -161,6 +174,10 @@ class AttentionEvaluator final : public IEvaluator {
   HysteresisTracker pm2_5_tracker_{};
   HysteresisTracker pm10_tracker_{};
   HysteresisTracker voc_tracker_{};
+  HysteresisTracker nox_tracker_{};
+  CapabilityId selected_voc_capability_{domains_.voc_index_enabled
+                                            ? CapabilityId::voc_index
+                                            : CapabilityId::total_volatile_organic_compounds};
   HysteresisTracker temperature_tracker_{};
   HysteresisTracker humidity_tracker_{};
   ParticulateWindow pm2_5_window_{};

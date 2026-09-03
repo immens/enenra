@@ -54,6 +54,9 @@ const tokenLabels: Record<string, string> = {
   scd4x: 'SCD4x',
   sensirion: 'Sensirion',
   sgp30: 'SGP30',
+  sgp40: 'SGP40',
+  sgp41: 'SGP41',
+  sgp4x: 'SGP4x',
   sht4x: 'SHT4x',
   sntp: 'SNTP',
   sps30: 'SPS30',
@@ -62,6 +65,7 @@ const tokenLabels: Record<string, string> = {
   tls: 'TLS',
   utc: 'UTC',
   voc: 'VOC',
+  nox: 'NOx',
   wifi: 'Wi-Fi',
 };
 
@@ -82,10 +86,13 @@ const metricLabels: Record<string, string> = {
   typical_particle_size: 'Typical particle size',
   total_volatile_organic_compounds: 'tVOC',
   equivalent_carbon_dioxide: 'eCO₂',
+  voc_index: 'VOC Index',
+  nox_index: 'NOx Index',
   absolute_humidity: 'Absolute humidity',
   co2_condition: 'CO₂ condition',
   particulate_condition: 'Particulate condition',
   voc_condition: 'VOC condition',
+  nox_condition: 'NOx condition',
   comfort_condition: 'Comfort condition',
   overall_attention: 'Overall attention',
   dominant_factor: 'Dominant factor',
@@ -105,6 +112,8 @@ const attentionFactorLabels: Record<StationAttentionFactor, string> = {
   pm10: 'PM10',
   carbon_dioxide: 'CO₂',
   tvoc: 'tVOC',
+  voc_index: 'VOC Index',
+  nox_index: 'NOx Index',
   humidity_high: 'High humidity',
   humidity_low: 'Low humidity',
   temperature_high: 'High temperature',
@@ -121,6 +130,8 @@ const attentionActionLabels: Record<AttentionAction, string> = {
   cool_room: 'Cool the room',
   increase_humidity_cautiously: 'Increase humidity cautiously',
   reduce_humidity: 'Reduce humidity',
+  reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
+    'Reduce combustion sources and ventilate if outdoor air allows',
 };
 
 const metricQualityLabels: Record<MetricQuality, string> = {
@@ -332,6 +343,7 @@ const unitLabels: Record<string, string> = {
   um: 'µm',
   ppb: 'ppb',
   g_per_m3: 'g/m³',
+  index_points: 'index points',
 };
 
 const qualityReasonLabels: Record<string, string> = {

@@ -24,6 +24,7 @@ import type {
 
 const metricOrder = [
   'carbon_dioxide', 'pm_mass_concentration_2_5', 'pm_mass_concentration_10',
+  'nox_index', 'voc_index',
   'total_volatile_organic_compounds', 'temperature', 'relative_humidity',
   'atmospheric_pressure',
 ];

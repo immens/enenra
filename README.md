@@ -68,6 +68,10 @@ environment are managed independently from this project.
 
 ## Host tests
 
+The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
+`firmware/tests/host/drivers/sgp4x/` and included in the target catalogue, with index-based Room-condition
+assessment and tVOC fallback. Physical acceptance remains pending; compilation is not hardware verification.
+
 The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
 aggregator, and evaluator sources used by the target application:
 

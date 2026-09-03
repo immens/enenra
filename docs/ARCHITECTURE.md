@@ -286,9 +286,13 @@ flowchart TD
     start --> loop[Enter common recurring scheduler loop]
 ```
 
-The currently enabled providers are `Scd4xProvider`, `Scd30Provider`,
+The currently enabled providers are `Scd4xProvider`, `Scd30Provider`, `Sht4xProvider`,
 `Bme280Bmp280Provider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
-concrete driver object because PoC iteration 1 does not support multiple instances of one model.
+concrete driver object; the current profile does not support multiple instances of one family.
+
+The in-progress `Sgp4xProvider`/`Sgp4xDriver` implements the same seams in host tests, with one shared
+private probe sequence reused during recovery. It is not yet registered in target composition; the
+downstream index assessment/integration remains in `SGP41-DRIVER-01`.
 
 The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
 presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
@@ -468,13 +472,18 @@ service performs its own non-overlapping reduction; and presentation controls on
 formatting. None of those consumers feeds a hidden smoothed value back into aggregation or driver inputs. A future
 source-specific conditioner requires a new demonstrated need and accepted contract rather than a dormant seam.
 
-`AttentionProfile` is one fixed 143-byte encoded domain value, not a rule engine or collection of independent settings.
+`AttentionProfile` is one fixed 179-byte encoded domain value, not a rule engine or collection of independent settings.
 The configuration registry persists and validates one complete generation; station composition decodes it and
 applies it to `AttentionEvaluator`. A changed generation clears only the evaluator's 300-bucket PM windows and
 hysteresis candidates before the next evaluation. It does not change canonical metrics, inventory-derived domain
 enablement, source preference, or driver state. An unrelated configuration commit advances the diagnostic
 configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
 byte-exact default and restore source.
+Factory version 2 adds VOC/NOx bands, recovery margins, and factors; configuration schema 8 rejects older
+stored layouts rather than migrating them during development. VOC assessment uses current VOC Index, falling
+back to current tVOC without double counting. Switching those capabilities clears its transition candidate
+because index points and ppb are unrelated units. NOx is a separate topology-enabled domain. Learning/coverage
+caveats propagate as quality, never as a worse environmental level or a fabricated device fault.
 The shared profile identity/generation/default flag in `AttentionSnapshot` qualifies every attention-derived
 member emitted by that evaluation. It is not overloaded into `MetricProvenance::source_instance_id`, which remains
 reserved for physical-source identity.
@@ -500,6 +509,7 @@ The implemented feedback paths are:
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD4x | Ephemeral pressure compensation |
 | Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
 | `evaluation::AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
+| Canonical temperature and RH sources | `temperature`, `relative_humidity` | SGP4x | Paired per-measurement compensation; both current or both defaults |
 
 SPS30, SHT4x, and the BME280/BMP280 driver declare no runtime inputs in the current profile.
 
@@ -534,6 +544,10 @@ proves only the SHT4x family and physical serial. One bounded driver reports `mo
 family-level temperature and humidity sources. Accuracy-class differences do not leak into identity, discovery,
 aggregation, inputs, or presentation because every supported variant has the same capabilities, source domain,
 and maintained product preference.
+`sgp4x` positively distinguishes SGP40 and SGP41 by CRC-valid model-specific command responses after
+serial verification. Both expose VOC Index; only SGP41 exposes NOx Index. SGP30 concentration sources
+remain separate capabilities. Target registration, index projection, and Room-condition integration follow
+`DEC-171`/`DEC-173`. Two estimators are private fixed driver state, not core services.
 `bme280_bmp280` is instead an explicit
 combined-product component: positive chip identity selects the BME280 or BMP280 capability set, and the
 name deliberately does not imply a broader Bosch environmental-sensor family.
@@ -630,7 +644,7 @@ sequenceDiagram
     participant H as TrendHistoryService
     participant O as Diagnostics / current-state outputs
 
-    S->>D: service(now_ms) for each due driver
+    S->>D: service(fresh dispatch time) for each due driver
     D-->>S: raw metrics, lifecycle state, events, next_action_ms
     S->>A: update driver state and ingest raw metrics
     S->>A: canonical(capability, now_ms) for every catalog output
@@ -639,7 +653,7 @@ sequenceDiagram
     E-->>S: derived metrics and AttentionSnapshot state
     S->>I: dispatch(canonical pressure + derived absolute humidity)
     I->>D: update_input only for eligible bindings
-    D-->>I: applied, pending, rejected, or failed result
+    D-->>I: applied, unchanged, staged, pending, rejected, or failed result
     S->>M: begin + expected/live devices + available canonical metrics + attention + finish
     M-->>S: complete current StationSnapshot or no published generation
     S->>H: ingest complete generation
@@ -654,6 +668,13 @@ sequenceDiagram
 rate-limited opportunistically when a driver sample is accepted. Drivers expose bounded state-machine
 steps instead of creating private recurring tasks or blocking the common loop until a sensor becomes
 ready.
+
+Each driver receives a fresh monotonic timestamp immediately before servicing; preceding I2C work
+cannot leave its deadline checks using the beginning of the pass. Canonical evaluation then uses a
+refreshed time so those observations are not future-dated. This is not a hard real-time deadline guarantee.
+For SGP4x, the input graph acknowledges cached `staged` values without counting them as applied.
+The driver checks both canonical T/RH observations again at measurement dispatch, sends either both
+encoded values or both defaults, and records only successful canonical-pair commands as physical applications.
 
 ## System diagnostics boundary
 
@@ -705,8 +726,8 @@ static capability catalog and are not repeated in each metric instance.
 | Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
 | Inventory diagnostics | `InventoryDiagnosticsSnapshot` | Station task builds one self-contained profile-sized value from repository, complete observed set, reconciliation, and `SystemControlSnapshot`; presentation receives value copies | Read-only accepted/current-or-proposed identities and per-device match state without discovery, persistence, or mutation authority |
 | Sensor maintenance | `MaintenanceOperation`, driver-owned `MaintenanceDiagnostic`, and compact `MaintenanceDiagnosticsSnapshot` | Concrete driver owns eligibility/progress/result; station task serializes one typed concrete-instance request and publishes capability copies/events | Explicit allowlisted operation control without persistence, raw measurement ownership, or family-specific upper-layer branches |
-| Evaluator policy | `AttentionProfile` stable 143-byte codec | Configuration owns the persisted generation; `AttentionEvaluator` owns one active value and transient PM/hysteresis state | Immutable factory identity plus one coherently validated expert override; runtime domains remain inventory-derived |
-| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, comfort, overall severity, dominant factor/action, and active-profile diagnostics |
+| Evaluator policy | `AttentionProfile` fixed 179-byte codec | Configuration owns the persisted generation; `AttentionEvaluator` owns one active value and transient PM/hysteresis state | Immutable factory identity plus one coherently validated expert override; runtime domains remain inventory-derived |
+| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, NOx, comfort, overall severity, dominant factor/action, and active-profile diagnostics |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
 source identities, and contributor capabilities. Canonical selection preserves physical provenance;
@@ -1050,9 +1071,9 @@ second sensor pipeline or a new owner of station truth:
   target event queue, and HTTP secret scratch remain internal. Disconnect destroys the component client and
   its outbox, so reconnect projects only the latest complete generation rather than replaying offline state;
 - a mandatory trend-history service consumes complete station generations after publication and owns
-  one fixed 24-hour/five-minute ring for seven canonical metrics. Its compact column storage uses 112 bytes
-  per bucket (32,256 bytes for the ring), keeps duplicate-observation and source-transition metadata in
-  the same statically owned service, and remains below the 36 KiB construction guard. Web and a later
+  one fixed 24-hour/five-minute ring for nine canonical metrics. Its compact column storage uses 144 bytes
+  per bucket (41,472 bytes for the ring), keeps duplicate-observation and source-transition metadata in
+  the same statically owned service, and remains below the 48 KiB construction guard (`DEC-172`). Web and a later
   display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
   persist measurements;
 - a mandatory significant-event service owns one 32-record volatile ring. Station orchestration appends
@@ -1163,7 +1184,7 @@ observations, aggregates min/mean/max/count, retains the worst accepted quality/
 canonical source transition even when it occurs exactly at a bucket boundary. Missing, stale, invalid, or
 unavailable input therefore leaves a gap instead of copying an old value or inventing zero.
 
-The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. Its 32,256-byte bucket
+The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. Its 41,472-byte bucket
 backing array is the first accepted static PSRAM placement and is zeroed by normal external-BSS initialization; small
 synchronization/control metadata and caller-owned transfer copies remain internal. Host tests use ordinary static
 backing storage through the same contract. A jump advances

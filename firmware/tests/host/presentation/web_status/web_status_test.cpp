@@ -48,16 +48,19 @@ namespace web = enenra::web;
 
 constexpr std::string_view kFactoryAttentionProfileJson =
     R"({"carbon_dioxide":[800,1000,1500],"tvoc":[200,600,2000],)"
+    R"("voc_index":[150,250,400],"nox_index":[20,150,300],)"
     R"("pm2_5":[15,37.5,50],"pm10":[45,75,100],)"
     R"("temperature":[12,16,18,24,27,30],)"
     R"("relative_humidity":[20,25,30,50,60,70],)"
-    R"("recovery_margin":[50,2,5,50,0.5,3],)"
+    R"("recovery_margin":[50,2,5,50,0.5,3,0,0],)"
     R"("particulate_window_seconds":300,"worsening_dwell_seconds":30,)"
     R"("recovery_dwell_seconds":120,)"
-    R"("factor_order":["pm2_5","pm10","carbon_dioxide","tvoc",)"
+    R"("factor_order":["pm2_5","pm10","carbon_dioxide","nox_index","voc_index","tvoc",)"
     R"("humidity_high","humidity_low","temperature_high","temperature_low"],)"
     R"("factor_actions":["reduce_particle_sources","reduce_particle_sources",)"
     R"("improve_ventilation_if_outdoor_air_allows",)"
+    R"("reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",)"
+    R"("reduce_voc_sources_and_ventilate_if_outdoor_air_allows",)"
     R"("reduce_voc_sources_and_ventilate_if_outdoor_air_allows","reduce_humidity",)"
     R"("increase_humidity_cautiously","cool_room","warm_room"]})";
 
@@ -962,6 +965,33 @@ TEST_CASE("configuration mutation rejects invalid attention profile as one updat
   CHECK(parsed.updates.entries.empty());
 }
 
+TEST_CASE("DEC-173 profile JSON requires both valid index bands exactly once") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  constexpr std::string_view original{"\"nox_index\":[20,150,300],"};
+  constexpr std::array<std::string_view, 4> replacements{
+      "\"nox_index\":[20,150,500],", "\"nox_index\":[0,150,300],", "",
+      "\"nox_index\":[20,150,300],\"nox_index\":[20,150,300],"};
+  for (const auto replacement : replacements) {
+    CAPTURE(replacement);
+    std::string profile{kFactoryAttentionProfileJson};
+    const auto offset = profile.find(original);
+    CHECK_NE(offset, std::string::npos);
+    if (offset == std::string::npos) {
+      return;
+    }
+    profile.replace(offset, original.size(), replacement);
+    std::string body =
+        std::string{
+            R"({"expected_revision":7,"client_request_id":309,"updates":{"evaluator.attention_profile":)"} +
+        profile + "}}";
+    web::ParsedConfigurationMutationRequest parsed{};
+    CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+             web::ConfigurationMutationParseStatus::invalid_value);
+    CHECK(parsed.updates.entries.empty());
+  }
+}
+
 TEST_CASE("configuration mutation parser rejects unknown separate duplicate and invalid settings") {
   core::ConfigurationRegistry registry;
   CHECK(register_complete_configuration(registry));
@@ -1297,7 +1327,10 @@ TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gap
         std::string::npos);
   CHECK(capture.body.find("\"id\":\"carbon_dioxide\",\"unit\":\"ppm\"") != std::string::npos);
   CHECK(capture.body.find("\"id\":\"atmospheric_pressure\",\"unit\":\"hPa\"") != std::string::npos);
-  CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null]") != std::string::npos);
+  CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null,null,null]") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"id\":\"voc_index\",\"unit\":\"index_points\"") != std::string::npos);
+  CHECK(capture.body.find("\"id\":\"nox_index\",\"unit\":\"index_points\"") != std::string::npos);
   CHECK(capture.body.find("\"mean\":20,\"min\":20,\"max\":20,\"count\":1") != std::string::npos);
   CHECK(capture.chunk_count > 100U);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);

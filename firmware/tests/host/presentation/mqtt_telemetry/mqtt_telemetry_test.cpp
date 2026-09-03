@@ -156,6 +156,34 @@ TEST_CASE("MQTT identity and state JSON use the exact stable contract") {
   CHECK(storage.view().find("\"family\":\"scd4x\",\"model\":\"SCD41\"") != std::string_view::npos);
 }
 
+TEST_CASE("SGP4X-008 MQTT retains separate concentration and index values with quality") {
+  auto snapshot = station_snapshot();
+  for (const auto capability : {core::CapabilityId::total_volatile_organic_compounds,
+                                core::CapabilityId::voc_index, core::CapabilityId::nox_index}) {
+    CHECK(snapshot.canonical_metrics.push_back({
+        .capability = capability,
+        .value = core::MetricValue::from_uint32(150),
+        .timestamp_ms = 950,
+        .quality = core::MetricQuality::degraded,
+        .reason = core::QualityReason::accuracy_not_guaranteed,
+        .kind = core::MetricKind::canonical,
+        .provenance = {"test", 0x5555, core::capability_bit(capability)},
+        .has_value = true,
+    }));
+  }
+  mqtt::MqttPayloadStorage storage{};
+  CHECK_EQ(mqtt::encode_state_json(snapshot, identity(), 1'050U, {}, storage),
+           mqtt::EncodeStatus::ok);
+  CHECK(storage.view().find("\"id\":\"voc_index\",\"value\":150,\"unit\":\"index_points\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find("\"id\":\"nox_index\",\"value\":150,\"unit\":\"index_points\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find(
+            "\"id\":\"total_volatile_organic_compounds\",\"value\":150,\"unit\":\"ppb\"") !=
+        std::string_view::npos);
+  CHECK(storage.view().find("\"reason\":\"accuracy_not_guaranteed\"") != std::string_view::npos);
+}
+
 TEST_CASE("publisher orders availability before state and coalesces material transitions") {
   FakePlatform platform;
   mqtt::MqttPayloadStorage storage{};

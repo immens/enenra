@@ -82,6 +82,7 @@ class FakeDriver final : public ISensorDriver {
 
   void fail_next_update() noexcept { fail_next_update_ = true; }
   void leave_next_update_unchanged() noexcept { leave_next_update_unchanged_ = true; }
+  void stage_next_update() noexcept { stage_next_update_ = true; }
   void omit_input_diagnostics() noexcept { diagnostic_count_ = 0U; }
   void set_state(const DriverState state) noexcept { state_ = state; }
 
@@ -123,6 +124,12 @@ class FakeDriver final : public ISensorDriver {
       return {.status = OperationStatus::ok,
               .state = DriverInputState::active,
               .application = DriverInputApplication::unchanged};
+    }
+    if (stage_next_update_) {
+      stage_next_update_ = false;
+      diagnostic.state = DriverInputState::pending;
+      diagnostic.last_application = DriverInputApplication::staged;
+      return {.state = DriverInputState::active, .application = DriverInputApplication::staged};
     }
     diagnostic.state = DriverInputState::active;
     diagnostic.last_applied_ms = now_ms;
@@ -179,6 +186,7 @@ class FakeDriver final : public ISensorDriver {
   DriverState state_{DriverState::operational};
   bool fail_next_update_{};
   bool leave_next_update_unchanged_{};
+  bool stage_next_update_{};
 };
 
 TEST_CASE(
@@ -301,6 +309,25 @@ TEST_CASE("driver input dispatcher coalesces and paces source-independent metric
   result = graph.dispatch({&sample, 1}, 1150);
   CHECK_EQ(result.applied_count, 1);
   CHECK_EQ(consumer.input_diagnostics()[0].last_applied_provenance.source_instance_id, 99);
+}
+
+TEST_CASE("SGP4X-005 staged input is consumed without claiming a physical application") {
+  FakeDriver consumer(1);
+  consumer.add_input(input_descriptor(CapabilityId::atmospheric_pressure));
+  DriverInputGraph graph;
+  CHECK_EQ(graph.register_driver(consumer), DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.register_external_producer(CapabilityId::atmospheric_pressure),
+           DriverInputGraphStatus::ok);
+  CHECK_EQ(graph.build().status, DriverInputGraphStatus::ok);
+  consumer.stage_next_update();
+  const Metric sample = pressure_metric(1'000.0F, 990);
+  const auto staged = graph.dispatch({&sample, 1}, 1'000);
+  CHECK_EQ(staged.staged_count, 1U);
+  CHECK_EQ(staged.applied_count, 0U);
+  CHECK_EQ(staged.pending_count, 0U);
+  CHECK_FALSE(consumer.input_diagnostics()[0].has_last_applied);
+  CHECK_EQ(graph.dispatch({&sample, 1}, 1'001).staged_count, 0U);
+  CHECK_EQ(to_string(DriverInputApplication::staged), "staged");
 }
 
 TEST_CASE("driver input dispatcher reapplies unchanged runtime input after reinitialization") {

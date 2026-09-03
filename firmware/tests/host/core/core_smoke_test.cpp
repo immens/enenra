@@ -16,14 +16,27 @@ TEST_CASE("host scaffold exposes the project identity") {
   CHECK_EQ(enenra::core::project_name(), expected_name);
 }
 
+TEST_CASE("SGP4X-002 gas indices retain their own unit and exclude blackout zero") {
+  using namespace enenra::core;
+  for (const auto capability : {CapabilityId::voc_index, CapabilityId::nox_index}) {
+    CHECK_EQ(capability_descriptor(capability).unit, CanonicalUnit::index_points);
+    CHECK_EQ(to_string(capability_descriptor(capability).unit), "index_points");
+    CHECK_FALSE(metric_value_is_valid_for_capability(capability, MetricValue::from_uint32(0)));
+    CHECK(metric_value_is_valid_for_capability(capability, MetricValue::from_uint32(1)));
+    CHECK(metric_value_is_valid_for_capability(capability, MetricValue::from_uint32(500)));
+    CHECK_FALSE(metric_value_is_valid_for_capability(capability, MetricValue::from_uint32(501)));
+    CHECK_FALSE(metric_value_is_valid_for_capability(capability, MetricValue::from_float(100)));
+  }
+}
+
 TEST_CASE("host composition exposes one complete sensor capacity profile") {
-  CHECK_EQ(enenra::core::kSensorProviderCapacity, 6);
-  CHECK_EQ(enenra::core::kSensorDriverCapacity, 6);
-  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 9);
-  CHECK_EQ(enenra::core::kSensorSourceCapacity, 23);
-  CHECK_EQ(enenra::core::kDriverInputCapacity, 3);
-  CHECK_EQ(enenra::core::kExternalInputProducerCapacity, 3);
-  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 6);
+  CHECK_EQ(enenra::core::kSensorProviderCapacity, 7);
+  CHECK_EQ(enenra::core::kSensorDriverCapacity, 7);
+  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 10);
+  CHECK_EQ(enenra::core::kSensorSourceCapacity, 25);
+  CHECK_EQ(enenra::core::kDriverInputCapacity, 5);
+  CHECK_EQ(enenra::core::kExternalInputProducerCapacity, 5);
+  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 7);
 }
 
 TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {

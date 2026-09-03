@@ -210,6 +210,8 @@ std::string_view to_string(const DriverInputApplication application) noexcept {
       return "applied";
     case DriverInputApplication::unchanged:
       return "unchanged";
+    case DriverInputApplication::staged:
+      return "staged";
   }
   return "unknown";
 }

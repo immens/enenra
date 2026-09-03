@@ -35,6 +35,7 @@ done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
     "${firmware_root}/services" "${firmware_root}/presentation" \
     "${firmware_root}/drivers" "${firmware_root}/main" "${firmware_root}/tests" -type f \
     -not -path '*/tests/host/third_party/*' \
+    -not -path "${firmware_root}/drivers/sgp4x/vendor/*" \
     \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
     -print | sort)
 

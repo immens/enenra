@@ -13,11 +13,11 @@ constexpr auto kRequiredInputs = std::to_array<CapabilityId>(
     {CapabilityId::carbon_dioxide, CapabilityId::temperature, CapabilityId::relative_humidity});
 constexpr auto kOptionalInputs = std::to_array<CapabilityId>(
     {CapabilityId::total_volatile_organic_compounds, CapabilityId::pm_mass_concentration_2_5,
-     CapabilityId::pm_mass_concentration_10});
+     CapabilityId::pm_mass_concentration_10, CapabilityId::voc_index, CapabilityId::nox_index});
 constexpr auto kOutputs = std::to_array<CapabilityId>(
     {CapabilityId::co2_condition, CapabilityId::particulate_condition, CapabilityId::voc_condition,
      CapabilityId::comfort_condition, CapabilityId::overall_attention,
-     CapabilityId::dominant_factor, CapabilityId::primary_action});
+     CapabilityId::dominant_factor, CapabilityId::primary_action, CapabilityId::nox_condition});
 constexpr EvaluatorDescriptor kDescriptor{
     .evaluator_id = AttentionEvaluator::kProfileId,
     .required_inputs = kRequiredInputs,
@@ -49,7 +49,7 @@ struct ConditionSummary {
 
 [[nodiscard]] ConditionSummary summarize_conditions(
     const AttentionProfile& profile,
-    const std::array<const ConditionResult*, 4>& conditions) noexcept {
+    const std::array<const ConditionResult*, 5>& conditions) noexcept {
   ConditionSummary summary{};
   for (const ConditionResult* const condition : conditions) {
     if (condition == nullptr) {
@@ -116,18 +116,19 @@ struct ObservedCondition {
   return {ConditionLevel::very_poor, FactorId::carbon_dioxide};
 }
 
-[[nodiscard]] ObservedCondition classify_voc(
-    const std::uint32_t value, const UnsignedIncreasingAttentionBands& bands) noexcept {
+[[nodiscard]] ObservedCondition classify_unsigned_gas(const std::uint32_t value,
+                                                      const UnsignedIncreasingAttentionBands& bands,
+                                                      const FactorId factor) noexcept {
   if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::tvoc};
+    return {ConditionLevel::good, factor};
   }
   if (value <= bands.fair_upper) {
-    return {ConditionLevel::fair, FactorId::tvoc};
+    return {ConditionLevel::fair, factor};
   }
   if (value <= bands.poor_upper) {
-    return {ConditionLevel::poor, FactorId::tvoc};
+    return {ConditionLevel::poor, factor};
   }
-  return {ConditionLevel::very_poor, FactorId::tvoc};
+  return {ConditionLevel::very_poor, factor};
 }
 
 [[nodiscard]] ObservedCondition classify_pm2_5(const float value,
@@ -220,9 +221,10 @@ struct ObservedCondition {
   return false;
 }
 
-[[nodiscard]] bool voc_recovery_ready(const std::uint32_t value, const ConditionLevel candidate,
-                                      const UnsignedIncreasingAttentionBands& bands,
-                                      const float margin) noexcept {
+[[nodiscard]] bool unsigned_gas_recovery_ready(const std::uint32_t value,
+                                               const ConditionLevel candidate,
+                                               const UnsignedIncreasingAttentionBands& bands,
+                                               const float margin) noexcept {
   const float numeric = static_cast<float>(value);
   switch (candidate) {
     case ConditionLevel::good:
@@ -481,7 +483,7 @@ AttentionSnapshot AttentionEvaluator::evaluate(const AttentionInputs& inputs,
 void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
                                            const MonotonicTimeMs now_ms) noexcept {
   AttentionSnapshot& snapshot = last_snapshot_;
-  snapshot = {};
+  snapshot.derived_metrics.clear();
   snapshot.evaluated_at_ms = now_ms;
   snapshot.profile_generation = profile_generation_;
   snapshot.base_factory_version = kAttentionFactoryProfileVersion;
@@ -493,20 +495,26 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
                              ? evaluate_particulate(inputs, now_ms)
                              : ConditionResult{.quality = MetricQuality::unavailable,
                                                .reason = QualityReason::input_unavailable};
-  snapshot.voc = domains_.voc_enabled
-                     ? evaluate_voc(inputs.total_volatile_organic_compounds, now_ms)
-                     : ConditionResult{.quality = MetricQuality::unavailable,
-                                       .reason = QualityReason::input_unavailable};
+  snapshot.voc = domains_.voc_enabled ? evaluate_voc(inputs, now_ms)
+                                      : ConditionResult{.quality = MetricQuality::unavailable,
+                                                        .reason = QualityReason::input_unavailable};
   snapshot.comfort = domains_.comfort_enabled
                          ? evaluate_comfort(inputs, now_ms)
                          : ConditionResult{.quality = MetricQuality::unavailable,
                                            .reason = QualityReason::input_unavailable};
 
-  const std::array<const ConditionResult*, 4> enabled_conditions{
+  snapshot.nox =
+      domains_.nox_enabled
+          ? evaluate_unsigned_gas(inputs.nox_index, CapabilityId::nox_index, FactorId::nox_index,
+                                  profile_.nox_index, profile_.recovery_margin.nox_index,
+                                  nox_tracker_, now_ms)
+          : ConditionResult{};
+  const std::array<const ConditionResult*, 5> enabled_conditions{
       domains_.co2_enabled ? &snapshot.co2 : nullptr,
       domains_.particulate_enabled ? &snapshot.particulate : nullptr,
       domains_.voc_enabled ? &snapshot.voc : nullptr,
       domains_.comfort_enabled ? &snapshot.comfort : nullptr,
+      domains_.nox_enabled ? &snapshot.nox : nullptr,
   };
   const ConditionSummary summary = summarize_conditions(profile_, enabled_conditions);
   snapshot.overall = overall_condition(summary);
@@ -550,6 +558,8 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
       .provenance = {kProfileId, 0, summary.contributors},
       .has_value = snapshot.overall.has_level,
   }));
+  static_cast<void>(snapshot.derived_metrics.push_back(
+      derived_condition_metric(CapabilityId::nox_condition, snapshot.nox, now_ms)));
 }
 
 const EvaluatorDescriptor& AttentionEvaluator::descriptor() const noexcept { return kDescriptor; }
@@ -568,6 +578,7 @@ EvaluationStatus AttentionEvaluator::evaluate(
   attention_inputs.pm10.kind = MetricKind::canonical;
   bool has_co2 = false;
   bool has_voc = false;
+  bool has_nox = false;
   bool has_temperature = false;
   bool has_humidity = false;
   bool has_pm2_5 = false;
@@ -586,6 +597,14 @@ EvaluationStatus AttentionEvaluator::evaluate(
         attention_inputs.temperature = metric;
         has_temperature = true;
         break;
+      case CapabilityId::voc_index:
+        attention_inputs.voc_index = metric;
+        has_voc = true;
+        break;
+      case CapabilityId::nox_index:
+        attention_inputs.nox_index = metric;
+        has_nox = true;
+        break;
       case CapabilityId::relative_humidity:
         attention_inputs.relative_humidity = metric;
         has_humidity = true;
@@ -603,6 +622,7 @@ EvaluationStatus AttentionEvaluator::evaluate(
     }
   }
   if (!has_co2 || !has_temperature || !has_humidity || (domains_.voc_enabled && !has_voc) ||
+      (domains_.nox_enabled && !has_nox) ||
       (domains_.particulate_enabled && !has_pm2_5 && !has_pm10)) {
     return EvaluationStatus::missing_input;
   }
@@ -634,45 +654,82 @@ void AttentionEvaluator::reset_state() noexcept {
   pm2_5_tracker_.reset();
   pm10_tracker_.reset();
   voc_tracker_.reset();
+  nox_tracker_.reset();
+  selected_voc_capability_ = domains_.voc_index_enabled
+                                 ? CapabilityId::voc_index
+                                 : CapabilityId::total_volatile_organic_compounds;
   temperature_tracker_.reset();
   humidity_tracker_.reset();
   pm2_5_window_.reset();
   pm10_window_.reset();
-  last_snapshot_ = {};
+  last_snapshot_.derived_metrics.clear();
+  last_snapshot_.co2 = {};
+  last_snapshot_.particulate = {};
+  last_snapshot_.voc = {};
+  last_snapshot_.nox = {};
+  last_snapshot_.comfort = {};
+  last_snapshot_.overall = {};
+  last_snapshot_.dominant_factor = FactorId::none;
+  last_snapshot_.primary_action = ActionId::none;
+  last_snapshot_.evaluated_at_ms = 0;
+  last_snapshot_.profile_generation = profile_generation_;
+  last_snapshot_.base_factory_version = kAttentionFactoryProfileVersion;
+  last_snapshot_.profile_modified = !attention_profile_is_factory(profile_);
 }
 
-ConditionResult AttentionEvaluator::evaluate_voc(const Metric& metric,
+ConditionResult AttentionEvaluator::evaluate_voc(const AttentionInputs& inputs,
                                                  const MonotonicTimeMs now_ms) noexcept {
-  constexpr CapabilityId kCapability = CapabilityId::total_volatile_organic_compounds;
-  if (metric.capability != kCapability) {
-    voc_tracker_.suspend();
+  const bool index_current = inputs.voc_index.has_value && is_current(inputs.voc_index.quality);
+  const bool tvoc_current = inputs.total_volatile_organic_compounds.has_value &&
+                            is_current(inputs.total_volatile_organic_compounds.quality);
+  // Preserve non-current evidence from the last selected input, including an index-only topology.
+  const bool use_index =
+      index_current || (!tvoc_current && selected_voc_capability_ == CapabilityId::voc_index);
+  const CapabilityId capability =
+      use_index ? CapabilityId::voc_index : CapabilityId::total_volatile_organic_compounds;
+  if (selected_voc_capability_ != capability) {
+    voc_tracker_.reset();
+    selected_voc_capability_ = capability;
+  }
+  return evaluate_unsigned_gas(
+      use_index ? inputs.voc_index : inputs.total_volatile_organic_compounds, capability,
+      use_index ? FactorId::voc_index : FactorId::tvoc,
+      use_index ? profile_.voc_index : profile_.tvoc,
+      use_index ? profile_.recovery_margin.voc_index : profile_.recovery_margin.tvoc, voc_tracker_,
+      now_ms);
+}
+
+ConditionResult AttentionEvaluator::evaluate_unsigned_gas(
+    const Metric& metric, const CapabilityId capability, const FactorId factor,
+    const UnsignedIncreasingAttentionBands& bands, const float recovery_margin,
+    HysteresisTracker& tracker, const MonotonicTimeMs now_ms) const noexcept {
+  if (metric.capability != capability) {
+    tracker.suspend();
     return ConditionResult{
         .quality = MetricQuality::invalid,
         .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(kCapability),
+        .contributor_mask = capability_bit(capability),
         .has_level = false,
     };
   }
   if (!is_current(metric.quality)) {
-    return non_current_result(voc_tracker_, metric, kCapability);
+    return non_current_result(tracker, metric, capability);
   }
   if (!metric.has_value || metric.value.type != ValueType::uint32) {
-    voc_tracker_.suspend();
+    tracker.suspend();
     return ConditionResult{
         .quality = MetricQuality::invalid,
         .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(kCapability),
+        .contributor_mask = capability_bit(capability),
         .has_level = false,
     };
   }
 
   const std::uint32_t value = metric.value.uint32_value;
-  const ObservedCondition classified = classify_voc(value, profile_.tvoc);
+  const ObservedCondition classified = classify_unsigned_gas(value, bands, factor);
   const ClassifiedValue observed{classified.level, classified.factor};
-  const ClassifiedValue committed = voc_tracker_.update(
-      observed,
-      voc_recovery_ready(value, observed.level, profile_.tvoc, profile_.recovery_margin.tvoc),
-      now_ms,
+  const ClassifiedValue committed = tracker.update(
+      observed, unsigned_gas_recovery_ready(value, observed.level, bands, recovery_margin), now_ms,
       {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
        .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
   return ConditionResult{
@@ -680,7 +737,7 @@ ConditionResult AttentionEvaluator::evaluate_voc(const Metric& metric,
       .factor = committed.factor,
       .quality = metric.quality,
       .reason = normalized_reason(metric),
-      .contributor_mask = capability_bit(kCapability),
+      .contributor_mask = capability_bit(capability),
       .has_level = true,
   };
 }

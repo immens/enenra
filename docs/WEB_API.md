@@ -63,7 +63,7 @@ and expose no secret or verifier state.
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
 | `GET /api/time/synchronization-operation` | Implemented | Public secret-free latest manual-time correlation, requested UTC value, monotonic timing, terminal status, and bounded platform detail. It is volatile, non-cacheable, and grants no mutation authority. |
-| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, most recent physical `applied`/encoded-`unchanged`/none outcome, monotonic observation/application times, and last successful physical-command provenance. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, most recent `applied`/encoded-`unchanged`/`staged`/none outcome, monotonic observation/application times, and last successful physical-command provenance. Staging is not physical application. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
 | `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
 | `GET /api/diagnostics/maintenance` | Implemented | Public secret-free operation capabilities, current per-device maintenance state, and latest correlated control result. It uses `Cache-Control: no-store`, has no entity tag, and grants no mutation authority. |
@@ -103,13 +103,17 @@ and one `inputs[]` record for every descriptor declared by the configured live d
 - stable purpose, required/optional policy, accepted-quality policy, maximum age, and minimum application interval;
 - current `missing`, `pending`, `active`, `stale`, `rejected`, or `apply_failed` state;
 - the driver's last common symbolic operation status/context, attempted I/O operation, and bounded native detail;
-- the most recent `last_application` outcome: `none`, physical `applied`, or encoded-value `unchanged`;
+- the most recent `last_application` outcome: `none`, physical `applied`, encoded-value `unchanged`, or
+  `staged` (cached by the driver for a later measurement command, not yet sent);
 - nullable last-observed and last-successfully-applied monotonic times;
 - nullable last-successful producer and bounded physical-source identity list.
 
 The bundled Diagnostics client combines `last_application` with `last_applied_ms`: it states explicitly that no value
 has ever been applied, that a value was physically applied and when, or that the current value was already applied and
-therefore required no new device command. It does not present `unchanged` as absence of prior application.
+therefore required no new device command. `staged` explicitly means prepared but not yet carried by a
+measurement command; historical successful application remains separately visible. It does not present
+`unchanged` as absence of prior application. SGP4x sends both canonical T/RH inputs together or both
+manufacturer defaults; sending defaults does not invent new canonical-input application evidence.
 
 The station task is the sole reader of live driver views. It creates one self-contained value copy sized
 from `kDriverInputCapacity`; the HTTP task copies that value under the existing short station mutex and
@@ -207,21 +211,25 @@ its internal persistence format.
 {
   "carbon_dioxide": [800, 1000, 1500],
   "tvoc": [200, 600, 2000],
+  "voc_index": [150, 250, 400],
+  "nox_index": [20, 150, 300],
   "pm2_5": [15, 37.5, 50],
   "pm10": [45, 75, 100],
   "temperature": [12, 16, 18, 24, 27, 30],
   "relative_humidity": [20, 25, 30, 50, 60, 70],
-  "recovery_margin": [50, 2, 5, 50, 0.5, 3],
+  "recovery_margin": [50, 2, 5, 50, 0.5, 3, 0, 0],
   "particulate_window_seconds": 300,
   "worsening_dwell_seconds": 30,
   "recovery_dwell_seconds": 120,
   "factor_order": [
-    "pm2_5", "pm10", "carbon_dioxide", "tvoc",
+    "pm2_5", "pm10", "carbon_dioxide", "nox_index", "voc_index", "tvoc",
     "humidity_high", "humidity_low", "temperature_high", "temperature_low"
   ],
   "factor_actions": [
     "reduce_particle_sources", "reduce_particle_sources",
     "improve_ventilation_if_outdoor_air_allows",
+    "reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",
+    "reduce_voc_sources_and_ventilate_if_outdoor_air_allows",
     "reduce_voc_sources_and_ventilate_if_outdoor_air_allows",
     "reduce_humidity", "increase_humidity_cautiously", "cool_room", "warm_room"
   ]
@@ -230,7 +238,10 @@ its internal persistence format.
 
 The increasing arrays are `good/fair/poor` upper boundaries. Temperature and RH arrays are
 `low_very_poor/low_poor/low_fair/good/high_fair/high_poor` boundaries. Recovery margins are ordered
-CO2/PM2.5/PM10/TVOC/temperature/RH. `factor_actions` uses the fixed canonical factor order shown by the factory
+CO2/PM2.5/PM10/TVOC/temperature/RH/VOC Index/NOx Index. Index thresholds are whole points from 1 through 499,
+leaving all four levels reachable inside the source domain 1-500. Index recovery margins must also keep
+`good_upper - margin >= 1`. Both indices use the common dwell settings; their factory recovery margins are zero.
+`factor_actions` uses the fixed canonical factor order shown by the factory
 `factor_order` above, independently of the active priority permutation. The parser requires every field exactly
 once and validates the complete object under `AQI-019`; persisted codec bytes are not a Web contract.
 
@@ -765,10 +776,12 @@ password-only recovery remains a separate later slice.
 
 ## Trend-history representation
 
-The initial history route covers exactly 288 five-minute monotonic buckets and the seven capabilities in
+The history route covers exactly 288 five-minute monotonic buckets and the nine capabilities in
 `HIST-003`. Each metric/bucket exposes mean, minimum, maximum, accepted-sample count, worst accepted
 quality/reason, and explicit gap state. Repeated publication of one canonical observation is not another
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
+VOC and NOx indices retain `index_points`; tVOC remains `ppb`. The two index columns follow pressure,
+preserving the existing column order. A firmware without an index source leaves those columns as gaps.
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
 `bucket_count`, `wall_time`, `metrics`, and `buckets`. `wall_time` is `null` while shared UTC is unavailable;

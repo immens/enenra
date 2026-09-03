@@ -93,6 +93,10 @@ production provisioning, сохранение реальных credentials и re
 
 ## P1 — внешние индексы и рекомендации
 
+**Q-SGP4X-002 — resolved.** The owner accepted PM2.5, PM10, CO2, NOx Index, VOC Index, tVOC,
+then the existing comfort order; combustion-source reduction with the outdoor-air caveat for NOx;
+and index bands in the existing expert profile with common transition delays. See `DEC-173`.
+
 51. **Q-REF-001.** Какие auxiliary external projections вообще реализуем и в каком точном виде? Для GO
 IAQS нужно выбрать published revision, `Starter`/`Ultimate` limits, real-time Score или явно разрешённую
 комбинацию, обязательное pollutant coverage, units, time bases, completeness/quality rules и verification

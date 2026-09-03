@@ -65,6 +65,7 @@ CONFIG_ENENRA_DRIVER_SHT4X=y
 CONFIG_ENENRA_DRIVER_SCD30=y
 CONFIG_ENENRA_DRIVER_BME280_BMP280=y
 CONFIG_ENENRA_DRIVER_SGP30=y
+CONFIG_ENENRA_DRIVER_SGP4X=y
 CONFIG_ENENRA_DRIVER_SPS30=y
 
 # Ordinary local-development composition uses the mandatory connected product graph while project NVS

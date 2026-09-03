@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-09-02
+Last updated: 2026-09-03
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -126,7 +126,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SGP30 | Confirmed and positively identified | Manufacturer identity response validated at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
 | Sensirion SHT45 module | Confirmed and positively identified as SHT4x | CRC-valid family serial and temperature/humidity responses verified at `0x44`; firmware deliberately reports family-level `SHT4x` because the serial cannot identify the accuracy variant |
-| Sensirion SGP41 | Owner-reported connected; unverified | Expected SGP4x endpoint `0x59`; current firmware has no provider and has not probed or positively identified it |
+| Sensirion SGP41 | Identified and acquiring | Corrected SGP4x probe at `0x59`; accepted inventory matches 7/7. SGP41 is operational with both indices and SHT4x compensation; no acquisition errors through 159 seconds. Long-duration learning/stability remains unverified |
 
 The owner also reports the VEML7700 physically connected on the local-system bus. Unlike SGP41,
 it is not an environmental inventory member: its planned role is board-owned illuminance input for presentation

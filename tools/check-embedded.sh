@@ -68,7 +68,8 @@ while IFS= read -r header; do
     fi
 done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
     "${firmware_root}/services" "${firmware_root}/presentation" \
-    "${firmware_root}/drivers" "${firmware_root}/main" -type f -name '*.h' -print | sort)
+    "${firmware_root}/drivers" "${firmware_root}/main" -type f -name '*.h' \
+    -not -path "${firmware_root}/drivers/sgp4x/vendor/*" -print | sort)
 
 if [[ "${documentation_failed}" == true ]]; then
     exit 1

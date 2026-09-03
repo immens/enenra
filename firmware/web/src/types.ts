@@ -347,7 +347,7 @@ export interface DriverInputDiagnosticRecord {
   state: 'missing' | 'pending' | 'active' | 'stale' | 'rejected' | 'apply_failed';
   last_result: { status: string; context: string; io_operation: IoOperation; detail: number };
   last_observed_ms: number | null;
-  last_application: 'none' | 'applied' | 'unchanged';
+  last_application: 'none' | 'applied' | 'unchanged' | 'staged';
   last_applied_ms: number | null;
   last_applied_provenance: null | { producer: string; sources: string[] };
 }
@@ -529,14 +529,15 @@ export interface NetworkIpTimeProfile {
   sntp_servers: string[];
 }
 
-export type AttentionFactor = 'pm2_5' | 'pm10' | 'carbon_dioxide' | 'tvoc' |
+export type AttentionFactor = 'pm2_5' | 'pm10' | 'carbon_dioxide' | 'nox_index' | 'voc_index' | 'tvoc' |
   'humidity_high' | 'humidity_low' | 'temperature_high' | 'temperature_low';
 
 export type StationAttentionFactor = AttentionFactor | 'none';
 
 export type AttentionAction = 'none' | 'improve_ventilation_if_outdoor_air_allows' |
   'reduce_particle_sources' | 'reduce_voc_sources_and_ventilate_if_outdoor_air_allows' |
-  'warm_room' | 'cool_room' | 'increase_humidity_cautiously' | 'reduce_humidity';
+  'warm_room' | 'cool_room' | 'increase_humidity_cautiously' | 'reduce_humidity' |
+  'reduce_combustion_sources_and_ventilate_if_outdoor_air_allows';
 
 export type SystemControlState = 'idle' | 'rescan_requested' | 'rescanning' |
   'awaiting_rescan_decision' | 'accept_requested' | 'restart_required';
@@ -554,18 +555,20 @@ export type InventoryReconciliationStatus = 'ok' | 'invalid_accepted' | 'invalid
 export interface EvaluatorAttentionProfile {
   carbon_dioxide: [number, number, number];
   tvoc: [number, number, number];
+  voc_index: [number, number, number];
+  nox_index: [number, number, number];
   pm2_5: [number, number, number];
   pm10: [number, number, number];
   temperature: [number, number, number, number, number, number];
   relative_humidity: [number, number, number, number, number, number];
-  recovery_margin: [number, number, number, number, number, number];
+  recovery_margin: [number, number, number, number, number, number, number, number];
   particulate_window_seconds: 60 | 180 | 300;
   worsening_dwell_seconds: number;
   recovery_dwell_seconds: number;
   factor_order: [AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor,
-    AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor];
+    AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor];
   factor_actions: [AttentionAction, AttentionAction, AttentionAction, AttentionAction,
-    AttentionAction, AttentionAction, AttentionAction, AttentionAction];
+    AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction];
 }
 
 export type ConfigurationValue = string | number | boolean | NetworkIpTimeProfile |

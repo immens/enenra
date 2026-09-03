@@ -8,7 +8,7 @@
 namespace enenra::core {
 namespace {
 
-constexpr std::uint8_t kEncodedProfileVersion = 1U;
+constexpr std::uint8_t kEncodedProfileVersion = 2U;
 constexpr std::size_t kInvalidFactorIndex = kAttentionFactorCount;
 
 class ProfileEncoder final {
@@ -99,6 +99,10 @@ class ProfileDecoder final {
   return std::adjacent_find(values.begin(), values.end(), [](const float left, const float right) {
            return left >= right;
          }) == values.end();
+}
+
+[[nodiscard]] bool valid_index_bands(const UnsignedIncreasingAttentionBands& bands) noexcept {
+  return valid_unsigned_increasing(bands) && bands.good_upper >= 1U && bands.poor_upper < 500U;
 }
 
 [[nodiscard]] float minimum_increasing_gap(const IncreasingAttentionBands& bands) noexcept {
@@ -212,6 +216,7 @@ factory_profile_encoding() noexcept {
 
 AttentionProfileStatus validate_attention_profile(const AttentionProfile& profile) noexcept {
   if (!valid_increasing(profile.carbon_dioxide) || !valid_unsigned_increasing(profile.tvoc) ||
+      !valid_index_bands(profile.voc_index) || !valid_index_bands(profile.nox_index) ||
       !valid_increasing(profile.pm2_5) || !valid_increasing(profile.pm10) ||
       !valid_bidirectional(profile.temperature, false) ||
       !valid_bidirectional(profile.relative_humidity, true)) {
@@ -229,6 +234,10 @@ AttentionProfileStatus validate_attention_profile(const AttentionProfile& profil
       !valid_margin(margin.pm2_5, minimum_increasing_gap(profile.pm2_5)) ||
       !valid_margin(margin.pm10, minimum_increasing_gap(profile.pm10)) ||
       !valid_margin(margin.tvoc, minimum_unsigned_gap(profile.tvoc)) ||
+      !valid_margin(margin.voc_index, minimum_unsigned_gap(profile.voc_index)) ||
+      !valid_margin(margin.nox_index, minimum_unsigned_gap(profile.nox_index)) ||
+      margin.voc_index > static_cast<float>(profile.voc_index.good_upper - 1U) ||
+      margin.nox_index > static_cast<float>(profile.nox_index.good_upper - 1U) ||
       !valid_margin(margin.temperature, minimum_bidirectional_gap(profile.temperature)) ||
       !valid_margin(margin.relative_humidity,
                     minimum_bidirectional_gap(profile.relative_humidity))) {
@@ -252,6 +261,8 @@ AttentionProfileStatus encode_attention_profile(
   encoder.u8(kEncodedProfileVersion);
   encode_increasing(encoder, profile.carbon_dioxide);
   encode_unsigned_increasing(encoder, profile.tvoc);
+  encode_unsigned_increasing(encoder, profile.voc_index);
+  encode_unsigned_increasing(encoder, profile.nox_index);
   encode_increasing(encoder, profile.pm2_5);
   encode_increasing(encoder, profile.pm10);
   encode_bidirectional(encoder, profile.temperature);
@@ -262,6 +273,8 @@ AttentionProfileStatus encode_attention_profile(
   encoder.float32(profile.recovery_margin.tvoc);
   encoder.float32(profile.recovery_margin.temperature);
   encoder.float32(profile.recovery_margin.relative_humidity);
+  encoder.float32(profile.recovery_margin.voc_index);
+  encoder.float32(profile.recovery_margin.nox_index);
   encoder.u16(profile.particulate_window_seconds);
   encoder.u16(profile.worsening_dwell_seconds);
   encoder.u16(profile.recovery_dwell_seconds);
@@ -287,6 +300,8 @@ AttentionProfileStatus decode_attention_profile(const std::span<const std::uint8
   AttentionProfile candidate{};
   candidate.carbon_dioxide = decode_increasing(decoder);
   candidate.tvoc = decode_unsigned_increasing(decoder);
+  candidate.voc_index = decode_unsigned_increasing(decoder);
+  candidate.nox_index = decode_unsigned_increasing(decoder);
   candidate.pm2_5 = decode_increasing(decoder);
   candidate.pm10 = decode_increasing(decoder);
   candidate.temperature = decode_bidirectional(decoder);
@@ -296,7 +311,9 @@ AttentionProfileStatus decode_attention_profile(const std::span<const std::uint8
                                .pm10 = decoder.float32(),
                                .tvoc = decoder.float32(),
                                .temperature = decoder.float32(),
-                               .relative_humidity = decoder.float32()};
+                               .relative_humidity = decoder.float32(),
+                               .voc_index = decoder.float32(),
+                               .nox_index = decoder.float32()};
   candidate.particulate_window_seconds = decoder.u16();
   candidate.worsening_dwell_seconds = decoder.u16();
   candidate.recovery_dwell_seconds = decoder.u16();
@@ -386,6 +403,6 @@ const char* to_string(const AttentionProfileStatus status) noexcept {
 }
 
 static_assert(kEncodedAttentionProfileSize ==
-              1U + (24U * 4U) + (6U * 4U) + 6U + kAttentionFactorCount + kAttentionFactorCount);
+              1U + (30U * 4U) + (8U * 4U) + 6U + kAttentionFactorCount + kAttentionFactorCount);
 
 }  // namespace enenra::core

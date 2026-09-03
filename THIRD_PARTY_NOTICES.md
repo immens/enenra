@@ -123,6 +123,14 @@ license terms govern each item. See the [project license](README.md#license) for
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
   is not embedded into the firmware image merely by running those tools.
 
+## Sensirion Gas Index Algorithm (floating point)
+
+- Source: [Sensirion/gas-index-algorithm](https://github.com/Sensirion/gas-index-algorithm/tree/2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4).
+- Pinned revision: `2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4`, algorithm version 3.2.0.
+- Incorporated files: `firmware/drivers/sgp4x/vendor/`, unchanged floating-point C implementation and header.
+- License: BSD-3-Clause; retained in that directory's `LICENSE` and source headers.
+- Scope: VOC/NOx signal processing behind the SGP4x driver. No baseline persistence or vendor HAL is imported.
+
 ## Maintenance rule
 
 When third-party code is added, removed, or updated, the same change shall update this register, retain

@@ -309,6 +309,8 @@ void DriverInputGraph::apply_pending(Binding& binding, const MonotonicTimeMs now
     binding.last_notified_state = DriverInputState::active;
     if (input_result.application == DriverInputApplication::unchanged) {
       ++result.unchanged_count;
+    } else if (input_result.application == DriverInputApplication::staged) {
+      ++result.staged_count;
     } else {
       ++result.applied_count;
     }

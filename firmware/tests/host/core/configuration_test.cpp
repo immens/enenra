@@ -137,9 +137,10 @@ TEST_CASE("factory attention profile has one stable round-trip encoding") {
   AttentionProfile decoded{};
   CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::ok);
   CHECK_EQ(decoded, kFactoryAttentionProfile);
-  CHECK_EQ(encoded.size(), 143U);
+  CHECK_EQ(encoded.size(), 179U);
 
-  CHECK_EQ(decode_attention_profile(std::span<const std::uint8_t>{encoded}.first(142U), decoded),
+  CHECK_EQ(decode_attention_profile(
+               std::span<const std::uint8_t>{encoded}.first(encoded.size() - 1U), decoded),
            AttentionProfileStatus::invalid_size);
   encoded.front() = static_cast<std::uint8_t>(kAttentionFactoryProfileVersion + 1U);
   CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::unsupported_version);
@@ -149,6 +150,8 @@ TEST_CASE("attention profile accepts one coherent override of every configurable
   AttentionProfile candidate{
       .carbon_dioxide = {.good_upper = 700.0F, .fair_upper = 900.0F, .poor_upper = 1'400.0F},
       .tvoc = {.good_upper = 150U, .fair_upper = 500U, .poor_upper = 1'800U},
+      .voc_index = {.good_upper = 140U, .fair_upper = 240U, .poor_upper = 390U},
+      .nox_index = {.good_upper = 15U, .fair_upper = 140U, .poor_upper = 290U},
       .pm2_5 = {.good_upper = 10.0F, .fair_upper = 30.0F, .poor_upper = 45.0F},
       .pm10 = {.good_upper = 35.0F, .fair_upper = 65.0F, .poor_upper = 90.0F},
       .temperature = {.low_very_poor_upper = 10.0F,
@@ -168,15 +171,17 @@ TEST_CASE("attention profile accepts one coherent override of every configurable
                           .pm10 = 2.0F,
                           .tvoc = 25.0F,
                           .temperature = 0.25F,
-                          .relative_humidity = 2.0F},
+                          .relative_humidity = 2.0F,
+                          .voc_index = 5.0F,
+                          .nox_index = 2.0F},
       .particulate_window_seconds = 60U,
       .worsening_dwell_seconds = 0U,
       .recovery_dwell_seconds = kMaximumAttentionDwellSeconds,
       .factor_order = {FactorId::temperature_low, FactorId::temperature_high,
                        FactorId::humidity_low, FactorId::humidity_high, FactorId::tvoc,
-                       FactorId::carbon_dioxide, FactorId::pm10, FactorId::pm2_5},
-      .factor_actions = {ActionId::none, ActionId::none, ActionId::none, ActionId::none,
-                         ActionId::none, ActionId::none, ActionId::none, ActionId::none},
+                       FactorId::voc_index, FactorId::nox_index, FactorId::carbon_dioxide,
+                       FactorId::pm10, FactorId::pm2_5},
+      .factor_actions = {},
   };
   CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
   std::array<std::uint8_t, kEncodedAttentionProfileSize> encoded{};
@@ -213,6 +218,26 @@ TEST_CASE("attention profile rejects every incoherent cross-field family") {
 
   candidate.factor_actions[attention_factor_index(FactorId::carbon_dioxide)] = ActionId::none;
   CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
+}
+
+TEST_CASE("DEC-173 index profiles reject unreachable bands and incompatible recovery margins") {
+  for (const bool nox : {false, true}) {
+    AttentionProfile candidate = kFactoryAttentionProfile;
+    auto& bands = nox ? candidate.nox_index : candidate.voc_index;
+    auto& margin = nox ? candidate.recovery_margin.nox_index : candidate.recovery_margin.voc_index;
+    bands.good_upper = 0U;
+    CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_thresholds);
+    bands.good_upper = 1U;
+    CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
+    margin = 0.5F;
+    CHECK_EQ(validate_attention_profile(candidate),
+             AttentionProfileStatus::invalid_recovery_margin);
+    margin = 0.0F;
+    bands.poor_upper = 500U;
+    CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_thresholds);
+    bands.poor_upper = 499U;
+    CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
+  }
 }
 
 TEST_CASE("attention profile is one expert structured configuration setting") {

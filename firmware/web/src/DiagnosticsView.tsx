@@ -148,6 +148,11 @@ const eventAge = (now: number, timestamp: number) => {
 const driverInputApplication = (
   input: DriverInputDiagnosticsResponse['inputs'][number], capturedMs: number,
 ) => {
+  if (input.last_application === 'staged') {
+    return input.last_applied_ms === null
+      ? 'Input prepared · waiting for a measurement command; nothing applied yet'
+      : `Input prepared · last device application ${eventAge(capturedMs, input.last_applied_ms)}`;
+  }
   if (input.last_applied_ms === null) return 'No value applied to device yet';
   const applied = `Applied to device ${eventAge(capturedMs, input.last_applied_ms)}`;
   return input.last_application === 'unchanged'
