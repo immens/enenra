@@ -43,6 +43,23 @@ core::IoResult EspI2cEndpoint::write(const std::span<const std::uint8_t> bytes) 
       core::IoOperation::write);
 }
 
+core::IoResult EspI2cEndpoint::write(const std::uint8_t address,
+                                     const std::span<const std::uint8_t> bytes) noexcept {
+  return address == address_ ? write(bytes) : core::IoResult{core::IoStatus::nack};
+}
+
+core::IoResult EspI2cEndpoint::read(const std::uint8_t address,
+                                    const std::span<std::uint8_t> bytes) noexcept {
+  return address == address_ ? read(bytes) : core::IoResult{core::IoStatus::nack};
+}
+
+core::IoResult EspI2cEndpoint::write_read(const std::uint8_t address,
+                                          const std::span<const std::uint8_t> write_bytes,
+                                          const std::span<std::uint8_t> read_bytes) noexcept {
+  return address == address_ ? write_read(write_bytes, read_bytes)
+                             : core::IoResult{core::IoStatus::nack};
+}
+
 core::IoResult EspI2cEndpoint::read(const std::span<std::uint8_t> bytes) const noexcept {
   if (handle_ == nullptr) {
     return {core::IoStatus::bus_error, 0, core::IoOperation::read};
@@ -112,6 +129,7 @@ bool EspI2cMasterBus::add_endpoint(const I2cEndpointProfile& profile,
     return false;
   }
   endpoint.transaction_timeout_ms_ = profile.transaction_timeout_ms;
+  endpoint.address_ = profile.address;
   return true;
 }
 

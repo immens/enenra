@@ -10,6 +10,14 @@ and documentation. See `SRS.md` for the required behavior.
 
 ## Verification strategy
 
+This provider/capacity checklist applies to environmental sensors. A board-owned driver such as
+VEML7700 instead declares `set(ENENRA_DRIVER_ROLE "local_system")` in its component CMake file and
+keeps the same positive `ENENRA_DRIVER_*` source gate, default/no-sensors profile entries, target
+endpoint/composition, host-test subtree, and manufacturer README audit. The integration analyzer checks
+those common points and source exclusion, but forbids environmental capacity/provider contributions.
+Such a driver publishes a dedicated system contract, not fake environmental capabilities or a no-op
+provider. `LIGHT-001` through `LIGHT-005` define the first implementation of this boundary.
+
 Test supported profiles. Exhaustively combining `N` driver flags (`ENENRA_DRIVER_*`)
 would require `2^N` builds.
 

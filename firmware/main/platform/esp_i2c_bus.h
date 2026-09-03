@@ -36,8 +36,16 @@ class EspI2cMasterBus;
 /// The endpoint owns no bus and remains valid only until remove_endpoint() or master-bus shutdown.
 /// It exists so local-system peripherals can share I2C1 without exposing ESP-IDF handles outside
 /// the target adapter layer.
-class EspI2cEndpoint final {
+class EspI2cEndpoint final : public core::II2cBus {
  public:
+  /// Address-checked portable transport view for a local-system driver; not an owning bus.
+  [[nodiscard]] core::IoResult write(std::uint8_t address,
+                                     std::span<const std::uint8_t> bytes) noexcept override;
+  [[nodiscard]] core::IoResult read(std::uint8_t address,
+                                    std::span<std::uint8_t> bytes) noexcept override;
+  [[nodiscard]] core::IoResult write_read(std::uint8_t address,
+                                          std::span<const std::uint8_t> write_bytes,
+                                          std::span<std::uint8_t> read_bytes) noexcept override;
   [[nodiscard]] core::IoResult write(std::span<const std::uint8_t> bytes) const noexcept;
   [[nodiscard]] core::IoResult read(std::span<std::uint8_t> bytes) const noexcept;
   [[nodiscard]] core::IoResult write_read(std::span<const std::uint8_t> write_bytes,
@@ -49,6 +57,7 @@ class EspI2cEndpoint final {
 
   i2c_master_dev_handle_t handle_{};
   int transaction_timeout_ms_{};
+  std::uint8_t address_{};
 };
 
 /// Owns one ESP-IDF I2C master controller shared by statically composed target endpoints.

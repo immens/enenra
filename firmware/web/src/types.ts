@@ -242,6 +242,18 @@ export interface PlatformDiagnosticsResponse {
   };
 }
 
+export interface AmbientLightDiagnosticsResponse {
+  model: 'VEML7700';
+  state: 'disabled' | 'initializing' | 'operational' | 'unavailable';
+  identified: boolean;
+  device_id: number;
+  current: boolean;
+  sample: { lux: number; raw: number; saturated: boolean; age_ms: number } | null;
+  last_error: { status: string; context: string; operation: IoOperation; detail: number };
+  error_count: number;
+  last_failure: { error: AmbientLightDiagnosticsResponse['last_error']; age_ms: number } | null;
+}
+
 export interface MqttDiagnosticsResponse {
   enabled: boolean;
   state: 'disabled' | 'waiting_for_network' | 'connecting' | 'connected' | 'fault';

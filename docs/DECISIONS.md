@@ -269,6 +269,16 @@ Keep unresolved proposals with the open questions.
   freshness window. The 60-second application interval bounds I2C work while retaining the most recent
   eligible pressure through coalescing; it is a product pacing choice rather than a Bosch sampling limit.
 
+### Local ambient-light implementation boundary (DEC-174)
+
+The owner-selected VEML7700 is a build-selected local-system driver, not an environmental provider
+(`LIGHT-001` through `LIGHT-005`, `DEC-147`). First deliver diagnostic acquisition only. Use a fixed
+low-gain setting suitable for indoor device behavior and report saturation explicitly; do not silently
+turn it into an AQI capability or automatic-brightness setting. Environmental capacity/registration
+checks do not apply to this driver, but source exclusion, host tests, and reference auditing still do.
+The implementation follows current Vishay register/ID and conversion documentation rather than the
+older integer-lux/community bus wrapper. Final optics, range policy, and automatic dimming remain separate.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

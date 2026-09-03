@@ -51,6 +51,9 @@
 #include "platform/owner_password_crypto.h"
 #include "platform/posix_wall_clock_platform.h"
 #include "platform/project_nvs_partition.h"
+#if CONFIG_ENENRA_DRIVER_VEML7700
+#include "enenra/peripherals/veml7700.h"
+#endif
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 #include "platform/ssd1306_u8g2.h"
 #endif
@@ -1018,8 +1021,14 @@ struct StationRuntime {
   core::MaintenanceDiagnostic active_maintenance_diagnostic{};
   bool maintenance_diagnostics_dirty{true};
   bool maintenance_active{};
-#if CONFIG_ENENRA_OUTPUT_SSD1306
+#if CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_DRIVER_VEML7700
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
+#endif
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  EspI2cEndpoint light_endpoint{};
+  peripherals::Veml7700 light{};
+#endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
   Ssd1306U8g2Output ssd1306_output{};
 #endif
   core::ProviderProbeResult probe{};
@@ -2055,6 +2064,57 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
            static_cast<unsigned>(driver.capabilities().size()));
 }
 
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void initialize_local_peripherals(StationRuntime& runtime) noexcept {
+#if CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_DRIVER_VEML7700
+  if (runtime.system_bus.initialize()) {
+#if CONFIG_ENENRA_DRIVER_VEML7700
+    static_cast<void>(
+        runtime.system_bus.add_endpoint(profile::kVeml7700Endpoint, runtime.light_endpoint));
+#endif
+#if CONFIG_ENENRA_OUTPUT_SSD1306
+    static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
+                                                        profile::kSsd1306Endpoint, monotonic_ms()));
+#endif
+  } else {
+    ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
+             profile::kSystemI2cBusHardware.controller);
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  runtime.light.start(monotonic_ms());
+#endif
+#if !CONFIG_ENENRA_OUTPUT_SSD1306 && !CONFIG_ENENRA_DRIVER_VEML7700
+  static_cast<void>(runtime);
+#endif
+}
+
+// ESP-IDF logging macros expand to nested control flow that inflates this metric.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  if (now_ms < runtime.light.next_action_ms()) {
+    return;
+  }
+  const auto errors = runtime.light.snapshot().error_count;
+  runtime.light.service(runtime.light_endpoint, now_ms);
+  const auto& snapshot = runtime.light.snapshot();
+  web::publish_ambient_light(snapshot);
+  if (snapshot.error_count != errors) {
+    const auto status = core::to_string(snapshot.last_error.status);
+    const auto context = core::to_string(snapshot.last_error.context);
+    ESP_LOGW("veml7700",
+             "event=light.operation_failed status=%.*s context=%.*s detail=0x%08" PRIX32,
+             static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
+             context.data(), snapshot.last_error.detail);
+  }
+#else
+  static_cast<void>(runtime);
+  static_cast<void>(now_ms);
+#endif
+}
+
 [[nodiscard]] core::MonotonicTimeMs next_deadline(const StationRuntime& runtime) noexcept {
   core::MonotonicTimeMs deadline = runtime.driver_count == 0U
                                        ? core::monotonic_deadline_after(monotonic_ms(), 1'000U)
@@ -2065,6 +2125,9 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
   if (runtime.has_input_next_action) {
     deadline = std::min(deadline, runtime.input_next_action_ms);
   }
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  deadline = std::min(deadline, runtime.light.next_action_ms());
+#endif
   deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
@@ -2848,15 +2911,7 @@ void run_sensor_station() noexcept {
   if (!configuration_healthy) {
     runtime.rgb_output.set_system_faults({.storage = true}, monotonic_ms());
   }
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  if (runtime.system_bus.initialize()) {
-    static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
-                                                        profile::kSsd1306Endpoint, monotonic_ms()));
-  } else {
-    ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
-             profile::kSystemI2cBusHardware.controller);
-  }
-#endif
+  initialize_local_peripherals(runtime);
   const bool network_ready = initialize_network(runtime);
   if (!network_ready || !start_web_status(runtime, monotonic_ms())) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
@@ -2901,6 +2956,9 @@ void run_sensor_station() noexcept {
       if (runtime.network_started) {
         deadline = std::min(deadline, runtime.network_next_service_ms);
       }
+#if CONFIG_ENENRA_DRIVER_VEML7700
+      deadline = std::min(deadline, runtime.light.next_action_ms());
+#endif
       deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
@@ -2909,6 +2967,7 @@ void run_sensor_station() noexcept {
       const core::MonotonicTimeMs service_ms = monotonic_ms();
       service_configuration_mutation(runtime);
       service_network(runtime, service_ms);
+      service_ambient_light(runtime, service_ms);
       runtime.rgb_output.service(service_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       runtime.ssd1306_output.service(service_ms);
@@ -2926,6 +2985,7 @@ void run_sensor_station() noexcept {
     service_network(runtime, now_ms);
     service_inventory_control_request(runtime, now_ms);
     service_maintenance_request(runtime, now_ms);
+    service_ambient_light(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.service(now_ms);

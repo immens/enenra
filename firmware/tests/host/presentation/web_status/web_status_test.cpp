@@ -16,6 +16,7 @@
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/time/time_configuration.h"
 #include "enenra/weather/weather_configuration.h"
+#include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
@@ -617,6 +618,41 @@ TEST_CASE("system health JSON reports unavailable typed phases and bounded sink 
   Capture rejecting;
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_system_health_json(health, 0U, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE("LIGHT-004 diagnostics separates disabled, dark, saturated and unavailable samples") {
+  core::AmbientLightSnapshot value{};
+  Capture empty;
+  CHECK_EQ(web::stream_ambient_light_json(value, 100, sink(empty)), web::WebStatusApiStatus::ok);
+  CHECK_NE(empty.body.find("\"state\":\"disabled\""), std::string::npos);
+  CHECK_NE(empty.body.find("\"sample\":null"), std::string::npos);
+  value.state = core::AmbientLightState::operational;
+  value.identified = true;
+  value.has_sample = true;
+  value.sampled_ms = 100;
+  Capture dark;
+  CHECK_EQ(web::stream_ambient_light_json(value, 200, sink(dark)), web::WebStatusApiStatus::ok);
+  CHECK_NE(dark.body.find("\"current\":true"), std::string::npos);
+  CHECK_NE(dark.body.find("\"lux\":0"), std::string::npos);
+  value.saturated = true;
+  value.error_count = 1;
+  value.last_failure =
+      core::operation_error(core::OperationStatus::nack, core::OperationContext::measurement, 123);
+  Capture saturated;
+  CHECK_EQ(web::stream_ambient_light_json(value, 201, sink(saturated)),
+           web::WebStatusApiStatus::ok);
+  CHECK_NE(saturated.body.find("\"saturated\":true"), std::string::npos);
+  CHECK_NE(saturated.body.find("\"detail\":123"), std::string::npos);
+  value.state = core::AmbientLightState::unavailable;
+  Capture unavailable;
+  CHECK_EQ(web::stream_ambient_light_json(value, 202, sink(unavailable)),
+           web::WebStatusApiStatus::ok);
+  CHECK_NE(unavailable.body.find("\"current\":false"), std::string::npos);
+  CHECK_NE(unavailable.body.find("\"sample\":{\"lux\":0"), std::string::npos);
+  Capture rejecting;
+  rejecting.accepted_chunks = 0;
+  CHECK_EQ(web::stream_ambient_light_json(value, 203, sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
 }
 

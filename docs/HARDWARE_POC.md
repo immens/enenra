@@ -46,7 +46,7 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with the temporary SSD1306; VEML7700 is owner-reported connected but unsupported; RTC remains pending physical acceptance |
+| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with the temporary SSD1306 and positively identified VEML7700; RTC remains pending physical acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -81,7 +81,7 @@ pull-up/capacitance profile support that rate.
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
 | Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
-| VEML7700 endpoint | N/A | Expected address `0x10`; rate pending | Owner-reported connected; not yet probed, identified, or enabled |
+| VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback, and current ALS acquisition verified on 2026-09-03; no automatic-brightness policy |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
 GPIO15/GPIO7 are the accepted local-system pin assignment. The firmware instantiates I2C1 only when an
@@ -94,8 +94,9 @@ used because GPIO6 is already the environmental-sensor SCL.
 
 Any later ambient-light sensor also belongs on this local-system bus. It is a board/system peripheral for
 presentation behavior such as auto-dimming, not an environmental `ISensorDriver`, accepted-inventory
-device, canonical room metric source, evaluator input, or Weather dependency. No concrete light-sensor
-endpoint is selected or enabled yet.
+device, canonical room metric source, evaluator input, or Weather dependency. VEML7700 is selected under
+`LIGHT-001` through `LIGHT-005`; enabling it does not enable automatic brightness. The bare sensor and
+bus logic require at most 3.6 V; a breakout may use 5 V only if its own regulator/level interface permits it.
 
 ### Reserved project-data reset input
 
@@ -128,10 +129,11 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SHT45 module | Confirmed and positively identified as SHT4x | CRC-valid family serial and temperature/humidity responses verified at `0x44`; firmware deliberately reports family-level `SHT4x` because the serial cannot identify the accuracy variant |
 | Sensirion SGP41 | Identified and acquiring | Corrected SGP4x probe at `0x59`; accepted inventory matches 7/7. SGP41 is operational with both indices and SHT4x compensation; no acquisition errors through 159 seconds. Long-duration learning/stability remains unverified |
 
-The owner also reports the VEML7700 physically connected on the local-system bus. Unlike SGP41,
-it is not an environmental inventory member: its planned role is board-owned illuminance input for presentation
-behavior. The remaining unsupported modules require powered-bus verification in their implementation tasks; physical
-connection alone is not ACK, identity, electrical, or measurement evidence.
+The VEML7700 is positively identified and acquiring on the local-system bus. Unlike SGP41,
+it is not an environmental inventory member: its role is board-owned illuminance input for diagnostics and
+future presentation behavior. Live readings changed around 118–122 lx with zero transport errors in the initial
+six-minute observation; this is communication/acquisition evidence, not a calibrated photometric or final
+enclosure acceptance. Automatic brightness remains unimplemented.
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
 encode one temporary parallel resistance or require it to be remeasured after every module change. It

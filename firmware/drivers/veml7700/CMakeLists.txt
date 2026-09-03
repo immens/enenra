@@ -1,0 +1,11 @@
+set(ENENRA_DRIVER_ROLE "local_system")
+set(veml7700_source_directories)
+if(CONFIG_ENENRA_DRIVER_VEML7700)
+    list(APPEND veml7700_source_directories "veml7700")
+endif()
+idf_component_register(SRC_DIRS ${veml7700_source_directories} INCLUDE_DIRS "include" REQUIRES enenra_core)
+if(CONFIG_ENENRA_DRIVER_VEML7700)
+    set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
+    target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror -Wvla
+        -Wframe-larger-than=1024 -fno-exceptions -fno-rtti)
+endif()

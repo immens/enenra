@@ -1,0 +1,8 @@
+menu "VEML7700 local-system light sensor"
+    config ENENRA_DRIVER_VEML7700
+        bool "Enable VEML7700 ambient-light driver"
+        default y
+        help
+            Read board-owned illuminance on I2C1 for diagnostics. This is not an
+            environmental inventory member and does not control brightness yet.
+endmenu

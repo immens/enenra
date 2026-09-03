@@ -2,7 +2,7 @@
 
 Last updated: 2026-09-03
 
-Plan status: `SGP41-DRIVER-01` complete; next queued item is `VEML7700-LIGHT-01`.
+Plan status: `VEML7700-LIGHT-01` complete; `CORE-AFFINITY-01` next.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,7 +24,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| VEML7700-LIGHT-01 | `pending` | Add the connected VEML7700 as a build-selected local-system I2C1 peripheral with positive identity/communication evidence and bounded diagnostics; keep illuminance outside environmental inventory, canonical metrics, and assessment, then consume it only through an explicit presentation/automatic-brightness policy |
 | CORE-AFFINITY-01 | `pending` | Explicitly place the lifetime station/main task on CPU1 while retaining the ESP-IDF Wi-Fi task on CPU0; add no project/per-sensor tasks, leave other ESP-IDF service affinities at their pinned upstream defaults unless evidence requires a change, and verify the connected target under representative concurrent load |
 | CO2-ASC-POLICY-01 | `pending` | Define one fixed per-family ASC policy for SCD30 and SCD4x, retain readable ASC state in diagnostics, and verify initialization/restart behavior without adding FRC, a field-calibration wizard, owner calibration controls, or a metrological accuracy claim |
 | FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
@@ -34,12 +33,11 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
-## Next task packet
+## Task transition
 
-No task is in progress. Promote `VEML7700-LIGHT-01` when the owner continues; first assess official
-implementations and the accepted local-system/peripheral contract.
-
-The completed [SGP41 packet](docs/archive/SGP41_DRIVER_01_2026-09-03.md) retains dependency decisions and acceptance scope.
+No task is in progress. Prepare the bounded `CORE-AFFINITY-01` packet before implementation.
+The completed [VEML7700 packet](docs/archive/VEML7700_LIGHT_01_2026-09-03.md) and
+[SGP41 packet](docs/archive/SGP41_DRIVER_01_2026-09-03.md) retain dependency decisions and acceptance evidence.
 
 ## Blocked task summary: `REQ-I2C-01`
 

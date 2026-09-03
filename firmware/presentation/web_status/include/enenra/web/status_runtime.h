@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "enenra/auth/owner_auth.h"
+#include "enenra/core/ambient_light.h"
 #include "enenra/core/configuration.h"
 #include "enenra/core/driver_input.h"
 #include "enenra/core/inventory_diagnostics.h"
@@ -90,6 +91,9 @@ void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
 
 /// Replaces the latest secret-free bounded MQTT publisher diagnostics copy.
 void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexcept;
+
+/// Copies local-system light health/sample under the existing diagnostics lock; no device I/O.
+void publish_ambient_light(const core::AmbientLightSnapshot& snapshot) noexcept;
 
 /// Replaces the latest secret-free bounded network diagnostics copy.
 void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snapshot) noexcept;

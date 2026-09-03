@@ -72,3 +72,4 @@ CONFIG_ENENRA_DRIVER_SPS30=y
 # remains explicitly plaintext. Maintained release artifacts select HMAC protection through their
 # separate release configuration and provisioning procedure.
 # CONFIG_ENENRA_STORAGE_HMAC_PROTECTION is not set
+CONFIG_ENENRA_DRIVER_VEML7700=y

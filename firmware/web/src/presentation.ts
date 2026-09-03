@@ -1,4 +1,5 @@
 import type {
+  AmbientLightDiagnosticsResponse,
   AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
   InventoryDiagnosticsResponse, InventoryLoadStatus, InventoryReconciliationStatus, IoOperation,
   MaintenanceState, MaintenanceSubmissionState,
@@ -10,12 +11,16 @@ import type {
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
 
 type DiagnosticServiceState = SystemHealthResponse['status'] |
+  AmbientLightDiagnosticsResponse['state'] |
   MqttDiagnosticsResponse['state'] |
   NetworkDiagnosticsResponse['station']['state'] |
   WeatherResponse['state'];
 
 const diagnosticStateTones: Record<DiagnosticServiceState, DiagnosticStateTone> = {
   disabled: 'neutral',
+  initializing: 'progress',
+  operational: 'healthy',
+  unavailable: 'failure',
   healthy: 'healthy',
   connected: 'healthy',
   ready: 'healthy',
@@ -33,7 +38,15 @@ const diagnosticStateTones: Record<DiagnosticServiceState, DiagnosticStateTone> 
   provider_failed: 'failure',
 };
 
+const ambientLightStateLabels: Record<AmbientLightDiagnosticsResponse['state'], string> = {
+  disabled: 'Disabled', initializing: 'Initializing', operational: 'Operational', unavailable: 'Unavailable',
+};
+
+export const ambientLightStateLabel = (state: AmbientLightDiagnosticsResponse['state'] | undefined) =>
+  state === undefined ? 'Reading…' : ambientLightStateLabels[state];
+
 const tokenLabels: Record<string, string> = {
+  veml7700: 'VEML7700',
   ap: 'AP',
   bme280: 'BME280',
   bmp280: 'BMP280',

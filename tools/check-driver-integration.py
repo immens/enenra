@@ -86,6 +86,13 @@ def configured_integer(text: str, symbol: str) -> int | None:
     return int(match.group(1)) if match is not None else None
 
 
+def is_local_system(directory: Path) -> bool:
+    """Local peripherals have exclusion tests but never environmental capacity/registration."""
+    return 'set(ENENRA_DRIVER_ROLE "local_system")' in (
+        directory / "CMakeLists.txt"
+    ).read_text(encoding="utf-8")
+
+
 def main() -> int:
     args = parse_args()
     failures: list[str] = []
@@ -116,29 +123,33 @@ def main() -> int:
             if path.is_file() and path.suffix in SOURCE_SUFFIXES
         )
 
-        component_capacity_symbols = {
-            f"ENENRA_CAPACITY_{family}_{field}" for field in CAPACITY_FIELDS
-        }
-        expected_capacity_symbols.update(component_capacity_symbols)
-        declared_capacity_symbols.update(CAPACITY_RE.findall(kconfig))
-        for capacity_symbol in sorted(component_capacity_symbols):
-            declarations = re.findall(
-                rf"(?m)^\s*config\s+{re.escape(capacity_symbol)}\s*$", kconfig
-            )
-            if len(declarations) != 1:
-                fail(
-                    f"{kconfig_path.relative_to(ROOT)} must declare {capacity_symbol} exactly once",
-                    failures,
+        if not is_local_system(directory):
+            component_capacity_symbols = {
+                f"ENENRA_CAPACITY_{family}_{field}" for field in CAPACITY_FIELDS
+            }
+            expected_capacity_symbols.update(component_capacity_symbols)
+            declared_capacity_symbols.update(CAPACITY_RE.findall(kconfig))
+            for capacity_symbol in sorted(component_capacity_symbols):
+                declarations = re.findall(
+                    rf"(?m)^\s*config\s+{re.escape(capacity_symbol)}\s*$", kconfig
                 )
-            if capacity_symbol.endswith("_INVENTORY_DEVICES"):
-                continue
-            if f"CONFIG_{capacity_symbol}" not in production_text:
-                fail(
-                    f"{directory.relative_to(ROOT)} production sources must assert "
-                    f"CONFIG_{capacity_symbol}",
-                    failures,
-                )
+                if len(declarations) != 1:
+                    fail(
+                        f"{kconfig_path.relative_to(ROOT)} must declare {capacity_symbol} exactly once",
+                        failures,
+                    )
+                if capacity_symbol.endswith("_INVENTORY_DEVICES"):
+                    continue
+                if f"CONFIG_{capacity_symbol}" not in production_text:
+                    fail(
+                        f"{directory.relative_to(ROOT)} production sources must assert "
+                        f"CONFIG_{capacity_symbol}",
+                        failures,
+                    )
 
+        if is_local_system(directory):
+            if CAPACITY_RE.search(kconfig) or REGISTER_RE.search(production_text):
+                fail(f"{directory.name} must not contribute environmental capacity/providers", failures)
         if config_token not in cmake:
             fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
         if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
@@ -160,53 +171,54 @@ def main() -> int:
                 f"firmware/main/station/station_profile.h must conditionally profile {config_token}",
                 failures,
             )
-        if config_token not in SOURCE_PREFERENCES:
-            fail(
-                f"firmware/main/station/source_preferences.h must conditionally rank {config_token}",
-                failures,
-            )
-        source_ids = {
-            source_id
-            for source_id, capability in SOURCE_ID_RE.findall(production_text)
-            if capability in CAPABILITY_NAMES
-        }
-        if not source_ids:
-            fail(f"{directory.relative_to(ROOT)} must declare at least one source capability", failures)
-        for source_id in sorted(source_ids):
-            if SOURCE_PREFERENCES.count(f'"{source_id}"') != 1:
+        if not is_local_system(directory):
+            if config_token not in SOURCE_PREFERENCES:
                 fail(
-                    "firmware/main/station/source_preferences.h must contain "
-                    f"{source_id} exactly once",
+                    f"firmware/main/station/source_preferences.h must conditionally rank {config_token}",
                     failures,
                 )
+            source_ids = {
+                source_id
+                for source_id, capability in SOURCE_ID_RE.findall(production_text)
+                if capability in CAPABILITY_NAMES
+            }
+            if not source_ids:
+                fail(f"{directory.relative_to(ROOT)} must declare at least one source capability", failures)
+            for source_id in sorted(source_ids):
+                if SOURCE_PREFERENCES.count(f'"{source_id}"') != 1:
+                    fail(
+                        "firmware/main/station/source_preferences.h must contain "
+                        f"{source_id} exactly once",
+                        failures,
+                    )
 
-        registration_headers = sorted(
-            (directory / "include/enenra/sensors").glob("*_registration.h")
-        )
-        if len(registration_headers) != 1:
-            fail(
-                f"{directory.relative_to(ROOT)} must expose exactly one *_registration.h header",
-                failures,
+            registration_headers = sorted(
+                (directory / "include/enenra/sensors").glob("*_registration.h")
             )
-        else:
-            header = registration_headers[0]
-            header_text = header.read_text(encoding="utf-8")
-            register_functions = REGISTER_RE.findall(header_text)
-            include_name = header.relative_to(directory / "include").as_posix()
-            if len(register_functions) != 1:
-                fail(f"{header.relative_to(ROOT)} must declare one register_*_provider function", failures)
+            if len(registration_headers) != 1:
+                fail(
+                    f"{directory.relative_to(ROOT)} must expose exactly one *_registration.h header",
+                    failures,
+                )
             else:
-                if include_name not in STATION:
-                    fail(
-                        f"firmware/main/station/sensor_station.cpp must include {include_name}",
-                        failures,
-                    )
-                if register_functions[0] not in STATION:
-                    fail(
-                        "firmware/main/station/sensor_station.cpp must call "
-                        f"{register_functions[0]} for {config_token}",
-                        failures,
-                    )
+                header = registration_headers[0]
+                header_text = header.read_text(encoding="utf-8")
+                register_functions = REGISTER_RE.findall(header_text)
+                include_name = header.relative_to(directory / "include").as_posix()
+                if len(register_functions) != 1:
+                    fail(f"{header.relative_to(ROOT)} must declare one register_*_provider function", failures)
+                else:
+                    if include_name not in STATION:
+                        fail(
+                            f"firmware/main/station/sensor_station.cpp must include {include_name}",
+                            failures,
+                        )
+                    if register_functions[0] not in STATION:
+                        fail(
+                            "firmware/main/station/sensor_station.cpp must call "
+                            f"{register_functions[0]} for {config_token}",
+                            failures,
+                        )
 
         host_directory = FIRMWARE / "tests/host/drivers" / directory.name
         if not (host_directory / "CMakeLists.txt").is_file():
@@ -256,26 +268,27 @@ def main() -> int:
             if re.search(rf"(?m)^{re.escape(config_token)}=y$", no_sensors_config):
                 fail(f"no-sensors target config unexpectedly enables {config_token}", failures)
 
-            family = config.removeprefix("ENENRA_DRIVER_")
-            for field in CAPACITY_FIELDS:
-                symbol = f"ENENRA_CAPACITY_{family}_{field}"
-                default_value = configured_integer(default_config, symbol)
-                no_sensors_value = configured_integer(no_sensors_config, symbol)
-                if default_value is None:
-                    fail(f"default target config must define CONFIG_{symbol}", failures)
-                else:
-                    default_capacity_totals[field] += default_value
-                if no_sensors_value is None:
-                    fail(f"no-sensors target config must define CONFIG_{symbol}", failures)
-                else:
-                    no_sensors_capacity_totals[field] += no_sensors_value
-                    expected_no_sensors_value = 1 if field == "INVENTORY_DEVICES" else 0
-                    if no_sensors_value != expected_no_sensors_value:
-                        fail(
-                            f"no-sensors target config must set CONFIG_{symbol}="
-                            f"{expected_no_sensors_value}",
-                            failures,
-                        )
+            if not is_local_system(directory):
+                family = config.removeprefix("ENENRA_DRIVER_")
+                for field in CAPACITY_FIELDS:
+                    symbol = f"ENENRA_CAPACITY_{family}_{field}"
+                    default_value = configured_integer(default_config, symbol)
+                    no_sensors_value = configured_integer(no_sensors_config, symbol)
+                    if default_value is None:
+                        fail(f"default target config must define CONFIG_{symbol}", failures)
+                    else:
+                        default_capacity_totals[field] += default_value
+                    if no_sensors_value is None:
+                        fail(f"no-sensors target config must define CONFIG_{symbol}", failures)
+                    else:
+                        no_sensors_capacity_totals[field] += no_sensors_value
+                        expected_no_sensors_value = 1 if field == "INVENTORY_DEVICES" else 0
+                        if no_sensors_value != expected_no_sensors_value:
+                            fail(
+                                f"no-sensors target config must set CONFIG_{symbol}="
+                                f"{expected_no_sensors_value}",
+                                failures,
+                            )
 
             sources = sorted(
                 path.resolve().as_posix()

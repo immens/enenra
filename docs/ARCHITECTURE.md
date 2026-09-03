@@ -124,10 +124,14 @@ separate local-system bus for selected RTC, ambient-light, touch-input, and comp
 controllers expose the same relevant ESP32-S3 master capabilities; the numeric assignment preserves the
 already verified sensor wiring rather than expressing a hardware performance hierarchy.
 
-An ambient-light endpoint on I2C1 is a system peripheral used for presentation/device behavior. It does
-not implement `ISensorDriver`, enter accepted environmental inventory, publish a canonical room metric,
-or participate in the evaluator. Selecting its concrete model, rate, and dimming policy remains future
-work; this classification does not imply an enabled driver today.
+The optional `Veml7700` on I2C1 is a system peripheral, not an `ISensorDriver`, accepted environmental
+inventory member, canonical source, or evaluator input. Station composition owns its fixed lifecycle and
+`EspI2cEndpoint`; the endpoint exposes the existing portable `II2cBus` transport with address checking.
+The driver owns ID/configuration checks, one-second acquisition, conversion, saturation, and recovery.
+Its fixed `AmbientLightSnapshot` is copied under the existing Web diagnostics lock and projected through
+`GET /api/diagnostics/light`; HTTP never initiates I2C operations. Future display policy can consume the
+same presentation-neutral value. There is no history, MQTT metric, persistence, or automatic brightness.
+The local-system driver role retains linear build exclusion without environmental capacity contributions.
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
 not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for

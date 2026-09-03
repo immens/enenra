@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.101 |
+| Version | 0.102 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -166,7 +166,7 @@ canonical or derived metric
 | ARCH-004 | Disabling a sensor driver or the temporary OLED adapter shall exclude its implementation and inactive registrations from the configured firmware image where supported by the toolchain. RGB, history, network, Web, diagnostics, configuration, inventory, and the other current product services shall be mandatory and shall not expose functional inclusion settings. |
 | ARCH-005 | Firmware extensions shall be statically linked; the product shall not load executable modules at runtime. |
 | ARCH-006 | Runtime buffers, queues, registries, and histories shall have explicit finite bounds. |
-| ARCH-007 | Adding a sensor type shall require a driver provider, runtime driver, capability mapping, registry entry, build option, tests, and documentation; it shall not require sensor-specific changes to discovery orchestration, the scheduler, aggregator, evaluators, or UI. |
+| ARCH-007 | Adding an environmental sensor type shall require a driver provider, runtime driver, capability mapping, registry entry, build option, tests, and documentation; it shall not require sensor-specific changes to discovery orchestration, the scheduler, aggregator, evaluators, or UI. |
 | ARCH-008 | Product behavior shall not depend on an unbounded background task or unbounded dynamic allocation. |
 | ARCH-009 | Core, driver framework, device/capability/metric/evaluator registries, aggregator, pipeline infrastructure, and configuration framework shall be mandatory build components. |
 | ARCH-010 | Sensor drivers and the temporary OLED adapter shall be statically registered and removable from a build through ESP-IDF/Kconfig configuration. Runtime configuration shall not be represented as another product-module build matrix. |
@@ -212,6 +212,16 @@ canonical or derived metric
 | HW-015 | The PoC shall not require multiple physical instances of the same sensor model. Different supported models may coexist when their addresses and electrical requirements are compatible. |
 | HW-016 | The maintained ESP32-S3 profile shall assign general-purpose I2C controller 0 exclusively to the environmental-sensor bus and controller 1 exclusively to a physically separate local-system bus for selected RTC, ambient-light, touch-input, and comparable board-owned peripherals. The two roles shall use independent ESP-IDF bus handles and serialization/recovery domains; failure or blocking behavior on one physical bus shall not directly occupy the other controller. |
 | HW-017 | I2C controller number shall not imply one bus-wide speed class. Each selected endpoint shall define a supported SCL rate no greater than 400 kHz, and the bus electrical profile shall support its fastest enabled endpoint. The current sensor bus retains its 100 kHz default and SCD30-specific 50 kHz exception. The maintained local-system profile shall use I2C1 with SDA GPIO15 and SCL GPIO7; its temporary SSD1306-compatible endpoint shall use 400 kHz and its DS3231 endpoint shall use 100 kHz, while a selected touch endpoint may use up to 400 kHz only after the populated electrical profile passes that rate. The bus shall be instantiated only when at least one selected local-system peripheral owns its capacity and lifecycle requirements. |
+
+### 5.2.1 Local-system ambient light
+
+| ID | Requirement |
+|---|---|
+| LIGHT-001 | The maintained profile shall support the selected VEML7700 on I2C1 GPIO15/GPIO7, 7-bit address `0x10`, at 400 kHz with bounded transactions. Its positive `ENENRA_DRIVER_VEML7700` selection shall exclude the driver when disabled. This board peripheral shall not implement an environmental provider, enter accepted inventory, consume environmental capacities, or publish canonical/evaluator/history/MQTT room metrics. |
+| LIGHT-002 | Initialization shall read the documented device/address ID (`0xC481`), configure gain 1/4 and 100 ms integration with interrupts and power saving disabled, and verify configuration readback. ACK or a plausible light value alone shall not identify the device. Unknown IDs shall remain diagnostic without a permissive fallback. |
+| LIGHT-003 | Acquisition shall use fixed storage, no new task, and at most one bounded I2C transaction per service step. After a conservative 203 ms settling interval, read ALS once per second. Preserve fractional lux using the current Vishay resolution and low-gain high-light correction. Raw zero is valid darkness; full-scale is a saturated lower bound, not a communication or device failure. No adaptive range, calibration, filtering, history, or NVM writes are required by this profile. |
+| LIGHT-004 | Shared diagnostics shall expose disabled/initializing/operational/unavailable state, ID evidence, latest raw/lux sample and monotonic age, saturation, current error, and retained boot-lifetime last-failure/count evidence. A current sample requires operational state and age no greater than three seconds. Errors invalidate current availability without replacing the retained last sample by zero; retry device-local initialization every 30 seconds, without resetting either bus or an environmental sensor. |
+| LIGHT-005 | Web diagnostics shall render this peripheral separately from environmental devices, including explicit human labels and lux units. Absence/failure shall not change room assessment or RGB/OLED semantics. Automatic brightness and night-mode policy remain separately gated by `Q-UI-006`/`Q-CFG-002`; merely selecting the light driver shall not enable either behavior. |
 
 ### 5.3 Presentation hardware, USB, and indicators
 
@@ -1380,6 +1390,11 @@ paired canonical T/RH compensation, blackout and independent accuracy-limited le
 VOC-index/tVOC coexistence with independent NOx assessment (`SGP4X-001` through `SGP4X-008`, `DEC-171`).
 This acceptance does not claim runtime or target completion. `Q-SGP4X-001` is resolved by the nominal
 nine-second conditioning deadline and explicit late/failing-transition handling in `SGP4X-003`.
+
+Revision note (2026-09-03): version 0.102 adds diagnostic-only VEML7700 acquisition on the local-system
+bus (`LIGHT-001` through `LIGHT-005`, `DEC-174`). Positive identity, bounded sampling/retry, and shared
+light diagnostics remain separate from environmental inventory, metrics, and automatic-brightness policy.
+`ARCH-007` explicitly names environmental sensors to avoid imposing their provider contract on system peripherals.
 
 ## 16. Release baseline and traceability
 

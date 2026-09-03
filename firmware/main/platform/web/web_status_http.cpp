@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "enenra/platform/platform_diagnostics.h"
+#include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_control_api.h"
@@ -118,6 +119,7 @@ struct TargetState {
   weather::WeatherSnapshot latest_weather{};
   weather::WeatherSnapshot request_weather{};
   mqtt::PublisherDiagnostics latest_mqtt{};
+  core::AmbientLightSnapshot latest_light{};
   mqtt::PublisherDiagnostics request_mqtt{};
   network::NetworkDiagnosticsSnapshot latest_network{};
   network::NetworkDiagnosticsSnapshot request_network{};
@@ -1229,6 +1231,25 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t ambient_light_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  core::AmbientLightSnapshot snapshot{};
+  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    return send_temporarily_unavailable(request);
+  }
+  snapshot = state.latest_light;
+  give(state.system_health_mutex);
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  if (stream_ambient_light_json(snapshot, monotonic_ms(),
+                                {.context = request, .write = response_chunk}) !=
+      WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 [[nodiscard]] esp_err_t network_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   if (!copy_network(state, state.request_network)) {
@@ -1702,7 +1723,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 31U;
+  configuration.max_uri_handlers = 32U;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1725,7 +1746,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 31> routes{{
+  const std::array<httpd_uri_t, 32> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1778,6 +1799,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
       {.uri = "/api/diagnostics/mqtt",
        .method = HTTP_GET,
        .handler = mqtt_diagnostics_handler,
+       .user_ctx = &state},
+      {.uri = "/api/diagnostics/light",
+       .method = HTTP_GET,
+       .handler = ambient_light_handler,
        .user_ctx = &state},
       {.uri = "/api/diagnostics/network",
        .method = HTTP_GET,
@@ -2017,6 +2042,14 @@ void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexce
     return;
   }
   target_state.latest_mqtt = snapshot;
+  give(target_state.system_health_mutex);
+}
+
+void publish_ambient_light(const core::AmbientLightSnapshot& snapshot) noexcept {
+  if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
+    return;
+  }
+  target_state.latest_light = snapshot;
   give(target_state.system_health_mutex);
 }
 

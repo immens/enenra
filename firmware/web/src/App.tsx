@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
   fetchInventoryDiagnostics, fetchMaintenanceDiagnostics, fetchMqttDiagnostics,
+  fetchAmbientLightDiagnostics,
   fetchNetworkDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
@@ -15,6 +16,7 @@ import {
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
 import type {
+  AmbientLightDiagnosticsResponse,
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
   InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric, StationResponse,
@@ -88,6 +90,7 @@ export function App() {
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
   const [mqttDiagnostics, setMqttDiagnostics] = useState<MqttDiagnosticsResponse>();
+  const [lightDiagnostics, setLightDiagnostics] = useState<AmbientLightDiagnosticsResponse>();
   const [networkDiagnostics, setNetworkDiagnostics] = useState<NetworkDiagnosticsResponse>();
   const [systemTime, setSystemTime] = useState<SystemTimeResponse>();
   const [timeZoneCatalog, setTimeZoneCatalog] = useState<TimeZoneCatalogResponse>();
@@ -198,6 +201,8 @@ export function App() {
         if (stopped) return;
         const mqttResult = await settle(fetchMqttDiagnostics());
         if (stopped) return;
+        const lightResult = await settle(fetchAmbientLightDiagnostics());
+        if (stopped) return;
         const networkResult = await settle(fetchNetworkDiagnostics());
         if (stopped) return;
         const weatherResult = await settle(fetchWeather());
@@ -217,6 +222,11 @@ export function App() {
         }
         if (mqttResult.status === 'fulfilled' && mqttResult.value.value) {
           setMqttDiagnostics(mqttResult.value.value);
+        }
+        if (lightResult.status === 'fulfilled' && lightResult.value.value) {
+          setLightDiagnostics(lightResult.value.value);
+        } else {
+          setLightDiagnostics(undefined);
         }
         if (networkResult.status === 'fulfilled' && networkResult.value.value) {
           setNetworkDiagnostics(networkResult.value.value);
@@ -240,7 +250,7 @@ export function App() {
         if (maintenanceResult.status === 'fulfilled' && maintenanceResult.value.value) {
           setMaintenanceDiagnostics(maintenanceResult.value.value);
         }
-        const failures = [platformResult, mqttResult, networkResult, weatherResult, timeResult,
+        const failures = [platformResult, mqttResult, lightResult, networkResult, weatherResult, timeResult,
           eventResult, inputResult, inventoryResult, maintenanceResult]
           .filter((result) => result.status === 'rejected')
           .map((result) => result.status === 'rejected' && result.reason instanceof Error
@@ -505,6 +515,7 @@ export function App() {
     /> : <DiagnosticsView
       platform={platformDiagnostics}
       mqtt={mqttDiagnostics}
+      light={lightDiagnostics}
       network={networkDiagnostics}
       weather={weather}
       events={diagnosticEvents}

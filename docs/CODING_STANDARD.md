@@ -119,6 +119,10 @@ needed; review template/static-polymorphism use for duplicated code size.
 
 ## Build-time features
 
+Board-owned sensor drivers remain drivers for functional selection, but are not environmental providers.
+The explicit `local_system` role in `DRIVER_INTEGRATION.md` retains source-exclusion/host/reference checks
+without environmental capacity metadata, inventory slots, or registration functions.
+
 - Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family booleans and the
   temporary `ENENRA_OUTPUT_SSD1306` adapter. HMAC project-NVS protection is a separate security profile,
   not a functional module selector. Do not add a switch for a mandatory product service.

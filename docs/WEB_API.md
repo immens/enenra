@@ -58,6 +58,7 @@ and expose no secret or verifier state.
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
+| `GET /api/diagnostics/light` | Implemented | Public bounded VEML7700 local-system state, identity, retained raw/lux sample and age, saturation, current error, and boot-lifetime failure evidence. It uses `Cache-Control: no-store`, has no entity tag, and is separate from environmental inventory and metrics. |
 | `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
 | `GET /api/diagnostics/network` | Implemented | Public bounded station/captive state, accepted non-secret network name, usable IPv4 context, public device naming, reconnect/failure evidence, and dropped platform-event count. It uses `Cache-Control: no-store`, has no entity tag, and contains no passphrase, verifier, BSSID, or raw driver structure. |
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
@@ -316,6 +317,17 @@ its independent revision polling so stable storage/configuration/inventory fault
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
 
 ## Implemented MQTT diagnostics representation
+
+`GET /api/diagnostics/light` is a public, no-store, bounded local-system observation (`LIGHT-004`/`005`).
+It returns `model`, `state` (`disabled|initializing|operational|unavailable`), `identified`, numeric
+`device_id`, and `current`. Nullable `sample` contains fractional `lux`, 16-bit `raw`, `saturated`, and
+monotonic `age_ms`. Saturation is a lower-bound caveat, not failed acquisition. A retained sample is not
+current after a failure or after three seconds. Zero lux is darkness, not missing data.
+`last_error` and nullable `last_failure.error` contain the existing `status`, `context`, `operation`, and
+numeric `detail` vocabulary; `last_failure.age_ms` and saturating `error_count` survive recovery until
+reboot. The disabled build returns disabled/no sample, not a missing-inventory alarm. Reading this route
+does not trigger I2C, and the Web page uses its ordinary explicit-refresh diagnostic pass. No credentials,
+history, control, or persistence is exposed.
 
 `GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
 `last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and

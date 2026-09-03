@@ -1,4 +1,5 @@
 import type {
+  AmbientLightDiagnosticsResponse,
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MaintenanceDiagnosticsResponse,
   MqttDiagnosticsResponse, NetworkDiagnosticsResponse, PlatformDiagnosticsResponse, StationDevice,
@@ -8,6 +9,7 @@ import { InventoryControlPanel } from './InventoryControlPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import {
   authenticationAuthorityLabel, diagnosticStateTone, driverInputPurposeLabel,
+  ambientLightStateLabel,
   driverInputQualityPolicyLabel, driverInputRequirementLabel, driverInputStateLabel, driverStateLabel,
   identifierLabel, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
   inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel,
@@ -19,6 +21,7 @@ import {
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
   mqtt?: MqttDiagnosticsResponse;
+  light?: AmbientLightDiagnosticsResponse;
   network?: NetworkDiagnosticsResponse;
   weather?: WeatherResponse;
   events?: DiagnosticEventsResponse;
@@ -198,7 +201,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 };
 
 export function DiagnosticsView({
-  platform, mqtt, network, weather, events, driverInputs, inventory, maintenance, devices, system,
+  platform, mqtt, light, network, weather, events, driverInputs, inventory, maintenance, devices, system,
   time, error, loading, onRefresh, onInventoryRefresh, onMaintenanceRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
@@ -262,6 +265,29 @@ export function DiagnosticsView({
 
     {platform && <>
       <div class="diagnostics-summary">
+        <article class="diagnostic-panel">
+          <p class="eyebrow">Ambient light · VEML7700</p>
+          <strong class={`diagnostic-state ${diagnosticStateTone(light?.state)}`}>
+            {ambientLightStateLabel(light?.state)}
+          </strong>
+          <dl>
+            <div><dt>Illuminance</dt><dd>{light?.current && light.sample
+              ? `${light.sample.saturated ? '≥ ' : ''}${light.sample.lux.toFixed(1)} lx`
+              : 'No current sample'}</dd></div>
+            <div><dt>Identification</dt><dd>{light?.identified ? 'ID confirmed' : 'Not confirmed'}</dd></div>
+            {light?.sample && <>
+              <div><dt>Last sample</dt><dd>{interval(light.sample.age_ms)} ago · {light.sample.raw} counts</dd></div>
+              <div><dt>Range</dt><dd>{light.sample.saturated ? 'Saturated · lower bound' : 'Not saturated'}</dd></div>
+            </>}
+            <div><dt>Current error</dt><dd>{light ? identifierLabel(light.last_error.status) : 'Unavailable'}</dd></div>
+            <div><dt>Errors this boot</dt><dd>{light?.error_count ?? 'Unavailable'}</dd></div>
+            {light?.last_failure && <div><dt>Last failure</dt><dd>
+              {identifierLabel(light.last_failure.error.status)} · {identifierLabel(light.last_failure.error.context)} · {' '}
+              {ioOperationLabel(light.last_failure.error.operation)} · {interval(light.last_failure.age_ms)} ago
+            </dd></div>}
+          </dl>
+          <p class="field-help">System peripheral only. Automatic brightness is not enabled.</p>
+        </article>
         <article class="diagnostic-panel">
           <p class="eyebrow">System</p>
           <strong class={`diagnostic-state ${diagnosticStateTone(system?.status)}`}>

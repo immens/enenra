@@ -40,6 +40,14 @@ inline constexpr I2cBusHardwareProfile kSystemI2cBusHardware{
     .enable_internal_pullups = CONFIG_ENENRA_SYSTEM_I2C_INTERNAL_PULLUPS,
 };
 
+#if CONFIG_ENENRA_DRIVER_VEML7700
+inline constexpr I2cEndpointProfile kVeml7700Endpoint{
+    .address = 0x10,
+    .scl_speed_hz = 400'000,
+    .transaction_timeout_ms = kDefaultTransactionTimeoutMs,
+};
+#endif
+
 #if CONFIG_ENENRA_OUTPUT_SSD1306
 inline constexpr I2cEndpointProfile kSsd1306Endpoint{
     .address = 0x3C,
