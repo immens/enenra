@@ -326,6 +326,17 @@ struct HighRecoveryBoundaries {
   return index < profile.factor_actions.size() ? profile.factor_actions[index] : ActionId::none;
 }
 
+[[nodiscard]] bool factor_enabled(const AttentionProfile& profile, const FactorId factor) noexcept {
+  return action_for_factor(profile, factor) != ActionId::none;
+}
+
+[[nodiscard]] ObservedCondition participating_condition(
+    const AttentionProfile& profile, const ObservedCondition classified) noexcept {
+  return classified.factor == FactorId::none || factor_enabled(profile, classified.factor)
+             ? classified
+             : ObservedCondition{ConditionLevel::good, FactorId::none};
+}
+
 }  // namespace
 
 ConditionResult AttentionEvaluator::non_current_result(HysteresisTracker& tracker,
@@ -488,33 +499,44 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
   snapshot.profile_generation = profile_generation_;
   snapshot.base_factory_version = kAttentionFactoryProfileVersion;
   snapshot.profile_modified = !attention_profile_is_factory(profile_);
-  snapshot.co2 = domains_.co2_enabled ? evaluate_co2(inputs.carbon_dioxide, now_ms)
-                                      : ConditionResult{.quality = MetricQuality::unavailable,
-                                                        .reason = QualityReason::input_unavailable};
-  snapshot.particulate = domains_.particulate_enabled
+  const bool co2_enabled =
+      domains_.co2_enabled && factor_enabled(profile_, FactorId::carbon_dioxide);
+  const bool particulate_enabled =
+      domains_.particulate_enabled &&
+      (factor_enabled(profile_, FactorId::pm2_5) || factor_enabled(profile_, FactorId::pm10));
+  const bool voc_enabled =
+      domains_.voc_enabled &&
+      ((domains_.voc_index_enabled && factor_enabled(profile_, FactorId::voc_index)) ||
+       (domains_.tvoc_enabled && factor_enabled(profile_, FactorId::tvoc)));
+  const bool comfort_enabled =
+      domains_.comfort_enabled && (factor_enabled(profile_, FactorId::temperature_low) ||
+                                   factor_enabled(profile_, FactorId::temperature_high) ||
+                                   factor_enabled(profile_, FactorId::humidity_low) ||
+                                   factor_enabled(profile_, FactorId::humidity_high));
+  const bool nox_enabled = domains_.nox_enabled && factor_enabled(profile_, FactorId::nox_index);
+  snapshot.co2 = co2_enabled ? evaluate_co2(inputs.carbon_dioxide, now_ms)
+                             : ConditionResult{.quality = MetricQuality::unavailable,
+                                               .reason = QualityReason::input_unavailable};
+  snapshot.particulate = particulate_enabled
                              ? evaluate_particulate(inputs, now_ms)
                              : ConditionResult{.quality = MetricQuality::unavailable,
                                                .reason = QualityReason::input_unavailable};
-  snapshot.voc = domains_.voc_enabled ? evaluate_voc(inputs, now_ms)
-                                      : ConditionResult{.quality = MetricQuality::unavailable,
-                                                        .reason = QualityReason::input_unavailable};
-  snapshot.comfort = domains_.comfort_enabled
-                         ? evaluate_comfort(inputs, now_ms)
-                         : ConditionResult{.quality = MetricQuality::unavailable,
-                                           .reason = QualityReason::input_unavailable};
+  snapshot.voc = voc_enabled ? evaluate_voc(inputs, now_ms)
+                             : ConditionResult{.quality = MetricQuality::unavailable,
+                                               .reason = QualityReason::input_unavailable};
+  snapshot.comfort = comfort_enabled ? evaluate_comfort(inputs, now_ms)
+                                     : ConditionResult{.quality = MetricQuality::unavailable,
+                                                       .reason = QualityReason::input_unavailable};
 
   snapshot.nox =
-      domains_.nox_enabled
-          ? evaluate_unsigned_gas(inputs.nox_index, CapabilityId::nox_index, FactorId::nox_index,
-                                  profile_.nox_index, profile_.recovery_margin.nox_index,
-                                  nox_tracker_, now_ms)
-          : ConditionResult{};
+      nox_enabled ? evaluate_unsigned_gas(inputs.nox_index, CapabilityId::nox_index,
+                                          FactorId::nox_index, profile_.nox_index,
+                                          profile_.recovery_margin.nox_index, nox_tracker_, now_ms)
+                  : ConditionResult{};
   const std::array<const ConditionResult*, 5> enabled_conditions{
-      domains_.co2_enabled ? &snapshot.co2 : nullptr,
-      domains_.particulate_enabled ? &snapshot.particulate : nullptr,
-      domains_.voc_enabled ? &snapshot.voc : nullptr,
-      domains_.comfort_enabled ? &snapshot.comfort : nullptr,
-      domains_.nox_enabled ? &snapshot.nox : nullptr,
+      co2_enabled ? &snapshot.co2 : nullptr, particulate_enabled ? &snapshot.particulate : nullptr,
+      voc_enabled ? &snapshot.voc : nullptr, comfort_enabled ? &snapshot.comfort : nullptr,
+      nox_enabled ? &snapshot.nox : nullptr,
   };
   const ConditionSummary summary = summarize_conditions(profile_, enabled_conditions);
   snapshot.overall = overall_condition(summary);
@@ -675,16 +697,28 @@ void AttentionEvaluator::reset_state() noexcept {
   last_snapshot_.profile_generation = profile_generation_;
   last_snapshot_.base_factory_version = kAttentionFactoryProfileVersion;
   last_snapshot_.profile_modified = !attention_profile_is_factory(profile_);
+  // This presentation metadata changes only with the profile, not with every measurement.
+  last_snapshot_.excluded_factor_mask = 0U;
+  for (std::size_t index = 0U; index < profile_.factor_actions.size(); ++index) {
+    if (profile_.factor_actions[index] == ActionId::none) {
+      last_snapshot_.excluded_factor_mask |= static_cast<std::uint16_t>(1U << index);
+    }
+  }
 }
 
 ConditionResult AttentionEvaluator::evaluate_voc(const AttentionInputs& inputs,
                                                  const MonotonicTimeMs now_ms) noexcept {
-  const bool index_current = inputs.voc_index.has_value && is_current(inputs.voc_index.quality);
-  const bool tvoc_current = inputs.total_volatile_organic_compounds.has_value &&
+  const bool index_enabled =
+      domains_.voc_index_enabled && factor_enabled(profile_, FactorId::voc_index);
+  const bool tvoc_enabled = domains_.tvoc_enabled && factor_enabled(profile_, FactorId::tvoc);
+  const bool index_current =
+      index_enabled && inputs.voc_index.has_value && is_current(inputs.voc_index.quality);
+  const bool tvoc_current = tvoc_enabled && inputs.total_volatile_organic_compounds.has_value &&
                             is_current(inputs.total_volatile_organic_compounds.quality);
   // Preserve non-current evidence from the last selected input, including an index-only topology.
   const bool use_index =
-      index_current || (!tvoc_current && selected_voc_capability_ == CapabilityId::voc_index);
+      index_enabled && (index_current || !tvoc_enabled ||
+                        (!tvoc_current && selected_voc_capability_ == CapabilityId::voc_index));
   const CapabilityId capability =
       use_index ? CapabilityId::voc_index : CapabilityId::total_volatile_organic_compounds;
   if (selected_voc_capability_ != capability) {
@@ -802,12 +836,18 @@ ConditionResult AttentionEvaluator::evaluate_particulate_metric(
 
 ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& inputs,
                                                          const MonotonicTimeMs now_ms) noexcept {
-  const ConditionResult pm2_5 = evaluate_particulate_metric(
-      inputs.pm2_5, CapabilityId::pm_mass_concentration_2_5, FactorId::pm2_5,
-      profile_.recovery_margin.pm2_5, pm2_5_window_, pm2_5_tracker_, now_ms);
-  const ConditionResult pm10 = evaluate_particulate_metric(
-      inputs.pm10, CapabilityId::pm_mass_concentration_10, FactorId::pm10,
-      profile_.recovery_margin.pm10, pm10_window_, pm10_tracker_, now_ms);
+  const bool pm2_5_enabled = factor_enabled(profile_, FactorId::pm2_5);
+  const bool pm10_enabled = factor_enabled(profile_, FactorId::pm10);
+  const ConditionResult pm2_5 =
+      pm2_5_enabled ? evaluate_particulate_metric(
+                          inputs.pm2_5, CapabilityId::pm_mass_concentration_2_5, FactorId::pm2_5,
+                          profile_.recovery_margin.pm2_5, pm2_5_window_, pm2_5_tracker_, now_ms)
+                    : ConditionResult{};
+  const ConditionResult pm10 =
+      pm10_enabled ? evaluate_particulate_metric(
+                         inputs.pm10, CapabilityId::pm_mass_concentration_10, FactorId::pm10,
+                         profile_.recovery_margin.pm10, pm10_window_, pm10_tracker_, now_ms)
+                   : ConditionResult{};
   const bool pm2_5_current = is_current(pm2_5.quality) && pm2_5.has_level;
   const bool pm10_current = is_current(pm10.quality) && pm10.has_level;
   const CapabilityMask contributors = pm2_5.contributor_mask | pm10.contributor_mask;
@@ -831,7 +871,7 @@ ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& 
 
   ConditionResult result = *selected;
   result.contributor_mask = contributors;
-  if (!pm2_5_current || !pm10_current) {
+  if ((pm2_5_enabled && !pm2_5_current) || (pm10_enabled && !pm10_current)) {
     result.quality = MetricQuality::degraded;
     result.reason = QualityReason::partial_inputs;
   } else if (pm2_5.quality == MetricQuality::degraded || pm10.quality == MetricQuality::degraded) {
@@ -916,7 +956,8 @@ ConditionResult AttentionEvaluator::evaluate_temperature(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ObservedCondition classified = classify_temperature(value, profile_.temperature);
+  const ObservedCondition classified =
+      participating_condition(profile_, classify_temperature(value, profile_.temperature));
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (temperature_tracker_.has_committed() &&
@@ -971,7 +1012,8 @@ ConditionResult AttentionEvaluator::evaluate_humidity(const Metric& metric,
   }
 
   const float value = metric.value.float32_value;
-  const ObservedCondition classified = classify_humidity(value, profile_.relative_humidity);
+  const ObservedCondition classified =
+      participating_condition(profile_, classify_humidity(value, profile_.relative_humidity));
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (humidity_tracker_.has_committed() &&
@@ -1003,8 +1045,14 @@ ConditionResult AttentionEvaluator::evaluate_humidity(const Metric& metric,
 
 ConditionResult AttentionEvaluator::evaluate_comfort(const AttentionInputs& inputs,
                                                      const MonotonicTimeMs now_ms) noexcept {
-  const ConditionResult temperature_result = evaluate_temperature(inputs.temperature, now_ms);
-  const ConditionResult humidity_result = evaluate_humidity(inputs.relative_humidity, now_ms);
+  const bool temperature_enabled = factor_enabled(profile_, FactorId::temperature_low) ||
+                                   factor_enabled(profile_, FactorId::temperature_high);
+  const bool humidity_enabled = factor_enabled(profile_, FactorId::humidity_low) ||
+                                factor_enabled(profile_, FactorId::humidity_high);
+  const ConditionResult temperature_result =
+      temperature_enabled ? evaluate_temperature(inputs.temperature, now_ms) : ConditionResult{};
+  const ConditionResult humidity_result =
+      humidity_enabled ? evaluate_humidity(inputs.relative_humidity, now_ms) : ConditionResult{};
   const bool temperature_current =
       is_current(temperature_result.quality) && temperature_result.has_level;
   const bool humidity_current = is_current(humidity_result.quality) && humidity_result.has_level;
@@ -1031,7 +1079,7 @@ ConditionResult AttentionEvaluator::evaluate_comfort(const AttentionInputs& inpu
 
   ConditionResult result = *selected;
   result.contributor_mask = contributors;
-  if (!temperature_current || !humidity_current) {
+  if ((temperature_enabled && !temperature_current) || (humidity_enabled && !humidity_current)) {
     result.quality = MetricQuality::degraded;
     result.reason = QualityReason::partial_inputs;
   } else if (temperature_result.quality == MetricQuality::degraded ||

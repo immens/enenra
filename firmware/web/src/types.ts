@@ -66,6 +66,7 @@ export interface StationResponse {
       base_factory_version: number;
       configuration_generation: number;
       modified: boolean;
+      excluded_factors: AttentionFactor[];
     };
     factor: StationAttentionFactor;
     action: AttentionAction;

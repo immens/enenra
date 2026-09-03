@@ -2718,6 +2718,8 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
           capability_available(runtime.expected_capabilities, core::CapabilityId::nox_index),
       .voc_index_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::voc_index),
+      .tvoc_enabled = capability_available(runtime.expected_capabilities,
+                                           core::CapabilityId::total_volatile_organic_compounds),
   });
 
   const core::DriverInputGraphResult input_graph = runtime.input_graph.build();

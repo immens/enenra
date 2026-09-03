@@ -461,10 +461,13 @@ export function App() {
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
+    {(!station?.attention || !station.attention.overall.available || station.attention.action !== 'none') &&
     <section class="recommendation">
-      <span>{station?.attention?.action_text ?? 'Waiting for the first complete station model.'}</span>
+      <span>{!station?.attention ? 'Waiting for the first complete station model.'
+        : station.attention.overall.available ? station.attention.action_text
+        : 'Room condition is unavailable for the participating factors.'}</span>
       <small>{attentionFactorLabel(station?.attention?.factor)}</small>
-    </section>
+    </section>}
 
     {weather && <WeatherPanel weather={weather} />}
 

@@ -230,7 +230,9 @@ request, and creates no second runtime cache or retry loop. Manual coordinates a
 configuration when captive access has no upstream Internet. One mandatory `system_location` component owns
 those WGS84 coordinates and the human label independently from every consumer. The firmware weather service alone owns
 Forecast pacing, transport, parsing, retry, freshness, and the volatile snapshot. Its current/hourly time
-axis is UTC; presentation converts it through the system zone. The provider receives coordinates but no
+axis is UTC; presentation converts it through the system zone. The provider receives coordinates and the
+refresh-start UTC observation. Its explicit hourly range starts strictly at the next whole UTC hour and
+contains six points; it is not shifted by later Web polls. The provider receives no
 system-zone policy because the compact contract has no daily aggregation. Sunrise/sunset is not weather
 provider/cache state: a future presentation or night-mode need may use a separate local astronomical
 derivation from the shared coordinates and UTC date even when weather is disabled or unavailable.
@@ -483,6 +485,15 @@ hysteresis candidates before the next evaluation. It does not change canonical m
 enablement, source preference, or driver state. An unrelated configuration commit advances the diagnostic
 configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
 byte-exact default and restore source.
+Under `DEC-176`, `none` in the existing factor-action table excludes assessment as well as advice; otherwise
+the fixed factory-compatible action accompanies assessment. No duplicate participation storage or migration
+is needed. This masks assessed factors, not topology or canonical data. Deliberately excluded PM/comfort
+inputs do not count as missing coverage; high/low comfort sides remain independent. A domain with no
+participating factors is omitted, and all-excluded overall is unavailable. VOC selection also respects
+accepted Index/tVOC topology and factor participation. The snapshot includes a ten-bit exclusion mask,
+projected as typed factor IDs for diagnostics/configuration. Under `DEC-177`, Web Status omits profile
+disclosure and hides the recommendation panel for an available assessment with action `none`; it retains
+actual advice and independent loading, unavailable-assessment, and system-health feedback.
 Factory version 2 adds VOC/NOx bands, recovery margins, and factors; configuration schema 8 rejects older
 stored layouts rather than migrating them during development. VOC assessment uses current VOC Index, falling
 back to current tVOC without double counting. Switching those capabilities clears its transition candidate

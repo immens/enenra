@@ -74,6 +74,8 @@ struct AttentionProfile {
   std::uint16_t worsening_dwell_seconds{};
   std::uint16_t recovery_dwell_seconds{};
   std::array<FactorId, kAttentionFactorCount> factor_order{};
+  /// Fixed canonical factor order: none excludes assessment; otherwise the factory action enables
+  /// it.
   std::array<ActionId, kAttentionFactorCount> factor_actions{};
   friend constexpr bool operator==(const AttentionProfile&, const AttentionProfile&) = default;
 };

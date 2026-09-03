@@ -121,6 +121,7 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
   ForecastRequest request{};
   request.latitude_e6 = configuration_.latitude_e6;
   request.longitude_e6 = configuration_.longitude_e6;
+  request.reference_utc_seconds = wall_clock.utc_unix_seconds;
   if (!provider_->start(request)) {
     schedule_failure({.status = ProviderResultStatus::busy}, now_ms);
     return;

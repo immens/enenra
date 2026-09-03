@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -13,6 +14,20 @@ namespace enenra::weather {
 namespace {
 
 constexpr std::size_t kMaximumFieldNameBytes = 40U;
+constexpr std::int64_t kHourSeconds = 3'600;
+constexpr std::int64_t kForecastSpanSeconds =
+    static_cast<std::int64_t>(kForecastHourCount) * kHourSeconds;
+
+[[nodiscard]] bool format_utc_hour(const std::int64_t seconds,
+                                   std::array<char, 17>& output) noexcept {
+  if (seconds < 0 || seconds > std::numeric_limits<std::time_t>::max()) {
+    return false;
+  }
+  const auto timestamp = static_cast<std::time_t>(seconds);
+  std::tm calendar{};
+  return gmtime_r(&timestamp, &calendar) != nullptr &&
+         std::strftime(output.data(), output.size(), "%Y-%m-%dT%H:%M", &calendar) == 16U;
+}
 
 [[nodiscard]] bool field_name(json::Reader& reader,
                               std::array<std::uint8_t, kMaximumFieldNameBytes>& storage,
@@ -252,10 +267,20 @@ OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& reques
   if (request.latitude_e6 < -90 * location::kCoordinateScale ||
       request.latitude_e6 > 90 * location::kCoordinateScale ||
       request.longitude_e6 < -180 * location::kCoordinateScale ||
-      request.longitude_e6 > 180 * location::kCoordinateScale) {
+      request.longitude_e6 > 180 * location::kCoordinateScale ||
+      request.reference_utc_seconds < 0 ||
+      request.reference_utc_seconds >
+          std::numeric_limits<std::int64_t>::max() - kForecastSpanSeconds) {
     return OpenMeteoCodecStatus::invalid_request;
   }
   output = {};
+  const std::int64_t first_hour = (request.reference_utc_seconds / kHourSeconds + 1) * kHourSeconds;
+  std::array<char, 17> start_hour{};
+  std::array<char, 17> end_hour{};
+  if (!format_utc_hour(first_hour, start_hour) ||
+      !format_utc_hour(first_hour + kForecastSpanSeconds - kHourSeconds, end_hour)) {
+    return OpenMeteoCodecStatus::invalid_request;
+  }
   constexpr char format[] =
       "https://api.open-meteo.com/v1/forecast?latitude=%s%lld.%06lld&longitude=%s%lld.%06lld"
       "&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,"
@@ -264,7 +289,7 @@ OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& reques
       "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code"
       "&temperature_unit=celsius"
       "&wind_speed_unit=kmh&precipitation_unit=mm&timeformat=unixtime"
-      "&forecast_hours=6";
+      "&start_hour=%s&end_hour=%s";
   const auto absolute = [](const std::int32_t value) {
     return value < 0 ? -static_cast<std::int64_t>(value) : static_cast<std::int64_t>(value);
   };
@@ -276,7 +301,8 @@ OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& reques
                                     static_cast<long long>(latitude % location::kCoordinateScale),
                                     request.longitude_e6 < 0 ? "-" : "",
                                     static_cast<long long>(longitude / location::kCoordinateScale),
-                                    static_cast<long long>(longitude % location::kCoordinateScale));
+                                    static_cast<long long>(longitude % location::kCoordinateScale),
+                                    start_hour.data(), end_hour.data());
   if (written <= 0 || static_cast<std::size_t>(written) >= output.bytes.size()) {
     return OpenMeteoCodecStatus::capacity_exceeded;
   }

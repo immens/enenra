@@ -4,47 +4,42 @@ Last updated: 2026-09-03
 
 Stage: phase 7 implementation
 
-Completed: `CORE-AFFINITY-01`. No implementation task is currently in progress.
+Completed: `WEB-STATUS-NOISE-01`. Deployment is deferred to the next batch by owner request.
 
 ## Current outcome
 
-- SRS 0.103 / `DEC-175`: existing station/main is CPU1/priority 6; HTTP and MQTT are CPU0/5;
-  TCP/IP is CPU0/18. Wi-Fi, default event loop, esp_timer, and mDNS retain CPU0/SDK priorities.
-  Other SDK tasks are unchanged. Future GUI is assigned CPU1/4 but not implemented.
-- No new task, stack, queue, scheduler, or dependency. SDK configuration and native task APIs own
-  placement; generated profile checks guard the accepted values.
-- `/api/diagnostics/platform` exposes HTTP execution and completed-window station execution:
-  runtime affinity, observed core, and effective priority. This is not CPU utilization.
-- Seven environmental drivers, VEML7700, temporary OLED, MQTT/weather, and configuration schema 8
-  remain intact. Ordinary app-only flash preserved NVS and accepted inventory generation 2.
+- SRS 0.105 / `DEC-177`: Web Status no longer announces a custom profile or lists excluded factors.
+  An available assessment with action `none` has no recommendation panel. Actual advice, loading,
+  unavailable-assessment feedback, system-health alerts, and metric tiles remain visible.
+- The condition uses typed API fields, not English text. Profile diagnostic/configuration metadata,
+  factor participation, acquisition, OLED/RGB, storage, and network behavior are unchanged. Removed the
+  obsolete disclosure CSS without adding a dependency, request, MCU state, or recurring work.
+- The preceding input grouping, next-hour weather range, and assessment-participation changes remain
+  intact. Tailwind/daisyUI migration stays separate; the current Preact/CSS stack is retained.
 
 ## Validation
 
-- Clean `./tools/check.sh full` passes: normal/sanitized hosts (33 executables), formatting and
-  policy/tool checks, Clang-Tidy, protected target, reproducible Web, and default/no-sensors graphs.
-- Ordinary/protected images: 1,373,600 / 1,382,304 bytes (+736 each). No-sensors: 1,275,904 bytes.
-  Web assets unchanged at 63,075 bytes.
-- Live build `Sep 3 2026 14:18:12`, ELF digest verified at 12 seconds uptime.
-  HTTP reports affinity/core/priority 0/0/5; station reports 1/1/6.
-- Two 90-second runs with three bounded Web clients complete 306 JSON requests without failures.
-  At four minutes all seven sensors are operational with zero acquisition errors this boot; light
-  is current, MQTT has no disconnect/publication errors, and weather has completed HTTP 200.
-- Separate steady windows: maximum station pass 50–67 ms, lateness 32–33 ms. Minimum remaining
-  internal heap/station stack/HTTP stack: 33.4% / 41.0% / 43.1%, above the 25% requirement.
-- Startup includes a 751 ms pass and 1,078 ms lateness around the initial weather request.
-  This is not evidence that pinning removes service blocking or proves long-term stability.
-- Context audit passes. No host-network changes, saved-setting mutations, or NVS erase by the agent.
+- `./tools/check-web-assets.sh`: type check and byte-identical double build passed; embedded Web
+  63,221 bytes, down 94 bytes from the preceding delivery.
+- `./tools/check.sh full`: passed from generated-output cleanup through normal/sanitized host tests,
+  static/format/policy checks, protected target, deterministic Web, and fresh driver/OLED target profiles.
+  Ordinary/protected/no-sensors images: 1,379,648 / 1,388,336 / 1,281,952 bytes (each down 96 bytes).
+- Browser QA used synthetic local fixtures, not private deployment data. Default/custom no-action,
+  actual advice, starting, unavailable assessment, and hardware mismatch behaved as required.
+  Desktop 1280 px and narrow 390 px checks showed no horizontal overflow; metrics and independent
+  hardware warnings remained visible without the recommendation panel. Temporary server/tab stopped
+  and viewport override reset. Context audit passed with no duplicate prose or broken active links.
+- No target access, settings mutation, NVS erase, reset, or flash occurred in this task. The last
+  verified running image remains build `Sep 3 2026 15:22:37`, ELF digest matched at 12.6 seconds uptime.
 
-Detailed [affinity evidence](docs/archive/CORE_AFFINITY_01_2026-09-03.md) records the official-component
-gate, baseline limitations, and traceability. Prior [VEML7700 evidence](docs/archive/VEML7700_LIGHT_01_2026-09-03.md)
-retains the local-light boundary.
+Previous [delivery evidence](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) retains the prior
+flash and profile-restoration proof; [affinity evidence](docs/archive/CORE_AFFINITY_01_2026-09-03.md)
+retains CPU placement/load limitations.
 
 ## Limits and exact next action
 
-Discuss and define the fixed per-family CO2 ASC policy (`CO2-ASC-POLICY-01`) before implementation;
-do not add FRC, owner calibration controls, or an outdoor calibration wizard.
-
-Before final GUI acceptance, isolate weather/DNS/TLS timing under repeatable conditions and settle
-`Q-NFR-006`. Weather HTTPS still runs in the station service; no worker is authorized merely by
-affinity or the startup spike. Final display/RTC, light optics and automatic brightness, long-duration
+Include this Web change in the next owner-authorized flash batch; it is not yet on the device. Next
+planned discussion is the fixed per-family CO2 ASC policy (`CO2-ASC-POLICY-01`), without FRC or a wizard.
+Before final GUI acceptance, characterize weather/DNS/TLS timing and settle `Q-NFR-006`; affinity does
+not authorize a weather worker. Final display/RTC, light optics and automatic brightness, long-duration
 sensor stability, `Q-HW-005`/`008`, release provisioning, and the 72-hour run remain open.

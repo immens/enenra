@@ -41,6 +41,8 @@ struct AttentionDomains {
   bool nox_enabled{false};
   /// Expected VOC contributor before the first current sample; supplied by accepted topology.
   bool voc_index_enabled{false};
+  /// Accepted tVOC capability, independent of current data and expert factor participation.
+  bool tvoc_enabled{true};
   friend constexpr bool operator==(const AttentionDomains&, const AttentionDomains&) = default;
 };
 
@@ -55,6 +57,8 @@ struct AttentionSnapshot {
   ActionId primary_action{ActionId::none};
   MonotonicTimeMs evaluated_at_ms{};
   std::uint64_t profile_generation{};
+  /// Bits use attention_factor_index(), never the configurable factor priority permutation.
+  std::uint16_t excluded_factor_mask{};
   std::uint8_t base_factory_version{kAttentionFactoryProfileVersion};
   bool profile_modified{};
   BoundedVector<Metric, 8> derived_metrics{};

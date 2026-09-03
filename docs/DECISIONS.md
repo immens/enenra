@@ -225,6 +225,8 @@ Keep unresolved proposals with the open questions.
 | DEC-171 | Promote SGP40/SGP41 as one fixed-storage SGP4x family using the official pinned Sensirion Gas Index Algorithm. Publish VOC Index and, only on SGP41, NOx Index as distinct 1-500 index capabilities, never ppb. Keep lifecycle initializing only through conditioning/blackout; subsequently retain independent 1.5-hour VOC and six-hour NOx accuracy caveats without marking hardware failed. Use paired current canonical T/RH in measurement commands or both manufacturer defaults, with truthful staged-versus-physical application evidence. Prefer current VOC Index over tVOC in Room condition; retain tVOC fallback and separate NOx assessment. | The manufacturer event-control bands (VOC 150/250/400, NOx 20/150/300) are accepted product response anchors, not health/AQI/GO IAQS classifications. SGP30, SGP40/41, and coexistence remain supported by one compiled firmware without double counting. One missed sample does not reset learning; full recovery does. State persistence remains excluded by DEC-087. Q-SGP4X-001 is resolved: nominal nine-second conditioning reserves margin below the ten-second maximum; late servicing or a failed transition attempts immediate local heater-off before recovery, without claiming a hardware deadline guarantee. Protocol-only manufacturer HAL adaptation and the exact dependency revision/fitness review are recorded in firmware/drivers/sgp4x/README.md. |
 | DEC-172 | Preserve 24 hours of five-minute volatile history when adding VOC/NOx Index. Increase the nine-metric ring from 31.5 to 40.5 KiB and its complete construction guard from 36 to 48 KiB. Retain static PSRAM ownership, existing quality/gap semantics, and no measurement writes to flash. | Owner accepted the additional 9 KiB rather than shortening retention; the guard includes headroom for fixed hot metadata. Implements `HIST-003`, `HIST-005`, `TEST-028`, and `SGP4X-008`. |
 | DEC-173 | Extend Room condition with current VOC Index before tVOC fallback and an independent topology-enabled NOx condition. Equal-level order is PM2.5, PM10, CO2, NOx Index, VOC Index, tVOC, then existing comfort factors. VOC uses the existing source-reduction action; NOx advises reducing combustion sources and ventilating if outdoor conditions allow. Extend the existing expert profile with index bands and recovery margins; retain common 30/120-second factory dwell and zero additional index recovery offset by default. Reset VOC transition state when changing between index and concentration so unrelated units never inherit a candidate. | Owner accepted Q-SGP4X-002. Use existing evaluator, codec, and Web controls, not a new framework or persistence stream. A missing optional source is not double-counted or converted into an environmental alarm. Factory generation changes without legacy migration during development. |
+| DEC-176 | Expert profile checkboxes control factor participation, not recommendation-only muting. `none` in the compact fixed action table excludes both assessment and advice; the only other valid value includes the factor with its factory-compatible action. Exclusions never hide canonical measurements, history, compensation, or hardware health. Open-Meteo hourly data uses an explicit six-point UTC range beginning at the next whole hour after refresh start. | Prevent contradictory `FAIR` plus `No action needed`, preserve independent high/low and PM/VOC fallback semantics, avoid duplicate enablement storage, and keep weather tiles stable and future-facing between refreshes. |
+| DEC-177 | Keep profile identity/modification/exclusion metadata available through diagnostics and configuration, but do not announce a custom profile on Web Status. Omit the recommendation panel when the available assessment has action `none`; retain real advice, loading/unavailable feedback, and independent system-health warnings. | Owner-requested reduction of Status-page noise. This supersedes only `DEC-176`'s disclosure placement, not factor participation, API data, assessment, or hardware-health behavior. |
 
 ### Comparative MQTT evidence for DEC-146
 
@@ -303,6 +305,23 @@ releases its lock before rendering or DMA waits. Rendering/driver/buffer details
 Weather's asynchronous HTTPS client is currently progressed by the station task; it therefore remains
 on CPU1. Validate service latency under actual weather requests before proposing another worker. Affinity
 is neither a promised fix for sensor NACKs nor a whole-device/per-core CPU utilization measurement.
+
+### Assessment participation and future weather hours (DEC-176)
+
+The owner replaces recommendation-only suppression with factor participation (`AQI-019`). `none` in
+the existing fixed factor-action table now excludes the factor from assessment as well as advice;
+its only other allowed value enables assessment with the factory-compatible action. This avoids a
+redundant second toggle/table and needs neither a storage-layout change nor a migration. High/low comfort
+factors remain independent. Excluded inputs are not missing inputs, all-excluded assessment is unavailable,
+and canonical measurements/history/compensation/device health stay unchanged. Exclusions remain available
+as diagnostic/configuration metadata; `DEC-177` removes their notice from the Web Status page.
+This supersedes the recommendation-only semantics of `DEC-156`, not inventory-owned topology.
+
+Weather keeps six records and one cache. The official [Open-Meteo Forecast parameters](https://open-meteo.com/en/docs)
+define `forecast_hours` relative to the inclusive current hour. Use explicit UTC `start_hour`/`end_hour`
+instead, from the next whole hour after refresh start through five hours later. Standard UTC calendar
+formatting handles date rollover without a project calendar implementation. Acquisition freshness still
+starts when the response completes; an hour crossing during transfer does not silently relabel cached data.
 
 ## Explicitly not resolved by the chats
 

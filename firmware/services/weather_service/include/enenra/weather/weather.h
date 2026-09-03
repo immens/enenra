@@ -103,6 +103,8 @@ struct WeatherData {
 struct ForecastRequest {
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
+  /// Valid wall-clock observation at refresh start; forecast begins at the following UTC hour.
+  std::int64_t reference_utc_seconds{};
 };
 
 struct ProviderResult {

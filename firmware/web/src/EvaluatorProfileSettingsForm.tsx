@@ -213,7 +213,7 @@ export function EvaluatorProfileSettingsForm({
     clearResult();
   };
 
-  const toggleAction = (factor: AttentionFactor, enabled: boolean) => {
+  const toggleFactor = (factor: AttentionFactor, enabled: boolean) => {
     const index = factorIndex(factor);
     setDraft((current) => {
       if (current === undefined) return current;
@@ -392,11 +392,12 @@ export function EvaluatorProfileSettingsForm({
       </fieldset>
 
       <fieldset class="evaluator-actions">
-        <legend>Recommendations</legend>
-        <p>Each factor can use only its compatible typed recommendation or no recommendation.</p>
+        <legend>Include in room-condition assessment</legend>
+        <p>Unchecked factors do not affect condition levels or recommendations. Their readings, history,
+          compensation, and hardware diagnostics remain active. High and low limits are independent.</p>
         {factors.map((factor, index) => <label class="checkbox-field" key={factor}>
           <input type="checkbox" checked={draft.factor_actions[index] !== 'none'}
-            disabled={disabled} onChange={(event) => toggleAction(factor, event.currentTarget.checked)} />
+            disabled={disabled} onChange={(event) => toggleFactor(factor, event.currentTarget.checked)} />
           <span><strong>{attentionFactorLabel(factor)}</strong><small>
             {attentionActionLabel(factoryActions[factor])}</small></span>
         </label>)}

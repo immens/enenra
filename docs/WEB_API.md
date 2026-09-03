@@ -94,6 +94,13 @@ changes independently of `sensor.state_changed`, `sensor.failed`, or `inventory.
 Measurement samples, repeated ordinary acquisition failures below a lifecycle transition, and raw
 competing values do not enter this ring.
 
+### Status assessment presentation
+
+The Status client does not display profile modification/exclusion metadata. It omits the recommendation
+panel when `attention.overall.available` is true and `attention.action` is `none`, without hiding loading,
+unavailable assessment, or independent system-health warnings. API profile metadata and action values are
+unchanged (`DEC-177`); visibility is decided from typed fields, not the English recommendation text.
+
 ### Driver-input diagnostics representation
 
 `GET /api/diagnostics/driver-inputs` returns an explicit `starting` state with an empty array until the
@@ -159,7 +166,7 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `state` | `"starting"` when no complete model is published, otherwise `"ready"`. |
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
-| `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`). |
+| `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
 | `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
@@ -242,7 +249,8 @@ The increasing arrays are `good/fair/poor` upper boundaries. Temperature and RH 
 CO2/PM2.5/PM10/TVOC/temperature/RH/VOC Index/NOx Index. Index thresholds are whole points from 1 through 499,
 leaving all four levels reachable inside the source domain 1-500. Index recovery margins must also keep
 `good_upper - margin >= 1`. Both indices use the common dwell settings; their factory recovery margins are zero.
-`factor_actions` uses the fixed canonical factor order shown by the factory
+`factor_actions` uses `none` to exclude a factor from both assessment and advice, or the factor's only
+compatible factory action to enable both. It is not a recommendation-only mute. The table uses the fixed canonical factor order shown by the factory
 `factor_order` above, independently of the active priority permutation. The parser requires every field exactly
 once and validates the complete object under `AQI-019`; persisted codec bytes are not a Web contract.
 
@@ -262,7 +270,7 @@ reading order on every viewport. The persistent unset-password action navigates 
 authorization region rather than merely switching to an already visible Settings page.
 
 Expert disclosure also reveals one evaluator-profile editor. Threshold groups, PM window/dwell, recovery
-margins, factor priority, and compatible recommendation enablement remain one browser draft and one authorized
+margins, factor priority, and factor participation remain one browser draft and one authorized
 mutation. Restore factory values selects the exact `default` object and uses the same transaction; it is not a
 second reset endpoint.
 
@@ -822,7 +830,9 @@ and a nullable next-action deadline.
 
 Current values cover weather code, air/apparent/dew-point temperature, relative humidity, precipitation, wind
 speed/direction/gusts, and visibility. Forecast contains at most six UTC hourly records for weather code,
-air temperature, precipitation probability, and precipitation amount.
+air temperature, precipitation probability, and precipitation amount. A successful forecast contains exactly
+six points from the next whole UTC hour after refresh start through five hours later. Acquisition timestamps
+still identify response completion; a transfer crossing an hour boundary does not re-anchor the requested range.
 Fresh and stale numeric values remain visible with an explicit freshness label; expired/unavailable current
 values are JSON `null`, while expired/unavailable forecast arrays are empty. The
 bundled status page polls this route independently at low cadence, formats UTC hours using the snapshot's

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.103 |
+| Version | 0.105 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -657,7 +657,7 @@ human-facing concept is **Room condition**; its technical capability remains `ov
 | AQI-002 | The product shall not calculate or label its station-owned result as AQI, IAQI, GO IAQS, a WHO guideline result, an exposure limit, a safety score, or a regulatory-compliance result. It shall provide an ordinal `overall_attention`, presented to people as Room condition, derived from independent domain assessments. |
 | AQI-003 | The profile shall use exactly the ordered condition levels `good`, `fair`, `poor`, and `very_poor`, where `good < fair < poor < very_poor` for deterministic comparison. These labels describe only the station-owned Room condition and domain attention states, not categories from a formal named index, external guideline, or certified health classification. |
 | AQI-004 | The initial derived catalog shall contain the outputs in the table below. Each output shall retain its evaluator profile version, evaluation time, quality/reason, and contributing metric provenance according to section 7.2. |
-| AQI-005 | `overall_attention` shall be the worst current level among the enabled domain assessments. It shall not average levels or hide a poor domain behind good domains. |
+| AQI-005 | `overall_attention` shall be the worst current level among the topology-enabled domain assessments after applying expert factor participation under `AQI-019`. It shall not average levels or hide a poor participating factor behind good factors. |
 | AQI-006 | `dominant_factor` shall identify the factor responsible for `overall_attention`. The factory profile shall resolve equal-level ties in this order: `pm2_5`, `pm10`, `carbon_dioxide`, `nox_index`, `voc_index`, `tvoc`, `humidity_high`, `humidity_low`, `temperature_high`, `temperature_low`; one active profile may replace it only with the complete validated permutation defined by `AQI-019`. If all current domain assessments are `good`, the factor shall be `none`. |
 | AQI-007 | `equivalent_carbon_dioxide`, atmospheric pressure, PM1.0, PM4.0, particle-number concentrations, and typical particle size shall remain informational and shall not determine `indoor_attention_v1`. Equivalent CO2 shall never substitute for measured `carbon_dioxide`. |
 | AQI-008 | Input quality and freshness shall propagate as defined below. Loss or degradation of data shall never be converted into a worse environmental condition level merely to attract attention. |
@@ -739,7 +739,19 @@ product may activate one validated persisted profile derived from that factory g
 | AQI-016 | `particulate_condition` may use either PM2.5 or PM10 when only one is current, and `comfort_condition` may use either temperature or relative humidity when only one is current. Such a partial domain result shall have quality `degraded` with reason `partial_inputs`; if no domain input is current, that domain shall be unavailable. |
 | AQI-017 | `overall_attention` shall be current when at least one enabled domain condition is current. If another domain required by the active product profile is unavailable/stale/invalid, or any contributing current domain is degraded, the overall output shall be `degraded` with an appropriate coverage/input reason while retaining the worst level from current domains. A domain intentionally disabled by the build profile shall not count as missing. If no domain is current, overall attention shall be unavailable. |
 | AQI-018 | The factory profile shall use the mapping below whenever `overall_attention` is `fair`, `poor`, or `very_poor`; `good` shall map to `none`. An active profile override shall map only to registered typed action IDs and shall preserve mandatory outdoor-air caveats and non-reliance constraints. The level conveys urgency, while the selected action ID remains stable for the published generation. Presentation shall not add emergency, medical, or regulatory claims. |
-| AQI-019 | One active evaluator-profile generation may override factory thresholds, bounded windows, dwell/hysteresis/recovery values, deterministic factor order, and factor-to-action mappings through expert configuration. The complete candidate shall be coherently validated and transactionally committed or rejected as one generation. Thresholds shall be finite and inside the canonical capability's physical domain, strictly ordered within each band family, and compatible with the configured recovery margin. PM window selection is limited to 60, 180, or 300 one-second buckets inside the fixed 300-bucket capacity. Worsening and recovery dwell are whole seconds from 0 through 3600. Factor order is one complete permutation of the ten non-`none` factors. Each factor maps only to `none` or its registered factory-compatible typed action, preserving mandatory caveats. It shall not change capability units/identity, sensor-domain validation, metric quality/device health semantics, build-time source preference, or product non-reliance constraints. Applying or restoring a profile is live and clears only evaluator windows and transition candidates; it neither restarts the device nor persists transient evaluator state. The current active profile identity, base factory version, configuration generation, and modified/default state shall be diagnostic and restorable to the exact factory profile. |
+| AQI-019 | One active evaluator-profile generation may override factory thresholds, bounded windows, dwell/hysteresis/recovery values, deterministic factor order, and factor participation through expert configuration. The complete candidate shall be coherently validated and transactionally committed or rejected as one generation. Thresholds shall be finite and inside the canonical capability's physical domain, strictly ordered within each band family, and compatible with the configured recovery margin. PM window selection is limited to 60, 180, or 300 one-second buckets inside the fixed 300-bucket capacity. Worsening and recovery dwell are whole seconds from 0 through 3600. Factor order is one complete permutation of the ten non-`none` factors. The fixed factor-action table permits only `none` (exclude that factor from assessment and advice) or its registered factory-compatible action (include both), preserving mandatory caveats. It shall not change capability units/identity, sensor-domain validation, metric quality/device health semantics, build-time source preference, or product non-reliance constraints. Applying or restoring a profile is live and clears only evaluator windows and transition candidates; it neither restarts the device nor persists transient evaluator state. The current active profile identity, base factory version, configuration generation, modified/default state, and excluded factors shall be diagnostic and restorable to the exact factory profile. |
+
+Factor exclusion is not a missing measurement: a deliberately excluded PM or comfort input does not
+make its remaining domain partial. High and low temperature/humidity factors are independent; an excluded
+side contributes no elevated condition, while the enabled side retains its bands and hysteresis. A fully
+excluded domain is omitted from overall coverage. If every domain is excluded, no overall level is available;
+the result shall not claim `good`. VOC selection prefers an enabled current VOC Index, then enabled current
+tVOC, without double counting; accepted-topology availability remains distinct from these preferences.
+Canonical readings, compensation, history, and hardware-health reporting are unaffected. Profile identity,
+modification state, and excluded factors remain diagnostic/configuration metadata; the Web Status page
+shall not display a custom-profile notice. When an assessment is available and its action is `none`,
+Status shall omit the recommendation panel instead of displaying `No action needed`. Loading,
+unavailable-assessment feedback, and independent system-health warnings shall remain visible.
 
 | Dominant factor | Action ID | Default English presentation text |
 |---|---|---|
@@ -975,6 +987,12 @@ The logical initialization order is:
 | WTHR-010 | The service shall observe shared station-network/IP availability and `TIME-002` wall-clock validity and shall not start a Forecast request until both prerequisites are usable. It shall distinguish `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, and `provider_failed` behavior in its bounded state projection. DNS, connection, TLS, HTTP, parsing, rate-limit, and provider failures shall remain weather/provider results and shall not falsely change the shared station-network state. |
 | WTHR-011 | Every surface that displays Open-Meteo data shall provide provider attribution. Web shall expose a visible link labeled at least “Weather data by Open-Meteo.com”; a space-constrained physical summary may use the provider name while a local About/system surface provides the complete attribution. The adapter shall use only the provider's free non-commercial profile with no paid API key in the maintained project configuration. |
 | WTHR-012 | A project source or development-binary release may contain the compiled, default-disabled adapter without initiating provider traffic. Before any public release, the project shall review the then-current provider terms, attribution, and endpoint policy. A distributor of assembled devices or kits shall not represent the hosted free non-commercial endpoint as included commercial service without separate permission/subscription or a compatible self-hosted/replacement provider. The project license grants no access rights to weather services. |
+
+The six-hour range is anchored to the valid UTC wall-clock observation at refresh start: the first record
+is the next whole UTC hour, strictly after that observation, followed by five hourly records. For example,
+a refresh at 10:30 requests 11:00 through 16:00; one starting exactly at 10:00 also starts at 11:00.
+That range remains attached to the cached acquisition, not shifted on each presentation poll. Network
+completion time remains the acquisition/freshness timestamp and can cross an hour boundary independently.
 
 ## 12. Security and privacy
 
@@ -1400,6 +1418,13 @@ light diagnostics remain separate from environmental inventory, metrics, and aut
 Revision note (2026-09-03): version 0.103 accepts `ARCH-028` and `DEC-175` task placement with a
 lower-priority future GUI on CPU1. Task diagnostics report actual observed core/priority and configured
 runtime affinity without claiming per-core CPU utilization or final display timing acceptance.
+
+Revision note (2026-09-03): version 0.104 / `DEC-176` replaces recommendation-only suppression with
+expert factor participation while preserving canonical data and hardware health. It also anchors exactly
+six cached hourly weather records strictly after refresh start rather than including the current hour.
+
+Revision note (2026-09-03): version 0.105 / `DEC-177` removes custom-profile disclosure from Web Status
+and omits its no-action recommendation panel, without changing assessment or diagnostic metadata.
 
 ## 16. Release baseline and traceability
 

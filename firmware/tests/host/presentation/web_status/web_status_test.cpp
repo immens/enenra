@@ -458,6 +458,8 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   model.attention.profile_generation = 7U;
   model.attention.base_factory_version = 1U;
   model.attention.profile_modified = true;
+  model.attention.excluded_factor_mask =
+      1U << core::attention_factor_index(core::FactorId::humidity_high);
   core::DriverIdentity identity{
       .driver_type = "fake",
       .manufacturer = "Test \"Lab\"",
@@ -500,7 +502,8 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   CHECK(capture.body.find("\"action\":\"cool_room\"") != std::string::npos);
   CHECK(capture.body.find("\"profile\":{\"id\":\"indoor_attention_v1\","
                           "\"base_factory_version\":1,\"configuration_generation\":7,"
-                          "\"modified\":true}") != std::string::npos);
+                          "\"modified\":true,\"excluded_factors\":[\"humidity_high\"]}") !=
+        std::string::npos);
   CHECK(capture.body.find("Test \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("\"acquisition_error_count\":7") != std::string::npos);
   CHECK(capture.body.find("\"last_acquisition_error\":{\"status\":\"timeout\","

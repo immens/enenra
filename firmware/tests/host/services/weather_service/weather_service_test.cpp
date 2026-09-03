@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -121,11 +122,59 @@ TEST_CASE("Open-Meteo URL is bounded and requests only the compact forecast prof
   weather::ForecastUrl url{};
   CHECK(weather::build_open_meteo_forecast_url(request, url) == weather::OpenMeteoCodecStatus::ok);
   CHECK(url.view().find("latitude=-0.500000") != std::string_view::npos);
-  CHECK(url.view().find("forecast_hours=6") != std::string_view::npos);
+  CHECK(url.view().find("forecast_hours=") == std::string_view::npos);
   CHECK(url.view().find("relative_humidity_2m,dew_point_2m") != std::string_view::npos);
   CHECK(url.view().find("wind_direction_10m,wind_gusts_10m,visibility") != std::string_view::npos);
   CHECK(url.view().find("daily=") == std::string_view::npos);
   CHECK(url.view().find("minutely_15=") == std::string_view::npos);
+}
+
+TEST_CASE("WTHR-007 forecast begins strictly next hour and spans exactly six UTC points") {
+  struct Case {
+    std::int64_t reference;
+    std::string_view range;
+  };
+  constexpr std::array<Case, 6> cases{{
+      {37'800, "&start_hour=1970-01-01T11:00&end_hour=1970-01-01T16:00"},
+      {36'000, "&start_hour=1970-01-01T11:00&end_hour=1970-01-01T16:00"},
+      {86'399, "&start_hour=1970-01-02T00:00&end_hour=1970-01-02T05:00"},
+      {951'782'399, "&start_hour=2000-02-29T00:00&end_hour=2000-02-29T05:00"},
+      {951'868'799, "&start_hour=2000-03-01T00:00&end_hour=2000-03-01T05:00"},
+      {1'798'761'599, "&start_hour=2027-01-01T00:00&end_hour=2027-01-01T05:00"},
+  }};
+  weather::ForecastUrl url{};
+  for (const Case& test : cases) {
+    CAPTURE(test.reference);
+    const weather::ForecastRequest request{.latitude_e6 = -90'000'000,
+                                           .longitude_e6 = -180'000'000,
+                                           .reference_utc_seconds = test.reference};
+    CHECK_EQ(weather::build_open_meteo_forecast_url(request, url),
+             weather::OpenMeteoCodecStatus::ok);
+    CHECK(url.view().ends_with(test.range));
+  }
+  for (const std::int64_t invalid : {-1LL, std::numeric_limits<long long>::max()}) {
+    CHECK_EQ(weather::build_open_meteo_forecast_url({.reference_utc_seconds = invalid}, url),
+             weather::OpenMeteoCodecStatus::invalid_request);
+  }
+}
+
+TEST_CASE("WTHR-007 range uses refresh-start clock while freshness uses successful completion") {
+  FakeProvider provider;
+  weather::WeatherStorage storage;
+  weather::WeatherService service{provider, storage};
+  CHECK(service.apply_configuration(enabled_configuration(), 1U));
+  auto clock = valid_clock(1U);
+  clock.utc_unix_seconds = 39'599;
+  service.service(1U, true, clock);
+  CHECK(provider.pending);
+  CHECK_EQ(provider.last_request.reference_utc_seconds, 39'599);
+  provider.result = successful_result();
+  provider.complete = true;
+  clock.utc_unix_seconds = 39'601;
+  service.service(2'001U, true, clock);
+  CHECK_EQ(provider.last_request.reference_utc_seconds, 39'599);
+  CHECK_EQ(service.snapshot(3'001U).acquired_utc_seconds, 39'601);
+  CHECK_EQ(service.snapshot(3'001U).age_ms, 1'000U);
 }
 
 TEST_CASE("weather settings consume the shared system location") {

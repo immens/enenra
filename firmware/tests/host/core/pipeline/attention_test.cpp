@@ -356,8 +356,132 @@ TEST_CASE("attention evaluator consumes one validated custom profile generation"
 
   const AttentionSnapshot tied = evaluator.evaluate(inputs(1'300.0F, 29.0F, 40.0F), 2U);
   CHECK_EQ(tied.overall.level, ConditionLevel::poor);
-  CHECK_EQ(tied.dominant_factor, FactorId::temperature_high);
-  CHECK_EQ(tied.primary_action, ActionId::none);
+  CHECK_EQ(tied.dominant_factor, FactorId::carbon_dioxide);
+  CHECK_EQ(tied.primary_action, ActionId::improve_ventilation_if_outdoor_air_allows);
+}
+
+TEST_CASE("AQI-019 excluded comfort sides do not determine condition or hide the opposite side") {
+  constexpr std::array<FactorId, 4> factors{FactorId::humidity_high, FactorId::humidity_low,
+                                            FactorId::temperature_high, FactorId::temperature_low};
+  for (const FactorId factor : factors) {
+    CAPTURE(factor);
+    AttentionEvaluator evaluator;
+    AttentionProfile profile = kFactoryAttentionProfile;
+    profile.worsening_dwell_seconds = 0U;
+    profile.factor_actions[attention_factor_index(factor)] = ActionId::none;
+    evaluator.configure_profile(profile, 12U);
+    auto sample = inputs(700.0F,
+                         factor == FactorId::temperature_high  ? 35.0F
+                         : factor == FactorId::temperature_low ? 5.0F
+                                                               : 21.0F,
+                         factor == FactorId::humidity_high  ? 80.0F
+                         : factor == FactorId::humidity_low ? 10.0F
+                                                            : 40.0F);
+    const auto ignored = evaluator.evaluate(sample, 0U);
+    CHECK_EQ(ignored.overall.level, ConditionLevel::good);
+    CHECK_EQ(ignored.overall.quality, MetricQuality::valid);
+    CHECK_EQ(ignored.dominant_factor, FactorId::none);
+    CHECK_EQ(ignored.primary_action, ActionId::none);
+    CHECK_EQ(ignored.excluded_factor_mask, 1U << attention_factor_index(factor));
+    CHECK(ignored.profile_modified);
+    // The canonical observation is neither clamped nor rewritten by evaluator preferences.
+    CHECK_EQ(sample.relative_humidity.value.float32_value, factor == FactorId::humidity_high ? 80.0F
+                                                           : factor == FactorId::humidity_low
+                                                               ? 10.0F
+                                                               : 40.0F);
+
+    const auto opposite = inputs(700.0F,
+                                 factor == FactorId::temperature_high  ? 5.0F
+                                 : factor == FactorId::temperature_low ? 35.0F
+                                                                       : 21.0F,
+                                 factor == FactorId::humidity_high  ? 10.0F
+                                 : factor == FactorId::humidity_low ? 80.0F
+                                                                    : 40.0F);
+    CHECK_EQ(evaluator.evaluate(opposite, 1U).overall.level, ConditionLevel::very_poor);
+    evaluator.configure_profile(kFactoryAttentionProfile, 13U);
+    const auto restored = evaluator.evaluate(sample, 2U);
+    CHECK_EQ(restored.dominant_factor, factor);
+    CHECK_NE(restored.primary_action, ActionId::none);
+    CHECK_EQ(restored.excluded_factor_mask, 0U);
+    CHECK_FALSE(restored.profile_modified);
+  }
+}
+
+TEST_CASE("AQI-019 intentional exclusions are not missing inputs and do not manufacture GOOD") {
+  AttentionEvaluator evaluator;
+  auto profile = kFactoryAttentionProfile;
+  for (const FactorId factor :
+       {FactorId::humidity_high, FactorId::humidity_low, FactorId::carbon_dioxide}) {
+    profile.factor_actions[attention_factor_index(factor)] = ActionId::none;
+  }
+  evaluator.configure_profile(profile, 1U);
+  auto sample = inputs(700.0F);
+  sample.carbon_dioxide = unavailable(CapabilityId::carbon_dioxide);
+  sample.relative_humidity = unavailable(CapabilityId::relative_humidity);
+  const auto partial = evaluator.evaluate(sample, 0U);
+  CHECK_EQ(partial.overall.level, ConditionLevel::good);
+  CHECK_EQ(partial.overall.quality, MetricQuality::valid);
+  CHECK_EQ(partial.comfort.contributor_mask,
+           enenra::core::capability_bit(CapabilityId::temperature));
+  CHECK_FALSE(partial.co2.has_level);
+
+  profile.factor_actions.fill(ActionId::none);
+  evaluator.configure_profile(profile, 2U);
+  const auto excluded = evaluator.evaluate(sample, 1U);
+  CHECK_FALSE(excluded.overall.has_level);
+  CHECK_EQ(excluded.overall.quality, MetricQuality::unavailable);
+  CHECK_EQ(excluded.overall.contributor_mask, 0U);
+  CHECK_EQ(excluded.excluded_factor_mask, (1U << enenra::core::kAttentionFactorCount) - 1U);
+
+  evaluator.configure_profile(kFactoryAttentionProfile, 3U);
+  CHECK_EQ(evaluator.evaluate(sample, 2U).overall.quality, MetricQuality::degraded);
+}
+
+TEST_CASE("AQI-019 excluded PM2.5 leaves PM10 assessed without false partial coverage") {
+  AttentionEvaluator evaluator({.particulate_enabled = true});
+  auto profile = kFactoryAttentionProfile;
+  profile.particulate_window_seconds = 60U;
+  profile.factor_actions[attention_factor_index(FactorId::pm2_5)] = ActionId::none;
+  evaluator.configure_profile(profile, 1U);
+  for (std::uint64_t second = 0U; second <= 60U; ++second) {
+    auto sample = particulate_inputs(900.0F, 60.0F, second * 1'000U);
+    sample.pm2_5 = unavailable(CapabilityId::pm_mass_concentration_2_5);
+    const auto result = evaluator.evaluate(sample, second * 1'000U);
+    CHECK_EQ(result.dominant_factor, FactorId::pm10);
+    CHECK_EQ(result.primary_action, ActionId::reduce_particle_sources);
+    CHECK_EQ(result.particulate.level, ConditionLevel::fair);
+    CHECK_NE(result.particulate.reason, QualityReason::partial_inputs);
+    CHECK_EQ(result.particulate.contributor_mask,
+             enenra::core::capability_bit(CapabilityId::pm_mass_concentration_10));
+  }
+  CHECK_EQ(evaluator.last_snapshot().particulate.quality, MetricQuality::valid);
+}
+
+TEST_CASE("AQI-019 excluded VOC Index permits tVOC and respects index-only topology") {
+  AttentionEvaluator evaluator(
+      {.voc_enabled = true, .nox_enabled = true, .voc_index_enabled = true});
+  auto profile = kFactoryAttentionProfile;
+  profile.factor_actions[attention_factor_index(FactorId::voc_index)] = ActionId::none;
+  profile.factor_actions[attention_factor_index(FactorId::nox_index)] = ActionId::none;
+  evaluator.configure_profile(profile, 1U);
+  auto sample = inputs(500.0F);
+  sample.voc_index = unsigned_value(CapabilityId::voc_index, 500U);
+  sample.nox_index = unavailable(CapabilityId::nox_index);
+  sample.total_volatile_organic_compounds =
+      unsigned_value(CapabilityId::total_volatile_organic_compounds, 300U);
+  const auto result = evaluator.evaluate(sample, 0U);
+  CHECK_EQ(result.dominant_factor, FactorId::tvoc);
+  CHECK_EQ(result.overall.level, ConditionLevel::fair);
+  CHECK_EQ(result.overall.quality, MetricQuality::valid);
+  CHECK_FALSE(result.nox.has_level);
+  CHECK_EQ(result.voc.contributor_mask,
+           enenra::core::capability_bit(CapabilityId::total_volatile_organic_compounds));
+  evaluator.configure_domains(
+      {.voc_enabled = true, .voc_index_enabled = true, .tvoc_enabled = false});
+  const auto index_only = evaluator.evaluate(sample, 1U);
+  CHECK_FALSE(index_only.voc.has_level);
+  CHECK_EQ(index_only.overall.level, ConditionLevel::good);
+  CHECK_EQ(index_only.overall.quality, MetricQuality::valid);
 }
 
 TEST_CASE("shorter PM profile window reuses fixed storage and warms at its selected boundary") {

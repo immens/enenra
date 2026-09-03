@@ -12,6 +12,24 @@ namespace {
 
 using JsonWriter = json::Writer;
 
+[[nodiscard]] bool append_excluded_factors(JsonWriter& writer, const std::uint16_t mask) noexcept {
+  if (!writer.append("[")) {
+    return false;
+  }
+  bool first = true;
+  for (std::size_t index = 0U; index < core::kAttentionFactorCount; ++index) {
+    if ((mask & (1U << index)) == 0U) {
+      continue;
+    }
+    if ((!first && !writer.append(",")) ||
+        !writer.quoted(core::to_string(static_cast<core::FactorId>(index + 1U)))) {
+      return false;
+    }
+    first = false;
+  }
+  return writer.append("]");
+}
+
 [[nodiscard]] bool append_age(JsonWriter& writer, const core::MonotonicTimeMs now_ms,
                               const core::MonotonicTimeMs timestamp_ms) noexcept {
   const core::MonotonicTimeMs age = core::monotonic_elapsed(now_ms, timestamp_ms);
@@ -278,8 +296,10 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.append(",\"configuration_generation\":") &&
                  writer.unsigned_value(snapshot->attention.profile_generation) &&
                  writer.append(",\"modified\":") &&
-                 writer.append(snapshot->attention.profile_modified ? "true}" : "false}") &&
-                 writer.append(",\"factor\":") &&
+                 writer.append(snapshot->attention.profile_modified ? "true" : "false") &&
+                 writer.append(",\"excluded_factors\":") &&
+                 append_excluded_factors(writer, snapshot->attention.excluded_factor_mask) &&
+                 writer.append("}") && writer.append(",\"factor\":") &&
                  writer.quoted(core::to_string(snapshot->attention.dominant_factor)) &&
                  writer.append(",\"action\":") &&
                  writer.quoted(core::to_string(snapshot->attention.primary_action)) &&

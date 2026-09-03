@@ -2,7 +2,7 @@
 
 Last updated: 2026-09-03
 
-Plan status: `CORE-AFFINITY-01` complete; `CO2-ASC-POLICY-01` awaits policy discussion.
+Plan status: `WEB-STATUS-NOISE-01` complete; deploy with the next owner-authorized batch.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -32,11 +32,32 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
-## Task transition
+## Current task transition
 
-`CORE-AFFINITY-01` is complete. The [delivery packet](docs/archive/CORE_AFFINITY_01_2026-09-03.md)
-records the official-component gate, exact layout, full checks, app-only flash proof, and bounded live load.
-No NVS erase or host-network changes occurred; the owner enabled MQTT/weather.
+### WEB-STATUS-NOISE-01 — complete, not flashed
+
+- Requirements: `AQI-019`, `WEB-001`, `WEB-004`; the owner's accepted follow-up supersedes
+  `DEC-176`'s Status-page disclosure placement, not factor-participation behavior. No blocking question.
+- Scope: remove the custom-profile notice and its unused CSS; hide the recommendation panel for an
+  available assessment with action `none`. Retain loading/unavailable messaging, actual advice,
+  system-health warnings, metrics, and diagnostic/configuration profile metadata.
+- Existing components: use the checked-in Preact conditional-rendering boundary. This is a small
+  project-specific visibility change, not reusable infrastructure; no registry facility or dependency
+  change is needed. Tailwind/daisyUI migration remains deferred under `DEC-164`.
+- Cost: no new MCU state, requests, or recurring work; generated Web assets shrank by 94 bytes.
+- Acceptance: deterministic Web checks and the full gate; desktop/narrow browser coverage of
+  no-action/custom, actual-action, starting, and unavailable states. Profile metadata stays in the API.
+- Delivery: update the stale SRS/architecture wording and report compressed size. Do not flash; the
+  owner wants to deploy this with the next batch of changes.
+- Result: SRS 0.105 / `DEC-177`; deterministic Web and complete clean `full` gate passed. Synthetic
+  browser fixtures covered default/custom no-action, actual advice, starting/unavailable assessment,
+  and independent hardware warnings at desktop/narrow widths. See `STATUS.md` for sizes and limits.
+
+`UI-ASSESSMENT-CONSISTENCY-01` is complete. Its
+[delivery packet](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) records the input grouping,
+next-hour weather range, accepted factor participation, full gate stages, app-only flash proof, and
+authorized Web toggle/restore check. NVS was not erased and the original profile was restored exactly.
+The preceding [affinity packet](docs/archive/CORE_AFFINITY_01_2026-09-03.md) retains CPU/load evidence.
 
 Next: discuss `CO2-ASC-POLICY-01`, then create its bounded implementation packet after the per-family
 policy is accepted. Do not add FRC or a field-calibration wizard. Before final GUI acceptance, separately
