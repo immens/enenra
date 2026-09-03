@@ -631,6 +631,21 @@ inventory, metric unavailability, or environmental attention. The positive Kconf
 projector and adapter sources when disabled; the profile gate additionally proves that no U8g2 symbol is
 linked into the disabled image.
 
+### Task ownership and core placement
+
+The maintained target follows [DEC-175](DECISIONS.md#dual-core-task-placement-dec-175): the existing
+FreeRTOS main task owns the entire station lifecycle on CPU1 at priority 6; HTTP/MQTT/TCP-IP execute
+on CPU0 with their accepted priorities. Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
+The future GUI is one separate CPU1/4 consumer; it is not yet instantiated. It receives complete bounded
+snapshots and returns commands to the existing owning services, never renders inside station publication.
+RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
+
+Network-policy and weather-service state machines also remain station-owned. In particular, progressing
+the asynchronous weather HTTP/TLS client still consumes CPU1 time. A different radio/TCP-IP affinity
+does not move that work. SPI/DMA completion and touch interrupts later notify the GUI without doing
+rendering in interrupt context; local-system I2C still has one bus owner and serialized transactions.
+Task placement does not remove shared-memory/bus contention or flash-operation stalls.
+
 ## One recurring cycle
 
 The current target composition executes these stages in order. The cycle ID in DEBUG/INFO records groups

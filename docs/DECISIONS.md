@@ -279,6 +279,31 @@ checks do not apply to this driver, but source exclusion, host tests, and refere
 The implementation follows current Vishay register/ID and conversion documentation rather than the
 older integer-lux/community bus wrapper. Final optics, range policy, and automatic dimming remain separate.
 
+### Dual-core task placement (DEC-175)
+
+Owner accepted on 2026-09-03 (`ARCH-028`, `DIAG-015`). CPU0 owns network servicing; CPU1 owns the
+lifetime station task and, once implemented, a separate lower-priority local GUI task.
+
+| Execution context | Core | Priority / policy |
+|---|---|---|
+| Lifetime station/main task | CPU1 | 6; existing task, no per-sensor tasks |
+| Future GUI and touch processing | CPU1 | 4; one GUI-runtime task, not implemented in the affinity test |
+| HTTP server | CPU0 | 5 |
+| ESP-MQTT client | CPU0 | 5 |
+| lwIP TCP/IP, including SNTP callbacks | CPU0 | 18 |
+| Wi-Fi, default event loop, esp_timer, mDNS | CPU0 | Preserve pinned SDK priorities |
+| Other SDK tasks, including FreeRTOS timer service | Upstream defaults | No unrelated affinity/priority changes |
+
+Use the pinned SDK's Kconfig/runtime controls, not task recreation or a custom scheduler. Explicit
+placement also avoids incidental FPU-triggered affinity for initially unpinned tasks. Interrupt placement
+must be reviewed at peripheral initialization; affinity does not isolate shared flash/PSRAM/buses or
+make synchronous work non-blocking. GUI publication copies/coalesces a bounded complete snapshot and
+releases its lock before rendering or DMA waits. Rendering/driver/buffer details remain display work.
+
+Weather's asynchronous HTTPS client is currently progressed by the station task; it therefore remains
+on CPU1. Validate service latency under actual weather requests before proposing another worker. Affinity
+is neither a promised fix for sensor NACKs nor a whole-device/per-core CPU utilization measurement.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

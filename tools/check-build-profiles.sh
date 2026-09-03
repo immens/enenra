@@ -140,6 +140,28 @@ assert_main_task_stack() {
     fi
 }
 
+assert_task_placement() {
+    local config="$1"
+    local required
+    for required in \
+        CONFIG_FREERTOS_NUMBER_OF_CORES=2 \
+        CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y \
+        CONFIG_ESP_MAIN_TASK_AFFINITY=0x1 \
+        CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y \
+        CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y \
+        CONFIG_LWIP_TCPIP_TASK_AFFINITY=0x0 \
+        CONFIG_LWIP_TCPIP_TASK_PRIO=18 \
+        CONFIG_MQTT_TASK_CORE_SELECTION_ENABLED=y \
+        CONFIG_MQTT_USE_CORE_0=y \
+        CONFIG_ESP_TIMER_TASK_AFFINITY_CPU0=y \
+        CONFIG_MDNS_TASK_AFFINITY_CPU0=y; do
+        if ! rg -q "^${required}$" "${config}"; then
+            echo "${config} does not retain the DEC-175 task layout: ${required}." >&2
+            exit 1
+        fi
+    done
+}
+
 assert_partition_profile() {
     local config="$1"
     if ! rg -q '^CONFIG_PARTITION_TABLE_CUSTOM=y$' "${config}" ||
@@ -215,6 +237,8 @@ assert_profile_contract() {
     assert_diagnostic_baud "${no_sensors_config}"
     assert_main_task_stack "${default_config}"
     assert_main_task_stack "${no_sensors_config}"
+    assert_task_placement "${default_config}"
+    assert_task_placement "${no_sensors_config}"
     assert_partition_profile "${default_config}"
     assert_partition_profile "${no_sensors_config}"
     assert_factory_reset_profile "${default_config}"

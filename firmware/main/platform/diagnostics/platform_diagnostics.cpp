@@ -97,6 +97,15 @@ static_assert(core::kSensorDriverCapacity <= std::numeric_limits<std::uint16_t>:
 
 }  // namespace
 
+core::TaskExecutionSnapshot capture_current_task_execution() noexcept {
+  static_assert(configMAX_PRIORITIES <= std::numeric_limits<std::uint8_t>::max());
+  const BaseType_t affinity = xTaskGetCoreID(nullptr);
+  return {.affinity_core =
+              affinity == tskNO_AFFINITY ? std::int8_t{-1} : static_cast<std::int8_t>(affinity),
+          .observed_core = static_cast<std::uint8_t>(xPortGetCoreID()),
+          .priority = static_cast<std::uint8_t>(uxTaskPriorityGet(nullptr))};
+}
+
 bool capture_current_task_stack(const std::uint32_t current_task_stack_total_bytes,
                                 core::TaskStackSnapshot& output) noexcept {
   output.total_bytes = current_task_stack_total_bytes;
@@ -110,6 +119,7 @@ bool capture_platform_resources(const std::uint32_t current_task_stack_total_byt
                                 core::PlatformResourceSnapshot& output) noexcept {
   output.internal_heap = capture_heap(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   output.psram = capture_heap(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  output.current_task_execution = capture_current_task_execution();
   return capture_current_task_stack(current_task_stack_total_bytes, output.current_task_stack);
 }
 

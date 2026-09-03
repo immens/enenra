@@ -90,10 +90,22 @@ struct BuildFeatureSnapshot {
   bool protected_storage{};
 };
 
+/// One task's execution evidence, not CPU utilization. affinity_core=-1 means unpinned; otherwise
+/// it is the allowed core ID. observed_core is where this capture ran. Priority is effective at
+/// capture, so temporary kernel priority inheritance may differ from the configured base priority.
+struct TaskExecutionSnapshot {
+  std::int8_t affinity_core{-1};
+  std::uint8_t observed_core{};
+  std::uint8_t priority{};
+  friend constexpr bool operator==(const TaskExecutionSnapshot&,
+                                   const TaskExecutionSnapshot&) noexcept = default;
+};
+
 struct PlatformResourceSnapshot {
   MemoryPoolSnapshot internal_heap{};
   MemoryPoolSnapshot psram{};
   TaskStackSnapshot current_task_stack{};
+  TaskExecutionSnapshot current_task_execution{};
 };
 
 /// Completed bounded observation window for the serialized station scheduler.
@@ -107,6 +119,7 @@ struct StationLoopDiagnosticsSnapshot {
   std::uint64_t scheduler_late_max_ms{};
   std::uint16_t cycle_wall_share_percent_hundredths{};
   TaskStackSnapshot station_task_stack{};
+  TaskExecutionSnapshot task_execution{};
   friend constexpr bool operator==(const StationLoopDiagnosticsSnapshot&,
                                    const StationLoopDiagnosticsSnapshot&) noexcept = default;
 };

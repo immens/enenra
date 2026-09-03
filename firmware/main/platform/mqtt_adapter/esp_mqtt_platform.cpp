@@ -51,6 +51,7 @@ mqtt::PlatformResult EspMqttPlatform::start(const mqtt::ConnectionParameters& pa
   }
 
   esp_mqtt_client_config_t configuration{};
+  configuration.task.priority = 5;  // DEC-175; core selection is in the shared sdkconfig defaults.
   configuration.broker.address.hostname = broker_host_.c_str();
   configuration.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
   configuration.broker.address.port = parameters.broker_port;

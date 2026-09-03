@@ -1615,6 +1615,7 @@ void observe_station_loop(StationRuntime& runtime,
   core::StationLoopDiagnosticsSnapshot snapshot = runtime.station_loop_diagnostics.snapshot();
   snapshot.station_task_stack_available = platform::capture_current_task_stack(
       CONFIG_ESP_MAIN_TASK_STACK_SIZE, snapshot.station_task_stack);
+  snapshot.task_execution = platform::capture_current_task_execution();
   web::publish_station_loop_diagnostics(snapshot);
 }
 

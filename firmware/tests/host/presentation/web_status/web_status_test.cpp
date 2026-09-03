@@ -722,6 +722,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
       .minimum_free_bytes = 2'048U,
       .peak_used_percent_hundredths = 6'667U,
   };
+  snapshot.resources.current_task_execution = {
+      .affinity_core = 0, .observed_core = 0U, .priority = 5U};
   snapshot.station_loop = {
       .available = true,
       .station_task_stack_available = true,
@@ -737,6 +739,7 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
               .minimum_free_bytes = 4'096U,
               .peak_used_percent_hundredths = 5'000U,
           },
+      .task_execution = {.affinity_core = 1, .observed_core = 1U, .priority = 6U},
   };
   snapshot.features = {
       .sensor_driver_capacity = 5U,
@@ -762,6 +765,12 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   CHECK(capture.body.find("\"used_percent\":25") != std::string::npos);
   CHECK(capture.body.find("\"psram\":{\"present\":false") != std::string::npos);
   CHECK(capture.body.find("\"station_loop\":{\"available\":true") != std::string::npos);
+  CHECK(capture.body.find(
+            "\"web_task_execution\":{\"affinity_core\":0,\"observed_core\":0,\"priority\":5}") !=
+        std::string::npos);
+  CHECK(capture.body.find(
+            "\"task_execution\":{\"affinity_core\":1,\"observed_core\":1,\"priority\":6}") !=
+        std::string::npos);
   CHECK(capture.body.find("\"cycle_wall_share_percent\":6.67") != std::string::npos);
   CHECK(capture.body.find("\"station_task_stack\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find("\"minimum_free_bytes\":4096") != std::string::npos);
@@ -773,6 +782,21 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   rejecting.accepted_chunks = 0U;
   CHECK_EQ(web::stream_platform_diagnostics_json(snapshot, sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
+}
+
+TEST_CASE(
+    "platform task evidence distinguishes unbound execution from an unavailable station window") {
+  core::PlatformDiagnosticsSnapshot snapshot{};
+  snapshot.resources.current_task_execution = {
+      .affinity_core = -1, .observed_core = 1U, .priority = 5U};
+  Capture capture;
+  CHECK_EQ(web::stream_platform_diagnostics_json(snapshot, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find(
+            "\"web_task_execution\":{\"affinity_core\":-1,\"observed_core\":1,\"priority\":5}") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"station_loop\":{\"available\":false}") != std::string::npos);
+  CHECK(capture.body.find("\"task_execution\":") == std::string::npos);
 }
 
 TEST_CASE("network diagnostics JSON is complete bounded and secret-free") {

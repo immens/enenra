@@ -1722,6 +1722,9 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.latest_network = network_snapshot;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
+  // DEC-175: do not let Web parsing/authorization float onto the station/GUI core.
+  configuration.core_id = 0;
+  configuration.task_priority = 5U;
   configuration.max_open_sockets = 6U;
   configuration.max_uri_handlers = 32U;
   configuration.stack_size = kWebTaskStackBytes;

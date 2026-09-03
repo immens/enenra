@@ -2,7 +2,7 @@
 
 Last updated: 2026-09-03
 
-Plan status: `VEML7700-LIGHT-01` complete; `CORE-AFFINITY-01` next.
+Plan status: `CORE-AFFINITY-01` complete; `CO2-ASC-POLICY-01` awaits policy discussion.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,7 +24,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| CORE-AFFINITY-01 | `pending` | Explicitly place the lifetime station/main task on CPU1 while retaining the ESP-IDF Wi-Fi task on CPU0; add no project/per-sensor tasks, leave other ESP-IDF service affinities at their pinned upstream defaults unless evidence requires a change, and verify the connected target under representative concurrent load |
 | CO2-ASC-POLICY-01 | `pending` | Define one fixed per-family ASC policy for SCD30 and SCD4x, retain readable ASC state in diagnostics, and verify initialization/restart behavior without adding FRC, a field-calibration wizard, owner calibration controls, or a metrological accuracy claim |
 | FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
 | WEB-UI-TAILWIND-DAISY-01 | `pending` | After tokens, migrate Preact styling within `DEC-164`; use the repository Web UI/QA skills |
@@ -35,7 +34,15 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 
 ## Task transition
 
-No task is in progress. Prepare the bounded `CORE-AFFINITY-01` packet before implementation.
+`CORE-AFFINITY-01` is complete. The [delivery packet](docs/archive/CORE_AFFINITY_01_2026-09-03.md)
+records the official-component gate, exact layout, full checks, app-only flash proof, and bounded live load.
+No NVS erase or host-network changes occurred; the owner enabled MQTT/weather.
+
+Next: discuss `CO2-ASC-POLICY-01`, then create its bounded implementation packet after the per-family
+policy is accepted. Do not add FRC or a field-calibration wizard. Before final GUI acceptance, separately
+characterize the startup weather/DNS/TLS latency and settle `Q-NFR-006`; no worker is implied by the
+affinity change. The actual display task and its memory/transport budget remain unimplemented.
+
 The completed [VEML7700 packet](docs/archive/VEML7700_LIGHT_01_2026-09-03.md) and
 [SGP41 packet](docs/archive/SGP41_DRIVER_01_2026-09-03.md) retain dependency decisions and acceptance evidence.
 

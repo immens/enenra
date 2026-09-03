@@ -152,6 +152,21 @@ materially easier to review.
   a peripheral fault is not a whole-device reboot policy. A seven-day run is useful additional evidence,
   not a PoC gate.
 
+### Task placement and evidence
+
+Apply the accepted [DEC-175 table](DECISIONS.md#dual-core-task-placement-dec-175) through existing
+ESP-IDF controls: `ESP_MAIN_TASK_AFFINITY_CPU1`, `LWIP_TCPIP_TASK_AFFINITY_CPU0`, MQTT task-core
+selection, and the HTTP server's `core_id`. Set the existing main task's priority once on entry to
+`app_main`; do not create a second station task or change ESP-IDF internals. Ordinary profile checks must
+verify the generated values, not merely the defaults file. Future GUI work must retain the station's
+higher priority and release current-model locks before rendering/transport.
+
+Platform diagnostics capture the calling task's observed core, effective priority, and runtime affinity
+alongside request-time resource data; the station captures its own equivalent evidence only when a
+30-second window closes. No task enumeration, sampler, runtime tracing, or persistent evidence is added.
+Core/priority observations prove placement, not CPU utilization. Existing blocking work and shared
+hardware remain subject to their independent contracts and `Q-NFR-006`.
+
 ## Host-testable core
 
 - Capability, metric, quality, aggregation, evaluator, and policy logic shall not expose FreeRTOS handles or ESP-IDF peripheral types in their public contracts.

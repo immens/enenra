@@ -9,6 +9,9 @@
 
 namespace enenra::platform {
 
+/// Reads the calling task's core, runtime affinity, and effective priority; no task-list scan.
+[[nodiscard]] core::TaskExecutionSnapshot capture_current_task_execution() noexcept;
+
 /// Captures the calling task's lifetime stack high-water mark.
 [[nodiscard]] bool capture_current_task_stack(std::uint32_t current_task_stack_total_bytes,
                                               core::TaskStackSnapshot& output) noexcept;

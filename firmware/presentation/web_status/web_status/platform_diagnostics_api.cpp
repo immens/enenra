@@ -65,6 +65,14 @@ struct HeadroomEvidence {
          percentage(writer, stack.peak_used_percent_hundredths) && writer.append("}");
 }
 
+[[nodiscard]] bool task_execution(JsonWriter& writer,
+                                  const core::TaskExecutionSnapshot& task) noexcept {
+  return writer.append("{\"affinity_core\":") && writer.signed_value(task.affinity_core) &&
+         writer.append(",\"observed_core\":") && writer.unsigned_value(task.observed_core) &&
+         writer.append(",\"priority\":") && writer.unsigned_value(task.priority) &&
+         writer.append("}");
+}
+
 [[nodiscard]] bool station_loop(JsonWriter& writer,
                                 const core::StationLoopDiagnosticsSnapshot& loop) noexcept {
   bool encoded = writer.append("{\"available\":") && boolean(writer, loop.available);
@@ -81,6 +89,7 @@ struct HeadroomEvidence {
             percentage(writer, loop.cycle_wall_share_percent_hundredths) &&
             writer.append(",\"scheduler_late_max_ms\":") &&
             writer.unsigned_value(loop.scheduler_late_max_ms) &&
+            writer.append(",\"task_execution\":") && task_execution(writer, loop.task_execution) &&
             writer.append(",\"station_task_stack\":{\"available\":") &&
             boolean(writer, loop.station_task_stack_available);
   if (!loop.station_task_stack_available) {
@@ -128,6 +137,8 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       memory_pool(writer, snapshot.resources.internal_heap) && writer.append(",\"psram\":") &&
       memory_pool(writer, snapshot.resources.psram) && writer.append(",\"web_task_stack\":") &&
       task_stack(writer, snapshot.resources.current_task_stack) &&
+      writer.append(",\"web_task_execution\":") &&
+      task_execution(writer, snapshot.resources.current_task_execution) &&
       writer.append(",\"station_loop\":") && station_loop(writer, snapshot.station_loop) &&
       writer.append("},\"features\":{\"sensor_driver_capacity\":") &&
       writer.unsigned_value(snapshot.features.sensor_driver_capacity) &&
