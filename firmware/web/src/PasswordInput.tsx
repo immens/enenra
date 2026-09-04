@@ -21,15 +21,15 @@ export function PasswordInput({
     if (disabled || value === '') setVisible(false);
   }, [disabled, value]);
 
-  return <span class="password-input">
-    <input name={name} value={value}
+  return <span class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+    <input class="d-input w-full" name={name} value={value}
       onInput={(event) => {
         onEdit?.();
         onValue?.(event.currentTarget.value);
       }}
       type={visible ? 'text' : 'password'} minlength={minLength} maxlength={maxLength}
       autocomplete={autoComplete} required={required} disabled={disabled} />
-    <button type="button" aria-pressed={visible}
+    <button class="d-btn d-btn-soft" type="button" aria-pressed={visible}
       onClick={() => setVisible((current) => !current)} disabled={disabled}>
       {visible ? 'Hide' : 'Show'}
     </button>

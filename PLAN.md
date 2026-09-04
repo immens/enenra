@@ -1,8 +1,9 @@
 # Delivery plan
 
-Last updated: 2026-09-03
+Last updated: 2026-09-04
 
-Plan status: `CO2-EXPERT-MAINTENANCE-01` in progress; no physical calibration or flash authorized.
+Plan status: `CURRENT-HARDWARE-SOAK-36H-01` is in progress on the unchanged running image. The target is
+reserved for that observation; `CONNECTED-FAULT-ISOLATION-01` is the next implementation task.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -24,71 +25,59 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| CO2-EXPERT-MAINTENANCE-01 | `complete; not flashed` | Honest ASC diagnostics and expert ASC/FRC/SCD4x reset; full-gate stages and synthetic browser checks passed; fake-only sensor mutation |
-| FINAL-UI-DESIGN-TOKENS-01 | `pending` | Create the shared project-owned tokens and generated Web/Daisy/display outputs required by `DEC-164` |
-| WEB-UI-TAILWIND-DAISY-01 | `pending` | After tokens, migrate Preact styling within `DEC-164`; use the repository Web UI/QA skills |
-| REQ-I2C-01 | `blocked` | Final populated-bus electrical/timing/recovery contract |
+| CURRENT-HARDWARE-SOAK-36H-01 | `in_progress; owner-operated` | Regression evidence for the current sensor/network assembly without target mutation |
+| CONNECTED-FAULT-ISOLATION-01 | `ready; target stage waits for soak` | Bound weather/DNS/HTTP/TLS work and prove network failure cannot delay local monitoring |
+| CONNECTED-RUNTIME-ACCEPTANCE-01 | `queued` | Exercise the maintained Web/MQTT/weather/network composition, concurrency, recovery and resource reserves |
+| RTC-DS3231-01 | `blocked: hardware` | Bring up and accept the ordered DS3231-family module without making local monitoring depend on it |
+| FINAL-DISPLAY-BRINGUP-01 | `blocked: hardware` | Select and validate the final panel/touch runtime, buffers and physical interaction |
+| REQ-I2C-01 | `blocked: final populated buses` | Final electrical, timing and recovery contract for both complete I2C buses |
+| FINAL-ASSEMBLY-72H-01 | `blocked: final assembly` | Record the mandatory uninterrupted acceptance run on the exact completed hardware profile |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
 ## Current task transition
 
-### CO2-EXPERT-MAINTENANCE-01 — complete, not flashed
+### CURRENT-HARDWARE-SOAK-36H-01 — in progress
 
-- Requirements: `MAINT-001` through `MAINT-012`, `DIAG-017`, `WEB-002`, `WEB-004`, `SEC-006`;
-  owner acceptance supersedes the FRC prohibition in `DEC-168` through `DEC-178`.
-- Scope: preserve sensor-owned ASC settings, report unsupported/unknown/enabled/disabled honestly,
-  and add authenticated, explicitly confirmed expert maintenance through the existing bounded route.
-  SCD30 has no factory-calibration rollback; SCD4x reset clears settings and all learned history.
-- Components: reuse the pinned ESP-IDF v6.0.2 I2C adapter and maintenance mailbox. Espressif
-  `sensor_hub` 0.1.5 supplies registration, not the missing manufacturer commands, and would duplicate
-  the accepted driver/lifecycle seam. Adapt protocol facts from the existing pinned Sensirion SCD30
-  and SCD4x references; their blocking/global HAL is not adopted. No new dependency or UI framework.
-- Cost estimate: fixed per-driver command/deadline/result state, no tasks or allocation, no recurring
-  calibration work, and a few one-shot I2C transactions per explicit operation. Sensor-owned NVM is
-  touched only by an explicit changed ASC setting, FRC, or sensor reset; no project backup/history.
-- Acceptance: protocol and lifecycle fakes cover prerequisites, delays, CRC/transport failures,
-  unconfirmed mutation, no blind replay, reacquisition, and unsupported families. Strict API tests,
-  deterministic Web build, synthetic desktop/narrow browser flows, then the full repository gate.
-- Safety: never issue ASC writes, FRC, or factory reset to physical sensors during this task. Do not
-  flash. Environment stability/reference accuracy is an operator prerequisite, not a software claim.
-- Result: quick/sanitized host, corrected Clang-Tidy (98 files), deterministic Web and all target/profile
-  stages passed. Browser QA fixed action-local feedback and the expert checkbox. Synthetic native-confirm
-  automation limits and exact resources are recorded in the
-  [delivery packet](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md). No target access or flash.
+- Purpose: observe the current physical sensor/network assembly for 36 hours after the recent acquisition,
+  recovery, compensation and diagnostics changes. This is useful regression evidence, not the `NFR-011`
+  72-hour acceptance run because the final RTC/display/input assembly is not present.
+- Evidence: retain reset reason and uninterrupted uptime, boot-lifetime acquisition-error/recovery counts,
+  permanent failures, resource low-water marks, scheduler lateness/cycle maxima and final accepted-inventory
+  reconciliation. Environmental values may help correlate an incident but are not persistent product history.
+- Safety: do not flash, reset, invoke maintenance, rescan/accept inventory or change target network/settings while
+  the run is active. An actual fault is evidence; stop early only when continuing would lose evidence or risk hardware.
+- Completion: ingest the owner's bounded external capture, separate firmware/sensor/bus/power hypotheses, record
+  unexplained incidents and either accept the regression result or create one concrete corrective task. Do not call
+  the run final hardware acceptance.
 
-### WEB-STATUS-NOISE-01 — complete, not flashed
+### CONNECTED-FAULT-ISOLATION-01 — next implementation task
 
-- Requirements: `AQI-019`, `WEB-001`, `WEB-004`; the owner's accepted follow-up supersedes
-  `DEC-176`'s Status-page disclosure placement, not factor-participation behavior. No blocking question.
-- Scope: remove the custom-profile notice and its unused CSS; hide the recommendation panel for an
-  available assessment with action `none`. Retain loading/unavailable messaging, actual advice,
-  system-health warnings, metrics, and diagnostic/configuration profile metadata.
-- Existing components: use the checked-in Preact conditional-rendering boundary. This is a small
-  project-specific visibility change, not reusable infrastructure; no registry facility or dependency
-  change is needed. Tailwind/daisyUI migration remains deferred under `DEC-164`.
-- Cost: no new MCU state, requests, or recurring work; generated Web assets shrank by 94 bytes.
-- Acceptance: deterministic Web checks and the full gate; desktop/narrow browser coverage of
-  no-action/custom, actual-action, starting, and unavailable states. Profile metadata stays in the API.
-- Delivery: update the stale SRS/architecture wording and report compressed size. Do not flash; the
-  owner wants to deploy this with the next batch of changes.
-- Result: SRS 0.105 / `DEC-177`; deterministic Web and complete clean `full` gate passed. Synthetic
-  browser fixtures covered default/custom no-action, actual advice, starting/unavailable assessment,
-  and independent hardware warnings at desktop/narrow widths. See `STATUS.md` for sizes and limits.
+- Requirements: `ARCH-028`, `DIAG-008`, `NFR-015`, `TEST-007`; partial evidence toward `Q-NFR-006` without
+  claiming to close the later display, storage or final-I2C timing bounds.
+- Scope: establish theoretical and host/fake bounds for weather DNS, connect, TLS, HTTP receive, parse, cancel and
+  retry paths; then measure the existing station-task progression on the target after the soak. Exercise missing
+  DNS, unreachable endpoint, slow/truncated response and recovery while confirming sensor acquisition, evaluation,
+  model publication, Web and local outputs continue.
+- Component gate: inspect the pinned ESP-IDF HTTP/TLS/event facilities and official Espressif registry/examples
+  before changing ownership. Prefer the existing asynchronous client if its individual service steps are bounded.
+- Architecture gate: do not add a task merely as a precaution. If evidence shows a material station deadline risk,
+  propose one statically created bounded weather worker on CPU0 with fixed-capacity command/result ownership,
+  latest-result coalescing, explicit cancellation/shutdown and no project-owned dynamic allocation. Record its
+  stack, priority, cadence and failure behavior before implementation.
+- Acceptance: deterministic host failures and target evidence show that provider/network loss cannot starve local
+  monitoring; weather diagnostics retain the typed cause; memory/task bounds and ordinary image reserves pass;
+  no display, RTC, evaluator or public-API behavior changes.
+- Safety: target fault injection starts only after the soak and must not make an agent change the host's active network.
+  Captive/network transitions that require host-side Wi-Fi control remain owner-operated.
 
-`UI-ASSESSMENT-CONSISTENCY-01` is complete. Its
-[delivery packet](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) records the input grouping,
-next-hour weather range, accepted factor participation, full gate stages, app-only flash proof, and
-authorized Web toggle/restore check. NVS was not erased and the original profile was restored exactly.
-The preceding [affinity packet](docs/archive/CORE_AFFINITY_01_2026-09-03.md) retains CPU/load evidence.
+### CONNECTED-RUNTIME-ACCEPTANCE-01 — queued after isolation
 
-Next: shared design tokens before the accepted Tailwind/daisyUI migration. Before final GUI acceptance, separately
-characterize the startup weather/DNS/TLS latency and settle `Q-NFR-006`; no worker is implied by the
-affinity change. The actual display task and its memory/transport budget remain unimplemented.
-
-The completed [VEML7700 packet](docs/archive/VEML7700_LIGHT_01_2026-09-03.md) and
-[SGP41 packet](docs/archive/SGP41_DRIVER_01_2026-09-03.md) retain dependency decisions and acceptance evidence.
+- Re-run the maintained LAN/captive Web, MQTT and weather failure/recovery/concurrency cases against one image;
+  confirm `NFR-015` isolation and `NFR-016` image/heap/task-stack reserves at accepted concurrency.
+- Reuse deterministic host coverage and request only the physical cases that add hardware/network evidence. This
+  is connected-iteration evidence, not the final release sign-off or a combinatorial build-profile matrix.
 
 ## Blocked task summary: `REQ-I2C-01`
 

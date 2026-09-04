@@ -1,8 +1,10 @@
 import preact from '@preact/preset-vite';
 import { defineConfig } from 'vite';
+import designTokens from './scripts/design-tokens.mjs';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  plugins: [preact()],
+  plugins: [preact(), designTokens(), tailwindcss()],
   build: {
     target: 'es2022',
     outDir: process.env.ENENRA_WEB_DIST ?? 'dist',

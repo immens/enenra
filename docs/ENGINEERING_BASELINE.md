@@ -486,17 +486,18 @@ measured decision, hash/license review, and the full repository gate.
   builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime
   external asset service exists. The documented HTTP API is private and unversioned: firmware and bundled
   client are one compatibility unit and unsupported external clients create no maintenance obligation.
-- The accepted but not yet implemented Web styling migration keeps Preact/Vite/uPlot and begins only after one
-  project-owned design-token source can generate both the Web CSS/Daisy theme and future display C/C++ constants.
-  Tailwind is a build-time compiler over explicitly bounded checked-in Web sources; it adds no browser runtime.
-  DaisyUI disables built-in themes, uses a visible prefix, and includes only the component families fixed by
-  `DEC-164`. Domain/API states map through one explicit presentation-tone vocabulary rather than dynamic utility
-  class construction. The common project vocabulary is limited to `Panel`, `Notice`, `StatusBadge`,
-  `StatusIndicator`, `FormField`, and `RecordList`; `MetricCard`, `WeatherSummary`, and `HistoryChart` are domain
-  composition, not a generic widget framework. Page- or service-named styling wrappers are not added merely to
-  rename Daisy classes. The migration retains project CSS for genuinely product-specific composition and does not
-  adopt Svelte/SvelteKit or the Arduino/PlatformIO ESP32-sveltekit backend. Exact dependency pins and complete asset,
-  license, deterministic-build, ordinary-browser, and captive-browser evidence belong to the migration task.
+- Shared presentation tokens now live in `firmware/presentation/design_tokens/tokens.json`; its adjacent guide
+  documents the flat format, generation and consumer boundaries. A Python-standard-library build-time emitter
+  produces current Web CSS, a future Daisy theme and standalone RGB888 C++ constants. Vite and target CMake
+  include generation/dependencies; the Web chart resolves the same generated CSS colors. No theme runtime,
+  library dependency, RGB drive change or final display layout is introduced.
+- The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. Exact build-time
+  Tailwind CSS/`@tailwindcss/vite` 4.3.3 and DaisyUI 5.7.28 pins add no browser runtime. Tailwind scans only
+  `firmware/web/src`; DaisyUI disables built-in themes, uses the visible `d-` prefix, and emits only the families
+  fixed by `DEC-164`. Direct stock components and layout utilities are the default. The sole additional class map
+  translates bounded presentation tones to complete literal class strings; runtime API values never construct
+  utility names. Project CSS is limited to global typography/background plus the uPlot canvas and long diagnostic
+  hash. No page- or service-named styling wrapper aliases Daisy classes, and no custom widget framework exists.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
   validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
   of resetting their TCP sockets; explicit abort timeouts are reserved for state-changing transaction recovery.

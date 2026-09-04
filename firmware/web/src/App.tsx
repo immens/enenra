@@ -10,11 +10,12 @@ import {
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChart } from './HistoryChart';
 import {
-  attentionFactorLabel, conditionLevelLabel, driverStateLabel, metricLabel, metricStatusLabel,
+  attentionFactorLabel, conditionLevelLabel, metricLabel, metricStatusLabel,
   systemHealthIssueLabel, unitLabel,
 } from './presentation';
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
+import { metricCardClass } from './ui';
 import type {
   AmbientLightDiagnosticsResponse,
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
@@ -403,7 +404,6 @@ export function App() {
 
   const metrics = useMemo(() => [...(station?.metrics ?? [])]
     .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
-  const healthyDevices = station?.devices.filter((device) => device.state === 'operational').length ?? 0;
   const condition = station?.attention?.overall.level;
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
   const showOwnerPassword = () => {
@@ -435,34 +435,43 @@ export function App() {
     }
   }, []);
 
-  return <main>
-    <header>
-      <div><p class="eyebrow">Enenra · indoor environment</p><h1>{conditionLevelLabel(condition)}</h1></div>
-      <div class={`connection ${error ? 'fault' : ''}`}>{error ? 'Disconnected' : station ? 'Live' : 'Connecting'}</div>
+  return <main class="mx-auto w-full max-w-[1152px] px-4 py-10 max-sm:px-2.5 max-sm:py-6">
+    <header class="flex items-center justify-between gap-5 max-sm:items-start">
+      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Enenra · indoor environment</p><h1 class="mt-1 text-[clamp(2.5rem,9vw,5.5rem)] font-bold leading-[.92] tracking-[-.055em] uppercase">{conditionLevelLabel(condition)}</h1></div>
+      <div class={error
+        ? 'd-badge d-badge-soft d-badge-error gap-2'
+        : 'd-badge d-badge-soft d-badge-success gap-2'}>
+        <span class={error ? 'd-status d-status-error' : 'd-status d-status-success'} aria-hidden="true" />
+        {error ? 'Disconnected' : station ? 'Live' : 'Connecting'}
+      </div>
     </header>
 
-    <nav class="primary-nav" aria-label="Primary">
-      <button class={page === 'status' ? 'active' : ''} type="button" onClick={() => setPage('status')}>Status</button>
-      <button class={page === 'diagnostics' ? 'active' : ''} type="button" onClick={() => setPage('diagnostics')}>Diagnostics</button>
-      <button class={page === 'settings' ? 'active' : ''} type="button" onClick={() => setPage('settings')}>Settings</button>
+    <nav class="d-tabs d-tabs-box my-5 w-fit" aria-label="Primary">
+      <button class={page === 'status' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'status' ? 'page' : undefined} onClick={() => setPage('status')}>Status</button>
+      <button class={page === 'diagnostics' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'diagnostics' ? 'page' : undefined} onClick={() => setPage('diagnostics')}>Diagnostics</button>
+      <button class={page === 'settings' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>Settings</button>
     </nav>
 
-    {authorityOpen && <section class="authority-prompt" role="alert">
+    {authorityOpen && <section class="d-alert d-alert-soft d-alert-warning mb-5" role="alert">
       <div>
         <strong>Device changes are not password-protected</strong>
         <span>Set a device password before leaving Enenra on a shared local network.</span>
       </div>
-      <button type="button" onClick={showOwnerPassword}>Set password</button>
+      <button class="d-btn d-btn-soft" type="button" onClick={showOwnerPassword}>Set password</button>
     </section>}
 
     {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
-    <section class={`system-alert ${systemHealth.status}`} role="alert">
-      <div><p class="eyebrow">System health</p><strong>{systemHealthIssueLabel(systemHealth.issue)}</strong></div>
+    <section class={systemHealth.status === 'failed'
+      ? 'd-alert d-alert-soft d-alert-error my-5'
+      : systemHealth.status === 'degraded'
+        ? 'd-alert d-alert-soft d-alert-warning my-5'
+        : 'd-alert d-alert-soft d-alert-info my-5'} role="alert">
+      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System health</p><strong>{systemHealthIssueLabel(systemHealth.issue)}</strong></div>
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
     {(!station?.attention || !station.attention.overall.available || station.attention.action !== 'none') &&
-    <section class="recommendation">
+    <section class="d-alert d-alert-soft d-alert-warning my-6">
       <span>{!station?.attention ? 'Waiting for the first complete station model.'
         : station.attention.overall.available ? station.attention.action_text
         : 'Room condition is unavailable for the participating factors.'}</span>
@@ -471,32 +480,28 @@ export function App() {
 
     {weather && <WeatherPanel weather={weather} />}
 
-    <section class="tiles" aria-label="Current measurements">
-      {metrics.map((metric) => <article class={`tile ${metric.quality}`} key={metric.id}>
-        <div class="tile-label"><span>{metricLabel(metric.id)}</span>
-          <i>{metricStatusLabel(metric.quality, metric.reason)}</i></div>
-        <div class="reading">{valueText(metric)} <small>{unitLabel(metric.unit)}</small></div>
-        <div class="tile-meta">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
+    <section class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3" aria-label="Current measurements">
+      {metrics.map((metric) => <article class={metricCardClass(metric.quality)} key={metric.id}>
+        <div class="d-stat-title flex items-start justify-between gap-3"><span>{metricLabel(metric.id)}</span>
+          <i class="shrink-0 text-right text-xs not-italic">{metricStatusLabel(metric.quality, metric.reason)}</i></div>
+        <div class="d-stat-value mt-4 flex flex-wrap items-baseline gap-x-2 leading-tight tabular-nums">
+          {valueText(metric)} <small>{unitLabel(metric.unit)}</small>
+        </div>
+        <div class="d-stat-desc mt-2 flex justify-between gap-3">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
       </article>)}
-      {metrics.length === 0 && <article class="tile waiting">Waiting for sensor data…</article>}
+      {metrics.length === 0 && <article class="d-stat rounded-box border border-base-300 bg-base-200 text-base-content/60">Waiting for sensor data…</article>}
     </section>
 
-    {history && history.bucket_count > 0 && <section class="history-panel">
-      <div class="panel-heading">
-        <div><p class="eyebrow">Volatile history</p><h2>Last 24 hours</h2></div>
-        <select aria-label="Trend metric" value={selectedMetric} onChange={(event) => setSelectedMetric(Number(event.currentTarget.value))}>
+    {history && history.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
+      <div class="flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
+        <div class="shrink-0"><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Volatile history</p><h2>Last 24 hours</h2></div>
+        <select class="d-select w-full sm:max-w-sm" aria-label="Trend metric" value={selectedMetric} onChange={(event) => setSelectedMetric(Number(event.currentTarget.value))}>
           {history.metrics.map((metric, index) => <option value={index} key={metric.id}>{metricLabel(metric.id)}</option>)}
         </select>
       </div>
       <HistoryChart history={history} metricIndex={selectedMetric} />
     </section>}
 
-    <section class="hardware">
-      <div class="panel-heading"><div><p class="eyebrow">Hardware</p><h2>{healthyDevices}/{station?.devices.length ?? 0} operational</h2></div></div>
-      <div class="device-list">{station?.devices.map((device) => <div class="device" key={device.instance}>
-        <span>{device.model}</span><strong class={device.state}>{driverStateLabel(device.state)}</strong>
-      </div>)}</div>
-    </section>
     </> : page === 'settings' ? <SettingsView
       configuration={configuration}
       timeZoneCatalog={timeZoneCatalog}

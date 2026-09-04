@@ -127,44 +127,44 @@ export function WeatherSettingsForm({
   };
 
   if (!available) {
-    return <section class="weather-settings"><div class="settings-empty">
+    return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5"><div class="d-alert d-alert-soft">
       Weather configuration is unavailable in this firmware.
     </div></section>;
   }
 
-  return <section class="weather-settings" aria-labelledby="weather-settings-title">
+  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="weather-settings-title">
     <div>
-      <p class="eyebrow">External data</p>
+      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">External data</p>
       <h3 id="weather-settings-title">Weather</h3>
       <p>Uses the shared device location configured in Device preferences.</p>
     </div>
 
-    <div class="weather-location-summary">
+    <div class="d-alert d-alert-soft d-alert-info grid gap-1">
       <strong>{configuredLocation ? active.label : 'Display label required for Weather'}</strong>
       <small>{active.latitude.toFixed(6)}, {active.longitude.toFixed(6)}</small>
     </div>
 
-    <form onSubmit={(event) => void submit(event)}>
-      <label class="checkbox-field"><input type="checkbox" checked={enabled}
+    <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
+      <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={enabled}
         onChange={(event) => { setEnabled(event.currentTarget.checked); clearResult(); }}
         disabled={disabled || (!configuredLocation && !enabled)} /> Enable weather</label>
-      {expert && <label>Refresh interval
-        <select value={refresh} onChange={(event) => { setRefresh(event.currentTarget.value); clearResult(); }}
+      {expert && <label class="grid gap-1.5 text-sm text-base-content/80">Refresh interval
+        <select class="d-select w-full" value={refresh} onChange={(event) => { setRefresh(event.currentTarget.value); clearResult(); }}
           disabled={disabled}>
           {weatherRefresh.options.map((option) => <option value={option} key={option}>
             {identifierLabel(option)}
           </option>)}
         </select>
       </label>}
-      {authority === 'configured' && <label>Device password confirmation
+      {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button type="submit" disabled={disabled || !dirty || (enabled && !configuredLocation)}>
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || (enabled && !configuredLocation)}>
         {busy ? 'Applying weather settings…' : 'Apply weather settings'}
       </button>
-      {message && <div class="configuration-result progress" role="status">{message}</div>}
-      {failure && <div class="configuration-result error" role="alert">{failure}</div>}
+      {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+      {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
   </section>;
 }

@@ -1,65 +1,53 @@
 # Project status
 
-Last updated: 2026-09-03
+Last updated: 2026-09-04
 
 Stage: phase 7 implementation
 
-Completed, not flashed: `CO2-EXPERT-MAINTENANCE-01` and prior `WEB-STATUS-NOISE-01`.
+Active: `CURRENT-HARDWARE-SOAK-36H-01`; the owner has started a 36-hour observation on the unchanged
+running image. Do not mutate or flash the target while this evidence run is active.
 
-Current result: accepted expert CO2 maintenance and honest ASC diagnostics are implemented and checked.
-Every mutating sensor command was tested on doubles only. The
-[delivery packet](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md) records component assessment,
-protocol coverage, browser limitations, full-gate stages, resources and safety boundaries.
+Completed and included in the running image: `WEB-UI-TAILWIND-DAISY-01`, `FINAL-UI-DESIGN-TOKENS-01`,
+`CO2-EXPERT-MAINTENANCE-01`, and `WEB-STATUS-NOISE-01`.
 
-## Implementation and validation
+## Current result and validation
 
-- SRS 0.106 / `DEC-178` accepts the CO2 expert-maintenance exception. SCD30/SCD4x now use a
-  fixed driver-owned sequencer for explicit ASC/FRC; only SCD4x advertises full sensor reset.
-  Read-only ASC diagnostics distinguish unknown from disabled and retain manufacturer exposure policy.
-- The existing strict Web parser, depth-one mailbox, station routing and driver interface carry bounded
-  parameters and explicit confirmation. Expert controls are hidden initially. Reference concentration
-  has no default, rollback warnings differ, and uncertain mutation is visible without automatic replay.
-- FRC preparation preserves ordinary acquisition and holds compensation updates. Driver failures abort
-  preparation; command execution excludes acquisition and completion requires another sample. New waits
-  include the accepted endpoint transaction budget. No project calibration backup or NVS stream exists.
-- `./tools/check.sh quick` passed, including all 33 host executables, format/embedded/context/tooling
-  checks. `./tools/check-host.sh sanitized` passed all 33 executables. New cases include protocol delays,
-  CRC and transport failures, implicit/explicit persistence, no-op writes, no replay, driver integration,
-  strict parameter parsing, and fresh-sample completion.
-- The full gate began with cleanup and stopped at Clang-Tidy findings. After correction, quick,
-  sanitized host, Clang-Tidy (98 files), protected target, deterministic Web and fresh default/no-sensors
-  stages passed individually. The execution-permission failure is resolved.
-- Web assets are 64,918 bytes (+1,697). Ordinary/protected/no-sensors images are
-  1,386,080 / 1,394,784 / 1,284,848 bytes (+6,432 / +6,448 / +2,896 versus the previous baseline).
-- Synthetic desktop/narrow browser checks passed. QA corrected the expert checkbox and placed feedback
-  beside its action. Native confirmation automation was unreliable; deterministic confirmation/cancellation
-  used a temporary test-only stub. Production confirmation code was not replaced.
-- Protocol, lifecycle and API regression cases are integrated into existing host test executables.
-  The temporary browser fixture is manual QA support, not a checked-in automated browser suite.
-- No physical sensor command, target access, NVS erase or flash occurred. The synthetic server was stopped
-  and browser tabs/viewport overrides were cleaned up. The existing unflashed Web change remains included.
+- Status, Diagnostics and Settings use stock prefixed Daisy components and bounded Tailwind utilities while
+  preserving Preact/uPlot, APIs, authorization and transactions. Responsive 390/1,280-pixel and flashed-LAN checks
+  passed without horizontal overflow or browser-console errors; detailed visual evidence is archived.
+- Project CSS is 1,616 bytes and embedded Web is 72,852 bytes. `./tools/check.sh full` passed; ordinary/protected/
+  no-sensors images are 1,394,016 / 1,402,720 / 1,292,784 bytes. No MCU runtime state or recurring task was added.
+- Status omits the redundant Hardware list; Diagnostics retains device detail, aligned inventory and readable
+  provider failures. Settings uses responsive semantic columns and consistent cards.
+- The [Web delivery packet](docs/archive/WEB_UI_TAILWIND_DAISY_01_2026-09-03.md) records dependency assessment,
+  exact component ceiling, resource results and checks; the [token guide](firmware/presentation/design_tokens/README.md)
+  explains the authoritative source and generated consumers.
 
-## Previously completed Web change
+## Included work
 
-- `DEC-177` hides the custom-profile disclosure and available/no-action recommendation panel on Status;
-  metrics, actual advice and independent system-health feedback remain. This change is still unflashed.
-
-## Previous Web validation
-
-- The previous full gate and synthetic 1280/390 px browser checks passed. Comparison baseline:
-  embedded Web 63,221 bytes; ordinary/protected/no-sensors images 1,379,648 / 1,388,336 / 1,281,952 bytes.
-- No target access, settings mutation, NVS erase, reset, or flash occurred in this task. The last
-  verified running image remains build `Sep 3 2026 15:22:37`, ELF digest matched at 12.6 seconds uptime.
-
-Previous [delivery evidence](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) retains the prior
-flash and profile-restoration proof; [affinity evidence](docs/archive/CORE_AFFINITY_01_2026-09-03.md)
-retains CPU placement/load limitations.
+- SRS 0.106 / `DEC-178`: expert ASC/FRC and SCD4x full reset, honest read-only ASC diagnostics,
+  bounded sequencer/API/UI, fake-only mutation tests and fresh-sample completion are complete.
+  [CO2 delivery](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md) retains protocol/browser evidence.
+- `DEC-177`: Status hides custom-profile disclosure and available/no-action recommendations while
+  retaining actual advice, metrics and independent hardware-health feedback.
+- The verified running ordinary image is build `Sep 3 2026 22:01:25`, 1,394,016 bytes, ELF digest. Flash preserved NVS; the station API and
+  all three LAN pages responded after restart without a browser-console error.
+- Weather failed three scheduled requests on the preceding boot with `ESP_ERR_HTTP_CONNECT` (`0x7002`) but the
+  first request after the final restart succeeded with HTTP 200. This is transient transport evidence, not yet a
+  reproducible firmware defect; the new UI explains the known code instead of showing decimal `detail 28674`.
+  [Previous delivery](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) retains flash and exact
+  profile-restoration proof; [affinity evidence](docs/archive/CORE_AFFINITY_01_2026-09-03.md) retains CPU limits.
 
 ## Limits and exact next action
 
-Next implementation item: shared design tokens before the accepted Tailwind/daisyUI migration.
-Deploy these completed changes only after separate owner authorization; target validation remains pending.
-Do not invoke calibration/reset on physical sensors or flash without separate authorization.
-Before final GUI acceptance, characterize weather/DNS/TLS timing and settle `Q-NFR-006`; affinity does
-not authorize a weather worker. Final display/RTC, light optics and automatic brightness, long-duration
-sensor stability, `Q-HW-005`/`008`, release provisioning, and the 72-hour run remain open.
+Next: let the owner-operated 36-hour current-hardware run complete without target mutation, then analyze its
+bounded capture and record any concrete incident. It is regression evidence only and does not replace the later
+`NFR-011` run on the final assembly.
+
+After the soak, start `CONNECTED-FAULT-ISOLATION-01`: bound and exercise weather DNS/HTTP/TLS failure paths before
+deciding whether measured station latency justifies a separately owned CPU0 worker. Follow it with one connected
+runtime acceptance pass. Do not make an agent manage the host's active Wi-Fi/network configuration.
+
+RTC bring-up, final display/touch, automatic light-based brightness, complete-bus `REQ-I2C-01`, and the mandatory
+72-hour final-assembly run remain hardware-blocked. `Q-NFR-006` can gain network timing evidence now but cannot be
+closed for the missing final display and populated I2C buses. Release provisioning remains later scope.

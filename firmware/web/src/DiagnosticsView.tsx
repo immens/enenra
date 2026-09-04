@@ -16,7 +16,12 @@ import {
   mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
   systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
   timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
+  weatherResultDetailLabel,
 } from './presentation';
+import {
+  diagnosticBadgeClass, driverBadgeClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
+  resourceCardClass,
+} from './ui';
 
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
@@ -66,7 +71,8 @@ const weatherResult = (weather?: WeatherResponse) => {
   if (!weather) return 'unavailable';
   const context = [identifierLabel(weather.result.status)];
   if (weather.result.http_status !== 0) context.push(`HTTP ${weather.result.http_status}`);
-  if (weather.result.detail !== 0) context.push(`detail ${weather.result.detail}`);
+  const detail = weatherResultDetailLabel(weather.result.status, weather.result.detail);
+  if (detail !== undefined) context.push(detail);
   return context.join(' · ');
 };
 
@@ -252,22 +258,22 @@ export function DiagnosticsView({
     return groups;
   }, {}));
 
-  return <section class="diagnostics-view">
-    <div class="panel-heading diagnostics-heading">
-      <div><p class="eyebrow">System inspection</p><h2>Diagnostics</h2></div>
-      <button class="refresh-button" type="button" disabled={loading} onClick={onRefresh}>
+  return <section class="grid gap-4">
+    <div class="flex items-center justify-between gap-5">
+      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System inspection</p><h2>Diagnostics</h2></div>
+      <button class="d-btn d-btn-soft" type="button" disabled={loading} onClick={onRefresh}>
         {loading ? 'Reading…' : 'Refresh'}
       </button>
     </div>
 
-    {error && <div class="settings-error" role="alert">{error}</div>}
-    {!platform && !error && <div class="settings-empty">Reading platform diagnostics…</div>}
+    {error && <div class="d-alert d-alert-soft d-alert-error" role="alert">{error}</div>}
+    {!platform && !error && <div class="d-alert d-alert-soft">Reading platform diagnostics…</div>}
 
     {platform && <>
-      <div class="diagnostics-summary">
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Ambient light · VEML7700</p>
-          <strong class={`diagnostic-state ${diagnosticStateTone(light?.state)}`}>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Ambient light · VEML7700</p>
+          <strong class={diagnosticBadgeClass(diagnosticStateTone(light?.state))}>
             {ambientLightStateLabel(light?.state)}
           </strong>
           <dl>
@@ -286,11 +292,11 @@ export function DiagnosticsView({
               {ioOperationLabel(light.last_failure.error.operation)} · {interval(light.last_failure.age_ms)} ago
             </dd></div>}
           </dl>
-          <p class="field-help">System peripheral only. Automatic brightness is not enabled.</p>
+          <p class="mt-3 text-sm text-base-content/60">System peripheral only. Automatic brightness is not enabled.</p>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">System</p>
-          <strong class={`diagnostic-state ${diagnosticStateTone(system?.status)}`}>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System</p>
+          <strong class={diagnosticBadgeClass(diagnosticStateTone(system?.status))}>
             {systemSubsystemStatusLabel(system?.status ?? 'starting')}
           </strong>
           <dl>
@@ -307,8 +313,8 @@ export function DiagnosticsView({
               ({platform.platform.reset.code})</dd></div>
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">System time</p>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System time</p>
           <strong>{localWallTime(time)}</strong>
           <dl>
             <div><dt>Validity / source</dt><dd>{timeValidityLabel(time?.validity)} · {' '}
@@ -321,8 +327,8 @@ export function DiagnosticsView({
             <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Firmware</p>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Firmware</p>
           <strong>{platform.build.project} {platform.build.version}</strong>
           <dl>
             <div><dt>Built</dt><dd>{platform.build.compiled_date} · {platform.build.compiled_time}</dd></div>
@@ -331,8 +337,8 @@ export function DiagnosticsView({
             <div><dt>ELF SHA-256</dt><dd class="diagnostic-hash">{platform.build.app_elf_sha256}</dd></div>
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Platform</p>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Platform</p>
           <strong>{platform.platform.target.toUpperCase()}</strong>
           <dl>
             <div><dt>Cores</dt><dd>{platform.platform.core_count}</dd></div>
@@ -340,9 +346,9 @@ export function DiagnosticsView({
             <div><dt>Configured clock</dt><dd>{platform.platform.configured_cpu_mhz} MHz</dd></div>
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Network</p>
-          <strong class={`diagnostic-state ${networkStateTone(network)}`}>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Network</p>
+          <strong class={diagnosticBadgeClass(networkStateTone(network))}>
             {networkState(network)}
           </strong>
           <dl>
@@ -364,9 +370,9 @@ export function DiagnosticsView({
               <div><dt>Dropped events</dt><dd>{network?.recovery.dropped_platform_events}</dd></div>}
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">MQTT telemetry</p>
-          <strong class={`diagnostic-state ${diagnosticStateTone(mqtt?.state)}`}>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">MQTT telemetry</p>
+          <strong class={diagnosticBadgeClass(diagnosticStateTone(mqtt?.state))}>
             {mqttStateLabel(mqtt?.state)}
           </strong>
           <dl>
@@ -383,9 +389,9 @@ export function DiagnosticsView({
             </dd></div>}
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Weather provider</p>
-          <strong class={`diagnostic-state ${diagnosticStateTone(weather?.state)}`}>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Weather provider</p>
+          <strong class={diagnosticBadgeClass(diagnosticStateTone(weather?.state))}>
             {weatherStateLabel(weather?.state)}
           </strong>
           <dl>
@@ -403,8 +409,8 @@ export function DiagnosticsView({
             </dd></div>}
           </dl>
         </article>
-        <article class="diagnostic-panel">
-          <p class="eyebrow">Station loop</p>
+        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Station loop</p>
           <strong>{platform.resources.station_loop.available
             ? `${platform.resources.station_loop.cycle_wall_share_percent?.toFixed(2)}% wall share`
             : 'Collecting first window'}</strong>
@@ -418,13 +424,13 @@ export function DiagnosticsView({
               <div><dt>Station stack minimum</dt><dd>{bytes(platform.resources.station_loop.station_task_stack.minimum_free_bytes ?? 0)}</dd></div>
             </>}
           </dl>}
-          <small class="diagnostic-note">Serialized pass wall time, not CPU utilization.</small>
+          <small class="mt-3 block text-sm leading-snug text-base-content/60">Serialized pass wall time, not CPU utilization.</small>
         </article>
       </div>
 
-      <div class="resource-grid" aria-label="Resource headroom">
-        {resources.map((resource) => <article class={`resource-card ${resource.status}`} key={resource.name}>
-          <div><p class="eyebrow">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3" aria-label="Resource headroom">
+        {resources.map((resource) => <article class={resourceCardClass(resource.status)} key={resource.name}>
+          <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
           {resource.present && <dl>
             <div><dt>Free / total</dt><dd>{bytes(resource.free)} / {bytes(resource.total)}</dd></div>
             <div><dt>Peak used</dt><dd>{resource.peak.toFixed(1)}%</dd></div>
@@ -434,26 +440,28 @@ export function DiagnosticsView({
         </article>)}
       </div>
 
-      <article class="diagnostic-panel feature-panel">
-        <div><p class="eyebrow">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
-        <div class="feature-list">{features(platform).map(([name, enabled]) =>
-          <span class={enabled ? 'enabled' : 'disabled'} key={name}>{name}</span>)}</div>
+      <article class="d-card d-card-border flex flex-row items-center justify-between gap-6 bg-base-200 p-5 max-sm:flex-col max-sm:items-start">
+        <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
+        <div class="flex flex-wrap justify-end gap-2 max-sm:justify-start">{features(platform).map(([name, enabled]) =>
+          <span class={enabled
+            ? 'd-badge d-badge-soft d-badge-success d-badge-sm'
+            : 'd-badge d-badge-soft d-badge-sm line-through opacity-60'} key={name}>{name}</span>)}</div>
       </article>
 
-      <article class="diagnostic-panel input-panel">
-        <div class="event-heading">
-          <div><p class="eyebrow">Sensor acquisition</p><strong>{devices?.length ?? 0} devices</strong></div>
+      <article class="d-card d-card-border overflow-hidden bg-base-200">
+        <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Sensor acquisition</p><strong>{devices?.length ?? 0} devices</strong></div>
           <small>Boot-lifetime volatile evidence</small>
         </div>
-        {!devices?.length && <div class="settings-empty">No live sensor diagnostics available.</div>}
-        {!!devices?.length && <div class="acquisition-list">
-          {devices.map((device) => <div class="acquisition-record" key={`health-${device.instance}`}>
-            <div class="acquisition-identity">
+        {!devices?.length && <div class="d-alert d-alert-soft">No live sensor diagnostics available.</div>}
+        {!!devices?.length && <div class="d-list">
+          {devices.map((device) => <div class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,auto)]" key={`health-${device.instance}`}>
+            <div class="min-w-0 [&_small]:mt-1 [&_small]:block [&_small]:break-words">
               <strong>{device.model}</strong>
               <small>{device.instance}</small>
             </div>
-            <div class="acquisition-result">
-              <strong class={device.state}>{driverStateLabel(device.state)}</strong>
+            <div class="min-w-0 text-right max-sm:text-left [&_small]:mt-1 [&_small]:block [&_small]:break-words">
+              <strong class={driverBadgeClass(device.state)}>{driverStateLabel(device.state)}</strong>
               <small>{device.acquisition_error_count} acquisition errors this boot</small>
               {device.last_acquisition_error
                 ? <small>Last: {identifierLabel(device.last_acquisition_error.status)} · {' '}
@@ -480,10 +488,10 @@ export function DiagnosticsView({
         </div>}
       </article>
 
-      <article class="diagnostic-panel inventory-panel">
-        <div class="event-heading">
+      <article class="d-card d-card-border overflow-hidden bg-base-200">
+        <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
           <div>
-            <p class="eyebrow">Accepted hardware inventory</p>
+            <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Accepted hardware inventory</p>
             <strong>{inventory?.repository?.generation === null || !inventory?.repository
               ? 'No authoritative generation'
               : `Generation ${inventory.repository.generation}`}</strong>
@@ -492,11 +500,11 @@ export function DiagnosticsView({
             ? `${systemControlStateLabel(inventory.control.state)} · ${systemControlStatusLabel(inventory.control.last_status)}`
             : 'Waiting for inventory state'}</small>
         </div>
-        {!inventory && <div class="settings-empty">Reading hardware inventory…</div>}
+        {!inventory && <div class="d-alert d-alert-soft">Reading hardware inventory…</div>}
         {inventory?.state === 'starting' &&
-          <div class="settings-empty">Hardware inventory is not initialized yet.</div>}
+          <div class="d-alert d-alert-soft">Hardware inventory is not initialized yet.</div>}
         {inventory?.state === 'ready' && <>
-          <dl class="inventory-summary">
+          <dl class="px-5 pb-5">
             <div><dt>Repository</dt><dd>{inventoryLoadStatusLabel(inventory.repository?.load)}
               {(inventory.repository?.storage_detail ?? 0) !== 0
                 ? ` · detail ${inventory.repository?.storage_detail}` : ''}</dd></div>
@@ -512,36 +520,37 @@ export function DiagnosticsView({
             </dd></div>}
           </dl>
           {inventory.accepted.length === 0 &&
-            <div class="settings-empty">The accepted inventory contains no devices.</div>}
-          <div class="inventory-list">
-            {inventory.accepted.map((record) => <section class="inventory-record" key={record.expected.instance}>
-              <div>
+            <div class="d-alert d-alert-soft">The accepted inventory contains no devices.</div>}
+          <div class="d-list">
+            {inventory.accepted.map((record) => <section class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={record.expected.instance}>
+              <div class="grid min-w-0 gap-1">
                 <strong>{inventoryDeviceName(record.expected)}</strong>
                 <small>{inventoryDeviceContext(record.expected)}</small>
               </div>
-              <span class={`inventory-match ${record.match ?? 'pending'}`}>
+              <span class={inventoryBadgeClass(record.match ?? 'pending')}>
                 {inventoryDeviceMatchLabel(record.match)}
               </span>
-              {record.match === 'replaced' && record.observed && <div class="inventory-observed">
+              {record.match === 'replaced' && record.observed && <div class="d-alert d-alert-soft d-alert-warning col-span-full grid gap-1">
                 <small>Observed instead</small>
                 <strong>{inventoryDeviceName(record.observed)}</strong>
                 <small>{inventoryDeviceContext(record.observed)}</small>
               </div>}
             </section>)}
-            {inventory.additional.map((device) => <section class="inventory-record additional" key={device.instance}>
-              <div>
+            {inventory.additional.map((device) => <section class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={device.instance}>
+              <div class="grid min-w-0 gap-1">
                 <strong>{inventoryDeviceName(device)}</strong>
                 <small>{inventoryDeviceContext(device)}</small>
               </div>
-              <span class="inventory-match additional">additional</span>
+              <span class={inventoryBadgeClass('additional')}>additional</span>
             </section>)}
           </div>
-          {inventory.control?.has_proposal && <small class="diagnostic-note">
+          {inventory.control?.has_proposal && <small class="mt-3 block text-sm leading-snug text-base-content/60">
             This complete rescan proposal is not authoritative until explicitly accepted.
           </small>}
-          {inventory.observation?.kind === 'current_discovery' && <small class="diagnostic-note">
-            Normal startup checks accepted hardware only. Use Rescan hardware to discover additional compiled devices.
-          </small>}
+          {inventory.observation?.kind === 'current_discovery' &&
+            <small class="block border-t border-base-300 px-5 py-4 text-sm leading-snug text-base-content/60">
+              Normal startup checks accepted hardware only. Use Rescan hardware to discover additional compiled devices.
+            </small>}
           <InventoryControlPanel inventory={inventory}
             authority={system?.subsystems.authentication.authority}
             onInventoryRefresh={onInventoryRefresh} />
@@ -552,26 +561,27 @@ export function DiagnosticsView({
         authority={system?.subsystems.authentication.authority}
         onMaintenanceRefresh={onMaintenanceRefresh} />
 
-      <article class="diagnostic-panel input-panel">
-        <div class="event-heading">
-          <div><p class="eyebrow">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
+      <article class="d-card d-card-border overflow-hidden bg-base-200">
+        <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
           <small>{driverInputs?.state === 'ready' ? 'Current volatile state' : 'Waiting for input dispatch'}</small>
         </div>
-        {!driverInputs && <div class="settings-empty">Reading driver inputs…</div>}
-        {driverInputs?.state === 'starting' && <div class="settings-empty">Driver inputs are not initialized yet.</div>}
+        {!driverInputs && <div class="d-alert d-alert-soft">Reading driver inputs…</div>}
+        {driverInputs?.state === 'starting' && <div class="d-alert d-alert-soft">Driver inputs are not initialized yet.</div>}
         {driverInputs?.state === 'ready' && inputGroups.length === 0 &&
-          <div class="settings-empty">No enabled driver declares an external input.</div>}
-        {inputGroups.map((group) => <section class="input-group" key={group.name}>
-          <strong>{group.name}</strong>
-          {group.inputs.map((input) => <div class="input-record" key={`${input.target.instance}-${input.capability}`}>
-            <div>
+          <div class="d-alert d-alert-soft">No enabled driver declares an external input.</div>}
+        {inputGroups.map((group) => <section class="d-card d-card-border m-4 overflow-hidden bg-base-300" key={group.name}>
+          <strong class="block border-b border-base-200 px-4 py-3">{group.name}</strong>
+          <div class="d-list">
+          {group.inputs.map((input) => <div class="grid grid-cols-1 gap-3 border-b border-base-200 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1fr)]" key={`${input.target.instance}-${input.capability}`}>
+            <div class="grid min-w-0 gap-1 [&_small]:block [&_small]:break-words">
               <span>{metricLabel(input.capability)}</span>
               <small>{driverInputPurposeLabel(input.purpose)} · {' '}
                 {driverInputRequirementLabel(input.requirement)} · {' '}
                 {driverInputQualityPolicyLabel(input.quality_policy)}</small>
             </div>
-            <div class="input-result">
-              <strong class={input.state}>{driverInputStateLabel(input.state)}</strong>
+            <div class="min-w-0 text-right max-sm:text-left [&_small]:mt-1 [&_small]:block [&_small]:break-words">
+              <strong class={inputBadgeClass(input.state)}>{driverInputStateLabel(input.state)}</strong>
               <small>{identifierLabel(input.last_result.status)} · {' '}
                 {identifierLabel(input.last_result.context)}
                 {input.last_result.io_operation !== 'none'
@@ -588,21 +598,22 @@ export function DiagnosticsView({
               </small>}
             </div>
           </div>)}
+          </div>
         </section>)}
       </article>
 
-      <article class="diagnostic-panel event-panel">
-        <div class="event-heading">
-          <div><p class="eyebrow">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
+      <article class="d-card d-card-border overflow-hidden bg-base-200">
+        <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
           <small>{events?.overwritten ? `${events.overwritten} older events overwritten` : `Capacity ${events?.capacity ?? 0}`}</small>
         </div>
-        {!events && <div class="settings-empty">Reading event history…</div>}
-        {events && events.events.length === 0 && <div class="settings-empty">No significant event recorded.</div>}
-        {events && <ol class="event-list">{[...events.events].reverse().map((event) =>
-          <li class={`diagnostic-event ${event.severity}`} key={event.sequence}>
-            <span class="event-marker" aria-hidden="true" />
+        {!events && <div class="d-alert d-alert-soft">Reading event history…</div>}
+        {events && events.events.length === 0 && <div class="d-alert d-alert-soft">No significant event recorded.</div>}
+        {events && <ol class="d-list m-0 p-0">{[...events.events].reverse().map((event) =>
+          <li class="d-list-row" key={event.sequence}>
+            <span class={eventMarkerClass(event.severity)} aria-hidden="true" />
             <div>
-              <div class="event-title"><strong>
+              <div class="flex items-baseline justify-between gap-4"><strong>
                 {eventLabels[event.event] ?? identifierLabel(event.event)}
               </strong><time>{eventAge(platform.uptime_ms, event.timestamp_ms)}</time></div>
               {eventContext(event, devices) && <small>{eventContext(event, devices)}</small>}

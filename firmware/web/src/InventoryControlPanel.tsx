@@ -374,34 +374,34 @@ export function InventoryControlPanel({
     }
   };
 
-  return <section class="inventory-controls" aria-label="Inventory controls">
+  return <section class="grid gap-4 border-t border-base-300 bg-base-300 p-5" aria-label="Inventory controls">
     <div>
       <strong>Inventory control</strong>
       <p>A rescan pauses measurements and rebuilds the complete observed set. Nothing becomes authoritative until you explicitly accept the proposal.</p>
     </div>
-    {authority === 'configured' && <label>
+    {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">
       System password
       <PasswordInput value={password} maxLength={64} autoComplete="current-password"
         disabled={busy} onValue={setPassword}
         onEdit={() => { setMessage(undefined); setFailure(undefined); }} />
     </label>}
-    <div class="inventory-control-actions">
-      <button type="button" disabled={!canRescan} onClick={() => void submit('rescan')}>
+    <div class="flex flex-wrap gap-2">
+      <button class="d-btn d-btn-soft" type="button" disabled={!canRescan} onClick={() => void submit('rescan')}>
         Rescan hardware
       </button>
       {proposalReady && <>
-        <button class="accept" type="button" disabled={busy || !authorizationReady}
+        <button class="d-btn d-btn-warning" type="button" disabled={busy || !authorizationReady}
           onClick={() => void submit('accept')}>Accept complete proposal</button>
-        <button class="reject" type="button" disabled={busy || !authorizationReady}
+        <button class="d-btn d-btn-ghost" type="button" disabled={busy || !authorizationReady}
           onClick={() => void submit('reject')}>Keep accepted inventory</button>
       </>}
     </div>
     {(authority === 'failed_closed' || authority === 'starting' || authority === undefined) &&
-      <small class="diagnostic-note">Inventory changes are disabled until system authorization is available.</small>}
-    {generation === undefined && <small class="diagnostic-note">
+      <small class="mt-3 block text-sm leading-snug text-base-content/60">Inventory changes are disabled until system authorization is available.</small>}
+    {generation === undefined && <small class="mt-3 block text-sm leading-snug text-base-content/60">
       Controls require a valid authoritative inventory generation.
     </small>}
-    {message && <div class="inventory-control-result progress" role="status">{message}</div>}
-    {failure && <div class="inventory-control-result error" role="alert">{failure}</div>}
+    {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+    {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
   </section>;
 }

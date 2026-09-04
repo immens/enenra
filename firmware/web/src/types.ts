@@ -77,6 +77,9 @@ export interface StationResponse {
 }
 
 export type WeatherFreshness = 'unavailable' | 'fresh' | 'stale' | 'expired';
+export type WeatherResultStatus = 'none' | 'success' | 'busy' | 'dns_failed' |
+  'connection_failed' | 'tls_failed' | 'timeout' | 'http_error' | 'rate_limited' |
+  'response_too_large' | 'payload_invalid' | 'cancelled' | 'internal_error';
 
 export interface WeatherResponse {
   provider: { id: string; name: string; attribution_url: string };
@@ -92,7 +95,7 @@ export interface WeatherResponse {
     age_ms: number | null;
   };
   result: {
-    status: string;
+    status: WeatherResultStatus;
     detail: number;
     http_status: number;
     retry_after_seconds: number;

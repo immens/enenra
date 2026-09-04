@@ -252,23 +252,23 @@ export function DevicePreferencesForm({
     if (operation.status === 'revision_conflict') onConfigurationChanged();
   };
 
-  return <section class="device-settings" aria-labelledby="device-settings-title">
+  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="device-settings-title">
     <div>
-      <p class="eyebrow">Device</p>
+      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Device</p>
       <h3 id="device-settings-title">Preferences</h3>
       <p>Changes in this section are validated, applied, and saved together.</p>
     </div>
     {settings.length === 0 && !locationAvailable &&
-      <div class="settings-empty">No configurable preferences are enabled.</div>}
-    {(settings.length !== 0 || locationAvailable) && <form onSubmit={(event) => void submit(event)}>
-      {locationAvailable && <div class="location-preferences">
+      <div class="d-alert d-alert-soft">No configurable preferences are enabled.</div>}
+    {(settings.length !== 0 || locationAvailable) && <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
+      {locationAvailable && <section class="d-card d-card-border grid gap-3 bg-base-300 p-4">
         <div>
           <h4>Location</h4>
           <p>Shared device context for weather and future local schedules. Search runs in this browser.</p>
         </div>
-        <div class="location-search">
-          <label>Find a location
-            <input value={query} onInput={(event) => setQuery(event.currentTarget.value)}
+        <div class="d-card d-card-border grid gap-3 bg-base-300 p-4">
+          <label class="grid gap-1.5 text-sm text-base-content/80">Find a location
+            <input class="d-input w-full" value={query} onInput={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
@@ -277,52 +277,53 @@ export function DevicePreferencesForm({
               }}
               placeholder="City or postal code" disabled={searchBusy} />
           </label>
-          <button type="button" onClick={() => void search()} disabled={searchBusy}>
+          <button class="d-btn d-btn-soft" type="button" onClick={() => void search()} disabled={searchBusy}>
             {searchBusy ? 'Searching…' : 'Search'}
           </button>
-          {searchError && <div class="configuration-result error" role="alert">{searchError}</div>}
-          {results.length !== 0 && <ul class="location-results">
+          {searchError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{searchError}</div>}
+          {results.length !== 0 && <ul class="d-list m-0 p-0">
             {results.map((result) => <li key={result.id}>
-              <button type="button" onClick={() => chooseLocation(result)}>
+              <button class="d-btn d-btn-ghost h-auto w-full flex-col items-start text-left"
+                type="button" onClick={() => chooseLocation(result)}>
                 <strong>{locationLabel(result)}</strong>
                 <small>{result.latitude.toFixed(4)}, {result.longitude.toFixed(4)} · {result.timezone ?? 'time zone unknown'}</small>
               </button>
             </li>)}
           </ul>}
         </div>
-        <div class="weather-coordinate-grid">
-          <label>Display label
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+          <label class="grid gap-1.5 text-sm text-base-content/80">Display label
             <small>Required for Weather; otherwise optional.</small>
-            <input value={locationName} maxlength={labelSetting.maximum_size}
+            <input class="d-input w-full" value={locationName} maxlength={labelSetting.maximum_size}
               onInput={(event) => { setLocationName(event.currentTarget.value); clearResult(); }}
               disabled={disabled} />
           </label>
-          <label>Latitude
-            <input type="number" min="-90" max="90" step="0.000001" value={latitude}
+          <label class="grid gap-1.5 text-sm text-base-content/80">Latitude
+            <input class="d-input w-full" type="number" min="-90" max="90" step="0.000001" value={latitude}
               onInput={(event) => { setLatitude(event.currentTarget.value); clearResult(); }}
               disabled={disabled} />
           </label>
-          <label>Longitude
-            <input type="number" min="-180" max="180" step="0.000001" value={longitude}
+          <label class="grid gap-1.5 text-sm text-base-content/80">Longitude
+            <input class="d-input w-full" type="number" min="-180" max="180" step="0.000001" value={longitude}
               onInput={(event) => { setLongitude(event.currentTarget.value); clearResult(); }}
               disabled={disabled} />
           </label>
         </div>
-        {!coordinatesValid && <div class="configuration-result error">Enter valid WGS84 coordinates.</div>}
-        {weatherEnabled && locationName.trim().length === 0 && <div class="configuration-result error">
+        {!coordinatesValid && <div class="d-alert d-alert-soft d-alert-error">Enter valid WGS84 coordinates.</div>}
+        {weatherEnabled && locationName.trim().length === 0 && <div class="d-alert d-alert-soft d-alert-error">
           Enabled weather requires a display label.
         </div>}
-        {suggestedTimeZone && <div class="time-zone-suggestion">
+        {suggestedTimeZone && <div class="d-alert d-alert-soft d-alert-info">
           <span>Location suggests <strong>{suggestedTimeZone}</strong>. Current draft: {String(draft['system.time_zone'] ?? 'Etc/UTC')}.</span>
-          <button type="button" onClick={() => update('system.time_zone', suggestedTimeZone)}
+          <button class="d-btn d-btn-soft" type="button" onClick={() => update('system.time_zone', suggestedTimeZone)}
             disabled={disabled || suggestedTimeZone === draft['system.time_zone']}>
             {suggestedTimeZone === draft['system.time_zone'] ? 'Time zone selected' : 'Use suggested time zone'}
           </button>
         </div>}
-      </div>}
-      <div class="setting-list">
-        {settings.map((candidate) => <label class="setting setting-control" key={candidate.key}>
-          <span class="setting-copy">
+      </section>}
+      <div class="d-list mt-4">
+        {settings.map((candidate) => <label class="d-list-row items-start" key={candidate.key}>
+          <span class="d-list-col-grow grid gap-1">
             <strong>{labels[candidate.key] ?? candidate.key}</strong>
             <small>Default: {defaultText(candidate)} · {candidate.disclosure}</small>
             {candidate.key === 'system.time_zone' && <small>{timeZoneCatalogError ??
@@ -330,7 +331,7 @@ export function DevicePreferencesForm({
                 ? `${timeZoneCatalog.count} IANA zones · ${timeZoneCatalog.catalog_version}`
                 : 'Loading the IANA catalogue…')}</small>}
           </span>
-          {candidate.type === 'enumerated' && <select
+          {candidate.type === 'enumerated' && <select class="d-select w-full"
             value={String(draft[candidate.key] ?? '')}
             onChange={(event) => update(candidate.key, event.currentTarget.value)}
             disabled={disabled}
@@ -339,13 +340,13 @@ export function DevicePreferencesForm({
               {identifierLabel(option)}
             </option>)}
           </select>}
-          {candidate.type === 'boolean' && <input
+          {candidate.type === 'boolean' && <input class="d-checkbox d-checkbox-sm"
             type="checkbox"
             checked={draft[candidate.key] === true}
             onChange={(event) => update(candidate.key, event.currentTarget.checked)}
             disabled={disabled}
           />}
-          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && <select
+          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && <select class="d-select w-full"
             value={String(draft[candidate.key] ?? '')}
             onChange={(event) => update(candidate.key, event.currentTarget.value)}
             disabled={disabled || timeZoneCatalog === undefined}
@@ -355,7 +356,7 @@ export function DevicePreferencesForm({
             </option>}
             {timeZoneCatalog?.zones.map((zone) => <option value={zone} key={zone}>{zone}</option>)}
           </select>}
-          {candidate.type === 'utf8' && candidate.key !== 'system.time_zone' && <input
+          {candidate.type === 'utf8' && candidate.key !== 'system.time_zone' && <input class="d-input w-full"
             value={String(draft[candidate.key] ?? '')}
             minlength={candidate.minimum_size}
             maxlength={candidate.maximum_size}
@@ -364,15 +365,15 @@ export function DevicePreferencesForm({
           />}
         </label>)}
       </div>
-      {authority === 'configured' && <label>Device password confirmation
+      {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button type="submit" disabled={disabled || !dirty || !locationValid}>
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !locationValid}>
         {busy ? 'Applying settings…' : 'Apply preference changes'}
       </button>
-      {message && <div class="configuration-result progress" role="status">{message}</div>}
-      {failure && <div class="configuration-result error" role="alert">{failure}</div>}
+      {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+      {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>}
   </section>;
 }

@@ -92,111 +92,117 @@ export function SettingsView({
     }
   };
 
-  return <section class="settings-panel" aria-label="Device settings">
-    <div class="panel-heading settings-heading">
+  return <section class="grid gap-4" aria-label="Device settings">
+    <div class="flex items-start justify-between gap-5">
       <div>
-        <p class="eyebrow">Configuration</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Configuration</p>
         <h2>Settings</h2>
-        <p class="settings-intro">Connectivity, access protection, and device preferences.</p>
+        <p class="mt-2 leading-snug text-base-content/80">Connectivity, access protection, and device preferences.</p>
       </div>
       <button
-        class={`expert-toggle ${expert ? 'active' : ''}`}
+        class={expert ? 'd-btn d-btn-primary d-btn-soft' : 'd-btn d-btn-soft'}
         type="button"
         aria-pressed={expert}
         onClick={() => onExpertChange(!expert)}
       >Expert {expert ? 'on' : 'off'}</button>
     </div>
 
-    <p class="settings-note">Secrets are write-only and are never returned by the device.</p>
-    {error && <div class="settings-error">{error}</div>}
-    {!configuration && !error && <div class="settings-empty">Loading configuration…</div>}
-    {configuration?.state === 'starting' && <div class="settings-empty">Configuration is not ready.</div>}
+    <p class="text-sm text-base-content/60">Secrets are write-only and are never returned by the device.</p>
+    {error && <div class="d-alert d-alert-soft d-alert-error">{error}</div>}
+    {!configuration && !error && <div class="d-alert d-alert-soft">Loading configuration…</div>}
+    {configuration?.state === 'starting' && <div class="d-alert d-alert-soft">Configuration is not ready.</div>}
 
-    <div class="settings-layout">
-      {configuration?.state === 'ready' && <NetworkSettingsForm
-        configuration={configuration}
-        expert={expert}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
+    <div class="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div class="grid content-start gap-4">
+        {configuration?.state === 'ready' && <NetworkSettingsForm
+          configuration={configuration}
+          expert={expert}
+          authority={authority}
+          onConfigurationChanged={onConfigurationChanged}
+        />}
 
-      <section id="owner-password" class="owner-password" aria-labelledby="owner-password-title"
-        tabindex={-1}>
+        <section id="owner-password" class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="owner-password-title"
+          tabindex={-1}>
           <div>
-            <p class="eyebrow">Authorization</p>
+            <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Authorization</p>
             <h3 id="owner-password-title">Device password</h3>
             <p>Used only to confirm state-changing requests. There is no login or browser session.</p>
           </div>
 
-          {authority === 'open' && <form onSubmit={(event) => void submitPassword(event, 'create')}>
-            <label>New password
+          {authority === 'open' && <form class="grid gap-3" onSubmit={(event) => void submitPassword(event, 'create')}>
+            <label class="grid gap-1.5 text-sm text-base-content/80">New password
               <PasswordInput name="new_password" minLength={8} maxLength={64}
                 autoComplete="new-password" required disabled={passwordBusy} />
             </label>
-            <label>Confirm new password
+            <label class="grid gap-1.5 text-sm text-base-content/80">Confirm new password
               <PasswordInput name="new_password_confirmation" minLength={8} maxLength={64}
                 autoComplete="new-password" required disabled={passwordBusy} />
             </label>
-            <button type="submit" disabled={passwordBusy}>Set device password</button>
+            <button class="d-btn d-btn-primary" type="submit" disabled={passwordBusy}>Set device password</button>
           </form>}
 
-        {authority === 'configured' && <form onSubmit={(event) => void submitPassword(event, 'replace')}>
+        {authority === 'configured' && <form class="grid gap-3" onSubmit={(event) => void submitPassword(event, 'replace')}>
           <h4>Replace password</h4>
-          <label>Current password
+          <label class="grid gap-1.5 text-sm text-base-content/80">Current password
             <PasswordInput name="current_password" maxLength={64}
               autoComplete="current-password" required disabled={passwordBusy} />
           </label>
-          <label>New password
+          <label class="grid gap-1.5 text-sm text-base-content/80">New password
             <PasswordInput name="new_password" minLength={8} maxLength={64}
               autoComplete="new-password" required disabled={passwordBusy} />
           </label>
-          <label>Confirm new password
+          <label class="grid gap-1.5 text-sm text-base-content/80">Confirm new password
             <PasswordInput name="new_password_confirmation" minLength={8} maxLength={64}
               autoComplete="new-password" required disabled={passwordBusy} />
           </label>
-          <button type="submit" disabled={passwordBusy}>Replace password</button>
+          <button class="d-btn d-btn-primary" type="submit" disabled={passwordBusy}>Replace password</button>
         </form>}
 
           {(authority === 'starting' || authority === undefined) &&
-            <div class="settings-empty">Loading device-password state…</div>}
-          {authority === 'failed_closed' && <div class="settings-error">
+            <div class="d-alert d-alert-soft">Loading device-password state…</div>}
+          {authority === 'failed_closed' && <div class="d-alert d-alert-soft d-alert-error">
             Device password verification failed closed. Remote recovery is intentionally unavailable.
           </div>}
-          {passwordMessage && <div class="password-result success" role="status">{passwordMessage}</div>}
-          {passwordError && <div class="password-result error" role="alert">{passwordError}</div>}
-      </section>
+          {passwordMessage && <div class="d-alert d-alert-soft d-alert-success" role="status">{passwordMessage}</div>}
+          {passwordError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{passwordError}</div>}
+        </section>
+      </div>
 
-      {configuration?.state === 'ready' && <DevicePreferencesForm
-        configuration={configuration}
-        timeZoneCatalog={timeZoneCatalog}
-        timeZoneCatalogError={timeZoneCatalogError}
-        expert={expert}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
+      <div class="grid content-start gap-4">
+        {configuration?.state === 'ready' && <DevicePreferencesForm
+          configuration={configuration}
+          timeZoneCatalog={timeZoneCatalog}
+          timeZoneCatalogError={timeZoneCatalogError}
+          expert={expert}
+          authority={authority}
+          onConfigurationChanged={onConfigurationChanged}
+        />}
 
-      <ManualTimeSyncForm time={systemTime} authority={authority}
-        onTimeChanged={onSystemTimeChanged} />
+        <ManualTimeSyncForm time={systemTime} authority={authority}
+          onTimeChanged={onSystemTimeChanged} />
 
-      {configuration?.state === 'ready' && <WeatherSettingsForm
-        configuration={configuration}
-        expert={expert}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
+        {configuration?.state === 'ready' && <WeatherSettingsForm
+          configuration={configuration}
+          expert={expert}
+          authority={authority}
+          onConfigurationChanged={onConfigurationChanged}
+        />}
 
-      {configuration?.state === 'ready' && <MqttSettingsForm
-        configuration={configuration}
-        expert={expert}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
+        {configuration?.state === 'ready' && <MqttSettingsForm
+          configuration={configuration}
+          expert={expert}
+          authority={authority}
+          onConfigurationChanged={onConfigurationChanged}
+        />}
+      </div>
 
-      {configuration?.state === 'ready' && expert && <EvaluatorProfileSettingsForm
-        configuration={configuration}
-        authority={authority}
-        onConfigurationChanged={onConfigurationChanged}
-      />}
+      {configuration?.state === 'ready' && expert && <div class="lg:col-span-2">
+        <EvaluatorProfileSettingsForm
+          configuration={configuration}
+          authority={authority}
+          onConfigurationChanged={onConfigurationChanged}
+        />
+      </div>}
     </div>
   </section>;
 }

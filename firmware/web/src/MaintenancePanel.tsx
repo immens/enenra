@@ -10,6 +10,7 @@ import type {
   MaintenanceDeviceDiagnostic, MaintenanceDiagnosticsResponse, MaintenanceOperation,
   MaintenanceSubmissionState, SystemHealthResponse,
 } from './types';
+import { inventoryBadgeClass } from './ui';
 
 interface MaintenancePanelProps {
   maintenance?: MaintenanceDiagnosticsResponse;
@@ -191,79 +192,81 @@ export function MaintenancePanel({
   };
 
   const capableDevices = maintenance?.devices.filter((device) => device.operations.length !== 0) ?? [];
-  return <article class="diagnostic-panel maintenance-panel">
-    <div class="event-heading">
-      <div><p class="eyebrow">Sensor maintenance</p><strong>
+  return <article class="d-card d-card-border grid gap-4 bg-base-200 p-5">
+    <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start">
+      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Sensor maintenance</p><strong>
         {capableDevices.length} serviceable {capableDevices.length === 1 ? 'device' : 'devices'}
       </strong></div>
       <small>Explicit operations only</small>
     </div>
-    <label class="checkbox-field"><input type="checkbox" checked={expert} disabled={pending !== undefined || serverBusy}
+    <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={expert} disabled={pending !== undefined || serverBusy}
       onChange={(event) => setExpert(event.currentTarget.checked)} /> Show expert calibration controls</label>
-    {authority === 'configured' && capableDevices.length !== 0 && <label>
+    {authority === 'configured' && capableDevices.length !== 0 && <label class="grid gap-1.5 text-sm text-base-content/80">
       System password
       <PasswordInput value={password} maxLength={64} autoComplete="current-password"
         disabled={pending !== undefined || serverBusy} onValue={setPassword}
         onEdit={() => { setMessage(undefined); setFailure(undefined); }} />
     </label>}
-    {!maintenance && <div class="settings-empty">Reading maintenance capabilities…</div>}
+    {!maintenance && <div class="d-alert d-alert-soft">Reading maintenance capabilities…</div>}
     {maintenance?.state === 'startup' &&
-      <div class="settings-empty">Maintenance diagnostics are not initialized yet.</div>}
+      <div class="d-alert d-alert-soft">Maintenance diagnostics are not initialized yet.</div>}
     {maintenance?.state === 'ready' && capableDevices.length === 0 &&
-      <div class="settings-empty">No enabled driver advertises a user maintenance operation.</div>}
-    {capableDevices.map((device) => <section class="maintenance-record" key={device.instance}>
-      <div>
+      <div class="d-alert d-alert-soft">No enabled driver advertises a user maintenance operation.</div>}
+    {capableDevices.map((device) => <section class="d-card d-card-border grid grid-cols-1 gap-3 bg-base-300 p-4 sm:grid-cols-[minmax(0,1fr)_auto]" key={device.instance}>
+      <div class="grid min-w-0 gap-1">
         <strong>{device.model} · {device.instance}</strong>
         <small>{deviceContext(device)}</small>
       </div>
-      <span class={`inventory-match ${device.maintenance.available ? 'matched' : 'pending'}`}>
+      <span class={inventoryBadgeClass(device.maintenance.available ? 'matched' : 'pending')}>
         {device.maintenance.available ? 'Available' : maintenanceStateLabel(device.maintenance.state)}
       </span>
-      {device.maintenance.state === 'failed' && <p class="diagnostic-note">
+      {device.maintenance.state === 'failed' && <p class="mt-3 block text-sm leading-snug text-base-content/60">
         Last operation failed: {identifierLabel(device.maintenance.result.status)}.
         {device.maintenance.outcome_uncertain && ' The sensor may have been changed; do not blindly repeat the command.'}
       </p>}
-      {device.automatic_calibration.supported && <p class="diagnostic-note">
+      {device.automatic_calibration.supported && <p class="mt-3 block text-sm leading-snug text-base-content/60">
         ASC: {device.automatic_calibration.enabled === null ? 'Unknown — setting could not be read' :
           device.automatic_calibration.enabled ? 'Enabled' : 'Disabled'}.
         {' '}This is the last confirmed setting, not calibration accuracy or provenance.
         {device.automatic_calibration.enabled === null && ` (${identifierLabel(device.automatic_calibration.last_error.status)})`}
       </p>}
-      {device.operations.filter((operation) => expert || operation === 'fan_cleaning').map((operation) => <div class={`maintenance-action${operation !== 'fan_cleaning' ? ' maintenance-expert' : ''}`} key={operation}>
+      {device.operations.filter((operation) => expert || operation === 'fan_cleaning').map((operation) => <div class={operation !== 'fan_cleaning'
+        ? 'col-span-full grid gap-4 border-t border-base-content/10 pt-4'
+        : 'col-span-full flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-stretch'} key={operation}>
         <p>{operationDescription(operation)}</p>
         {operation === 'forced_recalibration' && <>
           <p>{device.operations.includes('factory_reset')
             ? 'No undo: full sensor reset erases all settings and learned history.'
             : 'No factory-calibration rollback is available for this sensor.'}
             {' '}Preparation: {device.automatic_calibration.preparation_ms / 60_000} minutes after acceptance.</p>
-          <label>Known reference CO₂ (ppm)
-            <input type="number" inputMode="numeric" step="1"
+          <label class="grid gap-1.5 text-sm text-base-content/80">Known reference CO₂ (ppm)
+            <input class="d-input w-full" type="number" inputMode="numeric" step="1"
               min={device.automatic_calibration.minimum_reference_ppm}
               max={device.automatic_calibration.maximum_reference_ppm}
               value={references[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
               onInput={(event) => setReferences({ ...references, [device.instance]: event.currentTarget.value })} />
           </label>
         </>}
-        {operation === 'set_automatic_self_calibration' && <label>Desired ASC setting
+        {operation === 'set_automatic_self_calibration' && <label class="grid gap-1.5 text-sm text-base-content/80">Desired ASC setting
           <small>{ascReferenceDescription(device.automatic_calibration.reference_schedule)}</small>
-          <select value={ascSelections[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
+          <select class="d-select w-full" value={ascSelections[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
             onChange={(event) => setAscSelections({ ...ascSelections, [device.instance]: event.currentTarget.value })}>
             <option value="">Select explicitly…</option><option value="1">Enabled</option><option value="0">Disabled</option>
           </select>
         </label>}
-        <button type="button"
+        <button class="d-btn d-btn-soft" type="button"
           disabled={!device.maintenance.available || serverBusy || pending !== undefined ||
             !authorizationReady}
           onClick={() => void submit(device, operation)}>{maintenanceOperationLabel(operation)}</button>
         {feedbackFor?.instance === device.instance && feedbackFor.operation === operation && <>
-          {message && <div class="inventory-control-result progress" role="status">{message}</div>}
-          {failure && <div class="inventory-control-result error" role="alert">{failure}</div>}
+          {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+          {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
         </>}
       </div>)}
     </section>)}
     {(authority === 'failed_closed' || authority === 'starting' || authority === undefined) &&
-      <small class="diagnostic-note">Maintenance is disabled until system authorization is available.</small>}
-    {!pending && serverBusy && <div class="inventory-control-result progress" role="status">
+      <small class="mt-3 block text-sm leading-snug text-base-content/60">Maintenance is disabled until system authorization is available.</small>}
+    {!pending && serverBusy && <div class="d-alert d-alert-soft d-alert-info" role="status">
       A maintenance operation is already {' '}
       {maintenance ? maintenanceSubmissionStateLabel(maintenance.control.state).toLowerCase() : 'active'}.
     </div>}

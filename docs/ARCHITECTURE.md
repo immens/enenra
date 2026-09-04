@@ -1089,6 +1089,10 @@ second sensor pipeline or a new owner of station truth:
   CSS/design tokens. Captive portal behavior changes reachability and discovery only; it is not a reduced
   setup wizard or a duplicate configuration implementation. Firmware handlers and the bundled client are
   one release unit; no external API compatibility boundary is created;
+- `firmware/presentation/design_tokens/tokens.json` owns the shared screen palette. Build-time generation
+  supplies Web CSS, the future Daisy theme and portable display RGB888 constants. Current Web radii and
+  alpha overlays remain output-specific; the RGB light driver does not consume screen palette values.
+  This is data translation, not another widget, domain-state or runtime-theme layer;
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC

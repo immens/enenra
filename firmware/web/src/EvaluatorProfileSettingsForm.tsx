@@ -123,11 +123,18 @@ interface NumberFieldsProps {
 }
 
 function NumberFields({ title, labels, values, step, disabled, onValue }: NumberFieldsProps) {
-  return <fieldset class="evaluator-band">
-    <legend>{title}</legend>
-    <div class="evaluator-number-grid">
-      {values.map((value, index) => <label key={labels[index]}>{labels[index]}
-        <input type="number" step={step} value={String(value)} disabled={disabled}
+  const columns = values.length === 3
+    ? 'grid-cols-1 sm:grid-cols-3'
+    : values.length === 6
+      ? 'grid-cols-2 sm:grid-cols-3'
+      : values.length === 8
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-1 sm:grid-cols-2';
+  return <fieldset class="d-fieldset d-fieldset-border grid gap-3 p-4">
+    <legend class="d-fieldset-legend">{title}</legend>
+    <div class={`grid gap-3 ${columns}`}>
+      {values.map((value, index) => <label class="grid gap-1.5 text-sm text-base-content/80" key={labels[index]}>{labels[index]}
+        <input class="d-input w-full" type="number" step={step} value={String(value)} disabled={disabled}
           onInput={(event) => onValue(index, Number(event.currentTarget.value))} />
       </label>)}
     </div>
@@ -165,12 +172,12 @@ export function EvaluatorProfileSettingsForm({
   const disabled = busy || authority === 'failed_closed' || authority === 'starting';
 
   if (setting === undefined || active === undefined || factory === undefined || draft === undefined) {
-    return <section class="evaluator-settings" aria-labelledby="evaluator-settings-title">
+    return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="evaluator-settings-title">
       <div>
-        <p class="eyebrow">Expert</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Expert</p>
         <h3 id="evaluator-settings-title">Room-condition profile</h3>
       </div>
-      <div class="settings-error">The evaluator profile is unavailable or malformed.</div>
+      <div class="d-alert d-alert-soft d-alert-error">The evaluator profile is unavailable or malformed.</div>
     </section>;
   }
 
@@ -290,14 +297,14 @@ export function EvaluatorProfileSettingsForm({
     `${attentionFactorLabel('voc_index')} · points`, `${attentionFactorLabel('nox_index')} · points`,
   ];
 
-  return <section class="evaluator-settings" aria-labelledby="evaluator-settings-title">
-    <div class="evaluator-settings-heading">
+  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="evaluator-settings-title">
+    <div class="flex items-start justify-between gap-4 max-sm:flex-col">
       <div>
-        <p class="eyebrow">Expert</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Expert</p>
         <h3 id="evaluator-settings-title">Room-condition profile</h3>
         <p>One atomic profile controls assessment only. Raw measurements and source selection are unchanged.</p>
       </div>
-      <button type="button" class="secondary" disabled={disabled || !dirty &&
+      <button type="button" class="d-btn d-btn-soft shrink-0 max-sm:w-full" disabled={disabled || !dirty &&
         JSON.stringify(active) === JSON.stringify(factory)}
         onClick={() => {
           setDraft(cloneProfile(factory));
@@ -306,10 +313,10 @@ export function EvaluatorProfileSettingsForm({
         }}>Restore factory values</button>
     </div>
 
-    <form onSubmit={(event) => void submit(event)}>
+    <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
       <p>VOC Index takes precedence over tVOC when current. NOx is assessed separately when supported.
         Index bands are event-control thresholds, not exposure or health limits; use values from 1 to 499.</p>
-      <div class="evaluator-bands">
+      <div class="grid gap-3">
         <NumberFields title={`${attentionFactorLabel('carbon_dioxide')} · ppm`}
           labels={threeLabels} values={draft.carbon_dioxide}
           step="1" disabled={disabled} onValue={(index, value) =>
@@ -337,10 +344,11 @@ export function EvaluatorProfileSettingsForm({
           onValue={(index, value) => setRange('relative_humidity', index, value)} />
       </div>
 
-      <fieldset class="evaluator-timing">
-        <legend>Windows and transitions</legend>
-        <label>PM averaging window
-          <select value={String(draft.particulate_window_seconds)} disabled={disabled}
+      <fieldset class="d-fieldset d-fieldset-border grid gap-3 p-4">
+        <legend class="d-fieldset-legend">Windows and transitions</legend>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label class="grid gap-1.5 text-sm text-base-content/80">PM averaging window
+          <select class="d-select w-full" value={String(draft.particulate_window_seconds)} disabled={disabled}
             onChange={(event) => {
               setDraft({ ...draft, particulate_window_seconds:
                 Number(event.currentTarget.value) as 60 | 180 | 300 });
@@ -351,39 +359,40 @@ export function EvaluatorProfileSettingsForm({
             <option value="300">300 seconds</option>
           </select>
         </label>
-        <label>Worsening dwell · seconds
-          <input type="number" min="0" max="3600" step="1"
+        <label class="grid gap-1.5 text-sm text-base-content/80">Worsening dwell · seconds
+          <input class="d-input w-full" type="number" min="0" max="3600" step="1"
             value={String(draft.worsening_dwell_seconds)} disabled={disabled}
             onInput={(event) => {
               setDraft({ ...draft, worsening_dwell_seconds: Number(event.currentTarget.value) });
               clearResult();
             }} />
         </label>
-        <label>Recovery dwell · seconds
-          <input type="number" min="0" max="3600" step="1"
+        <label class="grid gap-1.5 text-sm text-base-content/80">Recovery dwell · seconds
+          <input class="d-input w-full" type="number" min="0" max="3600" step="1"
             value={String(draft.recovery_dwell_seconds)} disabled={disabled}
             onInput={(event) => {
               setDraft({ ...draft, recovery_dwell_seconds: Number(event.currentTarget.value) });
               clearResult();
             }} />
         </label>
+        </div>
       </fieldset>
 
       <NumberFields title="Recovery margins" labels={marginLabels} values={draft.recovery_margin}
         step="0.1" disabled={disabled} onValue={(index, value) =>
           setRange('recovery_margin', index, value)} />
 
-      <fieldset class="evaluator-priority">
-        <legend>Equal-level factor priority</legend>
+      <fieldset class="d-fieldset d-fieldset-border grid gap-3 p-4">
+        <legend class="d-fieldset-legend">Equal-level factor priority</legend>
         <p>Top wins when multiple factors have the same Room-condition level.</p>
-        <ol>
-          {draft.factor_order.map((factor, index) => <li key={factor}>
-            <span>{attentionFactorLabel(factor)}</span>
-            <span class="factor-buttons">
-              <button type="button" onClick={() => moveFactor(index, -1)}
+        <ol class="d-list m-0 p-0">
+          {draft.factor_order.map((factor, index) => <li class="d-list-row items-center" key={factor}>
+            <span class="d-list-col-grow">{attentionFactorLabel(factor)}</span>
+            <span class="inline-flex gap-1">
+              <button class="d-btn d-btn-square d-btn-sm d-btn-soft" type="button" onClick={() => moveFactor(index, -1)}
                 disabled={disabled || index === 0}
                 aria-label={`Move ${attentionFactorLabel(factor)} up`}>↑</button>
-              <button type="button" onClick={() => moveFactor(index, 1)}
+              <button class="d-btn d-btn-square d-btn-sm d-btn-soft" type="button" onClick={() => moveFactor(index, 1)}
                 disabled={disabled || index + 1 === factors.length}
                 aria-label={`Move ${attentionFactorLabel(factor)} down`}>↓</button>
             </span>
@@ -391,32 +400,34 @@ export function EvaluatorProfileSettingsForm({
         </ol>
       </fieldset>
 
-      <fieldset class="evaluator-actions">
-        <legend>Include in room-condition assessment</legend>
+      <fieldset class="d-fieldset d-fieldset-border grid gap-3 p-4">
+        <legend class="d-fieldset-legend">Include in room-condition assessment</legend>
         <p>Unchecked factors do not affect condition levels or recommendations. Their readings, history,
           compensation, and hardware diagnostics remain active. High and low limits are independent.</p>
-        {factors.map((factor, index) => <label class="checkbox-field" key={factor}>
-          <input type="checkbox" checked={draft.factor_actions[index] !== 'none'}
-            disabled={disabled} onChange={(event) => toggleFactor(factor, event.currentTarget.checked)} />
-          <span><strong>{attentionFactorLabel(factor)}</strong><small>
-            {attentionActionLabel(factoryActions[factor])}</small></span>
-        </label>)}
+        <div class="d-list sm:grid sm:grid-cols-2">
+          {factors.map((factor, index) => <label class="d-list-row cursor-pointer items-start" key={factor}>
+            <input class="d-checkbox d-checkbox-sm mt-0.5" type="checkbox" checked={draft.factor_actions[index] !== 'none'}
+              disabled={disabled} onChange={(event) => toggleFactor(factor, event.currentTarget.checked)} />
+            <span class="grid min-w-0 gap-0.5"><strong>{attentionFactorLabel(factor)}</strong><small class="block">
+              {attentionActionLabel(factoryActions[factor])}</small></span>
+          </label>)}
+        </div>
       </fieldset>
 
-      {!valid && <div class="configuration-result error" role="alert">
+      {!valid && <div class="d-alert d-alert-soft d-alert-error" role="alert">
         Keep every band strictly ordered and index thresholds within 1–499. Dwell must be within
         0–3600 seconds. Recovery margins must be below the smallest adjacent band width; for indices,
         Good upper minus its margin must remain at least 1.
       </div>}
-      {authority === 'configured' && <label>Device password confirmation
+      {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button type="submit" disabled={disabled || !dirty || !valid}>
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !valid}>
         {busy ? 'Applying profile…' : 'Apply complete profile'}
       </button>
-      {message && <div class="configuration-result progress" role="status">{message}</div>}
-      {failure && <div class="configuration-result error" role="alert">{failure}</div>}
+      {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+      {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
   </section>;
 }

@@ -42,6 +42,8 @@ compile_commands.json
 
 # Test, analysis, and coverage output
 .quality-spike/
+.playwright-cli/
+/output/playwright/
 .cache/
 .clangd/
 .ccls-cache/

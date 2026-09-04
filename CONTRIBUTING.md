@@ -102,6 +102,11 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 
 ## Required checks
 
+For screen palette changes, edit `firmware/presentation/design_tokens/tokens.json`; see its
+[consumer/generation guide](firmware/presentation/design_tokens/README.md). Normal Web/target builds
+regenerate the CSS/theme/header automatically. For a standalone display-side export, run
+`python3 tools/generate-design-tokens.py --output build-design-tokens`. Do not check generated outputs in.
+
 Use the quick gate during normal iteration:
 
 ```sh

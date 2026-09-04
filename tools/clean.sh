@@ -62,5 +62,8 @@ clean_cmake_objects "${project_root}/build-host-sanitized"
 
 # This directory contains only reproducibly generated Web distribution and embedded C++ output.
 cmake -E remove_directory "${project_root}/build-web-assets"
+cmake -E remove_directory "${firmware_root}/web/build-design-tokens"
+# Standalone export documented for future display consumers; contains only generator output.
+cmake -E remove_directory "${project_root}/build-design-tokens"
 
 echo "Maintained build outputs cleaned."

@@ -151,38 +151,38 @@ export function MqttSettingsForm({
   };
 
   if (!available) {
-    return <section class="mqtt-settings"><div class="settings-empty">
+    return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5"><div class="d-alert d-alert-soft">
       MQTT configuration is unavailable in this firmware.
     </div></section>;
   }
 
-  return <section class="mqtt-settings" aria-labelledby="mqtt-settings-title">
+  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="mqtt-settings-title">
     <div>
-      <p class="eyebrow">Local integration</p>
+      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Local integration</p>
       <h3 id="mqtt-settings-title">MQTT telemetry</h3>
       <p>Publishes retained station state to a trusted plaintext broker on the local LAN.</p>
     </div>
 
-    <form onSubmit={(event) => void submit(event)}>
-      <label class="checkbox-field"><input type="checkbox" checked={enabled}
+    <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
+      <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={enabled}
         onChange={(event) => { setEnabled(event.currentTarget.checked); clearResult(); }}
         disabled={disabled} /> Enable MQTT</label>
-      <label>Broker host
-        <input value={host} maxlength={hostSetting.maximum_size}
+      <label class="grid gap-1.5 text-sm text-base-content/80">Broker host
+        <input class="d-input w-full" value={host} maxlength={hostSetting.maximum_size}
           placeholder="broker.local" autoComplete="off" disabled={disabled}
           onInput={(event) => { setHost(event.currentTarget.value); clearResult(); }} />
       </label>
-      <label>Broker port
-        <input value={port} maxlength={portSetting.maximum_size} inputMode="numeric"
+      <label class="grid gap-1.5 text-sm text-base-content/80">Broker port
+        <input class="d-input w-full" value={port} maxlength={portSetting.maximum_size} inputMode="numeric"
           pattern="[0-9]{1,5}" disabled={disabled}
           onInput={(event) => { setPort(event.currentTarget.value); clearResult(); }} />
       </label>
-      <label>Broker username <small>Optional unless the broker password is set.</small>
-        <input value={username} maxlength={usernameSetting.maximum_size}
+      <label class="grid gap-1.5 text-sm text-base-content/80">Broker username <small>Optional unless the broker password is set.</small>
+        <input class="d-input w-full" value={username} maxlength={usernameSetting.maximum_size}
           autoComplete="username" disabled={disabled}
           onInput={(event) => { setUsername(event.currentTarget.value); clearResult(); }} />
       </label>
-      <label>New broker password <small>
+      <label class="grid gap-1.5 text-sm text-base-content/80">New broker password <small>
         {active.passwordConfigured ? 'A password is stored. Leave blank to keep it.'
           : 'No broker password is stored. Leave blank for anonymous access.'}
       </small>
@@ -192,30 +192,30 @@ export function MqttSettingsForm({
           clearResult();
         }} maxLength={passwordSetting.maximum_size} autoComplete="new-password" disabled={disabled} />
       </label>
-      {active.passwordConfigured && <label class="checkbox-field"><input type="checkbox"
+      {active.passwordConfigured && <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox"
         checked={clearPassword} disabled={disabled || newPassword.length !== 0}
         onChange={(event) => { setClearPassword(event.currentTarget.checked); clearResult(); }} />
         Clear the stored broker password</label>}
-      {expert && <label>Publish interval
-        <select value={interval} disabled={disabled}
+      {expert && <label class="grid gap-1.5 text-sm text-base-content/80">Publish interval
+        <select class="d-select w-full" value={interval} disabled={disabled}
           onChange={(event) => { setInterval(event.currentTarget.value); clearResult(); }}>
           {intervalSetting.options.map((option) => <option value={option} key={option}>
             {identifierLabel(option)}
           </option>)}
         </select>
       </label>}
-      {!brokerValid && <div class="configuration-result error">A broker host is required while MQTT is enabled.</div>}
-      {!portValid && <div class="configuration-result error">Broker port must be between 1 and 65535.</div>}
-      {!credentialsValid && <div class="configuration-result error">A broker password requires a username.</div>}
-      {authority === 'configured' && <label>Device password confirmation
+      {!brokerValid && <div class="d-alert d-alert-soft d-alert-error">A broker host is required while MQTT is enabled.</div>}
+      {!portValid && <div class="d-alert d-alert-soft d-alert-error">Broker port must be between 1 and 65535.</div>}
+      {!credentialsValid && <div class="d-alert d-alert-soft d-alert-error">A broker password requires a username.</div>}
+      {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button type="submit" disabled={disabled || !dirty || !valid}>
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !valid}>
         {busy ? 'Applying MQTT settings…' : 'Apply MQTT settings'}
       </button>
-      {message && <div class="configuration-result progress" role="status">{message}</div>}
-      {failure && <div class="configuration-result error" role="alert">{failure}</div>}
+      {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+      {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
   </section>;
 }

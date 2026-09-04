@@ -26,7 +26,8 @@ build_assets "${first_root}"
 build_assets "${second_root}"
 
 if ! cmp -s "${first_root}/web_assets.cpp" "${second_root}/web_assets.cpp" ||
-    ! diff -qr "${first_root}/dist" "${second_root}/dist" >/dev/null; then
+    ! diff -qr "${first_root}/dist" "${second_root}/dist" >/dev/null ||
+    ! diff -qr "${first_root}/build-design-tokens" "${second_root}/build-design-tokens" >/dev/null; then
     echo "The pinned Web build did not produce byte-identical assets twice." >&2
     exit 1
 fi

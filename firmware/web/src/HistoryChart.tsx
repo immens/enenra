@@ -15,6 +15,11 @@ export function HistoryChart({ history, metricIndex }: Props) {
 
   useEffect(() => {
     if (!host.current || history.buckets.length === 0) return;
+    // Canvas cannot consume CSS var() strings; resolve the same generated palette once per chart.
+    const palette = getComputedStyle(host.current);
+    const axisColor = palette.getPropertyValue('--en-color-chart-axis').trim();
+    const gridColor = palette.getPropertyValue('--en-color-chart-grid').trim();
+    const seriesColor = palette.getPropertyValue('--en-color-accent').trim();
     const newest = history.buckets.at(-1)?.end_ms ?? 0;
     const wallTime = history.wall_time;
     let wallTimeFormatter: Intl.DateTimeFormat | undefined;
@@ -41,7 +46,7 @@ export function HistoryChart({ history, metricIndex }: Props) {
       axes: [
         {
           label: showWallTime ? wallTime.time_zone : 'hours',
-          stroke: '#7f9ca2', grid: { stroke: '#17333a' },
+          stroke: axisColor, grid: { stroke: gridColor },
           ...(wallTimeFormatter ? {
             values: (_plot: uPlot, ticks: number[]) => ticks.map((value) =>
               wallTimeFormatter.format(new Date(value * 1_000))),
@@ -49,11 +54,11 @@ export function HistoryChart({ history, metricIndex }: Props) {
         },
         {
           label: unitLabel(history.metrics[metricIndex]?.unit ?? 'none'),
-          stroke: '#7f9ca2',
-          grid: { stroke: '#17333a' },
+          stroke: axisColor,
+          grid: { stroke: gridColor },
         },
       ],
-      series: [{}, { stroke: '#51dbc8', width: 2, spanGaps: false }],
+      series: [{}, { stroke: seriesColor, width: 2, spanGaps: false }],
     }, [x, y], host.current);
     const resize = new ResizeObserver(([entry]) => chart.setSize({
       width: Math.max(280, Math.floor(entry.contentRect.width)),

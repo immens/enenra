@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-08-28
+Last reviewed: 2026-09-03
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -122,6 +122,19 @@ license terms govern each item. See the [project license](README.md#license) for
   [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
   is not embedded into the firmware image merely by running those tools.
+
+## Tailwind CSS / @tailwindcss/vite 4.3.3 and daisyUI 5.7.28
+
+- **Use:** build-time generation of the optional Web client's utility CSS and stock UI components; no
+  JavaScript framework runtime or external asset request is added to the device.
+- **Sources:** [Tailwind CSS and its Vite plugin](https://github.com/tailwindlabs/tailwindcss/tree/v4.3.3) and
+  [daisyUI](https://github.com/saadeghi/daisyui/tree/v5.7.28).
+- **Pins:** exact direct development dependencies in `firmware/web/package.json`; the resolved lock file
+  fixes their complete npm graph.
+- **License:** MIT; the required texts are retained in
+  [`firmware/web/licenses/TAILWINDCSS.txt`](firmware/web/licenses/TAILWINDCSS.txt) and
+  [`firmware/web/licenses/DAISYUI.txt`](firmware/web/licenses/DAISYUI.txt).
+- **Copyright:** Copyright (c) Tailwind Labs, Inc.; Copyright (c) 2020 Pouya Saadeghi.
 
 ## Sensirion Gas Index Algorithm (floating point)
 

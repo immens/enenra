@@ -386,44 +386,44 @@ export function NetworkSettingsForm({
         ? 'The network is usable. Saving this change…'
         : message;
   const result = (change: NetworkChange) => activeChange === change && <>
-    {phase && <div class="network-result progress" role="status">{phase}</div>}
-    {failure && <div class="network-result error" role="alert">{failure}</div>}
+    {phase && <div class="d-alert d-alert-soft d-alert-info" role="status">{phase}</div>}
+    {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
   </>;
   const changesDisabled = busy || authority === 'failed_closed' || authority === 'starting';
 
-  return <div class="network-settings-group">
-    <section class="network-settings" aria-labelledby="network-credentials-title">
+  return <div class="grid gap-4">
+    <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-credentials-title">
       <div>
-        <p class="eyebrow">Connectivity</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Connectivity</p>
         <h3 id="network-credentials-title">Wi-Fi credentials</h3>
         <p>The saved passphrase is never returned. Enter a complete new passphrase only when replacing the Wi-Fi credentials.</p>
       </div>
-      <form onSubmit={(event) => void submitCredentials(event)}>
-        <div class="network-fields">
-          <label>Network name (SSID)
-            <input value={ssid} onInput={(event) => {
+      <form class="grid gap-3" onSubmit={(event) => void submitCredentials(event)}>
+        <div class="grid gap-3">
+          <label class="grid gap-1.5 text-sm text-base-content/80">Network name (SSID)
+            <input class="d-input w-full" value={ssid} onInput={(event) => {
               beginDraftEdit();
               setSsid(event.currentTarget.value);
             }} minlength={1} maxlength={32} autocomplete="off" required disabled={busy} />
           </label>
-          <label>New Wi-Fi passphrase
+          <label class="grid gap-1.5 text-sm text-base-content/80">New Wi-Fi passphrase
             <PasswordInput value={passphrase} onEdit={beginDraftEdit} onValue={setPassphrase}
               minLength={8} maxLength={63} autoComplete="new-password" required disabled={busy} />
           </label>
-          <label class="checkbox-field">
-            <input checked={hidden} onChange={(event) => {
+          <label class="flex cursor-pointer items-center gap-3">
+            <input class="d-checkbox d-checkbox-sm" checked={hidden} onChange={(event) => {
               beginDraftEdit();
               setHidden(event.currentTarget.checked);
             }} type="checkbox" disabled={busy} />
             Hidden network
           </label>
         </div>
-        {authority === 'configured' && <label>Device password confirmation
+        {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
           <PasswordInput value={credentialsOwnerPassword} onEdit={beginDraftEdit}
             onValue={setCredentialsOwnerPassword} maxLength={64} autoComplete="current-password"
             required disabled={busy} />
         </label>}
-        <button type="submit" disabled={changesDisabled}>
+        <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled}>
           {submittingChange === 'credentials'
             ? 'Submitting…'
             : pendingReceipt !== undefined && activeChange === 'credentials'
@@ -434,15 +434,15 @@ export function NetworkSettingsForm({
       {result('credentials')}
     </section>
 
-    <section class="network-settings" aria-labelledby="network-profile-title">
+    <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-profile-title">
       <div>
-        <p class="eyebrow">Network</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Network</p>
         <h3 id="network-profile-title">IP and time</h3>
         <p>This change reuses the saved Wi-Fi credentials inside the device. The Wi-Fi passphrase is neither requested nor transmitted.</p>
       </div>
-      <form onSubmit={(event) => void submitProfile(event)}>
-        <label>Address assignment
-          <select value={assignment} onChange={(event) => {
+      <form class="grid gap-3" onSubmit={(event) => void submitProfile(event)}>
+        <label class="grid gap-1.5 text-sm text-base-content/80">Address assignment
+          <select class="d-select w-full" value={assignment} onChange={(event) => {
             beginDraftEdit();
             setAssignment(event.currentTarget.value as 'dhcp' | 'static');
           }} disabled={busy}>
@@ -451,29 +451,29 @@ export function NetworkSettingsForm({
           </select>
         </label>
 
-        {assignment === 'static' && <fieldset>
-          <legend>Static IPv4</legend>
-          <div class="network-fields">
-            <label>Address
-              <input value={address} onInput={(event) => {
+        {assignment === 'static' && <fieldset class="d-fieldset d-fieldset-border gap-3 p-4">
+          <legend class="d-fieldset-legend">Static IPv4</legend>
+          <div class="grid gap-3">
+            <label class="grid gap-1.5 text-sm text-base-content/80">Address
+              <input class="d-input w-full" value={address} onInput={(event) => {
                 beginDraftEdit();
                 setAddress(event.currentTarget.value);
               }} inputmode="decimal" maxlength={15} required disabled={busy} />
             </label>
-            <label>Prefix length
-              <input value={prefixLength} onInput={(event) => {
+            <label class="grid gap-1.5 text-sm text-base-content/80">Prefix length
+              <input class="d-input w-full" value={prefixLength} onInput={(event) => {
                 beginDraftEdit();
                 setPrefixLength(event.currentTarget.valueAsNumber);
               }} type="number" min={1} max={30} required disabled={busy} />
             </label>
-            <label>Gateway (optional)
-              <input value={gateway} onInput={(event) => {
+            <label class="grid gap-1.5 text-sm text-base-content/80">Gateway (optional)
+              <input class="d-input w-full" value={gateway} onInput={(event) => {
                 beginDraftEdit();
                 setGateway(event.currentTarget.value);
               }} inputmode="decimal" maxlength={15} disabled={busy} />
             </label>
-            <label>DNS servers (up to two)
-              <textarea value={dnsServers} onInput={(event) => {
+            <label class="grid gap-1.5 text-sm text-base-content/80">DNS servers (up to two)
+              <textarea class="d-textarea w-full" value={dnsServers} onInput={(event) => {
                 beginDraftEdit();
                 setDnsServers(event.currentTarget.value);
               }} rows={2} placeholder={'192.168.1.1\n1.1.1.1'} disabled={busy} />
@@ -481,25 +481,25 @@ export function NetworkSettingsForm({
           </div>
         </fieldset>}
 
-        {expert && <fieldset>
-          <legend>Expert time source</legend>
-          <label>SNTP servers (up to three; empty uses pool.ntp.org)
-            <textarea value={sntpServers} onInput={(event) => {
+        {expert && <fieldset class="d-fieldset d-fieldset-border gap-3 p-4">
+          <legend class="d-fieldset-legend">Expert time source</legend>
+          <label class="grid gap-1.5 text-sm text-base-content/80">SNTP servers (up to three; empty uses pool.ntp.org)
+            <textarea class="d-textarea w-full" value={sntpServers} onInput={(event) => {
               beginDraftEdit();
               setSntpServers(event.currentTarget.value);
             }} rows={3} placeholder="pool.ntp.org" disabled={busy} />
           </label>
         </fieldset>}
 
-        {authority === 'configured' && <label>Device password confirmation
+        {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
           <PasswordInput value={profileOwnerPassword} onEdit={beginDraftEdit}
             onValue={setProfileOwnerPassword} maxLength={64} autoComplete="current-password"
             required disabled={busy} />
         </label>}
-        {authority === 'failed_closed' && <div class="settings-error">
+        {authority === 'failed_closed' && <div class="d-alert d-alert-soft d-alert-error">
           Device password verification failed closed. Network changes are unavailable.
         </div>}
-        <button type="submit" disabled={changesDisabled}>
+        <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled}>
           {submittingChange === 'profile'
             ? 'Submitting…'
             : pendingReceipt !== undefined && activeChange === 'profile'

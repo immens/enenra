@@ -186,25 +186,25 @@ export function ManualTimeSyncForm({
   const disabled = pending !== undefined || authority === 'starting' || authority === 'failed_closed' ||
     authority === undefined || (authority === 'configured' && ownerPassword === '');
 
-  return <section class="manual-time" aria-labelledby="manual-time-title">
+  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="manual-time-title">
     <div>
-      <p class="eyebrow">System time</p>
+      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System time</p>
       <h3 id="manual-time-title">Wall clock</h3>
       <p>Current device time in <strong>{time?.time_zone ?? 'the configured time zone'}</strong>.</p>
     </div>
-    <div class="manual-time-current" aria-live="polite">
+    <div class="d-alert d-alert-soft d-alert-info grid gap-1" aria-live="polite">
       <strong>{formattedTime(time, elapsedSeconds)}</strong>
       <span>{time?.validity === 'valid'
         ? `Source: ${timeSourceLabel(time.source)}` : 'Not synchronized'}</span>
     </div>
-    {authority === 'configured' && <label>System password
+    {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">System password
       <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
         autoComplete="current-password" required disabled={pending !== undefined} />
     </label>}
-    <button type="button" onClick={() => void submit()} disabled={disabled}>
+    <button class="d-btn d-btn-soft" type="button" onClick={() => void submit()} disabled={disabled}>
       {pending ? 'Synchronizing…' : 'Synchronize from this browser'}
     </button>
-    {message && <div class="configuration-result progress" role="status">{message}</div>}
-    {failure && <div class="configuration-result error" role="alert">{failure}</div>}
+    {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
+    {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
   </section>;
 }
