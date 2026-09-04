@@ -2,8 +2,8 @@
 
 Last updated: 2026-09-04
 
-Plan status: `CURRENT-HARDWARE-SOAK-36H-01` is in progress on the unchanged running image. The target is
-reserved for that observation; `CONNECTED-FAULT-ISOLATION-01` is the next implementation task.
+Plan status: the SGP4x cadence and narrow Settings corrections are flashed; `CONNECTED-FAULT-ISOLATION-01` now
+needs only provider-failure/recovery target evidence.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -25,8 +25,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Status | Outcome |
 |---|---|---|
-| CURRENT-HARDWARE-SOAK-36H-01 | `in_progress; owner-operated` | Regression evidence for the current sensor/network assembly without target mutation |
-| CONNECTED-FAULT-ISOLATION-01 | `ready; target stage waits for soak` | Bound weather/DNS/HTTP/TLS work and prove network failure cannot delay local monitoring |
+| CONNECTED-FAULT-ISOLATION-01 | `in_progress; success path verified` | Isolate weather DNS/HTTP/TLS from station deadlines and verify failure containment on target |
 | CONNECTED-RUNTIME-ACCEPTANCE-01 | `queued` | Exercise the maintained Web/MQTT/weather/network composition, concurrency, recovery and resource reserves |
 | RTC-DS3231-01 | `blocked: hardware` | Bring up and accept the ordered DS3231-family module without making local monitoring depend on it |
 | FINAL-DISPLAY-BRINGUP-01 | `blocked: hardware` | Select and validate the final panel/touch runtime, buffers and physical interaction |
@@ -36,36 +35,32 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
+`CURRENT-HARDWARE-SOAK-36H-01` completed by owner decision after 25 hours 4 minutes with no sensor acquisition,
+recovery, restart, sampling, or sustained resource anomaly. The exact result and the pre-isolation image's hourly
+Weather-linked station-loop latency baseline are in the
+[`soak evidence`](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md).
+
 ## Current task transition
 
-### CURRENT-HARDWARE-SOAK-36H-01 — in progress
+### CONNECTED-FAULT-ISOLATION-01 — in progress
 
-- Purpose: observe the current physical sensor/network assembly for 36 hours after the recent acquisition,
-  recovery, compensation and diagnostics changes. This is useful regression evidence, not the `NFR-011`
-  72-hour acceptance run because the final RTC/display/input assembly is not present.
-- Evidence: retain reset reason and uninterrupted uptime, boot-lifetime acquisition-error/recovery counts,
-  permanent failures, resource low-water marks, scheduler lateness/cycle maxima and final accepted-inventory
-  reconciliation. Environmental values may help correlate an incident but are not persistent product history.
-- Safety: do not flash, reset, invoke maintenance, rescan/accept inventory or change target network/settings while
-  the run is active. An actual fault is evidence; stop early only when continuing would lose evidence or risk hardware.
-- Completion: ingest the owner's bounded external capture, separate firmware/sensor/bus/power hypotheses, record
-  unexplained incidents and either accept the regression result or create one concrete corrective task. Do not call
-  the run final hardware acceptance.
-
-### CONNECTED-FAULT-ISOLATION-01 — next implementation task
-
-- Requirements: `ARCH-028`, `DIAG-008`, `NFR-015`, `TEST-007`; partial evidence toward `Q-NFR-006` without
-  claiming to close the later display, storage or final-I2C timing bounds.
+- Requirements: `ARCH-028`, `WTHR-013`, `DIAG-008`, `DIAG-020`, `NFR-015`, `TEST-007`; partial evidence toward
+  `Q-NFR-006` without claiming to close the later display, storage or final-I2C timing bounds.
 - Scope: establish theoretical and host/fake bounds for weather DNS, connect, TLS, HTTP receive, parse, cancel and
   retry paths; then measure the existing station-task progression on the target after the soak. Exercise missing
   DNS, unreachable endpoint, slow/truncated response and recovery while confirming sensor acquisition, evaluation,
   model publication, Web and local outputs continue.
-- Component gate: inspect the pinned ESP-IDF HTTP/TLS/event facilities and official Espressif registry/examples
-  before changing ownership. Prefer the existing asynchronous client if its individual service steps are bounded.
-- Architecture gate: do not add a task merely as a precaution. If evidence shows a material station deadline risk,
-  propose one statically created bounded weather worker on CPU0 with fixed-capacity command/result ownership,
-  latest-result coalescing, explicit cancellation/shutdown and no project-owned dynamic allocation. Record its
-  stack, priority, cadence and failure behavior before implementation.
+- Component gate result: retain the pinned ESP-IDF v6.0.2 `esp_http_client`/ESP-TLS implementation (`adapt`). Its
+  source confirms async `perform()` is a caller-driven state machine whose initial DNS resolution and timed transport
+  steps do not provide task isolation. No official registry component supplies the required fixed-capacity worker;
+  reviewed third-party wrappers remain blocking, incomplete, or add unrelated ownership/dependencies (`reject`).
+- Architecture/estimate: one static CPU0/priority-4 worker owns transport and parse, sleeps while idle, and exchanges
+  generation-tagged one-record queues with the station. Budget: 6,144-byte stack, under 1 KiB control storage, no
+  duplicate 4 KiB payload/cache, and no idle polling. Target evidence must retain at least 25% stack/heap reserve.
+- Result: implementation, diagnostics, compact soak evidence, SGP4x absolute-cadence correction, and responsive Web
+  layout pass. Quick/full gates pass; the combined image is flashed. The first isolated-image 30-second window has
+  10.6 ms maximum station work and 14 ms maximum lateness versus the old image's 754 ms / 654 ms hourly peaks;
+  Weather is ready and target task affinity/stack/heap reserves pass. Provider-failure/recovery injection remains.
 - Acceptance: deterministic host failures and target evidence show that provider/network loss cannot starve local
   monitoring; weather diagnostics retain the typed cause; memory/task bounds and ordinary image reserves pass;
   no display, RTC, evaluator or public-API behavior changes.

@@ -117,6 +117,12 @@ temp/
 logs/
 log
 
+# Local bounded diagnostic evidence
+.evidence/
+/enenra-*.json
+/enenra-*.jsonl
+/enenra-*.ndjson
+
 # Local secrets and environment overrides; examples remain committable
 .env
 .env.*

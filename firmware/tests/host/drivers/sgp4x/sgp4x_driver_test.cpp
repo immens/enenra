@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 
@@ -528,15 +529,74 @@ TEST_CASE("SGP4X-006 recovery cannot silently adopt a replacement serial") {
   CHECK_FALSE(fixture.bus.heater);
 }
 
-TEST_CASE("SGP4X-002 delayed responses do not cause rapid catch-up processing") {
+TEST_CASE("SGP4X-002 response completion does not accumulate sampling-phase drift") {
   Fixture fixture;
   CHECK(fixture.identify());
   if (fixture.driver == nullptr) {
     return;
   }
   auto result = fixture.begin();
-  result = fixture.driver->service(result.next_action_ms);
-  const auto delayed_read_ms = result.next_action_ms + 2'000U;
+  const auto first_slot_ms = result.next_action_ms;
+  result = fixture.driver->service(first_slot_ms);
+  const auto delayed_read_ms = result.next_action_ms + 700U;
   result = fixture.driver->service(delayed_read_ms);
-  CHECK_EQ(result.next_action_ms - delayed_read_ms, 1'000U - sgp4x::kSgp41ResponseDelayMs);
+  CHECK_EQ(result.next_action_ms, first_slot_ms + sgp4x::kSampleIntervalMs);
+
+  const auto second_slot_ms = result.next_action_ms;
+  result = fixture.driver->service(second_slot_ms);
+  result = fixture.driver->service(result.next_action_ms + 125U);
+  CHECK_EQ(result.next_action_ms, second_slot_ms + sgp4x::kSampleIntervalMs);
+}
+
+TEST_CASE("SGP4X-002 complete cadence overruns skip expired slots without a replay burst") {
+  Fixture fixture;
+  CHECK(fixture.identify());
+  if (fixture.driver == nullptr) {
+    return;
+  }
+  auto result = fixture.begin();
+  const auto sample_slot_ms = result.next_action_ms;
+  result = fixture.driver->service(sample_slot_ms);
+  const auto delayed_read_ms = result.next_action_ms + 2'125U;
+  const auto writes_before_read = fixture.bus.writes;
+  result = fixture.driver->service(delayed_read_ms);
+  CHECK_EQ(result.next_action_ms, sample_slot_ms + 3U * sgp4x::kSampleIntervalMs);
+  CHECK_EQ(fixture.bus.writes, writes_before_read);
+
+  static_cast<void>(fixture.driver->service(result.next_action_ms - 1U));
+  CHECK_EQ(fixture.bus.writes, writes_before_read);
+  result = fixture.driver->service(result.next_action_ms);
+  CHECK_EQ(result.status, core::OperationStatus::pending);
+  CHECK_EQ(fixture.bus.writes, writes_before_read + 1U);
+}
+
+TEST_CASE("SGP4X-002 acquisition failures retain the absolute sampling phase") {
+  Fixture fixture;
+  CHECK(fixture.identify());
+  if (fixture.driver == nullptr) {
+    return;
+  }
+  auto result = fixture.begin();
+  const auto sample_slot_ms = result.next_action_ms;
+  result = fixture.driver->service(sample_slot_ms);
+  fixture.bus.next_read = core::IoStatus::nack;
+  result = fixture.driver->service(result.next_action_ms + 700U);
+  CHECK_EQ(result.status, core::OperationStatus::nack);
+  CHECK_EQ(result.next_action_ms, sample_slot_ms + sgp4x::kSampleIntervalMs);
+}
+
+TEST_CASE("SGP4X-002 periodic deadline arithmetic saturates without wrapping") {
+  Fixture fixture;
+  CHECK(fixture.identify());
+  if (fixture.driver == nullptr) {
+    return;
+  }
+  auto result = fixture.begin();
+  constexpr auto maximum = std::numeric_limits<core::MonotonicTimeMs>::max();
+  result = fixture.driver->service(maximum - sgp4x::kSgp41ResponseDelayMs + 1U);
+  CHECK_EQ(result.status, core::OperationStatus::pending);
+  CHECK_EQ(result.next_action_ms, maximum);
+  result = fixture.driver->service(maximum);
+  CHECK_EQ(result.status, core::OperationStatus::ok);
+  CHECK_EQ(result.next_action_ms, maximum);
 }

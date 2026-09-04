@@ -744,6 +744,16 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
           },
       .task_execution = {.affinity_core = 1, .observed_core = 1U, .priority = 6U},
   };
+  snapshot.weather_worker = {
+      .available = true,
+      .task_stack =
+          {
+              .total_bytes = 6'144U,
+              .minimum_free_bytes = 3'072U,
+              .peak_used_percent_hundredths = 5'000U,
+          },
+      .task_execution = {.affinity_core = 0, .observed_core = 0U, .priority = 4U},
+  };
   snapshot.features = {
       .sensor_driver_capacity = 5U,
       .sensor_station = true,
@@ -777,6 +787,10 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   CHECK(capture.body.find("\"cycle_wall_share_percent\":6.67") != std::string::npos);
   CHECK(capture.body.find("\"station_task_stack\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find("\"minimum_free_bytes\":4096") != std::string::npos);
+  CHECK(capture.body.find("\"weather_worker\":{\"available\":true") != std::string::npos);
+  CHECK(capture.body.find(
+            "\"task_execution\":{\"affinity_core\":0,\"observed_core\":0,\"priority\":4}") !=
+        std::string::npos);
   CHECK(capture.body.find("\"sensor_driver_capacity\":5") != std::string::npos);
   CHECK(capture.body.find("passphrase") == std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
@@ -799,6 +813,7 @@ TEST_CASE(
             "\"web_task_execution\":{\"affinity_core\":-1,\"observed_core\":1,\"priority\":5}") !=
         std::string::npos);
   CHECK(capture.body.find("\"station_loop\":{\"available\":false}") != std::string::npos);
+  CHECK(capture.body.find("\"weather_worker\":{\"available\":false}") != std::string::npos);
   CHECK(capture.body.find("\"task_execution\":") == std::string::npos);
 }
 

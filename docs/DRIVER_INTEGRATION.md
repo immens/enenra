@@ -40,6 +40,9 @@ Before implementing or materially changing a driver:
    single `ready=false` can be normal. Set a deadline for the next measurement. Do not infer that
    a guaranteed-performance interval is the complete output domain. A discrepancy between official code and current product documentation stops
    implementation until it is resolved or bounded explicitly.
+   For an algorithm that requires a fixed cadence, specify whether the deadline is completion-relative or anchored
+   to an absolute monotonic phase, and define missed-slot behavior explicitly. Do not replay physical samples,
+   invent missing values, or run a stateful estimator in a catch-up burst unless the manufacturer requires it.
 3. Record the reference, revision, compared surface, result, and every deliberate project difference in
    the component README. Research-only comparison does not make the upstream code a linked dependency;
    copied/adapted material still requires license retention and `THIRD_PARTY_NOTICES.md`.

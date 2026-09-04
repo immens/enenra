@@ -73,6 +73,17 @@ struct HeadroomEvidence {
          writer.append("}");
 }
 
+[[nodiscard]] bool recurring_task(JsonWriter& writer,
+                                  const core::RecurringTaskDiagnosticsSnapshot& task) noexcept {
+  bool encoded = writer.append("{\"available\":") && boolean(writer, task.available);
+  if (!task.available) {
+    return encoded && writer.append("}");
+  }
+  return encoded && writer.append(",\"task_stack\":") && task_stack(writer, task.task_stack) &&
+         writer.append(",\"task_execution\":") && task_execution(writer, task.task_execution) &&
+         writer.append("}");
+}
+
 [[nodiscard]] bool station_loop(JsonWriter& writer,
                                 const core::StationLoopDiagnosticsSnapshot& loop) noexcept {
   bool encoded = writer.append("{\"available\":") && boolean(writer, loop.available);
@@ -140,6 +151,7 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       writer.append(",\"web_task_execution\":") &&
       task_execution(writer, snapshot.resources.current_task_execution) &&
       writer.append(",\"station_loop\":") && station_loop(writer, snapshot.station_loop) &&
+      writer.append(",\"weather_worker\":") && recurring_task(writer, snapshot.weather_worker) &&
       writer.append("},\"features\":{\"sensor_driver_capacity\":") &&
       writer.unsigned_value(snapshot.features.sensor_driver_capacity) &&
       writer.append(",\"sensor_station\":") && boolean(writer, snapshot.features.sensor_station) &&

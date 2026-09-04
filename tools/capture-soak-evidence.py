@@ -20,7 +20,6 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BUNDLE_KIND = "enenra-soak-evidence"
 MAXIMUM_RESPONSE_BYTES = 1024 * 1024
 ENDPOINTS = {
@@ -75,6 +74,18 @@ class DeviceEvidence:
 
 
 @dataclass(frozen=True)
+class RecurringTaskEvidence:
+    """One optional recurring task's bounded resource and placement evidence."""
+
+    available: bool
+    total_stack_bytes: int | None = None
+    minimum_free_stack_bytes: int | None = None
+    affinity_core: int | None = None
+    observed_core: int | None = None
+    priority: int | None = None
+
+
+@dataclass(frozen=True)
 class EvidenceSummary:
     """The small comparison projection derived from a complete bundle."""
 
@@ -95,21 +106,21 @@ class EvidenceSummary:
     internal_heap_minimum_free_bytes: int | None
     station_loop_wall_max_us: int | None
     station_loop_late_max_ms: int | None
+    weather_worker: RecurringTaskEvidence
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     """Parse one explicit capture, summary, or comparison action."""
     parser = argparse.ArgumentParser(
         description=(
-            "Capture complete bounded diagnostic JSON outside the repository and print a compact "
-            "soak-test summary."
+            "Capture complete bounded diagnostic JSON and print a compact soak-test summary."
         )
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
 
     capture = subcommands.add_parser("capture", help="fetch one complete evidence bundle")
     capture.add_argument("--base-url", required=True, help="target root, for example http://device.local")
-    capture.add_argument("--output", required=True, type=Path, help="bundle path outside the repository")
+    capture.add_argument("--output", required=True, type=Path, help="bundle output path")
     capture.add_argument("--timeout", type=float, default=5.0, help="per-request timeout in seconds")
     capture.add_argument("--force", action="store_true", help="replace an existing explicit output file")
 
@@ -117,7 +128,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
         "monitor", help="sample for a bounded duration and preserve change checkpoints"
     )
     monitor.add_argument("--base-url", required=True, help="target root, for example http://device.local")
-    monitor.add_argument("--output", required=True, type=Path, help="JSON-lines path outside the repository")
+    monitor.add_argument("--output", required=True, type=Path, help="JSON-lines output path")
     monitor.add_argument("--duration", required=True, type=parse_duration, help="run duration, such as 30m or 24h")
     monitor.add_argument(
         "--interval", type=parse_duration, default=60, help="sampling interval, such as 30s or 1m (default: 1m)"
@@ -177,11 +188,46 @@ def require_integer(value: Any, context: str) -> int:
     return value
 
 
+def require_signed_integer(value: Any, context: str) -> int:
+    """Return a signed JSON integer or reject booleans and non-integers."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise EvidenceError(f"{context} must be a JSON integer")
+    return value
+
+
 def optional_integer(value: Any, context: str) -> int | None:
     """Return a nullable non-negative JSON integer."""
     if value is None:
         return None
     return require_integer(value, context)
+
+
+def parse_recurring_task(value: Any, context: str) -> RecurringTaskEvidence:
+    """Parse one optional recurring-task record, including pre-contract evidence."""
+    if value is None:
+        return RecurringTaskEvidence(available=False)
+    task = require_object(value, context)
+    available = task.get("available")
+    if not isinstance(available, bool):
+        raise EvidenceError(f"{context}.available must be a JSON boolean")
+    if not available:
+        return RecurringTaskEvidence(available=False)
+    stack = require_object(task.get("task_stack"), f"{context}.task_stack")
+    execution = require_object(task.get("task_execution"), f"{context}.task_execution")
+    return RecurringTaskEvidence(
+        available=True,
+        total_stack_bytes=require_integer(stack.get("total_bytes"), f"{context}.task_stack.total_bytes"),
+        minimum_free_stack_bytes=require_integer(
+            stack.get("minimum_free_bytes"), f"{context}.task_stack.minimum_free_bytes"
+        ),
+        affinity_core=require_signed_integer(
+            execution.get("affinity_core"), f"{context}.task_execution.affinity_core"
+        ),
+        observed_core=require_integer(
+            execution.get("observed_core"), f"{context}.task_execution.observed_core"
+        ),
+        priority=require_integer(execution.get("priority"), f"{context}.task_execution.priority"),
+    )
 
 
 def validate_base_url(base_url: str) -> str:
@@ -252,20 +298,9 @@ def capture_bundle(base_url: str, timeout_seconds: float, fetcher: Fetcher = fet
     }
 
 
-def path_is_within(path: Path, parent: Path) -> bool:
-    """Return whether a resolved path is inside one resolved parent."""
-    try:
-        path.resolve().relative_to(parent.resolve())
-    except ValueError:
-        return False
-    return True
-
-
 def write_bundle(bundle: JsonObject, output: Path, force: bool) -> None:
-    """Write a complete bundle atomically, refusing repository-local evidence."""
-    output = output.expanduser().resolve()
-    if path_is_within(output, PROJECT_ROOT):
-        raise EvidenceError("evidence output must be outside the repository")
+    """Write one complete bundle atomically to the caller-selected path."""
+    output = evidence_output_path(output, {".json"})
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists() and not force:
         raise EvidenceError(f"output already exists: {output}")
@@ -406,6 +441,9 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
     heap = require_object(resources.get("internal_heap"), "platform.resources.internal_heap")
     loop = require_object(resources.get("station_loop"), "platform.resources.station_loop")
     loop_available = loop.get("available") is True
+    weather_worker = parse_recurring_task(
+        resources.get("weather_worker"), "platform.resources.weather_worker"
+    )
 
     return EvidenceSummary(
         captured_at_utc=captured_at_utc,
@@ -435,6 +473,7 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
             if loop_available
             else None
         ),
+        weather_worker=weather_worker,
     )
 
 
@@ -458,6 +497,32 @@ def formatted_rate(rate: float | None) -> str:
 def optional_number(value: int | None, suffix: str) -> str:
     """Format one nullable integer evidence field."""
     return "n/a" if value is None else f"{value}{suffix}"
+
+
+def stack_reserve_percent(task: RecurringTaskEvidence) -> float | None:
+    """Calculate stack reserve without inventing evidence for unavailable or zero-sized tasks."""
+    if (
+        not task.available
+        or task.total_stack_bytes is None
+        or task.minimum_free_stack_bytes is None
+        or task.total_stack_bytes == 0
+    ):
+        return None
+    return task.minimum_free_stack_bytes * 100.0 / task.total_stack_bytes
+
+
+def recurring_task_record(task: RecurringTaskEvidence) -> JsonObject:
+    """Encode one compact recurring-task sample."""
+    if not task.available:
+        return {"available": False}
+    return {
+        "available": True,
+        "total_stack_bytes": task.total_stack_bytes,
+        "minimum_free_stack_bytes": task.minimum_free_stack_bytes,
+        "affinity_core": task.affinity_core,
+        "observed_core": task.observed_core,
+        "priority": task.priority,
+    }
 
 
 def print_summary(summary: EvidenceSummary) -> None:
@@ -491,6 +556,15 @@ def print_summary(summary: EvidenceSummary) -> None:
         f"station_pass_max={optional_number(summary.station_loop_wall_max_us, 'us')} "
         f"station_late_max={optional_number(summary.station_loop_late_max_ms, 'ms')}"
     )
+    reserve = stack_reserve_percent(summary.weather_worker)
+    if reserve is None:
+        print("  weather_worker=unavailable")
+    else:
+        print(
+            f"  weather_worker=core {summary.weather_worker.observed_core}"
+            f"/{summary.weather_worker.affinity_core} priority={summary.weather_worker.priority} "
+            f"stack_min={summary.weather_worker.minimum_free_stack_bytes}B reserve={reserve:.1f}%"
+        )
 
 
 def print_comparison(before: EvidenceSummary, after: EvidenceSummary) -> None:
@@ -583,6 +657,7 @@ def sample_record(summary: EvidenceSummary) -> JsonObject:
             "internal_heap_minimum_free_bytes": summary.internal_heap_minimum_free_bytes,
             "station_loop_wall_max_us": summary.station_loop_wall_max_us,
             "station_loop_late_max_ms": summary.station_loop_late_max_ms,
+            "weather_worker": recurring_task_record(summary.weather_worker),
         },
     }
 
@@ -619,11 +694,9 @@ def changed_devices(
     return changes
 
 
-def external_output_path(path: Path, expected_suffixes: set[str]) -> Path:
-    """Resolve one caller-owned evidence path and keep it out of the repository."""
+def evidence_output_path(path: Path, expected_suffixes: set[str]) -> Path:
+    """Resolve one caller-selected evidence path and validate its file format."""
     resolved = path.expanduser().resolve()
-    if path_is_within(resolved, PROJECT_ROOT):
-        raise EvidenceError("evidence output must be outside the repository")
     if resolved.suffix not in expected_suffixes:
         choices = ", ".join(sorted(expected_suffixes))
         raise EvidenceError(f"evidence output must use one of these suffixes: {choices}")
@@ -687,7 +760,7 @@ def monitor_run(
         raise EvidenceError("monitor interval must be between 1 second and 1 hour")
     if duration_seconds < interval_seconds:
         raise EvidenceError("monitor duration must be at least one sampling interval")
-    output_path = external_output_path(output_path, {".jsonl", ".ndjson"})
+    output_path = evidence_output_path(output_path, {".jsonl", ".ndjson"})
     output_path.parent.mkdir(parents=True, exist_ok=True)
     mode = "w" if force else "x"
 

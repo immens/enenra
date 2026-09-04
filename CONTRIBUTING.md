@@ -234,7 +234,7 @@ For an immediate or current-state failure, capture one complete bounded diagnost
 ```sh
 ./tools/capture-soak-evidence.py capture \
   --base-url http://<device-address> \
-  --output <directory-outside-the-repository>/enenra-issue.json
+  --output .evidence/enenra-issue.json
 ```
 
 For an intermittent failure, leave the target image, wiring, and power arrangement unchanged and run the
@@ -243,12 +243,14 @@ monitor separately from the serial console:
 ```sh
 ./tools/capture-soak-evidence.py monitor \
   --base-url http://<device-address> \
-  --output <directory-outside-the-repository>/enenra-issue.jsonl \
+  --output .evidence/enenra-issue.jsonl \
   --duration 24h \
   --interval 1m
 ```
 
-The monitor uses host monotonic scheduling. It writes one compact sample per interval and complete
+The checked-in ignore rules protect the recommended `.evidence/` location and root-level `enenra-*.json[l]`
+files from accidental staging. The standalone script does not require Git or restrict the caller-selected output
+location. The monitor uses host monotonic scheduling. It writes one compact sample per interval and complete
 station/platform/driver-input/significant-event checkpoints only at the start, end, and sensor error or
 lifecycle changes. It never stores the target URL. Each JSON line is independently complete, so an
 interrupted file remains usable through its last complete line; mention the interruption in the issue.
@@ -256,6 +258,8 @@ After at least one successful sample, one timeout, truncated response body, or p
 bounded `sample_failed` line and monitoring continues at the next interval; startup still fails if no complete
 baseline can be obtained. A transport failure therefore remains visible without discarding later recovery evidence.
 The command prints only start, change/failure, and final summaries instead of every successful poll.
+When recurring-task diagnostics are present, compact samples retain the Weather worker's stack reserve and
+core/priority placement; captures from older images remain readable and report that evidence as unavailable.
 The interval is also the incident-resolution bound: a counter delta still reveals multiple errors between
 samples, but the station contract retains only their latest detailed cause. Select a shorter interval when
 the exact clustering matters; do not increase polling merely to collect more data.

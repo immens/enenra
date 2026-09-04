@@ -130,6 +130,15 @@ struct StationLoopObservation {
   std::uint64_t cycle_finished_us{};
 };
 
+/// Resource and placement evidence for one project-owned recurring task.
+struct RecurringTaskDiagnosticsSnapshot {
+  bool available{};
+  TaskStackSnapshot task_stack{};
+  TaskExecutionSnapshot task_execution{};
+  friend constexpr bool operator==(const RecurringTaskDiagnosticsSnapshot&,
+                                   const RecurringTaskDiagnosticsSnapshot&) noexcept = default;
+};
+
 /// Accumulates station-loop latency evidence without sampling platform resources or creating work.
 class StationLoopDiagnostics final {
  public:
@@ -161,6 +170,7 @@ struct PlatformDiagnosticsSnapshot {
   std::uint64_t uptime_ms{};
   PlatformResourceSnapshot resources{};
   StationLoopDiagnosticsSnapshot station_loop{};
+  RecurringTaskDiagnosticsSnapshot weather_worker{};
   BuildFeatureSnapshot features{};
 };
 

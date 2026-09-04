@@ -413,7 +413,10 @@ changes eFuse state.
 ## Recurring sensor and data flow
 
 One scheduler loop may service zero or more due drivers. Sensor cadences remain independent; this is not
-a synchronized measurement round and no common sample history is accumulated.
+a synchronized measurement round and no common sample history is accumulated. A driver whose manufacturer
+algorithm requires fixed cadence retains its previous planned monotonic slot as the next-period anchor rather
+than scheduling from command/response completion. Whole expired slots are skipped, not replayed; the shared
+scheduler therefore provides `xTaskDelayUntil()`-equivalent no-drift timing without a private recurring task.
 
 ```mermaid
 flowchart LR
@@ -562,7 +565,9 @@ and maintained product preference.
 `sgp4x` positively distinguishes SGP40 and SGP41 by CRC-valid model-specific command responses after
 serial verification. Both expose VOC Index; only SGP41 exposes NOx Index. SGP30 concentration sources
 remain separate capabilities. Target registration, index projection, and Room-condition integration follow
-`DEC-171`/`DEC-173`. Two estimators are private fixed driver state, not core services.
+`DEC-171`/`DEC-173`. Two estimators are private fixed driver state, not core services. Their one-second raw
+sampling is anchored to an absolute monotonic phase; response completion cannot accumulate drift, and a
+complete overrun advances to the first future phase-aligned slot without catch-up estimator calls.
 `bme280_bmp280` is instead an explicit
 combined-product component: positive chip identity selects the BME280 or BMP280 capability set, and the
 name deliberately does not imply a broader Bosch environmental-sensor family.
@@ -644,16 +649,19 @@ linked into the disabled image.
 
 ### Task ownership and core placement
 
-The maintained target follows [DEC-175](DECISIONS.md#dual-core-task-placement-dec-175): the existing
-FreeRTOS main task owns the entire station lifecycle on CPU1 at priority 6; HTTP/MQTT/TCP-IP execute
-on CPU0 with their accepted priorities. Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
+The maintained target follows [DEC-175](DECISIONS.md#dual-core-task-placement-dec-175) and
+[DEC-179](DECISIONS.md#weather-transport-isolation-dec-179): the existing FreeRTOS main task owns the
+station lifecycle on CPU1 at priority 6; HTTP/MQTT/TCP-IP execute on CPU0 with their accepted priorities.
+Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
 The future GUI is one separate CPU1/4 consumer; it is not yet instantiated. It receives complete bounded
 snapshots and returns commands to the existing owning services, never renders inside station publication.
 RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
 
-Network-policy and weather-service state machines also remain station-owned. In particular, progressing
-the asynchronous weather HTTP/TLS client still consumes CPU1 time. A different radio/TCP-IP affinity
-does not move that work. SPI/DMA completion and touch interrupts later notify the GUI without doing
+Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's
+DNS/socket/TLS/HTTP/parse path is the one explicit exception: a static CPU0/priority-4 worker exclusively owns its
+ESP-IDF handle and exchanges one generation-tagged request/result through fixed one-record queues. Station
+`start`/`poll`/`cancel` calls never perform transport or parsing; cancellation invalidates the generation and stale
+results are discarded. The task blocks indefinitely while idle. SPI/DMA completion and touch interrupts later notify the GUI without doing
 rendering in interrupt context; local-system I2C still has one bus owner and serialized transactions.
 Task placement does not remove shared-memory/bus contention or flash-operation stalls.
 

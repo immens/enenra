@@ -1618,7 +1618,7 @@ void observe_station_loop(StationRuntime& runtime,
   snapshot.station_task_stack_available = platform::capture_current_task_stack(
       CONFIG_ESP_MAIN_TASK_STACK_SIZE, snapshot.station_task_stack);
   snapshot.task_execution = platform::capture_current_task_execution();
-  web::publish_station_loop_diagnostics(snapshot);
+  web::publish_runtime_task_diagnostics(snapshot, runtime.open_meteo_provider.diagnostics());
 }
 
 void finalize_system_health(StationRuntime& runtime, const bool station_ready) noexcept {
@@ -2800,6 +2800,10 @@ void run_sensor_station() noexcept {
     return;
   }
   static StationRuntime runtime;
+  if (!runtime.open_meteo_provider.initialize()) {
+    ESP_LOGE(kStationLogTag,
+             "event=weather.worker_initialization_failed status=resource_unavailable");
+  }
 
   const bool project_storage_ready = runtime.project_storage.initialize();
   const ProjectNvsSnapshot& project_storage = runtime.project_storage.snapshot();

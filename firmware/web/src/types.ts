@@ -232,6 +232,20 @@ export interface PlatformDiagnosticsResponse {
         peak_used_percent?: number;
       };
     };
+    weather_worker: {
+      available: boolean;
+      task_stack?: {
+        headroom_status: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
+        total_bytes: number;
+        minimum_free_bytes: number;
+        peak_used_percent: number;
+      };
+      task_execution?: {
+        affinity_core: number;
+        observed_core: number;
+        priority: number;
+      };
+    };
   };
   features: {
     sensor_driver_capacity: number;

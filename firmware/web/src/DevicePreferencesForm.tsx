@@ -322,8 +322,13 @@ export function DevicePreferencesForm({
         </div>}
       </section>}
       <div class="d-list mt-4">
-        {settings.map((candidate) => <label class="d-list-row items-start" key={candidate.key}>
-          <span class="d-list-col-grow grid gap-1">
+        {settings.map((candidate) => <label
+          class={candidate.key === 'system.time_zone'
+            ? 'grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,1fr)] sm:items-start sm:gap-4'
+            : 'd-list-row items-start'}
+          key={candidate.key}
+        >
+          <span class="d-list-col-grow grid min-w-0 gap-1">
             <strong>{labels[candidate.key] ?? candidate.key}</strong>
             <small>Default: {defaultText(candidate)} · {candidate.disclosure}</small>
             {candidate.key === 'system.time_zone' && <small>{timeZoneCatalogError ??
@@ -346,7 +351,7 @@ export function DevicePreferencesForm({
             onChange={(event) => update(candidate.key, event.currentTarget.checked)}
             disabled={disabled}
           />}
-          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && <select class="d-select w-full"
+          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && <select class="d-select w-full min-w-0"
             value={String(draft[candidate.key] ?? '')}
             onChange={(event) => update(candidate.key, event.currentTarget.value)}
             disabled={disabled || timeZoneCatalog === undefined}

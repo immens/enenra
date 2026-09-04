@@ -84,6 +84,20 @@ def fixture_bundle(errors: int = 0, occurred_ms: int | None = None) -> dict[str,
                         "cycle_wall_max_us": 42_000,
                         "scheduler_late_max_ms": 7,
                     },
+                    "weather_worker": {
+                        "available": True,
+                        "task_stack": {
+                            "headroom_status": "healthy",
+                            "total_bytes": 6_144,
+                            "minimum_free_bytes": 3_072,
+                            "peak_used_percent": 50.0,
+                        },
+                        "task_execution": {
+                            "affinity_core": 0,
+                            "observed_core": 0,
+                            "priority": 4,
+                        },
+                    },
                 },
             },
             "driver_inputs": {
@@ -173,6 +187,22 @@ class SoakEvidenceTest(unittest.TestCase):
         self.assertEqual(summary.uptime_ms, 3_600_000)
         self.assertEqual(summary.devices[0].last_io_operation, "write")
         self.assertEqual(SOAK.error_rate(summary.devices[0], summary.uptime_ms), 6.0)
+        self.assertTrue(summary.weather_worker.available)
+        self.assertEqual(summary.weather_worker.observed_core, 0)
+        self.assertEqual(SOAK.stack_reserve_percent(summary.weather_worker), 50.0)
+
+    def test_summary_accepts_evidence_from_before_weather_worker_diagnostics(self) -> None:
+        bundle = fixture_bundle()
+        platform = bundle["payloads"]["platform"]
+        assert isinstance(platform, dict)
+        resources = platform["resources"]
+        assert isinstance(resources, dict)
+        del resources["weather_worker"]
+
+        summary = SOAK.summarize(bundle)
+
+        self.assertFalse(summary.weather_worker.available)
+        self.assertIsNone(SOAK.stack_reserve_percent(summary.weather_worker))
 
     def test_summary_marks_pre_operation_contract_as_unavailable(self) -> None:
         bundle = fixture_bundle(errors=6, occurred_ms=3_500_000)
@@ -247,6 +277,8 @@ class SoakEvidenceTest(unittest.TestCase):
             self.assertEqual(status, 0)
             records = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(sum(record["record"] == "sample" for record in records), 3)
+            sample = next(record for record in records if record["record"] == "sample")
+            self.assertEqual(sample["resources"]["weather_worker"]["priority"], 4)
             self.assertEqual(
                 [record["reason"] for record in records if record["record"] == "checkpoint"],
                 ["start", "device_change", "end"],
@@ -295,9 +327,11 @@ class SoakEvidenceTest(unittest.TestCase):
             self.assertEqual(completed[0]["failures"], 1)
             self.assertTrue(completed[0]["has_final_checkpoint"])
 
-    def test_repository_local_output_is_rejected(self) -> None:
-        with self.assertRaisesRegex(SOAK.EvidenceError, "outside the repository"):
-            SOAK.external_output_path(SOAK.PROJECT_ROOT / "evidence.jsonl", {".jsonl"})
+    def test_output_location_is_caller_owned_but_format_remains_bounded(self) -> None:
+        output = Path("arbitrary/location/evidence.jsonl").resolve()
+        self.assertEqual(SOAK.evidence_output_path(output, {".jsonl"}), output)
+        with self.assertRaisesRegex(SOAK.EvidenceError, "must use one of these suffixes"):
+            SOAK.evidence_output_path(output.with_suffix(".txt"), {".jsonl"})
 
 
 if __name__ == "__main__":

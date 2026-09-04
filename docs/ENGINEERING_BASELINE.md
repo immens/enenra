@@ -161,6 +161,10 @@ selection, and the HTTP server's `core_id`. Set the existing main task's priorit
 verify the generated values, not merely the defaults file. Future GUI work must retain the station's
 higher priority and release current-model locks before rendering/transport.
 
+`DEC-179` adds the only current project-created service task: a static CPU0/priority-4 Weather transport
+worker with a 6,144-byte internal stack. It blocks on its one-record command queue while idle, owns the HTTP
+handle exclusively, and publishes stack/execution evidence through the platform diagnostic snapshot.
+
 Platform diagnostics capture the calling task's observed core, effective priority, and runtime affinity
 alongside request-time resource data; the station captures its own equivalent evidence only when a
 30-second window closes. No task enumeration, sampler, runtime tracing, or persistent evidence is added.
@@ -556,14 +560,18 @@ measured decision, hash/license review, and the full repository gate.
   `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
   pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
 - The Open-Meteo transport assessment reuses pinned ESP-IDF v6.0.2 `esp_http_client` in asynchronous HTTPS
-  mode, `esp-tls`/Mbed TLS, and the configured x509 certificate bundle. No official Espressif Open-Meteo
+  mode, `esp-tls`/Mbed TLS, and the configured x509 certificate bundle. Pinned source shows that asynchronous
+  `perform()` is caller-driven rather than task-isolated: initial resolution is synchronous and connect/read
+  steps inherit the configured timeout. `DEC-179` therefore adapts it behind one static CPU0 worker with two
+  fixed one-record queues, generation cancellation, a 15-second request deadline, and task-resource evidence.
+  No official Espressif Open-Meteo or generic fixed weather-worker
   component exists. Registry `espressif/json_parser`/`json_generator` and dynamic `cJSON` were rejected
   because they would create a second JSON ownership model without improving the existing allocation-free,
   exact, host-testable reader/writer pair. Project code therefore owns only the fixed provider URL/payload
   mapping, typed result policy, and non-owning adapter; ESP-IDF owns socket/TLS/client allocations. The
   8 KiB response scratch, 24-hour cache, and provider result scratch are statically placed in PSRAM, while
-  control state and Web snapshot copies remain internal. No recurring task or project heap allocation is
-  added.
+  control state and Web snapshot copies remain internal. The worker adds a 6,144-byte internal static stack and
+  less than 1 KiB of static RTOS/control storage; it adds no project heap allocation and no idle polling.
 - Clang-Tidy uses one non-product maximal source profile: it selects the HMAC-backed project-NVS path and
   `all` project diagnostics while retaining the mandatory product graph. Diagnostic compile definitions
   apply only to project components with project logging, never to ESP-IDF components. This makes static

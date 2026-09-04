@@ -82,6 +82,29 @@ static_assert(CONFIG_ENENRA_CAPACITY_SGP4X_INPUTS == kInputs.size());
   return {now_ms, id, error, detail};
 }
 
+struct SamplePhase {
+  core::MonotonicTimeMs previous_slot_ms;
+  core::MonotonicTimeMs now_ms;
+};
+
+/// Returns the first phase-aligned sample slot at or after now without replaying missed slots.
+[[nodiscard]] core::MonotonicTimeMs next_sample_slot(const SamplePhase phase) noexcept {
+  constexpr auto maximum = std::numeric_limits<core::MonotonicTimeMs>::max();
+  const auto next_slot_ms =
+      core::monotonic_deadline_after(phase.previous_slot_ms, sgp4x::kSampleIntervalMs);
+  if (next_slot_ms >= phase.now_ms || next_slot_ms == maximum) {
+    return next_slot_ms;
+  }
+
+  const auto late_ms = phase.now_ms - next_slot_ms;
+  const auto skipped_slots =
+      (late_ms / sgp4x::kSampleIntervalMs) + (late_ms % sgp4x::kSampleIntervalMs == 0U ? 0U : 1U);
+  if (skipped_slots > (maximum - next_slot_ms) / sgp4x::kSampleIntervalMs) {
+    return maximum;
+  }
+  return core::monotonic_deadline_after(next_slot_ms, skipped_slots * sgp4x::kSampleIntervalMs);
+}
+
 }  // namespace
 
 const core::DriverIdentity& Sgp4xDriver::identity() const noexcept { return identity_; }
@@ -142,6 +165,7 @@ void Sgp4xDriver::reset() noexcept {
   inputs_ = {};
   input_diagnostics_ = {};
   next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
+  measurement_slot_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
 }
 
 core::DriverInputResult Sgp4xDriver::update_input(const core::DriverInputUpdate& update,
@@ -283,6 +307,9 @@ void Sgp4xDriver::record_inputs(const bool canonical_pair, const core::IoResult 
 }
 
 core::DriverOperationResult Sgp4xDriver::measure(const core::MonotonicTimeMs now_ms) noexcept {
+  // The first ordinary sample establishes the one-second phase. Later calls retain the
+  // previously advertised slot even when common orchestration dispatches it late.
+  measurement_slot_ms_ = phase_ == Phase::measurement_wait ? next_action_ms_ : now_ms;
   sgp4x::Compensation compensation{};
   const bool canonical_pair =
       input_usable(0, now_ms) && input_usable(1, now_ms) &&
@@ -297,7 +324,6 @@ core::DriverOperationResult Sgp4xDriver::measure(const core::MonotonicTimeMs now
     return phase_ == Phase::conditioning_wait || recovering_ ? restart_failure(error, now_ms)
                                                              : acquisition_failure(error, now_ms);
   }
-  command_ms_ = now_ms;
   phase_ = Phase::response;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, model_ == sgp4x::Model::sgp41
                                                                ? sgp4x::kSgp41ResponseDelayMs
@@ -366,12 +392,9 @@ core::DriverOperationResult Sgp4xDriver::read_measurement(
         result.events.push_back(event(now_ms, core::DiagnosticEventId::measurement_accepted)));
   }
   phase_ = Phase::measurement_wait;
-  // A delayed response must not produce a burst of catch-up samples for a 1 Hz estimator.
-  const auto response_delay =
-      model_ == sgp4x::Model::sgp41 ? sgp4x::kSgp41ResponseDelayMs : sgp4x::kSgp40ResponseDelayMs;
-  next_action_ms_ =
-      std::max(core::monotonic_deadline_after(now_ms, sgp4x::kSampleIntervalMs - response_delay),
-               core::monotonic_deadline_after(command_ms_, sgp4x::kSampleIntervalMs));
+  // Response processing time never shifts the physical sampling phase. A complete overrun
+  // skips expired slots rather than replaying raw samples or advancing the estimator in a burst.
+  next_action_ms_ = next_sample_slot({.previous_slot_ms = measurement_slot_ms_, .now_ms = now_ms});
   result.next_action_ms = next_action_ms_;
   result.metrics = metrics_.values();
   return result;
@@ -384,7 +407,7 @@ core::DriverOperationResult Sgp4xDriver::acquisition_failure(
     return restart_failure(error, now_ms);
   }
   phase_ = Phase::measurement_wait;
-  next_action_ms_ = core::monotonic_deadline_after(now_ms, sgp4x::kSampleIntervalMs);
+  next_action_ms_ = next_sample_slot({.previous_slot_ms = measurement_slot_ms_, .now_ms = now_ms});
   core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
   static_cast<void>(
       result.events.push_back(event(now_ms, core::DiagnosticEventId::acquisition_error, error,

@@ -4,50 +4,53 @@ Last updated: 2026-09-04
 
 Stage: phase 7 implementation
 
-Active: `CURRENT-HARDWARE-SOAK-36H-01`; the owner has started a 36-hour observation on the unchanged
-running image. Do not mutate or flash the target while this evidence run is active.
+Active: `CONNECTED-FAULT-ISOLATION-01`. The combined image is flashed; provider-failure/recovery target evidence
+remains.
 
-Completed and included in the running image: `WEB-UI-TAILWIND-DAISY-01`, `FINAL-UI-DESIGN-TOKENS-01`,
-`CO2-EXPERT-MAINTENANCE-01`, and `WEB-STATUS-NOISE-01`.
+## Current result
 
-## Current result and validation
+- SGP40/SGP41 raw acquisition now retains an absolute one-second monotonic phase independent of response
+  completion. Whole expired slots are skipped without command replay, synthetic samples, or algorithm catch-up;
+  deterministic normal/error/overrun/saturation driver tests pass with no extra per-instance RAM.
+- The time-zone setting stacks label/catalogue metadata above a full-width native selector at 390 px and retains an
+  aligned two-column row at 1280 px. Ordinary and expert target pages were visually verified; expert was restored off.
+- Weather pacing, retry, freshness, and cache ownership remain in `WeatherService` on the station task. DNS,
+  socket, TLS, HTTP receive, and response parsing now execute in one statically allocated CPU0 worker at priority
+  4 with a 6,144-byte stack, one-command/one-result queues, and generation-based cancellation.
+- The worker adds no duplicate 4 KiB payload/cache and sleeps indefinitely when idle. Station-facing provider calls
+  are bounded queue operations; resolver latency can no longer stall sensor acquisition or model publication.
+- The diagnostics API exposes Weather worker stack reserve, observed core, configured affinity, and priority; the
+  existing Web resource grid presents its stack headroom without introducing a new widget family.
+- The soak-evidence helper now keeps the same worker resource/placement fields in compact samples and summaries,
+  accepts captures made by the currently running pre-worker image, and leaves output location to the caller.
+- The pinned ESP-IDF transport is retained; the official-source/registry and third-party assessment is recorded in
+  `PLAN.md`, `DEC-179`, and the engineering baseline.
+- The owner-ended 25-hour 4-minute baseline contains 1,505 successful minute samples, no acquisition errors,
+  recoveries, restarts, build changes, or sampling gaps. All seven devices finished normal boot initialization and
+  remained operational. The heap low-water mark stabilized at 82,031 bytes for the remaining 24 hours.
+- A final read-only live capture at 25.2 hours found fresh valid metrics, healthy resource/stack headroom, connected
+  network, valid wall time, and ready Weather. Eleven hourly old-image station-loop passes over 500 ms (maximum
+  754,120 us / 654 ms late) provide the expected pre-isolation Weather-I/O baseline.
 
-- Status, Diagnostics and Settings use stock prefixed Daisy components and bounded Tailwind utilities while
-  preserving Preact/uPlot, APIs, authorization and transactions. Responsive 390/1,280-pixel and flashed-LAN checks
-  passed without horizontal overflow or browser-console errors; detailed visual evidence is archived.
-- Project CSS is 1,616 bytes and embedded Web is 72,852 bytes. `./tools/check.sh full` passed; ordinary/protected/
-  no-sensors images are 1,394,016 / 1,402,720 / 1,292,784 bytes. No MCU runtime state or recurring task was added.
-- Status omits the redundant Hardware list; Diagnostics retains device detail, aligned inventory and readable
-  provider failures. Settings uses responsive semantic columns and consistent cards.
-- The [Web delivery packet](docs/archive/WEB_UI_TAILWIND_DAISY_01_2026-09-03.md) records dependency assessment,
-  exact component ceiling, resource results and checks; the [token guide](firmware/presentation/design_tokens/README.md)
-  explains the authoritative source and generated consumers.
+## Validation
 
-## Included work
+- `./tools/check.sh quick` and `./tools/check.sh full` pass. Full includes host tests, sanitizers, Clang-Tidy,
+  protected-storage build, reproducible Web assets, and driver/OLED profile checks.
+- Full-gate images are ordinary 1,395,888, protected 1,404,624, and no-sensors 1,294,368 bytes; Web assets are
+  72,976 bytes. `./tools/idf.sh -p <serial-port> flash` passes without erasing NVS.
+- At 101 seconds all seven accepted devices are operational with no current error. The latest 30-second station
+  window reports 10,572 us maximum work and 14 ms maximum lateness; Weather worker is CPU0/priority 4 with 32.3%
+  stack reserve, station is CPU1/priority 6, and internal heap headroom is healthy.
+- Focused soak-tool tests (11 cases), context audit, active links, and `git diff --check` pass.
+- The accepted regression result is recorded in
+  `docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md`; the source JSONL is valid and hash-identified but remains
+  external evidence rather than a committed 2.3 MB artifact.
 
-- SRS 0.106 / `DEC-178`: expert ASC/FRC and SCD4x full reset, honest read-only ASC diagnostics,
-  bounded sequencer/API/UI, fake-only mutation tests and fresh-sample completion are complete.
-  [CO2 delivery](docs/archive/CO2_EXPERT_MAINTENANCE_01_2026-09-03.md) retains protocol/browser evidence.
-- `DEC-177`: Status hides custom-profile disclosure and available/no-action recommendations while
-  retaining actual advice, metrics and independent hardware-health feedback.
-- The verified running ordinary image is build `Sep 3 2026 22:01:25`, 1,394,016 bytes, ELF digest. Flash preserved NVS; the station API and
-  all three LAN pages responded after restart without a browser-console error.
-- Weather failed three scheduled requests on the preceding boot with `ESP_ERR_HTTP_CONNECT` (`0x7002`) but the
-  first request after the final restart succeeded with HTTP 200. This is transient transport evidence, not yet a
-  reproducible firmware defect; the new UI explains the known code instead of showing decimal `detail 28674`.
-  [Previous delivery](docs/archive/UI_ASSESSMENT_CONSISTENCY_01_2026-09-03.md) retains flash and exact
-  profile-restoration proof; [affinity evidence](docs/archive/CORE_AFFINITY_01_2026-09-03.md) retains CPU limits.
+## Exact next action
 
-## Limits and exact next action
+Exercise Weather DNS/unreachable/slow/truncated failure and recovery while observing station-loop lateness,
+sensor/model continuity, typed diagnostics, at least 25% worker-stack/internal-heap reserve, CPU0 placement, and the
+diagnostics card at narrow and wide widths. Do not make an agent manage the host Wi-Fi configuration.
 
-Next: let the owner-operated 36-hour current-hardware run complete without target mutation, then analyze its
-bounded capture and record any concrete incident. It is regression evidence only and does not replace the later
-`NFR-011` run on the final assembly.
-
-After the soak, start `CONNECTED-FAULT-ISOLATION-01`: bound and exercise weather DNS/HTTP/TLS failure paths before
-deciding whether measured station latency justifies a separately owned CPU0 worker. Follow it with one connected
-runtime acceptance pass. Do not make an agent manage the host's active Wi-Fi/network configuration.
-
-RTC bring-up, final display/touch, automatic light-based brightness, complete-bus `REQ-I2C-01`, and the mandatory
-72-hour final-assembly run remain hardware-blocked. `Q-NFR-006` can gain network timing evidence now but cannot be
-closed for the missing final display and populated I2C buses. Release provisioning remains later scope.
+RTC, final display/touch, automatic brightness, complete-bus `REQ-I2C-01`, and the mandatory 72-hour final-assembly
+run remain hardware-blocked. Release provisioning remains later scope.

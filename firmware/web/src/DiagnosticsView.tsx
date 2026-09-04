@@ -244,6 +244,19 @@ export function DiagnosticsView({
       total: platform.resources.web_task_stack.total_bytes,
       present: true,
     },
+    ...(platform.resources.weather_worker.available && platform.resources.weather_worker.task_stack
+      ? [{
+        name: 'Weather task stack',
+        status: platform.resources.weather_worker.task_stack.headroom_status,
+        used: platform.resources.weather_worker.task_stack.peak_used_percent,
+        peak: platform.resources.weather_worker.task_stack.peak_used_percent,
+        free: platform.resources.weather_worker.task_stack.minimum_free_bytes,
+        minimum: platform.resources.weather_worker.task_stack.minimum_free_bytes,
+        largest: null,
+        total: platform.resources.weather_worker.task_stack.total_bytes,
+        present: true,
+      }]
+      : []),
   ] : [];
   const inputGroups = Object.values((driverInputs?.inputs ?? []).reduce<Record<string, {
     name: string;
@@ -428,7 +441,7 @@ export function DiagnosticsView({
         </article>
       </div>
 
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3" aria-label="Resource headroom">
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
         {resources.map((resource) => <article class={resourceCardClass(resource.status)} key={resource.name}>
           <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
           {resource.present && <dl>

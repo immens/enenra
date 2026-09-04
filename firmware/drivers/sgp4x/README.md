@@ -70,7 +70,12 @@ Startup sends heater-off and waits five milliseconds. SGP41 then conditions for 
 SGP40 starts ordinary acquisition directly. The first 46 accepted algorithm calls yield no published
 index. Non-zero output is operational; accuracy caveats count 5400/21600 accepted one-second samples
 independently. Missing/rejected samples neither advance learning nor restart it. Full recovery resets it.
-Delayed reads do not trigger a burst of catch-up processing.
+The official algorithm requires raw input at the configured constant interval. Enenra retains the previous
+planned monotonic sample slot as its one-second phase, matching FreeRTOS `xTaskDelayUntil()` semantics through
+the existing shared scheduler rather than a private driver task. Command/response completion time cannot
+accumulate into phase drift. A complete overrun advances arithmetically to the first non-expired aligned slot;
+it never replays sensor commands, inserts zero, or runs the estimator in a catch-up burst. The
+driver uses fixed storage and bounded O(1) work.
 
 At the nine-second dispatch deadline, 500 ms of lateness is the last allowed transition boundary:
 at or beyond it, attempt heater-off immediately instead of measurement. Any failed transition also
@@ -93,7 +98,8 @@ blackout/reset, and 24000 accepted algorithm steps with interleaved rejected sam
 tests do not establish six-hour physical stability or sensor accuracy. Runtime tests
 also exercise model identity, response delays, conditioning/error cleanup, staged/physical/default input
 behavior, both independent learning boundaries, CRC recovery, replacement rejection, retained native
-transport evidence, and the 1/5/30/300-second recovery progression.
+transport evidence, absolute no-drift phase under delayed completion and failed reads, whole-slot overrun
+skipping without replay, saturating deadline arithmetic, and the 1/5/30/300-second recovery progression.
 Public registration and canonical projection tests cover both models. Nine-column history and MQTT
 tests keep index units/quality distinct from SGP30 concentration. Normal/sanitized host, static analysis,
 Web reproducibility, and ordinary/protected/no-sensors target gates pass; exclusion includes vendor code.

@@ -9,12 +9,13 @@
 
 #include "esp_crt_bundle.h"
 #include "esp_err.h"
+#include "esp_timer.h"
 #include "esp_tls_errors.h"
 
 namespace enenra::station {
 namespace {
 
-constexpr int kRequestTimeoutMs = 15'000;
+constexpr TickType_t kWorkerRetryDelayTicks = pdMS_TO_TICKS(10U);
 
 [[nodiscard]] bool ascii_equal_case_insensitive(const char* left, const char* right) noexcept {
   if (left == nullptr || right == nullptr) {
@@ -51,61 +52,188 @@ constexpr int kRequestTimeoutMs = 15'000;
   return true;
 }
 
+[[nodiscard]] std::uint64_t monotonic_ms() noexcept {
+  return static_cast<std::uint64_t>(esp_timer_get_time()) / 1'000U;
+}
+
 }  // namespace
 
-EspOpenMeteoProvider::~EspOpenMeteoProvider() { cleanup(); }
-
-bool EspOpenMeteoProvider::start(const weather::ForecastRequest& request) noexcept {
-  if (client_ != nullptr || result_ready_ ||
-      weather::build_open_meteo_forecast_url(request, storage_->url) !=
-          weather::OpenMeteoCodecStatus::ok) {
+bool EspOpenMeteoProvider::initialize() noexcept {
+  if (initialized_) {
+    return true;
+  }
+  command_queue_ = xQueueCreateStatic(1U, sizeof(WorkerCommand), command_storage_.data(),
+                                      &command_queue_storage_);
+  result_queue_ =
+      xQueueCreateStatic(1U, sizeof(WorkerResult), result_storage_.data(), &result_queue_storage_);
+  if (command_queue_ == nullptr || result_queue_ == nullptr) {
     return false;
   }
+  task_ = xTaskCreateStaticPinnedToCore(worker_entry, "weather", kWorkerStackBytes, this,
+                                        kWorkerPriority, task_stack_.data(), &task_storage_,
+                                        kWorkerCore);
+  initialized_ = task_ != nullptr;
+  return initialized_;
+}
+
+bool EspOpenMeteoProvider::start(const weather::ForecastRequest& request) noexcept {
+  if (!initialized_ || request_active_) {
+    return false;
+  }
+  WorkerResult stale{};
+  static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
+  generation_ = generation_ == std::numeric_limits<std::uint32_t>::max() ? 1U : generation_ + 1U;
+  const WorkerCommand command{.request = request, .generation = generation_};
+  set_active_generation(generation_);
+  if (xQueueOverwrite(command_queue_, &command) != pdPASS) {
+    set_active_generation(0U);
+    return false;
+  }
+  request_active_ = true;
+  return true;
+}
+
+weather::ProviderPollStatus EspOpenMeteoProvider::poll(weather::ProviderResult& output) noexcept {
+  if (!request_active_) {
+    return weather::ProviderPollStatus::idle;
+  }
+  WorkerResult completed{};
+  if (xQueueReceive(result_queue_, &completed, 0U) != pdPASS) {
+    return weather::ProviderPollStatus::pending;
+  }
+  if (completed.generation != generation_) {
+    return weather::ProviderPollStatus::pending;
+  }
+  output = completed.result;
+  request_active_ = false;
+  set_active_generation(0U);
+  return weather::ProviderPollStatus::complete;
+}
+
+void EspOpenMeteoProvider::cancel() noexcept {
+  set_active_generation(0U);
+  request_active_ = false;
+  WorkerResult stale{};
+  static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
+}
+
+core::RecurringTaskDiagnosticsSnapshot EspOpenMeteoProvider::diagnostics() const noexcept {
+  core::RecurringTaskDiagnosticsSnapshot result{};
+  taskENTER_CRITICAL(&state_lock_);
+  result.available = diagnostics_available_;
+  if (!result.available) {
+    taskEXIT_CRITICAL(&state_lock_);
+    return result;
+  }
+  result.task_stack.total_bytes = kWorkerStackBytes;
+  result.task_stack.minimum_free_bytes = minimum_free_stack_bytes_;
+  result.task_execution.observed_core = static_cast<std::uint8_t>(observed_core_);
+  result.task_execution.priority = static_cast<std::uint8_t>(effective_priority_);
+  taskEXIT_CRITICAL(&state_lock_);
+  result.task_stack.peak_used_percent_hundredths = core::used_percent_hundredths(
+      result.task_stack.total_bytes, result.task_stack.minimum_free_bytes);
+  result.task_execution.affinity_core = static_cast<std::int8_t>(kWorkerCore);
+  return result;
+}
+
+void EspOpenMeteoProvider::worker_entry(void* const context) noexcept {
+  static_cast<EspOpenMeteoProvider*>(context)->worker_loop();
+}
+
+void EspOpenMeteoProvider::worker_loop() noexcept {
+  while (true) {
+    capture_worker_diagnostics();
+    WorkerCommand command{};
+    if (xQueueReceive(command_queue_, &command, portMAX_DELAY) == pdPASS &&
+        active_generation() == command.generation) {
+      execute(command);
+    }
+  }
+}
+
+void EspOpenMeteoProvider::execute(const WorkerCommand& command) noexcept {
+  weather::ProviderResult result{};
+  const weather::OpenMeteoCodecStatus url_status =
+      weather::build_open_meteo_forecast_url(command.request, storage_->url);
+  if (url_status != weather::OpenMeteoCodecStatus::ok) {
+    result.status = weather::ProviderResultStatus::internal_error;
+    result.detail = static_cast<std::uint32_t>(url_status);
+    publish(command, result);
+    return;
+  }
+
   payload_size_ = 0U;
   retry_after_seconds_ = 0U;
   payload_overflow_ = false;
-  storage_->result = {};
-
   esp_http_client_config_t configuration{};
   configuration.url = storage_->url.c_str();
   configuration.event_handler = event_handler;
   configuration.user_data = this;
   configuration.crt_bundle_attach = esp_crt_bundle_attach;
-  configuration.timeout_ms = kRequestTimeoutMs;
+  configuration.timeout_ms = kTransportStepTimeoutMs;
   configuration.buffer_size = 1'024;
   configuration.buffer_size_tx = 512;
   configuration.disable_auto_redirect = true;
   configuration.is_async = true;
   client_ = esp_http_client_init(&configuration);
-  return client_ != nullptr;
-}
-
-weather::ProviderPollStatus EspOpenMeteoProvider::poll(weather::ProviderResult& output) noexcept {
-  if (result_ready_) {
-    output = storage_->result;
-    result_ready_ = false;
-    return weather::ProviderPollStatus::complete;
-  }
   if (client_ == nullptr) {
-    return weather::ProviderPollStatus::idle;
+    result.status = weather::ProviderResultStatus::internal_error;
+    result.detail = static_cast<std::uint32_t>(ESP_ERR_NO_MEM);
+    publish(command, result);
+    return;
   }
-  const esp_err_t status = esp_http_client_perform(client_);
-  if (status == ESP_ERR_HTTP_EAGAIN || status == ESP_ERR_HTTP_CONNECTING) {
-    return weather::ProviderPollStatus::pending;
+
+  const std::uint64_t started_ms = monotonic_ms();
+  while (active_generation() == command.generation) {
+    const esp_err_t status = esp_http_client_perform(client_);
+    capture_worker_diagnostics();
+    if (status != ESP_ERR_HTTP_EAGAIN && status != ESP_ERR_HTTP_CONNECTING) {
+      complete(status, result);
+      publish(command, result);
+      return;
+    }
+    if (monotonic_ms() - started_ms >= kRequestDeadlineMs) {
+      result.status = weather::ProviderResultStatus::timeout;
+      result.detail = static_cast<std::uint32_t>(ESP_ERR_HTTP_READ_TIMEOUT);
+      cleanup();
+      publish(command, result);
+      return;
+    }
+    vTaskDelay(kWorkerRetryDelayTicks);
   }
-  complete(status);
-  output = storage_->result;
-  result_ready_ = false;
-  return weather::ProviderPollStatus::complete;
+  cleanup();
 }
 
-void EspOpenMeteoProvider::cancel() noexcept {
-  cleanup();
-  payload_size_ = 0U;
-  retry_after_seconds_ = 0U;
-  payload_overflow_ = false;
-  result_ready_ = false;
-  storage_->result = {};
+void EspOpenMeteoProvider::publish(const WorkerCommand& command,
+                                   const weather::ProviderResult& result) noexcept {
+  if (active_generation() != command.generation) {
+    return;
+  }
+  const WorkerResult completed{.result = result, .generation = command.generation};
+  static_cast<void>(xQueueOverwrite(result_queue_, &completed));
+}
+
+void EspOpenMeteoProvider::capture_worker_diagnostics() noexcept {
+  const std::uint32_t free_bytes = uxTaskGetStackHighWaterMark(nullptr);
+  taskENTER_CRITICAL(&state_lock_);
+  minimum_free_stack_bytes_ = std::min(minimum_free_stack_bytes_, free_bytes);
+  observed_core_ = static_cast<std::uint32_t>(xPortGetCoreID());
+  effective_priority_ = static_cast<std::uint32_t>(uxTaskPriorityGet(nullptr));
+  diagnostics_available_ = true;
+  taskEXIT_CRITICAL(&state_lock_);
+}
+
+std::uint32_t EspOpenMeteoProvider::active_generation() const noexcept {
+  taskENTER_CRITICAL(&state_lock_);
+  const std::uint32_t result = active_generation_;
+  taskEXIT_CRITICAL(&state_lock_);
+  return result;
+}
+
+void EspOpenMeteoProvider::set_active_generation(const std::uint32_t generation) noexcept {
+  taskENTER_CRITICAL(&state_lock_);
+  active_generation_ = generation;
+  taskEXIT_CRITICAL(&state_lock_);
 }
 
 esp_err_t EspOpenMeteoProvider::event_handler(esp_http_client_event_t* const event) noexcept {
@@ -143,8 +271,8 @@ void EspOpenMeteoProvider::capture_data(const char* const data, const int size) 
   payload_size_ += count;
 }
 
-void EspOpenMeteoProvider::complete(const esp_err_t status) noexcept {
-  weather::ProviderResult result{};
+void EspOpenMeteoProvider::complete(const esp_err_t status,
+                                    weather::ProviderResult& result) noexcept {
   result.retry_after_seconds = retry_after_seconds_;
   if (status != ESP_OK) {
     result.status = classify_transport_error(status, result.detail);
@@ -169,8 +297,6 @@ void EspOpenMeteoProvider::complete(const esp_err_t status) noexcept {
     }
   }
   cleanup();
-  storage_->result = result;
-  result_ready_ = true;
 }
 
 weather::ProviderResultStatus EspOpenMeteoProvider::classify_transport_error(

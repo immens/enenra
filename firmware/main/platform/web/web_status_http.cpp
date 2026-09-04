@@ -125,6 +125,8 @@ struct TargetState {
   network::NetworkDiagnosticsSnapshot request_network{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
+  core::RecurringTaskDiagnosticsSnapshot latest_weather_worker{};
+  core::RecurringTaskDiagnosticsSnapshot request_weather_worker{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
@@ -575,12 +577,14 @@ template <std::size_t Size>
   return true;
 }
 
-[[nodiscard]] bool copy_station_loop(TargetState& state,
-                                     core::StationLoopDiagnosticsSnapshot& output) noexcept {
+[[nodiscard]] bool copy_runtime_task_diagnostics(
+    TargetState& state, core::StationLoopDiagnosticsSnapshot& station_loop,
+    core::RecurringTaskDiagnosticsSnapshot& weather_worker) noexcept {
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_station_loop;
+  station_loop = state.latest_station_loop;
+  weather_worker = state.latest_weather_worker;
   give(state.system_health_mutex);
   return true;
 }
@@ -1168,10 +1172,12 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   core::PlatformDiagnosticsSnapshot snapshot{};
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   if (!platform::capture_platform_diagnostics(kWebTaskStackBytes, snapshot) ||
-      !copy_station_loop(state, state.request_station_loop)) {
+      !copy_runtime_task_diagnostics(state, state.request_station_loop,
+                                     state.request_weather_worker)) {
     return send_temporarily_unavailable(request);
   }
   snapshot.station_loop = state.request_station_loop;
+  snapshot.weather_worker = state.request_weather_worker;
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
@@ -2064,12 +2070,14 @@ void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snap
   give(target_state.system_health_mutex);
 }
 
-void publish_station_loop_diagnostics(
-    const core::StationLoopDiagnosticsSnapshot& snapshot) noexcept {
+void publish_runtime_task_diagnostics(
+    const core::StationLoopDiagnosticsSnapshot& station_loop,
+    const core::RecurringTaskDiagnosticsSnapshot& weather_worker) noexcept {
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_station_loop = snapshot;
+  target_state.latest_station_loop = station_loop;
+  target_state.latest_weather_worker = weather_worker;
   give(target_state.system_health_mutex);
 }
 

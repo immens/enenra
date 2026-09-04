@@ -75,7 +75,7 @@ class Sgp4xDriver final : public core::ISensorDriver {
   Phase phase_{Phase::inactive};
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs conditioning_started_ms_{};
-  core::MonotonicTimeMs command_ms_{};
+  core::MonotonicTimeMs measurement_slot_ms_{};
   std::uint32_t accepted_samples_{};
   bool recovering_{};
   bool reprobe_attempt_{};

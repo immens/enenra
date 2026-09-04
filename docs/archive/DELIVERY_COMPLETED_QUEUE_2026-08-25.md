@@ -82,3 +82,5 @@ Follow the task links for measurements and test results.
 | SENSOR-AVAILABILITY-DIAGNOSTICS-01 | Four-second SGP30 source freshness and retained boot-lifetime typed acquisition-error evidence without persistence |
 | DERIVED-EVALUATOR-OWNERSHIP-01 | Consumer-gated vendor-neutral absolute-humidity evaluator outside core with algorithm-specific provenance |
 | WEB-DIAGNOSTICS-POLISH-01 | Responsive acquisition evidence, explicit prior driver-input application, and compiler build identity in Diagnostics |
+| SGP4X-CADENCE-01 | Absolute one-second monotonic raw-sample phase without response-time drift or catch-up bursts |
+| WEB-TIMEZONE-MOBILE-01 | Responsive IANA time-zone metadata and selector at phone and desktop widths |
