@@ -68,6 +68,8 @@ struct ConnectionParameters {
 
 enum class PlatformStatus : std::uint8_t {
   ok,
+  pending,
+  busy,
   invalid_configuration,
   unavailable,
   command_failed,
@@ -84,6 +86,8 @@ enum class PlatformEventId : std::uint8_t {
   connected,
   disconnected,
   error,
+  state_published,
+  stop_failed,
 };
 
 struct PlatformEvent {
@@ -91,7 +95,8 @@ struct PlatformEvent {
   std::uint32_t detail{};
 };
 
-/// Target seam. start() must copy every borrowed parameter needed after it returns.
+/// Nonblocking target seam: calls hand off bounded work, never wait for network/client locks.
+/// start() copies all borrowed parameters. stop() invalidates events from the old session.
 class IMqttPlatform {
  public:
   virtual ~IMqttPlatform() = default;
@@ -100,6 +105,8 @@ class IMqttPlatform {
   /// broker.
   [[nodiscard]] virtual PlatformResult stop(bool graceful) noexcept = 0;
   [[nodiscard]] virtual PlatformResult publish_online() noexcept = 0;
+  /// Copies payload before returning pending; completion arrives as state_published/error.
+  /// busy accepts nothing. ok is synchronous completion, primarily for host implementations.
   [[nodiscard]] virtual PlatformResult publish_state(std::string_view payload) noexcept = 0;
   [[nodiscard]] virtual bool poll_event(PlatformEvent& event) noexcept = 0;
 };
@@ -174,6 +181,7 @@ class MqttTelemetry final {
                                           const MaterialState& right) noexcept;
   void process_events(core::MonotonicTimeMs now_ms) noexcept;
   void record_failure(PlatformResult result) noexcept;
+  void complete_publication(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] bool start(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] bool publish(const core::StationSnapshot& snapshot, core::MonotonicTimeMs now_ms,
                              WallTime wall_time, const MaterialState& material) noexcept;
@@ -186,6 +194,8 @@ class MqttTelemetry final {
   DeviceIdentity identity_{};
   MqttConfiguration configuration_{};
   MaterialState last_published_material_{};
+  MaterialState pending_material_{};
+  std::uint64_t pending_generation_{};
   PublisherDiagnostics diagnostics_{};
   core::MonotonicTimeMs next_publish_ms_{kNoDeadline};
   core::MonotonicTimeMs transition_publish_ms_{kNoDeadline};
@@ -196,6 +206,7 @@ class MqttTelemetry final {
   bool immediate_publish_{};
   bool online_pending_{};
   bool last_material_valid_{};
+  bool publication_pending_{};
 };
 
 [[nodiscard]] std::string_view to_string(PublisherState state) noexcept;

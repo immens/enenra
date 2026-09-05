@@ -1,9 +1,9 @@
 # Delivery plan
 
-Last updated: 2026-09-04
+Last updated: 2026-09-05
 
-Plan status: the SGP4x cadence and narrow Settings corrections are flashed; `CONNECTED-FAULT-ISOLATION-01` now
-needs only provider-failure/recovery target evidence.
+Plan status: implement the complete accepted audit correction batch sequentially, then run the combined gate and
+flash once. ESP-IDF 6.0.3 already passes the clean gate; its target acceptance is deferred to that same image.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -23,56 +23,58 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 ## Current work queue
 
-| ID | Status | Outcome |
-|---|---|---|
-| CONNECTED-FAULT-ISOLATION-01 | `in_progress; success path verified` | Isolate weather DNS/HTTP/TLS from station deadlines and verify failure containment on target |
-| CONNECTED-RUNTIME-ACCEPTANCE-01 | `queued` | Exercise the maintained Web/MQTT/weather/network composition, concurrency, recovery and resource reserves |
-| RTC-DS3231-01 | `blocked: hardware` | Bring up and accept the ordered DS3231-family module without making local monitoring depend on it |
-| FINAL-DISPLAY-BRINGUP-01 | `blocked: hardware` | Select and validate the final panel/touch runtime, buffers and physical interaction |
-| REQ-I2C-01 | `blocked: final populated buses` | Final electrical, timing and recovery contract for both complete I2C buses |
-| FINAL-ASSEMBLY-72H-01 | `blocked: final assembly` | Record the mandatory uninterrupted acceptance run on the exact completed hardware profile |
+| ID | Priority | Status | Outcome |
+|---|---|---|---|
+| DEPENDENCY-PATCH-01 | P2 prerequisite | `verified: ordinary target` | SDK 6.0.3, clean profiles, final ELF/LAN/HTTPS identity confirmed |
+| MQTT-FAULT-ISOLATION-01 | P1; includes P2 | `implemented: runtime pending` | Host checks pass; enabled broker-fault/concurrency acceptance still required |
+| CONNECTED-FAULT-ISOLATION-01 | P2 | `implemented: fault fixtures pending` | Normal HTTPS/parser regressions pass; isolated transport faults remain |
+| WEB-REQUEST-BOUNDS-01 | P2 | `verified: bounded target probes` | Progressing header/absent body bounded; rejected body not drained |
+| WEB-HOST-BOUNDARY-01 | P2 | `verified: LAN; captive pending` | Dual-stack regression covered; canonical/foreign Host and redirects checked |
+| WEB-POLL-RECOVERY-01 | P2 | `verified: host/browser` | Header/body abort tests and interrupted read/reload in real browser |
+| TIME-SYNC-OBSERVATION-01 | P2 | `verified: host` | New same-UTC reanchor and exact duplicate idempotence regressions |
+| CONNECTED-RUNTIME-ACCEPTANCE-01 | P2 gate | `in_progress` | Combined Web/MQTT/weather/network concurrency, recovery, timing and resource evidence |
+| AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
+| RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
+| FINAL-DISPLAY-BRINGUP-01 | Hardware gate | `blocked: hardware` | Final panel/touch runtime, buffers and physical interaction |
+| REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
+| FINAL-ASSEMBLY-72H-01 | Acceptance gate | `blocked: final assembly` | Mandatory uninterrupted run on the exact completed hardware profile |
 
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
-`CURRENT-HARDWARE-SOAK-36H-01` completed by owner decision after 25 hours 4 minutes with no sensor acquisition,
-recovery, restart, sampling, or sustained resource anomaly. The exact result and the pre-isolation image's hourly
-Weather-linked station-loop latency baseline are in the
-[`soak evidence`](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md).
+The [audit disposition](docs/audits/AUDIT_TRIAGE_2026-09-05.md) owns finding-to-task mapping, deduplication,
+requirement links and acceptance details. Rows are execution order; the P2 SDK patch precedes P1 MQTT to avoid
+adapting against already superseded network code. If it becomes a migration project, do not let it block MQTT.
+Do not add TLS/PKI, KDF-cost escalation, blanket refactoring, or encrypted development storage from audit suggestions.
+Release protections remain required under `SEC-003`/`Q-SEC-003`.
+
+At task selection, consult the [dependency checkpoint](docs/audits/README.md); `DEC-180` schedules routine review
+and small update batches without network-dependent normal builds. The completed
+[25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence, not a fault-bound proof.
 
 ## Current task transition
 
-### CONNECTED-FAULT-ISOLATION-01 — in progress
+### CONNECTED-RUNTIME-ACCEPTANCE-01 — in progress
 
-- Requirements: `ARCH-028`, `WTHR-013`, `DIAG-008`, `DIAG-020`, `NFR-015`, `TEST-007`; partial evidence toward
-  `Q-NFR-006` without claiming to close the later display, storage or final-I2C timing bounds.
-- Scope: establish theoretical and host/fake bounds for weather DNS, connect, TLS, HTTP receive, parse, cancel and
-  retry paths; then measure the existing station-task progression on the target after the soak. Exercise missing
-  DNS, unreachable endpoint, slow/truncated response and recovery while confirming sensor acquisition, evaluation,
-  model publication, Web and local outputs continue.
-- Component gate result: retain the pinned ESP-IDF v6.0.2 `esp_http_client`/ESP-TLS implementation (`adapt`). Its
-  source confirms async `perform()` is a caller-driven state machine whose initial DNS resolution and timed transport
-  steps do not provide task isolation. No official registry component supplies the required fixed-capacity worker;
-  reviewed third-party wrappers remain blocking, incomplete, or add unrelated ownership/dependencies (`reject`).
-- Architecture/estimate: one static CPU0/priority-4 worker owns transport and parse, sleeps while idle, and exchanges
-  generation-tagged one-record queues with the station. Budget: 6,144-byte stack, under 1 KiB control storage, no
-  duplicate 4 KiB payload/cache, and no idle polling. Target evidence must retain at least 25% stack/heap reserve.
-- Result: implementation, diagnostics, compact soak evidence, SGP4x absolute-cadence correction, and responsive Web
-  layout pass. Quick/full gates pass; the combined image is flashed. The first isolated-image 30-second window has
-  10.6 ms maximum station work and 14 ms maximum lateness versus the old image's 754 ms / 654 ms hourly peaks;
-  Weather is ready and target task affinity/stack/heap reserves pass. Provider-failure/recovery injection remains.
-- Acceptance: deterministic host failures and target evidence show that provider/network loss cannot starve local
-  monitoring; weather diagnostics retain the typed cause; memory/task bounds and ordinary image reserves pass;
-  no display, RTC, evaluator or public-API behavior changes.
-- Safety: target fault injection starts only after the soak and must not make an agent change the host's active network.
-  Captive/network transitions that require host-side Wi-Fi control remain owner-operated.
-
-### CONNECTED-RUNTIME-ACCEPTANCE-01 — queued after isolation
-
-- Re-run the maintained LAN/captive Web, MQTT and weather failure/recovery/concurrency cases against one image;
-  confirm `NFR-015` isolation and `NFR-016` image/heap/task-stack reserves at accepted concurrency.
-- Reuse deterministic host coverage and request only the physical cases that add hardware/network evidence. This
-  is connected-iteration evidence, not the final release sign-off or a combinatorial build-profile matrix.
+- Requirements: `ARCH-028`, `MQTT-001/006/007/008`, `WTHR-013`, `WEB-006`, `SEC-001/008`,
+  `TIME-002/004`, `DIAG-020`, `NFR-015/016`, `TEST-005/007`; implementation boundaries `DEC-182`.
+- Scope: review and validate the whole corrected image, then flash without NVS erase. An intermediate flash
+  requires separate approval for a concrete hardware uncertainty.
+- Component assessment and requirement/test mapping: [correction evidence](docs/audits/AUDIT_CORRECTIONS_2026-09-05.md).
+  Native MQTT/FreeRTOS, ESP-TLS/HTTP parser, HTTP server hooks and browser AbortController were assessed/used;
+  no protocol replacement, framework, SDK patch or dependency change beyond the reviewed SDK update.
+- Acceptance: combined full gate, exact image/version/resource attribution; desktop/mobile browser behavior;
+  ordinary and failing MQTT/Weather/Web requests, retained availability and uninterrupted model/sensor cadence.
+- Keep isolated fault tests bounded and secret-free. No host network management, calibration, NVS/eFuse changes,
+  security scope expansion or arbitrary build-profile matrix. Document cases not actually exercised.
+- Result: final full gate and ordinary flash pass; LAN, HTTPS, Host/bounds, browser and resource evidence recorded.
+  MQTT is disabled; temporary enable/restore verification awaits owner confirmation. Combined reserve and
+  broker-fault acceptance remain open; no release/long-run claim.
+- Target acceptance found dual-stack IPv4-mapped authority handling (corrected and regression-tested) and a
+  TLS-time internal-heap minimum below `NFR-009`. Assess native 6.0.3 `MBEDTLS_DYNAMIC_BUFFER` (`adapt`): release
+  consumed record buffers without changing 16 KiB/4 KiB record limits, allocator placement or certificate policy.
+  Observed heap minima improve from 19.6% to 25.3–28.6%; enabled-MQTT concurrency still needs measurement.
+  No custom allocator, PSRAM secret placement or arbitrary TLS restriction is authorized.
 
 ## Blocked task summary: `REQ-I2C-01`
 

@@ -244,16 +244,19 @@ export function DiagnosticsView({
       total: platform.resources.web_task_stack.total_bytes,
       present: true,
     },
-    ...(platform.resources.weather_worker.available && platform.resources.weather_worker.task_stack
+    ...([
+      ['Weather task stack', platform.resources.weather_worker],
+      ['MQTT owner task stack', platform.resources.mqtt_worker],
+    ] as const).flatMap(([name, worker]) => worker.available && worker.task_stack
       ? [{
-        name: 'Weather task stack',
-        status: platform.resources.weather_worker.task_stack.headroom_status,
-        used: platform.resources.weather_worker.task_stack.peak_used_percent,
-        peak: platform.resources.weather_worker.task_stack.peak_used_percent,
-        free: platform.resources.weather_worker.task_stack.minimum_free_bytes,
-        minimum: platform.resources.weather_worker.task_stack.minimum_free_bytes,
+        name,
+        status: worker.task_stack.headroom_status,
+        used: worker.task_stack.peak_used_percent,
+        peak: worker.task_stack.peak_used_percent,
+        free: worker.task_stack.minimum_free_bytes,
+        minimum: worker.task_stack.minimum_free_bytes,
         largest: null,
-        total: platform.resources.weather_worker.task_stack.total_bytes,
+        total: worker.task_stack.total_bytes,
         present: true,
       }]
       : []),

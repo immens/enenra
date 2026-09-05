@@ -161,3 +161,27 @@ TEST_CASE("manual platform failure preserves previously usable wall time") {
   CHECK_EQ(snapshot.last_attempt_source, enenra::time::WallClockSource::manual);
   CHECK_EQ(snapshot.last_detail, 55U);
 }
+
+TEST_CASE(
+    "TIME-002 TIME-004 new same-UTC synchronization reanchors but an exact duplicate does not") {
+  FakePlatform platform;
+  enenra::time::WallClockService service{platform};
+  constexpr auto utc = enenra::time::kMinimumManualUtcUnixSeconds;
+  CHECK_EQ(service.synchronize_manual(utc, 1'000U).status,
+           enenra::time::ManualTimeSynchronizationStatus::applied);
+  CHECK_EQ(service.snapshot(11'000U).utc_unix_seconds, utc + 10);
+  CHECK_EQ(service.synchronize_manual(utc, 11'000U).status,
+           enenra::time::ManualTimeSynchronizationStatus::applied);
+  CHECK_EQ(service.snapshot(11'000U).utc_unix_seconds, utc);
+  CHECK_EQ(service.snapshot(12'000U).utc_unix_seconds, utc + 1);
+  const enenra::time::WallClockSynchronizationObservation observation{
+      .source = enenra::time::WallClockSource::sntp,
+      .utc_unix_seconds = utc,
+      .observed_ms = 20'000U};
+  CHECK(service.observe_synchronization(observation));
+  CHECK_FALSE(service.observe_synchronization(observation));
+  CHECK_EQ(service.snapshot(25'000U).utc_unix_seconds, utc + 5);
+  CHECK(service.observe_synchronization(
+      {.source = observation.source, .utc_unix_seconds = utc, .observed_ms = 25'000U}));
+  CHECK_EQ(service.snapshot(25'000U).utc_unix_seconds, utc);
+}

@@ -20,7 +20,7 @@ LAN and captive access use the same application, routes, validation, authorizati
 The API never exposes drivers, raw competing sensor values, evaluator internals, NVS records, or ESP-IDF
 objects directly.
 
-While captive access is active, an unknown HTTP path receives a non-cacheable `302` to `/` with a
+An unknown non-API HTTP path receives a non-cacheable `302` to the receiving interface's absolute HTTP root with a
 non-empty HTML fallback. This is legacy client-discovery compatibility, not an API route: known Web/API
 handlers retain their normal semantics, HTTPS is not intercepted, and direct access to the AP address
 remains the deterministic fallback when a client OS does not open its portal UI.
@@ -32,6 +32,12 @@ remains the deterministic fallback when a client OS does not open its portal UI.
 - A response larger than the fixed HTTP work buffer is generated incrementally with bounded chunking; the
   firmware does not allocate a complete encoded response body.
 - Request URI, headers, body, connections, and concurrent handlers have explicit implementation limits.
+- One five-second monotonic transport budget covers headers, body and response. Progress does not renew it;
+  unread rejected bodies close rather than consume an additional discard budget.
+- API Host must match the actual receiving IPv4 address or configured hostname with optional `.local`, at the
+  listening port. DNS case, one final dot and explicit HTTP/80 are normalized. Foreign API authorities return
+  `403`; foreign non-API navigation redirects to the actual device address for captive compatibility. This does
+  not add arbitrary aliases/proxies or replace mutation password/Origin/custom-header checks.
 - One HTTP service is shared by LAN and captive access and accepts at most six open client connections;
   state-changing transactions are serialized and excess work receives a bounded retryable response.
 - `GET`, `HEAD`, and `OPTIONS` never mutate product state.
@@ -319,6 +325,7 @@ The top-level members are:
 | `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |
 | `resources.web_task_execution` | Request-time HTTP task `affinity_core` (`0`/`1`, or `-1` for unbound), `observed_core`, and effective `priority`. These are scheduler facts, not CPU utilization. |
 | `resources.weather_worker` | `available`; when available, configured stack bytes, lifetime minimum-free bytes, peak-used percentage and `task_execution` (`affinity_core`, last `observed_core`, effective `priority`) for the static Weather transport worker. It is resource/placement evidence, not request state or CPU utilization. |
+| `resources.mqtt_worker` | Same stack/placement contract for the static MQTT owner worker; distinct from the SDK MQTT protocol task. |
 | `resources.station_loop` | `available:false` until the first completed 30-second window; otherwise window duration, cycle count, total/maximum serialized pass wall time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water evidence captured when the window closed. It is explicitly not CPU utilization. |
 | `resources.station_loop.task_execution` | Same execution fields for the station task, captured only when the completed window closed; omitted before the first window. Effective priority can transiently include kernel priority inheritance, so it is not a declaration of configured base priority. The accepted base layout is `DEC-175`. |
 | `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, temporary SSD1306, and protected project storage. |
@@ -442,7 +449,8 @@ The visible client polls `GET /api/station` no more often than once per second. 
 entity tag and accepts `304 Not Modified`; it never starts another poll while one is outstanding. A hidden
 page suspends scheduling new polls but lets an already accepted short read finish instead of resetting its
 TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
-Explicit abort timeouts remain limited to state-changing transactions whose recovery contract needs them.
+Each API read has a ten-second total deadline through body consumption; a stalled read is aborted and the
+ordinary retry/refresh flow becomes usable again. Visibility changes do not cancel healthy in-flight reads.
 SSE, WebSocket, and long-polling are outside this release because
 polling already matches the current-model publication contract and needs less server state.
 

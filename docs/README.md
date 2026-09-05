@@ -47,6 +47,8 @@ Choose a starting point by task.
 
 ## Research and references
 
+- [audits/README.md](audits/README.md) — reconciled audit findings and the dated dependency-review checkpoint;
+  raw reports/evidence are non-normative and read only when a selected finding needs them.
 - [research/INDOOR_ENVIRONMENT_ASSESSMENT.md](research/INDOOR_ENVIRONMENT_ASSESSMENT.md) — non-normative
   review of indoor assessment models, formal named AQIs, WHO guideline comparisons, and the optional GO
   IAQS compatibility path.

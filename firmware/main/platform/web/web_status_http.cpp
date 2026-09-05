@@ -12,6 +12,7 @@
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
+#include "enenra/web/http_authority.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/maintenance_api.h"
@@ -33,6 +34,8 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "http_transport.h"
+#include "lwip/sockets.h"
 
 namespace enenra::web {
 namespace {
@@ -127,6 +130,8 @@ struct TargetState {
   core::StationLoopDiagnosticsSnapshot request_station_loop{};
   core::RecurringTaskDiagnosticsSnapshot latest_weather_worker{};
   core::RecurringTaskDiagnosticsSnapshot request_weather_worker{};
+  core::RecurringTaskDiagnosticsSnapshot latest_mqtt_worker{};
+  core::RecurringTaskDiagnosticsSnapshot request_mqtt_worker{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
@@ -452,22 +457,54 @@ template <std::size_t Size>
   return "invalid";
 }
 
-[[nodiscard]] esp_err_t captive_fallback_handler(httpd_req_t* const request,
-                                                 const httpd_err_code_t error) noexcept {
-  if (error != HTTPD_404_NOT_FOUND) {
+[[nodiscard]] esp_err_t redirect_to_device(httpd_req_t* const request) noexcept {
+  std::array<char, INET_ADDRSTRLEN> address{};
+  std::array<char, 64> location{};
+  std::uint16_t port{};
+  if (request->method != HTTP_GET || request->content_len != 0U ||
+      !local_http_authority(request, address, port)) {
+    return ESP_FAIL;
+  }
+  const int size = std::snprintf(location.data(), location.size(), "http://%s:%u/", address.data(),
+                                 static_cast<unsigned>(port));
+  if (size <= 0 || static_cast<std::size_t>(size) >= location.size()) {
     return ESP_FAIL;
   }
   constexpr std::string_view body{
       "<!doctype html><meta charset=utf-8><title>Enenra</title>"
       "<p><a href=\"/\">Open Enenra</a></p>"};
   if (httpd_resp_set_status(request, kHttpFound) != ESP_OK ||
-      httpd_resp_set_hdr(request, "Location", "/") != ESP_OK ||
+      httpd_resp_set_hdr(request, "Location", location.data()) != ESP_OK ||
       httpd_resp_set_hdr(request, "Cache-Control", "no-store, max-age=0") != ESP_OK ||
       httpd_resp_set_hdr(request, "Pragma", "no-cache") != ESP_OK ||
       httpd_resp_set_type(request, "text/html; charset=utf-8") != ESP_OK) {
     return ESP_FAIL;
   }
   return httpd_resp_send(request, body.data(), body.size());
+}
+
+[[nodiscard]] esp_err_t captive_fallback_handler(httpd_req_t* const request,
+                                                 const httpd_err_code_t error) noexcept {
+  begin_http_request(request);
+  esp_err_t result = ESP_FAIL;
+  if (std::string_view{request->uri}.starts_with("/api/")) {
+    result = send_status_json(request, kHttpForbidden, kStatusRequestRejected);
+  } else if (error == HTTPD_404_NOT_FOUND) {
+    result = redirect_to_device(request);
+  }
+  return finish_http_request(request, result);
+}
+
+[[nodiscard]] bool known_authority(TargetState& state, httpd_req_t* const request) noexcept {
+  std::array<char, INET_ADDRSTRLEN> address{};
+  std::uint16_t port{};
+  std::string_view host;
+  bool present = false;
+  return local_http_authority(request, address, port) &&
+         capture_header(request, "Host", state.host_header, host, present) && present &&
+         device_http_authority(host, {.hostname = state.network_names.hostname.view(),
+                                      .local_ipv4 = address.data(),
+                                      .port = port});
 }
 
 [[nodiscard]] bool copy_station(TargetState& state, core::StationSnapshot& output,
@@ -577,14 +614,13 @@ template <std::size_t Size>
   return true;
 }
 
-[[nodiscard]] bool copy_runtime_task_diagnostics(
-    TargetState& state, core::StationLoopDiagnosticsSnapshot& station_loop,
-    core::RecurringTaskDiagnosticsSnapshot& weather_worker) noexcept {
+[[nodiscard]] bool copy_runtime_task_diagnostics(TargetState& state) noexcept {
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  station_loop = state.latest_station_loop;
-  weather_worker = state.latest_weather_worker;
+  state.request_station_loop = state.latest_station_loop;
+  state.request_weather_worker = state.latest_weather_worker;
+  state.request_mqtt_worker = state.latest_mqtt_worker;
   give(state.system_health_mutex);
   return true;
 }
@@ -818,6 +854,7 @@ template <std::size_t Size>
     }
     received += static_cast<std::size_t>(chunk);
   }
+  mark_http_body_consumed(request);
   return true;
 }
 
@@ -1172,12 +1209,12 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   core::PlatformDiagnosticsSnapshot snapshot{};
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   if (!platform::capture_platform_diagnostics(kWebTaskStackBytes, snapshot) ||
-      !copy_runtime_task_diagnostics(state, state.request_station_loop,
-                                     state.request_weather_worker)) {
+      !copy_runtime_task_diagnostics(state)) {
     return send_temporarily_unavailable(request);
   }
   snapshot.station_loop = state.request_station_loop;
   snapshot.weather_worker = state.request_weather_worker;
+  snapshot.mqtt_worker = state.request_mqtt_worker;
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
@@ -1736,6 +1773,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
+  configure_http_transport(configuration);
   // Browsers keep several HTTP/1.1 sessions open. A station-profile trial invalidates those TCP
   // sessions when the STA address disappears, but the server cannot always observe every dead peer
   // before the accepted profile reconnects. Let the pinned ESP-IDF server evict the
@@ -1752,6 +1790,28 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   state.configuration_registry = nullptr;
   state.has_configuration = false;
   return false;
+}
+
+struct RouteBinding {
+  TargetState* state{};
+  esp_err_t (*handler)(httpd_req_t*){};
+};
+std::array<RouteBinding, 32> route_bindings{};
+
+[[nodiscard]] esp_err_t bounded_route(httpd_req_t* const request) noexcept {
+  auto* const binding = static_cast<RouteBinding*>(request->user_ctx);
+  begin_http_request(request);
+  request->user_ctx = binding->state;
+  esp_err_t result = ESP_FAIL;
+  if (!known_authority(*binding->state, request)) {
+    result = std::string_view{request->uri}.starts_with("/api/")
+                 ? send_status_json(request, kHttpForbidden, kStatusRequestRejected)
+                 : redirect_to_device(request);
+  } else if (request->method != HTTP_GET || request->content_len == 0U) {
+    result = binding->handler(request);
+  }
+  request->user_ctx = binding;
+  return finish_http_request(request, result);
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
@@ -1870,7 +1930,12 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
        .handler = significant_events_handler,
        .user_ctx = &state},
   }};
-  for (const httpd_uri_t& route : routes) {
+  std::size_t index = 0U;
+  for (httpd_uri_t route : routes) {
+    route_bindings[index] = {.state = &state, .handler = route.handler};
+    route.user_ctx = &route_bindings[index];
+    route.handler = bounded_route;
+    ++index;
     if (httpd_register_uri_handler(state.server, &route) != ESP_OK) {
       return false;
     }
@@ -2072,12 +2137,14 @@ void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snap
 
 void publish_runtime_task_diagnostics(
     const core::StationLoopDiagnosticsSnapshot& station_loop,
-    const core::RecurringTaskDiagnosticsSnapshot& weather_worker) noexcept {
+    const core::RecurringTaskDiagnosticsSnapshot& weather_worker,
+    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker) noexcept {
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
   target_state.latest_station_loop = station_loop;
   target_state.latest_weather_worker = weather_worker;
+  target_state.latest_mqtt_worker = mqtt_worker;
   give(target_state.system_health_mutex);
 }
 

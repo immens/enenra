@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-readonly expected_idf_version="ESP-IDF v6.0.2"
+readonly expected_idf_version="ESP-IDF v6.0.3"
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 idf_command=()
@@ -15,10 +15,10 @@ if command -v idf.py >/dev/null 2>&1; then
 elif [[ -n "${IDF_PATH:-}" && -n "${IDF_PYTHON_ENV_PATH:-}" ]]; then
     idf_command=("${IDF_PYTHON_ENV_PATH}/bin/python" "${IDF_PATH}/tools/idf.py")
 else
-    readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+    readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
     if [[ ! -f "${eim_activation}" ]]; then
-        echo "ESP-IDF v6.0.2 is not active and the default EIM installation was not found." >&2
-        echo "Install it as documented in README.md or activate an existing v6.0.2 environment." >&2
+        echo "ESP-IDF v6.0.3 is not active and the default EIM installation was not found." >&2
+        echo "Install it as documented in README.md or activate an existing v6.0.3 environment." >&2
         exit 1
     fi
 

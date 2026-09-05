@@ -98,10 +98,11 @@ void publish_ambient_light(const core::AmbientLightSnapshot& snapshot) noexcept;
 /// Replaces the latest secret-free bounded network diagnostics copy.
 void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snapshot) noexcept;
 
-/// Replaces the latest completed station-loop window and Weather-worker resource evidence.
+/// Replaces the latest completed station-loop window and transport-worker resource evidence.
 void publish_runtime_task_diagnostics(
     const core::StationLoopDiagnosticsSnapshot& station_loop,
-    const core::RecurringTaskDiagnosticsSnapshot& weather_worker) noexcept;
+    const core::RecurringTaskDiagnosticsSnapshot& weather_worker,
+    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker) noexcept;
 
 /// Appends one typed significant event through the target adapter's short ring lock.
 /// Returns false when no ring is attached, the lock deadline expires, or the event is invalid.

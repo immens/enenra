@@ -1,6 +1,6 @@
 # Mandatory target-only adapter for the local Web service.
 idf_component_register(
-    SRCS "web_status_http.cpp"
+    SRC_DIRS "."
     INCLUDE_DIRS "."
     REQUIRES diagnostics esp_http_server esp_timer freertos owner_auth weather_service web_status
 )

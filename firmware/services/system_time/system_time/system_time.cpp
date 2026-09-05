@@ -55,7 +55,8 @@ bool WallClockService::observe_synchronization(
     return false;
   }
   if (validity_ == WallClockValidity::valid && source_ == observation.source &&
-      synchronized_utc_seconds_ == observation.utc_unix_seconds) {
+      synchronized_utc_seconds_ == observation.utc_unix_seconds &&
+      synchronized_at_ms_ == observation.observed_ms) {
     return false;
   }
   validity_ = WallClockValidity::valid;

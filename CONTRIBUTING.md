@@ -44,6 +44,15 @@ review, and the existence of a component does not require adopting it. If projec
 state the concrete gap it fills and test that behavior. Tiny local transformations and trivial adapters do
 not require a ceremonial search.
 
+### Keep dependencies maintained
+
+When selecting the next task, check the [dependency review checkpoint](docs/audits/README.md). Follow the
+[scheduled maintenance policy](docs/ENGINEERING_BASELINE.md#scheduled-dependency-maintenance-dec-180): review
+every 30 days during active work and on earlier security/exposure/release triggers; update in small validated
+batches. Record reviewed scope and deferrals. Normal builds neither search for updates nor change pins.
+After an idle period, the owner only needs to resume work; the contributor performs the due review before
+selecting another ordinary feature slice.
+
 ## Source changes
 
 Do not copy owner-specific deployment or host-environment values into documentation, fixtures, status, or
@@ -101,6 +110,10 @@ review the version, row/rule shape, retained upstream notice, generated host tes
 Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-table.py` without network I/O.
 
 ## Required checks
+
+The HTTP transport host regression binds an ephemeral loopback port to exercise the SDK-style dual-stack
+address contract. A sandbox that denies local socket binding needs a narrowly approved host-test invocation;
+do not replace the port with a fixed value or silently skip the assertion. No external service is required.
 
 For screen palette changes, edit `firmware/presentation/design_tokens/tokens.json`; see its
 [consumer/generation guide](firmware/presentation/design_tokens/README.md). Normal Web/target builds

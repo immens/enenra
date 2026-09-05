@@ -58,7 +58,7 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - The maintained N16R8 profile pins its integrated Octal PSRAM to the module-specified stable 80 MHz maximum;
   40 MHz is not inherited and experimental Octal 120 MHz is excluded (`DEC-143`).
 
-- Native `idf.py` through `./tools/idf.sh` with ESP-IDF v6.0.2 is the only canonical target build graph.
+- Native `idf.py` through `./tools/idf.sh` with ESP-IDF v6.0.3 is the only canonical target build graph.
   PlatformIO and a second dependency/task graph are excluded; safe independent work uses native tool
   parallelism under `DEC-131` while dependent outer stages remain ordered.
 - `firmware/` is the self-contained ESP-IDF project inside the wider product monorepository. Root `tools/`

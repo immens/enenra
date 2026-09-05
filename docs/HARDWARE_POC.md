@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-09-03
+Last updated: 2026-09-05
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -14,7 +14,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Flash | 16 MiB Quad SPI |
 | PSRAM | 8 MiB Octal SPI at 80 MHz |
 | Development carrier | AI-S3 dual-USB development board, identified by the owner as ESP32-S3-DevKitC-1 header compatible |
-| Framework | ESP-IDF v6.0.2 |
+| Framework | ESP-IDF v6.0.3 (`DEC-181`; earlier evidence retains its original SDK version) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
 | Current presentation | Optional on-board RGB status pixel, temporary SSD1306-compatible 128x64 OLED, and bounded USB/UART diagnostics; final display/input remains unselected |

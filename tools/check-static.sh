@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
 verbose=false
 analysis_log=""
 preserve_analysis_log=false
@@ -82,7 +82,7 @@ if [[ -f "${eim_activation}" ]]; then
 fi
 
 if ! command -v clang-tidy >/dev/null 2>&1 || ! command -v run-clang-tidy >/dev/null 2>&1; then
-    echo "clang-tidy/run-clang-tidy from the ESP-IDF v6.0.2 toolchain is not available." >&2
+    echo "clang-tidy/run-clang-tidy from the ESP-IDF v6.0.3 toolchain is not available." >&2
     exit 1
 fi
 

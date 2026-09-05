@@ -19,6 +19,7 @@
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
+#include "enenra/web/http_authority.h"
 #include "enenra/web/inventory_control_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
 #include "enenra/web/maintenance_api.h"
@@ -1252,6 +1253,24 @@ TEST_CASE("owner password JSON parser rejects ambiguous or malformed schemas") {
   oversized.append("\"}");
   CHECK_EQ(parse(web::OwnerPasswordTransaction::create, oversized),
            web::OwnerPasswordParseStatus::decoded_value_too_long);
+}
+
+TEST_CASE("SEC-008 HTTP authority belongs to the actual interface or configured device name") {
+  constexpr std::string_view hostname = "enenra-a1b2c3";
+  constexpr std::string_view address = "192.0.2.10";
+  constexpr web::HttpEndpoint endpoint{.hostname = hostname, .local_ipv4 = address};
+  CHECK(web::device_http_authority(address, endpoint));
+  CHECK(web::device_http_authority("192.0.2.10:80", endpoint));
+  CHECK(web::device_http_authority("ENENRA-A1B2C3.local.:80", endpoint));
+  CHECK(web::device_http_authority(hostname, endpoint));
+  CHECK_FALSE(web::device_http_authority("attacker.example", endpoint));
+  CHECK_FALSE(web::device_http_authority("192.0.2.11", endpoint));
+  CHECK_FALSE(web::device_http_authority("enenra-a1b2c3.local.attacker.example", endpoint));
+  CHECK_FALSE(web::device_http_authority("enenra-a1b2c3.local:8080", endpoint));
+  CHECK_FALSE(web::device_http_authority("enenra-a1b2c3.local:80:80", endpoint));
+  CHECK_FALSE(web::device_http_authority("user@enenra-a1b2c3.local", endpoint));
+  CHECK(web::same_http_authority("ENENRA-A1B2C3.local.:80", "enenra-a1b2c3.local"));
+  CHECK_FALSE(web::same_http_authority("enenra-a1b2c3.local:8080", "enenra-a1b2c3.local"));
 }
 
 TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") {

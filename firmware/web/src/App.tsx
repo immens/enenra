@@ -122,11 +122,12 @@ export function App() {
     let timer = 0;
     let failures = 0;
     let inFlight = false;
+    const lifetime = new AbortController();
     const poll = async () => {
       if (stopped || document.hidden || inFlight) return;
       inFlight = true;
       try {
-        const update = await fetchStation(stationEtag.current);
+        const update = await fetchStation(stationEtag.current, lifetime.signal);
         if (stopped) return;
         if (!update.unchanged && update.value) setStation(update.value);
         stationEtag.current = update.etag;
@@ -153,6 +154,7 @@ export function App() {
     void poll();
     return () => {
       stopped = true;
+      lifetime.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
@@ -162,11 +164,12 @@ export function App() {
     let stopped = false;
     let timer = 0;
     let inFlight = false;
+    const lifetime = new AbortController();
     const poll = async () => {
       if (stopped || document.hidden || inFlight) return;
       inFlight = true;
       try {
-        const update = await fetchWeather(weatherEtag.current);
+        const update = await fetchWeather(weatherEtag.current, lifetime.signal);
         if (stopped) return;
         if (!update.unchanged && update.value) setWeather(update.value);
         weatherEtag.current = update.etag;
@@ -185,6 +188,7 @@ export function App() {
     void poll();
     return () => {
       stopped = true;
+      lifetime.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };

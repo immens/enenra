@@ -55,6 +55,7 @@ bool MqttTelemetry::apply_configuration(const MqttConfiguration& configuration,
   configuration_ = configuration;
   configuration_applied_ = true;
   started_ = false;
+  publication_pending_ = false;
   immediate_publish_ = false;
   online_pending_ = false;
   diagnostics_.enabled = configuration.enabled;
@@ -78,6 +79,14 @@ void MqttTelemetry::service(const core::StationSnapshot* const snapshot,
   }
   diagnostics_.enabled = true;
   if (!network_available) {
+    if (started_) {
+      static_cast<void>(platform_->stop(false));
+      started_ = false;
+      publication_pending_ = false;
+      diagnostics_.session_usable = false;
+      online_pending_ = false;
+      retry_ms_ = now_ms;
+    }
     diagnostics_.state = PublisherState::waiting_for_network;
     return;
   }
@@ -98,7 +107,7 @@ void MqttTelemetry::service(const core::StationSnapshot* const snapshot,
     }
     online_pending_ = false;
   }
-  if (snapshot == nullptr) {
+  if (snapshot == nullptr || publication_pending_) {
     return;
   }
 
@@ -124,6 +133,9 @@ core::MonotonicTimeMs MqttTelemetry::next_action_ms() const noexcept {
   }
   if (!started_) {
     return retry_ms_;
+  }
+  if (publication_pending_) {
+    return kNoDeadline;
   }
   if (diagnostics_.session_usable && (online_pending_ || immediate_publish_)) {
     return 0U;
@@ -185,7 +197,7 @@ bool MqttTelemetry::same_material(const MaterialState& left, const MaterialState
 
 void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept {
   PlatformEvent event{};
-  while (platform_->poll_event(event)) {
+  for (std::size_t count = 0U; count < 8U && platform_->poll_event(event); ++count) {
     switch (event.id) {
       case PlatformEventId::connected:
         diagnostics_.state = PublisherState::connected;
@@ -197,6 +209,7 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
         immediate_publish_ = true;
         break;
       case PlatformEventId::disconnected:
+        publication_pending_ = false;
         diagnostics_.state = PublisherState::connecting;
         diagnostics_.session_usable = false;
         ++diagnostics_.disconnect_count;
@@ -208,6 +221,7 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
         }
         break;
       case PlatformEventId::error:
+        publication_pending_ = false;
         diagnostics_.state = PublisherState::fault;
         diagnostics_.session_usable = false;
         diagnostics_.last_error = PlatformStatus::command_failed;
@@ -218,6 +232,14 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
           started_ = false;
           retry_ms_ = core::monotonic_deadline_after(now_ms, kConnectionRetryMs);
         }
+        break;
+      case PlatformEventId::state_published:
+        if (publication_pending_ && started_ && diagnostics_.session_usable) {
+          complete_publication(now_ms);
+        }
+        break;
+      case PlatformEventId::stop_failed:
+        record_failure({.status = PlatformStatus::command_failed, .detail = event.detail});
         break;
     }
   }
@@ -271,24 +293,40 @@ bool MqttTelemetry::publish(const core::StationSnapshot& snapshot,
     return false;
   }
   const PlatformResult result = platform_->publish_state(payload_storage_->view());
-  if (!result.succeeded()) {
-    record_failure(result);
+  if (result.status == PlatformStatus::busy) {
     immediate_publish_ = false;
-    next_publish_ms_ = core::monotonic_deadline_after(now_ms, kConnectionRetryMs);
+    next_publish_ms_ = core::monotonic_deadline_after(now_ms, 100U);
+    transition_publish_ms_ = kNoDeadline;
     return false;
   }
+  if (result.status == PlatformStatus::pending || result.succeeded()) {
+    pending_material_ = material;
+    pending_generation_ = snapshot.generation;
+    publication_pending_ = true;
+    if (result.succeeded()) {
+      complete_publication(now_ms);
+    }
+    return true;
+  }
+  record_failure(result);
+  immediate_publish_ = false;
+  next_publish_ms_ = core::monotonic_deadline_after(now_ms, kConnectionRetryMs);
+  return false;
+}
+
+void MqttTelemetry::complete_publication(const core::MonotonicTimeMs now_ms) noexcept {
+  publication_pending_ = false;
   diagnostics_.state = PublisherState::connected;
   diagnostics_.last_error = PlatformStatus::ok;
   diagnostics_.last_error_detail = 0U;
-  diagnostics_.last_published_generation = snapshot.generation;
+  diagnostics_.last_published_generation = pending_generation_;
   diagnostics_.last_publish_ms = now_ms;
   immediate_publish_ = false;
   next_publish_ms_ =
       core::monotonic_deadline_after(now_ms, publish_interval_ms(configuration_.publish_interval));
   transition_publish_ms_ = kNoDeadline;
-  last_published_material_ = material;
+  last_published_material_ = pending_material_;
   last_material_valid_ = true;
-  return true;
 }
 
 std::string_view to_string(const PublisherState state) noexcept {
@@ -311,6 +349,10 @@ std::string_view to_string(const PlatformStatus status) noexcept {
   switch (status) {
     case PlatformStatus::ok:
       return "ok";
+    case PlatformStatus::pending:
+      return "pending";
+    case PlatformStatus::busy:
+      return "busy";
     case PlatformStatus::invalid_configuration:
       return "invalid_configuration";
     case PlatformStatus::unavailable:

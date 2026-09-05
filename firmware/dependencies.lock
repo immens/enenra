@@ -22,7 +22,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.2
+    version: 6.0.3
   u8g2:
     component_hash: e2a6a1e330e5d241c68636645e9488519e1415763448492b969f531807922c87
     dependencies: []
@@ -36,6 +36,6 @@ direct_dependencies:
 - espressif/mqtt
 - idf
 - u8g2
-manifest_hash: f5dccf3c1d0754b39ac2cb11a01b3c2de5f46f3cc27db390e84ac40d08518f5d
+manifest_hash: 84a7ccab2a0feb00447f9b2d3eacb9ecb524f525f31254babda15f98fc6cde1a
 target: esp32s3
 version: 3.0.0

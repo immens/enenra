@@ -10,10 +10,11 @@
 
 #include "enenra/core/platform_diagnostics.h"
 #include "enenra/weather/open_meteo_codec.h"
-#include "esp_http_client.h"
+#include "esp_tls.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "platform/forecast_http_response.h"
 
 namespace enenra::station {
 
@@ -59,22 +60,26 @@ class EspOpenMeteoProvider final : public weather::IWeatherProvider {
   static constexpr int kTransportStepTimeoutMs = 1'000;
 
   static void worker_entry(void* context) noexcept;
-  static esp_err_t event_handler(esp_http_client_event_t* event) noexcept;
   void worker_loop() noexcept;
   void execute(const WorkerCommand& command) noexcept;
   void publish(const WorkerCommand& command, const weather::ProviderResult& result) noexcept;
   void capture_worker_diagnostics() noexcept;
   [[nodiscard]] std::uint32_t active_generation() const noexcept;
   void set_active_generation(std::uint32_t generation) noexcept;
-  void capture_header(const esp_http_client_event_t& event) noexcept;
-  void capture_data(const char* data, int size) noexcept;
+  [[nodiscard]] bool request_current(const WorkerCommand& command) const noexcept;
+  [[nodiscard]] esp_err_t transfer(const WorkerCommand& command) noexcept;
+  [[nodiscard]] esp_err_t receive(const WorkerCommand& command) noexcept;
+  [[nodiscard]] esp_err_t send(const WorkerCommand& command, std::string_view bytes) noexcept;
   void complete(esp_err_t status, weather::ProviderResult& result) noexcept;
   void cleanup() noexcept;
   [[nodiscard]] weather::ProviderResultStatus classify_transport_error(
       esp_err_t status, std::uint32_t& detail) noexcept;
 
   OpenMeteoProviderStorage* storage_{};
-  esp_http_client_handle_t client_{};
+  esp_tls_t* client_{};
+  ForecastHttpResponse response_{};
+  std::array<char, 256> receive_buffer_{};
+  std::uint64_t request_deadline_ms_{};
   StaticTask_t task_storage_{};
   std::array<StackType_t, kWorkerStackBytes> task_stack_{};
   StaticQueue_t command_queue_storage_{};
@@ -89,10 +94,7 @@ class EspOpenMeteoProvider final : public weather::IWeatherProvider {
   std::uint32_t minimum_free_stack_bytes_{kWorkerStackBytes};
   std::uint32_t observed_core_{};
   std::uint32_t effective_priority_{kWorkerPriority};
-  std::size_t payload_size_{};
-  std::uint32_t retry_after_seconds_{};
   std::uint32_t generation_{};
-  bool payload_overflow_{};
   bool initialized_{};
   bool request_active_{};
   bool diagnostics_available_{};

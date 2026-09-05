@@ -171,6 +171,7 @@ struct PlatformDiagnosticsSnapshot {
   PlatformResourceSnapshot resources{};
   StationLoopDiagnosticsSnapshot station_loop{};
   RecurringTaskDiagnosticsSnapshot weather_worker{};
+  RecurringTaskDiagnosticsSnapshot mqtt_worker{};
   BuildFeatureSnapshot features{};
 };
 

@@ -58,6 +58,7 @@ status answers, and a truly trivial non-contract edit do not require task-packet
 follow document authority and validation proportional to their impact.
 
 1. Identify the task, SRS IDs, dependencies, and blocking `Q-*` items.
+   At task selection, check `docs/audits/README.md` for a due dependency review and follow baseline `DEC-180`.
 2. Before substantively implementing reusable platform, protocol, driver, UI-runtime, storage, security, or
    build infrastructure that could reasonably have an established implementation, inspect the exact pinned
    ESP-IDF sources/examples and relevant official Espressif Component Registry entries. Record candidates
@@ -104,7 +105,7 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   owned dynamic allocation, owning dynamic STL, recursion, or dynamically created recurring RTOS objects.
 - Use composition by default and fixed non-owning runtime polymorphism only at accepted replaceable seams.
   Do not introduce RTTI, deep concrete hierarchies, service locators, or test-only exposure of internals.
-- Native ESP-IDF v6.0.2 through `./tools/idf.sh` is the sole target build frontend. Project application/
+- Native ESP-IDF v6.0.3 through `./tools/idf.sh` is the sole target build frontend. Project application/
   domain code is C++20 with exceptions and RTTI disabled.
 - Public core contracts remain host-testable and do not expose FreeRTOS handles, ESP-IDF peripheral types,
   or third-party sensor/display types.

@@ -8,6 +8,7 @@ Thumbs.db
 Desktop.ini
 
 # ESP-IDF generated state
+eim_config.toml
 build/
 build-*/
 managed_components/

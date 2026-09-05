@@ -5,6 +5,7 @@
 #include <cctype>
 
 #include "enenra/json/json.h"
+#include "enenra/web/http_authority.h"
 
 namespace enenra::web {
 namespace {
@@ -78,7 +79,7 @@ struct OriginAuthority {
   }
   const std::string_view authority = values.origin.substr(scheme.size());
   return authority.find('/') == std::string_view::npos && valid_host(authority) &&
-         ascii_equal_insensitive(authority, values.host);
+         same_http_authority(authority, values.host);
 }
 
 class JsonObjectParser final {

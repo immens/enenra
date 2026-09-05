@@ -256,4 +256,70 @@ TEST_CASE("publisher reconnects after ten seconds without replaying stale snapsh
   CHECK(platform.publications[3].find("\"generation\":20") != std::string::npos);
 }
 
+TEST_CASE("MQTT-001 MQTT-006 asynchronous publication never reports acceptance as completion") {
+  FakePlatform platform;
+  platform.state_result.status = mqtt::PlatformStatus::pending;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  auto snapshot = station_snapshot();
+  telemetry.service(&snapshot, true, 0U, {});
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1U, {});
+  CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
+  snapshot.generation = 8U;
+  telemetry.service(&snapshot, true, 90'000U, {});
+  CHECK_EQ(platform.publications.size(), 2U);
+  platform.events.push_back({.id = mqtt::PlatformEventId::state_published});
+  telemetry.service(&snapshot, true, 90'001U, {});
+  CHECK_EQ(telemetry.diagnostics().last_published_generation, 7U);
+  CHECK_EQ(telemetry.diagnostics().last_publish_ms, 90'001U);
+  telemetry.service(&snapshot, true, 150'001U, {});
+  CHECK_EQ(platform.publications.size(), 3U);
+  CHECK(platform.publications.back().find("\"generation\":8") != std::string::npos);
+}
+
+TEST_CASE(
+    "MQTT-001 pending work is invalidated on network loss and publishes only latest after "
+    "reconnect") {
+  FakePlatform platform;
+  platform.state_result.status = mqtt::PlatformStatus::pending;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  auto snapshot = station_snapshot();
+  telemetry.service(&snapshot, true, 0U, {});
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1U, {});
+  telemetry.service(&snapshot, false, 2U, {});
+  CHECK_EQ(platform.stop_count, 1U);
+  CHECK_FALSE(platform.graceful_stop);
+  platform.events.push_back({.id = mqtt::PlatformEventId::state_published});
+  telemetry.service(&snapshot, false, 3U, {});
+  CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
+  snapshot.generation = 10U;
+  telemetry.service(&snapshot, true, 4U, {});
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 5U, {});
+  CHECK(platform.publications.back().find("\"generation\":10") != std::string::npos);
+}
+
+TEST_CASE("MQTT-006 busy transport retries without a fault or stale backlog") {
+  FakePlatform platform;
+  platform.state_result.status = mqtt::PlatformStatus::busy;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  auto snapshot = station_snapshot();
+  telemetry.service(&snapshot, true, 0U, {});
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1U, {});
+  CHECK_EQ(telemetry.diagnostics().publication_failure_count, 0U);
+  CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
+  platform.state_result = {};
+  snapshot.generation = 12U;
+  telemetry.service(&snapshot, true, 101U, {});
+  CHECK_EQ(telemetry.diagnostics().last_published_generation, 12U);
+}
+
 }  // namespace

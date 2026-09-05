@@ -90,14 +90,25 @@ export class ManualTimeMutationError extends Error {
 async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal): Promise<Update<T>> {
   const headers = new Headers();
   if (etag) headers.set('If-None-Match', etag);
-  const response = await fetch(path, { headers, signal, cache: 'no-store' });
-  if (response.status === 304) return { unchanged: true, etag };
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  return {
-    value: await response.json() as T,
-    unchanged: false,
-    etag: response.headers.get('ETag') ?? undefined,
-  };
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  // Include response.json(): receiving headers alone does not complete a read.
+  const timer = setTimeout(() => controller.abort(new DOMException('Read timed out; retrying is safe.', 'TimeoutError')), 10_000);
+  try {
+    const response = await fetch(path, { headers, signal: controller.signal, cache: 'no-store' });
+    if (response.status === 304) return { unchanged: true, etag };
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    return {
+      value: await response.json() as T,
+      unchanged: false,
+      etag: response.headers.get('ETag') ?? undefined,
+    };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
 export const fetchStation = (etag?: string, signal?: AbortSignal) =>

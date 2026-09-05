@@ -9,6 +9,7 @@
 
 #include "esp_crt_bundle.h"
 #include "esp_err.h"
+#include "esp_http_client.h"
 #include "esp_timer.h"
 #include "esp_tls_errors.h"
 
@@ -17,39 +18,8 @@ namespace {
 
 constexpr TickType_t kWorkerRetryDelayTicks = pdMS_TO_TICKS(10U);
 
-[[nodiscard]] bool ascii_equal_case_insensitive(const char* left, const char* right) noexcept {
-  if (left == nullptr || right == nullptr) {
-    return false;
-  }
-  while (*left != '\0' && *right != '\0') {
-    const auto lower = [](const unsigned char value) {
-      return value >= 'A' && value <= 'Z' ? static_cast<unsigned char>(value + ('a' - 'A')) : value;
-    };
-    if (lower(static_cast<unsigned char>(*left)) != lower(static_cast<unsigned char>(*right))) {
-      return false;
-    }
-    ++left;
-    ++right;
-  }
-  return *left == '\0' && *right == '\0';
-}
-
-[[nodiscard]] bool parse_delay_seconds(const char* value, std::uint32_t& output) noexcept {
-  if (value == nullptr || *value == '\0') {
-    return false;
-  }
-  std::uint64_t parsed{};
-  for (const char* current = value; *current != '\0'; ++current) {
-    if (*current < '0' || *current > '9') {
-      return false;
-    }
-    parsed = parsed * 10U + static_cast<unsigned>(*current - '0');
-    if (parsed > std::numeric_limits<std::uint32_t>::max()) {
-      return false;
-    }
-  }
-  output = static_cast<std::uint32_t>(parsed);
-  return true;
+[[nodiscard]] bool would_block(const int result) noexcept {
+  return result == ESP_TLS_ERR_SSL_WANT_READ || result == ESP_TLS_ERR_SSL_WANT_WRITE;
 }
 
 [[nodiscard]] std::uint64_t monotonic_ms() noexcept {
@@ -162,20 +132,9 @@ void EspOpenMeteoProvider::execute(const WorkerCommand& command) noexcept {
     return;
   }
 
-  payload_size_ = 0U;
-  retry_after_seconds_ = 0U;
-  payload_overflow_ = false;
-  esp_http_client_config_t configuration{};
-  configuration.url = storage_->url.c_str();
-  configuration.event_handler = event_handler;
-  configuration.user_data = this;
-  configuration.crt_bundle_attach = esp_crt_bundle_attach;
-  configuration.timeout_ms = kTransportStepTimeoutMs;
-  configuration.buffer_size = 1'024;
-  configuration.buffer_size_tx = 512;
-  configuration.disable_auto_redirect = true;
-  configuration.is_async = true;
-  client_ = esp_http_client_init(&configuration);
+  response_.reset(storage_->payload);
+  request_deadline_ms_ = core::monotonic_deadline_after(monotonic_ms(), kRequestDeadlineMs);
+  client_ = esp_tls_init();
   if (client_ == nullptr) {
     result.status = weather::ProviderResultStatus::internal_error;
     result.detail = static_cast<std::uint32_t>(ESP_ERR_NO_MEM);
@@ -183,25 +142,98 @@ void EspOpenMeteoProvider::execute(const WorkerCommand& command) noexcept {
     return;
   }
 
-  const std::uint64_t started_ms = monotonic_ms();
-  while (active_generation() == command.generation) {
-    const esp_err_t status = esp_http_client_perform(client_);
-    capture_worker_diagnostics();
-    if (status != ESP_ERR_HTTP_EAGAIN && status != ESP_ERR_HTTP_CONNECTING) {
-      complete(status, result);
-      publish(command, result);
-      return;
-    }
-    if (monotonic_ms() - started_ms >= kRequestDeadlineMs) {
-      result.status = weather::ProviderResultStatus::timeout;
-      result.detail = static_cast<std::uint32_t>(ESP_ERR_HTTP_READ_TIMEOUT);
-      cleanup();
-      publish(command, result);
-      return;
-    }
-    vTaskDelay(kWorkerRetryDelayTicks);
+  esp_err_t status = transfer(command);
+  capture_worker_diagnostics();
+  if (!request_current(command)) {
+    status = ESP_ERR_HTTP_READ_TIMEOUT;
   }
-  cleanup();
+  complete(status, result);
+  publish(command, result);  // Also rejects cancelled generations after cleanup.
+}
+
+bool EspOpenMeteoProvider::request_current(const WorkerCommand& command) const noexcept {
+  return active_generation() == command.generation && monotonic_ms() < request_deadline_ms_;
+}
+
+esp_err_t EspOpenMeteoProvider::send(const WorkerCommand& command,
+                                     const std::string_view bytes) noexcept {
+  std::size_t sent = 0U;
+  while (sent < bytes.size() && request_current(command)) {
+    const int count =
+        static_cast<int>(esp_tls_conn_write(client_, bytes.data() + sent, bytes.size() - sent));
+    if (count > 0) {
+      sent += static_cast<std::size_t>(count);
+    } else if (!would_block(count)) {
+      return ESP_ERR_HTTP_WRITE_DATA;
+    } else {
+      vTaskDelay(kWorkerRetryDelayTicks);
+    }
+  }
+  return request_current(command) ? ESP_OK : ESP_ERR_HTTP_READ_TIMEOUT;
+}
+
+esp_err_t EspOpenMeteoProvider::transfer(const WorkerCommand& command) noexcept {
+  esp_tls_cfg_t configuration{};
+  configuration.crt_bundle_attach = esp_crt_bundle_attach;
+  configuration.timeout_ms = kTransportStepTimeoutMs;
+  configuration.non_block = true;
+  int connected = 0;
+  while (connected == 0 && request_current(command)) {
+    connected = esp_tls_conn_http_new_async(storage_->url.c_str(), &configuration, client_);
+    if (connected == 0) {
+      vTaskDelay(kWorkerRetryDelayTicks);
+    }
+  }
+  if (!request_current(command)) {
+    return ESP_ERR_HTTP_READ_TIMEOUT;
+  }
+  if (connected < 0) {
+    return ESP_ERR_HTTP_CONNECT;
+  }
+  // The codec owns the fixed HTTPS endpoint. No redirect, alternate host or HTTP implementation
+  // here.
+  const std::string_view url = storage_->url.view();
+  constexpr std::string_view scheme = "https://";
+  const auto path = url.find('/', scheme.size());
+  if (!url.starts_with(scheme) || path == std::string_view::npos) {
+    return ESP_ERR_INVALID_ARG;
+  }
+  const std::array<std::string_view, 5> request{
+      {"GET ", url.substr(path),
+       " HTTP/1.1\r\nHost: ", url.substr(scheme.size(), path - scheme.size()),
+       "\r\nAccept: application/json\r\nConnection: close\r\n\r\n"}};
+  for (const auto part : request) {
+    const auto status = send(command, part);
+    if (status != ESP_OK) {
+      return status;
+    }
+  }
+  return receive(command);
+}
+
+esp_err_t EspOpenMeteoProvider::receive(const WorkerCommand& command) noexcept {
+  while (request_current(command)) {
+    const int count = static_cast<int>(
+        esp_tls_conn_read(client_, receive_buffer_.data(), receive_buffer_.size()));
+    if (!request_current(command)) {
+      return ESP_ERR_HTTP_READ_TIMEOUT;
+    }
+    if (count > 0) {
+      if (!response_.feed({receive_buffer_.data(), static_cast<std::size_t>(count)})) {
+        return ESP_ERR_HTTP_INCOMPLETE_DATA;
+      }
+      if (response_.complete()) {
+        return ESP_OK;
+      }
+    } else if (count == 0) {
+      return response_.finish() ? ESP_OK : ESP_ERR_HTTP_INCOMPLETE_DATA;
+    } else if (!would_block(count)) {
+      return ESP_ERR_HTTP_FETCH_HEADER;
+    } else {
+      vTaskDelay(kWorkerRetryDelayTicks);
+    }
+  }
+  return ESP_ERR_HTTP_READ_TIMEOUT;
 }
 
 void EspOpenMeteoProvider::publish(const WorkerCommand& command,
@@ -236,77 +268,49 @@ void EspOpenMeteoProvider::set_active_generation(const std::uint32_t generation)
   taskEXIT_CRITICAL(&state_lock_);
 }
 
-esp_err_t EspOpenMeteoProvider::event_handler(esp_http_client_event_t* const event) noexcept {
-  if (event == nullptr || event->user_data == nullptr) {
-    return ESP_ERR_INVALID_ARG;
-  }
-  auto& self = *static_cast<EspOpenMeteoProvider*>(event->user_data);
-  if (event->event_id == HTTP_EVENT_ON_HEADER) {
-    self.capture_header(*event);
-  } else if (event->event_id == HTTP_EVENT_ON_DATA) {
-    self.capture_data(static_cast<const char*>(event->data), event->data_len);
-  }
-  return ESP_OK;
-}
-
-void EspOpenMeteoProvider::capture_header(const esp_http_client_event_t& event) noexcept {
-  if (ascii_equal_case_insensitive(event.header_key, "Retry-After")) {
-    std::uint32_t parsed{};
-    if (parse_delay_seconds(event.header_value, parsed)) {
-      retry_after_seconds_ = parsed;
-    }
-  }
-}
-
-void EspOpenMeteoProvider::capture_data(const char* const data, const int size) noexcept {
-  if (data == nullptr || size <= 0 || payload_overflow_) {
-    return;
-  }
-  const std::size_t count = static_cast<std::size_t>(size);
-  if (count > storage_->payload.size() - payload_size_) {
-    payload_overflow_ = true;
-    return;
-  }
-  std::memcpy(storage_->payload.data() + payload_size_, data, count);
-  payload_size_ += count;
-}
-
 void EspOpenMeteoProvider::complete(const esp_err_t status,
                                     weather::ProviderResult& result) noexcept {
-  result.retry_after_seconds = retry_after_seconds_;
-  if (status != ESP_OK) {
+  result.retry_after_seconds = response_.retry_after_seconds();
+  result.http_status = response_.status();
+  if (status == ESP_ERR_HTTP_READ_TIMEOUT) {
+    result.status = weather::ProviderResultStatus::timeout;
+    result.detail = static_cast<std::uint32_t>(status);
+  } else if (result.http_status == 429U) {
+    result.status = weather::ProviderResultStatus::rate_limited;
+  } else if (response_.oversized()) {
+    result.status = weather::ProviderResultStatus::response_too_large;
+  } else if (status != ESP_OK) {
     result.status = classify_transport_error(status, result.detail);
+  } else if (result.http_status != 200U) {
+    result.status = weather::ProviderResultStatus::http_error;
   } else {
-    const int http_status = esp_http_client_get_status_code(client_);
-    result.http_status = http_status > 0 && http_status <= std::numeric_limits<std::uint16_t>::max()
-                             ? static_cast<std::uint16_t>(http_status)
-                             : 0U;
-    if (http_status == 429) {
-      result.status = weather::ProviderResultStatus::rate_limited;
-    } else if (http_status != 200) {
-      result.status = weather::ProviderResultStatus::http_error;
-    } else if (payload_overflow_) {
-      result.status = weather::ProviderResultStatus::response_too_large;
-    } else {
-      const weather::OpenMeteoCodecStatus parsed = weather::parse_open_meteo_forecast(
-          std::span<std::uint8_t>{storage_->payload.data(), payload_size_}, result.data);
-      result.status = parsed == weather::OpenMeteoCodecStatus::ok
-                          ? weather::ProviderResultStatus::success
-                          : weather::ProviderResultStatus::payload_invalid;
-      result.detail = static_cast<std::uint32_t>(parsed);
-    }
+    const weather::OpenMeteoCodecStatus parsed = weather::parse_open_meteo_forecast(
+        std::span<std::uint8_t>{storage_->payload.data(), response_.size()}, result.data);
+    result.status = parsed == weather::OpenMeteoCodecStatus::ok
+                        ? weather::ProviderResultStatus::success
+                        : weather::ProviderResultStatus::payload_invalid;
+    result.detail = static_cast<std::uint32_t>(parsed);
   }
   cleanup();
 }
 
 weather::ProviderResultStatus EspOpenMeteoProvider::classify_transport_error(
     const esp_err_t status, std::uint32_t& detail) noexcept {
-  const int socket_error = client_ == nullptr ? 0 : esp_http_client_get_errno(client_);
+  if (status == ESP_ERR_HTTP_INCOMPLETE_DATA) {
+    // A parser/EOF failure is not the errno left by an earlier nonblocking socket retry.
+    detail = static_cast<std::uint32_t>(status);
+    return weather::ProviderResultStatus::payload_invalid;
+  }
+  const int socket_error = errno;
   int tls_code{};
   int tls_flags{};
-  const esp_err_t tls_error = client_ == nullptr ? ESP_OK
-                                                 : esp_http_client_get_and_clear_last_tls_error(
-                                                       client_, &tls_code, &tls_flags);
+  esp_tls_error_handle_t error_handle{};
+  if (client_ != nullptr) {
+    static_cast<void>(esp_tls_get_error_handle(client_, &error_handle));
+  }
+  const esp_err_t tls_error = error_handle == nullptr ? ESP_OK
+                                                      : esp_tls_get_and_clear_last_error(
+                                                            error_handle, &tls_code, &tls_flags);
   if (tls_error != ESP_OK) {
     detail = static_cast<std::uint32_t>(tls_error);
   } else if (tls_code != 0) {
@@ -334,7 +338,7 @@ weather::ProviderResultStatus EspOpenMeteoProvider::classify_transport_error(
 
 void EspOpenMeteoProvider::cleanup() noexcept {
   if (client_ != nullptr) {
-    static_cast<void>(esp_http_client_cleanup(client_));
+    static_cast<void>(esp_tls_conn_destroy(client_));
     client_ = nullptr;
   }
 }

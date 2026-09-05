@@ -152,6 +152,7 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       task_execution(writer, snapshot.resources.current_task_execution) &&
       writer.append(",\"station_loop\":") && station_loop(writer, snapshot.station_loop) &&
       writer.append(",\"weather_worker\":") && recurring_task(writer, snapshot.weather_worker) &&
+      writer.append(",\"mqtt_worker\":") && recurring_task(writer, snapshot.mqtt_worker) &&
       writer.append("},\"features\":{\"sensor_driver_capacity\":") &&
       writer.unsigned_value(snapshot.features.sensor_driver_capacity) &&
       writer.append(",\"sensor_station\":") && boolean(writer, snapshot.features.sensor_station) &&

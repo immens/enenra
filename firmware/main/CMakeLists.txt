@@ -15,7 +15,7 @@ idf_component_register(
     EXCLUDE_SRCS ${main_excluded_sources}
     INCLUDE_DIRS "."
     REQUIRES ${main_required_components}
-    PRIV_REQUIRES efuse esp-tls mbedtls nvs_sec_provider
+    PRIV_REQUIRES efuse esp-tls mbedtls nvs_sec_provider http_parser
 )
 
 enenra_enable_diagnostic_logging(${COMPONENT_LIB})

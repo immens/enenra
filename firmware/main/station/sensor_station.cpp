@@ -119,6 +119,7 @@ EXT_RAM_BSS_ATTR history::TrendHistoryStorage trend_history_storage;
 EXT_RAM_BSS_ATTR weather::WeatherStorage weather_storage;
 EXT_RAM_BSS_ATTR OpenMeteoProviderStorage open_meteo_provider_storage;
 EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_payload_storage;
+EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_transport_payload_storage;
 
 enum class BulkStorageStatus : std::uint8_t {
   ready,
@@ -132,7 +133,8 @@ enum class BulkStorageStatus : std::uint8_t {
   }
   return esp_ptr_external_ram(&trend_history_storage) && esp_ptr_external_ram(&weather_storage) &&
                  esp_ptr_external_ram(&open_meteo_provider_storage) &&
-                 esp_ptr_external_ram(&mqtt_payload_storage)
+                 esp_ptr_external_ram(&mqtt_payload_storage) &&
+                 esp_ptr_external_ram(&mqtt_transport_payload_storage)
              ? BulkStorageStatus::ready
              : BulkStorageStatus::placement_invalid;
 }
@@ -969,7 +971,7 @@ struct StationRuntime {
   time::WallClockService wall_clock{wall_clock_platform};
   EspOpenMeteoProvider open_meteo_provider{open_meteo_provider_storage};
   weather::WeatherService weather_service{open_meteo_provider, weather_storage};
-  EspMqttPlatform mqtt_platform;
+  EspMqttPlatform mqtt_platform{mqtt_transport_payload_storage};
   mqtt::MqttTelemetry mqtt_telemetry{mqtt_platform, mqtt_payload_storage, {}};
   core::AttentionEvaluator attention_evaluator;
   core::ConfigurationRegistry configuration_registry{};
@@ -1565,7 +1567,8 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
                                    static_cast<std::uint32_t>(station_mac[5]);
   mqtt::DeviceIdentity mqtt_identity{};
   if (!mqtt::make_device_identity(station_mac, mqtt_identity) ||
-      !runtime.mqtt_telemetry.set_device_identity(mqtt_identity)) {
+      !runtime.mqtt_telemetry.set_device_identity(mqtt_identity) ||
+      !runtime.mqtt_platform.initialize()) {
     ESP_LOGE(kStationLogTag, "event=mqtt.identity_unavailable");
     return false;
   }
@@ -1618,7 +1621,8 @@ void observe_station_loop(StationRuntime& runtime,
   snapshot.station_task_stack_available = platform::capture_current_task_stack(
       CONFIG_ESP_MAIN_TASK_STACK_SIZE, snapshot.station_task_stack);
   snapshot.task_execution = platform::capture_current_task_execution();
-  web::publish_runtime_task_diagnostics(snapshot, runtime.open_meteo_provider.diagnostics());
+  web::publish_runtime_task_diagnostics(snapshot, runtime.open_meteo_provider.diagnostics(),
+                                        runtime.mqtt_platform.diagnostics());
 }
 
 void finalize_system_health(StationRuntime& runtime, const bool station_ready) noexcept {
@@ -2796,7 +2800,8 @@ void run_sensor_station() noexcept {
         kStationLogTag, "event=bulk_storage.initialization_failed status=%.*s required_bytes=%u",
         static_cast<int>(status.size()), status.data(),
         static_cast<unsigned>(sizeof(trend_history_storage) + sizeof(weather_storage) +
-                              sizeof(open_meteo_provider_storage) + sizeof(mqtt_payload_storage)));
+                              sizeof(open_meteo_provider_storage) + sizeof(mqtt_payload_storage) +
+                              sizeof(mqtt_transport_payload_storage)));
     return;
   }
   static StationRuntime runtime;

@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 
@@ -24,7 +24,7 @@ if [[ -f "${eim_activation}" ]]; then
 fi
 
 if ! command -v clang-format >/dev/null 2>&1; then
-    echo "clang-format from the ESP-IDF v6.0.2 toolchain is not available." >&2
+    echo "clang-format from the ESP-IDF v6.0.3 toolchain is not available." >&2
     exit 1
 fi
 

@@ -229,6 +229,53 @@ Keep unresolved proposals with the open questions.
 | DEC-177 | Keep profile identity/modification/exclusion metadata available through diagnostics and configuration, but do not announce a custom profile on Web Status. Omit the recommendation panel when the available assessment has action `none`; retain real advice, loading/unavailable feedback, and independent system-health warnings. | Owner-requested reduction of Status-page noise. This supersedes only `DEC-176`'s disclosure placement, not factor participation, API data, assessment, or hardware-health behavior. |
 | DEC-178 | Allow only explicit expert CO2 ASC/FRC and SCD4x full sensor reset under `MAINT-012`, preserving sensor-owned settings and using fake-only mutation validation. | Readback, persistence, and rollback differ by manufacturer; the detail below supersedes `DEC-168` for this narrow surface without adding periodic NVS writes or a calibration backup framework. |
 
+### Connected audit correction boundaries (`DEC-182`)
+
+The owner accepts the complete triaged correction batch before final target acceptance, with an intermediate
+flash permitted only when needed to resolve a hardware uncertainty. `ARCH-028` additionally isolates MQTT SDK
+locks/lifecycle in one static CPU0/priority-4 worker with a 6,144-byte internal stack, bounded control/events and
+one immutable 12 KiB PSRAM transport payload. Model selection, cadence and reconnect policy stay station-owned.
+Acknowledging retained offline is bounded to five seconds; native MQTT-task transport closure preserves the
+Will if acknowledgement fails. SDK resolver/teardown delay cannot re-enter the station task.
+
+Weather retains its existing static worker but uses pinned native ESP-TLS asynchronous reads and HTTP parser
+callbacks to enforce the complete 15-second budget, including progressing input and pre-success checks. This
+replaces the internally looping HTTP-client convenience API, not the MQTT/HTTP/TLS protocols with project parsers.
+Synchronous resolver delay remains the explicit worker-only exception. No project allocation or extra Weather task.
+Target reserve enforcement uses the SDK's dynamic TLS record-buffer option, not a custom allocator or external
+secret placement. Consumed RX/TX storage is released by native mbedTLS; record limits and certificate policy stay
+unchanged. Heap/stack reserves still require measured connected concurrency, not just compile-time estimates.
+
+HTTP retains native server/session ownership and adds six static session budgets through supported transport
+hooks: five seconds covers headers, body and response, and unread rejected bodies close rather than drain. API
+authority must be the receiving IPv4 address or device name/`.local` at the listening port; captive navigation
+redirects to that address. No arbitrary DNS aliases, reverse-proxy promise, TLS/PKI or stronger KDF policy is added.
+Browser API reads get a ten-second header/body deadline, independent of visibility pacing; healthy reads are not
+aborted on brief visibility changes. New same-UTC clock observations re-anchor monotonic time, exact duplicates do not.
+
+Implementation, focused tests and outstanding target checks are tracked in the
+[correction evidence](audits/AUDIT_CORRECTIONS_2026-09-05.md); compilation is not connected fault acceptance.
+
+### SDK security patch adoption (`DEC-181`)
+
+Adopt ESP-IDF v6.0.3 through the existing EIM/native frontend and exact manifest/lock pins, superseding the
+version only in `DEC-027`/`DEC-036` and `HW-002`. Keep development/release storage policy, task ownership and
+per-route request capacities unchanged. The installed release fixes 64-to-32-bit HTTP Content-Length narrowing
+and includes Mbed TLS 4.1.1 / TF-PSA-Crypto 1.1.1 with the audited ECC/EMS corrections. Despite the upstream
+release-note text, this exact SDK has no `HTTPD_MAX_REQ_BODY_LEN_KB` symbol; do not add an ignored setting or
+modify managed sources. Existing application request bounds remain mandatory, and whole-request timing/teardown
+is still `WEB-REQUEST-BOUNDS-01`. Build and target acceptance are recorded separately in `STATUS.md`.
+
+### Scheduled dependency maintenance (`DEC-180`)
+
+Review pinned dependencies every 30 days at the next active task transition and at the earlier exposure,
+security-advisory, phase and release triggers defined in the engineering baseline. Keep one dated checkpoint in
+`docs/audits/README.md`; use small reviewed patch batches, exact pins, and existing validation gates instead of
+network checks on every build or automatic upgrades. Assess actual configured exposure and bundled fork fixes,
+not version numbers alone. This implements the owner's request for routine maintenance without a new scheduler
+or competing dependency catalogue. The initial ESP-IDF 6.0.3 candidate is adopted by `DEC-181`; acceptance remains
+tracked in `DEPENDENCY-PATCH-01`. Existing threat boundaries and release gates do not change.
+
 ### CO2 expert maintenance detail (`DEC-178`)
 
 The owner accepts the narrow `MAINT-012` exception to `DEC-168`: read actual ASC state; permit explicit

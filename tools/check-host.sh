@@ -3,7 +3,7 @@
 set -euo pipefail
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.2.sh"
+readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
 mode="normal"
 verbose=false
 mode_was_set=false

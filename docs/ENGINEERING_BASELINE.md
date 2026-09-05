@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-08-27
+Last updated: 2026-09-05
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -161,9 +161,11 @@ selection, and the HTTP server's `core_id`. Set the existing main task's priorit
 verify the generated values, not merely the defaults file. Future GUI work must retain the station's
 higher priority and release current-model locks before rendering/transport.
 
-`DEC-179` adds the only current project-created service task: a static CPU0/priority-4 Weather transport
+`DEC-179` adds a static CPU0/priority-4 Weather transport
 worker with a 6,144-byte internal stack. It blocks on its one-record command queue while idle, owns the HTTP
-handle exclusively, and publishes stack/execution evidence through the platform diagnostic snapshot.
+transport handles exclusively, and publishes stack/execution evidence through the platform diagnostic snapshot.
+`DEC-182` adds a separate static CPU0/priority-4 MQTT owner with a 6,144-byte internal stack; native MQTT calls
+never execute on the station. One immutable transport buffer in PSRAM has a fixed 12 KiB capacity, not history.
 
 Platform diagnostics capture the calling task's observed core, effective priority, and runtime affinity
 alongside request-time resource data; the station captures its own equivalent evidence only when a
@@ -504,7 +506,8 @@ measured decision, hash/license review, and the full repository gate.
   hash. No page- or service-named styling wrapper aliases Daisy classes, and no custom widget framework exists.
 - Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
   validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
-  of resetting their TCP sockets; explicit abort timeouts are reserved for state-changing transaction recovery.
+  of resetting their TCP sockets on visibility changes; a ten-second complete-read deadline aborts a hung
+  header/body receive and allows recovery (`DEC-182`).
   On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
   task. History refreshes every five minutes; the
   Settings page fetches the active enabled registry when entered and owns separate uncontrolled
@@ -559,11 +562,13 @@ measured decision, hash/license review, and the full repository gate.
   duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
   `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
   pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
-- The Open-Meteo transport assessment reuses pinned ESP-IDF v6.0.2 `esp_http_client` in asynchronous HTTPS
-  mode, `esp-tls`/Mbed TLS, and the configured x509 certificate bundle. Pinned source shows that asynchronous
-  `perform()` is caller-driven rather than task-isolated: initial resolution is synchronous and connect/read
-  steps inherit the configured timeout. `DEC-179` therefore adapts it behind one static CPU0 worker with two
-  fixed one-record queues, generation cancellation, a 15-second request deadline, and task-resource evidence.
+- The Open-Meteo transport assessment under `DEC-182` reuses pinned ESP-IDF 6.0.3 ESP-TLS asynchronous steps,
+  the native HTTP parser and configured x509 certificate bundle. `esp_http_client` was rejected because
+  progressing input can keep its convenience loops running beyond a caller-level deadline. `DEC-179`'s
+  static CPU0 worker and two fixed one-record queues remain; generation cancellation and a 15-second deadline
+  cover transport steps, progressing records, overflow and the final success boundary. Synchronous DNS can
+  delay only that worker. Native `MBEDTLS_DYNAMIC_BUFFER` releases consumed record buffers to limit the
+  measured handshake peak; record-size limits, internal allocation and certificate validation are unchanged.
   No official Espressif Open-Meteo or generic fixed weather-worker
   component exists. Registry `espressif/json_parser`/`json_generator` and dynamic `cJSON` were rejected
   because they would create a second JSON ownership model without improving the existing allocation-free,
@@ -646,7 +651,7 @@ measured decision, hash/license review, and the full repository gate.
   the exact candidates and `use`/`adapt`/`reject` result before production code begins. A missing or
   post-hoc entry is a workflow failure. Broader manufacturer and third-party search remains proportional
   to the likelihood and consequence of an established alternative.
-- ESP-IDF remains pinned to v6.0.2 unless a later explicit decision changes it.
+- ESP-IDF remains pinned to v6.0.3 (`DEC-181`) unless a later explicit decision changes it.
 - `THIRD_PARTY_NOTICES.md` is the repository-wide attribution register. Adding, removing, or updating
   incorporated third-party material updates that file in the same change and retains every required
   license/notice text plus a reproducible version or source pin. Research-only references are not listed
@@ -710,6 +715,40 @@ measured decision, hash/license review, and the full repository gate.
 - The repository provides one verified EIM bootstrap path and exact target-build, host-test,
   formatting, and static-analysis commands. Add hardware test commands when the first hardware test
   is defined.
+
+### Scheduled dependency maintenance (`DEC-180`)
+
+At task selection, consult the dated checkpoint in `docs/audits/README.md`. Review dependencies every 30 days
+at the next active task transition, and earlier on a phase/release boundary, a dependency or exposure-changing
+configuration change, or a relevant upstream security advisory. No idle-project background job is implied.
+Routine checks/builds remain reproducible and do not query the network for latest versions.
+
+The review covers the exact ESP-IDF release and bundled forks/submodules; managed components; incorporated
+manufacturer/display sources and algorithms; Web runtime and build packages; pinned host tools; and generated
+data such as IANA time zones. Authoritative inventories remain the existing manifests, locks, source pins,
+bootstrap/tooling files, and notices, not a second hand-maintained version catalogue.
+
+Use official release notes/advisories and exact sources. For each material candidate record `update`, `retain`,
+or `defer` with reason, affected features, and a concrete follow-up. Distinguish compiled/linked/enabled/reachable
+paths from version-only CVE matches and runtime dependencies from host-only build tools. Record uncovered scope
+explicitly; lack of advisory matches is not proof of safety. Prefer local matching against public advisory data
+when uploading a dependency graph is not authorized.
+
+Schedule small compatible patch batches between feature changes and before the next acceptance/soak baseline;
+expedite applicable security/reliability fixes. Review minor/major changes separately. A newer version or a clean
+advisory scan is not sufficient reason to upgrade. Keep exact pins; never run blind bulk updates or edit managed
+sources. Update locks, activation/bootstrap/version expectations, configuration defaults, notices, and stale docs
+as one coherent change. SDK-bundled fixes should normally arrive through the supported SDK release.
+
+Estimate resource/compatibility effects first. Validate each batch with focused tests and the full gate, fresh
+target configuration/build when SDK/configuration changes, and affected target smoke/fault tests. Refresh
+profile-exclusion evidence when its fingerprint changes; avoid redundant combinations. Hardware flash and any
+destructive storage/provisioning action still require their normal scope/authority.
+
+Record the scope, decisions, evidence, open tasks and review dates (last and next) in the checkpoint
+or linked report. For each deferral, name the responsible person or task and when to reconsider it.
+The human owner only needs to initiate work after idle periods and approve material product/security/hardware
+choices; calendar passage neither applies updates nor waives unresolved questions.
 
 ## Developer and agent workflow
 
@@ -787,7 +826,7 @@ here would create a second workflow contract.
 
 ## Canonical build frontend
 
-Native ESP-IDF `idf.py` v6.0.2 is the sole canonical build/test frontend (`DEC-036`). The checked-in
+Native ESP-IDF `idf.py` v6.0.3 is the sole canonical build/test frontend (`DEC-036`, `DEC-181`). The checked-in
 wrapper selects Ninja by default so target compilation uses its native parallel scheduler; an explicit
 `-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
 from the first scaffold. Static analysis uses the pinned toolchain's `run-clang-tidy` with automatic logical-

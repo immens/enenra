@@ -232,6 +232,7 @@ export interface PlatformDiagnosticsResponse {
         peak_used_percent?: number;
       };
     };
+    mqtt_worker: PlatformDiagnosticsResponse['resources']['weather_worker'];
     weather_worker: {
       available: boolean;
       task_stack?: {

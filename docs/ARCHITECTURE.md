@@ -658,10 +658,12 @@ snapshots and returns commands to the existing owning services, never renders in
 RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
 
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's
-DNS/socket/TLS/HTTP/parse path is the one explicit exception: a static CPU0/priority-4 worker exclusively owns its
-ESP-IDF handle and exchanges one generation-tagged request/result through fixed one-record queues. Station
+DNS/socket/TLS/HTTP/parse path is one explicit exception: a static CPU0/priority-4 worker exclusively owns its
+ESP-TLS handle and incremental SDK HTTP parser, exchanging one generation-tagged request/result through fixed queues. Station
 `start`/`poll`/`cancel` calls never perform transport or parsing; cancellation invalidates the generation and stale
-results are discarded. The task blocks indefinitely while idle. SPI/DMA completion and touch interrupts later notify the GUI without doing
+results are discarded. `DEC-182` also isolates potentially blocking MQTT SDK calls in a separate static CPU0/4
+owner with latest-only control, immutable pending payload and generation-filtered events. Both workers retain
+6 KiB internal stacks and block while idle; neither owns acquisition or a second service policy. SPI/DMA completion and touch interrupts later notify the GUI without doing
 rendering in interrupt context; local-system I2C still has one bus owner and serialized transactions.
 Task placement does not remove shared-memory/bus contention or flash-operation stalls.
 
@@ -1124,8 +1126,8 @@ second sensor pipeline or a new owner of station truth:
   state machine plus a private `EspMqttPlatform` adapter over pinned official ESP-MQTT 1.1.0. The former
   owns validation, full-MAC identity, JSON projection, pacing, transition coalescing, reconnect policy, and
   bounded diagnostics; the latter owns the component client/task/outbox, MQTT 3.1.1 session, retained
-  publish operations, Last Will, and conversion of target events/errors. One statically owned 12 KiB
-  payload buffer lives in external BSS on the maintained PSRAM profile; current control state, credentials,
+  publish operations, Last Will, and conversion of target events/errors. Two statically owned 12 KiB
+  buffers (station encoding scratch and one immutable worker handoff) live in external BSS; current control state, credentials,
   target event queue, and HTTP secret scratch remain internal. Disconnect destroys the component client and
   its outbox, so reconnect projects only the latest complete generation rather than replaying offline state;
 - a mandatory trend-history service consumes complete station generations after publication and owns
@@ -1218,6 +1220,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Trend bucket backing store | External BSS in static PSRAM on the maintained target | Large, bounded, volatile, low-cadence state with no ISR/DMA ownership; normal BSS startup clearing applies |
 | Weather Forecast/hourly cache and bounded transport response storage | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
 | MQTT complete-state JSON payload buffer | External BSS in static PSRAM on the maintained target | One bounded 12 KiB replaceable transport projection; publisher control, credentials, event queue, and latest model remain internal |
+| MQTT immutable worker handoff | External BSS in static PSRAM on the maintained target | One additional 12 KiB lease until SDK enqueue completes; no offline backlog or station wait on SDK locks |
 | Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |

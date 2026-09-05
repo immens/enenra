@@ -1,20 +1,20 @@
 # Third-party notices
 
-Last reviewed: 2026-09-03
+Last reviewed: 2026-09-05
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
 license terms govern each item. See the [project license](README.md#license) for Enenra's own work.
 
-## ESP-IDF 6.0.2
+## ESP-IDF 6.0.3
 
 - **Use:** external target SDK, build framework, and runtime dependency.
-- **Source:** <https://github.com/espressif/esp-idf/tree/v6.0.2>
-- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` require exactly `6.0.2`.
+- **Source:** <https://github.com/espressif/esp-idf/tree/v6.0.3>
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` require exactly `6.0.3`.
 - **Location:** installed separately; ESP-IDF source is not vendored in this repository.
 - **Terms:** the ESP-IDF top-level distribution uses the Apache License 2.0, while included components
   may carry their own license notices. See the
-  [upstream ESP-IDF 6.0.2 license file](https://github.com/espressif/esp-idf/blob/v6.0.2/LICENSE) and the
+  [upstream ESP-IDF 6.0.3 license file](https://github.com/espressif/esp-idf/blob/v6.0.3/LICENSE) and the
   license metadata/notices accompanying the installed SDK and its components.
 
 ## IANA Time Zone Database 2026c
