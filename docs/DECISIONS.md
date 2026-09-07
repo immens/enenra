@@ -244,7 +244,10 @@ replaces the internally looping HTTP-client convenience API, not the MQTT/HTTP/T
 Synchronous resolver delay remains the explicit worker-only exception. No project allocation or extra Weather task.
 Target reserve enforcement uses the SDK's dynamic TLS record-buffer option, not a custom allocator or external
 secret placement. Consumed RX/TX storage is released by native mbedTLS; record limits and certificate policy stay
-unchanged. Heap/stack reserves still require measured connected concurrency, not just compile-time estimates.
+unchanged. The measured 48-hour 16.2% heap low-water result activates `DEC-142`'s bounded exception for cold Web
+copies: exactly 21,000 bytes of non-secret station/diagnostic request snapshots move to static PSRAM, while
+configuration, credentials, mutation bodies, RTOS state and synchronization stay internal. Heap/stack reserves still
+require measured connected concurrency, not just compile-time estimates.
 
 HTTP retains native server/session ownership and adds six static session budgets through supported transport
 hooks: five seconds covers headers, body and response, and unread rejected bodies close rather than drain. API

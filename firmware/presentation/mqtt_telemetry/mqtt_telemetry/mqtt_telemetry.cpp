@@ -211,8 +211,10 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
       case PlatformEventId::disconnected:
         publication_pending_ = false;
         diagnostics_.state = PublisherState::connecting;
+        if (diagnostics_.session_usable) {
+          ++diagnostics_.disconnect_count;
+        }
         diagnostics_.session_usable = false;
-        ++diagnostics_.disconnect_count;
         online_pending_ = false;
         if (started_) {
           static_cast<void>(platform_->stop(false));
@@ -223,6 +225,9 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
       case PlatformEventId::error:
         publication_pending_ = false;
         diagnostics_.state = PublisherState::fault;
+        if (diagnostics_.session_usable) {
+          ++diagnostics_.disconnect_count;
+        }
         diagnostics_.session_usable = false;
         diagnostics_.last_error = PlatformStatus::command_failed;
         diagnostics_.last_error_detail = event.detail;

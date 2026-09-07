@@ -349,7 +349,9 @@ history, control, or persistence is exposed.
 
 `GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
 `last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and
-publication-failure counters. Publisher state is `disabled`, `waiting_for_network`, `connecting`,
+publication-failure counters. A disconnection is counted once when an established usable session becomes
+unusable, whether ESP-IDF reports `ERROR`, `DISCONNECTED`, or both for the same loss. Publisher state is
+`disabled`, `waiting_for_network`, `connecting`,
 `connected`, or `fault`; target-native details are bounded numeric evidence rather than broker text.
 
 The response deliberately omits broker host/port, username, password, device identity, and topics. It is

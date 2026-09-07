@@ -1224,7 +1224,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
-| Cold Web/API snapshot duplicates | Internal by default | Move only after measured pressure justifies a bounded explicit split |
+| Cold Web/API snapshot duplicates | External BSS in static PSRAM on the maintained target | The 48-hour connected run exposed 16.2% internal-heap low-water reserve; the explicit 21,000-byte non-secret presentation store is reproducible and never owns credentials or control state |
 
 PSRAM is not a transparent overflow heap for project objects. A profile declares each project-owned external fixed
 store. The maintained profile also enables pinned ESP-IDF's external-BSS policy, so dependency objects that ESP-IDF
@@ -1233,6 +1233,10 @@ scarce internal RAM. Missing required external memory fails initialization rathe
 core/history/weather/presentation contracts do not expose ESP-IDF allocation or address-space types. A future smaller
 or no-PSRAM profile must select its placement explicitly and re-prove the same heap/stack/concurrency budgets; the
 current N16R8 development target is not thereby a minimum product configuration.
+
+The Web target keeps its 14,060-byte shared plaintext mutation body in internal BSS and scrubs it around every use.
+Separating that zero-initialized buffer from non-zero Web control state removes a redundant flash initialization image;
+it does not move secrets to PSRAM or increase runtime heap.
 
 ### Volatile trend-history flow
 

@@ -84,3 +84,6 @@ Follow the task links for measurements and test results.
 | WEB-DIAGNOSTICS-POLISH-01 | Responsive acquisition evidence, explicit prior driver-input application, and compiler build identity in Diagnostics |
 | SGP4X-CADENCE-01 | Absolute one-second monotonic raw-sample phase without response-time drift or catch-up bursts |
 | WEB-TIMEZONE-MOBILE-01 | Responsive IANA time-zone metadata and selector at phone and desktop widths |
+| CONNECTED-HEAP-PEAK-01 | Moved 21,000 bytes of non-secret cold Web snapshots to PSRAM; active Weather, MQTT and six-way Web load retain 33.9% minimum internal heap |
+| MQTT-FAULT-ISOLATION-01 | Corrected exact usable-session loss accounting; broker loss/reconnect retained local operation, fresh publication and 31.2% minimum internal heap |
+| CONNECTED-RUNTIME-ACCEPTANCE-01 | Combined target Web, Weather, enabled MQTT, broker recovery, seven-sensor cadence and resource evidence passed; isolated fault fixtures remain separate |

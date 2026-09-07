@@ -1,6 +1,6 @@
 # Connected audit corrections
 
-Status: implemented and flashed; connected MQTT fault/concurrency acceptance remains open.
+Status: implemented, checked and flashed; the bounded heap correction and broker loss/reconnect target cycle pass.
 This is evidence, not product authority.
 
 ## MQTT isolation (`MQTT-FAULT-ISOLATION-01`)
@@ -20,8 +20,8 @@ acknowledged, a native MQTT custom event closes the transport on its owning MQTT
 DISCONNECT, preserving broker Will behavior. An SDK stall delays only the owner; teardown retains ownership
 and retries instead of destroying a live transport from another task. Actual broker Will timing is broker-owned.
 
-Focused host tests and target compilation pass. Delayed peer/retained availability and worker reserve acceptance
-remain for the combined image; these are not claimed from compilation.
+Focused host tests and target compilation pass. The final target cycle below covers ordinary broker loss/reconnect;
+delayed CONNACK/PUBACK, full outbox and broker-observed Will fallback remain deterministic fixture work.
 
 ## Weather transport (`CONNECTED-FAULT-ISOLATION-01`)
 
@@ -97,12 +97,34 @@ image guarantees adequate runtime heap or extrapolate these boots to enabled MQT
   interrupted during flashing visibly times out, and reload restores data. No settings were submitted.
   One browser-control tab stopped responding; a fresh tab recovered without changing the station or host network.
 
-## Remaining acceptance
+## Subsequent connected evidence
 
-MQTT was already disabled. Temporary enable/restore testing is awaiting owner confirmation: delayed CONNACK,
-offline PUBACK/Will fallback, broker loss/reconnect, outbox pressure and combined heap/timing reserve are not yet
-verified on hardware. Native IPv4-mapped loopback and API redirect checks do not substitute for a physical captive
-phone reconnect. Invalid upstream certificates, progressing TLS-body deadline/overflow/cancel transport fixtures,
-and the long-duration final-assembly acceptance remain separate unexercised cases. The new parser/deadline unit
-regressions are not represented as those end-to-end tests.
+The subsequent 48-hour run completed without restart, collection failure or current-free-memory trend, and
+reduced steady-state station maxima to 70.616 ms pass time and 91 ms lateness. MQTT and Weather were both
+exercised, but the internal-heap low-water mark reached 42,728/263,883 bytes (16.2% reserve), below `NFR-009`.
+The MQTT post-run snapshot reports 23 connections, 22 disconnects and zero publication failures; the owner saw
+no reconnect while the broker was continuously available. The collector did not retain MQTT snapshots, so
+delayed CONNACK, offline PUBACK/Will fallback, reconnect chronology, outbox pressure and broker availability are
+not independently proven. See the [48-hour evidence](../archive/CURRENT_HARDWARE_SOAK_48H_2026-09-07.md).
+
+The first bounded correction moved exactly 21,000 bytes of non-secret cold Web snapshots from internal initialized
+data to static PSRAM. Splitting the unchanged 14,060-byte plaintext mutation buffer into internal BSS removed its
+redundant flash initializer without changing secret placement. The ordinary image fell from 1,398,272 to 1,363,152
+bytes. Active Weather, one connected MQTT publication, and six simultaneous successful Web requests retained the
+same 96,456/284,891-byte (33.9%) minimum internal heap and healthy recurring stacks. This closes the static heap
+correction.
+
+Two owner-controlled broker cycles then proved bounded fault isolation and restoration. On the final corrected
+image, loss of the established session produced native ESP-IDF detail `0x8004`, `connections=1`, `disconnects=1`,
+and no publication failure; Station, Weather, Web and all seven devices remained live. Restoration produced
+`connections=2`, retained `disconnects=1`, cleared the error and published a fresh model generation. The broker
+independently logged the returning client. Internal-heap low-water remained 88,840/284,891 bytes (31.2%) through
+the final cycle; Web, Weather, MQTT and station task-stack minima remained healthy. A host regression ensures a
+paired SDK `ERROR` and `DISCONNECTED` still counts the usable-session loss only once. Full checks pass and the
+flashed image reported its ELF digest.
+
+Native IPv4-mapped loopback and API redirect checks do not substitute for a physical captive phone reconnect.
+Invalid upstream certificates, progressing TLS-body deadline/overflow/cancel transport fixtures, delayed MQTT
+CONNACK/PUBACK, full outbox, broker-observed Will fallback and final-assembly acceptance remain separate unexercised
+cases. Unit parser/deadline regressions are not represented as end-to-end tests.
 Imported audit publication hygiene and release security/provisioning remain separate gates.

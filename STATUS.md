@@ -1,12 +1,10 @@
 # Project status
 
-Last updated: 2026-09-05
+Last updated: 2026-09-07
 
 Stage: phase 7 implementation
 
-Active: `CONNECTED-RUNTIME-ACCEPTANCE-01` for the complete owner-approved audit correction batch.
-All selected corrections are implemented and the final full-gate image is flashed. Combined MQTT fault/load
-acceptance remains open. NVS is preserved; no erase, eFuse change, calibration or host-network change occurred.
+Active: no implementation task; `BME280-NOT-READY-01` is next for bounded investigation.
 
 ## Current result
 
@@ -30,22 +28,33 @@ acceptance remains open. NVS is preserved; no erase, eFuse change, calibration o
 - Web checks pass: API header/body timeout/recovery/304/cancellation, TypeScript and byte-identical double build;
   embedded assets 73,112 bytes. Embedded policy/integration checks pass.
 - Final `./tools/check.sh full` passes, including clean builds, sanitizers, 101-file Clang-Tidy, reproducible Web
-  assets and exclusion evidence. Images: ordinary 1,398,272 bytes; protected 1,407,040; no sensors 1,296,464.
-- Target reports SDK 6.0.3 and final ELF digest.
-  Ordinary delta from the pre-batch reference is +2,384 bytes. Desktop/phone, ordinary/expert Settings and
-  interrupted-read/reload behavior were checked in a real browser; no settings were submitted.
-- Previous target evidence remains the [25-hour baseline](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md).
+  assets and exclusion evidence. Images: ordinary 1,363,184 bytes; protected 1,371,968; no sensors 1,263,856.
+- Target reports SDK 6.0.3 and the ELF digest.
+  Exactly 21,000 bytes of non-secret cold Web snapshots moved to PSRAM; the 14,060-byte plaintext request buffer
+  remains internal but moved from `.data` to `.bss`, reducing flash without changing runtime placement.
+- The [48-hour connected soak](docs/archive/CURRENT_HARDWARE_SOAK_48H_2026-09-07.md) completed 2,881/2,881
+  samples without restart, collection failure or device loss. Station maxima improved to 70.616 ms pass time
+  and 91 ms steady-state lateness. Current free space stayed flat; boot low-water reached 42,728/263,883 bytes
+  (16.2% reserve), below `NFR-009`.
+- SCD41, SGP30, SGP41, SHT4x and SPS30 retained zero acquisition errors. SCD30 had one isolated CRC mismatch.
+  BME280 returned 362 raw-unavailable sentinels, triggered eight short successful recoveries, then ran 22.8
+  hours without another failure; this is a bounded driver/device investigation, not established bus failure.
 - Live acceptance found and fixed IPv4-mapped dual-stack authority handling; native socket regression passes.
   LAN, HTTPS Weather, seven operational sensors and bounded progressing-header/unread-body handling are verified.
-  Native dynamic TLS record buffers corrected a measured heap shortfall while keeping internal secret placement,
-  record limits and certificate validation. Final boot minimum is 75,516/263,883 bytes (28.6% reserve); another
-  tested boot retained only 25.3%. This is not proof of enabled-MQTT concurrency or long-run stability.
+  The flashed split reports 96,456/284,891 bytes (33.9%) minimum internal heap after active Weather, connected MQTT
+  publication and six parallel Web requests; all recurring task reserves remain healthy. This closes the heap
+  correction but not deliberate broker-fault behavior or longer final-assembly stability.
+- Owner-controlled broker loss entered MQTT `fault` with native detail `0x8004`; Station, Weather, Web, seven sensors,
+  heap low-water and all stack minima remained unaffected. Restoration created connection 2 and a fresh publication,
+  and the broker independently logged the new client. The SDK emitted `ERROR` without `DISCONNECTED`, so the existing
+  counter incorrectly stayed zero; the host-tested correction counts one usable-session loss for either event. A
+  repeated target cycle now reports exactly two connections, one disconnection and zero publication failures. Its
+  88,840/284,891-byte (31.2%) heap minimum and all recurring task stacks remain healthy.
 
 ## Exact next action
 
-MQTT is disabled; await owner confirmation for temporary enable/restore testing. Then exercise broker delay,
-retained offline/PUBACK/Will, reconnect and combined heap/timing reserve before closing this gate. Keep remaining
-isolated TLS/captive/long-run cases explicit in the correction evidence; do not treat unit tests as end-to-end proof.
+Define and run `BME280-NOT-READY-01`: inspect the exact Bosch behavior and current cadence, then distinguish conversion
+timing from reset/contact/device failure using bounded evidence before changing the driver.
 
 RTC/final display/final-bus/final-assembly gates remain hardware-blocked. Imported evidence publication hygiene
 and release provisioning are separate outstanding gates, not implied by development flashing.

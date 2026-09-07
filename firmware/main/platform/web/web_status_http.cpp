@@ -29,6 +29,7 @@
 #include "enenra/web/system_time_api.h"
 #include "enenra/web/weather_api.h"
 #include "enenra/web/web_assets.h"
+#include "esp_attr.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -65,12 +66,10 @@ constexpr std::size_t kMaximumContentTypeHeaderBytes = 64U;
 constexpr std::size_t kMaximumRequestMarkerHeaderBytes = 8U;
 constexpr std::size_t kMaximumHostHeaderBytes = 96U;
 constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
-// Two complete configuration copies and the depth-one atomic mutation path intentionally carry
-// the fixed expert evaluator profile. The profile-derived station/diagnostic snapshots also grow
-// with each enabled sensor instance. Keep the bound close enough to expose accidental duplication.
-// Reserve bounded headroom for the seven-driver/five-input profile's diagnostic
-// copies without changing their ownership; the target assertion checks the complete object.
-constexpr std::size_t kMaximumStaticAdapterBytes = 48U * 1'024U;
+// Secrets, request-control state, and RTOS synchronization remain in internal SRAM. Large,
+// reproducible Web projections are cold presentation data and have an explicit PSRAM owner.
+constexpr std::size_t kMaximumInternalAdapterBytes = 28U * 1'024U;
+constexpr std::size_t kMaximumExternalSnapshotBytes = 24U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
@@ -79,7 +78,39 @@ constexpr std::size_t kMaximumMutationRequestBytes =
               kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes,
               kMaximumMaintenanceRequestBytes, kMaximumManualTimeRequestBytes});
 
+struct WebSnapshotStorage {
+  core::StationSnapshot latest_station{};
+  core::StationSnapshot request_station{};
+  core::DriverInputDiagnosticsSnapshot latest_driver_input_diagnostics{};
+  core::DriverInputDiagnosticsSnapshot request_driver_input_diagnostics{};
+  core::InventoryDiagnosticsSnapshot latest_inventory_diagnostics{};
+  core::InventoryDiagnosticsSnapshot request_inventory_diagnostics{};
+  core::MaintenanceDiagnosticsSnapshot latest_maintenance_diagnostics{};
+  core::MaintenanceDiagnosticsSnapshot request_maintenance_diagnostics{};
+  core::SystemHealthSnapshot latest_system_health{};
+  core::SystemHealthSnapshot request_system_health{};
+  time::WallClockSnapshot latest_system_time{};
+  time::WallClockSnapshot request_system_time{};
+  weather::WeatherSnapshot latest_weather{};
+  weather::WeatherSnapshot request_weather{};
+  mqtt::PublisherDiagnostics latest_mqtt{};
+  core::AmbientLightSnapshot latest_light{};
+  mqtt::PublisherDiagnostics request_mqtt{};
+  network::NetworkDiagnosticsSnapshot latest_network{};
+  network::NetworkDiagnosticsSnapshot request_network{};
+  core::StationLoopDiagnosticsSnapshot latest_station_loop{};
+  core::StationLoopDiagnosticsSnapshot request_station_loop{};
+  core::RecurringTaskDiagnosticsSnapshot latest_weather_worker{};
+  core::RecurringTaskDiagnosticsSnapshot request_weather_worker{};
+  core::RecurringTaskDiagnosticsSnapshot latest_mqtt_worker{};
+  core::RecurringTaskDiagnosticsSnapshot request_mqtt_worker{};
+};
+
+EXT_RAM_BSS_ATTR WebSnapshotStorage web_snapshot_storage;
+std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body;
+
 struct TargetState {
+  WebSnapshotStorage* snapshots{&web_snapshot_storage};
   history::TrendHistoryService* history{};
   auth::OwnerCredentialService* owner_credentials{};
   httpd_handle_t server{};
@@ -105,33 +136,8 @@ struct TargetState {
   SemaphoreHandle_t manual_time_mutex{};
   const core::ConfigurationRegistry* configuration_registry{};
   core::SignificantEventRing* significant_events{};
-  core::StationSnapshot latest_station{};
-  core::StationSnapshot request_station{};
-  core::DriverInputDiagnosticsSnapshot latest_driver_input_diagnostics{};
-  core::DriverInputDiagnosticsSnapshot request_driver_input_diagnostics{};
-  core::InventoryDiagnosticsSnapshot latest_inventory_diagnostics{};
-  core::InventoryDiagnosticsSnapshot request_inventory_diagnostics{};
-  core::MaintenanceDiagnosticsSnapshot latest_maintenance_diagnostics{};
-  core::MaintenanceDiagnosticsSnapshot request_maintenance_diagnostics{};
   core::ConfigurationSnapshot latest_configuration{};
   core::ConfigurationSnapshot request_configuration{};
-  core::SystemHealthSnapshot latest_system_health{};
-  core::SystemHealthSnapshot request_system_health{};
-  time::WallClockSnapshot latest_system_time{};
-  time::WallClockSnapshot request_system_time{};
-  weather::WeatherSnapshot latest_weather{};
-  weather::WeatherSnapshot request_weather{};
-  mqtt::PublisherDiagnostics latest_mqtt{};
-  core::AmbientLightSnapshot latest_light{};
-  mqtt::PublisherDiagnostics request_mqtt{};
-  network::NetworkDiagnosticsSnapshot latest_network{};
-  network::NetworkDiagnosticsSnapshot request_network{};
-  core::StationLoopDiagnosticsSnapshot latest_station_loop{};
-  core::StationLoopDiagnosticsSnapshot request_station_loop{};
-  core::RecurringTaskDiagnosticsSnapshot latest_weather_worker{};
-  core::RecurringTaskDiagnosticsSnapshot request_weather_worker{};
-  core::RecurringTaskDiagnosticsSnapshot latest_mqtt_worker{};
-  core::RecurringTaskDiagnosticsSnapshot request_mqtt_worker{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
@@ -150,7 +156,6 @@ struct TargetState {
   std::array<char, kMaximumRequestMarkerHeaderBytes> request_marker_header{};
   std::array<char, kMaximumHostHeaderBytes> host_header{};
   std::array<char, kMaximumOriginHeaderBytes> origin_header{};
-  std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body{};
   std::uint64_t authentication_revision{};
   bool has_station{};
   bool has_driver_input_diagnostics{};
@@ -159,8 +164,10 @@ struct TargetState {
   bool has_configuration{};
 };
 
-static_assert(sizeof(TargetState) <= kMaximumStaticAdapterBytes,
-              "The Web status adapter exceeded its fixed static-RAM bound");
+static_assert(sizeof(TargetState) + sizeof(mutation_body) <= kMaximumInternalAdapterBytes,
+              "The Web status adapter exceeded its fixed internal-SRAM bound");
+static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
+              "The Web status adapter exceeded its fixed PSRAM snapshot bound");
 
 struct HistoryRequestContext {
   TargetState* state{};
@@ -514,7 +521,7 @@ template <std::size_t Size>
   }
   available = state.has_station;
   if (available) {
-    output = state.latest_station;
+    output = state.snapshots->latest_station;
   }
   give(state.station_mutex);
   return true;
@@ -528,7 +535,7 @@ template <std::size_t Size>
   }
   available = state.has_driver_input_diagnostics;
   if (available) {
-    output = state.latest_driver_input_diagnostics;
+    output = state.snapshots->latest_driver_input_diagnostics;
   }
   give(state.station_mutex);
   return true;
@@ -542,7 +549,7 @@ template <std::size_t Size>
   }
   available = state.has_inventory_diagnostics;
   if (available) {
-    output = state.latest_inventory_diagnostics;
+    output = state.snapshots->latest_inventory_diagnostics;
   }
   give(state.station_mutex);
   return true;
@@ -558,10 +565,10 @@ template <std::size_t Size>
   availability.diagnostics = state.has_maintenance_diagnostics;
   availability.station = state.has_station;
   if (availability.diagnostics) {
-    output = state.latest_maintenance_diagnostics;
+    output = state.snapshots->latest_maintenance_diagnostics;
   }
   if (availability.station) {
-    station = state.latest_station;
+    station = state.snapshots->latest_station;
   }
   give(state.station_mutex);
   if (!take(state.maintenance_mutex, kRequestLockWaitTicks)) {
@@ -604,7 +611,7 @@ template <std::size_t Size>
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_system_health;
+  output = state.snapshots->latest_system_health;
   output.revision += state.authentication_revision;
   give(state.system_health_mutex);
   if (state.owner_credentials != nullptr) {
@@ -618,9 +625,9 @@ template <std::size_t Size>
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  state.request_station_loop = state.latest_station_loop;
-  state.request_weather_worker = state.latest_weather_worker;
-  state.request_mqtt_worker = state.latest_mqtt_worker;
+  state.snapshots->request_station_loop = state.snapshots->latest_station_loop;
+  state.snapshots->request_weather_worker = state.snapshots->latest_weather_worker;
+  state.snapshots->request_mqtt_worker = state.snapshots->latest_mqtt_worker;
   give(state.system_health_mutex);
   return true;
 }
@@ -629,7 +636,7 @@ template <std::size_t Size>
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_system_time;
+  output = state.snapshots->latest_system_time;
   give(state.system_health_mutex);
   return true;
 }
@@ -638,7 +645,7 @@ template <std::size_t Size>
   if (!take(state.weather_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_weather;
+  output = state.snapshots->latest_weather;
   give(state.weather_mutex);
   return true;
 }
@@ -647,7 +654,7 @@ template <std::size_t Size>
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_mqtt;
+  output = state.snapshots->latest_mqtt;
   give(state.system_health_mutex);
   return true;
 }
@@ -657,7 +664,7 @@ template <std::size_t Size>
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  output = state.latest_network;
+  output = state.snapshots->latest_network;
   give(state.system_health_mutex);
   return true;
 }
@@ -766,10 +773,10 @@ template <std::size_t Size>
   // ESP-IDF's synchronous server dispatches registered handlers on its one server task. The
   // shared request copy is therefore bounded static work storage, not per-connection state.
   bool available = false;
-  if (!copy_station(state, state.request_station, available)) {
+  if (!copy_station(state, state.snapshots->request_station, available)) {
     return send_temporarily_unavailable(request);
   }
-  const std::uint64_t generation = available ? state.request_station.generation : 0U;
+  const std::uint64_t generation = available ? state.snapshots->request_station.generation : 0U;
   const WebEntityTag entity = station_entity_tag(generation);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
@@ -778,7 +785,7 @@ template <std::size_t Size>
     return ESP_FAIL;
   }
   const WebStatusApiStatus status =
-      stream_station_json(available ? &state.request_station : nullptr, monotonic_ms(),
+      stream_station_json(available ? &state.snapshots->request_station : nullptr, monotonic_ms(),
                           {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
@@ -790,7 +797,7 @@ template <std::size_t Size>
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   HistoryRequestContext context{.state = &state};
   if (!capture_history(state, context.snapshot) ||
-      !copy_system_time(state, state.request_system_time)) {
+      !copy_system_time(state, state.snapshots->request_system_time)) {
     return send_temporarily_unavailable(request);
   }
   const WebEntityTag entity = history_entity_tag(context.snapshot.revision);
@@ -802,8 +809,8 @@ template <std::size_t Size>
   }
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
-      state.request_system_time.validity == time::WallClockValidity::valid
-          ? &state.request_system_time
+      state.snapshots->request_system_time.validity == time::WallClockValidity::valid
+          ? &state.snapshots->request_system_time
           : nullptr,
       {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
@@ -836,15 +843,15 @@ template <std::size_t Size>
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
-[[nodiscard]] bool receive_mutation_body(TargetState& state, httpd_req_t* const request,
+[[nodiscard]] bool receive_mutation_body(httpd_req_t* const request,
                                          const std::size_t endpoint_maximum,
                                          std::span<std::uint8_t>& output) noexcept {
   if (request->content_len <= 0 ||
       static_cast<std::size_t>(request->content_len) > endpoint_maximum ||
-      static_cast<std::size_t>(request->content_len) > state.mutation_body.size()) {
+      static_cast<std::size_t>(request->content_len) > mutation_body.size()) {
     return false;
   }
-  output = {state.mutation_body.data(), static_cast<std::size_t>(request->content_len)};
+  output = {mutation_body.data(), static_cast<std::size_t>(request->content_len)};
   std::size_t received = 0U;
   while (received < output.size()) {
     const int chunk = httpd_req_recv(request, reinterpret_cast<char*>(output.data() + received),
@@ -902,10 +909,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "POST");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumOwnerPasswordRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumOwnerPasswordRequestBytes, body)) {
     const char* status_line =
         request->content_len > static_cast<ssize_t>(kMaximumOwnerPasswordRequestBytes)
             ? kHttpPayloadTooLarge
@@ -966,11 +973,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "PATCH");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   ConfigurationRequestScope request_scope{state};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumConfigurationMutationRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumConfigurationMutationRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumConfigurationMutationRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1075,11 +1082,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "POST");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   NetworkRequestScope request_scope{state};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumNetworkConfigurationRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumNetworkConfigurationRequestBytes, body)) {
     const char* status_line =
         request->content_len > static_cast<ssize_t>(kMaximumNetworkConfigurationRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1187,18 +1194,20 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 
 [[nodiscard]] esp_err_t system_health_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_system_health(state, state.request_system_health)) {
+  if (!copy_system_health(state, state.snapshots->request_system_health)) {
     return send_temporarily_unavailable(request);
   }
-  const WebEntityTag entity = system_health_entity_tag(state.request_system_health.revision);
+  const WebEntityTag entity =
+      system_health_entity_tag(state.snapshots->request_system_health.revision);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
   if (begin_json(request, entity) != ESP_OK) {
     return ESP_FAIL;
   }
-  const WebStatusApiStatus status = stream_system_health_json(
-      state.request_system_health, monotonic_ms(), {.context = request, .write = response_chunk});
+  const WebStatusApiStatus status =
+      stream_system_health_json(state.snapshots->request_system_health, monotonic_ms(),
+                                {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1212,9 +1221,9 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
       !copy_runtime_task_diagnostics(state)) {
     return send_temporarily_unavailable(request);
   }
-  snapshot.station_loop = state.request_station_loop;
-  snapshot.weather_worker = state.request_weather_worker;
-  snapshot.mqtt_worker = state.request_mqtt_worker;
+  snapshot.station_loop = state.snapshots->request_station_loop;
+  snapshot.weather_worker = state.snapshots->request_weather_worker;
+  snapshot.mqtt_worker = state.snapshots->request_mqtt_worker;
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
@@ -1228,14 +1237,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 
 [[nodiscard]] esp_err_t system_time_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_system_time(state, state.request_system_time)) {
+  if (!copy_system_time(state, state.snapshots->request_system_time)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
   const WebStatusApiStatus status = stream_system_time_json(
-      state.request_system_time, {.context = request, .write = response_chunk});
+      state.snapshots->request_system_time, {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1244,14 +1253,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 
 [[nodiscard]] esp_err_t weather_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_weather(state, state.request_weather)) {
+  if (!copy_weather(state, state.snapshots->request_weather)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
-  const WebStatusApiStatus status =
-      stream_weather_json(state.request_weather, {.context = request, .write = response_chunk});
+  const WebStatusApiStatus status = stream_weather_json(
+      state.snapshots->request_weather, {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1260,14 +1269,14 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 
 [[nodiscard]] esp_err_t mqtt_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_mqtt(state, state.request_mqtt)) {
+  if (!copy_mqtt(state, state.snapshots->request_mqtt)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
   const WebStatusApiStatus status = stream_mqtt_diagnostics_json(
-      state.request_mqtt, monotonic_ms(), {.context = request, .write = response_chunk});
+      state.snapshots->request_mqtt, monotonic_ms(), {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1280,7 +1289,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return send_temporarily_unavailable(request);
   }
-  snapshot = state.latest_light;
+  snapshot = state.snapshots->latest_light;
   give(state.system_health_mutex);
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
@@ -1295,14 +1304,15 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 
 [[nodiscard]] esp_err_t network_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_network(state, state.request_network)) {
+  if (!copy_network(state, state.snapshots->request_network)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
-  const WebStatusApiStatus status = stream_network_diagnostics_json(
-      state.request_network, monotonic_ms(), {.context = request, .write = response_chunk});
+  const WebStatusApiStatus status =
+      stream_network_diagnostics_json(state.snapshots->request_network, monotonic_ms(),
+                                      {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1324,14 +1334,15 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 [[nodiscard]] esp_err_t driver_input_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   bool available = false;
-  if (!copy_driver_input_diagnostics(state, state.request_driver_input_diagnostics, available)) {
+  if (!copy_driver_input_diagnostics(state, state.snapshots->request_driver_input_diagnostics,
+                                     available)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
   const WebStatusApiStatus status = stream_driver_input_diagnostics_json(
-      available ? &state.request_driver_input_diagnostics : nullptr,
+      available ? &state.snapshots->request_driver_input_diagnostics : nullptr,
       {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
@@ -1342,15 +1353,16 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 [[nodiscard]] esp_err_t inventory_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   bool available = false;
-  if (!copy_inventory_diagnostics(state, state.request_inventory_diagnostics, available)) {
+  if (!copy_inventory_diagnostics(state, state.snapshots->request_inventory_diagnostics,
+                                  available)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
-  const WebStatusApiStatus status =
-      stream_inventory_diagnostics_json(available ? &state.request_inventory_diagnostics : nullptr,
-                                        {.context = request, .write = response_chunk});
+  const WebStatusApiStatus status = stream_inventory_diagnostics_json(
+      available ? &state.snapshots->request_inventory_diagnostics : nullptr,
+      {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1384,10 +1396,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "POST");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumInventoryControlRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumInventoryControlRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumInventoryControlRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1479,16 +1491,17 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
 [[nodiscard]] esp_err_t maintenance_diagnostics_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   MaintenanceCopyAvailability available{};
-  if (!copy_maintenance_diagnostics(state, state.request_maintenance_diagnostics,
-                                    state.request_station, state.request_maintenance, available)) {
+  if (!copy_maintenance_diagnostics(state, state.snapshots->request_maintenance_diagnostics,
+                                    state.snapshots->request_station, state.request_maintenance,
+                                    available)) {
     return send_temporarily_unavailable(request);
   }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
   const WebStatusApiStatus status = stream_maintenance_diagnostics_json(
-      available.diagnostics ? &state.request_maintenance_diagnostics : nullptr,
-      available.station ? &state.request_station : nullptr, state.request_maintenance,
+      available.diagnostics ? &state.snapshots->request_maintenance_diagnostics : nullptr,
+      available.station ? &state.snapshots->request_station : nullptr, state.request_maintenance,
       {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
@@ -1520,10 +1533,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "POST");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumMaintenanceRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumMaintenanceRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumMaintenanceRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1622,10 +1635,10 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_guard_failure(request, guard, "POST");
   }
 
-  state.owner_credentials->scrub_plaintext(state.mutation_body);
-  PlaintextBodyScope plaintext_scope{*state.owner_credentials, state.mutation_body};
+  state.owner_credentials->scrub_plaintext(mutation_body);
+  PlaintextBodyScope plaintext_scope{*state.owner_credentials, mutation_body};
   std::span<std::uint8_t> body;
-  if (!receive_mutation_body(state, request, kMaximumManualTimeRequestBytes, body)) {
+  if (!receive_mutation_body(request, kMaximumManualTimeRequestBytes, body)) {
     const char* const status_line =
         request->content_len > static_cast<ssize_t>(kMaximumManualTimeRequestBytes)
             ? kHttpPayloadTooLarge
@@ -1758,11 +1771,11 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (snapshot != nullptr) {
     state.latest_configuration = *snapshot;
   }
-  state.latest_system_health = system_health;
-  state.latest_system_time = system_time;
-  state.latest_weather = weather_snapshot;
-  state.latest_mqtt = mqtt_snapshot;
-  state.latest_network = network_snapshot;
+  state.snapshots->latest_system_health = system_health;
+  state.snapshots->latest_system_time = system_time;
+  state.snapshots->latest_weather = weather_snapshot;
+  state.snapshots->latest_mqtt = mqtt_snapshot;
+  state.snapshots->latest_network = network_snapshot;
   state.network_names = network_names;
   httpd_config_t configuration = HTTPD_DEFAULT_CONFIG();
   // DEC-175: do not let Web parsing/authorization float onto the station/GUI core.
@@ -2015,7 +2028,7 @@ void publish_status(const core::StationSnapshot* const snapshot) noexcept {
   }
   target_state.has_station = snapshot != nullptr;
   if (snapshot != nullptr) {
-    target_state.latest_station = *snapshot;
+    target_state.snapshots->latest_station = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -2027,7 +2040,7 @@ void publish_driver_input_diagnostics(
   }
   target_state.has_driver_input_diagnostics = snapshot != nullptr;
   if (snapshot != nullptr) {
-    target_state.latest_driver_input_diagnostics = *snapshot;
+    target_state.snapshots->latest_driver_input_diagnostics = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -2039,7 +2052,7 @@ void publish_inventory_diagnostics(
   }
   target_state.has_inventory_diagnostics = snapshot != nullptr;
   if (snapshot != nullptr) {
-    target_state.latest_inventory_diagnostics = *snapshot;
+    target_state.snapshots->latest_inventory_diagnostics = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -2051,7 +2064,7 @@ void publish_maintenance_diagnostics(
   }
   target_state.has_maintenance_diagnostics = snapshot != nullptr;
   if (snapshot != nullptr) {
-    target_state.latest_maintenance_diagnostics = *snapshot;
+    target_state.snapshots->latest_maintenance_diagnostics = *snapshot;
   }
   give(target_state.station_mutex);
 }
@@ -2071,7 +2084,7 @@ void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept 
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_system_health = snapshot;
+  target_state.snapshots->latest_system_health = snapshot;
   give(target_state.system_health_mutex);
 }
 
@@ -2079,7 +2092,7 @@ void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept {
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_system_time = snapshot;
+  target_state.snapshots->latest_system_time = snapshot;
   give(target_state.system_health_mutex);
 }
 
@@ -2107,7 +2120,7 @@ void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept {
   if (!take(target_state.weather_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_weather = snapshot;
+  target_state.snapshots->latest_weather = snapshot;
   give(target_state.weather_mutex);
 }
 
@@ -2115,7 +2128,7 @@ void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexce
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_mqtt = snapshot;
+  target_state.snapshots->latest_mqtt = snapshot;
   give(target_state.system_health_mutex);
 }
 
@@ -2123,7 +2136,7 @@ void publish_ambient_light(const core::AmbientLightSnapshot& snapshot) noexcept 
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_light = snapshot;
+  target_state.snapshots->latest_light = snapshot;
   give(target_state.system_health_mutex);
 }
 
@@ -2131,7 +2144,7 @@ void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snap
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_network = snapshot;
+  target_state.snapshots->latest_network = snapshot;
   give(target_state.system_health_mutex);
 }
 
@@ -2142,9 +2155,9 @@ void publish_runtime_task_diagnostics(
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
-  target_state.latest_station_loop = station_loop;
-  target_state.latest_weather_worker = weather_worker;
-  target_state.latest_mqtt_worker = mqtt_worker;
+  target_state.snapshots->latest_station_loop = station_loop;
+  target_state.snapshots->latest_weather_worker = weather_worker;
+  target_state.snapshots->latest_mqtt_worker = mqtt_worker;
   give(target_state.system_health_mutex);
 }
 

@@ -256,6 +256,27 @@ TEST_CASE("publisher reconnects after ten seconds without replaying stale snapsh
   CHECK(platform.publications[3].find("\"generation\":20") != std::string::npos);
 }
 
+TEST_CASE("MQTT-008 transport events count one loss of an established session") {
+  FakePlatform platform;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  const core::StationSnapshot snapshot = station_snapshot();
+  telemetry.service(&snapshot, true, 0U, {});
+
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 1U, {});
+  CHECK_EQ(telemetry.diagnostics().connection_count, 1U);
+
+  platform.events.push_back({.id = mqtt::PlatformEventId::error, .detail = 0x8004U});
+  platform.events.push_back({.id = mqtt::PlatformEventId::disconnected});
+  telemetry.service(&snapshot, true, 2U, {});
+  CHECK_EQ(telemetry.diagnostics().disconnect_count, 1U);
+  CHECK_FALSE(telemetry.diagnostics().session_usable);
+  CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::command_failed);
+  CHECK_EQ(telemetry.diagnostics().last_error_detail, 0x8004U);
+}
+
 TEST_CASE("MQTT-001 MQTT-006 asynchronous publication never reports acceptance as completion") {
   FakePlatform platform;
   platform.state_result.status = mqtt::PlatformStatus::pending;
