@@ -43,3 +43,10 @@ endfunction()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(enenra)
+
+# Keep LVGL's fixed 64 KiB object pool out of scarce internal SRAM. This affects only the one
+# zero-initialized pool array; draw buffers are placed explicitly by the target display adapter.
+idf_component_get_property(lvgl_component lvgl__lvgl COMPONENT_LIB)
+target_compile_options(${lvgl_component} PRIVATE
+    "SHELL:-include ${CMAKE_CURRENT_LIST_DIR}/main/platform/display/lvgl_target_config.h"
+)

@@ -1,4 +1,73 @@
 dependencies:
+  esp_lcd_touch_ft6336u:
+    component_hash: 138d02834083097ab4243e115c5e689a8d101f88f363310c517fee327f712cc4
+    dependencies:
+    - name: idf
+      version: '>=5.3'
+    - name: espressif/cmake_utilities
+      version: 0.*
+    - name: espressif/esp_lcd_touch
+      public: true
+      version: ^1
+    source:
+      git: https://github.com/espressif/esp-iot-solution.git
+      path: components/display/lcd_touch/esp_lcd_touch_ft6336u
+      type: git
+    version: 262d0b6ee0388c3322b36b602a65f71ed6c5594f
+  espressif/cmake_utilities:
+    component_hash: 351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 0.5.3
+  espressif/esp_lcd_st7796:
+    component_hash: 528a864b7dd447aa78472680a1f3e294c8045b4e64d479d176c3c66aa6f7edee
+    dependencies:
+    - name: espressif/cmake_utilities
+      registry_url: https://components.espressif.com
+      require: private
+      version: 0.*
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32c3
+    version: 1.4.0
+  espressif/esp_lcd_touch:
+    component_hash: 3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.2.1
+  espressif/esp_lvgl_port:
+    component_hash: d3c020b45c3dfc0d1706a83b63a1c34a6eb444a6e935f9afff79f92b7b94dcef
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.2'
+    - name: lvgl/lvgl
+      registry_url: https://components.espressif.com
+      require: public
+      version: '>=8,<10'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.9.0
   espressif/mdns:
     component_hash: e81ca7a7f53ea34e78274df054da692c272e1315572876b237b1748e267c013b
     dependencies:
@@ -23,6 +92,13 @@ dependencies:
     source:
       type: idf
     version: 6.0.3
+  lvgl/lvgl:
+    component_hash: 184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 9.5.0
   u8g2:
     component_hash: e2a6a1e330e5d241c68636645e9488519e1415763448492b969f531807922c87
     dependencies: []
@@ -32,10 +108,14 @@ dependencies:
       type: git
     version: a549a13b13b5fd568111557c1dd7ca3d06fbe21a
 direct_dependencies:
+- esp_lcd_touch_ft6336u
+- espressif/esp_lcd_st7796
+- espressif/esp_lvgl_port
 - espressif/mdns
 - espressif/mqtt
 - idf
+- lvgl/lvgl
 - u8g2
-manifest_hash: 84a7ccab2a0feb00447f9b2d3eacb9ecb524f525f31254babda15f98fc6cde1a
+manifest_hash: 3e4a4131281e92a7e243dae0d39eda9064366195b2f37dd18f9a0e29bf97c7d3
 target: esp32s3
 version: 3.0.0

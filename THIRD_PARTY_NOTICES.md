@@ -93,6 +93,40 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Copyright:** Espressif Systems (Shanghai) CO LTD; per-file years and notices remain in the resolved
   component source.
 
+## Espressif ST7796 LCD driver 1.4.0
+
+- **Use:** SPI controller driver for the selected Waveshare 29318 display behind Enenra's target-only
+  hardware bring-up adapter; no third-party type crosses into the StationModel or presentation contracts.
+- **Source:** <https://github.com/espressif/esp-bsp/tree/b1bc71e7980663110055fbeba7eab59d5e689c2b/components/lcd/esp_lcd_st7796>.
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly 1.4.0 from
+  the Espressif Component Registry.
+- **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
+- **License:** Apache License 2.0; the resolved component carries its upstream license and per-file
+  notices.
+
+## Espressif FT6336U touch driver 0.1.0
+
+- **Use:** exact-controller I2C identity and coordinate driver for the selected Waveshare 29318 touch
+  panel behind Enenra's target-only hardware bring-up adapter.
+- **Source:** <https://github.com/espressif/esp-iot-solution/tree/262d0b6ee0388c3322b36b602a65f71ed6c5594f/components/display/lcd_touch/esp_lcd_touch_ft6336u>.
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select the exact upstream
+  commit and component path; its public dependency on `esp_lcd_touch` is resolved by Component Manager.
+- **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
+- **License:** Apache License 2.0; the resolved component carries its upstream license and per-file
+  notices.
+
+## LVGL 9.5.0 and Espressif LVGL port 2.9.0
+
+- **Use:** embedded GUI runtime plus ESP-IDF display, touch, timer, locking, and task integration for the
+  selected Waveshare 29318 local UI. LVGL types remain inside the presentation/target boundary.
+- **Sources:** <https://github.com/lvgl/lvgl/tree/v9.5.0> and
+  <https://github.com/espressif/esp-bsp/tree/esp_lvgl_port%2Fv2.9.0/components/esp_lvgl_port>.
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly LVGL 9.5.0
+  and `esp_lvgl_port` 2.9.0 from the Espressif Component Registry.
+- **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
+- **License:** both components use MIT terms; their resolved source distributions retain the required
+  license texts and copyright notices.
+
 ## Preact 10.29.8
 
 - **Use:** runtime component/rendering library incorporated into the optional locally served Web client.

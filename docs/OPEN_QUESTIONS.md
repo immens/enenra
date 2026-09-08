@@ -13,10 +13,10 @@
 - локальное измерение, оценка, отображение и восстановление остаются самостоятельным фундаментом;
   Wi-Fi, LAN Web, MQTT telemetry и Open-Meteo теперь входят в активную connected iteration, но не
   становятся обязательными для локальной работы;
-- Reference: AI-S3 carrier, ESP32-S3-DevKitC-1-compatible headers, ESP32-S3-WROOM-1-N16R8 and ESP-IDF v6.0.3 (`DEC-181`); final display hardware acceptance remains open;
+- Reference: AI-S3 carrier, ESP32-S3-DevKitC-1-compatible headers, ESP32-S3-WROOM-1-N16R8 and ESP-IDF v6.0.3 (`DEC-181`); Waveshare 29318 LCD/touch/card bring-up is verified while final UI and assembled-display acceptance remain open;
 - SCD41, SCD30, SPS30, SGP30 и один положительно определяемый BME280/BMP280 breakout образуют широкий набор для разработки и тестов, а не production BOM;
 - текущая итерация должна самостоятельно измерять и обрабатывать данные; диагностический UART/monitor
-  профиль зафиксирован на 576000 baud, выбор финального локального дисплея/input отложен, а Home Assistant,
+  профиль зафиксирован на 576000 baud, локальный display/input выбран как Waveshare 29318, а Home Assistant,
   OTA distribution, whole-station Li-ion/LiPo backup и trends остаются за пределами итерации. Sensor
   algorithm-state checkpoints не реализуются (`DEC-087`).
 - финальный локальный PoC включает внешний DS3231-family RTC с сохранением UTC при reset/обычном отключении питания; monotonic time остаётся отдельным источником runtime ordering, а физическая приёмка заказанного модуля открыта в `Q-HW-014`.
@@ -31,9 +31,14 @@
 
 ## P1 — аппаратные параметры реализации
 
-12. **Q-HW-002.** Core acquisition/aggregation/evaluation/persistence/`StationModel` correctness уже не может зависеть от PSRAM (`DEC-090`). После выбора display/runtime остаётся определить bounded размещение framebuffer, draw buffers, assets и renderer state между 8 MiB PSRAM и internal RAM.
+12. **Q-HW-002.** Core acquisition/aggregation/evaluation/persistence/`StationModel` correctness уже не может зависеть от PSRAM (`DEC-090`). Для выбранных Waveshare 29318 и LVGL 9 остаётся определить bounded размещение framebuffer, partial draw/DMA buffers, assets и renderer state между 8 MiB PSRAM и internal RAM.
 13. **Q-HW-005.** Для единственной sensor I2C-шины приняты SDA=GPIO5 и SCL=GPIO6. SCD30 endpoint profile закрыт в `DEC-073`: 50 kHz, 200 ms clock-stretch wait и 250 ms transaction timeout только для `0x61`. Остаётся выбрать default endpoint timing и pull-up policy. Текущие модули питаются от 5 V через собственные стабилизаторы и могут иметь разные локальные подтяжки, поэтому точное эквивалентное сопротивление, ёмкость и длина временной breadboard-комбинации не должны становиться product constants; нужны пропорциональные критерии 3.3 V electrical compatibility и populated-bus acceptance.
 14. **Q-HW-008.** Какую software bus-recovery sequence реализовать; аппаратный reset/power-cycle отдельных сенсоров текущим стендом не предусмотрен.
+15. **Q-HW-015.** Какой current-limited load switch/eFuse, номинальный предел, downstream capacitance,
+    output discharge и fault/PG indication использовать для default-off питания выбранного дисплейного модуля?
+    Waveshare 29318 не выводит отдельное питание microSD, поэтому внешний carrier может изолировать только весь
+    модуль. Выбор выполняется после измерения startup/steady/peak тока исправных LCD, максимальной подсветки, touch
+    и карты; отказ карты не должен просаживать остальную станцию (`HW-029`, `TEST-029`).
 16. **Q-HW-014.** Для RTC принят DS3231-family mini-module на local-system I2C1 SDA=GPIO15/SCL=GPIO7, питание 3.3 V, адрес `0x68`, endpoint 100 kHz и отсутствие обязательного interrupt/clock-output GPIO (`DEC-102`). Operational validity определяется coherent read, корректным календарём и `OSF=0`, не зависит от inventory и не хранит NVS-маркер; источники установки — NTP и явная manual synchronization, RTC хранит UTC. До приезда модуля остаются открытыми только фактическая маркировка IC, химия backup cell, наличие/совместимость зарядной цепи, реальные подтяжки и 3.3 V levels, retention/OSF behavior и populated-bus acceptance вместе с выбранным touch endpoint по `TEST-027`.
 
 ## P1 — локальный UI

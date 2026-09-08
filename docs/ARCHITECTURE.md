@@ -647,14 +647,36 @@ inventory, metric unavailability, or environmental attention. The positive Kconf
 projector and adapter sources when disabled; the profile gate additionally proves that no U8g2 symbol is
 linked into the disabled image.
 
+### Primary display runtime
+
+The mandatory `firmware/presentation/display` component owns the platform-neutral LVGL object tree under
+the concise `DisplayUi` name. The exact 480 by 320 SDL workbench compiles that same source and generated
+design-token header, so it is the ordinary fast render/input fixture rather than a second UI implementation.
+The current first slice intentionally contains only one stock interactive object and no `StationModel`
+projection or product page.
+
+The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
+FT6336U system-I2C touch controller, shared microSD probe, backlight GPIO, LVGL port, and verified
+orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 6,144-byte internal
+stack. Two 480 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
+65,536-byte built-in allocator pool is linked into external BSS. No full framebuffer exists in this slice.
+The adapter turns the backlight on only after the UI tree and one-shot runtime observation are created.
+
+Recurring touch reads stay in the LVGL task and occur only while the active-low touch interrupt is asserted.
+The project-owned input callback converts transient I2C failures into bounded diagnostics instead of using
+the upstream convenience callback's fatal recurring-read assertion. UI activation remains a presentation
+event; later product actions must return bounded commands to their owning services rather than mutate them
+from the render task.
+
 ### Task ownership and core placement
 
 The maintained target follows [DEC-175](DECISIONS.md#dual-core-task-placement-dec-175) and
 [DEC-179](DECISIONS.md#weather-transport-isolation-dec-179): the existing FreeRTOS main task owns the
 station lifecycle on CPU1 at priority 6; HTTP/MQTT/TCP-IP execute on CPU0 with their accepted priorities.
 Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
-The future GUI is one separate CPU1/4 consumer; it is not yet instantiated. It receives complete bounded
-snapshots and returns commands to the existing owning services, never renders inside station publication.
+The selected LVGL GUI is one separate instantiated CPU1/4 consumer. The first render-path slice does not yet
+receive `StationModel`; subsequent pages receive complete bounded snapshots and return commands to the existing
+owning services, never rendering inside station publication.
 RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
 
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's

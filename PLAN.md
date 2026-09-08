@@ -1,9 +1,10 @@
 # Delivery plan
 
-Last updated: 2026-09-07
+Last updated: 2026-09-08
 
-Plan status: the audit correction batch, bounded Web-memory split and enabled-MQTT fault/concurrency evidence are
-implemented, checked and flashed. Investigate BME280 readiness separately next.
+Plan status: the audit correction batch and connected evidence are complete. Waveshare 29318 LCD/touch/microSD
+hardware bring-up is verified; define and implement its final UI/runtime next. Defer BME280 investigation until after
+the display and soldered sensor-bus rework so breadboard evidence is not mistaken for device behavior.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -33,10 +34,11 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | WEB-POLL-RECOVERY-01 | P2 | `verified: host/browser` | Header/body abort tests and interrupted read/reload in real browser |
 | TIME-SYNC-OBSERVATION-01 | P2 | `verified: host` | New same-UTC reanchor and exact duplicate idempotence regressions |
 | CONNECTED-RUNTIME-ACCEPTANCE-01 | P2 gate | `verified: combined target` | Web/MQTT/Weather/sensor concurrency, recovery, timing and resources passed |
-| BME280-NOT-READY-01 | P2 investigation | `queued` | Distinguish raw sentinel cause from conversion timing, reset/contact, or device behavior |
+| FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `in progress: Slice 1 verified` | Implement bounded StationModel-backed pages on the verified LVGL panel/touch runtime |
+| BME280-NOT-READY-01 | P2 investigation | `deferred: after display and sensor-bus rework` | Reproduce raw sentinels on the soldered bus before changing driver behavior |
 | AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
-| FINAL-DISPLAY-BRINGUP-01 | Hardware gate | `blocked: hardware` | Final panel/touch runtime, buffers and physical interaction |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
 | FINAL-ASSEMBLY-72H-01 | Acceptance gate | `blocked: final assembly` | Mandatory uninterrupted run on the exact completed hardware profile |
 
@@ -55,14 +57,26 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-### BME280-NOT-READY-01 — ready for investigation
+### FINAL-DISPLAY-UI-01 — active task packet
 
-- Purpose: distinguish the 48-hour run's BME280 raw `0x800000/0x8000/0x8000` sentinel episodes from conversion
-  timing, device reset/contact, or another bounded device behavior before changing lifecycle policy.
-- Entry condition: review the exact Bosch implementation/datasheet path and existing acquisition schedule first;
-  do not generalize one device's evidence into a populated-bus failure or add persistence.
-- Acceptance and task packet shall be bounded after the evidence and relevant `Q-*` review; no implementation has
-  started merely because this is the next queue item.
+- Purpose: make the verified landscape 480x320 hardware the primary local presentation without moving UI state into
+  `StationModel` or controller/GPIO details into screens.
+- Requirements: `ARCH-017`, `ARCH-020`, `ARCH-021`, `ARCH-028`, `HW-020`--`HW-023`, `UI-009`--`UI-019`,
+  `UI-021`--`UI-024`, `UI-026`--`UI-033`, `TEST-026`, `NFR-009`, `NFR-014`.
+- Boundaries: exact layout/artwork/settings remain `Q-UI-001`/`003`/`006`; measured RAM/PSRAM placement remains
+  `Q-HW-002`. Runtime selection does not resolve them.
+- Component gate (`DEC-184`): use pinned `espressif/esp_lvgl_port` 2.9.0 with LVGL 9.5.0 and the verified controller
+  adapters; adapt LVGL SDL for the exact-resolution host workbench. Reject a browser/custom UI framework and LVGL Pro
+  licensing/CLI boundary. EEZ is optional authoring only. Generate tokens/assets; compose a small semantic kit from
+  stock LVGL widgets.
+- Slice 1 — verified: the exact SDL fixture and target share `DisplayUi`; physical rendering, RGB565 wire order,
+  touch, CPU1 placement, bounded PSRAM/stack, and non-fatal absent-card behavior pass. `DEC-184` and `STATUS.md` retain
+  the numeric evidence. A dark-tone band reproduced outside LVGL is panel-uniformity evidence. No product page exists.
+- Slice 2: render a full-scale main screen from coalesced complete `StationModel` generations. Simulator fixtures cover
+  valid, warm-up, degraded, stale, unavailable, fallback, and device-fault states before physical acceptance.
+- Later: detail, diagnostics, maintenance, brightness/night mode, and navigation are explicit slices.
+- Validate with focused simulator/tests, deterministic assets, narrow target build, `./tools/check.sh full`, resource
+  evidence, and physical `TEST-026`. Do not flash during task definition.
 
 ## Blocked task summary: `REQ-I2C-01`
 

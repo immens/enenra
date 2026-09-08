@@ -3,3 +3,13 @@ version: "0.1.0"
 dependencies:
   idf:
     version: "==6.0.3"
+  espressif/esp_lcd_st7796:
+    version: "==1.4.0"
+  espressif/esp_lvgl_port:
+    version: "==2.9.0"
+  esp_lcd_touch_ft6336u:
+    git: https://github.com/espressif/esp-iot-solution.git
+    path: components/display/lcd_touch/esp_lcd_touch_ft6336u
+    version: 262d0b6ee0388c3322b36b602a65f71ed6c5594f
+  lvgl/lvgl:
+    version: "==9.5.0"

@@ -42,6 +42,7 @@
 #include "enenra/weather/weather_configuration.h"
 #include "enenra/web/status_runtime.h"
 #include "platform/configuration_nvs.h"
+#include "platform/display/waveshare_29318_display.h"
 #include "platform/esp_i2c_bus.h"
 #include "platform/inventory_nvs.h"
 #include "platform/mqtt_adapter/esp_mqtt_platform.h"
@@ -201,7 +202,7 @@ constexpr bool kStationDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags
 constexpr bool kDriverInputDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kDriverInputLogTag);
 constexpr bool kNetworkDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kNetworkLogTag);
-constexpr std::array<const char*, 9> kProjectDiagnosticTags{{
+constexpr std::array<const char*, 10> kProjectDiagnosticTags{{
     kStationLogTag,
     kAggregatorLogTag,
     kEvaluatorLogTag,
@@ -211,6 +212,7 @@ constexpr std::array<const char*, 9> kProjectDiagnosticTags{{
     "web_status",
     "rgb",
     "ssd1306",
+    "display",
 }};
 
 void configure_diagnostic_log_levels() noexcept {
@@ -1023,9 +1025,8 @@ struct StationRuntime {
   core::MaintenanceDiagnostic active_maintenance_diagnostic{};
   bool maintenance_diagnostics_dirty{true};
   bool maintenance_active{};
-#if CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_DRIVER_VEML7700
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
-#endif
+  Waveshare29318Display display{};
 #if CONFIG_ENENRA_DRIVER_VEML7700
   EspI2cEndpoint light_endpoint{};
   peripherals::Veml7700 light{};
@@ -2074,8 +2075,8 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void initialize_local_peripherals(StationRuntime& runtime) noexcept {
-#if CONFIG_ENENRA_OUTPUT_SSD1306 || CONFIG_ENENRA_DRIVER_VEML7700
-  if (runtime.system_bus.initialize()) {
+  const bool system_bus_ready = runtime.system_bus.initialize();
+  if (system_bus_ready) {
 #if CONFIG_ENENRA_DRIVER_VEML7700
     static_cast<void>(
         runtime.system_bus.add_endpoint(profile::kVeml7700Endpoint, runtime.light_endpoint));
@@ -2088,12 +2089,10 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
     ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
              profile::kSystemI2cBusHardware.controller);
   }
-#endif
+  static_cast<void>(
+      runtime.display.initialize(system_bus_ready ? runtime.system_bus.native_handle() : nullptr));
 #if CONFIG_ENENRA_DRIVER_VEML7700
   runtime.light.start(monotonic_ms());
-#endif
-#if !CONFIG_ENENRA_OUTPUT_SSD1306 && !CONFIG_ENENRA_DRIVER_VEML7700
-  static_cast<void>(runtime);
 #endif
 }
 
@@ -2788,7 +2787,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 // Public target composition entry point.
 // ESP-IDF logging and lifecycle cleanup make this target-only orchestration
 // intentionally more branch-heavy than the host-tested domain components.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+// NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void run_sensor_station() noexcept {
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   configure_diagnostic_log_levels();

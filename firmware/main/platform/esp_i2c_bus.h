@@ -72,6 +72,9 @@ class EspI2cMasterBus final {
   static void remove_endpoint(EspI2cEndpoint& endpoint) noexcept;
   void shutdown() noexcept;
   [[nodiscard]] bool initialized() const noexcept { return bus_ != nullptr; }
+  /// Native handle for private target adapters which ESP-IDF requires to attach directly.
+  /// Never expose this through a core or cross-component contract.
+  [[nodiscard]] i2c_master_bus_handle_t native_handle() const noexcept { return bus_; }
 
  private:
   I2cBusHardwareProfile hardware_{};

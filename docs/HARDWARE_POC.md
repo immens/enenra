@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | ESP-IDF v6.0.3 (`DEC-181`; earlier evidence retains its original SDK version) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | Optional on-board RGB status pixel, temporary SSD1306-compatible 128x64 OLED, and bounded USB/UART diagnostics; final display/input remains unselected |
+| Current presentation | On-board RGB, temporary SSD1306-compatible OLED, and verified Waveshare 29318 LCD/touch/card hardware; final LVGL screens remain unimplemented |
 
 The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -97,6 +97,84 @@ presentation behavior such as auto-dimming, not an environmental `ISensorDriver`
 device, canonical room metric source, evaluator input, or Weather dependency. VEML7700 is selected under
 `LIGHT-001` through `LIGHT-005`; enabling it does not enable automatic brightness. The bare sensor and
 bus logic require at most 3.6 V; a breakout may use 5 V only if its own regulator/level interface permits it.
+
+### Connected Waveshare 29318 bring-up wiring
+
+The delivered [Waveshare 3.5-inch Capacitive Touch LCD](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
+is connected for `FINAL-DISPLAY-BRINGUP-01`. This is the fixed bench wiring pending positive controller,
+touch and card evidence. It preserves sensor I2C0, local-system I2C1, native USB, UART, octal PSRAM,
+factory-reset GPIO8 and RGB GPIO48. The only deliberate deviation from Waveshare's ESP32-S3 example is
+`LCD_BL`: GPIO6 is already sensor I2C0 SCL, so the project uses GPIO18.
+
+| Display signal | AI-S3 contact / GPIO | Role |
+|---|---:|---|
+| `VCC` | `3V3` | Module and level-translator supply; `3V3` display output remains disconnected |
+| `GND` | `GND` | Common ground |
+| `MISO` | GPIO42 | Shared LCD/microSD SPI input to MCU; required by microSD |
+| `MOSI` | GPIO2 | Shared LCD/microSD SPI output from MCU |
+| `SCLK` | GPIO1 | Shared LCD/microSD SPI clock |
+| `SD_CS` | GPIO38 | microSD chip select |
+| `LCD_CS` | GPIO39 | ST7796S chip select |
+| `LCD_DC` | GPIO41 | ST7796S command/data select |
+| `LCD_RST` | GPIO40 | ST7796S reset, active low |
+| `LCD_BL` | GPIO18 | Backlight control, active high after the module transistor |
+| `TP_SDA` | GPIO15 | FT6336U on local-system I2C1 SDA |
+| `TP_SCL` | GPIO7 | FT6336U on local-system I2C1 SCL |
+| `TP_INT` | GPIO17 | FT6336U interrupt, active low |
+| `TP_RST` | GPIO16 | FT6336U reset, active low |
+
+The module exposes the same functions on two mutually alternative connectors. Pin numbers below are read
+from the official [module schematic](https://files.waveshare.com/wiki/3.5inch%20Capacitive%20Touch%20LCD/3.5inch_Capacitive_Touch_LCD_Schematic.pdf);
+they are not interchangeable conductor-for-conductor. `0` denotes the connector shield/ground pads shown
+separately from the numbered signal contacts.
+
+| Signal | GH1.25 15-pin `L4` | 0.5 mm FPC 18-pin `L2` |
+|---|---:|---:|
+| `VCC` | 1 | 1 |
+| `3V3` | 2 | Not exposed |
+| `GND` | 3 and shield `0` | 3 and shield `0` |
+| `MISO` | 4 | 6 |
+| `MOSI` | 5 | 5 |
+| `SCLK` | 6 | 4 |
+| `SD_CS` | 7 | 10 |
+| `LCD_CS` | 8 | 9 |
+| `LCD_DC` | 9 | 7 |
+| `LCD_RST` | 10 | 8 |
+| `LCD_BL` | 11 | 2 |
+| `TP_SDA` | 12 | 14 |
+| `TP_SCL` | 13 | 13 |
+| `TP_INT` | 14 | 15 |
+| `TP_RST` | 15 | 12 |
+| `NC` | None | 11, 16, 17, 18 |
+
+Power is intentionally applied to `VCC` from 3.3 V, matching the official ESP32-S3 example and keeping
+the module level translator referenced to MCU logic voltage. Do not drive the separate GH `3V3` pin in
+this profile. The schematic shows it as the output of the onboard 3.3 V regulator when `VCC` is supplied
+from 5 V; that alternate power mode is not used or electrically accepted here.
+
+On 2026-09-07 the official ST7796 component initialized the panel and produced the expected six-stripe
+480 by 320 landscape pattern. Physical touches at all four display corners mapped correctly after preserving
+the LCD transform and applying `screen_x=controller_y`, `screen_y=319-controller_x` at the adapter boundary.
+The controller/component can return two contact records, but this bring-up consumes a primary pointer only;
+two-finger gestures are neither implemented nor claimed by this evidence. A bounded read-only SDSPI attempt
+with no card installed timed out during card initialization, reported the explicit optional-card state, removed
+the temporary SD device from the shared bus, and left LCD and touch ready. Positive sector-read evidence remains
+pending a card; the probe never formats media or writes a sector.
+
+The subsequent card check exposed two distinct outcomes on the same wiring. One legacy card never completed
+low-level `ACMD41`, heated, visibly disturbed the display supply, and was removed from service. A second known-good
+32 GB card completed SDSPI initialization and a 512-byte sector-zero read; LCD and touch remained ready. No mount,
+format, sector write, or filesystem assumption was involved. The failed card therefore motivates `HW-029` rather
+than a software retry: the final carrier shall current-limit and isolate the selected module power domain. Because
+this module does not expose the card rail separately, losing the whole display module during such a fault is the
+accepted containment boundary; exact protection sizing remains `Q-HW-015` and must use healthy-load measurements.
+
+The first LVGL build rendered the shared test screen correctly and accepted touch input
+on the physical panel. A temporary direct-panel uniformity check showed one fixed lighter vertical band on the dark
+Enenra background and a middle gray fill, while saturated red, green, blue, and white fills did not visibly expose it.
+Because the direct solid fills bypassed LVGL, its PSRAM buffers, and partial-render stride, this is retained as
+panel/analog-uniformity evidence rather than a software-rendering defect. It does not block UI development; assembled-
+product visual acceptance under `TEST-026` must judge whether it is acceptable in the actual product artwork.
 
 ### Reserved project-data reset input
 
@@ -442,19 +520,19 @@ comparable 24-hour rate; further changes require an isolated transport/hardware 
    SCD30's accepted exception is implemented and hardware-verified, but it does not answer those common
    questions.
 
-## Deferred presentation hardware
+## Selected presentation hardware and remaining work
 
-No final display/input module, GUI runtime, orientation, framebuffer strategy, or acceptance layout is
-selected. The connected 128x64 monochrome OLED is a temporary fixed-summary development output and does
-not alter that decision. [Waveshare product 29318](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
-(3.5-inch 320x480 ST7796S with FT6336U touch) is the current target candidate, not accepted hardware. It is
-a standalone LCD/touch peripheral module and does
-not contain an integrated MCU; the ESP32-S3 remains a separate controller in the target architecture. Its
+The [Waveshare product 29318](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
+(3.5-inch 480x320 landscape ST7796S with FT6336U touch) is the selected final display/input module after positive
+LCD, touch, and read-only microSD bring-up. It is a standalone peripheral and does not contain an integrated MCU;
+the ESP32-S3 remains the controller. LVGL 9, official `esp_lvgl_port`, and an exact-resolution SDL simulator are
+selected under `DEC-184`; framebuffer/partial-buffer placement, product screens, interaction, and physical acceptance
+remain open. The connected 128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
 official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
 place touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
-assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the eventual display profile
-shall remap that controllable header signal. Sensor drivers, metrics, evaluators, settings, and the common
+assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the bench/selected display profile
+uses GPIO18. Sensor drivers, metrics, evaluators, settings, and the common
 current model remain independent of either display.
 
 ## Accepted RTC contract pending hardware arrival

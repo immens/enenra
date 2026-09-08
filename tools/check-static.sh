@@ -135,6 +135,16 @@ if ! rg -q '^CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y$' "${analysis_config}" ||
     exit 1
 fi
 
+# clang-tidy consumes the compilation database without invoking normal object dependencies. Materialize
+# generated headers required by project translation units before analysis, while avoiding a duplicate target build.
+if run_analysis_command cmake --build "${build_directory}" --target enenra_display_tokens --parallel; then
+    :
+else
+    status=$?
+    report_failure "generated prerequisites" "${status}"
+    exit "${status}"
+fi
+
 readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'
 readonly clang_tidy_checks_cppcore=',cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor'
 readonly clang_tidy_checks_quality=',misc-no-recursion,modernize-use-override,performance-*,readability-*'

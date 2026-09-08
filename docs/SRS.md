@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.109 |
+| Version | 0.111 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -67,7 +67,7 @@ The current connected standalone iteration includes the completed PoC foundation
 
 - conforming drivers and bring-up coverage for the available I2C sensor set;
 - local acquisition, validation, source selection, and evaluator algorithms;
-- local presentation through a display/input profile selected after the sensor pipeline is operational; bounded serial diagnostics are the temporary bring-up surface;
+- local presentation through the selected Waveshare 29318 display/input profile; bounded serial diagnostics remain a bring-up surface;
 - settings needed to exercise the standalone device; hardware/build selections use Kconfig and a board profile, while accepted inventory and every enabled user-configurable value use persistent application storage independently of RTC validity and the exact minimal runtime-settings set remains open;
 - diagnostics, bounded persistent state required by enabled drivers/settings, and USB development flashing/recovery; environmental measurements, trends, histories, logs, and diagnostic-event rings are never periodically persisted.
 - built-in 2.4 GHz station-mode Wi-Fi with bounded first-time/recovery provisioning;
@@ -75,7 +75,7 @@ The current connected standalone iteration includes the completed PoC foundation
 - a local Web status/configuration/diagnostic/maintenance client reachable through the configured LAN or
   the device's captive-access network over the same presentation-independent contracts;
 - a fixed-capacity volatile 24-hour trend history over selected canonical environmental metrics for the
-  local Web client and a later selected display profile;
+  local Web client and the selected display profile;
 - optional MQTT telemetry and an optional Open-Meteo weather provider behind project abstractions.
 
 This iteration does not include Home Assistant discovery, network OTA distribution, a whole-station backup
@@ -83,7 +83,7 @@ battery, long-term or persistent local trend/history storage, a cloud management
 router/NAT configuration, or Internet-facing hosting. Candidate behavior for those capabilities remains
 non-normative in `ROADMAP.md`.
 
-Sensor-driver and pipeline work shall not depend on a selected display or touch controller. A later display/input choice shall remain replaceable through project-owned interfaces.
+Sensor-driver and pipeline work shall not depend on the selected display or touch controller. The display/input choice remains replaceable through project-owned interfaces.
 
 ### 2.4 Out of scope for the current iteration
 
@@ -187,7 +187,7 @@ canonical or derived metric
 | ARCH-025 | LAN Web shall be both a current-state output subscriber and an authorized command/configuration client. Its status projection shall consume complete published models/snapshots; its state-changing handlers shall call the same owning configuration, inventory, maintenance, and recovery services used by local presentation rather than mutate subsystem state directly. |
 | ARCH-026 | The firmware-bundled Web client shall use one documented private HTTP API shared by LAN and captive access. The API is an implementation boundary, not a supported external integration surface: it shall have no independent compatibility/versioning promise, and firmware routes plus bundled client shall change and be tested as one release unit. Unsupported third-party access shall not expand product scope or constrain later route/schema changes. |
 | ARCH-027 | The mandatory volatile trend-history service shall consume only complete atomically published `StationModel` generations and expose bounded non-owning snapshots to presentation adapters. It shall not read drivers/raw competing metrics, influence aggregation/evaluation/current publication, own Web/display formatting, use evaluator-local windows, or periodically persist measurements. Its presence shall not make core or evaluator correctness depend on history state or availability. |
-| ARCH-028 | The maintained dual-core target shall explicitly separate network-servicing tasks on CPU0 from the lifetime station task on CPU1. A future GUI shall use one separate CPU1 task at lower priority than the station, consume complete snapshots, and perform rendering/transport outside station publication. Sensor drivers shall not gain private tasks. Existing-task placement and priorities are fixed implementation policy in `DEC-175`; SDK callbacks and shared buses/memory are not independent merely because tasks have affinity. DNS/socket/TLS/HTTP progression for Weather shall execute only in the bounded static CPU0 worker specified by `WTHR-013`; request pacing, freshness, retry, and snapshot publication remain station-owned. MQTT's potentially blocking SDK lifecycle/publication calls shall execute in one static CPU0/priority-4 owner worker behind bounded latest-only commands, one immutable pending payload and generation-tagged completion; the station retains pacing/model/retry authority, and the worker exposes stack/placement evidence. Any other expensive service work moved into another task requires measured latency evidence and a separately reviewed bounded ownership contract. |
+| ARCH-028 | The maintained dual-core target shall explicitly separate network-servicing tasks on CPU0 from the lifetime station task on CPU1. The local GUI shall use one separate CPU1 task at lower priority than the station, consume complete snapshots, and perform rendering/transport outside station publication. Sensor drivers shall not gain private tasks. Existing-task placement and priorities are fixed implementation policy in `DEC-175`; SDK callbacks and shared buses/memory are not independent merely because tasks have affinity. DNS/socket/TLS/HTTP progression for Weather shall execute only in the bounded static CPU0 worker specified by `WTHR-013`; request pacing, freshness, retry, and snapshot publication remain station-owned. MQTT's potentially blocking SDK lifecycle/publication calls shall execute in one static CPU0/priority-4 owner worker behind bounded latest-only commands, one immutable pending payload and generation-tagged completion; the station retains pacing/model/retry authority, and the worker exposes stack/placement evidence. Any other expensive service work moved into another task requires measured latency evidence and a separately reviewed bounded ownership contract. |
 
 ## 5. Hardware and platform requirements
 
@@ -228,15 +228,16 @@ canonical or derived metric
 
 | ID | Requirement |
 |---|---|
-| HW-020 | No final display or touch module is selected for the maintained PoC product profile. The temporary SSD1306-compatible development output in `HW-027` does not select the final panel, input hardware, GUI runtime, orientation, or acceptance layout. |
+| HW-020 | The maintained local-display target shall be the Waveshare 3.5-inch Capacitive Touch LCD module, product 29318, in landscape 480 by 320 orientation, using its ST7796S SPI display controller and FT6336U I2C touch controller. Its integrated microSD slot shares the display SPI bus. Positive LCD, four-corner touch, and read-only card access establish the hardware path but do not establish the final GUI, buffer placement, artwork, interaction, or assembled-product acceptance. The temporary SSD1306-compatible output in `HW-027` remains an independent development adapter. |
 | HW-021 | A later display implementation shall be replaceable through explicit display/input interfaces; application screens shall not depend directly on controller commands or board GPIO assignments. |
 | HW-022 | Sensor-driver and pipeline bring-up acceptance shall use bounded serial diagnostics and shall not depend on display or touch availability. |
-| HW-023 | A future display/input module shall be selected explicitly and added to the board profile, SRS, and hardware acceptance plan before its implementation begins. |
+| HW-023 | The selected display/input module shall remain explicit in the board profile, SRS, and hardware acceptance plan. Replacing it requires a new controller, wiring, resource, interaction, and physical-acceptance decision rather than a presentation-layer alias. |
 | HW-024 | The AI-S3 PoC reference profile shall use the native ESP32-S3 USB connector for ESP-IDF flashing, serial monitoring, and ROM recovery. The CH343P USB-to-UART connector is an optional alternate path and is not required for PoC acceptance. |
 | HW-025 | The maintained AI-S3 PoC profile shall drive its single on-board WS2812B-compatible RGB pixel from GPIO48. The RGB output shall remain part of the mandatory product composition and shall be treated as the local product-status output defined by `UI-020`/`UI-025`, not as a debug-only indicator. GPIO47 shall not be used for that LED in the maintained profile. |
 | HW-026 | The maintained headless development profile shall configure the ESP-IDF console UART and serial monitor at 576000 baud so the complete bounded all-DEBUG stream does not make the diagnostic transport the primary bottleneck. Native USB Serial/JTAG monitoring is not throughput-limited by this UART baud setting. |
 | HW-027 | The current development profile shall optionally drive the connected four-pin SSD1306-compatible 128 by 64 monochrome OLED on local-system I2C1 GPIO15/GPIO7 at 400 kHz. The module marking `0x78` shall be treated as its 8-bit write address and `0x3C` as the 7-bit endpoint address. The output shall remain independently build-disableable; absence or failure of this development display shall be non-fatal, shall not enter environmental sensor discovery/inventory, and shall not change metric availability or device-health semantics. |
 | HW-028 | The maintained AI-S3 profile shall reserve GPIO8 for a dedicated active-low project-data factory-reset input. The physical control shall connect GPIO8 momentarily to ground; the pinned ESP-IDF bootloader shall enable the internal pull-up while evaluating the input. GPIO8 shall not be reused by the selected display, touch, sensor/system buses, RGB, USB/UART, PSRAM, or debug interfaces in that profile. The three-second continuous-hold confirmation in `CFG-006` is the debounce contract; an external debounce capacitor is not required for the maintained development wiring. |
+| HW-029 | The final carrier shall power the selected removable-storage/display module through a dedicated current-limited high-side switch or eFuse whose hardware default is off. Because the selected Waveshare module does not expose a separate card supply, this boundary may isolate the complete display module. A shorted or failed card shall be allowed to make display, touch, and storage unavailable but shall not brown out or reset the MCU, environmental sensors, RTC, or network subsystem, exceed the upstream rail/connector rating, or be back-powered through SPI/control GPIOs while isolated. Chip selects shall have hardware-inactive defaults and MCU pins shall remain non-driving until the switched rail is valid. The exact device, current threshold, fault indication, discharge behavior, and downstream capacitance shall be selected from measured valid-display/backlight/touch/card startup and peak demand under `Q-HW-015`, not copied from the failed-card incident. |
 
 ### 5.4 Power and physical environment
 
@@ -1094,6 +1095,7 @@ waive the requirements below.
 | TEST-026 | After display/input hardware is selected, local-presentation acceptance shall exercise the `PROD-012` journeys with full-scale rendering on the selected physical panel in its maintained orientation. It shall cover main-screen viewing at approximately 1.5 m, arm's-length detail/navigation and touch operation, ordinary and night modes, and representative valid, degraded, stale, unavailable, environmental-attention, and device-fault states. Pixel mockups may guide design but shall not be the sole acceptance evidence. |
 | TEST-027 | RTC hardware acceptance shall record the actual IC marking, backup-cell chemistry, any charging path, effective pull-ups, and 3.3 V idle logic levels; verify DS3231 address `0x68`, coherent calendar read/write/readback, `OSF` invalidation and clearing, and retained elapsed time across removal of main power; and demonstrate that missing or invalid RTC hardware does not stop environmental acquisition. When a 400 kHz touch endpoint is selected on the same local-system bus, the complete populated bus shall additionally pass bounded traffic at its fastest enabled endpoint rate. The 72-hour run shall record observed RTC continuity and drift against an identified reference without creating a certified product-accuracy claim. |
 | TEST-028 | Volatile-history host tests shall cover exact five-minute/24-hour rollover, all nine configured capabilities, duplicate canonical-observation suppression, valid/degraded aggregation, min/mean/max/count results, gaps, source/provenance change, monotonic wrap-safe ordering, wall-time correction without rebucketing, oldest-bucket overwrite, reset loss, fixed-storage size, independence from acquisition/aggregation/evaluation correctness, bounded snapshot/range reads, and a streaming private-API response without a complete encoded-body allocation. |
+| TEST-029 | Final-carrier acceptance shall measure ordinary and startup current with the selected display, maintained maximum backlight, touch, and a valid microSD card, then use a controlled current-load or downstream-short fixture to verify the `HW-029` limit and isolation. The fault may remove the complete display module but shall not reset or disrupt independent station acquisition/network work; removing the fixture shall permit controlled recovery. A damaged card shall not be reused as the test fixture. Acceptance shall also verify inactive chip selects and absence of GPIO back-power while the switched rail is off. |
 
 Revision note (2026-08-20): `MEAS-005`, `CFG-006`, `STORE-001`, `STORE-003`, `STORE-004`,
 `LIFE-004`, `LIFE-005`, `DIAG-006`, `DIAG-010`, `NFR-005` through `NFR-007`, `TEST-004`, and
@@ -1442,6 +1444,14 @@ security/bugfix release without changing product behavior, stored schemas, or th
 Revision note (2026-09-05): version 0.109 records the owner-approved audit correction batch under `DEC-182`:
 bounded MQTT transport ownership/offline acknowledgement, whole Weather and HTTP request lifetimes, canonical
 HTTP authority and bounded browser reads. No credential storage, calibration or migration behavior changes.
+
+Revision note (2026-09-07): version 0.110 adds `HW-029`/`TEST-029` and `DEC-183`: a current-limited,
+default-off power boundary shall prevent a failed removable card on the selected integrated display module from
+browning out the station. Exact component/current sizing remains `Q-HW-015` pending valid-module measurements.
+
+Revision note (2026-09-08): version 0.111 / `DEC-184` records the positively verified Waveshare 29318 as the
+maintained local-display target and selects LVGL 9 plus the official target port and an SDL host workbench as the
+implementation toolchain. Exact artwork/layout, display settings, and bounded buffer placement remain open.
 
 ## 16. Release baseline and traceability
 

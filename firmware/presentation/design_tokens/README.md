@@ -1,7 +1,7 @@
 # Shared presentation tokens
 
 `tokens.json` is the authoritative semantic palette source for `WEB-004` / `DEC-164`. It does not choose
-final display artwork or close `Q-UI-001` / `Q-UI-003`.
+primary display artwork or close `Q-UI-001` / `Q-UI-003`.
 
 Edit the source, not generated CSS or binary arrays. The flat format has no expression language,
 alias chains, theme inheritance, or external token imports.
@@ -37,8 +37,9 @@ generator: editing either rebuilds the embedded assets. `HistoryChart` resolves 
 when constructing its canvas chart; no duplicate JavaScript palette is shipped. The application has one
 fixed theme; live theme switching and token hot reload are not implemented.
 
-The future display may run the same generator into its build directory and include the generated header.
-Its `enenra::ui::tokens` constants are sRGB `0xRRGGBB`, with no platform/UI-library types, runtime tables,
+The display component and exact-resolution simulator run the same generator into their build directories
+and include the generated header. Its `enenra::ui::tokens` constants are sRGB `0xRRGGBB`, with no
+platform/UI-library types, runtime tables,
 allocation, or initialization. Include it through an ordinary dependency on the JSON and generator, not
 by copying the header or depending on Web services. Pixel format, alpha blending, fonts, dimensions and
 physical readability remain display-adapter work. RGB LED drive/gamma palettes and the temporary OLED

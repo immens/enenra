@@ -120,6 +120,21 @@ For screen palette changes, edit `firmware/presentation/design_tokens/tokens.jso
 regenerate the CSS/theme/header automatically. For a standalone display-side export, run
 `python3 tools/generate-design-tokens.py --output build-design-tokens`. Do not check generated outputs in.
 
+The display workbench builds the same `DisplayUi` source as the target at the exact 480 by 320 resolution.
+It requires CMake, `pkg-config`, and SDL2 (`brew install sdl2 pkgconf` on macOS or
+`sudo apt install libsdl2-dev pkg-config` on Debian/Ubuntu):
+
+```sh
+./tools/display-simulator.sh build
+./tools/display-simulator.sh run
+./tools/display-simulator.sh capture
+./tools/display-simulator.sh clean
+```
+
+`capture` writes an inspection BMP below the ignored simulator build directory. Use the simulator
+to test layout and input. Verify color, clipping, touch mapping,
+flush behavior, resource placement and readability on the physical panel.
+
 Use the quick gate during normal iteration:
 
 ```sh

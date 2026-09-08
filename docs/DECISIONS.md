@@ -76,7 +76,7 @@ Keep unresolved proposals with the open questions.
 | DEC-020 | Firmware shall be recoverable/flashed by USB and shall support autonomous Wi-Fi update distribution through GitHub Releases. | Exact manifest, signing, channel, compatibility, and rollback policy remain open. |
 | DEC-021 | The project is a personal/DIY station for home enthusiasts and is intended for eventual open-source publication. Commercialization, serial production, certification, and medical/regulatory claims are not planned. | The SRS no longer treats production markets, regulatory claims, or a production BOM as release blockers. |
 | DEC-022 | The current milestone is a standalone PoC focused on sensor drivers, acquisition/assessment algorithms, local presentation, and settings. External services and optional integrations can wait. | MQTT, Home Assistant, weather, OTA distribution, backup battery, and trend/history features are post-PoC and do not block implementation of the local core. The active implementation order is refined by `DEC-041`. |
-| DEC-023 | The display available during early planning was considered temporary and replaceable. | Superseded for the active reference profile by `DEC-041`; no display module is currently selected. |
+| DEC-023 | The display available during early planning was considered temporary and replaceable. | Superseded first by `DEC-041` and now by the explicit selection in `DEC-184`. |
 | DEC-024 | All available SCD30, SCD41, SPS30, BME280/BMP280, and SGP30 hardware may be used for driver development and testing. The project should support accessible alternatives, while profiles may disable older or inferior choices later. | There is no single production BOM. The supported-driver matrix is intentionally broader than any one assembled station, and development may exercise competing sources. |
 | DEC-025 | The PoC is not throwaway Arduino-style firmware: it must establish maintainable component boundaries, contracts, and tests suitable for continued open-source development. | Bring-up shortcuts must not bypass the driver/data architecture, and implementation tasks require tests and requirement-linked handoff. |
 | DEC-026 | The proposed initial UI hierarchy is accepted for PoC and will be detailed later: summary attention, dominant factor, per-domain cards, separate diagnostics, and evaluator-owned action text. | The main screen is not a flat number grid or an unsupported universal indoor AQI; environmental state and sensor/data health remain separate. |
@@ -84,15 +84,15 @@ Keep unresolved proposals with the open questions.
 | DEC-028 | The initially considered temporary PoC display was a 3.5-inch 480 × 320 SPI module with integrated touch. | Superseded by `DEC-041`; this hardware is not part of the active reference profile and creates no current implementation requirement. |
 | DEC-029 | PoC sensors share one I2C bus, are connected before power-up, and do not require hot-plug or multiple instances of the same sensor model. | Multiplexers and per-sensor power switching are out of PoC; different supported sensor models may coexist when electrically compatible. |
 | DEC-030 | The physical PoC is an open breadboard/development-bench assembly. The pictured ESP32-S3 Super Mini is only an optional experimental board. | No enclosure-specific accuracy or environmental rating is claimed, and the Super Mini does not create a second required build/test profile. |
-| DEC-031 | The touch controller on the initially considered display module was identified during planning. | Superseded by `DEC-041`; no touch controller is selected for the active reference profile. |
+| DEC-031 | The touch controller on the initially considered display module was identified during planning. | Superseded first by `DEC-041`; the current controller is selected in `DEC-184`. |
 | DEC-032 | The hardware physically available for the PoC is SCD41, SCD30, SPS30, SGP30, and a breakout marked/sold as BME280/BMP280. | The combined BME280/BMP280 driver shall positively identify the two products and expose humidity only for BME280; photography or breakout silkscreen is not sufficient identification. |
 | DEC-033 | The proposed project simplification is accepted: keep the normative SRS PoC-only, preserve post-PoC work in a separate roadmap, and implement through early hardware and SCD41 walking skeletons with a host-testable core. | Post-PoC requirements/questions no longer inflate the active baseline. `DEC-041` makes the SCD41 path first and defers display/input work. |
 | DEC-034 | The accepted engineering direction is C++20 without exceptions/RTTI, monotonic internal time, a bounded diagnostic event ring, bounded steady-state structures, host fakes/tests, and reproducibly pinned dependencies. | These constraints live in `ENGINEERING_BASELINE.md`; metric freshness does not depend on wall-clock synchronization and dependency/tool commands must be proven by the scaffold. |
-| DEC-035 | The future UI shall use an established embedded GUI/runtime stack rather than a custom widget framework; visual code generation may assist authoring but shall not own product logic or become a build dependency. | No UI runtime is selected for the active headless profile. Lopaka may later be used only as optional reviewed code generation. PlatformIO versus native `idf.py` was resolved separately by `DEC-036`. |
+| DEC-035 | The future UI shall use an established embedded GUI/runtime stack rather than a custom widget framework; visual code generation may assist authoring but shall not own product logic or become a build dependency. | Runtime selection was intentionally deferred here and is now resolved by `DEC-184`. PlatformIO versus native `idf.py` was resolved separately by `DEC-036`. |
 | DEC-036 | Native ESP-IDF `idf.py` pinned to v6.0.2 is the sole canonical build/test frontend for the first scaffold. | The repository has one CMake/component-manager configuration and dependency graph. PlatformIO is not added unless a later explicit decision replaces or proves equivalence with the canonical workflow. |
 | DEC-037 | The PoC carrier is the board marked AI-S3, identified by the owner as an ESP32-S3-DevKitC-1-compatible design with matching header pinout. | The single reference profile may use the AI-S3/DevKitC-1 header layout, but AI-S3-specific schematic connections and conflicting published pin labels must be verified before assigning affected GPIOs. |
 | DEC-040 | The AI-S3 native ESP32-S3 USB connector is the PoC development and recovery path; the CH343P connector is optional. | Native USB successfully flashed, monitored, and restored the board after an interrupted CH343P attempt. PoC acceptance does not depend on resolving the CH343P upload-stub failure. |
-| DEC-041 | The active PoC implementation order is sensor-first and headless. No display or input module is selected for the current reference profile; bounded UART diagnostics are accepted as the temporary sensor bring-up surface. | Start with an SCD41 hardware-confidence slice and keep presentation behind replaceable contracts. Display/input hardware, wiring, runtime, and acceptance tests are selected later before any implementation work. |
+| DEC-041 | The active PoC implementation order is sensor-first and headless. No display or input module is selected for the current reference profile; bounded UART diagnostics are accepted as the temporary sensor bring-up surface. | This historical implementation-order decision is superseded for current display work by `DEC-184`; presentation remains behind replaceable contracts. |
 | DEC-042 | The initial SCD41 product profile uses standard periodic measurement, one-second readiness checks, five-second updates, a 120-second degraded `warming_up` period after the first accepted frame, a 15-second freshness limit, recovery after three consecutive acquisition errors with 1/5/30-second delays, `failed` after three unsuccessful recovery cycles, and a safe five-minute re-probe rate. No hardware power-cycle or user cadence setting is required. The initial driver leaves ASC unchanged and performs no calibration, compensation-setting, or persistent sensor writes. | The hardware-confidence diagnostic can be replaced by a testable product state machine without inventing timing or quality behavior. A successful recovery repeats initialization and warm-up; failed acquisitions do not overwrite the last accepted metric. SCD41 maintenance/configuration beyond read-only ASC diagnostics remains a later decision. |
 | DEC-043 | Sensor extensibility is based on two project-owned, versioned C++ contracts: a statically registered `ISensorDriverProvider` for safe matching/creation and an `ISensorDriver` runtime interface for identity, lifecycle, capabilities, scheduling, acquisition, health, diagnostics, maintenance, and shutdown. Dependencies are injected through project interfaces and all outputs use common bounded types. | A new driver can be added without concrete-sensor changes in discovery orchestration, scheduling, aggregation, evaluation, or presentation. Drivers do not own hidden background tasks or expose ESP-IDF/vendor types, and every implementation must pass a reusable conformance suite. |
 | DEC-044 | Source selection is a simple fixed per-capability ranking. The aggregator first excludes sources without a current usable metric or with a failed/unavailable driver, then selects the preferred tier; `degraded` remains usable and does not lower rank. Coexisting sources are strictly ordered, fallback and return to a recovered earlier-tier source occur on the next eligible metric, and PoC performs no averaging, fusion, dynamic reliability score, or user override. | `DEC-166` moves authorship out of drivers and removes stable numeric values without changing eligibility or fallback. `DEC-062` permits the selected canonical value to be supplied through a declared manufacturer-supported driver input, but input application never changes this selection policy. `Q-DATA-003` and `Q-DATA-004` are closed. |
@@ -228,6 +228,43 @@ Keep unresolved proposals with the open questions.
 | DEC-176 | Expert profile checkboxes control factor participation, not recommendation-only muting. `none` in the compact fixed action table excludes both assessment and advice; the only other valid value includes the factor with its factory-compatible action. Exclusions never hide canonical measurements, history, compensation, or hardware health. Open-Meteo hourly data uses an explicit six-point UTC range beginning at the next whole hour after refresh start. | Prevent contradictory `FAIR` plus `No action needed`, preserve independent high/low and PM/VOC fallback semantics, avoid duplicate enablement storage, and keep weather tiles stable and future-facing between refreshes. |
 | DEC-177 | Keep profile identity/modification/exclusion metadata available through diagnostics and configuration, but do not announce a custom profile on Web Status. Omit the recommendation panel when the available assessment has action `none`; retain real advice, loading/unavailable feedback, and independent system-health warnings. | Owner-requested reduction of Status-page noise. This supersedes only `DEC-176`'s disclosure placement, not factor participation, API data, assessment, or hardware-health behavior. |
 | DEC-178 | Allow only explicit expert CO2 ASC/FRC and SCD4x full sensor reset under `MAINT-012`, preserving sensor-owned settings and using fake-only mutation validation. | Readback, persistence, and rollback differ by manufacturer; the detail below supersedes `DEC-168` for this narrow surface without adding periodic NVS writes or a calibration backup framework. |
+
+### Removable-storage power-fault isolation (`DEC-183`)
+
+The owner accepts a current-limited, hardware-default-off high-side power boundary for the selected display/removable-
+storage domain. The Waveshare 29318 module shares its internal 3.3 V rail with the card slot and exposes no separate
+card supply, so the final carrier may switch the whole module: loss of local presentation is preferable to a card fault
+browning out acquisition, networking, RTC, or the MCU. Hardware-inactive chip selects and non-driving MCU pins prevent
+back-power before the rail is valid. Exact switch/eFuse, limit, capacitance, discharge, and fault/PG wiring remain
+`Q-HW-015` until valid-card startup and peak current are measured. A legacy card that failed low-level initialization,
+heated, and disturbed the display is incident evidence for isolation, not a load-limit specification or reusable fault
+fixture. A second valid card completed read-only SDSPI initialization and sector-zero access on the same wiring.
+
+### Final-display UI toolchain (`DEC-184`)
+
+The owner selects the positively verified Waveshare 29318 in landscape 480 by 320 orientation as the maintained local
+display/input target and selects pinned LVGL 9 behind project display/input/screen-model boundaries. Target integration
+uses the official `espressif/esp_lvgl_port` with the already verified ST7796S and FT6336U adapters. An exact-resolution
+SDL simulator compiles the same screen/component sources and is the ordinary fast layout and input workbench; physical
+`TEST-026` acceptance remains mandatory. This supersedes the former unselected-hardware/runtime statements in
+`HW-020`, `HW-023`, and the engineering baseline without accepting the failed renderer experiment as evidence.
+
+The UI uses stock LVGL widgets, layout, style, and event facilities plus a small Enenra semantic composition set such
+as status, metric, chart, navigation, and hardware-alert components. It does not create a custom widget/event framework
+or a browser runtime on the MCU. Existing human-readable design tokens and source assets generate both Web and display
+constants/assets reproducibly; opaque hand-maintained binary arrays are not authoritative source. EEZ Studio may be
+evaluated as an optional authoring aid, but its availability cannot be required for ordinary builds and generated code
+receives the same review as handwritten code. LVGL Pro Editor is rejected as the maintained baseline because its
+commercial-use and free-CLI limits do not fit an open reproducible workflow.
+
+The first implementation slice proves one shared stock-object tree in the exact-resolution SDL fixture and on the
+physical target. It uses two 480 by 20 RGB565 DMA-capable PSRAM buffers (38,400 payload bytes), places LVGL's 65,536-byte
+built-in allocator pool in external BSS, and retains 2,368 of the 6,144 GUI-task stack bytes after repeated input. The
+first observed partial flush took 569 us at the deliberately conservative 20 MHz SPI clock. The ordinary image is
+1,695,904 bytes, 265,712 bytes above the pre-LVGL ordinary image and within `NFR-008`. This resolves only Slice 1 staging;
+`Q-HW-002` remains open for product-page caches/assets and final connected reserve evidence. Exact layout, palette,
+typography, icons, brightness defaults, and screen-off behavior remain `Q-UI-001`, `Q-UI-003`, and `Q-UI-006` rather
+than becoming accidental consequences of the runtime choice.
 
 ### Connected audit correction boundaries (`DEC-182`)
 
@@ -416,7 +453,7 @@ starts when the response completes; an hour crossing during transfer does not si
 
 The discussions have not yet established:
 
-- future display/input hardware, wiring, UI runtime, and interaction details;
+- exact display layout/artwork/settings, buffer placement, and interaction acceptance;
 - exact polling, warm-up, stale, retry, calibration, runtime-compensation timing/ranges/conversion, or accuracy requirements for the remaining sensors, plus later SCD41 maintenance/configuration behavior;
 - MQTT topics, payload encoding, QoS, retain, and command contract;
 - manual wall-clock synchronization operation surface;

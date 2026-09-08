@@ -427,9 +427,15 @@ measured decision, hash/license review, and the full repository gate.
   formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
   It is nevertheless the sole current-state input of presentation; presentation does not poll or merge
   the owning upstream stages independently.
-- No final display, input controller, GUI runtime, orientation, or framebuffer policy is selected. The
-  temporary 128x64 SSD1306-compatible development output is a build-selected fixed-summary adapter and
-  does not settle those product decisions.
+- Waveshare 29318 in landscape 480x320 orientation is the selected local display/touch target. LVGL 9 behind
+  project display/input/screen-model boundaries is the selected GUI runtime, with official `esp_lvgl_port` on
+  ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
+  code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
+  hardware profiles, wiring, and evidence. The first render-path slice uses a CPU1/priority-4 GUI task with a
+  6,144-byte internal stack, two 20-line RGB565 DMA buffers in PSRAM (38,400 bytes total), and LVGL's fixed
+  65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
+  renderer-state placement remain measured target work under `Q-HW-002`. The
+  temporary 128x64 SSD1306-compatible development output stays a separate fixed-summary adapter.
 - Product current-state output adapters are build-selected `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
@@ -640,8 +646,16 @@ measured decision, hash/license review, and the full repository gate.
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
   as current and fallback data cannot suppress accepted-device health faults.
 - USB/UART diagnostics are a temporary hardware-development surface, not the final local UI and not a substitute for presentation contracts.
-- A future UI shall keep display, input, and screen-model boundaries replaceable and shall select an established embedded GUI/runtime stack only after the target hardware is known.
-- Lopaka may be used as an optional LVGL authoring/code-generation aid. Generated code is reviewed and checked in like handwritten code, contains no product/evaluator logic, and is not required to build the firmware. The original Lopaka design source shall be checked in if it becomes part of the maintained workflow.
+- The UI keeps display, input, and screen-model boundaries replaceable. It uses stock LVGL widgets, layout,
+  styling and event facilities plus only a small project semantic component set; it shall not grow a second
+  widget/event/layout framework or put product/evaluator rules into generated GUI code.
+- The repository stores human-readable token, font, icon, image, and optional visual-authoring sources and
+  reproducibly generates compiler input. Opaque hand-maintained binary arrays are prohibited. The SDL simulator
+  and target consume the same screen/component sources and exact 480x320 geometry.
+- EEZ Studio may be used as an optional LVGL visual-authoring aid. Its project source and reviewed generated source
+  are checked in only if adopted; EEZ is never required for an ordinary firmware/simulator build or authoritative
+  over project contracts. LVGL Pro Editor is not the maintained baseline because its commercial-use/free-CLI terms
+  do not fit the open reproducible workflow. Lopaka is no longer the planned LVGL authoring path.
 
 ## Dependencies and reproducibility
 
@@ -863,4 +877,8 @@ A later proposal to add PlatformIO must be a separate decision and demonstrate t
 - [ESP-IDF build-system and dependency-lock behavior](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/build-system.html)
 - [PlatformIO ESP-IDF framework mapping](https://docs.platformio.org/en/latest/frameworks/espidf.html)
 - [PlatformIO Espressif32 releases](https://github.com/platformio/platform-espressif32/releases)
-- [Lopaka supported platforms and LVGL status](https://lopaka.app/pages/docs/platforms)
+- [LVGL SDL simulator integration](https://docs.lvgl.io/master/integration/pc/sdl.html)
+- [Espressif `esp_lvgl_port` component](https://components.espressif.com/components/espressif/esp_lvgl_port)
+- [LVGL Open license](https://lvgl.io/docs/open/introduction/license)
+- [EEZ Studio](https://github.com/eez-open/studio)
+- [LVGL Pro Editor license](https://lvgl.io/docs/pro/editor/license)

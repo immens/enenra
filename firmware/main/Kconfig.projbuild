@@ -44,7 +44,7 @@ menu "Indoor environment station"
         help
             Compile the fixed close-range StationModel summary and U8g2
             renderer for the temporary four-pin SSD1306-compatible OLED.
-            This output is independent of the final display selection.
+            This output is independent of the primary display selection.
 
     config ENENRA_SSD1306_CONTRAST
         int "SSD1306 contrast"

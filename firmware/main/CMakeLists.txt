@@ -1,13 +1,15 @@
-set(main_source_directories "." "platform" "station")
+set(main_source_directories "." "platform" "platform/display" "station")
 set(main_excluded_sources)
 if(NOT CONFIG_ENENRA_OUTPUT_SSD1306)
     list(APPEND main_excluded_sources "platform/ssd1306_u8g2.cpp")
 endif()
 set(main_required_components
-    absolute_humidity enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sgp4x sht4x sps30 ssd1306_summary esp_app_format
-    esp_driver_gpio esp_driver_i2c esp_hw_support esp_psram esp_system esp_timer freertos log network_service nvs_flash
-    diagnostics mqtt_adapter mqtt_telemetry owner_auth trend_history web_status network web
-    system_location system_time weather_service esp_http_client veml7700
+    absolute_humidity display enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sgp4x sht4x sps30
+    ssd1306_summary esp_app_format esp_driver_gpio esp_driver_i2c esp_driver_sdspi esp_driver_spi
+    esp_hw_support esp_lcd_st7796 esp_lcd_touch_ft6336u esp_lvgl_port esp_psram esp_system esp_timer freertos log
+    lvgl
+    network_service nvs_flash sdmmc diagnostics mqtt_adapter mqtt_telemetry owner_auth trend_history web_status
+    network web system_location system_time weather_service esp_http_client veml7700
 )
 
 idf_component_register(

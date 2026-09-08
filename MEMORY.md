@@ -39,8 +39,9 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
 - The equivalent ESP32-S3 I2C controllers have fixed roles: I2C0 owns the GPIO5/GPIO6 sensor bus; I2C1 is
   the GPIO15/GPIO7 local-system bus for the ordered DS3231-family RTC and compatible future touch/light
   endpoints. RTC uses 100 kHz; a 400 kHz endpoint still requires populated-bus electrical acceptance.
-- Display/input is not accepted; Waveshare 29318 is only a candidate and its example GPIO6 backlight conflicts
-  with sensor SCL. Product 29318 is a standalone LCD/touch peripheral module without an integrated MCU.
+- Waveshare 29318 LCD, touch, and read-only microSD pass bring-up. LVGL 9, official `esp_lvgl_port`, and a 480x320 SDL
+  simulator are selected; layout/artwork and buffer placement remain open. The future carrier
+  must current-limit/default-off its shared display/card power domain; GPIO6 still belongs to sensor SCL.
 - RTC is a system peripheral, not sensor inventory. Its driver owns format/status validation and normalized
   UTC; common wall time knows no device registers or NVS trust marker. Physical module acceptance remains
   `Q-HW-014`, and monotonic scheduling stays independent.
@@ -110,8 +111,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   fallback readers, legacy aliases, migration paths, or obsolete compatibility branches for development data.
 - Inventory uses two complete CRC/schema/length/generation records in `enenra_data`, without an authoritative
   active-slot marker. First absence enrolls discovered compiled devices; damaged storage never re-enrolls.
-- Presentation requires main, detail, and system/diagnostics groups for room viewers and technical owners,
-  but no final display/input is selected. Outputs may omit unsupported detail but cannot contradict shared
+- Presentation requires main, detail, and system/diagnostics groups for room viewers and technical owners.
+  Waveshare 29318 is the selected display/input target. Outputs may omit unsupported detail but cannot contradict shared
   environment/health/action state. RGB and Web are mandatory subscribers; OLED and sensor drivers remain
   build-selectable, and output-specific behavior stays adapter-owned.
 
