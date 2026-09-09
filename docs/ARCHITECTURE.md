@@ -650,17 +650,25 @@ linked into the disabled image.
 ### Primary display runtime
 
 The mandatory `firmware/presentation/display` component owns the platform-neutral LVGL object tree under
-the concise `DisplayUi` name. The exact 480 by 320 SDL workbench compiles that same source and generated
+the concise `DisplayUi` name. The exact portrait 320 by 480 SDL workbench compiles that same source and generated
 design-token header, so it is the ordinary fast render/input fixture rather than a second UI implementation.
-The current first slice intentionally contains only one stock interactive object and no `StationModel`
-projection or product page.
+`EnvironmentSummarySelector` first reduces one complete `StationSnapshot` to presentation alternatives without
+changing canonical-source selection: measured CO2 precedes eCO2, VOC Index precedes tVOC, while PM2.5/PM10, NOx,
+temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
+containing overall condition, exceptional factor/action/device-health text, four semantic cards, and at most 36
+existing five-minute trend points per supported series. It creates no history, threshold, or product identity field.
+The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
 FT6336U system-I2C touch controller, shared microSD probe, backlight GPIO, LVGL port, and verified
 orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 6,144-byte internal
-stack. Two 480 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
+stack. Two 320 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
 65,536-byte built-in allocator pool is linked into external BSS. No full framebuffer exists in this slice.
-The adapter turns the backlight on only after the UI tree and one-shot runtime observation are created.
+The station task projects into external fixed storage after history ingestion at most four times per second, suppresses
+an unchanged result, and overwrites one depth-one static queue; the GUI task copies only the latest complete view.
+Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
+station-owned mutation against HTTP reads. The adapter turns the backlight on only after the UI tree and one-shot
+runtime observation are created.
 
 Recurring touch reads stay in the LVGL task and occur only while the active-low touch interrupt is asserted.
 The project-owned input callback converts transient I2C failures into bounded diagnostics instead of using
@@ -674,9 +682,9 @@ The maintained target follows [DEC-175](DECISIONS.md#dual-core-task-placement-de
 [DEC-179](DECISIONS.md#weather-transport-isolation-dec-179): the existing FreeRTOS main task owns the
 station lifecycle on CPU1 at priority 6; HTTP/MQTT/TCP-IP execute on CPU0 with their accepted priorities.
 Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
-The selected LVGL GUI is one separate instantiated CPU1/4 consumer. The first render-path slice does not yet
-receive `StationModel`; subsequent pages receive complete bounded snapshots and return commands to the existing
-owning services, never rendering inside station publication.
+The selected LVGL GUI is one separate instantiated CPU1/4 consumer. It receives a bounded latest-only display view
+projected from complete `StationModel` generations; subsequent pages return commands to the existing owning services,
+never performing display I/O or rendering inside station publication.
 RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
 
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's

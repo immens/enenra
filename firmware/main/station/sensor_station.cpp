@@ -1896,6 +1896,7 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   web::publish_driver_input_diagnostics(nullptr);
   web::publish_maintenance_diagnostics(nullptr);
   runtime.rgb_output.publish(nullptr, now_ms);
+  runtime.display.publish(nullptr, now_ms, nullptr);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
   runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
@@ -3019,6 +3020,7 @@ void run_sensor_station() noexcept {
       runtime.station_model.invalidate();
       web::publish_status(nullptr);
       runtime.rgb_output.publish(nullptr, now_ms);
+      runtime.display.publish(nullptr, now_ms, nullptr);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
       runtime.ssd1306_output.publish(nullptr, now_ms);
 #endif
@@ -3064,6 +3066,7 @@ void run_sensor_station() noexcept {
     }
     web::publish_status(runtime.station_model.current());
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
+    runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
     runtime.ssd1306_output.publish(runtime.station_model.current(), now_ms);
 #endif

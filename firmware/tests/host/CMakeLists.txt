@@ -130,6 +130,29 @@ target_include_directories(rgb_status_host PUBLIC
 target_link_libraries(rgb_status_host PUBLIC enenra_core_host)
 enenra_configure_host_target(rgb_status_host)
 
+file(GLOB environment_summary_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/environment_summary/environment_summary/*.cpp"
+)
+add_library(environment_summary_host STATIC ${environment_summary_sources})
+target_include_directories(environment_summary_host PUBLIC
+    ../../presentation/environment_summary/include
+)
+target_link_libraries(environment_summary_host PUBLIC enenra_core_host)
+enenra_configure_host_target(environment_summary_host)
+
+add_library(display_main_host STATIC
+    ../../presentation/display/display/display_main_projector.cpp
+)
+target_include_directories(display_main_host PUBLIC
+    ../../presentation/display/include
+)
+target_link_libraries(display_main_host PUBLIC
+    enenra_core_host
+    environment_summary_host
+    trend_history_host
+)
+enenra_configure_host_target(display_main_host)
+
 file(GLOB ssd1306_summary_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_summary/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_bootstrap/*.cpp"
@@ -317,6 +340,8 @@ enenra_configure_host_target(sps30_host)
 add_subdirectory(core)
 add_subdirectory(main/station)
 add_subdirectory(presentation/rgb_status)
+add_subdirectory(presentation/environment_summary)
+add_subdirectory(presentation/display)
 add_subdirectory(presentation/ssd1306_summary)
 add_subdirectory(presentation/mqtt_telemetry)
 add_subdirectory(services/network_service)

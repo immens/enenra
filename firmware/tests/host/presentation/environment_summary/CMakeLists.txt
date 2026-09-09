@@ -1,0 +1,4 @@
+add_executable(environment_summary_test environment_summary_test.cpp)
+target_link_libraries(environment_summary_test PRIVATE environment_summary_host enenra_doctest_main)
+enenra_configure_host_target(environment_summary_test)
+add_test(NAME environment_summary_test COMMAND environment_summary_test)

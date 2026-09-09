@@ -1,0 +1,4 @@
+add_executable(display_main_projector_test display_main_projector_test.cpp)
+target_link_libraries(display_main_projector_test PRIVATE display_main_host enenra_doctest_main)
+enenra_configure_host_target(display_main_projector_test)
+add_test(NAME display_main_projector_test COMMAND display_main_projector_test)

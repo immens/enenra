@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.111 |
+| Version | 0.112 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -228,7 +228,7 @@ canonical or derived metric
 
 | ID | Requirement |
 |---|---|
-| HW-020 | The maintained local-display target shall be the Waveshare 3.5-inch Capacitive Touch LCD module, product 29318, in landscape 480 by 320 orientation, using its ST7796S SPI display controller and FT6336U I2C touch controller. Its integrated microSD slot shares the display SPI bus. Positive LCD, four-corner touch, and read-only card access establish the hardware path but do not establish the final GUI, buffer placement, artwork, interaction, or assembled-product acceptance. The temporary SSD1306-compatible output in `HW-027` remains an independent development adapter. |
+| HW-020 | The maintained local-display target shall be the Waveshare 3.5-inch Capacitive Touch LCD module, product 29318, in portrait 320 by 480 orientation, using its ST7796S SPI display controller and FT6336U I2C touch controller. Its integrated microSD slot shares the display SPI bus. Positive LCD, four-corner touch, and read-only card access establish the hardware path but do not establish the final GUI, buffer placement, artwork, interaction, or assembled-product acceptance. The temporary SSD1306-compatible output in `HW-027` remains an independent development adapter. |
 | HW-021 | A later display implementation shall be replaceable through explicit display/input interfaces; application screens shall not depend directly on controller commands or board GPIO assignments. |
 | HW-022 | Sensor-driver and pipeline bring-up acceptance shall use bounded serial diagnostics and shall not depend on display or touch availability. |
 | HW-023 | The selected display/input module shall remain explicit in the board profile, SRS, and hardware acceptance plan. Replacing it requires a new controller, wiring, resource, interaction, and physical-acceptance decision rather than a presentation-layer alias. |
@@ -819,6 +819,7 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 | UI-035 | Every visible temporary-OLED row shall contain exactly 25 ASCII columns. The pinned fixed-width `5x7` font advances five pixels, so 25 complete cells use 125 of the 128 horizontal pixels; the target adapter shall verify this font metric during initialization. Row 1 shall alternate the overall condition token and a compact display-specific token for a non-`none` `primary_action`, while keeping the operational/accepted device count and worst device symbol right-aligned. Its device symbols `+`, `.`, `^`, and `!` shall mean all accepted devices operational, ordinary detection/wait, initialization/warm-up, and a degraded/failed/unavailable/manufacturer-fault device respectively. Row 2 shall show the complete default English action text from `AQI-018`, except that such a faulty device shall replace it with that device's model and reason. Row 3 shall remain blank. Rows 4 through 8 shall show up to five expected metrics as fixed-position `attention`, label, right-aligned `IIIIIIII.FF` value, unit, and quality symbol. The attention and label columns shall retain their original positions; the recovered width shall expand the numeric field from seven to eleven characters and shift its decimal anchor, unit, and quality symbol four columns right. `>` means the evaluator reports a non-good current condition for that metric/domain; the final metric symbols `+`, `.`, `^`, and `-` mean valid, temporarily pending/degraded, required warm-up/window, and invalid/stale/unavailable/error respectively. Device, environmental-attention, and metric-quality meanings shall remain independent. Metric rows shall rank by current evaluator severity, then dominant factor, then the stable tie order PM, CO2, TVOC, relative humidity, temperature, pressure; presentation shall not recreate evaluator thresholds. The PM row shall show PM10 when `particulate_condition.factor=pm10`, otherwise PM2.5, falling back to the one present input. |
 | UI-036 | The temporary OLED shall show the overall header phase first and alternate overall/action phases every four seconds only while `primary_action` is non-`none`. A row-2 message of at most 25 characters shall remain static; a longer message shall hold each endpoint for 1.5 seconds and advance by one character every 500 ms. Ordinary metric-value publication shall not restart either phase. The adapter shall retain only bounded display-local value state, service deadlines through the existing station loop, skip unchanged physical frames, and create no private task, queue, dynamically allocated storage, or upstream timing state. |
 | UI-037 | The local system/diagnostics screen shall include a secret-free network-status projection. It shall distinguish no configured station profile with captive access available, captive-only operation, station connection trial, connected station operation, temporary reconnect/degraded operation, AP+STA handover, and a typed network failure. When applicable it shall show bounded non-secret identity/address context such as the configured SSID, `enenra-XXXXXX.local` hostname, and current IPv4 address, plus a suitable recovery/configuration action. It shall never show a station passphrase, owner credential/verifier, or captive passphrase on the ordinary status surface; the volatile captive passphrase remains owned only by the dedicated bootstrap/recovery presentation required by `NET-007`. Exact layout, icons, abbreviations, and signal-strength presentation remain display-specific work under `Q-UI-001`/`Q-UI-003`. |
+| UI-038 | The portrait primary summary shall omit persistent product/station branding and other normal-state labels that do not help a glance decision. It shall retain overall Room condition, a non-`none` dominant factor/action, persistent hardware fault, and four compact semantic groups: measured CO2 with honestly labelled eCO2 fallback; paired PM2.5/PM10; preferred current VOC Index with honestly labelled tVOC fallback plus independent NOx Index; and paired temperature/relative humidity comfort. Normal `GOOD`/`LIVE`, absent action, and healthy hardware need not consume visible space. Each available CO2, PM, or gas series supported by the volatile history shall use only a bounded recent suffix of existing five-minute aggregates, preserving gaps and limited-accuracy evidence without creating another history, conversion, threshold, or persistence path. Independent new pollutants shall be added explicitly rather than hidden inside an unrelated fallback chain. |
 
 ## 9. Configuration and persistence
 
@@ -1452,6 +1453,11 @@ browning out the station. Exact component/current sizing remains `Q-HW-015` pend
 Revision note (2026-09-08): version 0.111 / `DEC-184` records the positively verified Waveshare 29318 as the
 maintained local-display target and selects LVGL 9 plus the official target port and an SDL host workbench as the
 implementation toolchain. Exact artwork/layout, display settings, and bounded buffer placement remain open.
+
+Revision note (2026-09-09): version 0.112 changes the maintained target to portrait 320 by 480 and adds `UI-038` /
+`DEC-185`: the primary summary uses four semantic groups, explicit equivalent-metric fallback, existing volatile
+history, and omission of persistent branding and redundant normal-state labels. Exact artwork and later pages remain
+open.
 
 ## 16. Release baseline and traceability
 

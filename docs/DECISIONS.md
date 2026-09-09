@@ -242,7 +242,7 @@ fixture. A second valid card completed read-only SDSPI initialization and sector
 
 ### Final-display UI toolchain (`DEC-184`)
 
-The owner selects the positively verified Waveshare 29318 in landscape 480 by 320 orientation as the maintained local
+The owner selects the positively verified Waveshare 29318 in portrait 320 by 480 orientation as the maintained local
 display/input target and selects pinned LVGL 9 behind project display/input/screen-model boundaries. Target integration
 uses the official `espressif/esp_lvgl_port` with the already verified ST7796S and FT6336U adapters. An exact-resolution
 SDL simulator compiles the same screen/component sources and is the ordinary fast layout and input workbench; physical
@@ -257,14 +257,36 @@ evaluated as an optional authoring aid, but its availability cannot be required 
 receives the same review as handwritten code. LVGL Pro Editor is rejected as the maintained baseline because its
 commercial-use and free-CLI limits do not fit an open reproducible workflow.
 
-The first implementation slice proves one shared stock-object tree in the exact-resolution SDL fixture and on the
-physical target. It uses two 480 by 20 RGB565 DMA-capable PSRAM buffers (38,400 payload bytes), places LVGL's 65,536-byte
+The first build tested the same LVGL widget tree in a landscape bring-up fixture and on the
+physical target. The maintained portrait runtime uses two 320 by 20 RGB565 DMA-capable PSRAM buffers (25,600 payload bytes), places LVGL's 65,536-byte
 built-in allocator pool in external BSS, and retains 2,368 of the 6,144 GUI-task stack bytes after repeated input. The
-first observed partial flush took 569 us at the deliberately conservative 20 MHz SPI clock. The ordinary image is
+first observed partial flush took 569 us at the deliberately conservative 20 MHz SPI clock. The maintained adapter
+then adopted the exact Waveshare mode-3/vendor-init sequence, removed the redundant panel and touch transforms, and
+passed direct four-corner touch plus physical rendering at the separately introduced 40 MHz module-reference clock.
+The ordinary image is
 1,695,904 bytes, 265,712 bytes above the pre-LVGL ordinary image and within `NFR-008`. This resolves only Slice 1 staging;
 `Q-HW-002` remains open for product-page caches/assets and final connected reserve evidence. Exact layout, palette,
 typography, icons, brightness defaults, and screen-off behavior remain `Q-UI-001`, `Q-UI-003`, and `Q-UI-006` rather
 than becoming accidental consequences of the runtime choice.
+
+### Primary display summary projection (`DEC-185`)
+
+The owner selects portrait 320 by 480 for the primary local screen and removes persistent Enenra/station branding from
+its space-constrained summary. The summary uses four semantic groups rather than listing every canonical metric: CO2
+with honestly labelled eCO2 fallback; paired PM2.5/PM10; preferred VOC Index with honestly labelled tVOC fallback and
+independent NOx Index; and paired temperature/relative humidity comfort. Independent future pollutants remain explicit
+group members or receive their own product decision; they are not silently made alternatives merely to fit the screen.
+Normal `GOOD`/`LIVE`, absent action, and healthy hardware are omitted while adverse evaluator state, data caveats, age,
+and persistent hardware fault remain visible.
+
+One allocation-free selector owns these presentation alternatives for reuse by local display and later Web summary
+work. It selects only among complete canonical `StationModel` values and never changes aggregation priority or source
+provenance. The physical display receives a latest-only fixed view through a depth-one queue. Background trends reuse
+at most the latest 36 existing five-minute history buckets (three hours); unsupported alternatives such as current
+eCO2 simply have no graph. Fixed per-capability presentation ranges normalize the sparklines, gaps remain gaps, and
+degraded bucket evidence changes trend tone without reclassifying Room condition. No second ring, flash write, raw
+sensor access, or display-owned threshold evaluation is introduced. Exact artwork and later detail/diagnostic pages
+remain under `Q-UI-001`/`Q-UI-003`.
 
 ### Connected audit correction boundaries (`DEC-182`)
 

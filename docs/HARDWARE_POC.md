@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | ESP-IDF v6.0.3 (`DEC-181`; earlier evidence retains its original SDK version) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | On-board RGB, temporary SSD1306-compatible OLED, and verified Waveshare 29318 LCD/touch/card hardware; final LVGL screens remain unimplemented |
+| Current presentation | On-board RGB, temporary SSD1306-compatible OLED, and verified Waveshare 29318 LCD/touch/card hardware; portrait LVGL main summary implemented, later pages pending |
 
 The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -122,6 +122,15 @@ factory-reset GPIO8 and RGB GPIO48. The only deliberate deviation from Waveshare
 | `TP_SCL` | GPIO7 | FT6336U on local-system I2C1 SCL |
 | `TP_INT` | GPIO17 | FT6336U interrupt, active low |
 | `TP_RST` | GPIO16 | FT6336U reset, active low |
+
+The LCD uses four-wire SPI mode 3. `LCD_DC` is low while sending a command and high while sending command parameters
+or RGB565 data. The official ST7796 component owns those transitions; the concrete board adapter supplies the
+Waveshare-specific initialization/gamma sequence through its supported vendor configuration rather than relying on
+the component's generic panel defaults. That sequence's display-function control establishes the module's native scan
+direction, so the maintained portrait transform uses no additional X/Y mirror. Electrical and initialization changes
+were accepted first at 20 MHz; the separately introduced maintained 40 MHz clock then passed physical rendering. It
+matches the Waveshare ESP32-S3 example and the ESP32-S3 GPIO-matrix timing boundary. The ST7796S controller datasheet's
+more conservative 66 ns minimum write cycle remains a reason not to infer headroom beyond the accepted module setup.
 
 The module exposes the same functions on two mutually alternative connectors. Pin numbers below are read
 from the official [module schematic](https://files.waveshare.com/wiki/3.5inch%20Capacitive%20Touch%20LCD/3.5inch_Capacitive_Touch_LCD_Schematic.pdf);
@@ -523,11 +532,12 @@ comparable 24-hour rate; further changes require an isolated transport/hardware 
 ## Selected presentation hardware and remaining work
 
 The [Waveshare product 29318](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
-(3.5-inch 480x320 landscape ST7796S with FT6336U touch) is the selected final display/input module after positive
+(3.5-inch ST7796S with FT6336U touch) is the selected final display/input module after positive
 LCD, touch, and read-only microSD bring-up. It is a standalone peripheral and does not contain an integrated MCU;
-the ESP32-S3 remains the controller. LVGL 9, official `esp_lvgl_port`, and an exact-resolution SDL simulator are
-selected under `DEC-184`; framebuffer/partial-buffer placement, product screens, interaction, and physical acceptance
-remain open. The connected 128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
+the ESP32-S3 remains the controller. The maintained product orientation is portrait 320 by 480. LVGL 9, official
+`esp_lvgl_port`, and an exact-resolution SDL simulator are selected under `DEC-184`; the bounded primary summary is
+implemented under `DEC-185`, while later pages, interaction, and full physical acceptance remain open. The connected
+128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
 official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
 place touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight

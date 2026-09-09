@@ -427,7 +427,7 @@ measured decision, hash/license review, and the full repository gate.
   formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
   It is nevertheless the sole current-state input of presentation; presentation does not poll or merge
   the owning upstream stages independently.
-- Waveshare 29318 in landscape 480x320 orientation is the selected local display/touch target. LVGL 9 behind
+- Waveshare 29318 in portrait 320x480 orientation is the selected local display/touch target. LVGL 9 behind
   project display/input/screen-model boundaries is the selected GUI runtime, with official `esp_lvgl_port` on
   ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
   code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
