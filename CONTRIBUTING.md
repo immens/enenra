@@ -159,6 +159,13 @@ release/sign-off work complete:
 ./tools/check.sh full
 ```
 
+`full` is the ordinary incremental handoff gate. For release/sign-off, a suspected stale build tree, or an explicit
+fresh-path audit, use the same entry point with cleanup:
+
+```sh
+./tools/check.sh full --clean
+```
+
 For documentation/plan/status-only changes, `quick` is sufficient unless the changed contract or task packet
 requires generated, target, dependency, or resource evidence. A focused check may accelerate iteration but
 does not replace the applicable final gate.
@@ -181,11 +188,12 @@ Metrics add elapsed time per stage and report how many child-output bytes the co
 instead of forwarding. They are workflow evidence, not a performance benchmark; compare similar hosts and
 profiles only.
 
-The full gate begins with `./tools/clean.sh`, then includes the normal and ASan/UBSan host profiles,
-formatting, embedded/context-policy checks, dependency-free Python tool regressions, Clang-Tidy, shell
-syntax, patch whitespace, byte-identical generated Web assets, the static sensor-driver integration
-contract, and fresh target profile checks.
-The focused profile command may reuse fingerprinted no-sensors exclusion evidence while iterating. Run
+The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
+dependency-free Python tool regressions, Clang-Tidy, shell syntax, patch whitespace, byte-identical generated Web
+assets, the incremental ordinary target, and the static sensor-driver integration contract. Protected-storage and
+inverse no-sensors/OLED targets rebuild only when their profile-sensitive fingerprint changes; otherwise validated
+evidence is reused. `full --clean` runs `./tools/clean.sh` first and forces the complete fresh path.
+Run
 `./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
 size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
 output; do not replace the complete handoff gate with an undocumented subset.
@@ -200,7 +208,7 @@ Direct host and ESP-IDF batch commands follow the same concise-output contract:
 Successful calls print one bounded summary; failures print a 120-line tail and preserve the complete log
 at the reported temporary path. Add `--verbose` to either wrapper to stream native output. `idf.sh`
 automatically streams interactive `monitor`, `menuconfig`, debugger, help, and version commands. Ordinary
-host checks are incremental; `check.sh full` provides the clean-build contract by running `clean.sh` first.
+host/target checks and `check.sh full` are incremental; `check.sh full --clean` is the one-command clean-build contract.
 
 The protected-storage profile compile-checks the protected project-NVS path but does not authorize or perform
 eFuse provisioning. Never add an automated key-generation/eFuse-write call to build, boot, test, flash,
@@ -212,10 +220,11 @@ persist credentials in explicitly reported plaintext project NVS in a local deve
 must not be described as providing at-rest protection or as a maintained release. `protected-storage` and
 `no-sensors` are verification profiles, not product variants.
 
-Run `./tools/check-protected-target.sh` after changing protected project-NVS code, its Kconfig/CMake or
-dependency boundary, and before release/sign-off. It is not required after documentation, host-only, or
-unrelated code changes. The default mode reconfigures and incrementally GCC-builds one protected-storage
-ESP32-S3 profile; use its `clean` mode only for release/sign-off or stale-profile diagnosis.
+Run `./tools/check-protected-target.sh` after changing protected project-NVS code, its Kconfig/CMake or dependency
+boundary, and before release/sign-off. Its default `auto` mode reuses validated evidence when the protected-profile
+fingerprint is unchanged and otherwise rebuilds incrementally. Use `incremental` to force that profile alone or
+`clean` only for release/sign-off or stale-profile diagnosis. It is not required after documentation, host-only, or
+unrelated code changes.
 
 Use `./tools/clean.sh` when build outputs alone must be discarded. It delegates recognized ESP-IDF trees
 to `idf.py fullclean`, invokes generated host CMake clean targets, and removes reproducible Web output.

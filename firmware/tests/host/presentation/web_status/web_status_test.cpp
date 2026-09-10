@@ -703,8 +703,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   core::PlatformDiagnosticsSnapshot snapshot{};
   CHECK(snapshot.build.project.assign("enenra"));
   CHECK(snapshot.build.version.assign("0.1.0-dev"));
-  CHECK(snapshot.build.compiled_date.assign("Aug 30 2026"));
-  CHECK(snapshot.build.compiled_time.assign("00:42:17"));
+  CHECK(snapshot.build.compiled_date.assign("2026-08-30"));
+  CHECK(snapshot.build.compiled_time.assign("00:42:17Z"));
   CHECK(snapshot.build.idf_version.assign("v6.0.2"));
   CHECK(snapshot.build.app_elf_sha256.assign(
       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
@@ -772,8 +772,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
            web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"uptime_ms\":123456") != std::string::npos);
   CHECK(capture.body.find("\"version\":\"0.1.0-dev\"") != std::string::npos);
-  CHECK(capture.body.find("\"compiled_date\":\"Aug 30 2026\"") != std::string::npos);
-  CHECK(capture.body.find("\"compiled_time\":\"00:42:17\"") != std::string::npos);
+  CHECK(capture.body.find("\"compiled_date\":\"2026-08-30\"") != std::string::npos);
+  CHECK(capture.body.find("\"compiled_time\":\"00:42:17Z\"") != std::string::npos);
   CHECK(capture.body.find("\"reset\":{\"reason\":\"brownout\",\"code\":9}") != std::string::npos);
   CHECK(capture.body.find("\"headroom_status\":\"healthy\"") != std::string::npos);
   CHECK(capture.body.find("\"used_percent\":25") != std::string::npos);

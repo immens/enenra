@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.112 |
+| Version | 0.113 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -235,7 +235,7 @@ canonical or derived metric
 | HW-024 | The AI-S3 PoC reference profile shall use the native ESP32-S3 USB connector for ESP-IDF flashing, serial monitoring, and ROM recovery. The CH343P USB-to-UART connector is an optional alternate path and is not required for PoC acceptance. |
 | HW-025 | The maintained AI-S3 PoC profile shall drive its single on-board WS2812B-compatible RGB pixel from GPIO48. The RGB output shall remain part of the mandatory product composition and shall be treated as the local product-status output defined by `UI-020`/`UI-025`, not as a debug-only indicator. GPIO47 shall not be used for that LED in the maintained profile. |
 | HW-026 | The maintained headless development profile shall configure the ESP-IDF console UART and serial monitor at 576000 baud so the complete bounded all-DEBUG stream does not make the diagnostic transport the primary bottleneck. Native USB Serial/JTAG monitoring is not throughput-limited by this UART baud setting. |
-| HW-027 | The current development profile shall optionally drive the connected four-pin SSD1306-compatible 128 by 64 monochrome OLED on local-system I2C1 GPIO15/GPIO7 at 400 kHz. The module marking `0x78` shall be treated as its 8-bit write address and `0x3C` as the 7-bit endpoint address. The output shall remain independently build-disableable; absence or failure of this development display shall be non-fatal, shall not enter environmental sensor discovery/inventory, and shall not change metric availability or device-health semantics. |
+| HW-027 | The connected four-pin SSD1306-compatible 128 by 64 monochrome OLED shall remain an optional, ordinary-profile-disabled development adapter on local-system I2C1 GPIO15/GPIO7 at 400 kHz. The module marking `0x78` shall be treated as its 8-bit write address and `0x3C` as the 7-bit endpoint address. A positive build flag shall include it when explicitly requested; absence or failure of this development display shall be non-fatal, shall not enter environmental sensor discovery/inventory, and shall not change metric availability or device-health semantics. |
 | HW-028 | The maintained AI-S3 profile shall reserve GPIO8 for a dedicated active-low project-data factory-reset input. The physical control shall connect GPIO8 momentarily to ground; the pinned ESP-IDF bootloader shall enable the internal pull-up while evaluating the input. GPIO8 shall not be reused by the selected display, touch, sensor/system buses, RGB, USB/UART, PSRAM, or debug interfaces in that profile. The three-second continuous-hold confirmation in `CFG-006` is the debounce contract; an external debounce capacitor is not required for the maintained development wiring. |
 | HW-029 | The final carrier shall power the selected removable-storage/display module through a dedicated current-limited high-side switch or eFuse whose hardware default is off. Because the selected Waveshare module does not expose a separate card supply, this boundary may isolate the complete display module. A shorted or failed card shall be allowed to make display, touch, and storage unavailable but shall not brown out or reset the MCU, environmental sensors, RTC, or network subsystem, exceed the upstream rail/connector rating, or be back-powered through SPI/control GPIOs while isolated. Chip selects shall have hardware-inactive defaults and MCU pins shall remain non-driving until the switched rail is valid. The exact device, current threshold, fault indication, discharge behavior, and downstream capacitance shall be selected from measured valid-display/backlight/touch/card startup and peak demand under `Q-HW-015`, not copied from the failed-card incident. |
 
@@ -1022,7 +1022,7 @@ waive the requirements below.
 
 | ID | Requirement |
 |---|---|
-| DIAG-001 | Diagnostics shall expose firmware/build identity, including the exact compiler-provided build date/time without inventing a timezone, plus reset reason, uptime, memory/resource status, storage status, current configuration version, and health of each enabled subsystem. Build date/time is image-identification evidence only and shall not establish wall-clock validity. |
+| DIAG-001 | Diagnostics shall expose firmware/build identity, including an exact dependency-aware UTC image timestamp as `YYYY-MM-DD` and `HH:MM:SSZ`, plus reset reason, uptime, memory/resource status, storage status, current configuration version, and health of each enabled subsystem. The timestamp shall change when an active image input or configured build graph produces a new image and shall remain stable for a true no-op incremental build. It is image-identification evidence only and shall not establish operational wall-clock validity. |
 | DIAG-002 | Every detected sensor shall expose identity, state, last successful measurement time, last error, retry count, and maintenance state where applicable. |
 | DIAG-003 | When enabled, diagnostics shall expose bounded Wi-Fi/IP, SNTP/RTC synchronization, Web, MQTT, weather-provider, authentication, and protected-storage health without exposing credentials, session secrets, provider tokens, or plaintext sensitive configuration. |
 | DIAG-004 | Logs shall include timestamp or monotonic time, severity, component, message/event ID, and bounded structured context. |
@@ -1458,6 +1458,10 @@ Revision note (2026-09-09): version 0.112 changes the maintained target to portr
 `DEC-185`: the primary summary uses four semantic groups, explicit equivalent-metric fallback, existing volatile
 history, and omission of persistent branding and redundant normal-state labels. Exact artwork and later pages remain
 open.
+
+Revision note (2026-09-10): version 0.113 / `DEC-186`--`DEC-187` replaces the incrementally stale compiler label with
+a dependency-aware UTC image timestamp, default-disables the temporary SSD1306 adapter, and makes ordinary/full
+development incremental while retaining fingerprinted inverse/protected and explicit clean validation.
 
 ## 16. Release baseline and traceability
 

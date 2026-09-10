@@ -319,7 +319,7 @@ The top-level members are:
 | Member | Fields and meaning |
 |---|---|
 | `uptime_ms` | Request-time monotonic uptime. |
-| `build` | Project/version, exact compiler-provided `compiled_date`/`compiled_time` strings with no inferred timezone, exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. Build time identifies the image and never establishes operational wall-clock validity. |
+| `build` | Project/version, dependency-aware UTC image `compiled_date` (`YYYY-MM-DD`) and `compiled_time` (`HH:MM:SSZ`), exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. The field names remain private-API compatibility labels; the values identify the image and never establish operational wall-clock validity. A true no-op incremental build retains the existing timestamp and image. |
 | `platform` | Fixed ESP32-S3 target, core count, silicon revision, configured CPU clock, and symbolic plus native numeric reset reason. |
 | `resources.internal_heap`, `resources.psram` | Presence, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages, and `healthy`/`degraded` headroom against the accepted 25% reserve. An absent PSRAM pool is explicit `not_present`; core correctness does not depend on it. |
 | `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |

@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | ESP-IDF v6.0.3 (`DEC-181`; earlier evidence retains its original SDK version) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | On-board RGB, temporary SSD1306-compatible OLED, and verified Waveshare 29318 LCD/touch/card hardware; portrait LVGL main summary implemented, later pages pending |
+| Current presentation | On-board RGB and verified Waveshare 29318 LCD/touch/card hardware; portrait LVGL main summary implemented, later pages pending; the connected SSD1306-compatible OLED is an explicit default-disabled development adapter |
 
 The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -46,7 +46,7 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with the temporary SSD1306 and positively identified VEML7700; RTC remains pending physical acceptance |
+| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with display touch and positively identified VEML7700; the connected temporary SSD1306 is ordinary-profile-disabled, and RTC remains pending physical acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -80,7 +80,7 @@ pull-up/capacitance profile support that rate.
 | I2C1 SCL | `7` | GPIO7 | Active temporary-OLED/local-system SCL |
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
-| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Active only with `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
+| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Default-disabled; active only with explicit `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
 | VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback, and current ALS acquisition verified on 2026-09-03; no automatic-brightness policy |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 

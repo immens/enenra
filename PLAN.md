@@ -1,10 +1,11 @@
 # Delivery plan
 
-Last updated: 2026-09-09
+Last updated: 2026-09-10
 
 Plan status: the audit correction batch and connected evidence are complete. Waveshare 29318 LCD/touch/microSD
-hardware bring-up is verified; define and implement its final UI/runtime next. Defer BME280 investigation until after
-the display and soldered sensor-bus rework so breadboard evidence is not mistaken for device behavior.
+hardware bring-up is verified, and the dependency-aware build timestamp/incremental workflow is target-verified;
+continue physical final-UI review next. Defer BME280 investigation until after the display and soldered sensor-bus
+rework so breadboard evidence is not mistaken for device behavior.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -65,18 +66,16 @@ and small update batches without network-dependent normal builds. The completed
   `UI-021`--`UI-024`, `UI-026`--`UI-033`, `TEST-026`, `NFR-009`, `NFR-014`.
 - Boundaries: exact layout/artwork/settings remain `Q-UI-001`/`003`/`006`; measured RAM/PSRAM placement remains
   `Q-HW-002`. Runtime selection does not resolve them.
-- Component gate (`DEC-184`): use pinned `esp_lvgl_port` 2.9.0, LVGL 9.5.0 and controller adapters. Adapt SDL and
-  touch interrupt pattern; reject `lvgl_port_add_touch()` because its allocation and fatal I2C read violate the
-  bounded adapter. Reject browser/custom UI and LVGL Pro; EEZ stays optional. Use stock widgets and generated assets.
-  Adapt the exact Waveshare reference through ST7796 vendor init: mode 3, active-low command D/C, and module panel/gamma
-  values. Validate at 20 MHz, then the maintained 40 MHz clock.
+- Component gate (`DEC-184`): use pinned `esp_lvgl_port` 2.9.0/LVGL 9.5.0 adapters and stock widgets/assets. Adapt
+  SDL/touch; reject allocating/fatal-I2C `lvgl_port_add_touch()`, browser/custom UI, and LVGL Pro. Use exact Waveshare
+  mode-3, D/C, panel/gamma values; validate at 20 then 40 MHz.
 - Slice 1 — verified: the exact SDL fixture and target share `DisplayUi`; physical rendering, RGB565 wire order,
-  touch, CPU1 placement, bounded PSRAM/stack, and non-fatal absent-card behavior pass. `DEC-184` and `STATUS.md` retain
-  the evidence. Cleaned vendor init, direct touch, and 40 MHz SPI pass physically. A dark-tone band reproduced outside
+  touch, CPU1 placement, bounded PSRAM/stack, and absent-card behavior pass. Cleaned vendor init, direct touch, and
+  40 MHz SPI pass physically. A dark-tone band reproduced outside
   LVGL is panel-uniformity evidence.
 - Slice 2 — implemented, validation active: render the unbranded four-group main summary from coalesced complete
   `StationModel` generations and the latest 36 existing history buckets. Simulator fixtures cover valid, warm-up,
-  degraded, stale, unavailable, fallback, and device-fault states before physical acceptance.
+  degraded, stale, unavailable, fallback, and device-fault states.
 - Later: detail, diagnostics, maintenance, brightness/night mode, and navigation are explicit slices.
 - Validate with focused simulator/tests, deterministic assets, narrow target build, `./tools/check.sh full`, resource
   evidence, and physical `TEST-026`. Do not flash during task definition.

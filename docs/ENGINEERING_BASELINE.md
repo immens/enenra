@@ -96,8 +96,9 @@ materially easier to review.
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
   excluded. Station composition remains present and derives its fixed capacities from enabled drivers,
-  while a project-owned analyzer verifies all driver integration points. Default and no-sensors target
-  builds cover driver/OLED integration and exclusion without an exponential flag matrix.
+  while a project-owned analyzer verifies all driver integration points. The ordinary target enables drivers and
+  disables SSD1306; one inverse no-sensors target disables drivers and enables SSD1306. Together they cover both
+  remaining functional flag boundaries without an exponential matrix.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
   documentation, default target compilation, and driver/OLED exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
@@ -108,12 +109,12 @@ materially easier to review.
   profile rather than relying on one defaults file to override another. A separate development defaults layer compiles INFO/DEBUG diagnostics,
   enables per-tag control only in that image, and raises one selected stable project tag, a comma-separated
   set of tags, or all project-owned tags; unselected owners and ESP-IDF subsystems retain WARN, and
-  INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints Kconfig,
-  CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
-  An unchanged fingerprint incrementally rebuilds the default image and reuses validated no-sensors
-  driver/OLED exclusion evidence; a changed fingerprint rebuilds both profiles and refreshes attribution.
-  The complete repository gate first cleans every maintained build output and therefore exercises the
-  fresh path end to end. Explicit `measure` mode always performs paired clean builds and reports the complete image delta separately from
+  INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints
+  Kconfig, CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
+  An unchanged fingerprint reuses the validated inverse driver/OLED evidence without invoking either extra build; a
+  changed fingerprint incrementally rebuilds both profiles and refreshes attribution. Ordinary `check.sh full` keeps
+  its primary target incremental. Explicit `check.sh full --clean` exercises every maintained build from a clean state,
+  while profile `measure` mode always performs paired clean builds and reports the complete image delta separately from
   component/object code, read-only data, and static RAM. Dependency-closure delta is never presented as
   the size of one driver, and cached evidence is never reported as a fresh exact delta.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
@@ -781,7 +782,7 @@ locally.
 only reproducibly generated Web output. ESP-IDF `fullclean` also removes managed-component material, so a
 subsequent target configure verifies restoration from the committed lock; source, SDK configuration, lock
 files, npm packages, and unrecognized directories remain preserved. `./tools/check.sh full` invokes it
-before all host, static, Web, and fresh target checks. A failed configure that never produced a CMake cache
+only when called with `--clean`; ordinary `full` is the incremental development gate. A failed configure that never produced a CMake cache
 uses a deletion fallback only for the command's explicit repository build-root allowlist; discovered DEBUG
 paths still fail closed. Focused commands remain available for iterative diagnosis.
 
@@ -830,8 +831,9 @@ translation unit.
 
 The direct `check-host.sh` and non-interactive `idf.sh` wrappers use the same bounded-success/full-failure
 contract. `--verbose` streams native output; `idf.sh` always streams monitor/menuconfig/debugger/help/version
-actions. Ordinary host checks and target builds are incremental. The complete clean contract remains
-`check.sh full`, whose first stage removes maintained generated outputs.
+actions. Ordinary host checks and target builds are incremental. `check.sh full` is incremental as well and invokes
+fingerprinted extra profiles only when their relevant contract inputs changed. The complete clean contract is
+`check.sh full --clean`, whose first stage removes maintained generated outputs.
 
 Operational commands and contributor rules are owned by [`CONTRIBUTING.md`](../CONTRIBUTING.md); agent
 startup and task routing are owned by [`AGENTS.md`](../AGENTS.md). The root `.editorconfig`, `.clang-format`,

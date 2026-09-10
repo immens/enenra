@@ -6,6 +6,7 @@ readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 mode="quick"
 verbose=false
 metrics=false
+clean_requested=false
 mode_was_set=false
 check_log=""
 preserve_check_log=false
@@ -16,11 +17,12 @@ gate_started_ms=0
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/check.sh [quick|full] [--verbose] [--metrics]
+Usage: ./tools/check.sh [quick|full] [--clean] [--verbose] [--metrics]
 
   quick   Host tests, formatting, embedded/context policy, shell syntax, and diff checks.
-  full    Clean all maintained build outputs, then run quick checks, ASan/UBSan, Clang-Tidy,
-          reproducible Web assets, and fresh target validation.
+  full    Run quick checks, ASan/UBSan, Clang-Tidy, reproducible Web assets, an incremental
+          ordinary target build, and fingerprint-selected profile validation.
+  --clean Clean maintained outputs and force fresh target/profile validation. Valid only with full.
   --verbose
           Stream native child-process output. By default, successful stages produce one line; a failed
           stage prints a bounded tail and preserves its complete temporary log.
@@ -46,6 +48,9 @@ for argument in "$@"; do
         --metrics)
             metrics=true
             ;;
+        --clean)
+            clean_requested=true
+            ;;
         -h | --help)
             usage
             exit 0
@@ -56,6 +61,11 @@ for argument in "$@"; do
             ;;
     esac
 done
+
+if [[ "${clean_requested}" == true && "${mode}" != full ]]; then
+    echo "--clean is valid only with the full gate." >&2
+    exit 2
+fi
 
 monotonic_ms() {
     python3 -c 'import time; print(time.monotonic_ns() // 1000000)'
@@ -178,19 +188,27 @@ case "${mode}" in
         run_quick
         ;;
     full)
-        run_step "Generated-output cleanup" "${project_root}/tools/clean.sh"
+        if [[ "${clean_requested}" == true ]]; then
+            run_step "Generated-output cleanup" "${project_root}/tools/clean.sh"
+        fi
         run_quick
         run_step "Sanitized host tests" "${project_root}/tools/check-host.sh" sanitized
         run_step "Clang-Tidy" "${project_root}/tools/check-static.sh"
-        run_step "Protected-storage target" "${project_root}/tools/check-protected-target.sh"
         run_step "Reproducible Web assets" "${project_root}/tools/check-web-assets.sh"
-        run_step "Driver/OLED target profiles" "${project_root}/tools/check-build-profiles.sh"
+        run_step "Ordinary target" "${project_root}/tools/idf.sh" build
+        if [[ "${clean_requested}" == true ]]; then
+            run_step "Protected-storage target" "${project_root}/tools/check-protected-target.sh" clean
+            run_step "Driver/OLED target profiles" "${project_root}/tools/check-build-profiles.sh" measure
+        else
+            run_step "Protected-storage target" "${project_root}/tools/check-protected-target.sh" auto
+            run_step "Driver/OLED target profiles" "${project_root}/tools/check-build-profiles.sh" auto
+        fi
         ;;
 esac
 
 if [[ "${mode}" == full && "${verbose}" == false ]]; then
     printf 'Images: default=%s B, protected-storage=%s B, no-sensors=%s B\n' \
-        "$(wc -c < "${project_root}/build-profile-default/enenra.bin" | tr -d ' ')" \
+        "$(wc -c < "${project_root}/firmware/build/enenra.bin" | tr -d ' ')" \
         "$(wc -c < "${project_root}/build-profile-protected-storage/enenra.bin" | tr -d ' ')" \
         "$(wc -c < "${project_root}/build-profile-no-sensors/enenra.bin" | tr -d ' ')"
 fi

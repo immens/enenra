@@ -17,8 +17,8 @@ usage() {
     cat <<'EOF'
 Usage: ./tools/check-build-profiles.sh [auto|measure]
 
-  auto     Rebuild both profiles and report their exact delta only when profile-sensitive inputs changed.
-           Otherwise build the default profile incrementally and reuse validated exclusion evidence.
+  auto     Reconfigure and incrementally rebuild both profiles only when profile-sensitive inputs changed.
+           Otherwise reuse validated exclusion evidence without building another target.
   measure  Force clean paired profile builds and exact component/file resource attribution.
 EOF
 }
@@ -217,16 +217,16 @@ assert_ordinary_log_profile() {
 }
 
 assert_profile_contract() {
-    if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
-        echo "The default profile did not enable the temporary SSD1306 output." >&2
+    if rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
+        echo "The default profile unexpectedly enables the temporary SSD1306 output." >&2
         exit 1
     fi
     if ! rg -q '^CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3$' "${default_config}"; then
         echo "The default profile did not retain the accepted bright RGB bench level." >&2
         exit 1
     fi
-    if rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
-        echo "The no-sensors profile unexpectedly enables the temporary SSD1306 output." >&2
+    if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
+        echo "The inverse no-sensors profile did not enable the default-disabled SSD1306 output." >&2
         exit 1
     fi
     if rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${default_config}"; then
@@ -246,19 +246,17 @@ assert_profile_contract() {
     assert_ordinary_log_profile "${default_config}"
     assert_ordinary_log_profile "${no_sensors_config}"
 
-    if ! rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        ! rg -q 'main/platform/ssd1306_u8g2\.cpp' "${default_build_directory}/build.ninja"; then
-        echo "The default graph does not compile the temporary SSD1306 output." >&2
-        exit 1
-    fi
     if rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
-        "${no_sensors_build_directory}/build.ninja"; then
-        echo "The no-sensors graph still compiles the disabled SSD1306 implementation." >&2
+        "${default_build_directory}/build.ninja" ||
+        rg -q 'u8g2_[A-Za-z0-9_]+' "${default_build_directory}/enenra.map"; then
+        echo "The ordinary target still contains the default-disabled SSD1306 output." >&2
         exit 1
     fi
-    if rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/enenra.map"; then
-        echo "The no-sensors image still links U8g2 symbols." >&2
+    if ! rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
+        "${no_sensors_build_directory}/build.ninja" ||
+        ! rg -q 'platform/ssd1306_u8g2\.cpp' "${no_sensors_build_directory}/build.ninja" ||
+        ! rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/enenra.map"; then
+        echo "The inverse no-sensors target does not compile and link the enabled SSD1306 output." >&2
         exit 1
     fi
 
@@ -269,11 +267,12 @@ assert_profile_contract() {
         --no-sensors-build-ninja "${no_sensors_build_directory}/build.ninja"
 }
 
-clean_and_build_profiles() {
+build_profiles() {
+    local clean_first="$1"
     local build_directory
 
     for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
-        if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
+        if [[ "${clean_first}" == true && -f "${build_directory}/CMakeCache.txt" ]]; then
             "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
         fi
         rm -f -- "${build_directory}/sdkconfig" "${build_directory}/sdkconfig.old" \
@@ -315,11 +314,15 @@ fresh_profiles=false
 
 if [[ "${mode}" == "measure" ]] || ! profile_cache_valid; then
     fresh_profiles=true
-    echo "Profile-sensitive inputs changed or exact measurement was requested; rebuilding both profiles."
-    clean_and_build_profiles
+    if [[ "${mode}" == "measure" ]]; then
+        echo "Exact measurement requested; clean-building both profiles."
+        build_profiles true
+    else
+        echo "Profile-sensitive inputs changed; rebuilding both profiles incrementally."
+        build_profiles false
+    fi
 else
-    echo "Profile contract unchanged; building the default profile incrementally."
-    "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
+    echo "Profile contract unchanged; reusing validated target-profile evidence."
 fi
 
 assert_profile_contract

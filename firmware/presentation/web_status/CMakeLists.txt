@@ -12,6 +12,11 @@ set(web_generated_cpp "${web_generated_root}/web_assets.cpp")
 set(web_distribution "${web_generated_root}/dist")
 file(GLOB_RECURSE web_asset_sources CONFIGURE_DEPENDS
     "${web_root}/../presentation/design_tokens/*.json"
+    "${web_root}/scripts/*.mjs"
+    "${web_root}/scripts/*.mts"
+    "${web_root}/src/*"
+)
+list(APPEND web_asset_sources
     "${web_root}/../../tools/generate-design-tokens.py"
     "${web_root}/index.html"
     "${web_root}/.npmrc"
@@ -19,9 +24,6 @@ file(GLOB_RECURSE web_asset_sources CONFIGURE_DEPENDS
     "${web_root}/package-lock.json"
     "${web_root}/tsconfig.json"
     "${web_root}/vite.config.ts"
-    "${web_root}/scripts/*.mjs"
-    "${web_root}/scripts/*.mts"
-    "${web_root}/src/*"
 )
 add_custom_command(
     OUTPUT "${web_generated_cpp}"
