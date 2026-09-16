@@ -288,6 +288,17 @@ degraded bucket evidence changes trend tone without reclassifying Room condition
 sensor access, or display-owned threshold evaluation is introduced. Exact artwork and later detail/diagnostic pages
 remain under `Q-UI-001`/`Q-UI-003`.
 
+### First Bosch raw-unavailable evidence (`DEC-188`)
+
+The soldered sensor bus removed the other observed read faults but did not eliminate BME280 raw-unavailable
+sentinels. Their source cannot be inferred from the current common `not_ready` error, because the driver does not
+retain which raw field was unavailable or the sensor's configuration at that moment. Retain exactly the first such
+event per Bosch driver instance in fixed volatile state: raw P/T/H, sentinel mask, elapsed trigger-to-read time,
+and one best-effort `0xF2`--`0xF4` register read. Publish it through the existing station/Web diagnostics path,
+without a new endpoint, ongoing polling, flash writes, or an automatic measurement-policy change. A diagnostic
+read failure never supersedes the original acquisition error. This is evidence collection, not a claim that the
+sensor or its local power is defective. Bosch SensorAPI 3.5.1 remains the register-semantics reference.
+
 ### Exact image timestamp (`DEC-186`)
 
 Replace ESP-IDF's translation-unit compilation labels with one project-generated UTC image timestamp exposed through

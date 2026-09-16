@@ -91,6 +91,42 @@ using JsonWriter = json::Writer;
          append_age(writer, now_ms, health.last_acquisition_error_ms) && writer.append("}");
 }
 
+[[nodiscard]] bool append_first_raw_unavailable(
+    JsonWriter& writer, const core::DriverDiagnosticSnapshot::RawUnavailableCapture& capture,
+    const core::MonotonicTimeMs now_ms) noexcept {
+  if (!capture.present) {
+    return writer.append("null");
+  }
+  if (!writer.append("{\"occurred_ms\":") || !writer.unsigned_value(capture.occurred_ms) ||
+      !writer.append(",\"age_ms\":") || !append_age(writer, now_ms, capture.occurred_ms) ||
+      !writer.append(",\"trigger_to_read_ms\":") ||
+      !writer.unsigned_value(capture.trigger_to_read_ms) ||
+      !writer.append(",\"pressure_unavailable\":") ||
+      !writer.append((capture.unavailable_mask & 0x01U) != 0U ? "true" : "false") ||
+      !writer.append(",\"temperature_unavailable\":") ||
+      !writer.append((capture.unavailable_mask & 0x02U) != 0U ? "true" : "false") ||
+      !writer.append(",\"humidity_unavailable\":") ||
+      !writer.append((capture.unavailable_mask & 0x04U) != 0U ? "true" : "false") ||
+      !writer.append(",\"raw_pressure\":") || !writer.unsigned_value(capture.raw_pressure) ||
+      !writer.append(",\"raw_temperature\":") || !writer.unsigned_value(capture.raw_temperature) ||
+      !writer.append(",\"raw_humidity\":") || !writer.unsigned_value(capture.raw_humidity) ||
+      !writer.append(",\"register_start\":") || !writer.unsigned_value(capture.register_start) ||
+      !writer.append(",\"register_read_status\":") ||
+      !writer.quoted(core::to_string(core::map_io_status(capture.register_read_status))) ||
+      !writer.append(",\"register_read_detail\":") ||
+      !writer.unsigned_value(capture.register_read_detail) ||
+      !writer.append(",\"register_values\":")) {
+    return false;
+  }
+  if (capture.register_read_status != core::IoStatus::ok) {
+    return writer.append("null}");
+  }
+  return writer.append("[") && writer.unsigned_value(capture.register_values[0]) &&
+         writer.append(",") && writer.unsigned_value(capture.register_values[1]) &&
+         writer.append(",") && writer.unsigned_value(capture.register_values[2]) &&
+         writer.append("]}");
+}
+
 [[nodiscard]] bool append_device_status(JsonWriter& writer,
                                         const core::DriverDiagnosticSnapshot::DeviceStatus& status,
                                         const core::MonotonicTimeMs now_ms) noexcept {
@@ -158,6 +194,8 @@ using JsonWriter = json::Writer;
          writer.unsigned_value(health.acquisition_error_count) &&
          writer.append(",\"last_acquisition_error\":") &&
          append_last_acquisition_error(writer, health, now_ms) &&
+         writer.append(",\"first_raw_unavailable\":") &&
+         append_first_raw_unavailable(writer, health.first_raw_unavailable, now_ms) &&
          writer.append(",\"device_status\":") &&
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }

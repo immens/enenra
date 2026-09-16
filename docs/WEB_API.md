@@ -173,12 +173,21 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
+| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, nullable first raw-unavailable capture, and common `device_status`. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
-Instance/source identities are fixed hexadecimal strings. This route exposes neither raw competing
-measurements nor driver-private state. JSON string escaping is performed by the allocation-free encoder;
-the target copies one stable bounded station snapshot before serialization.
+Instance/source identities are fixed hexadecimal strings. This route does not stream ordinary raw competing
+measurements or driver-private state; the one explicitly bounded first-fault capture below is an exception.
+JSON string escaping is performed by the allocation-free encoder; the target copies one stable bounded station
+snapshot before serialization.
+
+`devices[].first_raw_unavailable` is `null` until a supporting driver sees its first documented raw-unavailable
+sentinel in this boot/driver instance. The captured object retains monotonic `occurred_ms`/request-time `age_ms`,
+`trigger_to_read_ms`, explicit pressure/temperature/humidity unavailable booleans, complete unsigned raw values,
+`register_start`, symbolic `register_read_status`, native `register_read_detail`, and three `register_values` (or
+`null` if the best-effort read failed). For BME280/BMP280 the register bytes start at `0xF2` and therefore are
+`ctrl_hum`, `status`, and `ctrl_meas` in that order. The capture survives successful samples and recovery but not
+reboot; it is diagnostic evidence, not a new environmental metric or a fault classification.
 
 Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
 not need a model list:

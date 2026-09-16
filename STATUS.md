@@ -1,28 +1,25 @@
 # Project status
 
-Last updated: 2026-09-10
+Last updated: 2026-09-16
 
 Stage: phase 7 implementation
 
-Active: `BUILD-TIMESTAMP-01` is complete and target-verified. `FINAL-DISPLAY-UI-01` remains the next feature slice;
-the display defects observed during fallback testing were intentionally not changed.
+Active: `BME280-NOT-READY-01` awaits its first spontaneous raw-unavailable capture after target verification.
+`FINAL-DISPLAY-UI-01` is paused; its observed display defects remain unchanged.
 
 ## Current result
 
-- ESP-IDF 6.0.3 pins/security fixes are reviewed under `DEC-181`; the complete bounded MQTT, Weather, HTTP,
-  browser-recovery, authority, and time corrections are recorded with tests/resources in the
-  [correction evidence](docs/audits/AUDIT_CORRECTIONS_2026-09-05.md) and [SDK evidence](docs/audits/SDK_PATCH_2026-09-05.md).
-
 ## Validation
 
-- Incremental `./tools/check.sh full --metrics` passes 37 host executables, sanitizers, 105-file Clang-Tidy,
-  deterministic Web assets, policy/integration, the ordinary target, protected storage, and one inverse driver/OLED
-  profile. Images: ordinary 1,809,696 bytes; protected 1,818,544; no sensors plus OLED 1,740,016.
-- The generated ordinary timestamp is `2026-09-10 17:15:46Z`; a consecutive no-op `idf.sh build` retained timestamp,
-  Web asset, ELF, and BIN mtimes/SHA. Repeated profile checks report `refreshed=false`. The ordinary
-  graph excludes SSD1306 project objects and U8g2 symbols. Generated Web dependencies exclude `node_modules`.
-- The flashed ordinary image reports that exact UTC timestamp, fresh 30,718 ms uptime, SDK 6.0.3, ELF digest, and `ssd1306_output=false`; its SHA matches
-  the local ELF. Existing NVS settings were preserved.
+- `BOSCH-007` retains one fixed volatile first raw-unavailable frame, field mask, trigger interval, and one
+  best-effort `0xF2`--`0xF4` register read. The original `not_ready` and recovery policy remain unchanged; ordinary
+  samples add no bus read. The common station API and Web Diagnostics expose the capture or `null`.
+- `./tools/check.sh full` passes 37 host executables, sanitizers, Clang-Tidy, reproducible Web assets, policy,
+  ordinary/protected/no-sensors target profiles. Ordinary image: 1,811,232 bytes. Browser QA confirms the existing
+  sensor list on desktop and narrow viewport; the fault-only row and captive view await a reachable fault/portal.
+- The ordinary image on target reports build `2026-09-16 08:18:47Z`, ESP-IDF 6.0.3, and the ELF digest, matching the local ELF. NVS was
+  preserved. All seven accepted sensors were visible with zero acquisition errors and BME280 capture `null` immediately
+  after boot; this is not evidence that the intermittent fault has stopped.
 - The connected image reports SDK 6.0.3. Cold Web snapshots use 21,000 PSRAM bytes; the 14,060-byte plaintext
   request buffer remains internal but moved from `.data` to `.bss`.
 - The [48-hour connected soak](docs/archive/CURRENT_HARDWARE_SOAK_48H_2026-09-07.md) completed 2,881/2,881
@@ -45,10 +42,10 @@ the display defects observed during fallback testing were intentionally not chan
 
 ## Exact next action
 
-Resume `FINAL-DISPLAY-UI-01` only on owner direction; do not fold the observed display-layout defects into the
-completed build task.
-`BME280-NOT-READY-01` remains deferred until after display work and soldered sensor-bus rework. Protection-device
-sizing remains `Q-HW-015`.
+Leave the station on external power. After the next BME280 acquisition error, inspect the first-fault object on the
+Web Diagnostics sensor row or in `/api/station`; read raw-field mask, trigger interval, and `0xF2`--`0xF4` bytes before
+reboot/rescan. Then decide whether timing, Bosch mode, power, or module hardware needs testing. Do not change display
+layout or measurement policy before reading the evidence. Protection-device sizing remains `Q-HW-015`.
 
 RTC/final-bus/final-assembly gates remain hardware-blocked; final-display UI work is active. Imported evidence
 publication hygiene and release provisioning are separate outstanding gates, not implied by development

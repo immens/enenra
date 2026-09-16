@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string_view>
 
 namespace enenra::sensors {
@@ -19,9 +20,12 @@ constexpr std::uint8_t kResetCommand = 0xB6;
 constexpr std::uint8_t kTemperaturePressureCalibrationRegister = 0x88;
 constexpr std::uint8_t kHumidityCalibrationRegister = 0xE1;
 constexpr std::uint8_t kControlHumidityRegister = 0xF2;
+constexpr std::uint8_t kStatusRegister = 0xF3;
 constexpr std::uint8_t kControlMeasurementRegister = 0xF4;
 constexpr std::uint8_t kConfigurationRegister = 0xF5;
 constexpr std::uint8_t kMeasurementRegister = 0xF7;
+static_assert(kStatusRegister == kControlHumidityRegister + 1U);
+static_assert(kControlMeasurementRegister == kStatusRegister + 1U);
 constexpr std::uint8_t kHumidityOversampling1 = 0x01;
 constexpr std::uint8_t kFilterOff = 0x00;
 constexpr std::uint8_t kForcedTemperaturePressureOversampling1 = 0x25;
@@ -206,7 +210,9 @@ core::DriverOperationResult Bme280Bmp280Driver::service(
 }
 
 core::DriverDiagnosticSnapshot Bme280Bmp280Driver::diagnostics() const noexcept {
-  return lifecycle_.diagnostics();
+  core::DriverDiagnosticSnapshot result = lifecycle_.diagnostics();
+  result.first_raw_unavailable = first_raw_unavailable_;
+  return result;
 }
 
 std::span<const core::MaintenanceOperation> Bme280Bmp280Driver::maintenance_operations()
@@ -251,7 +257,34 @@ void Bme280Bmp280Driver::reset_instance() noexcept {
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
   recovering_ = false;
+  first_raw_unavailable_ = {};
   lifecycle_.configure(kTimingProfile);
+}
+
+void Bme280Bmp280Driver::capture_first_raw_unavailable(
+    const bme280_bmp280::RawMeasurement& raw, const core::MonotonicTimeMs now_ms) noexcept {
+  if (first_raw_unavailable_.present) {
+    return;
+  }
+
+  auto& capture = first_raw_unavailable_;
+  capture.present = true;
+  capture.occurred_ms = now_ms;
+  capture.raw_pressure = raw.pressure;
+  capture.raw_temperature = raw.temperature;
+  capture.raw_humidity = raw.humidity;
+  capture.unavailable_mask = static_cast<std::uint8_t>(
+      (raw.pressure == 0x80000U ? 0x01U : 0U) | (raw.temperature == 0x80000U ? 0x02U : 0U) |
+      (variant_ == bme280_bmp280::Variant::bme280 && raw.humidity == 0x8000U ? 0x04U : 0U));
+  const core::MonotonicTimeMs elapsed = core::monotonic_elapsed(now_ms, measurement_started_ms_);
+  capture.trigger_to_read_ms =
+      static_cast<std::uint16_t>(elapsed > std::numeric_limits<std::uint16_t>::max()
+                                     ? std::numeric_limits<std::uint16_t>::max()
+                                     : elapsed);
+  capture.register_start = kControlHumidityRegister;
+  const core::IoResult io = read_registers(kControlHumidityRegister, capture.register_values);
+  capture.register_read_status = io.status;
+  capture.register_read_detail = io.detail;
 }
 
 core::DriverOperationResult Bme280Bmp280Driver::start_initialization(
@@ -347,9 +380,12 @@ core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
   bme280_bmp280::RawMeasurement raw{};
   bme280_bmp280::Measurement measurement{};
   if (error.status == core::OperationStatus::ok) {
-    error = core::operation_error(
-        decode_status(bme280_bmp280::parse_measurement({bytes.data(), size}, variant_, raw)),
-        core::OperationContext::measurement);
+    const bme280_bmp280::DecodeStatus decoded =
+        bme280_bmp280::parse_measurement({bytes.data(), size}, variant_, raw);
+    if (decoded == bme280_bmp280::DecodeStatus::raw_measurement_unavailable) {
+      capture_first_raw_unavailable(raw, now_ms);
+    }
+    error = core::operation_error(decode_status(decoded), core::OperationContext::measurement);
   }
   if (error.status == core::OperationStatus::ok) {
     error = core::operation_error(

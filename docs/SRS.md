@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.113 |
+| Version | 0.114 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -449,6 +449,7 @@ other variants passed hardware tests.
 | BOSCH-004 | The BME280/BMP280 profile has no separate product warm-up interval. The first successfully compensated, range-valid forced measurement shall enter `operational` and may be emitted as `valid`. Each accepted BME280/BMP280 metric shall be current through an age of 3 seconds and shall become `stale` when its age exceeds 3 seconds. |
 | BOSCH-005 | Three consecutive acquisition errors shall move the driver to `degraded` and begin soft-reset/reinitialization attempts after delays of 1 second, 5 seconds, and 30 seconds. If all three attempts fail, the driver shall enter `failed` and positively re-probe the same address no more often than once every 300 seconds. A successful recovery shall reload calibration and return through `initializing`. The PoC shall not require or attempt a hardware power-cycle. |
 | BOSCH-006 | The initial BME280/BMP280 driver shall expose no maintenance operation and no driver input. Configuration writes used to establish the fixed measurement profile are runtime initialization, not persisted user settings. |
+| BOSCH-007 | The Bosch driver shall retain one volatile first raw-unavailable diagnostic capture per boot/driver instance without altering the original `not_ready` acquisition error or recovery policy. The capture shall include the complete raw pressure, temperature and applicable humidity fields, an explicit unavailable-field mask, elapsed time from forced trigger to read, and one best-effort bounded contiguous read of registers `0xF2` through `0xF4` before recovery. A failed diagnostic read shall retain its I/O status and native detail but shall not replace the acquisition failure. Later samples and recoveries shall not overwrite the capture; ordinary acquisition shall add no register reads. The common read-only station diagnostics and Web Diagnostics view shall expose the capture or explicit absence. It shall not persist, create a task, or write to flash. |
 
 ### 6.6 Initial SGP30 operating profile
 
@@ -1462,6 +1463,9 @@ open.
 Revision note (2026-09-10): version 0.113 / `DEC-186`--`DEC-187` replaces the incrementally stale compiler label with
 a dependency-aware UTC image timestamp, default-disables the temporary SSD1306 adapter, and makes ordinary/full
 development incremental while retaining fingerprinted inverse/protected and explicit clean validation.
+
+Revision note (2026-09-16): version 0.114 / `DEC-188` adds `BOSCH-007` to capture the first intermittent raw-unavailable
+Bosch observation without a connected computer, persistent logging, or a change to sensor recovery.
 
 ## 16. Release baseline and traceability
 

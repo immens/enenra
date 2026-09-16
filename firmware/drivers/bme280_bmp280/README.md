@@ -42,3 +42,10 @@ humidity path.
   `invalid_measurement`; neither is clamped, hidden, or silently retried. The driver uses fixed injected
   I2C/state-machine ownership and derives explicit fallback identity because neither device exposes a
   manufacturer serial number.
+
+The first raw-unavailable frame in a driver instance is additionally retained in volatile diagnostics
+with its exact P/T/H raw values and trigger-to-read interval. One best-effort read of the adjacent
+`ctrl_hum` (`0xF2`), `status` (`0xF3`), and `ctrl_meas` (`0xF4`) bytes captures whether a conversion or
+image update was still active. The extra read occurs only on that first sentinel; failure of this
+diagnostic read cannot replace the original acquisition error or alter recovery. The latch resets when
+the driver instance is reset and does not write to sensor NVM or station flash (`BOSCH-007`).

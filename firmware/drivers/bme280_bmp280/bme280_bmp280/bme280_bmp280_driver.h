@@ -63,6 +63,8 @@ class Bme280Bmp280Driver final : public core::ISensorDriver {
   void reset_instance() noexcept;
   [[nodiscard]] core::DriverOperationResult initialize_step(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult acquire_step(core::MonotonicTimeMs now_ms) noexcept;
+  void capture_first_raw_unavailable(const bme280_bmp280::RawMeasurement& raw,
+                                     core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::DriverOperationResult start_initialization(core::MonotonicTimeMs now_ms,
                                                                  bool recovery) noexcept;
   [[nodiscard]] core::DriverOperationResult handle_error(core::OperationError error,
@@ -84,6 +86,7 @@ class Bme280Bmp280Driver final : public core::ISensorDriver {
   core::MonotonicTimeMs next_action_ms_{};
   core::MonotonicTimeMs measurement_started_ms_{};
   bool recovering_{};
+  core::DriverDiagnosticSnapshot::RawUnavailableCapture first_raw_unavailable_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };
 

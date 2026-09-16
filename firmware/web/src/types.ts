@@ -43,6 +43,21 @@ export interface StationDevice {
     occurred_ms: number;
     age_ms: number | null;
   };
+  first_raw_unavailable: null | {
+    occurred_ms: number;
+    age_ms: number | null;
+    trigger_to_read_ms: number;
+    pressure_unavailable: boolean;
+    temperature_unavailable: boolean;
+    humidity_unavailable: boolean;
+    raw_pressure: number;
+    raw_temperature: number;
+    raw_humidity: number;
+    register_start: number;
+    register_read_status: string;
+    register_read_detail: number;
+    register_values: [number, number, number] | null;
+  };
   device_status: {
     supported: boolean;
     available: boolean;

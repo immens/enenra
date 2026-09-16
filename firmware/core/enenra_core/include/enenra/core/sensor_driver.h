@@ -307,6 +307,23 @@ struct DriverDiagnosticSnapshot {
   MonotonicTimeMs last_acquisition_error_ms{};
   bool has_acquisition_error{};
   std::uint8_t recovery_cycle{};
+  /// First raw-unavailable frame retained for this driver instance until reset. The mask uses
+  /// bit 0 for pressure, bit 1 for temperature, and bit 2 for humidity. Register bytes start
+  /// at register_start and are valid only when register_read_status is ok. Producers may leave
+  /// this absent when their protocol has no raw-unavailable sentinel.
+  struct RawUnavailableCapture {
+    MonotonicTimeMs occurred_ms{};
+    std::uint32_t raw_pressure{};
+    std::uint32_t raw_temperature{};
+    std::uint32_t register_read_detail{};
+    std::uint16_t raw_humidity{};
+    std::uint16_t trigger_to_read_ms{};
+    std::uint8_t unavailable_mask{};
+    std::uint8_t register_start{};
+    std::array<std::uint8_t, 3> register_values{};
+    IoStatus register_read_status{IoStatus::ok};
+    bool present{};
+  } first_raw_unavailable{};
   AutomaticCalibrationDiagnostic automatic_calibration{};
   struct DeviceStatus {
     MonotonicTimeMs checked_ms{};
@@ -319,6 +336,8 @@ struct DriverDiagnosticSnapshot {
   } device_status{};
   MaintenanceDiagnostic maintenance{};
 };
+
+static_assert(sizeof(DriverDiagnosticSnapshot::RawUnavailableCapture) <= 32U);
 
 struct ProbeEndpoint {
   std::uint8_t bus_id{};

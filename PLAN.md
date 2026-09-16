@@ -1,11 +1,10 @@
 # Delivery plan
 
-Last updated: 2026-09-10
+Last updated: 2026-09-16
 
-Plan status: the audit correction batch and connected evidence are complete. Waveshare 29318 LCD/touch/microSD
-hardware bring-up is verified, and the dependency-aware build timestamp/incremental workflow is target-verified;
-continue physical final-UI review next. Defer BME280 investigation until after the display and soldered sensor-bus
-rework so breadboard evidence is not mistaken for device behavior.
+Plan status: connected corrections, physical display bring-up, and incremental-build validation are complete.
+The soldered sensor-bus rework is done; investigate the remaining intermittent Bosch raw-unavailable frames
+before resuming physical display-UI review.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -27,17 +26,9 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| DEPENDENCY-PATCH-01 | P2 prerequisite | `verified: ordinary target` | SDK 6.0.3, clean profiles, final ELF/LAN/HTTPS identity confirmed |
-| MQTT-FAULT-ISOLATION-01 | P1; includes P2 | `verified: target` | Exact session loss, isolation, reconnect and fresh publication passed |
-| CONNECTED-FAULT-ISOLATION-01 | P2 | `implemented: fault fixtures pending` | Normal HTTPS/parser regressions pass; isolated transport faults remain |
-| WEB-REQUEST-BOUNDS-01 | P2 | `verified: bounded target probes` | Progressing header/absent body bounded; rejected body not drained |
-| WEB-HOST-BOUNDARY-01 | P2 | `verified: LAN; captive pending` | Dual-stack regression covered; canonical/foreign Host and redirects checked |
-| WEB-POLL-RECOVERY-01 | P2 | `verified: host/browser` | Header/body abort tests and interrupted read/reload in real browser |
-| TIME-SYNC-OBSERVATION-01 | P2 | `verified: host` | New same-UTC reanchor and exact duplicate idempotence regressions |
-| CONNECTED-RUNTIME-ACCEPTANCE-01 | P2 gate | `verified: combined target` | Web/MQTT/Weather/sensor concurrency, recovery, timing and resources passed |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
-| FINAL-DISPLAY-UI-01 | P1 local UI | `flashed: Slice 2 physical review` | Validate portrait summary readability, touch, states, and sustained resources |
-| BME280-NOT-READY-01 | P2 investigation | `deferred: after display and sensor-bus rework` | Reproduce raw sentinels on the soldered bus before changing driver behavior |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `paused: physical review` | Validate portrait summary readability, touch, states, and sustained resources |
+| BME280-NOT-READY-01 | P2 investigation | `target verified; observation pending` | First Bosch raw-unavailable frame and registers await spontaneous capture |
 | AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
@@ -58,7 +49,15 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-### FINAL-DISPLAY-UI-01 — active task packet
+### BME280-NOT-READY-01 — observation pending
+
+- Requirements: `BOSCH-003`, `BOSCH-007`, `DIAG-008`, `DIAG-019`, `TEST-003`. The soldered bus removed other observed sensor faults, but Bosch raw-unavailable events recurred; root cause is not yet established.
+- Component assessment: the already reviewed Bosch SensorAPI 3.5.1 / `c90d419492e26dd95586598a794e65eb2760753a` provides register reads and raw-frame parsing, not a station-owned first-fault latch. Adapt its register semantics; keep this tiny, existing-driver diagnostic extension project-owned. No reusable ESP-IDF facility or new dependency is involved.
+- Capture the first raw-unavailable frame before recovery: P/T/H raw fields, unavailable-field mask, elapsed conversion time, and one bounded read of contiguous `0xF2`–`0xF4` with native I/O result. Preserve the original acquisition error and subsequent lifecycle policy. No recurring read, task, flash write, or environmental metric.
+- Expose the fixed volatile capture through the common station diagnostic snapshot, `/api/station`, and the existing Web Diagnostics sensor row. Null means not observed this boot. After a reboot the latch clears.
+- Verified: host normal/sanitized tests, Web assets, full gate, ordinary flash without NVS erase, ELF identity, empty boot latch, and desktop/mobile ordinary Web layout. Await spontaneous evidence on external power; the conditional fault row and captive view were not exercised physically.
+
+### FINAL-DISPLAY-UI-01 — paused packet
 
 - Purpose: make the verified portrait 320x480 hardware the primary local presentation without moving UI state into
   `StationModel` or controller/GPIO details into screens.

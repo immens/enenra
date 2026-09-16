@@ -480,6 +480,19 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                                                         core::OperationContext::readiness, 0x55U);
   health.last_acquisition_error_ms = 925U;
   health.has_acquisition_error = true;
+  health.first_raw_unavailable = {
+      .occurred_ms = 800U,
+      .raw_pressure = 0x80000U,
+      .raw_temperature = 0x7ED00U,
+      .register_read_detail = 0U,
+      .raw_humidity = 0x8000U,
+      .trigger_to_read_ms = 12U,
+      .unavailable_mask = 0x05U,
+      .register_start = 0xF2U,
+      .register_values = {0x01U, 0x08U, 0x25U},
+      .register_read_status = core::IoStatus::ok,
+      .present = true,
+  };
   health.device_status.supported = true;
   health.device_status.available = true;
   health.device_status.checked_ms = 975U;
@@ -511,6 +524,22 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"context\":\"readiness\",\"io_operation\":\"none\","
                           "\"detail\":85,"
                           "\"occurred_ms\":925,\"age_ms\":125}") != std::string::npos);
+  CHECK(capture.body.find("\"first_raw_unavailable\":{\"occurred_ms\":800,\"age_ms\":250,"
+                          "\"trigger_to_read_ms\":12,\"pressure_unavailable\":true,"
+                          "\"temperature_unavailable\":false,\"humidity_unavailable\":true,"
+                          "\"raw_pressure\":524288,\"raw_temperature\":519424,"
+                          "\"raw_humidity\":32768,\"register_start\":242,"
+                          "\"register_read_status\":\"ok\",\"register_read_detail\":0,"
+                          "\"register_values\":[1,8,37]}") != std::string::npos);
+  CHECK(capture.body.find("\"first_raw_unavailable\":null") != std::string::npos);
+  model.devices[0].health.first_raw_unavailable.register_read_status = core::IoStatus::timeout;
+  model.devices[0].health.first_raw_unavailable.register_read_detail = 0x1234U;
+  Capture failed_read_capture;
+  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(failed_read_capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(failed_read_capture.body.find("\"register_read_status\":\"timeout\","
+                                      "\"register_read_detail\":4660,\"register_values\":null") !=
+        std::string::npos);
   CHECK(capture.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
                           "\"checked_ms\":975,\"age_ms\":75,\"last_error\":{"
                           "\"status\":\"ok\",\"context\":\"device_status\","

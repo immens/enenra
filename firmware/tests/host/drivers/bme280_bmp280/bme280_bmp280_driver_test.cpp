@@ -249,6 +249,7 @@ TEST_CASE("BME280 driver reports a raw unavailable sentinel separately") {
   CHECK(bus.expect_write(0x76, 0xF5, 0x00));
   CHECK(bus.expect_write(0x76, 0xF4, 0x25));
   CHECK(bus.expect_read(0x76, 0xF7, unavailable));
+  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 3>{0x01, 0x08, 0x25}));
 
   enenra::core::DriverOperationResult result = driver->start(0);
   for (std::size_t step = 0; step < 4; ++step) {
@@ -265,6 +266,74 @@ TEST_CASE("BME280 driver reports a raw unavailable sentinel separately") {
   CHECK_EQ(driver->diagnostics().last_acquisition_error.context,
            enenra::core::OperationContext::measurement);
   CHECK_EQ(driver->diagnostics().acquisition_error_count, 1);
+  const auto captured = driver->diagnostics().first_raw_unavailable;
+  CHECK(captured.present);
+  CHECK_EQ(captured.occurred_ms, triggered_ms + 12);
+  CHECK_EQ(captured.trigger_to_read_ms, 12);
+  CHECK_EQ(captured.unavailable_mask, 0x07);
+  CHECK_EQ(captured.raw_pressure, 0x80000);
+  CHECK_EQ(captured.raw_temperature, 0x80000);
+  CHECK_EQ(captured.raw_humidity, 0x8000);
+  CHECK_EQ(captured.register_start, 0xF2);
+  CHECK_EQ(captured.register_read_status, enenra::core::IoStatus::ok);
+  CHECK_EQ(captured.register_values[0], 0x01);
+  CHECK_EQ(captured.register_values[1], 0x08);
+  CHECK_EQ(captured.register_values[2], 0x25);
+
+  const std::array<std::uint8_t, 8> humidity_unavailable{0x65, 0x5A, 0xC0, 0x7E,
+                                                         0xED, 0x00, 0x80, 0x00};
+  CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+  CHECK(bus.expect_read(0x76, 0xF7, humidity_unavailable));
+  result = driver->service(result.next_action_ms);
+  result = driver->service(result.next_action_ms);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
+  CHECK_EQ(driver->diagnostics().acquisition_error_count, 2);
+  CHECK_EQ(driver->diagnostics().first_raw_unavailable.occurred_ms, captured.occurred_ms);
+  CHECK_EQ(driver->diagnostics().first_raw_unavailable.unavailable_mask, 0x07);
+
+  const std::array<std::uint8_t, 8> valid{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00, 0x75, 0x30};
+  CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+  CHECK(bus.expect_read(0x76, 0xF7, valid));
+  result = driver->service(result.next_action_ms);
+  result = driver->service(result.next_action_ms);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
+  CHECK_EQ(driver->diagnostics().first_raw_unavailable.occurred_ms, captured.occurred_ms);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
+TEST_CASE(
+    "Bosch first raw-unavailable capture retains a failed register read without hiding "
+    "acquisition") {
+  enenra::sensors::Bme280Bmp280Provider provider;
+  ScriptedBus bus;
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  const std::array<std::uint8_t, 7> humidity_calibration{0x6A, 0x01, 0x00, 0x14, 0x2E, 0x03, 0xE2};
+  const std::array<std::uint8_t, 8> unavailable{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00, 0x80, 0x00};
+  CHECK(bus.expect_write(0x76, 0xE0, 0xB6));
+  CHECK(bus.expect_read(0x76, 0x88, calibration_bytes()));
+  CHECK(bus.expect_read(0x76, 0xE1, humidity_calibration));
+  CHECK(bus.expect_write(0x76, 0xF2, 0x01));
+  CHECK(bus.expect_write(0x76, 0xF5, 0x00));
+  CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+  CHECK(bus.expect_read(0x76, 0xF7, unavailable));
+  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 3>{}, enenra::core::IoStatus::timeout,
+                        0x1234));
+
+  enenra::core::DriverOperationResult result = driver->start(0);
+  for (std::size_t step = 0; step < 6; ++step) {
+    result = driver->service(result.next_action_ms);
+  }
+  CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
+  const auto health = driver->diagnostics();
+  CHECK_EQ(health.last_acquisition_error.status, enenra::core::OperationStatus::not_ready);
+  CHECK_EQ(health.first_raw_unavailable.unavailable_mask, 0x04);
+  CHECK_EQ(health.first_raw_unavailable.register_read_status, enenra::core::IoStatus::timeout);
+  CHECK_EQ(health.first_raw_unavailable.register_read_detail, 0x1234);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

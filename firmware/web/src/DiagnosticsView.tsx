@@ -67,6 +67,8 @@ const interval = (milliseconds: number) => {
   return `${Math.floor(hours / 24)} d`;
 };
 
+const hex = (value: number, width: number) => `0x${value.toString(16).toUpperCase().padStart(width, '0')}`;
+
 const weatherResult = (weather?: WeatherResponse) => {
   if (!weather) return 'unavailable';
   const context = [identifierLabel(weather.result.status)];
@@ -489,6 +491,22 @@ export function DiagnosticsView({
                     ? 'time unavailable'
                     : `${interval(device.last_acquisition_error.age_ms)} ago`}</small>
                 : <small>No acquisition error observed</small>}
+              {device.first_raw_unavailable && <>
+                <small>First raw-unavailable: {[
+                  device.first_raw_unavailable.pressure_unavailable && 'pressure',
+                  device.first_raw_unavailable.temperature_unavailable && 'temperature',
+                  device.first_raw_unavailable.humidity_unavailable && 'humidity',
+                ].filter(Boolean).join(', ')} · {device.first_raw_unavailable.trigger_to_read_ms} ms after trigger · {' '}
+                {device.first_raw_unavailable.age_ms === null
+                  ? 'time unavailable'
+                  : `${interval(device.first_raw_unavailable.age_ms)} ago`}</small>
+                <small>Raw: P {hex(device.first_raw_unavailable.raw_pressure, 5)} · {' '}
+                  T {hex(device.first_raw_unavailable.raw_temperature, 5)} · {' '}
+                  H {hex(device.first_raw_unavailable.raw_humidity, 4)}</small>
+                <small>{device.first_raw_unavailable.register_values
+                  ? `Registers ${hex(device.first_raw_unavailable.register_start, 2)}–${hex(device.first_raw_unavailable.register_start + 2, 2)}: ${device.first_raw_unavailable.register_values.map((value) => hex(value, 2)).join(' / ')}`
+                  : `Register read ${identifierLabel(device.first_raw_unavailable.register_read_status)} · detail ${hex(device.first_raw_unavailable.register_read_detail, 8)}`}</small>
+              </>}
               {device.device_status.supported && (device.device_status.available
                 ? <small>{device.device_status.fault_mask === 0
                   ? 'Hardware status clear'
