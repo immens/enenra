@@ -211,10 +211,11 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SCD41 | Confirmed | First sensor tested on the board. Measures CO2, temperature and relative humidity |
 | Sensirion SCD30 | Confirmed and positively identified | Manufacturer identity and firmware responses validated at `0x61` |
 | Sensirion SPS30 | Confirmed and positively identified | Manufacturer identity response validated at `0x69`; ten particulate outputs |
-| Sensirion SGP30 | Confirmed and positively identified | Manufacturer identity response validated at `0x58`; TVOC and equivalent CO2 remain distinct from measured CO2 |
+| Sensirion SGP30 | Previously confirmed; removed from current assembly | Manufacturer identity response was validated at `0x58`; current accepted inventory instead contains SFA40 |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
 | Sensirion SHT45 module | Confirmed and positively identified as SHT4x | CRC-valid family serial and temperature/humidity responses verified at `0x44`; firmware deliberately reports family-level `SHT4x` because the serial cannot identify the accuracy variant |
 | Sensirion SGP41 | Identified and acquiring | Corrected SGP4x probe at `0x59`; accepted inventory matches 7/7. SGP41 is operational with both indices and SHT4x compensation; no acquisition errors through 159 seconds. Long-duration learning/stability remains unverified |
+| Sensirion SFA40 | Identified and acquiring; long-run pending | At sensor-bus address `0x5D`, a CRC-valid serial matched after controlled rescan/accept. Live HCHO in ppb was published with zero acquisition errors through the short 6.4-minute check. The owner confirmed direct 3.3 V supply; assembled-device accuracy and long-run stability remain unverified. |
 
 The VEML7700 is positively identified and acquiring on the local-system bus. Unlike SGP41,
 it is not an environmental inventory member: its role is board-owned illuminance input for diagnostics and

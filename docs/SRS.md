@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.114 |
+| Version | 0.116 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -449,7 +449,7 @@ other variants passed hardware tests.
 | BOSCH-004 | The BME280/BMP280 profile has no separate product warm-up interval. The first successfully compensated, range-valid forced measurement shall enter `operational` and may be emitted as `valid`. Each accepted BME280/BMP280 metric shall be current through an age of 3 seconds and shall become `stale` when its age exceeds 3 seconds. |
 | BOSCH-005 | Three consecutive acquisition errors shall move the driver to `degraded` and begin soft-reset/reinitialization attempts after delays of 1 second, 5 seconds, and 30 seconds. If all three attempts fail, the driver shall enter `failed` and positively re-probe the same address no more often than once every 300 seconds. A successful recovery shall reload calibration and return through `initializing`. The PoC shall not require or attempt a hardware power-cycle. |
 | BOSCH-006 | The initial BME280/BMP280 driver shall expose no maintenance operation and no driver input. Configuration writes used to establish the fixed measurement profile are runtime initialization, not persisted user settings. |
-| BOSCH-007 | The Bosch driver shall retain one volatile first raw-unavailable diagnostic capture per boot/driver instance without altering the original `not_ready` acquisition error or recovery policy. The capture shall include the complete raw pressure, temperature and applicable humidity fields, an explicit unavailable-field mask, elapsed time from forced trigger to read, and one best-effort bounded contiguous read of registers `0xF2` through `0xF4` before recovery. A failed diagnostic read shall retain its I/O status and native detail but shall not replace the acquisition failure. Later samples and recoveries shall not overwrite the capture; ordinary acquisition shall add no register reads. The common read-only station diagnostics and Web Diagnostics view shall expose the capture or explicit absence. It shall not persist, create a task, or write to flash. |
+| BOSCH-007 | The Bosch driver shall retain fixed volatile first and latest raw-unavailable captures, a compact chronological ring of the most recent eight raw-unavailable signatures, and saturating boot-lifetime counters per unavailable field. Each capture shall include the original complete raw burst, decoded P/T/H values and unavailable mask, the previous accepted raw burst when available, trigger-to-read interval, one best-effort contiguous `0xF2`--`0xF5` configuration/status read, and one best-effort repeat raw burst without retriggering; both diagnostic I/O outcomes and native details shall be retained. The repeat read shall not change the original `not_ready` acquisition result, accepted metrics, or recovery policy. The first capture shall survive later samples and recoveries; the ring may overwrite oldest entries with an explicit overwrite count. Ordinary acquisition shall add no bus reads. Read-only station diagnostics and Web Diagnostics shall expose these bounded facts or explicit absence, without persistence, a new task, or flash writes. |
 
 ### 6.6 Initial SGP30 operating profile
 
@@ -515,6 +515,16 @@ other variants passed hardware tests.
 | SGP4X-007 | Automatic status reads or user maintenance shall not be invented for this family. The documented production self-test is disruptive and is not a periodic health register. Ordinary diagnostics shall expose common lifecycle, acquisition, applied-input, and metric-quality evidence; unsupported maintenance remains an empty operation set. |
 | SGP4X-008 | The same compiled firmware shall support SGP30 alone, SGP40/41 alone, or coexistence. Room condition shall prefer current VOC Index, including accuracy-limited Index, over tVOC; tVOC is the fallback only when Index is not current. These remain separate capabilities and shall not be converted, averaged, or counted twice. NOx Index contributes its own independent condition only when supported by the accepted topology. The manufacturer event-control cutoffs are 150/250/400 for VOC Index and 20/150/300 for NOx Index; they are not health, AQI, exposure, or GO IAQS thresholds. |
 
+### 6.11 SFA40 formaldehyde observation profile
+
+| ID | Requirement |
+|---|---|
+| SFA4X-001 | One optional SFA4x-family provider shall discover the connected SFA40 at sensor-bus address `0x5D` by the idle-only `0x02CE` command and an exact CRC-valid, non-zero 48-bit serial response. Address ACK or a concentration reading alone is insufficient identity. The product currently supports SFA40 only; no other SFA4x model is claimed. The driver shall not issue the shared-bus I2C General Call reset. |
+| SFA4X-002 | The driver shall start the device's autonomous continuous mode once, read one complete CRC-checked four-word frame at a one-second monotonic cadence after at least 700 ms, and publish only formaldehyde in ppb as `formaldehyde`. The device's local temperature/RH words serve its internal compensation and shall not become ambient sources. A complete read frame contains HCHO, RH, temperature, and status; the reserved status byte must be zero. The accepted HCHO output domain is 0 through 2000 ppb. |
+| SFA4X-003 | The sensor's not-ready status bit shall suppress the first-minute zero from publication without counting it as an acquisition error. If not-ready persists beyond 120 seconds after continuous-mode start, each overdue read is a readiness failure subject to the common three-error recovery threshold. Once ready, the driver may become operational; while the manufacturer's within-specification bit is set, or when HCHO exceeds the 0–200 ppb guaranteed-accuracy interval, the usable HCHO metric shall be `degraded/accuracy_not_guaranteed`. It shall become `valid` only when both caveats are absent. A raw value above the device's 2000 ppb output domain, invalid status framing, or CRC failure rejects the complete observation without overwriting the last accepted metric. |
+| SFA4X-004 | The source shall remain current through four seconds. Three consecutive acquisition/readiness failures shall enter device-local stop/idle/serial-verify/start recovery with 1/5/30-second delays and 300-second failed reprobe. Idle-only commands shall follow a conservative 700 ms stop settling bound. The same serial must be reverified after recovery. The driver shall advertise no runtime input, automatic self-test, user maintenance, calibration, or persistence in this profile. Self-test is a disruptive multi-minute manufacturing operation, not a routine health-register read. |
+| SFA4X-005 | Formaldehyde shall remain an independent current measurement, bounded volatile trend, and diagnostic, not a generic VOC proxy or a Room-condition input. No formaldehyde good/fair/poor thresholds or advice are inferred from the raw concentration until a separately accepted, versioned assessment profile exists. The connected observation shall verify live reading/quality/status and continued BME280 first-fault evidence after controlled inventory reconciliation, without claiming an assembled-device accuracy guarantee. |
+
 ## 7. Measurement and data model
 
 ### 7.1 Capability registry
@@ -549,6 +559,7 @@ other variants passed hardware tests.
 | `typical_particle_size` | `float32` | micrometres | Finite and non-negative; the producer profile supplies any stricter supported range. |
 | `total_volatile_organic_compounds` | `uint32` | ppb | Non-negative; this is the SGP30 TVOC signal, not a VOC index. |
 | `equivalent_carbon_dioxide` | `uint32` | ppm | Non-negative; this is an estimated equivalent value and is distinct from `carbon_dioxide`. |
+| `formaldehyde` | `float32` | ppb | Finite and non-negative; the SFA40 producer enforces its 0–2000 ppb output domain and nested accuracy interval. |
 
 The catalog's broad validation rules protect semantic compatibility across alternative and future sensors. Each driver shall additionally reject values outside the technically admissible domain of its positively identified device and operating mode. A narrower manufacturer accuracy/performance interval instead degrades the accepted metric with a specific reason unless that source's protocol explicitly defines saturation or invalid output. Manufacturer evidence is source-specific and supports the preference table below; PoC makes no assembled-station accuracy guarantee under `NFR-006`.
 
@@ -627,6 +638,7 @@ an ordinary user-facing measurement:
 | `atmospheric_pressure` | BMP280 > BME280 |
 | `total_volatile_organic_compounds` | SGP30 |
 | `equivalent_carbon_dioxide` | SGP30 |
+| `formaldehyde` | SFA40 |
 | SPS30 particulate capabilities | SPS30 for every supported mass/number bin and typical particle size |
 
 The table expresses an engineering product preference per metric, not a claim that one module is universally more
@@ -864,9 +876,9 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 |---|---|
 | HIST-001 | The connected profile shall provide a mandatory fixed-capacity volatile trend-history service over complete published `StationModel` generations. The service shall remain isolated from acquisition, aggregation, evaluation, and current-model publication so its loss or internal failure cannot change ordinary local monitoring behavior. |
 | HIST-002 | The maintained initial profile shall cover the latest 24 hours as exactly 288 five-minute monotonic buckets. Reset or power loss may discard the complete ring. Bucket expiration shall overwrite the oldest bucket and shall not trigger a persistent write, unbounded copy, catch-up burst, or overflow failure. |
-| HIST-003 | The fixed initial metric set shall be `carbon_dioxide`, `pm_mass_concentration_2_5`, `pm_mass_concentration_10`, `total_volatile_organic_compounds`, `temperature`, `relative_humidity`, `atmospheric_pressure`, `voc_index`, and `nox_index`. A capability absent from the current complete model shall produce an explicit gap rather than a fabricated zero or retained stale value. Raw competing sensor records, diagnostic metrics, weather, external-reference results, and evaluator-local samples shall not enter this ring. |
+| HIST-003 | The fixed connected metric set shall be `carbon_dioxide`, `pm_mass_concentration_2_5`, `pm_mass_concentration_10`, `total_volatile_organic_compounds`, `temperature`, `relative_humidity`, `atmospheric_pressure`, `voc_index`, `nox_index`, and `formaldehyde`. A capability absent from the current complete model shall produce an explicit gap rather than a fabricated zero or retained stale value. Raw competing sensor records, diagnostic metrics, weather, external-reference results, and evaluator-local samples shall not enter this ring. |
 | HIST-004 | Each bucket/capability aggregate shall retain bounded mean, minimum, maximum, accepted-sample count, and worst accepted metric quality/reason summary. Only usable canonical values shall contribute numerically. Repeated publication of the same canonical observation shall not count as another sensor sample; provenance/source changes and quality degradation shall remain representable without duplicating source-specific histories. |
-| HIST-005 | Project-owned storage for the 288-bucket nine-metric initial profile shall not exceed 48 KiB by construction and shall use fixed storage with no project-owned dynamic allocation. On the maintained PSRAM-capable connected target, the bulk bucket backing store shall be statically placed in PSRAM while small hot synchronization/control metadata and caller-owned transfer copies remain in internal RAM. A profile that declares external history storage shall fail initialization explicitly if that storage is unavailable and shall not silently fall back to internal heap. A future no-PSRAM profile may select fixed internal placement only after separately proving `NFR-009`; host tests may use ordinary static storage without changing the public history contract. The connected target profile shall still satisfy `NFR-009` after Wi-Fi, HTTP, Web, history, MQTT, weather, and authentication concurrency are enabled. |
+| HIST-005 | Project-owned storage for the 288-bucket ten-metric connected profile shall not exceed 48 KiB by construction and shall use fixed storage with no project-owned dynamic allocation. On the maintained PSRAM-capable connected target, the bulk bucket backing store shall be statically placed in PSRAM while small hot synchronization/control metadata and caller-owned transfer copies remain in internal RAM. A profile that declares external history storage shall fail initialization explicitly if that storage is unavailable and shall not silently fall back to internal heap. A future no-PSRAM profile may select fixed internal placement only after separately proving `NFR-009`; host tests may use ordinary static storage without changing the public history contract. The connected target profile shall still satisfy `NFR-009` after Wi-Fi, HTTP, Web, history, MQTT, weather, and authentication concurrency are enabled. |
 | HIST-006 | Bucket ordering, rollover, duplicate-observation detection, retention, and gap decisions shall use monotonic time. Trusted wall time may annotate a response or chart axis, but an SNTP/RTC correction shall not reorder, merge, split, or invalidate already accumulated monotonic buckets. When wall time is unavailable, clients shall present a relative time axis or explicit unknown civil time. |
 | HIST-007 | Web and any later selected display adapter may read a bounded immutable snapshot or range from the history service and own their chart projection. A slow or disconnected client shall not block station publication or cause the service to retain per-client backlog; it may receive the current available range after reconnect. Long-term retention and external time-series storage remain responsibilities of an enabled external publisher/consumer. |
 | HIST-008 | The initial Web history route shall expose the fixed bucket cadence, monotonic range, optional trusted wall-time anchor, metric/unit identity, aggregates, quality summary, and gaps without exposing driver-private or raw-source state. Its encoded response shall use the bounded streaming/chunking rule in `WEB-009`; browser chart code shall not reinterpret metric quality or invent missing samples. |
@@ -1466,6 +1478,13 @@ development incremental while retaining fingerprinted inverse/protected and expl
 
 Revision note (2026-09-16): version 0.114 / `DEC-188` adds `BOSCH-007` to capture the first intermittent raw-unavailable
 Bosch observation without a connected computer, persistent logging, or a change to sensor recovery.
+
+Revision note (2026-09-16): version 0.115 / `DEC-189` promotes SFA40 as a separately identified formaldehyde
+measurement with native readiness and accuracy caveats. Room-condition thresholds and advice for HCHO remain
+unaccepted; adding this capability does not change existing VOC semantics.
+
+Revision note (2026-09-17): version 0.116 expands `BOSCH-007` / `DEC-188` with bounded first/latest and recent
+raw-unavailable comparison evidence; measurement and recovery policy remain unchanged.
 
 ## 16. Release baseline and traceability
 

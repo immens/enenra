@@ -636,8 +636,8 @@ measured decision, hash/license review, and the full repository gate.
   and passive-flash evidence remain `Q-SEC-003`; no maintained release may accept persistent credentials
   before that procedure passes. Factory reset erases project data only and never alters eFuse state.
 - The mandatory volatile history service is outside core/evaluators and consumes only complete `StationModel`
-  generations. Its maintained profile is exactly 288 five-minute buckets for nine canonical metrics,
-  uses a 144-byte columnar bucket (41,472 bytes for the ring) and stays below the 48 KiB compile-time
+  generations. Its maintained profile is exactly 288 five-minute buckets for ten canonical metrics,
+  uses a 160-byte columnar bucket (46,080 bytes for the ring) and stays below the 48 KiB compile-time
   storage guard including active metadata. Its bucket backing store is statically placed in external BSS in PSRAM on
   the maintained target and receives normal BSS zero initialization; small hot metadata and caller-owned transfer
   copies stay internal, host tests use ordinary static storage, and neither path uses project-owned dynamic allocation

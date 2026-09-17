@@ -299,6 +299,31 @@ without a new endpoint, ongoing polling, flash writes, or an automatic measureme
 read failure never supersedes the original acquisition error. This is evidence collection, not a claim that the
 sensor or its local power is defective. Bosch SensorAPI 3.5.1 remains the register-semantics reference.
 
+The first spontaneous capture showed temperature sentinel `0x80000` after 18 ms with x1 temperature
+oversampling still configured. Six acquisition failures in the same boot exposed the first-only latch's
+limitation: later signatures could not be compared. Expand it under `BOSCH-007` to first/latest detailed
+captures, a compact last-eight ring and field counters. On faults only, repeat the complete raw burst
+after a best-effort status/configuration read, retaining both transfer outcomes and the previous good
+frame. This is diagnostic evidence only: a successful repeat cannot mask the original acquisition
+failure, and normal sampling or recovery timing is unchanged. Keep fixed volatile storage; do not infer
+power, I2C, or sensor failure from a single post-read register snapshot.
+
+### SFA40 observation before formaldehyde assessment (`DEC-189`)
+
+The physically connected SFA40 replaces SGP30 in the current assembled test profile but does not remove
+SGP30 support from the default firmware. Promote one SFA4x-family component with only positively supported
+SFA40 behavior: a CRC-protected serial identity, autonomous continuous HCHO acquisition, the device's native
+ready/within-specification bits, and an independent canonical `formaldehyde` ppb metric. Its local RH and
+temperature are for internal device compensation, not interchangeable ambient sources. The output's
+0–2000 ppb technical domain contains the narrower 0–200 ppb accuracy interval; observations outside
+that interval remain usable with `accuracy_not_guaranteed` rather than becoming sensor failures. The
+first-minute not-ready zero is never published. No HCHO threshold, Room-condition contribution, VOC
+substitution, self-test maintenance or calibration operation is inferred merely from adding hardware.
+The existing volatile 24-hour history includes HCHO for observation, increasing fixed PSRAM ring storage
+from 40.5 to 45 KiB while retaining the 48 KiB construction guard and no flash measurement writes.
+The owner's next observation run covers this new source and the already instrumented BME280; it does
+not establish assembled-station accuracy or resolve the Bosch root cause.
+
 ### Exact image timestamp (`DEC-186`)
 
 Replace ESP-IDF's translation-unit compilation labels with one project-generated UTC image timestamp exposed through

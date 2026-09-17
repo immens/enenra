@@ -59,6 +59,7 @@ enum class CapabilityId : std::uint8_t {
   voc_index,
   nox_index,
   nox_condition,
+  formaldehyde,
   count,
 };
 

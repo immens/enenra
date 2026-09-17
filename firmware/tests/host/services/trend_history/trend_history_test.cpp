@@ -68,7 +68,7 @@ namespace history = enenra::history;
 TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendBucketCapacity, 288U);
   CHECK_EQ(history::kTrendBucketDurationMs, 300'000U);
-  CHECK_EQ(history::kTrendCapabilities.size(), 9U);
+  CHECK_EQ(history::kTrendCapabilities.size(), 10U);
   CHECK_EQ(history::kTrendCapabilities[0], core::CapabilityId::carbon_dioxide);
   CHECK_EQ(history::kTrendCapabilities[1], core::CapabilityId::pm_mass_concentration_2_5);
   CHECK_EQ(history::kTrendCapabilities[2], core::CapabilityId::pm_mass_concentration_10);
@@ -78,6 +78,7 @@ TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendCapabilities[6], core::CapabilityId::atmospheric_pressure);
   CHECK_EQ(history::kTrendCapabilities[7], core::CapabilityId::voc_index);
   CHECK_EQ(history::kTrendCapabilities[8], core::CapabilityId::nox_index);
+  CHECK_EQ(history::kTrendCapabilities[9], core::CapabilityId::formaldehyde);
   CHECK_EQ(sizeof(history::TrendHistoryStorage), history::kTrendHistoryBackingStorageBytes);
   CHECK_LE(sizeof(history::TrendHistoryService), history::kTrendHistoryMaximumHotStateBytes);
   CHECK_LE(sizeof(history::TrendHistoryStorage) + sizeof(history::TrendHistoryService),

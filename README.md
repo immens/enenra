@@ -75,6 +75,10 @@ The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
 `firmware/tests/host/drivers/sgp4x/` and included in the target catalogue, with index-based Room-condition
 assessment and tVOC fallback. Physical acceptance remains pending; compilation is not hardware verification.
 
+The [SFA4x driver](firmware/drivers/sfa4x/README.md) is tested under
+`firmware/tests/host/drivers/sfa4x/` and exposes SFA40 formaldehyde as its own measurement; it does not
+classify formaldehyde as VOC or add an unapproved Room-condition threshold.
+
 The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
 aggregator, and evaluator sources used by the target application:
 

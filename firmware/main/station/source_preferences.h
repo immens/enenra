@@ -43,6 +43,9 @@ inline constexpr std::size_t kSourcePreferenceEntryCount =
 #if CONFIG_ENENRA_DRIVER_SGP4X
     3U +
 #endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+    1U +
+#endif
 #if CONFIG_ENENRA_DRIVER_SPS30
     10U +
 #endif
@@ -119,6 +122,9 @@ inline constexpr std::array<SourcePreferenceEntry, kSourcePreferenceEntryCount> 
     {core::CapabilityId::voc_index, "sgp40.voc_index", false},
     {core::CapabilityId::voc_index, "sgp41.voc_index", true},
     {core::CapabilityId::nox_index, "sgp41.nox_index", false},
+#endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+    {core::CapabilityId::formaldehyde, "sfa40.formaldehyde", false},
 #endif
 }};
 

@@ -82,8 +82,9 @@ evaluation register, not a production BOM, promised support matrix, or accepted 
 - **VEML7700** — connected candidate local-system ambient-light peripheral for display/night behavior. It
   remains outside environmental inventory, canonical metrics, and assessment; implementation requires an
   explicit automatic-brightness policy and populated-I2C1 evidence.
-- **SFA30/SFA40** — optional formaldehyde capability; adding it requires its own metric/evaluator meaning
-  and must not relabel the reading as generic VOC or air safety.
+- **SFA30 and formaldehyde assessment** — SFA40 measurement is promoted by `SFA4X-001`–`SFA4X-005`;
+  a distinct SFA30 protocol and any HCHO assessment thresholds/advice still require separate evidence
+  and acceptance. HCHO is never a generic VOC or whole-room safety claim.
 - **SCD43** — compact true-CO2 alternative to the maintained SCD30/SCD41 families, subject to the same
   positive identification, lifecycle, compensation, placement, and assembled-accuracy review.
 - **SEN5x, especially SEN55, and SVM41** — integrated particulate/VOC/NOx/environment candidates. A

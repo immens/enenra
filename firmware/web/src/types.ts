@@ -22,6 +22,43 @@ export interface StationMetric {
   source: string;
 }
 
+export interface RawUnavailableCapture {
+  occurred_ms: number;
+  age_ms: number | null;
+  trigger_to_read_ms: number;
+  pressure_unavailable: boolean;
+  temperature_unavailable: boolean;
+  humidity_unavailable: boolean;
+  raw_pressure: number;
+  raw_temperature: number;
+  raw_humidity: number;
+  register_start: number;
+  register_read_status: string;
+  register_read_detail: number;
+  register_values: [number, number, number] | null;
+}
+
+export interface DetailedRawUnavailableCapture {
+  original: RawUnavailableCapture;
+  config_reg: number | null;
+  raw_frame: number[];
+  previous_accepted: null | { occurred_ms: number; age_ms: number | null; raw_frame: number[] };
+  repeat: { status: string; detail: number; raw_frame: number[] | null; unavailable_mask: number };
+}
+
+export interface RawUnavailableSignature {
+  occurred_ms: number;
+  age_ms: number | null;
+  trigger_to_read_ms: number;
+  unavailable_mask: number;
+  repeat_unavailable_mask: number;
+  register_read_status: string;
+  repeat_read_status: string;
+  repeated_frame_equal: boolean;
+  status_reg: number;
+  ctrl_meas: number;
+}
+
 export interface StationDevice {
   instance: string;
   family: string;
@@ -43,20 +80,14 @@ export interface StationDevice {
     occurred_ms: number;
     age_ms: number | null;
   };
-  first_raw_unavailable: null | {
-    occurred_ms: number;
-    age_ms: number | null;
-    trigger_to_read_ms: number;
-    pressure_unavailable: boolean;
-    temperature_unavailable: boolean;
-    humidity_unavailable: boolean;
-    raw_pressure: number;
-    raw_temperature: number;
-    raw_humidity: number;
-    register_start: number;
-    register_read_status: string;
-    register_read_detail: number;
-    register_values: [number, number, number] | null;
+  first_raw_unavailable: RawUnavailableCapture | null;
+  raw_unavailable_trace: null | {
+    count: number;
+    overwritten: number;
+    field_counts: [number, number, number];
+    first: DetailedRawUnavailableCapture | null;
+    last: DetailedRawUnavailableCapture | null;
+    recent: RawUnavailableSignature[];
   };
   device_status: {
     supported: boolean;

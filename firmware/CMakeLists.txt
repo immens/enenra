@@ -72,6 +72,7 @@ foreach(enenra_optional_source_mapping
         "CONFIG_ENENRA_DRIVER_SCD4X:drivers/scd4x"
         "CONFIG_ENENRA_DRIVER_SGP30:drivers/sgp30"
         "CONFIG_ENENRA_DRIVER_SGP4X:drivers/sgp4x"
+        "CONFIG_ENENRA_DRIVER_SFA4X:drivers/sfa4x"
         "CONFIG_ENENRA_DRIVER_SHT4X:drivers/sht4x"
         "CONFIG_ENENRA_DRIVER_SPS30:drivers/sps30"
         "CONFIG_ENENRA_DRIVER_VEML7700:drivers/veml7700")

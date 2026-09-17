@@ -493,6 +493,24 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
       .register_read_status = core::IoStatus::ok,
       .present = true,
   };
+  core::RawUnavailableTrace trace{};
+  trace.instance_id = identity.instance_id;
+  trace.first.original = health.first_raw_unavailable;
+  trace.first.config_reg = 0U;
+  trace.first.frame_size = 8U;
+  trace.first.raw_frame = {0x80U, 0x00U, 0x00U, 0x7EU, 0xD0U, 0x00U, 0x80U, 0x00U};
+  trace.first.repeated_frame = {0x65U, 0x5AU, 0xC0U, 0x7EU, 0xD0U, 0x00U, 0x75U, 0x30U};
+  trace.last = trace.first;
+  trace.raw_unavailable_count = 1U;
+  trace.raw_unavailable_field_counts = {1U, 0U, 1U};
+  trace.recent_raw_unavailable_count = 1U;
+  trace.recent_raw_unavailable[0] = {
+      .occurred_ms = 800U,
+      .trigger_to_read_ms = 12U,
+      .unavailable_mask = 0x05U,
+      .register_read_status = core::IoStatus::ok,
+      .repeat_read_status = core::IoStatus::ok,
+  };
   health.device_status.supported = true;
   health.device_status.available = true;
   health.device_status.checked_ms = 975U;
@@ -509,7 +527,8 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   CHECK(model.canonical_metrics.push_back(temperature(23.5F, 950U)));
 
   Capture capture;
-  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(capture), &trace),
+           web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"state\":\"ready\",\"generation\":42") != std::string::npos);
   CHECK(capture.body.find("\"overall\":{\"available\":true,\"level\":\"fair\"") !=
         std::string::npos);
@@ -531,15 +550,29 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"raw_humidity\":32768,\"register_start\":242,"
                           "\"register_read_status\":\"ok\",\"register_read_detail\":0,"
                           "\"register_values\":[1,8,37]}") != std::string::npos);
+  CHECK(capture.body.find("\"raw_unavailable_trace\":{\"count\":1,\"overwritten\":0,"
+                          "\"field_counts\":[1,0,1],\"first\":{\"original\":{") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"config_reg\":0,\"raw_frame\":[128,0,0,126,208,0,128,0]") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"repeat\":{\"status\":\"ok\",\"detail\":0,"
+                          "\"raw_frame\":[101,90,192,126,208,0,117,48]") != std::string::npos);
   CHECK(capture.body.find("\"first_raw_unavailable\":null") != std::string::npos);
+  CHECK(capture.body.find("\"raw_unavailable_trace\":null") != std::string::npos);
   model.devices[0].health.first_raw_unavailable.register_read_status = core::IoStatus::timeout;
   model.devices[0].health.first_raw_unavailable.register_read_detail = 0x1234U;
+  trace.first.original.register_read_status = core::IoStatus::timeout;
+  trace.first.original.register_read_detail = 0x1234U;
+  trace.first.repeat_read_status = core::IoStatus::nack;
+  trace.first.repeat_read_detail = 0x55U;
   Capture failed_read_capture;
-  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(failed_read_capture)),
+  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(failed_read_capture), &trace),
            web::WebStatusApiStatus::ok);
   CHECK(failed_read_capture.body.find("\"register_read_status\":\"timeout\","
                                       "\"register_read_detail\":4660,\"register_values\":null") !=
         std::string::npos);
+  CHECK(failed_read_capture.body.find("\"repeat\":{\"status\":\"nack\",\"detail\":85,"
+                                      "\"raw_frame\":null") != std::string::npos);
   CHECK(capture.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
                           "\"checked_ms\":975,\"age_ms\":75,\"last_error\":{"
                           "\"status\":\"ok\",\"context\":\"device_status\","
@@ -1453,10 +1486,11 @@ TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gap
         std::string::npos);
   CHECK(capture.body.find("\"id\":\"carbon_dioxide\",\"unit\":\"ppm\"") != std::string::npos);
   CHECK(capture.body.find("\"id\":\"atmospheric_pressure\",\"unit\":\"hPa\"") != std::string::npos);
-  CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null,null,null]") !=
+  CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null,null,null,null]") !=
         std::string::npos);
   CHECK(capture.body.find("\"id\":\"voc_index\",\"unit\":\"index_points\"") != std::string::npos);
   CHECK(capture.body.find("\"id\":\"nox_index\",\"unit\":\"index_points\"") != std::string::npos);
+  CHECK(capture.body.find("\"id\":\"formaldehyde\",\"unit\":\"ppb\"") != std::string::npos);
   CHECK(capture.body.find("\"mean\":20,\"min\":20,\"max\":20,\"count\":1") != std::string::npos);
   CHECK(capture.chunk_count > 100U);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);

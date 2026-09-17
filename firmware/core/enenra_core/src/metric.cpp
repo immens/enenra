@@ -53,6 +53,8 @@ constexpr auto kCatalog = std::to_array<CapabilityDescriptor>({
     {CapabilityId::voc_index, ValueType::uint32, CanonicalUnit::index_points, "voc_index"},
     {CapabilityId::nox_index, ValueType::uint32, CanonicalUnit::index_points, "nox_index"},
     {CapabilityId::nox_condition, ValueType::condition_level, CanonicalUnit::none, "nox_condition"},
+    {CapabilityId::formaldehyde, ValueType::float32, CanonicalUnit::parts_per_billion,
+     "formaldehyde"},
 });
 
 static_assert(kCatalog.size() == static_cast<std::size_t>(CapabilityId::count));
@@ -100,6 +102,7 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
         case CapabilityId::pm_number_concentration_10:
         case CapabilityId::typical_particle_size:
         case CapabilityId::absolute_humidity:
+        case CapabilityId::formaldehyde:
           return numeric >= 0.0F;
         case CapabilityId::total_volatile_organic_compounds:
         case CapabilityId::equivalent_carbon_dioxide:

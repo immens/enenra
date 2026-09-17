@@ -1,0 +1,4 @@
+add_executable(sfa4x_test sfa4x_test.cpp)
+target_link_libraries(sfa4x_test PRIVATE sfa4x_host enenra_doctest_main)
+enenra_configure_host_target(sfa4x_test)
+add_test(NAME sfa4x_test COMMAND sfa4x_test)

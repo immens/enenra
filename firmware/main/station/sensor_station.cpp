@@ -76,6 +76,9 @@
 #if CONFIG_ENENRA_DRIVER_SGP4X
 #include "enenra/sensors/sgp4x_registration.h"
 #endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+#include "enenra/sensors/sfa4x_registration.h"
+#endif
 #if CONFIG_ENENRA_DRIVER_SHT4X
 #include "enenra/sensors/sht4x_registration.h"
 #endif
@@ -782,9 +785,10 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   return true;
 }
 
-#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 ||         \
-    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 || \
-    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30 || CONFIG_ENENRA_DRIVER_SGP4X
+#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 ||                               \
+    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 ||                       \
+    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30 || CONFIG_ENENRA_DRIVER_SGP4X || \
+    CONFIG_ENENRA_DRIVER_SFA4X
 [[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
                                              const std::string_view family) noexcept {
   return std::ranges::any_of(
@@ -866,6 +870,18 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     const core::ProviderRegistryStatus status = sensors::register_sgp4x_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
       ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp4x status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "sfa4x"))) {
+    const core::ProviderRegistryStatus status = sensors::register_sfa4x_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sfa4x status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -1049,6 +1065,7 @@ struct StationRuntime {
   core::CanonicalResult temperature{};
   core::CanonicalResult humidity{};
   core::CanonicalResult pressure{};
+  core::CanonicalResult formaldehyde{};
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
   std::array<core::Metric, 8> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
@@ -1743,6 +1760,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
     return true;
   }
 #endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+  if (family == "sfa4x") {
+    return true;
+  }
+#endif
 #if CONFIG_ENENRA_DRIVER_SPS30
   if (family == "sps30") {
     return true;
@@ -1813,6 +1835,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 #endif
 #if CONFIG_ENENRA_DRIVER_SGP4X
   if (!discover_optional_family(runtime, registry, "sgp4x", profile::kSgp4xProbeEndpoints)) {
+    return false;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+  if (!discover_optional_family(runtime, registry, "sfa4x", profile::kSfa4xProbeEndpoints)) {
     return false;
   }
 #endif
@@ -2308,6 +2335,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   runtime.temperature = runtime.aggregator.canonical(core::CapabilityId::temperature, now_ms);
   runtime.humidity = runtime.aggregator.canonical(core::CapabilityId::relative_humidity, now_ms);
   runtime.pressure = runtime.aggregator.canonical(core::CapabilityId::atmospheric_pressure, now_ms);
+  runtime.formaldehyde = runtime.aggregator.canonical(core::CapabilityId::formaldehyde, now_ms);
   for (std::size_t index = 0; index < profile::kParticulateCapabilities.size(); ++index) {
     runtime.particulate[index] =
         runtime.aggregator.canonical(profile::kParticulateCapabilities[index], now_ms);
@@ -2320,6 +2348,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   log_source_change(runtime.significant_events, runtime.temperature, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.humidity, now_ms, cycle_id);
   log_source_change(runtime.significant_events, runtime.pressure, now_ms, cycle_id);
+  log_source_change(runtime.significant_events, runtime.formaldehyde, now_ms, cycle_id);
   for (const core::CanonicalResult& particulate : runtime.particulate) {
     log_source_change(runtime.significant_events, particulate, now_ms, cycle_id);
   }
@@ -2425,6 +2454,9 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   }
   if (status == core::StationModelStatus::ok) {
     status = add_metric(runtime.pressure);
+  }
+  if (status == core::StationModelStatus::ok) {
+    status = add_metric(runtime.formaldehyde);
   }
   for (const core::CanonicalResult& particulate : runtime.particulate) {
     if (status != core::StationModelStatus::ok) {
@@ -3064,7 +3096,18 @@ void run_sensor_station() noexcept {
         }
       }
     }
-    web::publish_status(runtime.station_model.current());
+    const core::RawUnavailableTrace* raw_trace = nullptr;
+    for (std::size_t index = 0U; index < runtime.driver_count; ++index) {
+      if (runtime.drivers[index].driver != nullptr) {
+        const core::RawUnavailableTrace* const candidate =
+            runtime.drivers[index].driver->raw_unavailable_trace();
+        if (candidate != nullptr) {
+          raw_trace = candidate;
+          break;
+        }
+      }
+    }
+    web::publish_status(runtime.station_model.current(), raw_trace);
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
     runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -3080,6 +3123,7 @@ void run_sensor_station() noexcept {
       log_debug_canonical_metric(runtime.temperature.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.humidity.metric, now_ms, runtime.cycle_id);
       log_debug_canonical_metric(runtime.pressure.metric, now_ms, runtime.cycle_id);
+      log_debug_canonical_metric(runtime.formaldehyde.metric, now_ms, runtime.cycle_id);
       for (const core::CanonicalResult& particulate : runtime.particulate) {
         log_debug_canonical_metric(particulate.metric, now_ms, runtime.cycle_id);
       }

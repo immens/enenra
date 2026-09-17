@@ -65,11 +65,13 @@ enum class WebStatusApiStatus : std::uint8_t {
 
 /// Serializes one caller-owned stable StationSnapshot copy, or the explicit startup state.
 ///
-/// The caller shall copy the current model before this call; the serializer performs no locking,
-/// allocation, logging, or I/O other than invoking the synchronous chunk sink.
-[[nodiscard]] WebStatusApiStatus stream_station_json(const core::StationSnapshot* snapshot,
-                                                     core::MonotonicTimeMs now_ms,
-                                                     JsonChunkSink sink) noexcept;
+/// The caller shall copy the current model and optional driver-owned raw trace under the same
+/// publication lock before this call. The trace is matched to the device instance ID, not embedded
+/// in StationModel. The serializer performs no locking, allocation, logging, or I/O other than
+/// invoking the synchronous chunk sink.
+[[nodiscard]] WebStatusApiStatus stream_station_json(
+    const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms, JsonChunkSink sink,
+    const core::RawUnavailableTrace* trace = nullptr) noexcept;
 
 /// Streams the fixed history profile one bucket at a time without a response-sized buffer.
 ///

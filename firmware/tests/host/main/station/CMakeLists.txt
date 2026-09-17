@@ -7,6 +7,7 @@ target_compile_definitions(source_preferences_test PRIVATE
     CONFIG_ENENRA_DRIVER_BME280_BMP280=1
     CONFIG_ENENRA_DRIVER_SGP30=1
     CONFIG_ENENRA_DRIVER_SGP4X=1
+    CONFIG_ENENRA_DRIVER_SFA4X=1
     CONFIG_ENENRA_DRIVER_SPS30=1
 )
 target_link_libraries(source_preferences_test PRIVATE enenra_core_host enenra_doctest_main)
@@ -23,6 +24,7 @@ target_compile_definitions(source_preferences_subset_test PRIVATE
     CONFIG_ENENRA_DRIVER_BME280_BMP280=1
     CONFIG_ENENRA_DRIVER_SGP30=0
     CONFIG_ENENRA_DRIVER_SGP4X=0
+    CONFIG_ENENRA_DRIVER_SFA4X=0
     CONFIG_ENENRA_DRIVER_SPS30=0
 )
 target_link_libraries(source_preferences_subset_test PRIVATE enenra_core_host enenra_doctest_main)

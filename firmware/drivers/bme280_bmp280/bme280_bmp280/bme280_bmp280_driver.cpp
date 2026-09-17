@@ -128,6 +128,19 @@ static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
   return core::OperationStatus::malformed_response;
 }
 
+[[nodiscard]] constexpr std::uint8_t unavailable_mask(
+    const bme280_bmp280::RawMeasurement& raw, const bme280_bmp280::Variant variant) noexcept {
+  return static_cast<std::uint8_t>(
+      (raw.pressure == 0x80000U ? 0x01U : 0U) | (raw.temperature == 0x80000U ? 0x02U : 0U) |
+      (variant == bme280_bmp280::Variant::bme280 && raw.humidity == 0x8000U ? 0x04U : 0U));
+}
+
+void saturating_increment(std::uint32_t& value) noexcept {
+  if (value != std::numeric_limits<std::uint32_t>::max()) {
+    ++value;
+  }
+}
+
 }  // namespace
 
 Bme280Bmp280Driver::Bme280Bmp280Driver() noexcept { reset_instance(); }
@@ -211,8 +224,12 @@ core::DriverOperationResult Bme280Bmp280Driver::service(
 
 core::DriverDiagnosticSnapshot Bme280Bmp280Driver::diagnostics() const noexcept {
   core::DriverDiagnosticSnapshot result = lifecycle_.diagnostics();
-  result.first_raw_unavailable = first_raw_unavailable_;
+  result.first_raw_unavailable = raw_unavailable_trace_.first.original;
   return result;
+}
+
+const core::RawUnavailableTrace* Bme280Bmp280Driver::raw_unavailable_trace() const noexcept {
+  return &raw_unavailable_trace_;
 }
 
 std::span<const core::MaintenanceOperation> Bme280Bmp280Driver::maintenance_operations()
@@ -245,6 +262,7 @@ void Bme280Bmp280Driver::configure(core::II2cBus& bus, const core::DriverIdentit
   bus_ = &bus;
   identity_ = identity;
   variant_ = variant;
+  raw_unavailable_trace_.instance_id = identity.instance_id;
   lifecycle_.detected();
 }
 
@@ -257,34 +275,93 @@ void Bme280Bmp280Driver::reset_instance() noexcept {
   next_action_ms_ = 0;
   measurement_started_ms_ = 0;
   recovering_ = false;
-  first_raw_unavailable_ = {};
+  raw_unavailable_trace_ = {};
+  previous_accepted_frame_ = {};
+  previous_accepted_ms_ = 0U;
+  previous_accepted_present_ = false;
   lifecycle_.configure(kTimingProfile);
 }
 
-void Bme280Bmp280Driver::capture_first_raw_unavailable(
-    const bme280_bmp280::RawMeasurement& raw, const core::MonotonicTimeMs now_ms) noexcept {
-  if (first_raw_unavailable_.present) {
-    return;
+void Bme280Bmp280Driver::capture_raw_unavailable(const bme280_bmp280::RawMeasurement& raw,
+                                                 const std::span<const std::uint8_t> frame,
+                                                 const core::MonotonicTimeMs now_ms) noexcept {
+  core::RawUnavailableTrace::Capture capture{};
+  auto& original = capture.original;
+  original.present = true;
+  original.occurred_ms = now_ms;
+  original.raw_pressure = raw.pressure;
+  original.raw_temperature = raw.temperature;
+  original.raw_humidity = raw.humidity;
+  original.unavailable_mask = unavailable_mask(raw, variant_);
+  capture.frame_size = static_cast<std::uint8_t>(frame.size());
+  for (std::size_t index = 0U; index < frame.size(); ++index) {
+    capture.raw_frame[index] = frame[index];
   }
-
-  auto& capture = first_raw_unavailable_;
-  capture.present = true;
-  capture.occurred_ms = now_ms;
-  capture.raw_pressure = raw.pressure;
-  capture.raw_temperature = raw.temperature;
-  capture.raw_humidity = raw.humidity;
-  capture.unavailable_mask = static_cast<std::uint8_t>(
-      (raw.pressure == 0x80000U ? 0x01U : 0U) | (raw.temperature == 0x80000U ? 0x02U : 0U) |
-      (variant_ == bme280_bmp280::Variant::bme280 && raw.humidity == 0x8000U ? 0x04U : 0U));
+  capture.previous_accepted_present = previous_accepted_present_;
+  capture.previous_accepted_ms = previous_accepted_ms_;
+  capture.previous_accepted_frame = previous_accepted_frame_;
   const core::MonotonicTimeMs elapsed = core::monotonic_elapsed(now_ms, measurement_started_ms_);
-  capture.trigger_to_read_ms =
+  original.trigger_to_read_ms =
       static_cast<std::uint16_t>(elapsed > std::numeric_limits<std::uint16_t>::max()
                                      ? std::numeric_limits<std::uint16_t>::max()
                                      : elapsed);
-  capture.register_start = kControlHumidityRegister;
-  const core::IoResult io = read_registers(kControlHumidityRegister, capture.register_values);
-  capture.register_read_status = io.status;
-  capture.register_read_detail = io.detail;
+  original.register_start = kControlHumidityRegister;
+  std::array<std::uint8_t, 4> register_values{};
+  const core::IoResult io = read_registers(kControlHumidityRegister, register_values);
+  original.register_read_status = io.status;
+  original.register_read_detail = io.detail;
+  if (io.status == core::IoStatus::ok) {
+    for (std::size_t index = 0U; index < original.register_values.size(); ++index) {
+      original.register_values[index] = register_values[index];
+    }
+    capture.config_reg = register_values[3];
+  }
+  const core::IoResult repeat_io =
+      read_registers(kMeasurementRegister, {capture.repeated_frame.data(), frame.size()});
+  capture.repeat_read_status = repeat_io.status;
+  capture.repeat_read_detail = repeat_io.detail;
+  if (repeat_io.status == core::IoStatus::ok) {
+    bme280_bmp280::RawMeasurement repeated{};
+    static_cast<void>(bme280_bmp280::parse_measurement(
+        {capture.repeated_frame.data(), frame.size()}, variant_, repeated));
+    capture.repeat_unavailable_mask = unavailable_mask(repeated, variant_);
+  }
+  bool repeated_frame_equal = repeat_io.status == core::IoStatus::ok;
+  for (std::size_t index = 0U; index < frame.size() && repeated_frame_equal; ++index) {
+    repeated_frame_equal = capture.raw_frame[index] == capture.repeated_frame[index];
+  }
+  if (!raw_unavailable_trace_.first.original.present) {
+    raw_unavailable_trace_.first = capture;
+  }
+  raw_unavailable_trace_.last = capture;
+  saturating_increment(raw_unavailable_trace_.raw_unavailable_count);
+  for (std::size_t index = 0U; index < raw_unavailable_trace_.raw_unavailable_field_counts.size();
+       ++index) {
+    if ((original.unavailable_mask & (1U << index)) != 0U) {
+      saturating_increment(raw_unavailable_trace_.raw_unavailable_field_counts[index]);
+    }
+  }
+  auto& trace = raw_unavailable_trace_;
+  if (trace.recent_raw_unavailable_count == trace.recent_raw_unavailable.size()) {
+    for (std::size_t index = 1U; index < trace.recent_raw_unavailable.size(); ++index) {
+      trace.recent_raw_unavailable[index - 1U] = trace.recent_raw_unavailable[index];
+    }
+    saturating_increment(trace.raw_unavailable_overwrite_count);
+  } else {
+    ++trace.recent_raw_unavailable_count;
+  }
+  auto& signature = trace.recent_raw_unavailable[trace.recent_raw_unavailable_count - 1U];
+  signature = {
+      .occurred_ms = original.occurred_ms,
+      .trigger_to_read_ms = original.trigger_to_read_ms,
+      .unavailable_mask = original.unavailable_mask,
+      .repeat_unavailable_mask = capture.repeat_unavailable_mask,
+      .status_reg = original.register_values[1],
+      .ctrl_meas = original.register_values[2],
+      .register_read_status = original.register_read_status,
+      .repeat_read_status = capture.repeat_read_status,
+      .repeated_frame_equal = repeated_frame_equal,
+  };
 }
 
 core::DriverOperationResult Bme280Bmp280Driver::start_initialization(
@@ -383,7 +460,7 @@ core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
     const bme280_bmp280::DecodeStatus decoded =
         bme280_bmp280::parse_measurement({bytes.data(), size}, variant_, raw);
     if (decoded == bme280_bmp280::DecodeStatus::raw_measurement_unavailable) {
-      capture_first_raw_unavailable(raw, now_ms);
+      capture_raw_unavailable(raw, {bytes.data(), size}, now_ms);
     }
     error = core::operation_error(decode_status(decoded), core::OperationContext::measurement);
   }
@@ -408,6 +485,9 @@ core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
   }
 
   lifecycle_.measurement_accepted(now_ms);
+  previous_accepted_frame_ = bytes;
+  previous_accepted_ms_ = now_ms;
+  previous_accepted_present_ = true;
   phase_ = Phase::trigger_measurement;
   next_action_ms_ = core::monotonic_deadline_after(measurement_started_ms_, kCadenceMs);
   core::DriverOperationResult result{.status = core::OperationStatus::ok,

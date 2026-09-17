@@ -91,6 +91,19 @@ using JsonWriter = json::Writer;
          append_age(writer, now_ms, health.last_acquisition_error_ms) && writer.append("}");
 }
 
+[[nodiscard]] bool append_raw_frame(JsonWriter& writer, const std::array<std::uint8_t, 8>& frame,
+                                    const std::uint8_t size) noexcept {
+  if (!writer.append("[")) {
+    return false;
+  }
+  for (std::uint8_t index = 0U; index < size; ++index) {
+    if ((index != 0U && !writer.append(",")) || !writer.unsigned_value(frame[index])) {
+      return false;
+    }
+  }
+  return writer.append("]");
+}
+
 [[nodiscard]] bool append_first_raw_unavailable(
     JsonWriter& writer, const core::DriverDiagnosticSnapshot::RawUnavailableCapture& capture,
     const core::MonotonicTimeMs now_ms) noexcept {
@@ -125,6 +138,97 @@ using JsonWriter = json::Writer;
          writer.append(",") && writer.unsigned_value(capture.register_values[1]) &&
          writer.append(",") && writer.unsigned_value(capture.register_values[2]) &&
          writer.append("]}");
+}
+
+[[nodiscard]] bool append_detailed_raw_capture(JsonWriter& writer,
+                                               const core::RawUnavailableTrace::Capture& capture,
+                                               const core::MonotonicTimeMs now_ms) noexcept {
+  if (!capture.original.present) {
+    return writer.append("null");
+  }
+  if (!writer.append("{\"original\":") ||
+      !append_first_raw_unavailable(writer, capture.original, now_ms) ||
+      !writer.append(",\"config_reg\":") ||
+      (capture.original.register_read_status == core::IoStatus::ok
+           ? !writer.unsigned_value(capture.config_reg)
+           : !writer.append("null")) ||
+      !writer.append(",\"raw_frame\":") ||
+      !append_raw_frame(writer, capture.raw_frame, capture.frame_size) ||
+      !writer.append(",\"previous_accepted\":")) {
+    return false;
+  }
+  if (capture.previous_accepted_present) {
+    if (!writer.append("{\"occurred_ms\":") ||
+        !writer.unsigned_value(capture.previous_accepted_ms) || !writer.append(",\"age_ms\":") ||
+        !append_age(writer, now_ms, capture.previous_accepted_ms) ||
+        !writer.append(",\"raw_frame\":") ||
+        !append_raw_frame(writer, capture.previous_accepted_frame, capture.frame_size) ||
+        !writer.append("}")) {
+      return false;
+    }
+  } else if (!writer.append("null")) {
+    return false;
+  }
+  if (!writer.append(",\"repeat\":{\"status\":") ||
+      !writer.quoted(core::to_string(core::map_io_status(capture.repeat_read_status))) ||
+      !writer.append(",\"detail\":") || !writer.unsigned_value(capture.repeat_read_detail) ||
+      !writer.append(",\"raw_frame\":")) {
+    return false;
+  }
+  if (capture.repeat_read_status != core::IoStatus::ok) {
+    if (!writer.append("null")) {
+      return false;
+    }
+  } else if (!append_raw_frame(writer, capture.repeated_frame, capture.frame_size)) {
+    return false;
+  }
+  return writer.append(",\"unavailable_mask\":") &&
+         writer.unsigned_value(capture.repeat_unavailable_mask) && writer.append("}}");
+}
+
+[[nodiscard]] bool append_raw_unavailable_trace(JsonWriter& writer,
+                                                const core::RawUnavailableTrace* const trace,
+                                                const core::MonotonicTimeMs now_ms) noexcept {
+  if (trace == nullptr) {
+    return writer.append("null");
+  }
+  if (!writer.append("{\"count\":") || !writer.unsigned_value(trace->raw_unavailable_count) ||
+      !writer.append(",\"overwritten\":") ||
+      !writer.unsigned_value(trace->raw_unavailable_overwrite_count) ||
+      !writer.append(",\"field_counts\":[") ||
+      !writer.unsigned_value(trace->raw_unavailable_field_counts[0]) || !writer.append(",") ||
+      !writer.unsigned_value(trace->raw_unavailable_field_counts[1]) || !writer.append(",") ||
+      !writer.unsigned_value(trace->raw_unavailable_field_counts[2]) ||
+      !writer.append("],\"first\":") ||
+      !append_detailed_raw_capture(writer, trace->first, now_ms) || !writer.append(",\"last\":") ||
+      !append_detailed_raw_capture(writer, trace->last, now_ms) ||
+      !writer.append(",\"recent\":[")) {
+    return false;
+  }
+  for (std::uint8_t index = 0U; index < trace->recent_raw_unavailable_count; ++index) {
+    const auto& entry = trace->recent_raw_unavailable[index];
+    if ((index != 0U && !writer.append(",")) || !writer.append("{\"occurred_ms\":") ||
+        !writer.unsigned_value(entry.occurred_ms) || !writer.append(",\"age_ms\":") ||
+        !append_age(writer, now_ms, entry.occurred_ms) ||
+        !writer.append(",\"trigger_to_read_ms\":") ||
+        !writer.unsigned_value(entry.trigger_to_read_ms) ||
+        !writer.append(",\"unavailable_mask\":") ||
+        !writer.unsigned_value(entry.unavailable_mask) ||
+        !writer.append(",\"repeat_unavailable_mask\":") ||
+        !writer.unsigned_value(entry.repeat_unavailable_mask) ||
+        !writer.append(",\"register_read_status\":") ||
+        !writer.quoted(core::to_string(core::map_io_status(entry.register_read_status))) ||
+        !writer.append(",\"repeat_read_status\":") ||
+        !writer.quoted(core::to_string(core::map_io_status(entry.repeat_read_status))) ||
+        !writer.append(",\"repeated_frame_equal\":") ||
+        !writer.append(entry.repeated_frame_equal ? "true" : "false") ||
+        !writer.append(",\"status_reg\":") || !writer.unsigned_value(entry.status_reg) ||
+        !writer.append(",\"ctrl_meas\":") || !writer.unsigned_value(entry.ctrl_meas) ||
+        !writer.append("}")) {
+      return false;
+    }
+  }
+  return writer.append("]}");
 }
 
 [[nodiscard]] bool append_device_status(JsonWriter& writer,
@@ -168,7 +272,8 @@ using JsonWriter = json::Writer;
 }
 
 [[nodiscard]] bool append_device(JsonWriter& writer, const core::StationDeviceSnapshot& device,
-                                 const core::MonotonicTimeMs now_ms) noexcept {
+                                 const core::MonotonicTimeMs now_ms,
+                                 const core::RawUnavailableTrace* const trace) noexcept {
   const core::DriverIdentity& identity = device.identity;
   const core::DriverDiagnosticSnapshot& health = device.health;
   return writer.append("{\"instance\":") && writer.hex_identity(identity.instance_id) &&
@@ -196,6 +301,11 @@ using JsonWriter = json::Writer;
          append_last_acquisition_error(writer, health, now_ms) &&
          writer.append(",\"first_raw_unavailable\":") &&
          append_first_raw_unavailable(writer, health.first_raw_unavailable, now_ms) &&
+         writer.append(",\"raw_unavailable_trace\":") &&
+         append_raw_unavailable_trace(
+             writer,
+             trace != nullptr && trace->instance_id == identity.instance_id ? trace : nullptr,
+             now_ms) &&
          writer.append(",\"device_status\":") &&
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
@@ -309,8 +419,8 @@ bool entity_tag_matches(const std::string_view request_value,
 }
 
 WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapshot,
-                                       const core::MonotonicTimeMs now_ms,
-                                       const JsonChunkSink sink) noexcept {
+                                       const core::MonotonicTimeMs now_ms, const JsonChunkSink sink,
+                                       const core::RawUnavailableTrace* const trace) noexcept {
   JsonWriter writer{sink};
   if (snapshot == nullptr) {
     return writer.append(
@@ -346,7 +456,7 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.append("},\"devices\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->devices.size(); ++index) {
     encoded = (index == 0U || writer.append(",")) &&
-              append_device(writer, snapshot->devices[index], now_ms);
+              append_device(writer, snapshot->devices[index], now_ms, trace);
   }
   encoded = encoded && writer.append("],\"metrics\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {

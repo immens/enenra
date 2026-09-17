@@ -41,7 +41,8 @@ TEST_CASE("source preference catalogue is ordered per capability") {
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 1U);
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 2U);
 #else
-  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 37U);
+  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 38U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::formaldehyde, "sfa40.formaldehyde"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::voc_index, "sgp40.voc_index"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::voc_index, "sgp41.voc_index"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::nox_index, "sgp41.nox_index"), 0U);

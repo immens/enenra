@@ -1,0 +1,35 @@
+menu "Indoor environment SFA4x driver"
+
+    config ENENRA_DRIVER_SFA4X
+        bool "Enable the SFA4x family driver (SFA40)"
+        default y
+
+    config ENENRA_CAPACITY_SFA4X_PROVIDERS
+        int
+        default 1 if ENENRA_DRIVER_SFA4X
+        default 0
+
+    config ENENRA_CAPACITY_SFA4X_INSTANCES
+        int
+        default 1 if ENENRA_DRIVER_SFA4X
+        default 0
+
+    config ENENRA_CAPACITY_SFA4X_ENDPOINTS
+        int
+        default 1 if ENENRA_DRIVER_SFA4X
+        default 0
+
+    config ENENRA_CAPACITY_SFA4X_SOURCES
+        int
+        default 1 if ENENRA_DRIVER_SFA4X
+        default 0
+
+    config ENENRA_CAPACITY_SFA4X_INPUTS
+        int
+        default 0
+
+    config ENENRA_CAPACITY_SFA4X_INVENTORY_DEVICES
+        int
+        default 1
+
+endmenu

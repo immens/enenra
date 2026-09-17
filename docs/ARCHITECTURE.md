@@ -44,6 +44,12 @@ The components divide the work as follows.
   directly. Environmental views read `StationModel`. A separate bounded system status path keeps recovery
   diagnostics available during startup and when the station cannot build a model.
 
+For `BOSCH-007`, the compact first-fault record remains in the ordinary device health contract. The
+larger first/latest/recent trace is owned by the Bosch driver behind the optional `ISensorDriver`
+diagnostic accessor; station composition copies one matching trace into the Web adapter's fixed PSRAM
+projection under its existing publication lock. It is neither a `StationModel` field nor a sensor-read
+request from HTTP. This keeps detailed fault evidence from multiplying with every device and model copy.
+
 ## Component and dependency direction
 
 ```mermaid
@@ -293,12 +299,10 @@ flowchart TD
 ```
 
 The currently enabled providers are `Scd4xProvider`, `Scd30Provider`, `Sht4xProvider`,
-`Bme280Bmp280Provider`, `Sgp30Provider`, and `Sps30Provider`. Each provider owns exactly one
-concrete driver object; the current profile does not support multiple instances of one family.
-
-The in-progress `Sgp4xProvider`/`Sgp4xDriver` implements the same seams in host tests, with one shared
-private probe sequence reused during recovery. It is not yet registered in target composition; the
-downstream index assessment/integration remains in `SGP41-DRIVER-01`.
+`Bme280Bmp280Provider`, `Sgp30Provider`, `Sgp4xProvider`, `Sps30Provider`, and `Sfa4xProvider`.
+Each provider owns exactly one concrete driver object; the current profile does not support multiple
+instances of one family. SFA40 emits only canonical formaldehyde; its local RHT is device-internal
+compensation evidence, and no Room-condition evaluator consumes HCHO yet.
 
 The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
 presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
@@ -1161,8 +1165,8 @@ second sensor pipeline or a new owner of station truth:
   target event queue, and HTTP secret scratch remain internal. Disconnect destroys the component client and
   its outbox, so reconnect projects only the latest complete generation rather than replaying offline state;
 - a mandatory trend-history service consumes complete station generations after publication and owns
-  one fixed 24-hour/five-minute ring for nine canonical metrics. Its compact column storage uses 144 bytes
-  per bucket (41,472 bytes for the ring), keeps duplicate-observation and source-transition metadata in
+  one fixed 24-hour/five-minute ring for ten canonical metrics. Its compact column storage uses 160 bytes
+  per bucket (46,080 bytes for the ring), keeps duplicate-observation and source-transition metadata in
   the same statically owned service, and remains below the 48 KiB construction guard (`DEC-172`). Web and a later
   display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
   persist measurements;
@@ -1279,7 +1283,7 @@ observations, aggregates min/mean/max/count, retains the worst accepted quality/
 canonical source transition even when it occurs exactly at a bucket boundary. Missing, stale, invalid, or
 unavailable input therefore leaves a gap instead of copying an old value or inventing zero.
 
-The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. Its 41,472-byte bucket
+The ring stores consecutive monotonic bucket numbers rather than 288 repeated timestamps. Its 46,080-byte bucket
 backing array is the first accepted static PSRAM placement and is zeroed by normal external-BSS initialization; small
 synchronization/control metadata and caller-owned transfer copies remain internal. Host tests use ordinary static
 backing storage through the same contract. A jump advances

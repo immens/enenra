@@ -49,7 +49,8 @@ void stop_status_server() noexcept;
 ///
 /// A null snapshot explicitly publishes startup/no-current-model state. The adapter copies the
 /// bounded snapshot before returning and never retains StationModel-owned storage.
-void publish_status(const core::StationSnapshot* snapshot) noexcept;
+void publish_status(const core::StationSnapshot* snapshot,
+                    const core::RawUnavailableTrace* raw_trace = nullptr) noexcept;
 
 /// Replaces the latest self-contained driver-input diagnostics copy.
 /// A null snapshot explicitly publishes startup/unavailable state.

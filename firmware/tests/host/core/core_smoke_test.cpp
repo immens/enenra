@@ -29,14 +29,27 @@ TEST_CASE("SGP4X-002 gas indices retain their own unit and exclude blackout zero
   }
 }
 
+TEST_CASE("SFA4X-002 formaldehyde has an independent ppb scalar contract") {
+  using namespace enenra::core;
+  CHECK_EQ(capability_descriptor(CapabilityId::formaldehyde).unit,
+           CanonicalUnit::parts_per_billion);
+  CHECK_EQ(to_string(CapabilityId::formaldehyde), "formaldehyde");
+  CHECK(metric_value_is_valid_for_capability(CapabilityId::formaldehyde,
+                                             MetricValue::from_float(0.0F)));
+  CHECK_FALSE(metric_value_is_valid_for_capability(CapabilityId::formaldehyde,
+                                                   MetricValue::from_float(-0.1F)));
+  CHECK_FALSE(metric_value_is_valid_for_capability(CapabilityId::formaldehyde,
+                                                   MetricValue::from_uint32(1U)));
+}
+
 TEST_CASE("host composition exposes one complete sensor capacity profile") {
-  CHECK_EQ(enenra::core::kSensorProviderCapacity, 7);
-  CHECK_EQ(enenra::core::kSensorDriverCapacity, 7);
-  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 10);
-  CHECK_EQ(enenra::core::kSensorSourceCapacity, 25);
+  CHECK_EQ(enenra::core::kSensorProviderCapacity, 8);
+  CHECK_EQ(enenra::core::kSensorDriverCapacity, 8);
+  CHECK_EQ(enenra::core::kSensorEndpointCapacity, 11);
+  CHECK_EQ(enenra::core::kSensorSourceCapacity, 26);
   CHECK_EQ(enenra::core::kDriverInputCapacity, 5);
   CHECK_EQ(enenra::core::kExternalInputProducerCapacity, 5);
-  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 7);
+  CHECK_EQ(enenra::core::kAcceptedInventoryCapacity, 8);
 }
 
 TEST_CASE("monotonic arithmetic saturates instead of wrapping deadlines") {

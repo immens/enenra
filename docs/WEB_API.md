@@ -173,21 +173,31 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, nullable first raw-unavailable capture, and common `device_status`. |
+| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, bounded raw-unavailable evidence, and common `device_status`. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
 Instance/source identities are fixed hexadecimal strings. This route does not stream ordinary raw competing
-measurements or driver-private state; the one explicitly bounded first-fault capture below is an exception.
-JSON string escaping is performed by the allocation-free encoder; the target copies one stable bounded station
-snapshot before serialization.
+measurements. The fixed-size Bosch fault trace below is a read-only diagnostic exception, not measurement
+history. JSON string escaping is performed by the allocation-free encoder. The target copies a stable bounded
+station snapshot and, separately, the one driver-owned trace needed by this Web projection.
 
-`devices[].first_raw_unavailable` is `null` until a supporting driver sees its first documented raw-unavailable
-sentinel in this boot/driver instance. The captured object retains monotonic `occurred_ms`/request-time `age_ms`,
-`trigger_to_read_ms`, explicit pressure/temperature/humidity unavailable booleans, complete unsigned raw values,
-`register_start`, symbolic `register_read_status`, native `register_read_detail`, and three `register_values` (or
-`null` if the best-effort read failed). For BME280/BMP280 the register bytes start at `0xF2` and therefore are
-`ctrl_hum`, `status`, and `ctrl_meas` in that order. The capture survives successful samples and recovery but not
-reboot; it is diagnostic evidence, not a new environmental metric or a fault classification.
+`devices[].first_raw_unavailable` is the compact common diagnostic capture (or `null`): monotonic
+`occurred_ms`/request-time `age_ms`, `trigger_to_read_ms`, P/T/H unavailable booleans, decoded unsigned raw
+values, `register_start`, symbolic `register_read_status`, native `register_read_detail`, and the first three
+`register_values` (`ctrl_hum`, `status`, `ctrl_meas`; `null` on read failure). It remains in the ordinary
+station snapshot for existing consumers; the larger trace is not multiplied across every device snapshot.
+
+`devices[].raw_unavailable_trace` is `null` for unsupported devices. For the Bosch driver it contains
+saturating boot-lifetime `count`, `field_counts` in P/T/H order, `overwritten` count, detailed `first` and
+`last` captures (`null` before a fault), and up to eight chronological `recent` signatures. A detailed
+capture contains `original` (same compact shape), `config_reg` (fourth byte from the best-effort `0xF2`--`0xF5`
+read, or `null`), the complete original `raw_frame`, `previous_accepted` (time/age/frame or `null`), and
+`repeat` (I/O `status`/native `detail`, complete frame or `null`, unavailable mask). The repeat never turns
+the original failed acquisition into a published metric. Each recent signature retains time/age,
+trigger-to-read interval, original/repeat unavailable masks, both read statuses, `repeated_frame_equal`,
+and `status_reg`/`ctrl_meas` (meaningful only after a successful register read). Oldest signatures are
+overwritten on overflow; first/latest and counters survive successful samples and driver recovery. All
+evidence is volatile and resets on reboot/driver-instance reset.
 
 Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
 not need a model list:

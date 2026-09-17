@@ -249,7 +249,8 @@ TEST_CASE("BME280 driver reports a raw unavailable sentinel separately") {
   CHECK(bus.expect_write(0x76, 0xF5, 0x00));
   CHECK(bus.expect_write(0x76, 0xF4, 0x25));
   CHECK(bus.expect_read(0x76, 0xF7, unavailable));
-  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 3>{0x01, 0x08, 0x25}));
+  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 4>{0x01, 0x08, 0x25, 0x00}));
+  CHECK(bus.expect_read(0x76, 0xF7, unavailable));
 
   enenra::core::DriverOperationResult result = driver->start(0);
   for (std::size_t step = 0; step < 4; ++step) {
@@ -279,19 +280,38 @@ TEST_CASE("BME280 driver reports a raw unavailable sentinel separately") {
   CHECK_EQ(captured.register_values[0], 0x01);
   CHECK_EQ(captured.register_values[1], 0x08);
   CHECK_EQ(captured.register_values[2], 0x25);
+  const auto& trace = *driver->raw_unavailable_trace();
+  CHECK_EQ(trace.first.config_reg, 0x00);
+  CHECK_EQ(trace.first.frame_size, 8);
+  CHECK_EQ(trace.first.raw_frame[0], 0x80);
+  CHECK_EQ(trace.first.repeat_read_status, enenra::core::IoStatus::ok);
+  CHECK_EQ(trace.first.repeat_unavailable_mask, 0x07);
+  CHECK_FALSE(trace.first.previous_accepted_present);
+  CHECK_EQ(trace.raw_unavailable_count, 1);
+  CHECK_EQ(trace.recent_raw_unavailable_count, 1);
 
   const std::array<std::uint8_t, 8> humidity_unavailable{0x65, 0x5A, 0xC0, 0x7E,
                                                          0xED, 0x00, 0x80, 0x00};
   CHECK(bus.expect_write(0x76, 0xF4, 0x25));
   CHECK(bus.expect_read(0x76, 0xF7, humidity_unavailable));
+  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 4>{0x01, 0x00, 0x24, 0x00}));
+  const std::array<std::uint8_t, 8> valid{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00, 0x75, 0x30};
+  CHECK(bus.expect_read(0x76, 0xF7, valid));
   result = driver->service(result.next_action_ms);
   result = driver->service(result.next_action_ms);
   CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
   CHECK_EQ(driver->diagnostics().acquisition_error_count, 2);
   CHECK_EQ(driver->diagnostics().first_raw_unavailable.occurred_ms, captured.occurred_ms);
   CHECK_EQ(driver->diagnostics().first_raw_unavailable.unavailable_mask, 0x07);
+  CHECK_EQ(trace.last.original.unavailable_mask, 0x04);
+  CHECK_EQ(trace.last.repeat_unavailable_mask, 0x00);
+  CHECK_EQ(trace.raw_unavailable_count, 2);
+  CHECK_EQ(trace.raw_unavailable_field_counts[0], 1);
+  CHECK_EQ(trace.raw_unavailable_field_counts[1], 1);
+  CHECK_EQ(trace.raw_unavailable_field_counts[2], 2);
+  CHECK_EQ(trace.recent_raw_unavailable_count, 2);
+  CHECK_FALSE(trace.recent_raw_unavailable[1].repeated_frame_equal);
 
-  const std::array<std::uint8_t, 8> valid{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00, 0x75, 0x30};
   CHECK(bus.expect_write(0x76, 0xF4, 0x25));
   CHECK(bus.expect_read(0x76, 0xF7, valid));
   result = driver->service(result.next_action_ms);
@@ -321,8 +341,9 @@ TEST_CASE(
   CHECK(bus.expect_write(0x76, 0xF5, 0x00));
   CHECK(bus.expect_write(0x76, 0xF4, 0x25));
   CHECK(bus.expect_read(0x76, 0xF7, unavailable));
-  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 3>{}, enenra::core::IoStatus::timeout,
+  CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 4>{}, enenra::core::IoStatus::timeout,
                         0x1234));
+  CHECK(bus.expect_read(0x76, 0xF7, unavailable, enenra::core::IoStatus::nack, 0x55));
 
   enenra::core::DriverOperationResult result = driver->start(0);
   for (std::size_t step = 0; step < 6; ++step) {
@@ -334,8 +355,73 @@ TEST_CASE(
   CHECK_EQ(health.first_raw_unavailable.unavailable_mask, 0x04);
   CHECK_EQ(health.first_raw_unavailable.register_read_status, enenra::core::IoStatus::timeout);
   CHECK_EQ(health.first_raw_unavailable.register_read_detail, 0x1234);
+  const auto& trace = *driver->raw_unavailable_trace();
+  CHECK_EQ(trace.first.repeat_read_status, enenra::core::IoStatus::nack);
+  CHECK_EQ(trace.first.repeat_read_detail, 0x55);
+  CHECK_EQ(trace.last.repeat_read_status, enenra::core::IoStatus::nack);
   CHECK(bus.consumed());
   CHECK(bus.matched());
+}
+
+TEST_CASE(
+    "Bosch bounded fault trace keeps first, latest, previous good and eight recent signatures") {
+  enenra::sensors::Bme280Bmp280Provider provider;
+  ScriptedBus bus;
+  enenra::core::ISensorDriver* const driver = identify(provider, bus, 0x60);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  constexpr std::array<std::uint8_t, 8> valid{0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00, 0x75, 0x30};
+  constexpr std::array<std::uint8_t, 8> unavailable{0x65, 0x5A, 0xC0, 0x80, 0x00, 0x00, 0x75, 0x30};
+  CHECK(append_bme_measurement(bus));
+  for (std::size_t index = 0U; index < 9U; ++index) {
+    CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+    CHECK(bus.expect_read(0x76, 0xF7, unavailable));
+    CHECK(bus.expect_read(0x76, 0xF2, std::array<std::uint8_t, 4>{0x01, 0x00, 0x24, 0x00}));
+    CHECK(bus.expect_read(0x76, 0xF7, index % 2U == 0U ? unavailable : valid));
+    if (index % 2U == 1U) {
+      CHECK(bus.expect_write(0x76, 0xF4, 0x25));
+      CHECK(bus.expect_read(0x76, 0xF7, valid));
+    }
+  }
+  auto result = run_one_measurement(*driver);
+  CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
+  for (std::size_t index = 0U; index < 9U; ++index) {
+    result = driver->service(result.next_action_ms);
+    result = driver->service(result.next_action_ms);
+    CHECK_EQ(result.status, enenra::core::OperationStatus::not_ready);
+    CHECK(result.metrics.empty());
+    if (index % 2U == 1U) {
+      result = driver->service(result.next_action_ms);
+      result = driver->service(result.next_action_ms);
+      CHECK_EQ(result.status, enenra::core::OperationStatus::ok);
+    }
+  }
+  const auto health = driver->diagnostics();
+  CHECK_EQ(health.acquisition_error_count, 9U);
+  const auto& trace = *driver->raw_unavailable_trace();
+  CHECK_EQ(trace.raw_unavailable_count, 9U);
+  CHECK_EQ(trace.raw_unavailable_field_counts[0], 0U);
+  CHECK_EQ(trace.raw_unavailable_field_counts[1], 9U);
+  CHECK_EQ(trace.raw_unavailable_field_counts[2], 0U);
+  CHECK_EQ(trace.raw_unavailable_overwrite_count, 1U);
+  CHECK_EQ(trace.recent_raw_unavailable_count, 8U);
+  CHECK(trace.first.previous_accepted_present);
+  CHECK_EQ(trace.first.previous_accepted_frame, valid);
+  CHECK_EQ(trace.first.raw_frame, unavailable);
+  CHECK_EQ(trace.first.repeated_frame, unavailable);
+  CHECK_EQ(trace.last.raw_frame, unavailable);
+  CHECK_EQ(trace.last.repeated_frame, unavailable);
+  CHECK(trace.first.original.occurred_ms < trace.recent_raw_unavailable.front().occurred_ms);
+  CHECK_EQ(trace.last.original.occurred_ms, trace.recent_raw_unavailable[7].occurred_ms);
+  CHECK_FALSE(trace.recent_raw_unavailable[0].repeated_frame_equal);
+  CHECK(trace.recent_raw_unavailable[7].repeated_frame_equal);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+  provider.reset();
+  CHECK_FALSE(driver->diagnostics().first_raw_unavailable.present);
+  CHECK_EQ(driver->raw_unavailable_trace()->raw_unavailable_count, 0U);
 }
 
 TEST_CASE("BMP280 driver never exposes or emits humidity") {

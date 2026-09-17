@@ -43,9 +43,11 @@ humidity path.
   I2C/state-machine ownership and derives explicit fallback identity because neither device exposes a
   manufacturer serial number.
 
-The first raw-unavailable frame in a driver instance is additionally retained in volatile diagnostics
-with its exact P/T/H raw values and trigger-to-read interval. One best-effort read of the adjacent
-`ctrl_hum` (`0xF2`), `status` (`0xF3`), and `ctrl_meas` (`0xF4`) bytes captures whether a conversion or
-image update was still active. The extra read occurs only on that first sentinel; failure of this
-diagnostic read cannot replace the original acquisition error or alter recovery. The latch resets when
-the driver instance is reset and does not write to sensor NVM or station flash (`BOSCH-007`).
+After a spontaneous temperature sentinel with x1 oversampling still configured, the first-only fault
+latch was expanded (`BOSCH-007`). Fixed volatile diagnostics now retain the first and latest complete
+raw-unavailable frames, a compact chronological last-eight signature ring with overwrite count, and
+saturating P/T/H occurrence counters. For each sentinel only, the driver reads adjacent `ctrl_hum`,
+`status`, `ctrl_meas`, and `config` (`0xF2`--`0xF5`) and repeats the complete raw burst without retriggering.
+The previous accepted raw burst is retained for comparison. Both diagnostic I/O outcomes are separate
+from the original `not_ready` result; even a valid repeat is not published as a measurement. Ordinary
+acquisition adds no bus transaction, and diagnostics do not change recovery or write sensor/station NVM.

@@ -121,6 +121,21 @@ family therefore requires no model-specific composition expression and cannot di
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
 
+For a manufacturer-specific intermittent fault, first retain the ordinary common error and compact
+diagnostic. If accepted evidence needs a larger fixed trace, keep it driver-owned behind an optional
+non-owning diagnostic accessor and copy only the required instance into a bounded presentation
+projection. Do not copy the raw-frame ring into every `StationModel` device slot.
+Never poll registers from HTTP or let a diagnostic reread change the original measurement. `BOSCH-007`
+is the current example; it does not make raw-burst tracing mandatory for other drivers.
+
+When a driver introduces a **new capability ID**, registration and source preference are not enough:
+extend the core metric catalog, the station's canonical-result update and complete-model assembly, and any
+accepted history/presentation projections. `StationModel` intentionally rejects a snapshot if even one
+expected capability was not added; this leaves `/api/station` in `starting` despite healthy drivers.
+After the controlled inventory acceptance, verify that `/api/station` is `ready` and contains the new
+metric with its source and unit. Driver-only host tests and a successful target build do not prove this
+end-to-end publication path.
+
 For inputs carried inside each measurement command (SGP4x), the separate-configuration idempotence rule
 does not apply: acknowledge cached observations as `staged`, recheck the complete pair at command time,
 and record physical application only after a successful canonical-pair write (`SGP4X-005`, `DRV-037`).

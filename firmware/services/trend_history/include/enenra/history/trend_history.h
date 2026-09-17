@@ -13,9 +13,9 @@ namespace enenra::history {
 
 inline constexpr core::MonotonicTimeMs kTrendBucketDurationMs = 5ULL * 60ULL * 1'000ULL;
 inline constexpr std::size_t kTrendBucketCapacity = 288U;
-inline constexpr std::size_t kTrendMetricCount = 9U;
+inline constexpr std::size_t kTrendMetricCount = 10U;
 inline constexpr std::size_t kTrendHistoryMaximumStorageBytes = 48U * 1'024U;
-inline constexpr std::size_t kTrendHistoryBackingStorageBytes = 41'472U;
+inline constexpr std::size_t kTrendHistoryBackingStorageBytes = 46'080U;
 inline constexpr std::size_t kTrendHistoryMaximumHotStateBytes = 1'024U;
 // The upper bit stores source-change evidence. The remaining 15 bits still permit more than 109
 // unique observations per second for one capability over five minutes; maintained producers are at
@@ -32,6 +32,7 @@ inline constexpr std::array<core::CapabilityId, kTrendMetricCount> kTrendCapabil
     core::CapabilityId::atmospheric_pressure,
     core::CapabilityId::voc_index,
     core::CapabilityId::nox_index,
+    core::CapabilityId::formaldehyde,
 };
 
 enum class TrendHistoryStatus : std::uint8_t {
@@ -108,7 +109,7 @@ class TrendHistoryStorage final {
     std::array<core::MetricQuality, kTrendMetricCount> worst_qualities;
     std::array<core::QualityReason, kTrendMetricCount> worst_reasons;
   };
-  static_assert(sizeof(StoredBucket) == 144U,
+  static_assert(sizeof(StoredBucket) == 160U,
                 "Compact column storage is required to retain 24 hours below 48 KiB");
 
   std::array<StoredBucket, kTrendBucketCapacity> buckets_;
