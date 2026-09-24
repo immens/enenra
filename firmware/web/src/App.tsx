@@ -8,7 +8,8 @@ import {
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
-import { HistoryChart } from './HistoryChart';
+import { HistoryChartFrame } from './HistoryChart';
+import { historyMetricChoices, selectedHistoryMetric } from './historyMetricChoices';
 import {
   attentionFactorLabel, conditionLevelLabel, metricLabel, metricStatusLabel,
   systemHealthIssueLabel, unitLabel,
@@ -85,7 +86,9 @@ const systemIssueText = (health: SystemHealthResponse) => {
 export function App() {
   const [page, setPage] = useState<'status' | 'diagnostics' | 'settings'>('status');
   const [station, setStation] = useState<StationResponse>();
-  const [history, setHistory] = useState<HistoryResponse>();
+  const [historyCatalog, setHistoryCatalog] = useState<HistoryResponse>();
+  const [historySeries, setHistorySeries] = useState<HistoryResponse>();
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [weather, setWeather] = useState<WeatherResponse>();
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
@@ -110,9 +113,9 @@ export function App() {
   const [authorityRefresh, setAuthorityRefresh] = useState(0);
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
-  const [selectedMetric, setSelectedMetric] = useState(0);
+  const [selectedMetricId, setSelectedMetricId] = useState<string>();
   const stationEtag = useRef<string>();
-  const historyEtag = useRef<string>();
+  const historyCatalogEtag = useRef<string>();
   const weatherEtag = useRef<string>();
   const configurationEtag = useRef<string>();
   const systemHealthEtag = useRef<string>();
@@ -374,23 +377,78 @@ export function App() {
     };
   }, [page, timeZoneCatalog]);
 
+  const metrics = useMemo(() => [...(station?.metrics ?? [])]
+    .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
+  const historyChoices = useMemo(() => historyCatalog
+    ? historyMetricChoices(historyCatalog, station?.metrics)
+      .sort((left, right) => metricRank(left.id) - metricRank(right.id))
+    : [], [historyCatalog, station]);
+  const selectedTrend = selectedHistoryMetric(historyChoices, selectedMetricId);
+
   useEffect(() => {
+    if (page !== 'status' || station?.state !== 'ready') return;
+    let stopped = false;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const update = await fetchHistory(undefined, undefined, historyCatalogEtag.current,
+          controller.signal);
+        if (stopped) return;
+        if (!update.unchanged && update.value) setHistoryCatalog(update.value);
+        historyCatalogEtag.current = update.etag;
+      } catch {
+        // Current status remains useful when the trend catalogue is temporarily unavailable.
+      }
+    };
+    void load();
+    return () => {
+      stopped = true;
+      controller.abort();
+    };
+  }, [page, station?.state]);
+
+  useEffect(() => {
+    if (selectedTrend?.id !== selectedMetricId) {
+      setHistoryLoading(selectedTrend !== undefined);
+      setSelectedMetricId(selectedTrend?.id);
+    }
+  }, [selectedMetricId, selectedTrend?.id]);
+
+  useEffect(() => {
+    if (page !== 'status' || station?.state !== 'ready' || !selectedMetricId) {
+      setHistorySeries(undefined);
+      setHistoryLoading(false);
+      return;
+    }
     let stopped = false;
     let timer = 0;
     let inFlight = false;
+    let firstLoad = true;
+    let etag: string | undefined;
+    const controller = new AbortController();
     const poll = async () => {
       if (stopped || document.hidden || inFlight) return;
       inFlight = true;
+      if (firstLoad) setHistoryLoading(true);
       try {
-        const update = await fetchHistory(historyEtag.current);
+        const update = await fetchHistory(selectedMetricId, undefined, etag, controller.signal);
         if (stopped) return;
-        if (!update.unchanged && update.value) setHistory(update.value);
-        historyEtag.current = update.etag;
+        if (!update.unchanged && update.value) {
+          setHistoryCatalog(update.value);
+          setHistorySeries(update.value);
+        }
+        etag = update.etag;
       } catch {
         // Current status remains useful when trend export is temporarily unavailable.
       } finally {
         inFlight = false;
-        if (!stopped && !document.hidden) timer = window.setTimeout(poll, 300_000);
+        if (!stopped) {
+          if (firstLoad) {
+            firstLoad = false;
+            setHistoryLoading(false);
+          }
+          if (!document.hidden) timer = window.setTimeout(poll, 300_000);
+        }
       }
     };
     const visibility = () => {
@@ -401,13 +459,11 @@ export function App() {
     void poll();
     return () => {
       stopped = true;
+      controller.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, []);
-
-  const metrics = useMemo(() => [...(station?.metrics ?? [])]
-    .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
+  }, [page, selectedMetricId, station?.state]);
   const condition = station?.attention?.overall.level;
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
   const showOwnerPassword = () => {
@@ -496,14 +552,23 @@ export function App() {
       {metrics.length === 0 && <article class="d-stat rounded-box border border-base-300 bg-base-200 text-base-content/60">Waiting for sensor data…</article>}
     </section>
 
-    {history && history.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
+    {historyCatalog && historyCatalog.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
       <div class="flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
         <div class="shrink-0"><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Volatile history</p><h2>Last 24 hours</h2></div>
-        <select class="d-select w-full sm:max-w-sm" aria-label="Trend metric" value={selectedMetric} onChange={(event) => setSelectedMetric(Number(event.currentTarget.value))}>
-          {history.metrics.map((metric, index) => <option value={index} key={metric.id}>{metricLabel(metric.id)}</option>)}
-        </select>
+        {selectedTrend && <select class="d-select w-full sm:max-w-sm" aria-label="Trend metric" value={selectedTrend.id}
+          onChange={(event) => {
+            setHistoryLoading(true);
+            setSelectedMetricId(event.currentTarget.value);
+          }}>
+          {historyChoices.map((choice) => <option value={choice.id} key={choice.id}>{metricLabel(choice.id)}</option>)}
+        </select>}
       </div>
-      <HistoryChart history={history} metricIndex={selectedMetric} />
+      {selectedTrend ? <>
+        {station?.state === 'ready' && !selectedTrend.hasCurrentReading &&
+          <p class="mt-3 text-sm text-base-content/60">No current reading; showing retained history.</p>}
+        <HistoryChartFrame history={historySeries} loading={historyLoading}
+          selectedMetricId={selectedTrend.id} selectedHasHistory={selectedTrend.hasHistory} />
+      </> : <p class="mt-3 text-sm text-base-content/60">No measurements in the current history window yet.</p>}
     </section>}
 
     </> : page === 'settings' ? <SettingsView

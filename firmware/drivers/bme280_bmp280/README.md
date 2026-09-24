@@ -30,24 +30,21 @@ humidity path.
   (2026-08-21)
 - **Compared surface:** BME280 chip identity, calibration layout, packed signed humidity coefficients,
   raw-frame extraction, integer temperature/pressure/humidity compensation, forced-mode configuration,
-  conversion timing, sentinel values, and output ranges. BMP280 chip IDs and its humidity-free path were
+  conversion timing, disabled-channel reset values, and output ranges. BMP280 chip IDs and its humidity-free path were
   checked against the official BMP280 datasheet; no current BMP280 repository was found in Bosch
   Sensortec's verified GitHub organization during this audit.
 - **Result and deliberate differences:** BME280 calibration/compensation formulas and register semantics
   match the official SensorAPI, while BMP280 reuses only the datasheet-compatible shared temperature and
   pressure path. The selected x1/x1/x1 profile uses a 12 ms scheduler deadline: Bosch calculates a 9.3 ms
   maximum, and the extra whole-millisecond guard guarantees at least 11 ms across Enenra's millisecond
-  timestamp truncation without another recurring status read. A documented raw unavailable sentinel is
-  reported as `not_ready` in measurement context, while compensated-domain failures remain
-  `invalid_measurement`; neither is clamped, hidden, or silently retried. The driver uses fixed injected
+  timestamp truncation without another recurring status read. The profile enables every published
+  channel. The driver compensates midpoint raw codes such as `0x80000`/`0x8000`; the same values
+  indicate reset for disabled channels. Failed compensation or a
+  compensated-domain violation remains `invalid_measurement`; no accepted value is clamped or hidden. The driver uses fixed injected
   I2C/state-machine ownership and derives explicit fallback identity because neither device exposes a
   manufacturer serial number.
 
-After a spontaneous temperature sentinel with x1 oversampling still configured, the first-only fault
-latch was expanded (`BOSCH-007`). Fixed volatile diagnostics now retain the first and latest complete
-raw-unavailable frames, a compact chronological last-eight signature ring with overwrite count, and
-saturating P/T/H occurrence counters. For each sentinel only, the driver reads adjacent `ctrl_hum`,
-`status`, `ctrl_meas`, and `config` (`0xF2`--`0xF5`) and repeats the complete raw burst without retriggering.
-The previous accepted raw burst is retained for comparison. Both diagnostic I/O outcomes are separate
-from the original `not_ready` result; even a valid repeat is not published as a measurement. Ordinary
-acquisition adds no bus transaction, and diagnostics do not change recovery or write sensor/station NVM.
+The `BOSCH-007` investigation recorded raw values and configuration after the midpoint was
+misclassified as unavailable. The sequence crossed an ordinary ADC code boundary while x1
+oversampling remained enabled. `DEC-191` removed the incorrect check and temporary trace. The
+archived evidence explains the regression test.

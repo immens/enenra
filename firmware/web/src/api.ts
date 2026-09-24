@@ -114,8 +114,13 @@ async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal)
 export const fetchStation = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<StationResponse>('/api/station', etag, signal);
 
-export const fetchHistory = (etag?: string, signal?: AbortSignal) =>
-  fetchEntity<HistoryResponse>('/api/history', etag, signal);
+export const fetchHistory = (metricId?: string, bucketCount?: number, etag?: string, signal?: AbortSignal) => {
+  const parameters: string[] = [];
+  if (metricId) parameters.push(`metric=${encodeURIComponent(metricId)}`);
+  if (bucketCount !== undefined) parameters.push(`buckets=${bucketCount}`);
+  const query = parameters.length === 0 ? '' : `?${parameters.join('&')}`;
+  return fetchEntity<HistoryResponse>(`/api/history${query}`, etag, signal);
+};
 
 export const fetchWeather = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<WeatherResponse>('/api/weather', etag, signal);

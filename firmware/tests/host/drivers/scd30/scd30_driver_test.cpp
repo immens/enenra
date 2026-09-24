@@ -369,6 +369,63 @@ TEST_CASE("SCD30 rejects a complete out-of-domain frame without partial publicat
   CHECK(bus.matched());
 }
 
+TEST_CASE("SCD30 retains supported CO2 values outside its guaranteed accuracy range") {
+  enenra::sensors::Scd30Provider provider;
+  ScriptedI2cBus bus;
+  ISensorDriver* const driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) {
+    return;
+  }
+  CHECK_EQ(start_driver(*driver, bus).status, OperationStatus::ok);
+
+  DriverOperationResult result = collect_measurement(*driver, bus, 1'010, true, 0.0F);
+  CHECK_EQ(result.metrics.size(), 3);
+  if (result.metrics.size() != 3) {
+    return;
+  }
+  CHECK_EQ(result.metrics[0].reason, QualityReason::warming_up);
+  CHECK_EQ(result.events.size(), 1);
+
+  result = collect_measurement(*driver, bus, 120'000, true, 0.0F);
+  CHECK_EQ(result.metrics.size(), 3);
+  if (result.metrics.size() != 3) {
+    return;
+  }
+  CHECK_EQ(result.status, OperationStatus::ok);
+  CHECK_EQ(result.metrics[0].value.float32_value, 0.0F);
+  CHECK_EQ(result.metrics[0].quality, MetricQuality::degraded);
+  CHECK_EQ(result.metrics[0].reason, QualityReason::accuracy_not_guaranteed);
+  CHECK_EQ(result.metrics[1].quality, MetricQuality::valid);
+  CHECK_EQ(result.metrics[2].quality, MetricQuality::valid);
+  CHECK_EQ(result.events.size(), 2);
+  if (result.events.size() != 2) {
+    return;
+  }
+  CHECK_EQ(result.events[1].id, DiagnosticEventId::measurement_accuracy_not_guaranteed);
+
+  result = collect_measurement(*driver, bus, 122'020, true, 399.0F);
+  CHECK_EQ(result.metrics.size(), 3);
+  if (result.metrics.size() != 3) {
+    return;
+  }
+  CHECK_EQ(result.metrics[0].value.float32_value, 399.0F);
+  CHECK_EQ(result.metrics[0].quality, MetricQuality::degraded);
+  CHECK_EQ(result.metrics[0].reason, QualityReason::accuracy_not_guaranteed);
+  CHECK_EQ(result.events.size(), 1);
+
+  result = collect_measurement(*driver, bus, 124'040, true, 400.0F);
+  CHECK_EQ(result.metrics.size(), 3);
+  if (result.metrics.size() != 3) {
+    return;
+  }
+  CHECK_EQ(result.metrics[0].quality, MetricQuality::valid);
+  CHECK_EQ(result.metrics[0].reason, QualityReason::none);
+  CHECK_EQ(driver->state(), DriverState::operational);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
 TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundary") {
   enenra::sensors::Scd30Provider provider;
   ScriptedI2cBus bus;

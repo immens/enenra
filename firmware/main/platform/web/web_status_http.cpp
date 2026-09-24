@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -73,6 +75,7 @@ constexpr std::size_t kMaximumExternalSnapshotBytes = 24U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
+constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
               kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes,
@@ -81,8 +84,6 @@ constexpr std::size_t kMaximumMutationRequestBytes =
 struct WebSnapshotStorage {
   core::StationSnapshot latest_station{};
   core::StationSnapshot request_station{};
-  core::RawUnavailableTrace latest_raw_trace{};
-  core::RawUnavailableTrace request_raw_trace{};
   core::DriverInputDiagnosticsSnapshot latest_driver_input_diagnostics{};
   core::DriverInputDiagnosticsSnapshot request_driver_input_diagnostics{};
   core::InventoryDiagnosticsSnapshot latest_inventory_diagnostics{};
@@ -160,7 +161,6 @@ struct TargetState {
   std::array<char, kMaximumOriginHeaderBytes> origin_header{};
   std::uint64_t authentication_revision{};
   bool has_station{};
-  bool has_raw_trace{};
   bool has_driver_input_diagnostics{};
   bool has_inventory_diagnostics{};
   bool has_maintenance_diagnostics{};
@@ -189,7 +189,6 @@ struct MaintenanceCopyAvailability {
 
 struct StationCopyAvailability {
   bool station{};
-  bool trace{};
 };
 
 TargetState target_state;
@@ -531,10 +530,6 @@ template <std::size_t Size>
   if (availability.station) {
     output = state.snapshots->latest_station;
   }
-  availability.trace = state.has_raw_trace;
-  if (availability.trace) {
-    state.snapshots->request_raw_trace = state.snapshots->latest_raw_trace;
-  }
   give(state.station_mutex);
   return true;
 }
@@ -799,8 +794,7 @@ template <std::size_t Size>
   }
   const WebStatusApiStatus status =
       stream_station_json(availability.station ? &state.snapshots->request_station : nullptr,
-                          monotonic_ms(), {.context = request, .write = response_chunk},
-                          availability.trace ? &state.snapshots->request_raw_trace : nullptr);
+                          monotonic_ms(), {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -809,12 +803,24 @@ template <std::size_t Size>
 
 [[nodiscard]] esp_err_t history_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
+  HistoryRequest history_request{};
+  const std::size_t query_length = httpd_req_get_url_query_len(request);
+  if (query_length != 0U) {
+    if (query_length >= kMaximumHistoryQueryBytes) {
+      return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+    }
+    std::array<char, kMaximumHistoryQueryBytes> query{};
+    if (httpd_req_get_url_query_str(request, query.data(), query.size()) != ESP_OK ||
+        !parse_history_query({query.data(), query_length}, history_request)) {
+      return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+    }
+  }
   HistoryRequestContext context{.state = &state};
   if (!capture_history(state, context.snapshot) ||
       !copy_system_time(state, state.snapshots->request_system_time)) {
     return send_temporarily_unavailable(request);
   }
-  const WebEntityTag entity = history_entity_tag(context.snapshot.revision);
+  const WebEntityTag entity = history_entity_tag(context.snapshot.revision, history_request);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
@@ -826,7 +832,7 @@ template <std::size_t Size>
       state.snapshots->request_system_time.validity == time::WallClockValidity::valid
           ? &state.snapshots->request_system_time
           : nullptr,
-      {.context = request, .write = response_chunk});
+      {.context = request, .write = response_chunk}, history_request);
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -2024,7 +2030,6 @@ void stop_status_server() noexcept {
   target_state.has_inventory_diagnostics = false;
   target_state.has_maintenance_diagnostics = false;
   target_state.has_configuration = false;
-  target_state.has_raw_trace = false;
   target_state.configuration_mutation_mailbox = {};
   target_state.network_configuration_mailbox = {};
   target_state.inventory_control_mailbox = {};
@@ -2035,8 +2040,7 @@ void stop_status_server() noexcept {
 
 bool status_server_running() noexcept { return target_state.server != nullptr; }
 
-void publish_status(const core::StationSnapshot* const snapshot,
-                    const core::RawUnavailableTrace* const raw_trace) noexcept {
+void publish_status(const core::StationSnapshot* const snapshot) noexcept {
   // Publication may wait for at most one scheduler tick while a handler copies the previous model;
   // it never waits for socket I/O and keeps no per-client backlog.
   if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
@@ -2045,10 +2049,6 @@ void publish_status(const core::StationSnapshot* const snapshot,
   target_state.has_station = snapshot != nullptr;
   if (snapshot != nullptr) {
     target_state.snapshots->latest_station = *snapshot;
-  }
-  target_state.has_raw_trace = snapshot != nullptr && raw_trace != nullptr;
-  if (target_state.has_raw_trace) {
-    target_state.snapshots->latest_raw_trace = *raw_trace;
   }
   give(target_state.station_mutex);
 }

@@ -122,11 +122,13 @@ family therefore requires no model-specific composition expression and cannot di
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
 
 For a manufacturer-specific intermittent fault, first retain the ordinary common error and compact
-diagnostic. If accepted evidence needs a larger fixed trace, keep it driver-owned behind an optional
-non-owning diagnostic accessor and copy only the required instance into a bounded presentation
-projection. Do not copy the raw-frame ring into every `StationModel` device slot.
-Never poll registers from HTTP or let a diagnostic reread change the original measurement. `BOSCH-007`
-is the current example; it does not make raw-burst tracing mandatory for other drivers.
+diagnostic. Get approval for a focused investigation before adding a larger in-memory trace.
+Keep it in the driver and remove it once you confirm or rule out the suspected cause. Do not copy
+the raw-frame ring into every `StationModel` device slot.
+Never poll registers from HTTP or let a diagnostic reread change the original measurement. The
+retired `BOSCH-007` trace is the current example: evidence showed
+that the suspected sentinel collided with a valid enabled-channel raw code, so production now compensates
+that code and validates only the resulting physical domain.
 
 When a driver introduces a **new capability ID**, registration and source preference are not enough:
 extend the core metric catalog, the station's canonical-result update and complete-model assembly, and any

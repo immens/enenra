@@ -3096,18 +3096,7 @@ void run_sensor_station() noexcept {
         }
       }
     }
-    const core::RawUnavailableTrace* raw_trace = nullptr;
-    for (std::size_t index = 0U; index < runtime.driver_count; ++index) {
-      if (runtime.drivers[index].driver != nullptr) {
-        const core::RawUnavailableTrace* const candidate =
-            runtime.drivers[index].driver->raw_unavailable_trace();
-        if (candidate != nullptr) {
-          raw_trace = candidate;
-          break;
-        }
-      }
-    }
-    web::publish_status(runtime.station_model.current(), raw_trace);
+    web::publish_status(runtime.station_model.current());
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
     runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
 #if CONFIG_ENENRA_OUTPUT_SSD1306

@@ -57,7 +57,6 @@ class EspOpenMeteoProvider final : public weather::IWeatherProvider {
   static constexpr UBaseType_t kWorkerPriority = 4U;
   static constexpr BaseType_t kWorkerCore = 0;
   static constexpr std::uint32_t kRequestDeadlineMs = 15'000U;
-  static constexpr int kTransportStepTimeoutMs = 1'000;
 
   static void worker_entry(void* context) noexcept;
   void worker_loop() noexcept;

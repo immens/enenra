@@ -7,7 +7,7 @@ rescan/proposal decisions are
 implemented, including maintenance and manual-time operation observers.
 
 Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
-`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-012`, `MQTT-001` through
+`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-013`, `MQTT-001` through
 `MQTT-008`, `TIME-001` through `TIME-004`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
 
 ## Boundary
@@ -59,7 +59,7 @@ and expose no secret or verifier state.
 | Route | State | Source and purpose |
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
-| `GET /api/history` | Implemented | Public bounded projection of the current volatile trend ring. Its entity tag is exactly `"history-<revision>"`; the body is streamed and represents gaps as JSON `null`. |
+| `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Its entity tag is exactly `"history-<revision>-<selector>-<N>"`, where selector `0` is the catalogue, `1..10` is the fixed metric slot, and `N=0` is the complete range. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot. Its entity tag follows the weather revision; stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
@@ -173,31 +173,12 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, bounded raw-unavailable evidence, and common `device_status`. |
+| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
 
-Instance/source identities are fixed hexadecimal strings. This route does not stream ordinary raw competing
-measurements. The fixed-size Bosch fault trace below is a read-only diagnostic exception, not measurement
-history. JSON string escaping is performed by the allocation-free encoder. The target copies a stable bounded
-station snapshot and, separately, the one driver-owned trace needed by this Web projection.
-
-`devices[].first_raw_unavailable` is the compact common diagnostic capture (or `null`): monotonic
-`occurred_ms`/request-time `age_ms`, `trigger_to_read_ms`, P/T/H unavailable booleans, decoded unsigned raw
-values, `register_start`, symbolic `register_read_status`, native `register_read_detail`, and the first three
-`register_values` (`ctrl_hum`, `status`, `ctrl_meas`; `null` on read failure). It remains in the ordinary
-station snapshot for existing consumers; the larger trace is not multiplied across every device snapshot.
-
-`devices[].raw_unavailable_trace` is `null` for unsupported devices. For the Bosch driver it contains
-saturating boot-lifetime `count`, `field_counts` in P/T/H order, `overwritten` count, detailed `first` and
-`last` captures (`null` before a fault), and up to eight chronological `recent` signatures. A detailed
-capture contains `original` (same compact shape), `config_reg` (fourth byte from the best-effort `0xF2`--`0xF5`
-read, or `null`), the complete original `raw_frame`, `previous_accepted` (time/age/frame or `null`), and
-`repeat` (I/O `status`/native `detail`, complete frame or `null`, unavailable mask). The repeat never turns
-the original failed acquisition into a published metric. Each recent signature retains time/age,
-trigger-to-read interval, original/repeat unavailable masks, both read statuses, `repeated_frame_equal`,
-and `status_reg`/`ctrl_meas` (meaningful only after a successful register read). Oldest signatures are
-overwritten on overflow; first/latest and counters survive successful samples and driver recovery. All
-evidence is volatile and resets on reboot/driver-instance reset.
+Instance/source identities are fixed hexadecimal strings. This route does not stream raw competing
+measurements or driver-private fault traces. JSON string escaping is performed by the allocation-free
+encoder. The target copies one stable bounded station snapshot before streaming it.
 
 Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
 not need a model list:
@@ -851,24 +832,41 @@ password-only recovery remains a separate later slice.
 
 ## Trend-history representation
 
-The history route covers exactly 288 five-minute monotonic buckets and the nine capabilities in
-`HIST-003`. Each metric/bucket exposes mean, minimum, maximum, accepted-sample count, worst accepted
+The stored history covers exactly 288 five-minute monotonic buckets and the ten capabilities in
+`HIST-003`. A query-free route call scans the captured range and returns its compact catalogue without
+series values. Exactly one known `metric=<stable-id>` selects that metric's complete retained series; an
+optional `buckets=N`, where `N` is an integer from 1 through 288, may accompany it to return at most the
+newest `N` buckets and adjust `oldest_start_ms`/`bucket_count`. A range without a metric, unknown/duplicate
+keys, empty values, malformed integers, and out-of-range values return `400` `invalid_request`. Each
+selected metric/bucket exposes mean, minimum, maximum, accepted-sample count, worst accepted
 quality/reason, and explicit gap state. Repeated publication of one canonical observation is not another
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
 VOC and NOx indices retain `index_points`; tVOC remains `ppb`. The two index columns follow pressure,
 preserving the existing column order. A firmware without an index source leaves those columns as gaps.
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
-`bucket_count`, `wall_time`, `metrics`, and `buckets`. `wall_time` is `null` while shared UTC is unavailable;
+`bucket_count`, `wall_time`, `series`, and `metrics`. `wall_time` is `null` while shared UTC is unavailable;
 otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `source`. This maps a monotonic
-bucket timestamp to UTC without changing bucket ownership or ordering. `metrics` fixes array identity/order as `{id, unit}` descriptors. Every bucket
-contains `start_ms`, `end_ms`, and one same-order `values` array. A gap is `null`; an aggregate contains
+bucket timestamp to UTC without changing bucket ownership or ordering. `metrics` fixes array identity/order
+as `{id, unit, has_samples}` descriptors, where availability covers the captured top-level range. Catalogue
+responses set `series` to `null`. A selected response sets `series.metric` to `{id, unit}` and
+`series.buckets` to same-order records containing `start_ms`, `end_ms`, and one `value`. A gap is `null`; an aggregate contains
 `mean`, `min`, `max`, `count`, `quality`, `reason`, and `source_changed`.
 
 The column-oriented service exposes revision-bound one-bucket reads. The encoder holds one 256-byte
 caller-owned JSON chunk and one bucket copy, releasing the history mutex before any HTTP send. Its captured
 active bucket is immutable; completed reads remain valid until their bucket is overwritten or history
 starts a new epoch. This is a fixed trend export, not a general query engine.
+
+The bundled Status page does not request history until `/api/station` has a complete current model. It
+then loads the catalogue, selects the highest-ranked available metric, and requests that metric's complete
+24-hour series. A selector change cancels superseded work and requests only the newly selected series; page
+exit or hiding aborts/suspends history work, and the active series refreshes no more often than every five
+minutes. The chart menu is intentionally narrower than the route schema: it offers a capability
+only when a usable current canonical value or at least one non-gap aggregate exists in the retained
+catalogue range. A series with past points but no current reading remains selectable and, once the station model
+is ready, is labelled as currently unavailable. A current-only series waits for its first aggregate.
+Empty supported capabilities remain catalogue entries but are not visible menu choices.
 
 ## External-weather representation
 

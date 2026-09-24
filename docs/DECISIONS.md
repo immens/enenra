@@ -308,6 +308,16 @@ frame. This is diagnostic evidence only: a successful repeat cannot mask the ori
 failure, and normal sampling or recovery timing is unchanged. Keep fixed volatile storage; do not infer
 power, I2C, or sensor failure from a single post-read register snapshot.
 
+A later external-power run produced 49 temperature-only sentinels after more than 32 hours. Both retained
+pre-fault raw temperatures sat directly below `0x80000`; matching immediate rereads and enabled x1
+oversampling did not explain whether the next completed conversion crossed the value or the sensor
+actually skipped temperature. Retain eight timestamped accepted raw bursts before and after each of the
+first/latest fault captures, including the first accepted result after any recovery. A small fixed
+fault-centered window is more useful here than a continuously written multi-day PSRAM log: it preserves
+the decisive transition and costs under one KiB of driver-owned trace plus a small staging ring, with
+no new bus traffic on successful acquisition. The present fault remains `not_ready` until evidence
+supports a measurement-policy decision; neither the repeat nor a later success retroactively validates it.
+
 ### SFA40 observation before formaldehyde assessment (`DEC-189`)
 
 The physically connected SFA40 replaces SGP30 in the current assembled test profile but does not remove
@@ -323,6 +333,64 @@ The existing volatile 24-hour history includes HCHO for observation, increasing 
 from 40.5 to 45 KiB while retaining the 48 KiB construction guard and no flash measurement writes.
 The owner's next observation run covers this new source and the already instrumented BME280; it does
 not establish assembled-station accuracy or resolve the Bosch root cause.
+
+### Web history choices follow observed data (`DEC-190`)
+
+The fixed connected history schema describes supported capabilities, not which sensors are installed or
+which measurements exist in the current assembly. Keep all ten columns and explicit gaps in the route,
+but offer a Web trend only when its capability has a usable current canonical value or at least one real
+aggregate in the retained window. A temporarily lost source may still have a useful historical graph;
+label its missing current reading instead of hiding the series once the station model is ready. A
+current-only series waits visibly for its first aggregate; a never-observed capability contributes no
+empty choice. Store the selected capability ID in the browser, not its column position, and choose
+another offered series if it disappears. This changes presentation only, not history storage, source
+priority, aggregation, or the public API.
+
+### Runtime evidence corrections (`DEC-191`)
+
+Resolve four runtime defects through existing ownership boundaries. First, Bosch BME280/BMP280 pressure and
+temperature code `0x80000` and BME280 humidity code `0x8000` are documented reset outputs for skipped/disabled
+channels, but they are also ordinary points in the complete ADC code space. The maintained forced profile enables
+every published channel, and the captured sequence crossed the temperature midpoint with configuration intact.
+Production acquisition therefore passes every full-width raw code through Bosch compensation and validates the
+resulting physical domain. Remove the temporary `BOSCH-007` trace and its Web/core copies; it diagnosed the false
+predicate and no longer describes a real hardware fault. `DEC-188` remains historical evidence but is superseded
+for current measurement behavior by this decision; the sentinel-mapping clause of `DEC-165` is likewise superseded,
+while its 12 ms forced-conversion deadline remains active.
+
+Second, retain SCD30's documented 0--40000 ppm output domain separately from its 400--10000 ppm guaranteed
+accuracy interval. Values outside the latter remain numeric `degraded/accuracy_not_guaranteed` observations rather
+than invalid frames; the same frame's valid temperature and humidity remain unaffected. Third, keep the complete
+24-hour trend ring and full-range API default, but let `/api/history?buckets=N` stream only the newest bounded suffix.
+The bundled Status page waits for a current model and requests 36 buckets, reducing its ordinary transfer from 288
+to at most one eighth without another cache or history. The suffix participates in the entity tag.
+`DEC-192` supersedes this three-hour/all-column Web projection while retaining the bounded suffix facility.
+
+Finally, keep the existing isolated Weather worker and project HTTP parser, but give the pinned ESP-TLS asynchronous
+connector the complete remaining 15-second request deadline in one native connection step. Its internal `select()`
+mutates retained descriptor sets; returning from a short timeout and repeatedly re-entering it can otherwise leave
+later calls watching empty sets until the outer deadline. DNS/connect latency and cancellation delay remain confined
+to the worker; request-body progression stays non-blocking and generation/deadline checks remain authoritative. No
+new task, allocation, persistent state, sensor transaction, or history storage is introduced.
+
+### Lazy full-day Web history series (`DEC-192`)
+
+Keep the complete 288-bucket/24-hour history in the Status UI, but never transfer every metric column for an
+ordinary chart. A query-free `GET /api/history` returns only the ten fixed descriptors and whether each has a
+real sample in the retained range. `metric=<stable-id>` returns one selected series, with the existing optional
+`buckets=1..288` suffix available only alongside a metric; strict parsing rejects ambiguous projections and the
+ETag binds revision, metric selection, and range. Each selected response repeats the compact catalogue from the
+same captured range so disappearance/appearance remains coherent without another client cache contract.
+
+After the first ready model, Status loads the catalogue, chooses the highest-ranked capability having a current
+usable value or retained sample, and lazily fetches that full-day series. A selector change cancels the old request
+and fetches only the new series; page exit/visibility suspension and the existing five-minute refresh bound remain.
+Retain historical-only choices, current-only waiting feedback, uPlot, one response in browser state, the 256-byte
+streaming chunk, and one copied bucket. This adds no route, task, dependency, persistent write, dynamic MCU
+allocation, history storage, or alternate threshold interpretation. At most 288 buckets are read once per response;
+catalogue work checks ten fixed aggregate headers per bucket but serializes no aggregate bodies. This supersedes
+`DEC-191`'s three-hour ordinary request and `DEC-190`'s all-column route representation, not their source-presence,
+gap, quality, fixed-schema, or bounded-suffix semantics.
 
 ### Exact image timestamp (`DEC-186`)
 

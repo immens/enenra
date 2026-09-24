@@ -480,37 +480,6 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                                                         core::OperationContext::readiness, 0x55U);
   health.last_acquisition_error_ms = 925U;
   health.has_acquisition_error = true;
-  health.first_raw_unavailable = {
-      .occurred_ms = 800U,
-      .raw_pressure = 0x80000U,
-      .raw_temperature = 0x7ED00U,
-      .register_read_detail = 0U,
-      .raw_humidity = 0x8000U,
-      .trigger_to_read_ms = 12U,
-      .unavailable_mask = 0x05U,
-      .register_start = 0xF2U,
-      .register_values = {0x01U, 0x08U, 0x25U},
-      .register_read_status = core::IoStatus::ok,
-      .present = true,
-  };
-  core::RawUnavailableTrace trace{};
-  trace.instance_id = identity.instance_id;
-  trace.first.original = health.first_raw_unavailable;
-  trace.first.config_reg = 0U;
-  trace.first.frame_size = 8U;
-  trace.first.raw_frame = {0x80U, 0x00U, 0x00U, 0x7EU, 0xD0U, 0x00U, 0x80U, 0x00U};
-  trace.first.repeated_frame = {0x65U, 0x5AU, 0xC0U, 0x7EU, 0xD0U, 0x00U, 0x75U, 0x30U};
-  trace.last = trace.first;
-  trace.raw_unavailable_count = 1U;
-  trace.raw_unavailable_field_counts = {1U, 0U, 1U};
-  trace.recent_raw_unavailable_count = 1U;
-  trace.recent_raw_unavailable[0] = {
-      .occurred_ms = 800U,
-      .trigger_to_read_ms = 12U,
-      .unavailable_mask = 0x05U,
-      .register_read_status = core::IoStatus::ok,
-      .repeat_read_status = core::IoStatus::ok,
-  };
   health.device_status.supported = true;
   health.device_status.available = true;
   health.device_status.checked_ms = 975U;
@@ -527,8 +496,7 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   CHECK(model.canonical_metrics.push_back(temperature(23.5F, 950U)));
 
   Capture capture;
-  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(capture), &trace),
-           web::WebStatusApiStatus::ok);
+  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"state\":\"ready\",\"generation\":42") != std::string::npos);
   CHECK(capture.body.find("\"overall\":{\"available\":true,\"level\":\"fair\"") !=
         std::string::npos);
@@ -543,36 +511,6 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"context\":\"readiness\",\"io_operation\":\"none\","
                           "\"detail\":85,"
                           "\"occurred_ms\":925,\"age_ms\":125}") != std::string::npos);
-  CHECK(capture.body.find("\"first_raw_unavailable\":{\"occurred_ms\":800,\"age_ms\":250,"
-                          "\"trigger_to_read_ms\":12,\"pressure_unavailable\":true,"
-                          "\"temperature_unavailable\":false,\"humidity_unavailable\":true,"
-                          "\"raw_pressure\":524288,\"raw_temperature\":519424,"
-                          "\"raw_humidity\":32768,\"register_start\":242,"
-                          "\"register_read_status\":\"ok\",\"register_read_detail\":0,"
-                          "\"register_values\":[1,8,37]}") != std::string::npos);
-  CHECK(capture.body.find("\"raw_unavailable_trace\":{\"count\":1,\"overwritten\":0,"
-                          "\"field_counts\":[1,0,1],\"first\":{\"original\":{") !=
-        std::string::npos);
-  CHECK(capture.body.find("\"config_reg\":0,\"raw_frame\":[128,0,0,126,208,0,128,0]") !=
-        std::string::npos);
-  CHECK(capture.body.find("\"repeat\":{\"status\":\"ok\",\"detail\":0,"
-                          "\"raw_frame\":[101,90,192,126,208,0,117,48]") != std::string::npos);
-  CHECK(capture.body.find("\"first_raw_unavailable\":null") != std::string::npos);
-  CHECK(capture.body.find("\"raw_unavailable_trace\":null") != std::string::npos);
-  model.devices[0].health.first_raw_unavailable.register_read_status = core::IoStatus::timeout;
-  model.devices[0].health.first_raw_unavailable.register_read_detail = 0x1234U;
-  trace.first.original.register_read_status = core::IoStatus::timeout;
-  trace.first.original.register_read_detail = 0x1234U;
-  trace.first.repeat_read_status = core::IoStatus::nack;
-  trace.first.repeat_read_detail = 0x55U;
-  Capture failed_read_capture;
-  CHECK_EQ(web::stream_station_json(&model, 1'050U, sink(failed_read_capture), &trace),
-           web::WebStatusApiStatus::ok);
-  CHECK(failed_read_capture.body.find("\"register_read_status\":\"timeout\","
-                                      "\"register_read_detail\":4660,\"register_values\":null") !=
-        std::string::npos);
-  CHECK(failed_read_capture.body.find("\"repeat\":{\"status\":\"nack\",\"detail\":85,"
-                                      "\"raw_frame\":null") != std::string::npos);
   CHECK(capture.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
                           "\"checked_ms\":975,\"age_ms\":75,\"last_error\":{"
                           "\"status\":\"ok\",\"context\":\"device_status\","
@@ -597,17 +535,50 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
 
 TEST_CASE("entity tags are fixed and compare without hidden compatibility parsing") {
   const web::WebEntityTag station = web::station_entity_tag(42U);
-  const web::WebEntityTag trend = web::history_entity_tag(99U);
+  const web::WebEntityTag trend = web::history_entity_tag(99U, {});
+  const web::WebEntityTag selected_trend = web::history_entity_tag(99U, {.metric_index = 4U});
+  const web::WebEntityTag recent_trend =
+      web::history_entity_tag(99U, {.metric_index = 4U, .maximum_bucket_count = 36U});
   const web::WebEntityTag configuration = web::configuration_entity_tag(7U);
   const web::WebEntityTag system = web::system_health_entity_tag(3U);
   CHECK_EQ(station.view(), "\"station-42\"");
-  CHECK_EQ(trend.view(), "\"history-99\"");
+  CHECK_EQ(trend.view(), "\"history-99-0-0\"");
+  CHECK_EQ(selected_trend.view(), "\"history-99-5-0\"");
+  CHECK_EQ(recent_trend.view(), "\"history-99-5-36\"");
   CHECK_EQ(configuration.view(), "\"config-7\"");
   CHECK_EQ(system.view(), "\"system-3\"");
   CHECK(web::entity_tag_matches("\"station-42\"", station));
   CHECK(web::entity_tag_matches("\"config-7\"", configuration));
   CHECK_FALSE(web::entity_tag_matches("W/\"station-42\"", station));
   CHECK_FALSE(web::entity_tag_matches("\"station-41\"", station));
+}
+
+TEST_CASE("history query selects a known metric and rejects ambiguous projections") {
+  web::HistoryRequest request{};
+  CHECK(web::parse_history_query({}, request));
+  CHECK_FALSE(request.includes_series());
+  CHECK_EQ(request.maximum_bucket_count, 0U);
+
+  CHECK(web::parse_history_query("metric=temperature", request));
+  CHECK(request.includes_series());
+  CHECK_EQ(request.metric_index, 4U);
+  CHECK_EQ(request.maximum_bucket_count, 0U);
+
+  CHECK(web::parse_history_query("buckets=36&metric=nox_index", request));
+  CHECK_EQ(request.metric_index, 8U);
+  CHECK_EQ(request.maximum_bucket_count, 36U);
+
+  for (const std::string_view invalid : {
+           "buckets=36",
+           "metric=unknown",
+           "metric=temperature&metric=temperature",
+           "metric=temperature&buckets=0",
+           "metric=temperature&buckets=289",
+           "metric=temperature&buckets=36&extra=true",
+           "metric=temperature&",
+       }) {
+    CHECK_FALSE(web::parse_history_query(invalid, request));
+  }
 }
 
 TEST_CASE("system health JSON exposes safe-default storage fallback without stored values") {
@@ -1458,7 +1429,7 @@ TEST_CASE("common Web mutation authorization maps open configured and throttled 
   CHECK_GE(throttled.retry_after_seconds, 1U);
 }
 
-TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gaps") {
+TEST_CASE("history JSON streams a compact catalogue and one selected 24-hour series") {
   history::TrendHistoryStorage storage{};
   history::TrendHistoryService service{storage};
   CHECK_EQ(service.ingest(history_model(0U)), history::TrendHistoryStatus::ok);
@@ -1475,25 +1446,44 @@ TEST_CASE("history JSON streams all buckets with fixed metadata and explicit gap
   wall_time.utc_unix_seconds = 1'700'000'000;
   wall_time.captured_ms = 86'400'000U;
   CHECK(wall_time.time_zone.assign("Europe/Moscow"));
-  Capture capture;
-  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(capture)),
+  Capture catalogue;
+  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(catalogue), {}),
            web::WebStatusApiStatus::ok);
-  CHECK(capture.body.find("\"bucket_duration_ms\":300000") != std::string::npos);
-  CHECK(capture.body.find("\"bucket_count\":288") != std::string::npos);
-  CHECK(capture.body.find("\"wall_time\":{\"captured_ms\":86400000,") != std::string::npos);
-  CHECK(capture.body.find("\"utc_unix_seconds\":1700000000") != std::string::npos);
-  CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\",\"source\":\"sntp\"") !=
+  CHECK(catalogue.body.find("\"bucket_duration_ms\":300000") != std::string::npos);
+  CHECK(catalogue.body.find("\"bucket_count\":288") != std::string::npos);
+  CHECK(catalogue.body.find("\"wall_time\":{\"captured_ms\":86400000,") != std::string::npos);
+  CHECK(catalogue.body.find("\"utc_unix_seconds\":1700000000") != std::string::npos);
+  CHECK(catalogue.body.find("\"time_zone\":\"Europe/Moscow\",\"source\":\"sntp\"") !=
         std::string::npos);
-  CHECK(capture.body.find("\"id\":\"carbon_dioxide\",\"unit\":\"ppm\"") != std::string::npos);
-  CHECK(capture.body.find("\"id\":\"atmospheric_pressure\",\"unit\":\"hPa\"") != std::string::npos);
-  CHECK(capture.body.find("\"values\":[null,null,null,null,null,null,null,null,null,null]") !=
+  CHECK(catalogue.body.find("\"series\":null") != std::string::npos);
+  CHECK(catalogue.body.find("\"id\":\"carbon_dioxide\",\"unit\":\"ppm\",\"has_samples\":false") !=
         std::string::npos);
-  CHECK(capture.body.find("\"id\":\"voc_index\",\"unit\":\"index_points\"") != std::string::npos);
-  CHECK(capture.body.find("\"id\":\"nox_index\",\"unit\":\"index_points\"") != std::string::npos);
-  CHECK(capture.body.find("\"id\":\"formaldehyde\",\"unit\":\"ppb\"") != std::string::npos);
+  CHECK(catalogue.body.find("\"id\":\"temperature\",\"unit\":\"degC\",\"has_samples\":true") !=
+        std::string::npos);
+  CHECK(catalogue.body.find("\"id\":\"formaldehyde\",\"unit\":\"ppb\","
+                            "\"has_samples\":false") != std::string::npos);
+  CHECK_LE(catalogue.maximum_chunk, web::kWebJsonChunkBytes);
+
+  Capture capture;
+  const web::HistoryRequest temperature_request{.metric_index = 4U};
+  CHECK_EQ(
+      web::stream_history_json(reader(service), &wall_time, sink(capture), temperature_request),
+      web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"series\":{\"metric\":{\"id\":\"temperature\","
+                          "\"unit\":\"degC\"},\"buckets\":[") != std::string::npos);
+  CHECK(capture.body.find("\"value\":null") != std::string::npos);
   CHECK(capture.body.find("\"mean\":20,\"min\":20,\"max\":20,\"count\":1") != std::string::npos);
-  CHECK(capture.chunk_count > 100U);
+  CHECK(capture.chunk_count > catalogue.chunk_count);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+
+  Capture recent;
+  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(recent),
+                                    {.metric_index = 4U, .maximum_bucket_count = 36U}),
+           web::WebStatusApiStatus::ok);
+  CHECK(recent.body.find("\"oldest_start_ms\":75600000") != std::string::npos);
+  CHECK(recent.body.find("\"bucket_count\":36") != std::string::npos);
+  CHECK(recent.chunk_count < capture.chunk_count);
+  CHECK_LE(recent.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
 TEST_CASE("history serializer propagates snapshot expiry and bounded sink failure") {
@@ -1522,7 +1512,7 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
   Capture capture;
   CHECK_EQ(web::stream_history_json(
                {.context = &expiring, .snapshot = expiring_snapshot, .read_bucket = expiring_read},
-               nullptr, sink(capture)),
+               nullptr, sink(capture), {}),
            web::WebStatusApiStatus::history_snapshot_expired);
 
   Capture rejecting;

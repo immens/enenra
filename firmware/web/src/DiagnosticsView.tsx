@@ -3,7 +3,7 @@ import type {
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MaintenanceDiagnosticsResponse,
   MqttDiagnosticsResponse, NetworkDiagnosticsResponse, PlatformDiagnosticsResponse,
-  DetailedRawUnavailableCapture, StationDevice,
+  StationDevice,
   SystemHealthResponse, SystemTimeResponse, WeatherResponse,
 } from './types';
 import { InventoryControlPanel } from './InventoryControlPanel';
@@ -69,37 +69,6 @@ const interval = (milliseconds: number) => {
 };
 
 const hex = (value: number, width: number) => `0x${value.toString(16).toUpperCase().padStart(width, '0')}`;
-
-const rawFrame = (values: number[]) => values.map((value) => hex(value, 2)).join(' ');
-
-const rawFields = (mask: number) => [
-  (mask & 0x01) !== 0 && 'P',
-  (mask & 0x02) !== 0 && 'T',
-  (mask & 0x04) !== 0 && 'H',
-].filter(Boolean).join('/') || 'none';
-
-function RawCaptureDetails({ label, capture }: { label: string; capture: DetailedRawUnavailableCapture }) {
-  const original = capture.original;
-  const repeat = capture.repeat.raw_frame;
-  return <>
-    <small>{label}: {rawFields((original.pressure_unavailable ? 1 : 0) |
-      (original.temperature_unavailable ? 2 : 0) | (original.humidity_unavailable ? 4 : 0))} · {' '}
-    {original.trigger_to_read_ms} ms after trigger · {' '}
-    {original.age_ms === null ? 'time unavailable' : `${interval(original.age_ms)} ago`}</small>
-    <small>Raw P {hex(original.raw_pressure, 5)} · T {hex(original.raw_temperature, 5)} · {' '}
-      H {hex(original.raw_humidity, 4)} · bytes {rawFrame(capture.raw_frame)}</small>
-    <small>{original.register_values
-      ? `Registers ${hex(original.register_start, 2)}–${hex(original.register_start + 3, 2)}: ${[...original.register_values, capture.config_reg].map((value) => value === null ? '?' : hex(value, 2)).join(' / ')}`
-      : `Register read ${identifierLabel(original.register_read_status)} · detail ${hex(original.register_read_detail, 8)}`}</small>
-    <small>Repeat: {repeat
-      ? `${rawFrame(repeat)} · ${rawFields(capture.repeat.unavailable_mask)} · ${rawFrame(repeat) === rawFrame(capture.raw_frame) ? 'unchanged' : 'changed'}`
-      : `${identifierLabel(capture.repeat.status)} · detail ${hex(capture.repeat.detail, 8)}`}</small>
-    {capture.previous_accepted && <small>Previous accepted: {rawFrame(capture.previous_accepted.raw_frame)} · {' '}
-      {capture.previous_accepted.age_ms === null
-        ? 'time unavailable'
-        : `${interval(capture.previous_accepted.age_ms)} ago`}</small>}
-  </>;
-}
 
 const weatherResult = (weather?: WeatherResponse) => {
   if (!weather) return 'unavailable';
@@ -523,31 +492,6 @@ export function DiagnosticsView({
                     ? 'time unavailable'
                     : `${interval(device.last_acquisition_error.age_ms)} ago`}</small>
                 : <small>No acquisition error observed</small>}
-              {device.raw_unavailable_trace && device.raw_unavailable_trace.count > 0 && <>
-                <small>Raw-unavailable this boot: {device.raw_unavailable_trace.count} · {' '}
-                  P {device.raw_unavailable_trace.field_counts[0]} / {' '}
-                  T {device.raw_unavailable_trace.field_counts[1]} / {' '}
-                  H {device.raw_unavailable_trace.field_counts[2]}
-                  {device.raw_unavailable_trace.overwritten > 0 &&
-                    ` · ${device.raw_unavailable_trace.overwritten} older records overwritten`}</small>
-                {device.raw_unavailable_trace.first &&
-                  <RawCaptureDetails label="First" capture={device.raw_unavailable_trace.first} />}
-                {device.raw_unavailable_trace.last &&
-                  device.raw_unavailable_trace.last.original.occurred_ms !==
-                    device.raw_unavailable_trace.first?.original.occurred_ms &&
-                  <RawCaptureDetails label="Latest" capture={device.raw_unavailable_trace.last} />}
-                {device.raw_unavailable_trace.recent.map((entry, index) =>
-                  <small key={`${entry.occurred_ms}-${index}`}>#{device.raw_unavailable_trace!.count -
-                    device.raw_unavailable_trace!.recent.length + index + 1} · {' '}
-                    {rawFields(entry.unavailable_mask)} · {entry.trigger_to_read_ms} ms · {' '}
-                    {entry.repeat_read_status === 'ok'
-                      ? `repeat ${entry.repeated_frame_equal ? 'unchanged' : 'changed'} (${rawFields(entry.repeat_unavailable_mask)})`
-                      : `repeat ${identifierLabel(entry.repeat_read_status)}`} · {' '}
-                    {entry.register_read_status === 'ok'
-                      ? `status ${hex(entry.status_reg, 2)}, ctrl ${hex(entry.ctrl_meas, 2)}`
-                      : `register read ${identifierLabel(entry.register_read_status)}`}
-                  </small>)}
-              </>}
               {device.device_status.supported && (device.device_status.available
                 ? <small>{device.device_status.fault_mask === 0
                   ? 'Hardware status clear'

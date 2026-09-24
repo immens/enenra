@@ -80,14 +80,14 @@ static_assert(CONFIG_ENENRA_CAPACITY_SCD30_INPUTS == kInputDescriptors.size());
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::MetricQuality quality,
+                                      const core::QualityReason reason,
                                       const std::uint64_t instance_id) noexcept {
   return {
       .capability = capability,
       .value = core::MetricValue::from_float(value),
       .timestamp_ms = now_ms,
       .quality = quality,
-      .reason = quality == core::MetricQuality::degraded ? core::QualityReason::warming_up
-                                                         : core::QualityReason::none,
+      .reason = reason,
       .kind = core::MetricKind::raw,
       .provenance = {"scd30", instance_id, core::capability_bit(capability)},
       .has_value = true,
@@ -376,6 +376,7 @@ void Scd30Driver::reset_instance() noexcept {
   reprobe_mode_ = false;
   applied_pressure_hpa_ = 0;
   has_applied_pressure_ = false;
+  co2_accuracy_caveat_ = false;
   pressure_input_ = {.capability = core::CapabilityId::atmospheric_pressure};
 }
 
@@ -387,6 +388,7 @@ void Scd30Driver::restart_measurement(const core::MonotonicTimeMs now_ms) noexce
   phase_ = Phase::calibration;
   next_action_ms_ = now_ms;
   has_applied_pressure_ = false;
+  co2_accuracy_caveat_ = false;
   pressure_input_.state = core::DriverInputState::missing;
   pressure_input_.last_result =
       core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
@@ -632,19 +634,29 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
   measurement_progress_ms_ = now_ms;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kReadinessPollMs);
-  const core::MetricQuality quality =
+  const bool co2_accuracy_caveat =
+      measurement.carbon_dioxide_ppm < 400.0F || measurement.carbon_dioxide_ppm > 10'000.0F;
+  const core::MetricQuality common_quality =
       warming_up ? core::MetricQuality::degraded : core::MetricQuality::valid;
+  const core::QualityReason common_reason =
+      warming_up ? core::QualityReason::warming_up : core::QualityReason::none;
+  core::MetricQuality co2_quality = common_quality;
+  core::QualityReason co2_reason = common_reason;
+  if (!warming_up && co2_accuracy_caveat) {
+    co2_quality = core::MetricQuality::degraded;
+    co2_reason = core::QualityReason::accuracy_not_guaranteed;
+  }
 
   metrics_.clear();
   static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::carbon_dioxide,
-                                                  measurement.carbon_dioxide_ppm, now_ms, quality,
-                                                  identity_.instance_id)));
-  static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::temperature,
-                                                  measurement.temperature_celsius, now_ms, quality,
-                                                  identity_.instance_id)));
-  static_cast<void>(metrics_.push_back(raw_metric(core::CapabilityId::relative_humidity,
-                                                  measurement.relative_humidity_percent, now_ms,
-                                                  quality, identity_.instance_id)));
+                                                  measurement.carbon_dioxide_ppm, now_ms,
+                                                  co2_quality, co2_reason, identity_.instance_id)));
+  static_cast<void>(metrics_.push_back(
+      raw_metric(core::CapabilityId::temperature, measurement.temperature_celsius, now_ms,
+                 common_quality, common_reason, identity_.instance_id)));
+  static_cast<void>(metrics_.push_back(
+      raw_metric(core::CapabilityId::relative_humidity, measurement.relative_humidity_percent,
+                 now_ms, common_quality, common_reason, identity_.instance_id)));
   core::DriverOperationResult result{
       .status = core::OperationStatus::ok,
       .next_action_ms = next_action_ms_,
@@ -652,6 +664,12 @@ core::DriverOperationResult Scd30Driver::accepted_measurement(
   };
   static_cast<void>(result.events.push_back(
       event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  if (!warming_up && co2_accuracy_caveat && !co2_accuracy_caveat_) {
+    static_cast<void>(result.events.push_back(
+        event(now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
+              core::OperationStatus::accuracy_not_guaranteed)));
+  }
+  co2_accuracy_caveat_ = !warming_up && co2_accuracy_caveat;
   return result;
 }
 

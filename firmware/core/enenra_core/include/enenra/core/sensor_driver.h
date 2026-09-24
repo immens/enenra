@@ -307,21 +307,6 @@ struct DriverDiagnosticSnapshot {
   MonotonicTimeMs last_acquisition_error_ms{};
   bool has_acquisition_error{};
   std::uint8_t recovery_cycle{};
-  /// Compact first-fault evidence carried in every station device snapshot. Detailed traces stay
-  /// driver-owned and are copied only into the Web diagnostic projection that needs them.
-  struct RawUnavailableCapture {
-    MonotonicTimeMs occurred_ms{};
-    std::uint32_t raw_pressure{};
-    std::uint32_t raw_temperature{};
-    std::uint32_t register_read_detail{};
-    std::uint16_t raw_humidity{};
-    std::uint16_t trigger_to_read_ms{};
-    std::uint8_t unavailable_mask{};
-    std::uint8_t register_start{};
-    std::array<std::uint8_t, 3> register_values{};
-    IoStatus register_read_status{IoStatus::ok};
-    bool present{};
-  } first_raw_unavailable{};
   AutomaticCalibrationDiagnostic automatic_calibration{};
   struct DeviceStatus {
     MonotonicTimeMs checked_ms{};
@@ -334,48 +319,6 @@ struct DriverDiagnosticSnapshot {
   } device_status{};
   MaintenanceDiagnostic maintenance{};
 };
-
-static_assert(sizeof(DriverDiagnosticSnapshot::RawUnavailableCapture) <= 32U);
-
-/// One optional, fixed-size, driver-owned fault trace. It is not part of StationModel and is
-/// copied only for the read-only diagnostic Web projection. Masks use P/T/H bits 0/1/2.
-struct RawUnavailableTrace {
-  struct Capture {
-    DriverDiagnosticSnapshot::RawUnavailableCapture original{};
-    MonotonicTimeMs previous_accepted_ms{};
-    std::uint32_t repeat_read_detail{};
-    std::array<std::uint8_t, 8> raw_frame{};
-    std::array<std::uint8_t, 8> previous_accepted_frame{};
-    std::array<std::uint8_t, 8> repeated_frame{};
-    IoStatus repeat_read_status{IoStatus::ok};
-    std::uint8_t repeat_unavailable_mask{};
-    std::uint8_t frame_size{};
-    std::uint8_t config_reg{};
-    bool previous_accepted_present{};
-  } first{}, last{};
-  struct RawUnavailableSignature {
-    MonotonicTimeMs occurred_ms{};
-    std::uint16_t trigger_to_read_ms{};
-    std::uint8_t unavailable_mask{};
-    std::uint8_t repeat_unavailable_mask{};
-    std::uint8_t status_reg{};
-    std::uint8_t ctrl_meas{};
-    IoStatus register_read_status{IoStatus::ok};
-    IoStatus repeat_read_status{IoStatus::ok};
-    bool repeated_frame_equal{};
-  };
-  static constexpr std::size_t kRecentRawUnavailableCapacity = 8U;
-  std::array<RawUnavailableSignature, kRecentRawUnavailableCapacity> recent_raw_unavailable{};
-  std::array<std::uint32_t, 3> raw_unavailable_field_counts{};
-  std::uint64_t instance_id{};
-  std::uint32_t raw_unavailable_count{};
-  std::uint32_t raw_unavailable_overwrite_count{};
-  std::uint8_t recent_raw_unavailable_count{};
-};
-
-static_assert(sizeof(RawUnavailableTrace::Capture) <= 80U);
-static_assert(sizeof(RawUnavailableTrace::RawUnavailableSignature) <= 24U);
-static_assert(sizeof(RawUnavailableTrace) <= 512U);
 
 struct ProbeEndpoint {
   std::uint8_t bus_id{};
@@ -401,10 +344,6 @@ struct ProbeResult {
 class ISensorDriver {
  public:
   virtual ~ISensorDriver() = default;
-  /// Optional driver-private bounded evidence; caller must copy synchronously on the station task.
-  [[nodiscard]] virtual const RawUnavailableTrace* raw_unavailable_trace() const noexcept {
-    return nullptr;
-  }
   /// Returned descriptors and views remain valid for the lifetime of the driver.
   [[nodiscard]] virtual const DriverIdentity& identity() const noexcept = 0;
   [[nodiscard]] virtual std::span<const SourceCapabilityDescriptor> capabilities()

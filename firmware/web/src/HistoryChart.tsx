@@ -2,25 +2,31 @@ import { useEffect, useRef } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
-import { unitLabel } from './presentation';
+import { metricLabel, unitLabel } from './presentation';
 import type { HistoryResponse } from './types';
 
 interface Props {
   history: HistoryResponse;
-  metricIndex: number;
 }
 
-export function HistoryChart({ history, metricIndex }: Props) {
+interface FrameProps {
+  history: HistoryResponse | undefined;
+  loading: boolean;
+  selectedMetricId: string;
+  selectedHasHistory: boolean;
+}
+
+export function HistoryChart({ history }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!host.current || history.buckets.length === 0) return;
+    if (!host.current || !history.series || history.series.buckets.length === 0) return;
     // Canvas cannot consume CSS var() strings; resolve the same generated palette once per chart.
     const palette = getComputedStyle(host.current);
     const axisColor = palette.getPropertyValue('--en-color-chart-axis').trim();
     const gridColor = palette.getPropertyValue('--en-color-chart-grid').trim();
     const seriesColor = palette.getPropertyValue('--en-color-accent').trim();
-    const newest = history.buckets.at(-1)?.end_ms ?? 0;
+    const newest = history.series.buckets.at(-1)?.end_ms ?? 0;
     const wallTime = history.wall_time;
     let wallTimeFormatter: Intl.DateTimeFormat | undefined;
     if (wallTime) {
@@ -33,10 +39,10 @@ export function HistoryChart({ history, metricIndex }: Props) {
       }
     }
     const showWallTime = wallTime !== null && wallTimeFormatter !== undefined;
-    const x = history.buckets.map((bucket) => showWallTime
+    const x = history.series.buckets.map((bucket) => showWallTime
       ? wallTime.utc_unix_seconds + ((bucket.start_ms - wallTime.captured_ms) / 1_000)
       : (bucket.start_ms - newest) / 3_600_000);
-    const y = history.buckets.map((bucket) => bucket.values[metricIndex]?.mean ?? null);
+    const y = history.series.buckets.map((bucket) => bucket.value?.mean ?? null);
     const chart = new uPlot({
       width: Math.max(280, host.current.clientWidth),
       height: 220,
@@ -53,7 +59,7 @@ export function HistoryChart({ history, metricIndex }: Props) {
           } : {}),
         },
         {
-          label: unitLabel(history.metrics[metricIndex]?.unit ?? 'none'),
+          label: unitLabel(history.series.metric.unit),
           stroke: axisColor,
           grid: { stroke: gridColor },
         },
@@ -69,7 +75,28 @@ export function HistoryChart({ history, metricIndex }: Props) {
       resize.disconnect();
       chart.destroy();
     };
-  }, [history, metricIndex]);
+  }, [history]);
 
   return <div class="chart" ref={host} aria-label="24-hour trend chart" />;
+}
+
+export function HistoryChartFrame({
+  history, loading, selectedMetricId, selectedHasHistory,
+}: FrameProps) {
+  const matchesSelection = history?.series?.metric.id === selectedMetricId;
+  const showChart = matchesSelection || (loading && history?.series !== null);
+  const reserveChartHeight = loading || selectedHasHistory || showChart;
+
+  return <div class={reserveChartHeight ? 'relative min-h-[238px]' : ''}
+    aria-busy={loading ? 'true' : undefined}>
+    {showChart && history && <div class={loading ? 'opacity-40' : ''}
+      aria-hidden={loading ? 'true' : undefined}>
+      <HistoryChart history={history} />
+    </div>}
+    {loading
+      ? <p class="absolute inset-x-0 bottom-0 flex h-[220px] items-center justify-center bg-base-200/80 text-sm text-base-content/70"
+        role="status" aria-live="polite">Loading {metricLabel(selectedMetricId)} trend…</p>
+      : !matchesSelection &&
+        <p class="mt-3 text-sm text-base-content/60">Waiting for the first history sample.</p>}
+  </div>;
 }

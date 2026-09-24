@@ -104,6 +104,7 @@ class Scd30Driver final : public core::ISensorDriver {
   bool reprobe_mode_{};
   std::uint16_t applied_pressure_hpa_{};
   bool has_applied_pressure_{};
+  bool co2_accuracy_caveat_{};
   core::DriverInputDiagnostic pressure_input_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };

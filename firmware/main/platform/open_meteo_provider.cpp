@@ -175,7 +175,11 @@ esp_err_t EspOpenMeteoProvider::send(const WorkerCommand& command,
 esp_err_t EspOpenMeteoProvider::transfer(const WorkerCommand& command) noexcept {
   esp_tls_cfg_t configuration{};
   configuration.crt_bundle_attach = esp_crt_bundle_attach;
-  configuration.timeout_ms = kTransportStepTimeoutMs;
+  // In the pinned ESP-TLS async connector, select() mutates its stored fd_sets. Returning from a
+  // short select timeout can therefore leave later retries watching empty sets forever. Let the
+  // isolated worker spend the request's complete bounded deadline on this one connect step; body
+  // progression remains non-blocking and cancellation is checked between all later steps.
+  configuration.timeout_ms = static_cast<int>(kRequestDeadlineMs);
   configuration.non_block = true;
   int connected = 0;
   while (connected == 0 && request_current(command)) {

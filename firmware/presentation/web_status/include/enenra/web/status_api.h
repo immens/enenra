@@ -18,7 +18,7 @@ namespace enenra::web {
 inline constexpr std::size_t kWebJsonChunkBytes = json::kChunkBytes;
 
 struct WebEntityTag {
-  std::array<char, 32> value{};
+  std::array<char, 40> value{};
   std::uint8_t length{};
 
   [[nodiscard]] std::string_view view() const noexcept {
@@ -48,6 +48,21 @@ struct TrendHistoryReader {
                                              history::TrendBucket& output) noexcept {};
 };
 
+inline constexpr std::size_t kHistoryCatalogueMetricIndex = history::kTrendMetricCount;
+
+/// One strict private history-route projection.
+///
+/// The catalogue projection uses metric_index=kHistoryCatalogueMetricIndex and requires
+/// maximum_bucket_count=0. A selected metric may optionally restrict the newest returned suffix.
+struct HistoryRequest {
+  std::size_t metric_index{kHistoryCatalogueMetricIndex};
+  std::size_t maximum_bucket_count{};
+
+  [[nodiscard]] bool includes_series() const noexcept {
+    return metric_index < history::kTrendMetricCount;
+  }
+};
+
 enum class WebStatusApiStatus : std::uint8_t {
   ok,
   invalid_argument,
@@ -59,28 +74,37 @@ enum class WebStatusApiStatus : std::uint8_t {
 };
 
 [[nodiscard]] WebEntityTag station_entity_tag(std::uint64_t generation) noexcept;
-[[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t revision) noexcept;
+[[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t revision,
+                                              const HistoryRequest& request) noexcept;
 [[nodiscard]] bool entity_tag_matches(std::string_view request_value,
                                       const WebEntityTag& current) noexcept;
 
+/// Parses the complete raw query for the private history route.
+///
+/// Empty input selects the catalogue. A series requires one known metric=<stable-id>; an optional
+/// buckets=1..288 may appear once in either order. Unknown, duplicate, empty, or catalogue-range
+/// parameters are rejected.
+[[nodiscard]] bool parse_history_query(std::string_view query, HistoryRequest& output) noexcept;
+
 /// Serializes one caller-owned stable StationSnapshot copy, or the explicit startup state.
 ///
-/// The caller shall copy the current model and optional driver-owned raw trace under the same
-/// publication lock before this call. The trace is matched to the device instance ID, not embedded
-/// in StationModel. The serializer performs no locking, allocation, logging, or I/O other than
-/// invoking the synchronous chunk sink.
-[[nodiscard]] WebStatusApiStatus stream_station_json(
-    const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms, JsonChunkSink sink,
-    const core::RawUnavailableTrace* trace = nullptr) noexcept;
+/// The caller shall copy the current model under its publication lock before this call. The
+/// serializer performs no locking, allocation, logging, or I/O other than invoking the synchronous
+/// chunk sink.
+[[nodiscard]] WebStatusApiStatus stream_station_json(const core::StationSnapshot* snapshot,
+                                                     core::MonotonicTimeMs now_ms,
+                                                     JsonChunkSink sink) noexcept;
 
-/// Streams the fixed history profile one bucket at a time without a response-sized buffer.
+/// Streams the fixed metric catalogue and optionally one selected series without a response buffer.
 ///
 /// A captured active bucket is immutable inside TrendHistorySnapshot. Older completed buckets are
 /// copied through short reader calls and expire only after overwrite or when the history epoch
-/// changes.
+/// changes. The catalogue reports whether each fixed capability has samples in the captured range;
+/// a selected series preserves explicit gaps and may select its newest bounded suffix.
 [[nodiscard]] WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
                                                      const time::WallClockSnapshot* wall_time,
-                                                     JsonChunkSink sink) noexcept;
+                                                     JsonChunkSink sink,
+                                                     const HistoryRequest& request) noexcept;
 
 [[nodiscard]] const char* to_string(WebStatusApiStatus status) noexcept;
 

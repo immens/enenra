@@ -4,6 +4,8 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [WEB-HISTORY-LAYOUT-STABILITY-01](WEB_HISTORY_LAYOUT_STABILITY_2026-09-24.md) | Kept chart geometry and scroll position stable while a newly selected full-day series loads and replaces the subdued previous chart |
+| [WEB-HISTORY-LAZY-01](WEB_HISTORY_LAZY_PACKET_2026-09-24.md) | Preserved the full 24-hour ring while transferring, caching, and rendering only a compact catalogue plus one lazily selected metric series |
 | WEB-PRESENTATION-LABEL-AUDIT-01 | Typed exhaustive Web labels for closed domain/API vocabularies, a guarded technical fallback, and target/browser verification without raw `pm2_5` presentation |
 | [SPS30-RUNTIME-STATUS-01](SPS30_RUNTIME_STATUS_01_2026-09-01.md) | Periodic non-clearing SPS30 hardware status, common Web/API projection, resilient soak transport, and target verification |
 | [WEB-LOCATION-TIME-COPY-01](WEB_LOCATION_TIME_COPY_01_2026-08-29.md) | Conditional Weather display-label prerequisite and acronym-correct SNTP presentation |
@@ -87,3 +89,4 @@ Follow the task links for measurements and test results.
 | CONNECTED-HEAP-PEAK-01 | Moved 21,000 bytes of non-secret cold Web snapshots to PSRAM; active Weather, MQTT and six-way Web load retain 33.9% minimum internal heap |
 | MQTT-FAULT-ISOLATION-01 | Corrected exact usable-session loss accounting; broker loss/reconnect retained local operation, fresh publication and 31.2% minimum internal heap |
 | CONNECTED-RUNTIME-ACCEPTANCE-01 | Combined target Web, Weather, enabled MQTT, broker recovery, seven-sensor cadence and resource evidence passed; isolated fault fixtures remain separate |
+| WEB-HISTORY-CHOICES-01 | Web chart selector follows present or retained samples, keeps fixed API gaps, and survives column changes by metric ID |

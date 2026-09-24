@@ -1,5 +1,6 @@
 #include "enenra/web/status_api.h"
 
+#include <charconv>
 #include <cstdio>
 #include <limits>
 
@@ -91,146 +92,6 @@ using JsonWriter = json::Writer;
          append_age(writer, now_ms, health.last_acquisition_error_ms) && writer.append("}");
 }
 
-[[nodiscard]] bool append_raw_frame(JsonWriter& writer, const std::array<std::uint8_t, 8>& frame,
-                                    const std::uint8_t size) noexcept {
-  if (!writer.append("[")) {
-    return false;
-  }
-  for (std::uint8_t index = 0U; index < size; ++index) {
-    if ((index != 0U && !writer.append(",")) || !writer.unsigned_value(frame[index])) {
-      return false;
-    }
-  }
-  return writer.append("]");
-}
-
-[[nodiscard]] bool append_first_raw_unavailable(
-    JsonWriter& writer, const core::DriverDiagnosticSnapshot::RawUnavailableCapture& capture,
-    const core::MonotonicTimeMs now_ms) noexcept {
-  if (!capture.present) {
-    return writer.append("null");
-  }
-  if (!writer.append("{\"occurred_ms\":") || !writer.unsigned_value(capture.occurred_ms) ||
-      !writer.append(",\"age_ms\":") || !append_age(writer, now_ms, capture.occurred_ms) ||
-      !writer.append(",\"trigger_to_read_ms\":") ||
-      !writer.unsigned_value(capture.trigger_to_read_ms) ||
-      !writer.append(",\"pressure_unavailable\":") ||
-      !writer.append((capture.unavailable_mask & 0x01U) != 0U ? "true" : "false") ||
-      !writer.append(",\"temperature_unavailable\":") ||
-      !writer.append((capture.unavailable_mask & 0x02U) != 0U ? "true" : "false") ||
-      !writer.append(",\"humidity_unavailable\":") ||
-      !writer.append((capture.unavailable_mask & 0x04U) != 0U ? "true" : "false") ||
-      !writer.append(",\"raw_pressure\":") || !writer.unsigned_value(capture.raw_pressure) ||
-      !writer.append(",\"raw_temperature\":") || !writer.unsigned_value(capture.raw_temperature) ||
-      !writer.append(",\"raw_humidity\":") || !writer.unsigned_value(capture.raw_humidity) ||
-      !writer.append(",\"register_start\":") || !writer.unsigned_value(capture.register_start) ||
-      !writer.append(",\"register_read_status\":") ||
-      !writer.quoted(core::to_string(core::map_io_status(capture.register_read_status))) ||
-      !writer.append(",\"register_read_detail\":") ||
-      !writer.unsigned_value(capture.register_read_detail) ||
-      !writer.append(",\"register_values\":")) {
-    return false;
-  }
-  if (capture.register_read_status != core::IoStatus::ok) {
-    return writer.append("null}");
-  }
-  return writer.append("[") && writer.unsigned_value(capture.register_values[0]) &&
-         writer.append(",") && writer.unsigned_value(capture.register_values[1]) &&
-         writer.append(",") && writer.unsigned_value(capture.register_values[2]) &&
-         writer.append("]}");
-}
-
-[[nodiscard]] bool append_detailed_raw_capture(JsonWriter& writer,
-                                               const core::RawUnavailableTrace::Capture& capture,
-                                               const core::MonotonicTimeMs now_ms) noexcept {
-  if (!capture.original.present) {
-    return writer.append("null");
-  }
-  if (!writer.append("{\"original\":") ||
-      !append_first_raw_unavailable(writer, capture.original, now_ms) ||
-      !writer.append(",\"config_reg\":") ||
-      (capture.original.register_read_status == core::IoStatus::ok
-           ? !writer.unsigned_value(capture.config_reg)
-           : !writer.append("null")) ||
-      !writer.append(",\"raw_frame\":") ||
-      !append_raw_frame(writer, capture.raw_frame, capture.frame_size) ||
-      !writer.append(",\"previous_accepted\":")) {
-    return false;
-  }
-  if (capture.previous_accepted_present) {
-    if (!writer.append("{\"occurred_ms\":") ||
-        !writer.unsigned_value(capture.previous_accepted_ms) || !writer.append(",\"age_ms\":") ||
-        !append_age(writer, now_ms, capture.previous_accepted_ms) ||
-        !writer.append(",\"raw_frame\":") ||
-        !append_raw_frame(writer, capture.previous_accepted_frame, capture.frame_size) ||
-        !writer.append("}")) {
-      return false;
-    }
-  } else if (!writer.append("null")) {
-    return false;
-  }
-  if (!writer.append(",\"repeat\":{\"status\":") ||
-      !writer.quoted(core::to_string(core::map_io_status(capture.repeat_read_status))) ||
-      !writer.append(",\"detail\":") || !writer.unsigned_value(capture.repeat_read_detail) ||
-      !writer.append(",\"raw_frame\":")) {
-    return false;
-  }
-  if (capture.repeat_read_status != core::IoStatus::ok) {
-    if (!writer.append("null")) {
-      return false;
-    }
-  } else if (!append_raw_frame(writer, capture.repeated_frame, capture.frame_size)) {
-    return false;
-  }
-  return writer.append(",\"unavailable_mask\":") &&
-         writer.unsigned_value(capture.repeat_unavailable_mask) && writer.append("}}");
-}
-
-[[nodiscard]] bool append_raw_unavailable_trace(JsonWriter& writer,
-                                                const core::RawUnavailableTrace* const trace,
-                                                const core::MonotonicTimeMs now_ms) noexcept {
-  if (trace == nullptr) {
-    return writer.append("null");
-  }
-  if (!writer.append("{\"count\":") || !writer.unsigned_value(trace->raw_unavailable_count) ||
-      !writer.append(",\"overwritten\":") ||
-      !writer.unsigned_value(trace->raw_unavailable_overwrite_count) ||
-      !writer.append(",\"field_counts\":[") ||
-      !writer.unsigned_value(trace->raw_unavailable_field_counts[0]) || !writer.append(",") ||
-      !writer.unsigned_value(trace->raw_unavailable_field_counts[1]) || !writer.append(",") ||
-      !writer.unsigned_value(trace->raw_unavailable_field_counts[2]) ||
-      !writer.append("],\"first\":") ||
-      !append_detailed_raw_capture(writer, trace->first, now_ms) || !writer.append(",\"last\":") ||
-      !append_detailed_raw_capture(writer, trace->last, now_ms) ||
-      !writer.append(",\"recent\":[")) {
-    return false;
-  }
-  for (std::uint8_t index = 0U; index < trace->recent_raw_unavailable_count; ++index) {
-    const auto& entry = trace->recent_raw_unavailable[index];
-    if ((index != 0U && !writer.append(",")) || !writer.append("{\"occurred_ms\":") ||
-        !writer.unsigned_value(entry.occurred_ms) || !writer.append(",\"age_ms\":") ||
-        !append_age(writer, now_ms, entry.occurred_ms) ||
-        !writer.append(",\"trigger_to_read_ms\":") ||
-        !writer.unsigned_value(entry.trigger_to_read_ms) ||
-        !writer.append(",\"unavailable_mask\":") ||
-        !writer.unsigned_value(entry.unavailable_mask) ||
-        !writer.append(",\"repeat_unavailable_mask\":") ||
-        !writer.unsigned_value(entry.repeat_unavailable_mask) ||
-        !writer.append(",\"register_read_status\":") ||
-        !writer.quoted(core::to_string(core::map_io_status(entry.register_read_status))) ||
-        !writer.append(",\"repeat_read_status\":") ||
-        !writer.quoted(core::to_string(core::map_io_status(entry.repeat_read_status))) ||
-        !writer.append(",\"repeated_frame_equal\":") ||
-        !writer.append(entry.repeated_frame_equal ? "true" : "false") ||
-        !writer.append(",\"status_reg\":") || !writer.unsigned_value(entry.status_reg) ||
-        !writer.append(",\"ctrl_meas\":") || !writer.unsigned_value(entry.ctrl_meas) ||
-        !writer.append("}")) {
-      return false;
-    }
-  }
-  return writer.append("]}");
-}
-
 [[nodiscard]] bool append_device_status(JsonWriter& writer,
                                         const core::DriverDiagnosticSnapshot::DeviceStatus& status,
                                         const core::MonotonicTimeMs now_ms) noexcept {
@@ -272,8 +133,7 @@ using JsonWriter = json::Writer;
 }
 
 [[nodiscard]] bool append_device(JsonWriter& writer, const core::StationDeviceSnapshot& device,
-                                 const core::MonotonicTimeMs now_ms,
-                                 const core::RawUnavailableTrace* const trace) noexcept {
+                                 const core::MonotonicTimeMs now_ms) noexcept {
   const core::DriverIdentity& identity = device.identity;
   const core::DriverDiagnosticSnapshot& health = device.health;
   return writer.append("{\"instance\":") && writer.hex_identity(identity.instance_id) &&
@@ -299,13 +159,6 @@ using JsonWriter = json::Writer;
          writer.unsigned_value(health.acquisition_error_count) &&
          writer.append(",\"last_acquisition_error\":") &&
          append_last_acquisition_error(writer, health, now_ms) &&
-         writer.append(",\"first_raw_unavailable\":") &&
-         append_first_raw_unavailable(writer, health.first_raw_unavailable, now_ms) &&
-         writer.append(",\"raw_unavailable_trace\":") &&
-         append_raw_unavailable_trace(
-             writer,
-             trace != nullptr && trace->instance_id == identity.instance_id ? trace : nullptr,
-             now_ms) &&
          writer.append(",\"device_status\":") &&
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
@@ -355,23 +208,25 @@ using JsonWriter = json::Writer;
          writer.append("}");
 }
 
-[[nodiscard]] bool append_history_metric_descriptors(JsonWriter& writer) noexcept {
+[[nodiscard]] bool append_history_metric_descriptors(
+    JsonWriter& writer, const std::array<bool, history::kTrendMetricCount>& has_samples) noexcept {
   for (std::size_t index = 0U; index < history::kTrendCapabilities.size(); ++index) {
     const core::CapabilityDescriptor& descriptor =
         core::capability_descriptor(history::kTrendCapabilities[index]);
     if ((index != 0U && !writer.append(",")) || !writer.append("{\"id\":") ||
         !writer.quoted(descriptor.stable_id) || !writer.append(",\"unit\":") ||
-        !writer.quoted(core::to_string(descriptor.unit)) || !writer.append("}")) {
+        !writer.quoted(core::to_string(descriptor.unit)) || !writer.append(",\"has_samples\":") ||
+        !writer.append(has_samples[index] ? "true}" : "false}")) {
       return false;
     }
   }
   return true;
 }
 
-[[nodiscard]] WebStatusApiStatus append_history_bucket(
-    JsonWriter& writer, const TrendHistoryReader& reader,
-    const history::TrendHistorySnapshot& snapshot, const std::size_t bucket_index) noexcept {
-  history::TrendBucket bucket{};
+[[nodiscard]] WebStatusApiStatus read_history_bucket(const TrendHistoryReader& reader,
+                                                     const history::TrendHistorySnapshot& snapshot,
+                                                     const std::size_t bucket_index,
+                                                     history::TrendBucket& bucket) noexcept {
   const history::TrendHistoryStatus status =
       reader.read_bucket(reader.context, snapshot, bucket_index, bucket);
   if (status == history::TrendHistoryStatus::snapshot_expired) {
@@ -380,15 +235,130 @@ using JsonWriter = json::Writer;
   if (status != history::TrendHistoryStatus::ok) {
     return WebStatusApiStatus::history_unavailable;
   }
-  bool encoded = (bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
-                 writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
-                 writer.unsigned_value(bucket.end_ms) && writer.append(",\"values\":[");
-  for (std::size_t metric_index = 0U; encoded && metric_index < bucket.metrics.size();
-       ++metric_index) {
-    encoded = (metric_index == 0U || writer.append(",")) &&
-              append_history_metric(writer, bucket.metrics[metric_index]);
+  return WebStatusApiStatus::ok;
+}
+
+struct HistoryQueryParseState {
+  bool has_metric{false};
+  bool has_bucket_limit{false};
+};
+
+[[nodiscard]] bool parse_history_metric(const std::string_view value, HistoryRequest& output,
+                                        HistoryQueryParseState& state) noexcept {
+  if (state.has_metric) {
+    return false;
   }
-  return encoded && writer.append("]}") ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
+  for (std::size_t index = 0U; index < history::kTrendCapabilities.size(); ++index) {
+    if (core::capability_descriptor(history::kTrendCapabilities[index]).stable_id == value) {
+      output.metric_index = index;
+      state.has_metric = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+[[nodiscard]] bool parse_history_bucket_limit(const std::string_view value, HistoryRequest& output,
+                                              HistoryQueryParseState& state) noexcept {
+  if (state.has_bucket_limit) {
+    return false;
+  }
+  std::size_t count = 0U;
+  const auto parsed = std::from_chars(value.data(), value.data() + value.size(), count);
+  if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || count == 0U ||
+      count > history::kTrendBucketCapacity) {
+    return false;
+  }
+  output.maximum_bucket_count = count;
+  state.has_bucket_limit = true;
+  return true;
+}
+
+[[nodiscard]] bool parse_history_query_field(const std::string_view field, HistoryRequest& output,
+                                             HistoryQueryParseState& state) noexcept {
+  const std::size_t equals = field.find('=');
+  if (field.empty() || equals == std::string_view::npos || equals == 0U ||
+      equals + 1U >= field.size()) {
+    return false;
+  }
+  const std::string_view key = field.substr(0U, equals);
+  const std::string_view value = field.substr(equals + 1U);
+  if (key == "metric") {
+    return parse_history_metric(value, output, state);
+  }
+  if (key == "buckets") {
+    return parse_history_bucket_limit(value, output, state);
+  }
+  return false;
+}
+
+[[nodiscard]] bool valid_history_request(const TrendHistoryReader& reader,
+                                         const HistoryRequest& request) noexcept {
+  return reader.snapshot != nullptr && reader.read_bucket != nullptr &&
+         request.metric_index <= kHistoryCatalogueMetricIndex &&
+         (request.includes_series() || request.maximum_bucket_count == 0U) &&
+         request.maximum_bucket_count <= history::kTrendBucketCapacity;
+}
+
+void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
+                                const std::size_t maximum_bucket_count) noexcept {
+  if (maximum_bucket_count == 0U || snapshot.bucket_count <= maximum_bucket_count) {
+    return;
+  }
+  const std::size_t skipped = snapshot.bucket_count - maximum_bucket_count;
+  snapshot.oldest_bucket_number += skipped;
+  snapshot.bucket_count = maximum_bucket_count;
+}
+
+[[nodiscard]] bool append_history_preamble(
+    JsonWriter& writer, const history::TrendHistorySnapshot& snapshot,
+    const time::WallClockSnapshot* const wall_time) noexcept {
+  return writer.append("{\"revision\":") && writer.unsigned_value(snapshot.revision) &&
+         writer.append(",\"bucket_duration_ms\":") &&
+         writer.unsigned_value(snapshot.bucket_duration_ms) &&
+         writer.append(",\"oldest_start_ms\":") &&
+         writer.unsigned_value(snapshot.oldest_bucket_number * snapshot.bucket_duration_ms) &&
+         writer.append(",\"bucket_count\":") && writer.unsigned_value(snapshot.bucket_count) &&
+         writer.append(",\"wall_time\":") && append_history_wall_time(writer, wall_time) &&
+         writer.append(",\"series\":");
+}
+
+[[nodiscard]] bool append_history_series_preamble(JsonWriter& writer,
+                                                  const HistoryRequest& request) noexcept {
+  if (!request.includes_series()) {
+    return writer.append("null");
+  }
+  const core::CapabilityDescriptor& selected =
+      core::capability_descriptor(history::kTrendCapabilities[request.metric_index]);
+  return writer.append("{\"metric\":{\"id\":") && writer.quoted(selected.stable_id) &&
+         writer.append(",\"unit\":") && writer.quoted(core::to_string(selected.unit)) &&
+         writer.append("},\"buckets\":[");
+}
+
+[[nodiscard]] WebStatusApiStatus stream_history_buckets(
+    JsonWriter& writer, const TrendHistoryReader& reader,
+    const history::TrendHistorySnapshot& snapshot, const HistoryRequest& request,
+    std::array<bool, history::kTrendMetricCount>& has_samples) noexcept {
+  for (std::size_t bucket_index = 0U; bucket_index < snapshot.bucket_count; ++bucket_index) {
+    history::TrendBucket bucket{};
+    const WebStatusApiStatus status = read_history_bucket(reader, snapshot, bucket_index, bucket);
+    if (status != WebStatusApiStatus::ok) {
+      return status;
+    }
+    for (std::size_t metric_index = 0U; metric_index < bucket.metrics.size(); ++metric_index) {
+      has_samples[metric_index] =
+          has_samples[metric_index] || bucket.metrics[metric_index].has_samples;
+    }
+    if (request.includes_series() &&
+        !((bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
+          writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
+          writer.unsigned_value(bucket.end_ms) && writer.append(",\"value\":") &&
+          append_history_metric(writer, bucket.metrics[request.metric_index]) &&
+          writer.append("}"))) {
+      return WebStatusApiStatus::write_failed;
+    }
+  }
+  return WebStatusApiStatus::ok;
 }
 
 }  // namespace
@@ -403,14 +373,41 @@ WebEntityTag station_entity_tag(const std::uint64_t generation) noexcept {
   return result;
 }
 
-WebEntityTag history_entity_tag(const std::uint64_t revision) noexcept {
+WebEntityTag history_entity_tag(const std::uint64_t revision,
+                                const HistoryRequest& request) noexcept {
   WebEntityTag result{};
-  const int length = std::snprintf(result.value.data(), result.value.size(), "\"history-%llu\"",
-                                   static_cast<unsigned long long>(revision));
+  const std::size_t selector = request.includes_series() ? request.metric_index + 1U : 0U;
+  const int length = std::snprintf(
+      result.value.data(), result.value.size(), "\"history-%llu-%zu-%zu\"",
+      static_cast<unsigned long long>(revision), selector, request.maximum_bucket_count);
   if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
     result.length = static_cast<std::uint8_t>(length);
   }
   return result;
+}
+
+bool parse_history_query(const std::string_view query, HistoryRequest& output) noexcept {
+  output = {};
+  if (query.empty()) {
+    return true;
+  }
+  HistoryQueryParseState state{};
+  std::size_t offset = 0U;
+  while (offset < query.size()) {
+    const std::size_t separator = query.find('&', offset);
+    const std::size_t end = separator == std::string_view::npos ? query.size() : separator;
+    if (!parse_history_query_field(query.substr(offset, end - offset), output, state)) {
+      return false;
+    }
+    if (separator == std::string_view::npos) {
+      break;
+    }
+    if (separator + 1U >= query.size()) {
+      return false;
+    }
+    offset = separator + 1U;
+  }
+  return state.has_metric && output.includes_series();
 }
 
 bool entity_tag_matches(const std::string_view request_value,
@@ -419,8 +416,8 @@ bool entity_tag_matches(const std::string_view request_value,
 }
 
 WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapshot,
-                                       const core::MonotonicTimeMs now_ms, const JsonChunkSink sink,
-                                       const core::RawUnavailableTrace* const trace) noexcept {
+                                       const core::MonotonicTimeMs now_ms,
+                                       const JsonChunkSink sink) noexcept {
   JsonWriter writer{sink};
   if (snapshot == nullptr) {
     return writer.append(
@@ -456,7 +453,7 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.append("},\"devices\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->devices.size(); ++index) {
     encoded = (index == 0U || writer.append(",")) &&
-              append_device(writer, snapshot->devices[index], now_ms, trace);
+              append_device(writer, snapshot->devices[index], now_ms);
   }
   encoded = encoded && writer.append("],\"metrics\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {
@@ -469,36 +466,35 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
 
 WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
                                        const time::WallClockSnapshot* const wall_time,
-                                       const JsonChunkSink sink) noexcept {
-  if (reader.snapshot == nullptr || reader.read_bucket == nullptr) {
+                                       const JsonChunkSink sink,
+                                       const HistoryRequest& request) noexcept {
+  if (!valid_history_request(reader, request)) {
     return WebStatusApiStatus::invalid_argument;
   }
   history::TrendHistorySnapshot snapshot{};
   if (!reader.snapshot(reader.context, snapshot)) {
     return WebStatusApiStatus::history_unavailable;
   }
+  apply_history_bucket_limit(snapshot, request.maximum_bucket_count);
 
   JsonWriter writer{sink};
-  bool encoded =
-      writer.append("{\"revision\":") && writer.unsigned_value(snapshot.revision) &&
-      writer.append(",\"bucket_duration_ms\":") &&
-      writer.unsigned_value(snapshot.bucket_duration_ms) &&
-      writer.append(",\"oldest_start_ms\":") &&
-      writer.unsigned_value(snapshot.oldest_bucket_number * snapshot.bucket_duration_ms) &&
-      writer.append(",\"bucket_count\":") && writer.unsigned_value(snapshot.bucket_count) &&
-      writer.append(",\"wall_time\":") && append_history_wall_time(writer, wall_time) &&
-      writer.append(",\"metrics\":[") && append_history_metric_descriptors(writer) &&
-      writer.append("],\"buckets\":[");
-  if (!encoded) {
+  if (!append_history_preamble(writer, snapshot, wall_time) ||
+      !append_history_series_preamble(writer, request)) {
     return WebStatusApiStatus::write_failed;
   }
-  for (std::size_t bucket_index = 0U; bucket_index < snapshot.bucket_count; ++bucket_index) {
-    const WebStatusApiStatus status = append_history_bucket(writer, reader, snapshot, bucket_index);
-    if (status != WebStatusApiStatus::ok) {
-      return status;
-    }
+
+  std::array<bool, history::kTrendMetricCount> has_samples{};
+  const WebStatusApiStatus bucket_status =
+      stream_history_buckets(writer, reader, snapshot, request, has_samples);
+  if (bucket_status != WebStatusApiStatus::ok) {
+    return bucket_status;
   }
-  encoded = writer.append("]}") && writer.finish();
+  if (request.includes_series() && !writer.append("]}")) {
+    return WebStatusApiStatus::write_failed;
+  }
+  const bool encoded = writer.append(",\"metrics\":[") &&
+                       append_history_metric_descriptors(writer, has_samples) &&
+                       writer.append("]}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
 }
 

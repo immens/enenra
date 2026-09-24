@@ -28,7 +28,9 @@ The explicit expert exception is documented below; no operation is invoked autom
   non-blocking next-command deadline by the official 10 ms. The project uses STOP-separated bounded asynchronous bus
   operations, requires the existing two-second stored interval instead of writing it, and intentionally
   bounds repeated ready=false responses at the SRS-owned six-second progress deadline instead of waiting
-  indefinitely. Explicit ASC/FRC now follow `MAINT-012`; altitude, temperature-offset and other
+  indefinitely. The 0--40000 ppm output domain remains distinct from the 400--10000 ppm guaranteed
+  accuracy interval: accepted values outside that interval stay numeric with
+  `degraded/accuracy_not_guaranteed`, without degrading the frame's temperature or humidity. Explicit ASC/FRC now follow `MAINT-012`; altitude, temperature-offset and other
   persistent configuration operations remain unavailable.
 
 ## Expert calibration and ASC (`MAINT-012`, `DEC-178`)

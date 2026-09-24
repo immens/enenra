@@ -80,7 +80,7 @@ TEST_CASE("Bosch humidity calibration uses the packed signed fields") {
   CHECK_EQ(calibration.h6, -30);
 }
 
-TEST_CASE("Bosch parser rejects invalid sizes, calibration, and sentinel samples") {
+TEST_CASE("Bosch parser rejects invalid sizes and calibration but preserves raw codes") {
   using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};
   const std::array<std::uint8_t, 25> short_calibration{};
@@ -93,7 +93,8 @@ TEST_CASE("Bosch parser rejects invalid sizes, calibration, and sentinel samples
 
   const std::array<std::uint8_t, 6> sentinel{0x80, 0x00, 0x00, 0x80, 0x00, 0x00};
   RawMeasurement raw{};
-  CHECK_EQ(parse_measurement(sentinel, Variant::bmp280, raw),
-           DecodeStatus::raw_measurement_unavailable);
+  CHECK_EQ(parse_measurement(sentinel, Variant::bmp280, raw), DecodeStatus::ok);
+  CHECK_EQ(raw.pressure, 0x80000U);
+  CHECK_EQ(raw.temperature, 0x80000U);
   CHECK_EQ(parse_measurement(sentinel, Variant::bme280, raw), DecodeStatus::size_mismatch);
 }

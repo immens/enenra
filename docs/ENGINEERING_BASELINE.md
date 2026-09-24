@@ -516,7 +516,9 @@ measured decision, hash/license review, and the full repository gate.
   of resetting their TCP sockets on visibility changes; a ten-second complete-read deadline aborts a hung
   header/body receive and allows recovery (`DEC-182`).
   On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
-  task. History refreshes every five minutes; the
+  task. The visible Status page waits for a current model, loads the compact history catalogue, then
+  requests only one selected 288-bucket/24-hour metric series every five minutes and aborts superseded,
+  hidden-page, or page-exit work; the
   Settings page fetches the active enabled registry when entered and owns separate uncontrolled
   owner-password forms plus independent credential and IP/time network forms in one vertical flow. The
   target merges either network draft with the authoritative other half before the same bounded
@@ -569,12 +571,14 @@ measured decision, hash/license review, and the full repository gate.
   duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
   `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
   pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
-- The Open-Meteo transport assessment under `DEC-182` reuses pinned ESP-IDF 6.0.3 ESP-TLS asynchronous steps,
+- The Open-Meteo transport assessment under `DEC-182` and corrected by `DEC-191` reuses pinned ESP-IDF 6.0.3 ESP-TLS asynchronous steps,
   the native HTTP parser and configured x509 certificate bundle. `esp_http_client` was rejected because
   progressing input can keep its convenience loops running beyond a caller-level deadline. `DEC-179`'s
-  static CPU0 worker and two fixed one-record queues remain; generation cancellation and a 15-second deadline
-  cover transport steps, progressing records, overflow and the final success boundary. Synchronous DNS can
-  delay only that worker. Native `MBEDTLS_DYNAMIC_BUFFER` releases consumed record buffers to limit the
+  static CPU0 worker and two fixed one-record queues remain. The pinned connector receives the complete
+  remaining 15-second request deadline as one bounded native step because a short timed-out `select()` mutates
+  its retained descriptor sets; later record progression, overflow and the final success boundary remain
+  generation/deadline checked. Synchronous DNS/connect can delay only that worker. Native
+  `MBEDTLS_DYNAMIC_BUFFER` releases consumed record buffers to limit the
   measured handshake peak; record-size limits, internal allocation and certificate validation are unchanged.
   No official Espressif Open-Meteo or generic fixed weather-worker
   component exists. Registry `espressif/json_parser`/`json_generator` and dynamic `cJSON` were rejected
@@ -642,6 +646,9 @@ measured decision, hash/license review, and the full repository gate.
   the maintained target and receives normal BSS zero initialization; small hot metadata and caller-owned transfer
   copies stay internal, host tests use ordinary static storage, and neither path uses project-owned dynamic allocation
   or per-client backlog. It is completely lost on reset. Long-term history remains external.
+  The API can stream one selected complete series or its newest suffix without changing the stored ring;
+  a query-free request is the compact fixed catalogue. Ordinary Status loads one full-day metric only after
+  a current model and catalogue exist.
 - Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade

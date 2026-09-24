@@ -44,11 +44,10 @@ The components divide the work as follows.
   directly. Environmental views read `StationModel`. A separate bounded system status path keeps recovery
   diagnostics available during startup and when the station cannot build a model.
 
-For `BOSCH-007`, the compact first-fault record remains in the ordinary device health contract. The
-larger first/latest/recent trace is owned by the Bosch driver behind the optional `ISensorDriver`
-diagnostic accessor; station composition copies one matching trace into the Web adapter's fixed PSRAM
-projection under its existing publication lock. It is neither a `StationModel` field nor a sensor-read
-request from HTTP. This keeps detailed fault evidence from multiplying with every device and model copy.
+`DEC-191` removed the temporary Bosch raw-unavailable trace after the retained evidence proved its
+trigger code was a valid enabled-channel conversion input. The Bosch driver now follows the ordinary
+path: parse the complete raw code space, apply manufacturer compensation, then validate the resulting
+physical domain. No driver-private trace is copied through `StationModel` or the Web adapter.
 
 ## Component and dependency direction
 
@@ -695,7 +694,9 @@ Network policy and the Weather pacing/freshness/retry state machine remain stati
 DNS/socket/TLS/HTTP/parse path is one explicit exception: a static CPU0/priority-4 worker exclusively owns its
 ESP-TLS handle and incremental SDK HTTP parser, exchanging one generation-tagged request/result through fixed queues. Station
 `start`/`poll`/`cancel` calls never perform transport or parsing; cancellation invalidates the generation and stale
-results are discarded. `DEC-182` also isolates potentially blocking MQTT SDK calls in a separate static CPU0/4
+results are discarded. Connection establishment is one native step bounded by the complete remaining 15-second
+request deadline because the pinned asynchronous connector cannot safely resume after a short `select()` timeout;
+later send/receive progress remains non-blocking. `DEC-182` also isolates potentially blocking MQTT SDK calls in a separate static CPU0/4
 owner with latest-only control, immutable pending payload and generation-filtered events. Both workers retain
 6 KiB internal stacks and block while idle; neither owns acquisition or a second service policy. SPI/DMA completion and touch interrupts later notify the GUI without doing
 rendering in interrupt context; local-system I2C still has one bus owner and serialized transactions.
@@ -1292,7 +1293,9 @@ at most one fixed ring, overwriting the oldest entries; a backward discontinuity
 an ingest parameter, so RTC/SNTP corrections cannot rebucket existing data. `snapshot()` returns a
 revision/range descriptor plus an immutable copy of the active bucket, and `read_bucket()` copies one
 completed bucket into caller-owned storage. The implemented Web adapter briefly serializes each
-individual copy, releases the mutex before encoding/network I/O, and retains no per-client history. An
+individual copy, releases the mutex before encoding/network I/O, and retains no per-client history. A
+bounded suffix request advances only the captured range descriptor and streams the newest requested
+bucket count through the same reader. An
 overwritten or reset snapshot closes the in-progress chunked response; the browser later requests the
 current revision instead of forcing publication to wait or creating a backlog.
 
@@ -1392,14 +1395,18 @@ or proposal-decision state.
 
 Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
 with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
-exponential backoff. History refreshes no more often than every five minutes and resumes on visibility.
+exponential backoff. After a complete current model exists, the visible Status page first requests the
+fixed history catalogue, then requests only the selected metric's 288-bucket/24-hour series. It refreshes
+the active series no more often than every five minutes, aborts superseded selection/page-exit/hidden work,
+and resumes on visibility. The same route retains an optional bounded newest-suffix projection for an
+explicitly selected metric.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
 polling, with its own entity validation and backoff. The platform and network routes are loaded only when
 Diagnostics is opened or explicitly refreshed and are never conditionally cached. Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
-The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the full
-288-bucket body. The configuration endpoint uses the same chunk and iterates the immutable enabled
+The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the
+encoded body. The configuration endpoint uses the same chunk and iterates the immutable enabled
 registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
 unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
