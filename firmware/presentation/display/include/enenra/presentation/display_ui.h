@@ -20,6 +20,7 @@ class DisplayUi final {
   struct CardObjects {
     lv_obj_t* panel{};
     lv_obj_t* title{};
+    lv_obj_t* icon{};
     lv_obj_t* condition{};
     lv_obj_t* chart{};
     std::array<lv_chart_series_t*, DisplaySummaryCard::kTrendCapacity> chart_series{};

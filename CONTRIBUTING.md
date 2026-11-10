@@ -120,7 +120,11 @@ For screen palette changes, edit `firmware/presentation/design_tokens/tokens.jso
 regenerate the CSS/theme/header automatically. For a standalone display-side export, run
 `python3 tools/generate-design-tokens.py --output build-design-tokens`. Do not check generated outputs in.
 
-The display workbench builds the same `DisplayUi` source as the target at the exact 480 by 320 resolution.
+For shared icons, edit `firmware/presentation/icons/catalog.json` and the selected SVG sources following
+the [icon guide](firmware/presentation/icons/README.md). Web, target and simulator builds generate their
+resources automatically. `check-web-assets.sh` verifies reproducible Web and LVGL output together.
+
+The display workbench builds the same `DisplayUi` source as the target at the exact portrait 320 by 480 resolution.
 It requires CMake, `pkg-config`, and SDL2 (`brew install sdl2 pkgconf` on macOS or
 `sudo apt install libsdl2-dev pkg-config` on Debian/Ubuntu):
 

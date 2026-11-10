@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.127 |
+| Version | 0.128 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -847,6 +847,7 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 | UI-036 | The temporary OLED shall show the overall header phase first and alternate overall/action phases every four seconds only while `primary_action` is non-`none`. A row-2 message of at most 25 characters shall remain static; a longer message shall hold each endpoint for 1.5 seconds and advance by one character every 500 ms. Ordinary metric-value publication shall not restart either phase. The adapter shall retain only bounded display-local value state, service deadlines through the existing station loop, skip unchanged physical frames, and create no private task, queue, dynamically allocated storage, or upstream timing state. |
 | UI-037 | The local system/diagnostics screen shall include a secret-free network-status projection. It shall distinguish no configured station profile with captive access available, captive-only operation, station connection trial, connected station operation, temporary reconnect/degraded operation, AP+STA handover, and a typed network failure. When applicable it shall show bounded non-secret identity/address context such as the configured SSID, `enenra-XXXXXX.local` hostname, and current IPv4 address, plus a suitable recovery/configuration action. It shall never show a station passphrase, owner credential/verifier, or captive passphrase on the ordinary status surface; the volatile captive passphrase remains owned only by the dedicated bootstrap/recovery presentation required by `NET-007`. Exact layout, icons, abbreviations, and signal-strength presentation remain display-specific work under `Q-UI-001`/`Q-UI-003`. |
 | UI-038 | The portrait primary summary shall omit persistent product/station branding and other normal-state labels that do not help a glance decision. It shall retain overall Room condition, a non-`none` dominant factor/action, persistent hardware fault, and four compact semantic groups: measured CO2 with honestly labelled eCO2 fallback; paired PM2.5/PM10; preferred current VOC Index with honestly labelled tVOC fallback plus independent NOx Index; and paired temperature/relative humidity comfort. Normal `GOOD`/`LIVE`, absent action, and healthy hardware need not consume visible space. Each available CO2, PM, or gas series supported by the volatile history shall use only a bounded recent suffix of existing five-minute aggregates, preserving gaps and limited-accuracy evidence without creating another history, conversion, threshold, or persistence path. Independent new pollutants shall be added explicitly rather than hidden inside an unrelated fallback chain. |
+| UI-039 | Web and the primary display shall use one presentation-owned icon catalogue backed by selected pinned MDI SVGs and Erik Flowers Weather Icons SVGs. Prefer available outline variants. The catalogue shall associate semantic names with source artwork and required display sizes, permit separately retained custom SVG variants, preserve source/license provenance, and reproducibly generate Web and LVGL resources at build time. Generated resources shall remain build output. Icon meaning shall follow existing environmental/data/device semantics and retain accompanying text wherever the pictogram alone is ambiguous. |
 
 ## 9. Configuration and persistence
 
@@ -1554,6 +1555,9 @@ label per provider and records additional provider notices and branding as end-u
 
 Revision note (2026-11-10): version 0.127 adds `DIAG-021` for the six individual Room-condition
 domain results, including the `AQI-021` formaldehyde window status.
+
+Revision note (2026-11-11): version 0.128 adds `UI-039` / `DEC-196` for selected MDI/Weather
+SVG sources, custom variants and reproducible shared Web/LVGL icon resources.
 
 ## 16. Release baseline and traceability
 

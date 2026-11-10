@@ -26,6 +26,9 @@ services/
     trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
     weather_service/         bounded weather state and private forecast provider protocols
 presentation/
+    design_tokens/           shared screen palette and deterministic token generation
+    icons/                   selected SVG sources, semantic catalogue and host-only rasterization
+    display/                 shared LVGL portrait UI and display view projection
     rgb_status/              mandatory presentation projection and physical RGB adapter
     mqtt_telemetry/          mandatory runtime-optional complete-state MQTT projection and pacing
     ssd1306_summary/         optional temporary 128x64 summary/bootstrap projection

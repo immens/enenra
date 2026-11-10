@@ -20,6 +20,9 @@ add_custom_target(enenra_display_tokens DEPENDS "${token_header}")
 add_dependencies(${COMPONENT_LIB} enenra_display_tokens)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${token_output}/include")
 
+include("${CMAKE_CURRENT_LIST_DIR}/../icons/icons.cmake")
+enenra_add_icons(${COMPONENT_LIB})
+
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)

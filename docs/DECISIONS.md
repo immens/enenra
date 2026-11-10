@@ -694,6 +694,15 @@ instead, from the next whole hour after refresh start through five hours later. 
 formatting handles date rollover without a project calendar implementation. Acquisition freshness still
 starts when the response completes; an hour crossing during transfer does not silently relabel cached data.
 
+### Shared presentation icon sources (`DEC-196`)
+
+Use MDI 7.4.47 and Erik Flowers Weather Icons 2.0.12 as selected SVG sources under
+`firmware/presentation/icons/`. Prefer available outline variants and retain custom adaptations separately.
+One catalogue owns semantic names, source integrity/provenance and required display sizes.
+Generate the local Web SVG sprite and const LVGL A8 masks from the same artwork.
+Keep the source licences and mark modified third-party files. Colours remain design-token/presentation policy.
+This closes the icon-source part of `Q-UI-003`; final artwork placement and physical readability remain open.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

@@ -12,12 +12,16 @@ set(web_generated_cpp "${web_generated_root}/web_assets.cpp")
 set(web_distribution "${web_generated_root}/dist")
 file(GLOB_RECURSE web_asset_sources CONFIGURE_DEPENDS
     "${web_root}/../presentation/design_tokens/*.json"
+    "${web_root}/../presentation/icons/catalog.json"
+    "${web_root}/../presentation/icons/sources/*.svg"
+    "${web_root}/../presentation/icons/licenses/*.txt"
     "${web_root}/scripts/*.mjs"
     "${web_root}/scripts/*.mts"
     "${web_root}/src/*"
 )
 list(APPEND web_asset_sources
     "${web_root}/../../tools/generate-design-tokens.py"
+    "${web_root}/../../tools/generate-icons.py"
     "${web_root}/index.html"
     "${web_root}/.npmrc"
     "${web_root}/package.json"

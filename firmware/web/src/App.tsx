@@ -8,10 +8,11 @@ import {
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
+import { Icon } from './Icon';
 import { HistoryChartFrame } from './HistoryChart';
 import { historyMetricChoices, selectedHistoryMetric } from './historyMetricChoices';
 import {
-  attentionFactorLabel, conditionLevelLabel, metricLabel, metricStatusLabel,
+  attentionFactorLabel, conditionLevelLabel, metricIconName, metricLabel, metricStatusLabel, qualityIconName,
   systemHealthIssueLabel, unitLabel,
 } from './presentation';
 import { SettingsView } from './SettingsView';
@@ -547,14 +548,21 @@ export function App() {
     {weather && <WeatherPanel weather={weather} />}
 
     <section class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3" aria-label="Current measurements">
-      {metrics.map((metric) => <article class={metricCardClass(metric.quality)} key={metric.id}>
-        <div class="d-stat-title flex items-start justify-between gap-3"><span>{metricLabel(metric.id)}</span>
-          <i class="shrink-0 text-right text-xs not-italic">{metricStatusLabel(metric.quality, metric.reason)}</i></div>
+      {metrics.map((metric) => {
+        const metricIcon = metricIconName(metric.id);
+        const qualityIcon = qualityIconName(metric.quality, metric.reason);
+        return <article class={metricCardClass(metric.quality)} key={metric.id}>
+        <div class="d-stat-title flex items-start justify-between gap-3">
+          <span class="inline-flex items-center gap-2">{metricIcon && <Icon name={metricIcon} />}{metricLabel(metric.id)}</span>
+          <span class="inline-flex items-center gap-1 text-right text-xs">
+            {qualityIcon && <Icon name={qualityIcon} class="size-4" />}
+            {metricStatusLabel(metric.quality, metric.reason)}
+          </span></div>
         <div class="d-stat-value mt-4 flex flex-wrap items-baseline gap-x-2 leading-tight tabular-nums">
           {valueText(metric)} <small>{unitLabel(metric.unit)}</small>
         </div>
         <div class="d-stat-desc mt-2 flex justify-between gap-3">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
-      </article>)}
+      </article>; })}
       {metrics.length === 0 && <article class="d-stat rounded-box border border-base-300 bg-base-200 text-base-content/60">Waiting for sensor data…</article>}
     </section>
 

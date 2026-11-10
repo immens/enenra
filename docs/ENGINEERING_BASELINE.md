@@ -663,7 +663,11 @@ measured decision, hash/license review, and the full repository gate.
   widget/event/layout framework or put product/evaluator rules into generated GUI code.
 - The repository stores human-readable token, font, icon, image, and optional visual-authoring sources and
   reproducibly generates compiler input. Opaque hand-maintained binary arrays are prohibited. The SDL simulator
-  and target consume the same screen/component sources and exact 480x320 geometry.
+  and target consume the same screen/component sources and exact portrait 320x480 geometry.
+- `UI-039` / `DEC-196` use selected MDI 7.4.47 and Weather Icons 2.0.12 SVGs under
+  `firmware/presentation/icons/`. Its catalogue pins source integrity and semantic IDs, and generates
+  one Web sprite plus const LVGL A8 masks. resvg-wasm 2.6.2 is an exact-lockfile host-only renderer.
+  The source and [maintenance guide](../firmware/presentation/icons/README.md) own the generation workflow.
 - EEZ Studio may be used as an optional LVGL visual-authoring aid. Its project source and reviewed generated source
   are checked in only if adopted; EEZ is never required for an ordinary firmware/simulator build or authoritative
   over project contracts. LVGL Pro Editor is not the maintained baseline because its commercial-use/free-CLI terms

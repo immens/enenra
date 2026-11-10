@@ -48,7 +48,7 @@
 Поэтому вопросы ниже остаются открытыми до реализации presentation adapter.
 
 17. **Q-UI-001.** Main, per-domain detail и system/diagnostics screen groups, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content для system/diagnostics уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). После выбора физического дисплея остаются точная content hierarchy внутри этих границ и resolution-specific arrangement.
-19. **Q-UI-003.** Общая environmental/device/action semantics между human-facing outputs уже обязательна, и color-only encoding запрещён (`DEC-092`, `DEC-099`). Остаются exact colors, icons, categories, short texts, typography и другие display-specific visual tokens для каждого quality/attention state.
+19. **Q-UI-003.** Общая environmental/device/action semantics между human-facing outputs уже обязательна, и color-only encoding запрещён (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`. Остаются final icon placement, physical readability, exact colors, categories, short texts, typography и другие display-specific visual tokens для каждого quality/attention state.
 21. **Q-UI-006.** Manual brightness и night mode приняты через local system/diagnostics или bounded quick panel; ambient auto-dim без выбранного light sensor исключён, scheduled transition требует valid wall clock и valid local time-zone configuration (`DEC-092`, `DEC-093`, `DEC-102`). Остаются defaults/ranges и optional screen-off.
 
 ## P1 — конфигурация и хранение

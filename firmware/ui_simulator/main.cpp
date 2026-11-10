@@ -205,13 +205,15 @@ int main(const int argument_count, char** const arguments) {
       static_cast<void>(lv_timer_handler());
       SDL_Delay(kMaximumDelayMs);
     }
-    auto* const renderer = static_cast<SDL_Renderer*>(lv_sdl_window_get_renderer(display));
-    SDL_Surface* const surface =
-        SDL_CreateRGBSurfaceWithFormat(0, kWidth, kHeight, 32, SDL_PIXELFORMAT_ARGB8888);
-    if (renderer == nullptr || surface == nullptr ||
-        SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, surface->pixels,
-                             surface->pitch) != 0 ||
-        SDL_SaveBMP(surface, options.screenshot) != 0) {
+    // The SDL backbuffer is undefined after Present. Capture LVGL's configured single direct buffer.
+    const lv_draw_buf_t* const buffer = lv_display_get_buf_active(display);
+    if (buffer == nullptr || buffer->header.cf != LV_COLOR_FORMAT_RGB565) {
+      return 1;
+    }
+    SDL_Surface* const surface = SDL_CreateRGBSurfaceWithFormatFrom(
+        buffer->data, kWidth, kHeight, 16, static_cast<int>(buffer->header.stride),
+        SDL_PIXELFORMAT_RGB565);
+    if (surface == nullptr || SDL_SaveBMP(surface, options.screenshot) != 0) {
       SDL_FreeSurface(surface);
       return 1;
     }

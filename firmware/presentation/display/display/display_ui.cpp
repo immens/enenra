@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "enenra/ui/design_tokens.h"
+#include "enenra/ui/icons.h"
 
 namespace enenra::presentation {
 namespace {
@@ -13,6 +14,9 @@ constexpr std::int32_t kCardWidth = 304;
 constexpr std::int32_t kCardHeight = 87;
 constexpr std::array<std::int32_t, 4> kCardX{8, 8, 8, 8};
 constexpr std::array<std::int32_t, 4> kCardY{118, 207, 296, 385};
+constexpr std::array<const lv_image_dsc_t*, 4> kCardIcons{
+    &ui::icons::kMetricCo224, &ui::icons::kMetricParticulate24, &ui::icons::kMetricVoc24,
+    &ui::icons::kGroupComfort24};
 
 [[nodiscard]] constexpr lv_color_t color(const std::uint32_t rgb888) noexcept {
   const auto red = static_cast<std::uint8_t>((rgb888 >> 16U) & 0xFFU);
@@ -167,12 +171,17 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
   }
 
   objects.title = lv_label_create(objects.panel);
+  objects.icon = lv_image_create(objects.panel);
   objects.condition = lv_label_create(objects.panel);
-  if (objects.title == nullptr || objects.condition == nullptr) {
+  if (objects.title == nullptr || objects.icon == nullptr || objects.condition == nullptr) {
     return false;
   }
   configure_label(objects.title, color(ui::tokens::kTextSecondary), &lv_font_montserrat_18);
-  lv_obj_set_pos(objects.title, 10, 5);
+  lv_obj_set_pos(objects.title, 38, 5);
+  lv_obj_set_pos(objects.icon, 9, 4);
+  lv_image_set_src(objects.icon, kCardIcons[index]);
+  lv_obj_set_style_image_recolor(objects.icon, color(ui::tokens::kTextSecondary), LV_PART_MAIN);
+  lv_obj_set_style_image_recolor_opa(objects.icon, LV_OPA_COVER, LV_PART_MAIN);
   configure_label(objects.condition, color(ui::tokens::kMuted), &lv_font_montserrat_18);
   lv_obj_align(objects.condition, LV_ALIGN_TOP_RIGHT, -10, 5);
 

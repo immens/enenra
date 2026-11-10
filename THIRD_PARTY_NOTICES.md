@@ -1,10 +1,26 @@
 # Third-party notices
 
-Last reviewed: 2026-09-05
+Last reviewed: 2026-11-11
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
 license terms govern each item. See the [project license](README.md#license) for Enenra's own work.
+
+## Shared icon artwork and host renderer
+
+- MDI SVG 7.4.47, selected ordinary non-brand icons from Pictogrammers/Templarian MaterialDesign-SVG.
+  Apache-2.0; source package notice and complete licence are retained under
+  `firmware/presentation/icons/licenses/MDI.txt` and `APACHE-2.0.txt`.
+- Erik Flowers Weather Icons 2.0.12, selected SVG artwork. The upstream credits Lukas Bischoff for
+  original designs and Erik Flowers for subsequent artwork. Icons use SIL OFL 1.1; the upstream README
+  declares documentation CC BY 3.0. Retained `WEATHER-README.txt` contains the original credits/terms,
+  and `OFL-1.1.txt` contains the complete icon licence.
+- `@resvg/resvg-wasm` 2.6.2, an unchanged host-only renderer under MPL-2.0. Its exact distribution is
+  integrity-pinned in the icon-tool lockfile. The full licence is retained as `RESVG-MPL-2.0.txt`.
+  The renderer and its WASM are build tools; generated resources contain only selected icon artwork.
+
+The semantic catalogue pins upstream archives and every retained vendor SVG. Derived sprites and alpha
+masks are generated from these originals. Library sources and licence texts are linked in the icon README.
 
 ## ESP-IDF 6.0.3
 

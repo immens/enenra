@@ -12,6 +12,7 @@ const inputs = [
   { file: 'index.html', route: '/', type: 'text/html; charset=utf-8' },
   { file: 'assets/index.css', route: '/assets/index.css', type: 'text/css; charset=utf-8' },
   { file: 'assets/index.js', route: '/assets/index.js', type: 'text/javascript; charset=utf-8' },
+  { file: 'assets/icons.svg', route: '/assets/icons.svg', type: 'image/svg+xml' },
 ];
 
 const encoded = [];

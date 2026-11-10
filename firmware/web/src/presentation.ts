@@ -1,3 +1,4 @@
+import { weatherIcons, type IconName } from 'enenra-icons';
 import type {
   AmbientLightDiagnosticsResponse,
   AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
@@ -6,7 +7,7 @@ import type {
   ManualTimeOperationResponse, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   StationAttentionFactor, SystemHealthIssue, SystemHealthResponse, SystemSubsystemStatus,
   SystemControlState, SystemControlStatus, SystemTimeResponse, WeatherFreshness, WeatherResponse,
-  WeatherResultStatus,
+  WeatherResultStatus, WeatherCondition,
 } from './types';
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
@@ -465,6 +466,33 @@ export const identifierLabel = (
     words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
   }
   return words.join(' ');
+};
+
+const metricIcons: Partial<Record<string, IconName>> = {
+  temperature: 'metric.temperature', relative_humidity: 'metric.humidity',
+  atmospheric_pressure: 'metric.pressure', absolute_humidity: 'metric.humidity',
+  carbon_dioxide: 'metric.co2', equivalent_carbon_dioxide: 'metric.voc',
+  total_volatile_organic_compounds: 'metric.voc', voc_index: 'metric.voc',
+  nox_index: 'metric.nox', formaldehyde: 'metric.formaldehyde',
+};
+
+export const metricIconName = (id: string): IconName | undefined =>
+  id.startsWith('pm_mass_concentration_') || id.startsWith('pm_number_concentration_') ||
+    id === 'typical_particle_size' ? 'metric.particulate' : metricIcons[id];
+
+const weatherConditionIcons: Record<WeatherCondition, IconName> = weatherIcons;
+export const weatherIconName = (value: WeatherCondition | null): IconName =>
+  value === null ? 'weather.unknown' : weatherConditionIcons[value] ?? 'weather.unknown';
+
+export const qualityIconName = (quality: MetricQuality, reason: string): IconName | undefined => {
+  if (reason === 'warming_up' || reason === 'warming_window') return 'quality.warming';
+  switch (quality) {
+    case 'valid': return undefined;
+    case 'degraded': return 'quality.limited';
+    case 'stale': return 'quality.stale';
+    case 'invalid': return 'quality.invalid';
+    case 'unavailable': return 'quality.unavailable';
+  }
 };
 
 export const metricLabel = (id: string) => metricLabels[id] ?? identifierLabel(id);

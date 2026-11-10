@@ -73,7 +73,7 @@ constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
 constexpr std::size_t kMaximumInternalAdapterBytes = 28U * 1'024U;
 constexpr std::size_t kMaximumExternalSnapshotBytes = 24U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
-constexpr std::uint16_t kRouteCount = 33U;
+constexpr std::uint16_t kRouteCount = 34U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
@@ -1874,6 +1874,10 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
        .handler = asset_handler,
        .user_ctx = &state},
       {.uri = "/assets/index.js", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
+      {.uri = "/assets/icons.svg",
+       .method = HTTP_GET,
+       .handler = asset_handler,
+       .user_ctx = &state},
       {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
       {.uri = "/api/diagnostics/assessment",
        .method = HTTP_GET,

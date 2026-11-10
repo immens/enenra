@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-11-10
+Last updated: 2026-11-11
 
 Plan status: current-image LAN mDNS and controlled STA reconnect passed. Captive AP verification remains open.
 Target operations require an explicit owner command.
@@ -48,6 +48,10 @@ and small update batches without network-dependent normal builds. The completed
 [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence, not a fault-bound proof.
 
 ## Current task transition
+
+`SHARED-ICONS-01` is complete: shared selected SVG sources, generated Web/LVGL assets, build gates
+and browser/simulator checks passed. [Implementation evidence](docs/archive/SHARED_ICONS_2026-11-11.md).
+Next activate `WEB-STATUS-ROOM-CONDITION-01`; physical deployment of the icon slice remains separate.
 
 ### WEATHER-CONFORMANCE-01
 

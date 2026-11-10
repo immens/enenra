@@ -56,10 +56,13 @@ foreach(enenra_source_root core drivers evaluators main presentation services sh
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.csv"
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.h"
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.json"
+        "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.mjs"
+        "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.svg"
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/*.yml"
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/CMakeLists.txt"
         "${CMAKE_CURRENT_LIST_DIR}/${enenra_source_root}/Kconfig*"
     )
+    list(FILTER enenra_source_inputs EXCLUDE REGEX "/node_modules/")
     list(APPEND enenra_image_build_inputs ${enenra_source_inputs})
 endforeach()
 file(GLOB_RECURSE enenra_web_build_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false
@@ -95,6 +98,7 @@ idf_build_get_property(enenra_sdkconfig SDKCONFIG)
 idf_build_get_property(enenra_sdkconfig_defaults SDKCONFIG_DEFAULTS)
 list(APPEND enenra_image_build_inputs
     ${enenra_web_build_inputs}
+    "${CMAKE_CURRENT_LIST_DIR}/../tools/generate-icons.py"
     "${CMAKE_CURRENT_LIST_DIR}/web/index.html"
     "${CMAKE_CURRENT_LIST_DIR}/web/package-lock.json"
     "${CMAKE_CURRENT_LIST_DIR}/web/package.json"

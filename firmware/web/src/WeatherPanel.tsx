@@ -1,5 +1,6 @@
 import type { WeatherCondition, WeatherCurrentField, WeatherProbabilityField, WeatherResponse } from './types';
-import { weatherFreshnessLabel, weatherStateLabel } from './presentation';
+import { weatherFreshnessLabel, weatherIconName, weatherStateLabel } from './presentation';
+import { Icon } from './Icon';
 import { freshnessBadgeClass } from './ui';
 
 interface WeatherPanelProps {
@@ -99,7 +100,10 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60 break-words">Outdoor · {weather.location.label}</p>
-        <h2>{currentVisible ? condition(current.condition) : weatherStateLabel(state)}</h2>
+        <h2 class="flex items-center gap-2">
+          {currentVisible && <Icon name={weatherIconName(current.condition)} class="size-10" />}
+          {currentVisible ? condition(current.condition) : weatherStateLabel(state)}
+        </h2>
         {current.utc_unix_seconds !== null && <small class="text-base-content/60">
           {current.origin === 'model' ? 'Model time' : 'Valid at'} {localTime(current.utc_unix_seconds)}
         </small>}
@@ -135,7 +139,10 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
         {forecast.records.map((record) => <div class="d-card d-card-border grid gap-1 bg-base-300 p-3" key={record.utc_unix_seconds}>
           <time dateTime={new Date(record.utc_unix_seconds * 1_000).toISOString()}>{localTime(record.utc_unix_seconds)}</time>
           <strong>{rounded(record.air_temperature_c, '°')}</strong>
-          <span>{condition(record.condition)}</span>
+          <span class="flex items-start gap-1">
+            <Icon name={weatherIconName(record.condition)} class="size-6" />
+            <span>{condition(record.condition)}</span>
+          </span>
           {record.period && <small class="text-base-content/60">{periodLabel(record.period)}</small>}
           {probabilities.map((field) => <small key={field}>{probabilityLabels[field]}: {rounded(record[field], '%')}</small>)}
           {showForecastAmount && <small>Amount: {amount(record.precipitation_mm)}</small>}

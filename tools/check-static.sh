@@ -137,7 +137,8 @@ fi
 
 # clang-tidy consumes the compilation database without invoking normal object dependencies. Materialize
 # generated headers required by project translation units before analysis, while avoiding a duplicate target build.
-if run_analysis_command cmake --build "${build_directory}" --target enenra_display_tokens --parallel; then
+if run_analysis_command cmake --build "${build_directory}" \
+    --target enenra_display_tokens enenra_display_icons --parallel; then
     :
 else
     status=$?

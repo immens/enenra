@@ -165,6 +165,9 @@ the existing short station mutex and neither re-runs reconciliation nor calls di
 
 ## Implemented current-station representation
 
+The bundled client's `/assets/icons.svg` resource contains only the selected generated local SVG symbols
+under `UI-039`. It uses the same gzip asset handler and cache policy as the other bundled assets.
+
 `GET /api/station` has this exact top-level shape. Monotonic values are milliseconds; age is computed at
 request time and becomes `null` when monotonic ordering cannot be established.
 

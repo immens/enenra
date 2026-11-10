@@ -27,9 +27,15 @@ node scripts/test-history-metric-choices.mjs
 build_assets "${first_root}"
 build_assets "${second_root}"
 
+cd "${project_root}/firmware/presentation/icons"
+npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+python3 "${project_root}/tools/generate-icons.py" --output "${first_root}/build-icons" --display
+python3 "${project_root}/tools/generate-icons.py" --output "${second_root}/build-icons" --display
+
 if ! cmp -s "${first_root}/web_assets.cpp" "${second_root}/web_assets.cpp" ||
     ! diff -qr "${first_root}/dist" "${second_root}/dist" >/dev/null ||
-    ! diff -qr "${first_root}/build-design-tokens" "${second_root}/build-design-tokens" >/dev/null; then
+    ! diff -qr "${first_root}/build-design-tokens" "${second_root}/build-design-tokens" >/dev/null ||
+    ! diff -qr "${first_root}/build-icons" "${second_root}/build-icons" >/dev/null; then
     echo "The pinned Web build did not produce byte-identical assets twice." >&2
     exit 1
 fi

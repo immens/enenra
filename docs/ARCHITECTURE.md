@@ -1191,6 +1191,9 @@ second sensor pipeline or a new owner of station truth:
   supplies Web CSS, the future Daisy theme and portable display RGB888 constants. Current Web radii and
   alpha overlays remain output-specific; the RGB light driver does not consume screen palette values.
   This is data translation, not another widget, domain-state or runtime-theme layer;
+- `firmware/presentation/icons/catalog.json` owns semantic artwork names and pinned selected SVGs.
+  The Web consumes a generated local sprite; the display and simulator consume generated const A8 masks.
+  The build-only renderer and upstream source names remain outside domain/model contracts (`UI-039`);
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC
