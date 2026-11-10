@@ -73,6 +73,7 @@ constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
 constexpr std::size_t kMaximumInternalAdapterBytes = 28U * 1'024U;
 constexpr std::size_t kMaximumExternalSnapshotBytes = 24U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
+constexpr std::uint16_t kRouteCount = 33U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
@@ -795,6 +796,24 @@ template <std::size_t Size>
   const WebStatusApiStatus status =
       stream_station_json(availability.station ? &state.snapshots->request_station : nullptr,
                           monotonic_ms(), {.context = request, .write = response_chunk});
+  if (status != WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
+[[nodiscard]] esp_err_t assessment_diagnostics_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  StationCopyAvailability availability{};
+  if (!copy_station(state, state.snapshots->request_station, availability)) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  const WebStatusApiStatus status = stream_assessment_diagnostics_json(
+      availability.station ? &state.snapshots->request_station.attention : nullptr,
+      {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
@@ -1802,7 +1821,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   configuration.core_id = 0;
   configuration.task_priority = 5U;
   configuration.max_open_sockets = 6U;
-  configuration.max_uri_handlers = 32U;
+  configuration.max_uri_handlers = kRouteCount;
   configuration.stack_size = kWebTaskStackBytes;
   configuration.recv_wait_timeout = 5U;
   configuration.send_wait_timeout = 5U;
@@ -1829,7 +1848,7 @@ struct RouteBinding {
   TargetState* state{};
   esp_err_t (*handler)(httpd_req_t*){};
 };
-std::array<RouteBinding, 32> route_bindings{};
+std::array<RouteBinding, kRouteCount> route_bindings{};
 
 [[nodiscard]] esp_err_t bounded_route(httpd_req_t* const request) noexcept {
   auto* const binding = static_cast<RouteBinding*>(request->user_ctx);
@@ -1848,7 +1867,7 @@ std::array<RouteBinding, 32> route_bindings{};
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, 32> routes{{
+  const std::array<httpd_uri_t, kRouteCount> routes{{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -1856,6 +1875,10 @@ std::array<RouteBinding, 32> route_bindings{};
        .user_ctx = &state},
       {.uri = "/assets/index.js", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
+      {.uri = "/api/diagnostics/assessment",
+       .method = HTTP_GET,
+       .handler = assessment_diagnostics_handler,
+       .user_ctx = &state},
       {.uri = "/api/history", .method = HTTP_GET, .handler = history_handler, .user_ctx = &state},
       {.uri = "/api/weather", .method = HTTP_GET, .handler = weather_handler, .user_ctx = &state},
       {.uri = "/api/config",
@@ -1980,7 +2003,8 @@ std::array<RouteBinding, 32> route_bindings{};
 void log_server_started() noexcept {
   ESP_LOGI(
       kLogTag,
-      "event=web_status.started connections=6 routes=31 captive_fallback=redirect mutations=10");
+      "event=web_status.started connections=6 routes=%u captive_fallback=redirect mutations=10",
+      static_cast<unsigned>(kRouteCount));
 }
 
 }  // namespace

@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-10
 
-Plan status: provider-switch recovery and the fixed Yandex deadline passed on target.
+Plan status: current-image LAN mDNS and controlled STA reconnect passed. Captive AP verification remains open.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -25,8 +25,9 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| WEB-STATUS-ROOM-CONDITION-01 | P1 Web status | `queued` | Use the display's metric groups and mark each participating reading assessed outside Good |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
-| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA verified; AP/reconnect pending` | Multicast A and LAN Web by hostname passed. Check captive AP, reconnect and ordinary heap headroom |
+| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA/reconnect verified; AP pending` | Multicast A and Web recovered on the same boot. Verify captive AP on an unconfigured target or after local recovery is available |
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
@@ -54,11 +55,17 @@ The ordinary image passed WeatherAPI.com acquisition, Open-Meteo timeout with a 
 and recovery after switching to Yandex. Yandex published six hourly records and scheduled its
 next request one hour after acquisition. Recheck Open-Meteo when reachable and verify same-provider
 outage recovery in an owner-controlled test.
-Check captive AP mDNS and STA reconnect in a controlled run.
 [Station startup and LAN evidence](docs/archive/STATION_EVALUATOR_INPUTS_2026-11-10.md),
 [mDNS evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md),
 [time-zone evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md),
 [weather evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
+
+### DEPENDENCY-MDNS-PATCH-01
+
+The current image replied to multicast A queries on UDP 5353 before and after a controlled STA
+disconnect. Web returned HTTP 200 through the system resolver after reconnect on the same boot.
+Captive AP verification requires a boot without an accepted network profile or a local recovery entry point.
+[Target evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md#target-acceptance).
 
 ### FINAL-DISPLAY-UI-01 — paused packet
 

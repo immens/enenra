@@ -397,6 +397,7 @@ const unitLabels: Record<string, string> = {
 
 const qualityReasonLabels: Record<string, string> = {
   accuracy_not_guaranteed: 'Accuracy limited',
+  warming_window: 'Assessment window warming up',
 };
 
 const weatherStateLabels: Record<WeatherResponse['state'], string> = {

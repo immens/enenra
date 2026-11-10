@@ -11,6 +11,16 @@ export interface Condition {
   reason: string;
 }
 
+type AssessmentDomain = 'co2' | 'particulate' | 'voc' | 'nox' | 'formaldehyde' | 'comfort';
+
+export type AssessmentDiagnosticsResponse =
+  | { state: 'starting'; evaluated_ms: null; domains: null }
+  | {
+    state: 'ready';
+    evaluated_ms: number;
+    domains: Record<AssessmentDomain, Condition & { factor: StationAttentionFactor }>;
+  };
+
 export interface StationMetric {
   id: string;
   value: number | string | null;

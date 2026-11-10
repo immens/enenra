@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
   fetchInventoryDiagnostics, fetchMaintenanceDiagnostics, fetchMqttDiagnostics,
-  fetchAmbientLightDiagnostics,
+  fetchAmbientLightDiagnostics, fetchAssessmentDiagnostics,
   fetchNetworkDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
@@ -18,7 +18,7 @@ import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
 import { metricCardClass } from './ui';
 import type {
-  AmbientLightDiagnosticsResponse,
+  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
   InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric, StationResponse,
@@ -94,6 +94,7 @@ export function App() {
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
+  const [assessmentDiagnostics, setAssessmentDiagnostics] = useState<AssessmentDiagnosticsResponse>();
   const [mqttDiagnostics, setMqttDiagnostics] = useState<MqttDiagnosticsResponse>();
   const [lightDiagnostics, setLightDiagnostics] = useState<AmbientLightDiagnosticsResponse>();
   const [networkDiagnostics, setNetworkDiagnostics] = useState<NetworkDiagnosticsResponse>();
@@ -206,6 +207,10 @@ export function App() {
       try {
         // ESP-IDF dispatches all handlers on one synchronous HTTP task. Sequential requests avoid
         // consuming the complete six-socket browser budget without increasing response latency.
+        const assessmentResult = await settle(fetchAssessmentDiagnostics());
+        if (stopped) return;
+        setAssessmentDiagnostics(assessmentResult.status === 'fulfilled'
+          ? assessmentResult.value.value : undefined);
         const platformResult = await settle(fetchPlatformDiagnostics());
         if (stopped) return;
         const mqttResult = await settle(fetchMqttDiagnostics());
@@ -259,7 +264,7 @@ export function App() {
         if (maintenanceResult.status === 'fulfilled' && maintenanceResult.value.value) {
           setMaintenanceDiagnostics(maintenanceResult.value.value);
         }
-        const failures = [platformResult, mqttResult, lightResult, networkResult, weatherResult, timeResult,
+        const failures = [assessmentResult, platformResult, mqttResult, lightResult, networkResult, weatherResult, timeResult,
           eventResult, inputResult, inventoryResult, maintenanceResult]
           .filter((result) => result.status === 'rejected')
           .map((result) => result.status === 'rejected' && result.reason instanceof Error
@@ -600,6 +605,7 @@ export function App() {
       }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
+      assessment={assessmentDiagnostics}
       mqtt={mqttDiagnostics}
       light={lightDiagnostics}
       network={networkDiagnostics}

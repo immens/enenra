@@ -4,7 +4,7 @@ Last updated: 2026-11-10
 
 Stage: phase 7 implementation
 
-Active: `WEATHER-CONFORMANCE-01`. Provider-switch recovery and the fixed Yandex deadline passed on target.
+Active: none. `ASSESSMENT-DIAGNOSTICS-01` passed on target.
 
 ## Current result
 
@@ -58,9 +58,14 @@ format. Provider attribution, notices and retention remain part of publication r
 
 ## Exact next action
 
-Successful Open-Meteo acquisition on the station awaits reachability. Same-provider outage recovery
-requires an owner-controlled interruption.
-Captive AP mDNS, controlled STA reconnect, and the HCHO 30-minute transition remain target checks.
+The controlled STA reconnect returned LAN Web and multicast mDNS on the same boot. Captive AP
+mDNS needs an unconfigured network profile or the future local recovery control.
+[mDNS target evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md#target-acceptance).
+Web Diagnostics exposes six Room-condition domains. HCHO changed from `warming_window` to
+`valid/none` after 30 minutes of source coverage on the flashed image, with zero SFA40 acquisition errors.
+[HCHO acceptance](docs/archive/STATION_EVALUATOR_INPUTS_2026-11-10.md#per-domain-target-acceptance).
+Next is display-aligned Web Status grouping with per-reading profile-band indicators.
+Open-Meteo reachability and same-provider weather recovery remain open.
 Protection-device sizing remains `Q-HW-015`.
 
 RTC/final-bus/final-assembly gates remain hardware-blocked; final-display UI review is paused. Imported evidence

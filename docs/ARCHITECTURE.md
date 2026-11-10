@@ -1434,7 +1434,8 @@ System-health reads project current secret-free authority directly from `owner_a
 authorization revision so entity validation changes immediately after a successful transaction; no
 verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
 `/api/station`, `/api/history`, `/api/weather`, `/api/config`, `/api/diagnostics/system`,
-`/api/diagnostics/platform`, `/api/diagnostics/network`, `/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
+`/api/diagnostics/platform`, `/api/diagnostics/assessment`, `/api/diagnostics/network`,
+`/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
 `/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
 `/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays
 enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
@@ -1454,8 +1455,10 @@ the active series no more often than every five minutes, aborts superseded selec
 and resumes on visibility. The same route retains an optional bounded newest-suffix projection for an
 explicitly selected metric.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
-polling, with its own entity validation and backoff. The platform and network routes are loaded only when
-Diagnostics is opened or explicitly refreshed and are never conditionally cached. Network diagnostics
+polling, with its own entity validation and backoff. The assessment, platform and network routes are loaded
+only when Diagnostics is opened or explicitly refreshed and are never conditionally cached. Assessment
+diagnostics streams the six evaluator domains from the existing stable Web station copy (`DIAG-021`).
+Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
 The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the

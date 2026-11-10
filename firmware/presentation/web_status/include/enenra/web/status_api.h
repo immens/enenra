@@ -95,6 +95,11 @@ enum class WebStatusApiStatus : std::uint8_t {
                                                      core::MonotonicTimeMs now_ms,
                                                      JsonChunkSink sink) noexcept;
 
+/// Streams the six domain results from the caller's stable station copy, or the startup state.
+/// Borrows the snapshot only for this call and performs no evaluation or allocation.
+[[nodiscard]] WebStatusApiStatus stream_assessment_diagnostics_json(
+    const core::AttentionSnapshot* snapshot, JsonChunkSink sink) noexcept;
+
 /// Streams the fixed metric catalogue and optionally one selected series without a response buffer.
 ///
 /// A captured active bucket is immutable inside TrendHistorySnapshot. Older completed buckets are

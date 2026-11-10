@@ -57,8 +57,8 @@ using JsonWriter = json::Writer;
   return false;
 }
 
-[[nodiscard]] bool append_condition(JsonWriter& writer,
-                                    const core::ConditionResult& condition) noexcept {
+[[nodiscard]] bool append_condition(JsonWriter& writer, const core::ConditionResult& condition,
+                                    const bool include_factor = false) noexcept {
   if (!writer.append("{\"available\":")) {
     return false;
   }
@@ -70,6 +70,8 @@ using JsonWriter = json::Writer;
   }
   return writer.append(",\"quality\":") && writer.quoted(core::to_string(condition.quality)) &&
          writer.append(",\"reason\":") && writer.quoted(core::to_string(condition.reason)) &&
+         (!include_factor ||
+          (writer.append(",\"factor\":") && writer.quoted(core::to_string(condition.factor)))) &&
          writer.append("}");
 }
 
@@ -462,6 +464,40 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
   }
   encoded = encoded && writer.append("]}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
+}
+
+WebStatusApiStatus stream_assessment_diagnostics_json(const core::AttentionSnapshot* const snapshot,
+                                                      const JsonChunkSink sink) noexcept {
+  JsonWriter writer{sink};
+  if (snapshot == nullptr) {
+    return writer.append("{\"state\":\"starting\",\"evaluated_ms\":null,\"domains\":null}") &&
+                   writer.finish()
+               ? WebStatusApiStatus::ok
+               : WebStatusApiStatus::write_failed;
+  }
+
+  struct Domain {
+    std::string_view id;
+    core::ConditionResult core::AttentionSnapshot::* condition;
+  };
+  static constexpr std::array<Domain, 6> domains{{
+      {"co2", &core::AttentionSnapshot::co2},
+      {"particulate", &core::AttentionSnapshot::particulate},
+      {"voc", &core::AttentionSnapshot::voc},
+      {"nox", &core::AttentionSnapshot::nox},
+      {"formaldehyde", &core::AttentionSnapshot::formaldehyde},
+      {"comfort", &core::AttentionSnapshot::comfort},
+  }};
+  bool encoded = writer.append("{\"state\":\"ready\",\"evaluated_ms\":") &&
+                 writer.unsigned_value(snapshot->evaluated_at_ms) &&
+                 writer.append(",\"domains\":{");
+  for (std::size_t index = 0U; encoded && index < domains.size(); ++index) {
+    const Domain& domain = domains[index];
+    encoded = (index == 0U || writer.append(",")) && writer.quoted(domain.id) &&
+              writer.append(":") && append_condition(writer, snapshot->*(domain.condition), true);
+  }
+  return encoded && writer.append("}}") && writer.finish() ? WebStatusApiStatus::ok
+                                                           : WebStatusApiStatus::write_failed;
 }
 
 WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,

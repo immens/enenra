@@ -47,3 +47,39 @@ sum of matching heap regions' individual minimums.
 Captive AP mDNS, controlled STA reconnect, and live weather requests remain separate checks.
 The 30-minute HCHO condition transition needs per-domain evidence beyond the raw metric and
 overall Web status.
+
+## HCHO window observation
+
+On a later ordinary boot, SFA40 stayed operational through 31 minutes with zero acquisition
+errors. The first six complete five-minute HCHO history buckets contained 1,794 accepted
+samples, with valid quality in every bucket. The live reading was valid before and after the
+30-minute boundary. The active profile included formaldehyde.
+
+The Web model publishes the raw HCHO measurement and the combined Room-condition quality.
+CO₂, VOC Index and NOx Index also reported degraded quality at this boundary. The combined
+quality therefore remained `degraded/input_degraded` and could not isolate the HCHO transition.
+The host evaluator tests passed. A direct target observation still needs the per-domain condition.
+
+### Per-domain target acceptance
+
+`ASSESSMENT-DIAGNOSTICS-01` implements `DIAG-021` with the existing Web station copy and bounded
+JSON writer. The route returns six conditions in about 720 bytes on demand. There is no new station
+state or recurring request. The existing ESP-IDF HTTP server owns one additional route.
+
+`./tools/check.sh full --metrics` passed, including the host `DIAG-021` projection and
+`AQI-021` window tests, sanitizers, Clang-Tidy, Web assets and target profile gates.
+The ordinary image is 1,836,208 bytes (+1,168 bytes). The target served 75,980 bytes of combined
+gzip HTML/CSS/JS. USB flash wrote the application partition and verified the hash. The running
+ELF digest was recorded.
+
+| Monotonic station time | HCHO evidence on the same boot |
+|---|---|
+| 3,437 ms | Canonical formaldehyde source selected |
+| 19,583 ms | Domain `good / degraded / warming_window`; raw sample already `valid / none` |
+| 1,803,973 ms | Last observed `good / degraded / warming_window`; raw sample acquired at 1,803,265 ms |
+| 1,805,202 ms | First observed `good / valid / none`; raw sample acquired at 1,804,265 ms |
+| 1,816,262 ms | Domain still `good / valid / none`; SFA40 operational with zero acquisition errors |
+
+The observer had no HTTP read errors. VOC Index and NOx Index still had independent accuracy caveats.
+The target Web showed six domains at 1280 and 390 pixels without horizontal overflow, including
+the unavailable and provisional cases. After Refresh it rendered formaldehyde as `Good · Valid`.

@@ -452,6 +452,50 @@ TEST_CASE("station JSON exposes explicit startup state in one bounded stream") {
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
+TEST_CASE("DIAG-021 preserves the independent AQI-021 window and input quality") {
+  Capture starting;
+  CHECK_EQ(web::stream_assessment_diagnostics_json(nullptr, sink(starting)),
+           web::WebStatusApiStatus::ok);
+  CHECK_EQ(starting.body, "{\"state\":\"starting\",\"evaluated_ms\":null,\"domains\":null}");
+
+  core::AttentionSnapshot snapshot{};
+  snapshot.evaluated_at_ms = 12'345U;
+  snapshot.formaldehyde = {.level = core::ConditionLevel::fair,
+                           .factor = core::FactorId::formaldehyde,
+                           .quality = core::MetricQuality::degraded,
+                           .reason = core::QualityReason::warming_window,
+                           .has_level = true};
+  snapshot.voc = {.level = core::ConditionLevel::good,
+                  .quality = core::MetricQuality::degraded,
+                  .reason = core::QualityReason::accuracy_not_guaranteed,
+                  .has_level = true};
+  Capture warming;
+  CHECK_EQ(web::stream_assessment_diagnostics_json(&snapshot, sink(warming)),
+           web::WebStatusApiStatus::ok);
+  CHECK(warming.body.starts_with("{\"state\":\"ready\",\"evaluated_ms\":12345,\"domains\":{"));
+  for (const std::string_view domain : {"\"co2\"", "\"particulate\"", "\"nox\"", "\"comfort\""}) {
+    CHECK(warming.body.find(domain) != std::string::npos);
+  }
+  CHECK(warming.body.find("\"formaldehyde\":{\"available\":true,\"level\":\"fair\","
+                          "\"quality\":\"degraded\",\"reason\":\"warming_window\","
+                          "\"factor\":\"formaldehyde\"}") != std::string::npos);
+  CHECK(warming.body.find("\"voc\":{\"available\":true,\"level\":\"good\","
+                          "\"quality\":\"degraded\",\"reason\":\"accuracy_not_guaranteed\"") !=
+        std::string::npos);
+  CHECK(warming.body.find("\"nox\":{\"available\":false,\"level\":null,"
+                          "\"quality\":\"unavailable\",\"reason\":\"input_unavailable\"") !=
+        std::string::npos);
+
+  snapshot.formaldehyde.quality = core::MetricQuality::valid;
+  snapshot.formaldehyde.reason = core::QualityReason::none;
+  Capture ready;
+  CHECK_EQ(web::stream_assessment_diagnostics_json(&snapshot, sink(ready)),
+           web::WebStatusApiStatus::ok);
+  CHECK(ready.body.find("\"formaldehyde\":{\"available\":true,\"level\":\"fair\","
+                        "\"quality\":\"valid\",\"reason\":\"none\"") != std::string::npos);
+  CHECK_LE(ready.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
 TEST_CASE("station JSON preserves current status health quality units and freshness") {
   core::StationSnapshot model{};
   model.generation = 42U;

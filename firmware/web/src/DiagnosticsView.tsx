@@ -1,5 +1,5 @@
 import type {
-  AmbientLightDiagnosticsResponse,
+  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse, ConditionLevel,
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MaintenanceDiagnosticsResponse,
   MqttDiagnosticsResponse, NetworkDiagnosticsResponse, PlatformDiagnosticsResponse,
@@ -9,16 +9,17 @@ import type {
 import { InventoryControlPanel } from './InventoryControlPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import {
-  authenticationAuthorityLabel, diagnosticStateTone, driverInputPurposeLabel,
-  ambientLightStateLabel,
+  ambientLightStateLabel, attentionFactorLabel, authenticationAuthorityLabel, conditionLevelLabel,
+  diagnosticStateTone, driverInputPurposeLabel,
   driverInputQualityPolicyLabel, driverInputRequirementLabel, driverInputStateLabel, driverStateLabel,
   identifierLabel, intervalLabel as interval, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
-  inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel,
+  inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel, metricStatusLabel,
   mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
   systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
   timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
   weatherResultDetailLabel,
 } from './presentation';
+import type { DiagnosticStateTone } from './presentation';
 import {
   diagnosticBadgeClass, driverBadgeClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
   resourceCardClass,
@@ -26,6 +27,7 @@ import {
 
 interface DiagnosticsViewProps {
   platform?: PlatformDiagnosticsResponse;
+  assessment?: AssessmentDiagnosticsResponse;
   mqtt?: MqttDiagnosticsResponse;
   light?: AmbientLightDiagnosticsResponse;
   network?: NetworkDiagnosticsResponse;
@@ -42,6 +44,44 @@ interface DiagnosticsViewProps {
   onRefresh: () => void;
   onInventoryRefresh: () => Promise<InventoryDiagnosticsResponse | undefined>;
   onMaintenanceRefresh: () => Promise<MaintenanceDiagnosticsResponse | undefined>;
+}
+
+const assessmentDomains = [
+  ['co2', 'CO₂'], ['particulate', 'Particulate matter'], ['voc', 'VOC'],
+  ['nox', 'NOx'], ['formaldehyde', 'Formaldehyde'], ['comfort', 'Comfort'],
+] as const;
+
+const assessmentTones: Record<ConditionLevel, DiagnosticStateTone> = {
+  good: 'healthy', fair: 'warning', poor: 'failure', very_poor: 'failure',
+};
+
+function AssessmentDiagnostics({ assessment, loading }: {
+  assessment?: AssessmentDiagnosticsResponse;
+  loading: boolean;
+}) {
+  return <section class="d-card d-card-border bg-base-200 p-5" aria-labelledby="assessment-heading">
+    <h3 id="assessment-heading">Room-condition assessment</h3>
+    {assessment?.state === 'ready' ? <dl class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {assessmentDomains.map(([id, label]) => {
+        const condition = assessment.domains[id];
+        const level = condition.available ? condition.level : null;
+        return <div class="grid content-start gap-1 rounded-box bg-base-300 p-3" key={id}>
+          <dt class="font-semibold">{label}</dt>
+          <dd class="grid justify-items-start gap-1 text-left">
+            <span class={diagnosticBadgeClass(level === null ? 'neutral' : assessmentTones[level])}>
+              {conditionLevelLabel(level, 'Unavailable')}
+            </span>
+            {level !== null && level !== 'good' && condition.factor !== 'none' &&
+              <span class="text-sm">{attentionFactorLabel(condition.factor)}</span>}
+            <small class="text-base-content/70">{metricStatusLabel(condition.quality, condition.reason)}</small>
+          </dd>
+        </div>;
+      })}
+    </dl> : <p class="mt-2 text-sm text-base-content/70">
+      {assessment?.state === 'starting' ? 'Waiting for the first station assessment.'
+        : loading ? 'Reading assessments…' : 'Assessment diagnostics unavailable.'}
+    </p>}
+  </section>;
 }
 
 const bytes = (value: number) => {
@@ -200,7 +240,7 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 };
 
 export function DiagnosticsView({
-  platform, mqtt, light, network, weather, events, driverInputs, inventory, maintenance, devices, system,
+  platform, assessment, mqtt, light, network, weather, events, driverInputs, inventory, maintenance, devices, system,
   time, error, loading, onRefresh, onInventoryRefresh, onMaintenanceRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
@@ -276,6 +316,7 @@ export function DiagnosticsView({
     </div>
 
     {error && <div class="d-alert d-alert-soft d-alert-error" role="alert">{error}</div>}
+    <AssessmentDiagnostics assessment={assessment} loading={loading} />
     {!platform && !error && <div class="d-alert d-alert-soft">Reading platform diagnostics…</div>}
 
     {platform && <>

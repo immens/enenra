@@ -1,5 +1,5 @@
 import type {
-  AmbientLightDiagnosticsResponse,
+  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   ConfigurationMutationAcceptedResponse, ConfigurationMutationOperationResponse,
   ConfigurationMutationRequest, ConfigurationResponse, DiagnosticEventsResponse, HistoryResponse,
   DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
@@ -133,6 +133,9 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
+
+export const fetchAssessmentDiagnostics = (signal?: AbortSignal) =>
+  fetchEntity<AssessmentDiagnosticsResponse>('/api/diagnostics/assessment', undefined, signal);
 
 export const fetchMqttDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<MqttDiagnosticsResponse>('/api/diagnostics/mqtt', undefined, signal);

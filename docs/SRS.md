@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.126 |
+| Version | 0.127 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -1077,6 +1077,7 @@ waive the requirements below.
 | DIAG-018 | The ordinary firmware profile shall compile and emit WARN and ERROR records only. A deliberately selected diagnostic build may compile project-owned INFO and DEBUG records and raise only the requested stable project owner tags, or all project-owned tags, while unselected project owners and ESP-IDF subsystems retain the ordinary WARN threshold. Periodic successful acquisition, canonical-selection, driver-input, evaluation, and station-snapshot records shall be DEBUG rather than ordinary operational output. Runtime log-level configuration shall not be exposed as a product setting. |
 | DIAG-019 | Each live sensor diagnostic shall retain a saturating boot-lifetime acquisition-error count plus the typed status/context/I/O-operation/detail and monotonic time of the most recent acquisition failure. A later accepted measurement shall clear current/consecutive error state normally but shall not erase this transient evidence. The fields shall remain volatile, add no event per successful sample, and be exposed on the common station diagnostic projection without a driver-specific path. |
 | DIAG-020 | Platform diagnostics shall expose availability, configured stack bytes, lifetime minimum-free bytes, peak-used percentage, affinity core, last observed core, and effective priority for every project-owned recurring task other than the already represented station task. Collection shall use task-local fixed state or existing publication boundaries and shall not enumerate tasks, allocate, add a sampler, or claim CPU utilization. The first such record is the `WTHR-013` weather worker. |
+| DIAG-021 | Web Diagnostics shall expose the committed level, factor, availability, quality and reason for each Room-condition domain from one published station snapshot. A provisional level shall be distinguishable from a ready assessment. Reading diagnostics shall not rerun evaluation or acquisition. |
 
 ## 14. Non-functional requirements
 
@@ -1550,6 +1551,9 @@ to distinguish haze, dust, sandstorms, smoke and smog from fog.
 
 Revision note (2026-11-10): version 0.126 / `DEC-195` gives development Web one linked source
 label per provider and records additional provider notices and branding as end-user release checks.
+
+Revision note (2026-11-10): version 0.127 adds `DIAG-021` for the six individual Room-condition
+domain results, including the `AQI-021` formaldehyde window status.
 
 ## 16. Release baseline and traceability
 

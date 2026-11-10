@@ -39,3 +39,32 @@ the multicast reply on UDP 5353 separately from the captive DNS fallback. Check 
 after a controlled STA reconnect without resetting the station. Use `/api/diagnostics/platform`
 to compare lifetime minimum free internal heap, largest free block and station-loop latency with
 an equivalent baseline. Keep network and device identifiers in local evidence.
+
+The current ordinary image answered a multicast IPv4 A query addressed to UDP 5353 with the
+station's STA address. Web returned HTTP 200 with the discovered `.local` name as its authority.
+The recorded boot-level minimum free internal heap was 27,520 bytes, the largest free block
+was 32,768 bytes and the sampled station-loop maximum pass was 8,677 µs. These observations
+include normal workload and the preceding weather tests.
+
+In an owner-controlled STA interruption, HTTP polling observed 77.7 seconds between the first
+unreachable sample and the first successful sample. That interval includes the induced outage.
+Monotonic uptime advanced across the interruption, the station model generation increased and
+all seven sensors were operational with zero acquisition errors at recovery. The first multicast
+probe immediately after Web returned timed out. A subsequent UDP 5353 query received the A
+answer, and an HTTP request through the normal system resolver using the `.local` name returned
+200. Captive access was inactive at recovery. The boot-level internal heap minimum stayed
+at 27,520 bytes. The largest free block was 32,768 bytes and the latest station-loop maximum
+pass was 10,116 µs.
+
+On this configured image, captive activation is available on startup without accepted Wi-Fi
+credentials. The local recovery entry point is pending. Use an unconfigured target for the
+captive test, or verify after local recovery is available.
+
+From a client joined to the captive Wi-Fi, substitute the station's actual `.local` name and run:
+
+```sh
+dig @224.0.0.251 -p 5353 enenra-XXXXXX.local A +norecurse +noedns +time=3 +tries=1
+```
+
+The A record must contain the captive AP IPv4 address. This query goes directly to multicast
+UDP 5353. A portal opened through the captive DNS responder on port 53 is separate evidence.

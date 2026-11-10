@@ -59,6 +59,7 @@ and expose no secret or verifier state.
 | Route | State | Source and purpose |
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
+| `GET /api/diagnostics/assessment` | Implemented | Public secret-free Room-condition domain results from the latest complete `StationModel` (`DIAG-021`). Uses `Cache-Control: no-store` and no entity tag. |
 | `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Its entity tag is exactly `"history-<revision>-<selector>-<N>"`, where selector `0` is the catalogue, `1..10` is the fixed metric slot, and `N=0` is the complete range. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
@@ -179,6 +180,16 @@ request time and becomes `null` when monotonic ordering cannot be established.
 Instance/source identities are fixed hexadecimal strings. This route does not stream raw competing
 measurements or driver-private fault traces. JSON string escaping is performed by the allocation-free
 encoder. The target copies one stable bounded station snapshot before streaming it.
+
+### Room-condition assessment diagnostics
+
+`GET /api/diagnostics/assessment` returns `state`, `evaluated_ms` and `domains`.
+Before station publication, `state` is `starting` and the other fields are `null`.
+When `ready`, `evaluated_ms` is the evaluator's monotonic timestamp and `domains` contains
+exactly `co2`, `particulate`, `voc`, `nox`, `formaldehyde` and `comfort`. Each domain has
+`available`, `level` (nullable), `quality`, `reason` and `factor` (`none` when no factor applies).
+Availability means a level exists and can include a provisional result with reason `warming_window`.
+The Web client reads this on entry to Diagnostics and on Refresh.
 
 Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
 not need a model list:
