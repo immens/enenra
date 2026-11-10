@@ -4,6 +4,9 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [DEPENDENCY-WEB-PATCH-02](../audits/WEB_DEPENDENCY_PATCH_2026-11-10.md) | Patched Vite, Rolldown and source-map-js, matched the full npm lock locally, and verified reproducible assets, browser startup and target builds |
+| [DEPENDENCY-REVIEW-02](../audits/DEPENDENCY_REVIEW_2026-11-10.md) | Reviewed exact firmware, Web, tool and data pins, recorded reachable paths and gaps, and queued focused Vite, mDNS, IANA and SDK follow-ups |
+| [SFA40-DRIVER-01](SFA40_BME280_SOAK_46D_2026-11-10.md) | Closed the external-power observation after 46 days 14 hours with SFA40 and BME280 operational and at zero boot-lifetime acquisition errors; accuracy and final-assembly acceptance remain separate |
 | [REQ-HCHO-ASSESSMENT-01](HCHO_ASSESSMENT_2026-09-25.md) | Added the bounded independent 30-minute HCHO Room-condition domain, generation-3 profile/configuration contract, mappings, and deterministic tests |
 | [REQ-NEW-METRIC-ASSESSMENT-01](REQ_NEW_METRIC_ASSESSMENT_2026-09-25.md) | Required an explicit Room-condition assessment disposition for every new human-relevant environmental capability and promoted HCHO assessment into a tracked blocked task |
 | [WEB-HISTORY-LAYOUT-STABILITY-01](WEB_HISTORY_LAYOUT_STABILITY_2026-09-24.md) | Kept chart geometry and scroll position stable while a newly selected full-day series loads and replaces the subdued previous chart |

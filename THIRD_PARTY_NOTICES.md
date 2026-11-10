@@ -149,10 +149,13 @@ license terms govern each item. See the [project license](README.md#license) for
 
 - **Use:** development/build-only TypeScript checking and deterministic client bundling; these packages do
   not become ESP-IDF APIs or project runtime services.
-- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.2.2 are exact direct development
-  dependencies in `firmware/web/package.json` and the resolved lock file fixes their complete npm graph.
+- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.2.6 are exact direct development
+  dependencies in `firmware/web/package.json`. The lock file fixes the complete npm graph, including
+  Rolldown 1.2.18 and source-map-js 1.2.2.
 - **Sources and terms:** [@preact/preset-vite](https://github.com/preactjs/preset-vite/tree/2.10.6)
-  and [Vite](https://github.com/vitejs/vite/tree/v8.2.2) use MIT terms;
+  and [Vite](https://github.com/vitejs/vite/tree/v8.2.6) use MIT terms. The resolved transitive releases
+  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.2.18) and
+  [source-map-js](https://github.com/7rulnik/source-map-js/tree/v1.2.2) use MIT and BSD-3-Clause, respectively.
   [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
   is not embedded into the firmware image merely by running those tools.

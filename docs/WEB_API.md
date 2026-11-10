@@ -957,7 +957,7 @@ quality, gaps, aggregation, and units remain firmware contracts; chart code may 
 may not reinterpret them.
 
 TypeScript, CSS, HTML, and build configuration remain human-readable checked-in sources under
-`firmware/web/`. TypeScript 7.0.2 and Vite 8.2.2 target modern evergreen browsers with ES2022, Fetch,
+`firmware/web/`. TypeScript 7.0.2 and Vite 8.2.6 target modern evergreen browsers with ES2022, Fetch,
 AbortController, and ResizeObserver support. The exact npm graph is pinned by `package-lock.json`; runtime
 licenses are retained and registered in `THIRD_PARTY_NOTICES.md`. The firmware build runs `npm ci`, type
 checking, Vite minification, deterministic gzip compression, and C++ embedding. Generated `dist/`,

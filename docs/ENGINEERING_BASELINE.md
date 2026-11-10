@@ -493,7 +493,7 @@ measured decision, hash/license review, and the full repository gate.
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
 - The implemented Web slice uses exact Preact 10.29.8, uPlot 1.6.32, TypeScript 7.0.2, Vite
-  8.2.2, and `@preact/preset-vite` 2.10.6 pins. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
+  8.2.6, and `@preact/preset-vite` 2.10.6 pins. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
   and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
   deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
   builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime

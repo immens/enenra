@@ -1,9 +1,9 @@
 # Delivery plan
 
-Last updated: 2026-10-23
+Last updated: 2026-11-10
 
-Plan status: `REQ-WEATHER-PROVIDERS-01` is complete; weather implementation is queued below.
-No implementation packet is active. Target operations require an explicit owner command.
+Plan status: `DEPENDENCY-WEB-PATCH-02` is complete. Weather implementation is next.
+Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -25,16 +25,17 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| DEPENDENCY-REVIEW-02 | P1 prerequisite | `queued: overdue` | Review due 2026-10-05 under DEC-180 before weather production changes; retain/update/defer exact pins |
-| WEATHER-CONTRACT-01 | P1 weather | `queued: after dependency review` | Normalize Open-Meteo records, capabilities, periods and all consumers |
+| WEATHER-CONTRACT-01 | P1 weather | `queued: next` | Normalize Open-Meteo records, capabilities, periods and all consumers |
 | WEATHER-SELECTION-01 | P1 weather | `queued: after contract` | Provider/secret settings, shared worker, policy and atomic switching |
 | WEATHER-WEATHERAPI-01 | P1 weather | `queued: after selection` | WeatherAPI.com adapter, partial fields, probability and retention mapping |
 | WEATHER-YANDEX-01 | P1 weather | `queued: after selection` | Yandex Smart Home adapter, limited capabilities, key and request policy |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `queued: after three adapters` | Common conformance, resource and separately recorded live/target evidence |
+| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `queued: before next connected acceptance` | Update mDNS to 1.15.1 and check STA/AP discovery, reconnect and heap headroom |
+| DEPENDENCY-TZDATA-01 | P2 civil-time data | `queued: before next connected acceptance` | Regenerate the pinned catalogue from IANA 2026f and verify changed rule outputs |
+| DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
 | FINAL-DISPLAY-UI-01 | P1 local UI | `paused: physical review` | Validate portrait summary readability, touch, states, and sustained resources |
-| SFA40-DRIVER-01 | P1 connected hardware | `target verified; soak pending` | CRC identity and live HCHO pass; observe SFA40 and BME280 together on external power |
 | AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
@@ -52,10 +53,8 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-`REQ-WEATHER-PROVIDERS-01` is complete; scope, checks and handoff are in the
-[completed packet](docs/archive/WEATHER_PROVIDER_REQUIREMENTS_2026-10-23.md). Next select
-`DEPENDENCY-REVIEW-02`, then `WEATHER-CONTRACT-01`. Yandex operational-retention interpretation is a
-publication review item under `WTHR-012`, not an adapter-development blocker.
+The [Web build patch](docs/audits/WEB_DEPENDENCY_PATCH_2026-11-10.md) is complete. Select
+`WEATHER-CONTRACT-01` next. Keep mDNS, civil-time and SDK work separate.
 
 `REQ-HCHO-ASSESSMENT-01` is complete and archived in
 [`HCHO_ASSESSMENT_2026-09-25.md`](docs/archive/HCHO_ASSESSMENT_2026-09-25.md). Its target image has not been
@@ -66,13 +65,6 @@ The weather slice order, dependencies, SRS mapping and observable acceptance are
 [the provider contract note](docs/research/WEATHER_PROVIDER_CONTRACT.md). Activate only one bounded slice
 at a time; protocol admission and component assessment precede implementation. Exact per-provider live
 acceptance depends on owner-supplied credentials and target connectivity, not on host fixtures alone.
-
-### SFA40-DRIVER-01 — target verified; soak pending
-
-- Connected HCHO and inventory bring-up passed; long-run stability and accuracy remain unverified. Continue
-  the joint external-power observation after the corrected runtime image is target-verified. Detailed scope, component
-  assessment, resource estimate, checks, and target evidence are in the
-  [archived packet](docs/archive/SFA40_DRIVER_PACKET_2026-09-16.md).
 
 ### FINAL-DISPLAY-UI-01 — paused packet
 
