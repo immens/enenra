@@ -49,3 +49,32 @@ storage stage reused its existing fingerprint-selected evidence.
 
 Continue with `WEATHER-YANDEX-01`. Target deployment and an authenticated provider run remain
 separate from fixture verification. The actual response size with a free account is part of that run.
+
+## Full two-date response
+
+`WEATHERAPI-PAYLOAD-01` links this follow-up to `WTHR-007`, `WTHR-013`, `WTHR-019` and `TEST-007`.
+The deployed image reported `response_too_large` with HTTP 200 under its 16 KiB limit. A supplied
+authenticated response contained 38,155 bytes of compact JSON. All 48 hourly records included
+40 keys each, although the request selected six. Hourly objects accounted for 35,593 bytes.
+Projecting the supplied response to the selected current, daily and hourly fields leaves
+10,463 bytes. The observation establishes the response shape for that request.
+
+The existing field selectors remain in the request. The shared PSRAM buffer reserves another
+32 KiB for a 48 KiB WeatherAPI.com body limit. Open-Meteo and Yandex retain their 4 and 8 KiB limits.
+There is still one worker, one shared buffer and one 15-second deadline. The HTTP parser reports the
+declared body size on overflow, or a lower bound if the size was unknown.
+
+An offline run used the production HTTP framer and WeatherAPI.com decoder on the supplied body
+in 256-byte chunks. It decoded current conditions and six native hourly periods. The regression
+fixtures use synthetic data and cover the larger two-date payload and both overflow paths.
+
+`./tools/check.sh full` passed. The ordinary image is 1,835,296 bytes, up 64 bytes from the
+deployed ordinary image. The linked PSRAM transport block is 49,666 bytes, up 32,768 bytes.
+
+The ordinary app was written to `ota_0` with hash verification and retained settings. The LAN API
+reported the expected application hash and WeatherAPI.com HTTP 200 with current conditions and six
+records spaced one hour apart. Before flashing, the station had reported `response_too_large`.
+At approximately 130 seconds uptime, system health was healthy, inventory matched seven of seven,
+and all seven sensors were operational with zero acquisition errors. The weather worker ran on
+CPU0 at priority 4 with a 2,340-byte minimum free stack out of 6,144. Internal heap had a
+56,196-byte lifetime minimum, marked degraded, while PSRAM headroom was healthy.

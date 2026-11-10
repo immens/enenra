@@ -42,12 +42,18 @@ TEST_CASE("WTHR-013 HTTP overflow aborts immediately instead of draining the pee
   response.reset(payload);
   CHECK_FALSE(fragmented(response, "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n"));
   CHECK(response.oversized());
+  CHECK_EQ(response.overflow_bytes(), 3U);
   CHECK_EQ(response.size(), 0U);
   response.reset(payload);
   CHECK_FALSE(
       fragmented(response, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc"));
   CHECK(response.oversized());
+  CHECK_EQ(response.overflow_bytes(), 3U);
   CHECK_LE(response.size(), payload.size());
+  response.reset(payload);
+  CHECK_EQ(response.overflow_bytes(), 0U);
+  CHECK_FALSE(fragmented(response, "HTTP/1.1 200 OK\r\nContent-Length: 4294967296\r\n\r\n"));
+  CHECK_EQ(response.overflow_bytes(), UINT32_MAX);
 }
 
 TEST_CASE("WTHR-013 truncated response is never a successful acquisition") {

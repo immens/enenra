@@ -7,7 +7,7 @@ interface WeatherPanelProps {
 }
 
 const conditionLabels: Record<WeatherCondition, string> = {
-  unknown: 'Unknown conditions',
+  unknown: 'Condition not recognized',
   clear: 'Clear',
   partly_cloudy: 'Partly cloudy',
   cloudy: 'Cloudy',
@@ -22,10 +22,15 @@ const conditionLabels: Record<WeatherCondition, string> = {
   freezing_rain: 'Freezing rain or drizzle',
   hail: 'Hail',
   thunderstorm: 'Thunderstorm',
+  haze: 'Haze',
+  dust: 'Dust',
+  sandstorm: 'Sandstorm',
+  smoke: 'Smoke',
+  smog: 'Smog',
 };
 
 const condition = (value: WeatherCondition | null) =>
-  value === null ? 'Conditions unavailable' : conditionLabels[value];
+  value === null ? 'Conditions unavailable' : (conditionLabels[value] ?? conditionLabels.unknown);
 
 const rounded = (value: number | null, unit: string) =>
   value === null ? 'Unavailable' : `${Math.round(value)}${unit}`;
@@ -83,7 +88,6 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
   ];
   const probabilities = probabilityFields.filter((field) => provider.forecast_fields.includes(field));
   const showForecastAmount = provider.forecast_fields.includes('precipitation_mm');
-  const sourceLabel = `Weather data by ${provider.name}`;
   const hasInteriorGap = forecast.records.some((record, index) =>
     index > 0 && record.resolution_seconds !== null &&
       record.utc_unix_seconds - forecast.records[index - 1].utc_unix_seconds > record.resolution_seconds,
@@ -141,14 +145,10 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
     {forecast.records.length === 0 && weather.acquisition.age_ms !== null &&
       <p class="mt-3 text-base-content/60">No future forecast periods are available.</p>}
 
-    <footer class="mt-3 grid gap-1 text-xs text-base-content/60">
-      <p><a class="underline" href={provider.attribution_url} target="_blank" rel="noreferrer">{sourceLabel}</a>
+    <footer class="mt-3 text-xs text-base-content/60">
+      <p><a class="underline" href={provider.attribution_url} target="_blank" rel="noreferrer">Weather data by {provider.name}</a>
         {' · '}Updated {weather.acquisition.age_ms === null ? 'never' : `${Math.round(weather.acquisition.age_ms / 60_000)} min ago`}
       </p>
-      {provider.credit && provider.credit !== sourceLabel && <p>{provider.credit}</p>}
     </footer>
-    {provider.usage_notice && <aside class="d-alert d-alert-soft mt-3 text-sm" aria-label="Weather data notice">
-      {provider.usage_notice}
-    </aside>}
   </section>;
 }

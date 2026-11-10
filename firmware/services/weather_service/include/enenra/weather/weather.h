@@ -88,6 +88,11 @@ enum class WeatherCondition : std::uint8_t {
   freezing_rain,
   hail,
   thunderstorm,
+  haze,
+  dust,
+  sandstorm,
+  smoke,
+  smog,
 };
 
 enum class WeatherOrigin : std::uint8_t { unknown, observation, model, mixed };
@@ -125,7 +130,6 @@ struct WeatherProfile {
   std::string_view access_profile;
   std::string_view name;
   std::string_view attribution_url;
-  std::string_view credit;
   core::MonotonicTimeMs minimum_refresh_ms{};
   core::MonotonicTimeMs current_retention_ms{kCurrentExpiryMs};
   core::MonotonicTimeMs forecast_retention_ms{kForecastExpiryMs};
@@ -135,8 +139,8 @@ struct WeatherProfile {
   WeatherFields current_fields{};
   WeatherFields forecast_fields{};
   bool requires_key{};
+  bool fixed_refresh_interval{};  ///< Use minimum_refresh_ms instead of the shared preference.
   core::MonotonicTimeMs minimum_attempt_interval_ms{};
-  std::string_view usage_notice;
 };
 
 /// UTC interval for period-valued fields in a record. Zero endpoints indicate unavailable.
@@ -276,6 +280,7 @@ class WeatherService final {
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept { return next_action_ms_; }
 
  private:
+  [[nodiscard]] core::MonotonicTimeMs effective_refresh_ms() const noexcept;
   void wait_for_dependencies() noexcept;
   void clear_data() noexcept;
   void expire_data(core::MonotonicTimeMs now_ms,

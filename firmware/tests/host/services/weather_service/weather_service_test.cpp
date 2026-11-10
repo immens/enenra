@@ -10,7 +10,7 @@
 
 #include "enenra/location/location_configuration.h"
 #include "enenra/time/time_configuration.h"
-#include "enenra/weather/open_meteo_codec.h"
+#include "enenra/weather/forecast_protocol.h"
 #include "enenra/weather/weather.h"
 #include "enenra/weather/weather_configuration.h"
 
@@ -20,6 +20,10 @@ using namespace enenra;
 
 constexpr weather::ForecastQuery kCodecRequest{.reference_utc_seconds = 1'800'000'000};
 
+const weather::IForecastProtocol& open_meteo() {
+  return *weather::find_weather_protocol(weather::ProviderId::open_meteo);
+}
+
 class FixtureProtocol final : public weather::IForecastProtocol {
  public:
   const weather::WeatherProfile& profile() const noexcept override {
@@ -28,9 +32,7 @@ class FixtureProtocol final : public weather::IForecastProtocol {
         .access_profile = "host_fixture",
         .name = "Fixture",
         .attribution_url = {},
-        .credit = {},
         .requires_key = true,
-        .usage_notice = {},
     };
     return descriptor;
   }
@@ -99,7 +101,7 @@ class FakeProvider final : public weather::IWeatherProvider {
 
   weather::ForecastRequest last_request{};
   weather::ProviderResult result{};
-  const weather::WeatherProfile* profile_descriptor{&weather::kOpenMeteoProfile};
+  const weather::WeatherProfile* profile_descriptor{&open_meteo().profile()};
   const FixtureProtocol* fixture{};
   std::uint32_t cancel_count{};
   bool allow_start{true};
@@ -185,7 +187,7 @@ TEST_CASE("Open-Meteo URL is bounded and requests only the compact forecast prof
   request.latitude_e6 = -500'000;
   request.longitude_e6 = 37'617'300;
   weather::ForecastUrl url{};
-  CHECK(weather::build_open_meteo_forecast_url(request, url) == weather::ForecastCodecStatus::ok);
+  CHECK(open_meteo().build_url(request, url) == weather::ForecastCodecStatus::ok);
   CHECK(url.view().find("latitude=-0.500000") != std::string_view::npos);
   CHECK(url.view().find("forecast_hours=") == std::string_view::npos);
   CHECK(url.view().find("relative_humidity_2m,dew_point_2m") != std::string_view::npos);
@@ -213,12 +215,11 @@ TEST_CASE("WTHR-007 forecast begins strictly next hour and spans exactly six UTC
     const weather::ForecastQuery request{.latitude_e6 = -90'000'000,
                                          .longitude_e6 = -180'000'000,
                                          .reference_utc_seconds = test.reference};
-    CHECK_EQ(weather::build_open_meteo_forecast_url(request, url),
-             weather::ForecastCodecStatus::ok);
+    CHECK_EQ(open_meteo().build_url(request, url), weather::ForecastCodecStatus::ok);
     CHECK(url.view().ends_with(test.range));
   }
   for (const std::int64_t invalid : {-1LL, std::numeric_limits<long long>::max()}) {
-    CHECK_EQ(weather::build_open_meteo_forecast_url({.reference_utc_seconds = invalid}, url),
+    CHECK_EQ(open_meteo().build_url({.reference_utc_seconds = invalid}, url),
              weather::ForecastCodecStatus::invalid_request);
   }
 }
@@ -391,13 +392,18 @@ TEST_CASE("WTHR-007 WeatherAPI retains actual UTC periods across both local date
         fixture += R"(,"temp_c":null,"chance_of_rain":-1})";
       } else {
         fixture +=
-            R"(,"temp_c":0.0,"condition":{"text":"Clear","icon":"//example.invalid/weather/icon.png","code":1000},"precip_mm":0.0,"chance_of_rain":17,"chance_of_snow":0})";
+            R"(,"temp_c":0.0,"condition":{"text":"Clear","icon":"//example.invalid/weather/icon.png","code":1000},)"
+            R"("precip_mm":0.0,"chance_of_rain":17,"chance_of_snow":0,"temp_f":32,"wind_mph":7.5,"wind_kph":12.1,)"
+            R"("wind_degree":72,"wind_dir":"ENE","pressure_mb":1021,"pressure_in":30.15,"precip_in":0,)"
+            R"("snow_cm":0,"humidity":84,"cloud":15,"feelslike_c":-2.1,"feelslike_f":28.2,"windchill_c":-2.1,)"
+            R"("windchill_f":28.2,"dewpoint_c":-1.5,"dewpoint_f":29.3,"vis_km":10,"vis_miles":6,"gust_mph":10.1,)"
+            R"("gust_kph":16.3,"uv":0,"short_rad":0,"diff_rad":0,"dni":0,"gti":0})";
       }
     }
     fixture += "]}";
   }
   fixture += "]}}";
-  CHECK_GT(fixture.size(), weather::kCompactForecastPayloadBytes);
+  CHECK_GT(fixture.size(), 16U * 1'024U);
   CHECK_LE(fixture.size(), protocol->payload_capacity());
   std::vector<std::uint8_t> body(fixture.begin(), fixture.end());
   weather::WeatherData data{};
@@ -405,6 +411,7 @@ TEST_CASE("WTHR-007 WeatherAPI retains actual UTC periods across both local date
   CHECK_EQ(data.current.air_temperature_c, 0.0F);
   CHECK_EQ(data.current.visibility_m, 1'750.0F);
   CHECK_EQ(data.current.condition, weather::WeatherCondition::unknown);
+  CHECK(weather::has_field(data.current.fields, weather::WeatherField::condition));
   CHECK(weather::has_field(data.current.fields, weather::WeatherField::air_temperature));
   CHECK_FALSE(weather::has_field(data.current.fields, weather::WeatherField::dew_point));
   CHECK_FALSE(weather::has_field(data.current.fields, weather::WeatherField::precipitation_amount));
@@ -425,6 +432,7 @@ TEST_CASE("WTHR-007 WeatherAPI retains actual UTC periods across both local date
       R"({"current":{"last_updated_epoch":1800000000,"temp_c":-3.5},"forecast":null})";
   body.assign(short_fixture.begin(), short_fixture.end());
   CHECK_EQ(protocol->decode(body, kCodecRequest, data), weather::ForecastCodecStatus::ok);
+  CHECK_FALSE(weather::has_field(data.current.fields, weather::WeatherField::condition));
   CHECK_EQ(data.forecast_count, 0U);
   body.push_back('!');
   CHECK_EQ(protocol->decode(body, kCodecRequest, data),
@@ -432,6 +440,50 @@ TEST_CASE("WTHR-007 WeatherAPI retains actual UTC periods across both local date
   body.resize(protocol->payload_capacity() + 1U);
   CHECK_EQ(protocol->decode(body, kCodecRequest, data),
            weather::ForecastCodecStatus::capacity_exceeded);
+}
+
+TEST_CASE(
+    "WTHR-015 WeatherAPI maps documented visibility conditions in current and forecast data") {
+  using weather::WeatherCondition;
+  struct Mapping {
+    int code;
+    WeatherCondition condition;
+  };
+  constexpr std::array<Mapping, 12> mappings{{
+      {1012, WeatherCondition::haze},
+      {1015, WeatherCondition::dust},
+      {1018, WeatherCondition::dust},
+      {1021, WeatherCondition::dust},
+      {1024, WeatherCondition::sandstorm},
+      {1027, WeatherCondition::sandstorm},
+      {1033, WeatherCondition::smoke},
+      {1036, WeatherCondition::smoke},
+      {1039, WeatherCondition::smog},
+      {1042, WeatherCondition::smog},
+      {1045, WeatherCondition::dust},
+      {1048, WeatherCondition::dust},
+  }};
+  const auto* protocol = weather::find_weather_protocol(weather::ProviderId::weatherapi);
+  if (protocol == nullptr) {
+    FAIL("WeatherAPI is not admitted");
+    return;
+  }
+  for (const auto& [code, condition] : mappings) {
+    CAPTURE(code);
+    const auto field = std::to_string(code);
+    const auto fixture =
+        R"({"current":{"last_updated_epoch":1800000000,"temp_c":5,"condition":{"code":)" + field +
+        R"(}},"forecast":{"forecastday":[{"hour":[{"time_epoch":1800003600,"temp_c":5,"condition":{"code":)" +
+        field + R"(}}]}]}})";
+    std::vector<std::uint8_t> body(fixture.begin(), fixture.end());
+    weather::WeatherData data{};
+    CHECK_EQ(protocol->decode(body, kCodecRequest, data), weather::ForecastCodecStatus::ok);
+    CHECK(weather::has_field(data.current.fields, weather::WeatherField::condition));
+    CHECK_EQ(data.current.condition, condition);
+    CHECK_EQ(data.forecast_count, 1U);
+    CHECK(weather::has_field(data.forecast[0].fields, weather::WeatherField::condition));
+    CHECK_EQ(data.forecast[0].condition, condition);
+  }
 }
 
 TEST_CASE("WTHR-008 WeatherAPI classifies errors and preserves the UTC monthly quota delay") {
@@ -467,8 +519,7 @@ TEST_CASE("Open-Meteo parser accepts the fixed current and six-hour response") {
   std::string payload = forecast_payload();
   std::vector<std::uint8_t> bytes(payload.begin(), payload.end());
   weather::WeatherData data{};
-  CHECK(weather::parse_open_meteo_forecast(bytes, kCodecRequest, data) ==
-        weather::ForecastCodecStatus::ok);
+  CHECK(open_meteo().decode(bytes, kCodecRequest, data) == weather::ForecastCodecStatus::ok);
   CHECK(data.current.origin == weather::WeatherOrigin::model);
   CHECK(data.current.condition == weather::WeatherCondition::overcast);
   CHECK(data.current.period.start_utc_seconds == 1'799'999'100);
@@ -617,10 +668,11 @@ TEST_CASE("WTHR-008 Yandex limits attempts across failures, reconnect and provid
   weather::WeatherService service{provider, storage};
   auto yandex = enabled_configuration();
   yandex.provider = ProviderId::yandex;
-  yandex.refresh_interval = weather::RefreshInterval::minutes_15;
+  yandex.refresh_interval = weather::RefreshInterval::hours_3;
   CHECK(yandex.api_key.assign("synthetic-yandex-key"));
   constexpr core::MonotonicTimeMs hour{3'600'000U};
   CHECK(service.apply_configuration(yandex, 100U));
+  CHECK_EQ(service.snapshot(100U).refresh_interval, weather::RefreshInterval::hours_3);
   CHECK_EQ(service.snapshot(100U).effective_refresh_ms, hour);
   service.service(100U, true, valid_clock(100U));
   CHECK(provider.pending);
@@ -648,18 +700,36 @@ TEST_CASE("WTHR-008 Yandex limits attempts across failures, reconnect and provid
   provider.complete = true;
   service.service(101U + hour, true, valid_clock(101U + hour));
   CHECK_EQ(service.next_action_ms(), 101U + (3U * hour));
+
+  const auto after_retry = service.next_action_ms();
+  service.service(after_retry, true, valid_clock(after_retry));
+  CHECK(provider.pending);
+  provider.result = {.status = ProviderResultStatus::success};
+  provider.result.data.current = {
+      .utc_unix_seconds = valid_clock(after_retry).utc_unix_seconds,
+      .air_temperature_c = 12.0F,
+      .fields = weather::field_bit(weather::WeatherField::air_temperature),
+  };
+  provider.complete = true;
+  service.service(after_retry + 1U, true, valid_clock(after_retry + 1U));
+  CHECK_EQ(service.snapshot(after_retry + 1U).state, weather::WeatherServiceState::ready);
+  CHECK_EQ(service.next_action_ms(), after_retry + 1U + hour);
+
+  auto open_meteo = enabled_configuration();
+  open_meteo.refresh_interval = yandex.refresh_interval;
+  CHECK(service.apply_configuration(open_meteo, after_retry + 2U));
+  CHECK_EQ(service.snapshot(after_retry + 2U).effective_refresh_ms, 3U * hour);
 }
 
 TEST_CASE("Open-Meteo parser rejects incomplete and trailing payloads") {
   std::vector<std::uint8_t> incomplete{'{', '}', '\0'};
   weather::WeatherData data{};
-  CHECK(weather::parse_open_meteo_forecast(
-            std::span<std::uint8_t>{incomplete.data(), incomplete.size() - 1U}, kCodecRequest,
-            data) == weather::ForecastCodecStatus::missing_field);
+  CHECK(open_meteo().decode(std::span<std::uint8_t>{incomplete.data(), incomplete.size() - 1U},
+                            kCodecRequest, data) == weather::ForecastCodecStatus::missing_field);
 
   std::string payload = forecast_payload() + " trailing";
   std::vector<std::uint8_t> trailing(payload.begin(), payload.end());
-  CHECK(weather::parse_open_meteo_forecast(trailing, kCodecRequest, data) ==
+  CHECK(open_meteo().decode(trailing, kCodecRequest, data) ==
         weather::ForecastCodecStatus::malformed_json);
 }
 
@@ -667,7 +737,7 @@ TEST_CASE("WTHR-014 Open-Meteo preserves independent fields, zeros, unknown code
   using weather::WeatherField;
   const auto parse = [](const std::string& input, weather::WeatherData& data) {
     std::vector<std::uint8_t> bytes(input.begin(), input.end());
-    return weather::parse_open_meteo_forecast(bytes, kCodecRequest, data);
+    return open_meteo().decode(bytes, kCodecRequest, data);
   };
   weather::WeatherData data{};
   CHECK_EQ(parse(R"({"current":{"time":1800000000,"temperature_2m":0,"precipitation":0,)"
@@ -706,8 +776,8 @@ TEST_CASE("WTHR-014 Open-Meteo preserves independent fields, zeros, unknown code
 
 TEST_CASE(
     "WTHR-009 and WTHR-016 cache retains true coarse periods and clears profile-expired values") {
-  static constexpr auto kProfile = [] {
-    auto descriptor = weather::kOpenMeteoProfile;
+  static const auto kProfile = [] {
+    auto descriptor = open_meteo().profile();
     descriptor.current_retention_ms = 3'000U;
     descriptor.minimum_refresh_ms = 2U * 60U * 60U * 1'000U;
     return descriptor;

@@ -275,6 +275,8 @@ preferences form includes `system.location.latitude`, `system.location.longitude
 `system.location.label` as one shared-location block and may include an explicitly adopted
 `system.time_zone` suggestion in the same atomic mutation. Weather's form groups `weather.enabled`,
 `weather.provider`, `weather.refresh_interval` and the selected provider's optional credential update.
+For a fixed-interval profile, the expert form shows the profile interval and omits the shared
+preference from its mutation.
 The initial keys are `weather.weatherapi.api_key` and `weather.yandex.api_key`. Both are write-only and
 accept up to 256 printable ASCII bytes. Read responses expose only the configured flag. Omit a key to
 keep it, or write an empty value to clear it when that provider is inactive. A profile whose protocol
@@ -887,11 +889,11 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 | Top-level field | Shape and semantics |
 |---|---|
 | `provider_id` | Selected provider ID, including a staged selection with no admitted protocol. |
-| `providers` | Fixed selection catalogue. Each entry has `id`, `name`, `available` and nullable `credential_key` containing the settings field name. The catalogue has no credential values. |
-| `provider` | `id`, `access_profile`, `name`, `attribution_url`, `credit`, nullable `usage_notice`, `current_fields[]` and `forecast_fields[]`, `forecast_resolution_seconds`, `forecast_horizon_hours`, `maximum_requests`, `requires_key`, `minimum_refresh_ms`, `current_retention_ms`, `forecast_retention_ms`. Null if no descriptor has been published. Field lists are potential capabilities, not a claim about this response. |
+| `providers` | Fixed selection catalogue. Each entry has `id`, `name`, `available`, nullable `credential_key` containing the settings field name, and nullable `fixed_refresh_ms` for the provider's read-only interval. The catalogue has no credential values. |
+| `provider` | `id`, `access_profile`, `name`, `attribution_url`, `current_fields[]` and `forecast_fields[]`, `forecast_resolution_seconds`, `forecast_horizon_hours`, `maximum_requests`, `requires_key`, `minimum_refresh_ms`, `current_retention_ms`, `forecast_retention_ms`. Null if no descriptor has been published. Field lists are potential capabilities, not a claim about this response. |
 | `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`. A usable partial response can be `ready`. |
 | `location` | Shared display `label`, WGS84 `latitude`/`longitude` and independently selected system IANA `time_zone`. |
-| `refresh_interval`, `effective_refresh_ms` | Configured enum (15/30 minutes, 1/3 hours) and effective minimum successful refresh spacing in milliseconds. Error backoff and server hints are separate. |
+| `refresh_interval`, `effective_refresh_ms` | Shared configured preference (15/30 minutes, 1/3 hours) and effective minimum successful refresh spacing in milliseconds. A fixed profile uses its own interval regardless of the preference. Error backoff and server hints are separate. |
 | `revision`, `captured_ms` | Opaque snapshot state revision and monotonic capture time. |
 | `provider_issued_utc_seconds` | Provider issue time if documented and supplied, otherwise null. Open-Meteo's response-generation duration is not a forecast issue timestamp. |
 | `acquisition` | Successful acquisition completion as nullable `utc_unix_seconds`, `monotonic_ms`, and `age_ms`. Retained metadata can remain after individual numeric sections expire. |
@@ -904,11 +906,13 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 `internal_error`, or `provider_error` (an explicit error envelope on a successful HTTP transport).
 Interpret nonzero detail only with its status and build. Remaining retry time is
 `max(0, result.next_action_ms - captured_ms)` when a next action exists.
+For `response_too_large`, `detail` reports the declared body size or a lower bound from the
+received body bytes when the size is unknown. The value saturates at the unsigned 32-bit maximum.
 For a complete WeatherAPI.com HTTP error, `detail` carries the documented numeric code.
 Monthly quota exhaustion schedules a retry no earlier than the next UTC month, subject to the
 ordinary retry floor and any longer `Retry-After` delay.
 [WeatherAPI.com error codes](https://www.weatherapi.com/docs/error-codes/).
-Yandex Smart Home spaces attempts by at least one hour, including failures and cancellations.
+Yandex Smart Home refreshes hourly and spaces attempts by at least one hour, including failures and cancellations.
 HTTP 429 is `rate_limited` and a longer numeric `Retry-After` is honored. A GraphQL error envelope with
 usable data preserves the returned records, and an error envelope without usable data reports
 `provider_error`. A plain null `weatherByPoint` reports `location_unavailable`.
@@ -929,10 +933,11 @@ the same representation. Its three independently nullable probabilities are
 - Field validity is independent. Compare the descriptor's field lists against null record values to
   distinguish unsupported fields from supported fields that were missing or invalid. Zero remains valid.
 - `condition` is Enenra-owned: `unknown`, `clear`, `partly_cloudy`, `cloudy`, `overcast`, `fog`,
-  `drizzle`, `rain`, `showers`, `snow`, `snow_showers`, `sleet`, `freezing_rain`, `hail`, or
-  `thunderstorm`. Unknown WMO codes become `unknown`. Null means no condition. Source codes stay in
-  the adapter. `origin` is `unknown`, `observation`, `model`, or `mixed`. Both Open-Meteo sections
-  use `model`.
+  `drizzle`, `rain`, `showers`, `snow`, `snow_showers`, `sleet`, `freezing_rain`, `hail`,
+  `thunderstorm`, `haze`, `dust`, `sandstorm`, `smoke`, or `smog`. An unmapped provider condition
+  becomes `unknown`. Null means the condition is missing or unavailable. Source codes stay in the
+  adapter. `origin` is `unknown`, `observation`, `model`, or `mixed`. Both Open-Meteo sections use
+  `model`.
 - The period object contains `start_utc_seconds` and `end_utc_seconds`. It applies to precipitation
   amount/probabilities and current peak gust, not to instantaneous temperature or wind direction.
   Open-Meteo current uses the returned interval and forecast precipitation uses the preceding hour
@@ -944,7 +949,9 @@ the same representation. Its three independently nullable probabilities are
   snow probabilities are independent. Any-precipitation probability is unavailable. Current
   precipitation is excluded because the Realtime API does not specify its period. The profile
   retention limits are one hour for current conditions and 24 hours for forecast.
+  Visibility conditions preserve haze, dust, sandstorm, smoke and smog as distinct categories.
   [WeatherAPI.com forecast fields](https://www.weatherapi.com/docs/forecast-api/),
+  [WeatherAPI.com condition codes](https://www.weatherapi.com/docs/weather-icons/),
   [WeatherAPI.com retention policy](https://www.weatherapi.com/terms).
 - Yandex Smart Home supplies condition, temperature, apparent temperature and wind speed for
   current conditions. It uses the response's `serverTime` as the timestamp of the current
@@ -962,9 +969,9 @@ the same representation. Its three independently nullable probabilities are
   no future records can be `unavailable` before its retention ceiling.
 
 The bundled Status page renders nullable values, independent section freshness, and actual periods.
-It links every provider in the same source line and displays distinct credit text and any provider
-usage notice alongside it. It formats UTC times in the configured system zone. Diagnostics reads the
-same representation and shows the effective cadence and last result without invoking provider work.
+The development Web forms one source link from the provider's name and attribution URL.
+It formats UTC times in the configured system zone. Diagnostics reads the same representation
+and shows the effective cadence and last result without invoking provider work.
 There is currently no local-display weather page.
 
 The Device preferences block obtains location suggestions directly from

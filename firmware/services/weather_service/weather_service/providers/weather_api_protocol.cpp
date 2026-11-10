@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "forecast_json.h"
+#include "protocols.h"
 
 namespace enenra::weather {
 namespace {
@@ -23,7 +24,6 @@ constexpr WeatherProfile kWeatherApiProfile{
     .access_profile = "free",
     .name = "WeatherAPI.com",
     .attribution_url = "https://www.weatherapi.com/",
-    .credit = "Weather data by WeatherAPI.com",
     .minimum_refresh_ms = kHourMs / 4U,
     .current_retention_ms = kHourMs,
     .forecast_retention_ms = 24U * kHourMs,
@@ -41,15 +41,10 @@ constexpr WeatherProfile kWeatherApiProfile{
         field_bit(WeatherField::precipitation_amount) | field_bit(WeatherField::rain_probability) |
         field_bit(WeatherField::snow_probability),
     .requires_key = true,
-    .usage_notice =
-        "Weather is for general information. Conditions and forecasts are uncertain and may differ "
-        "at your location or time. Use official weather services and relevant authorities for "
-        "safety, "
-        "aviation, marine navigation, emergencies and other decisions where accuracy is critical.",
 };
 
-[[nodiscard]] ForecastCodecStatus build_weatherapi_url(const ForecastQuery& query,
-                                                       ForecastUrl& output) noexcept {
+[[nodiscard]] ForecastCodecStatus build_weather_api_url(const ForecastQuery& query,
+                                                        ForecastUrl& output) noexcept {
   output.size = 0U;
   if (!forecast_json::valid_query(query)) {
     return ForecastCodecStatus::invalid_request;
@@ -82,6 +77,23 @@ constexpr WeatherProfile kWeatherApiProfile{
       return WeatherCondition::cloudy;
     case 1009:
       return WeatherCondition::overcast;
+    case 1012:
+      return WeatherCondition::haze;
+    case 1015:
+    case 1018:
+    case 1021:
+    case 1045:
+    case 1048:
+      return WeatherCondition::dust;
+    case 1024:
+    case 1027:
+      return WeatherCondition::sandstorm;
+    case 1033:
+    case 1036:
+      return WeatherCondition::smoke;
+    case 1039:
+    case 1042:
+      return WeatherCondition::smog;
     case 1030:
     case 1135:
     case 1147:
@@ -280,9 +292,9 @@ constexpr std::array kCurrentFields{
   });
 }
 
-[[nodiscard]] ForecastCodecStatus decode_weatherapi(const std::span<std::uint8_t> payload,
-                                                    const ForecastQuery& query,
-                                                    WeatherData& output) noexcept {
+[[nodiscard]] ForecastCodecStatus decode_weather_api(const std::span<std::uint8_t> payload,
+                                                     const ForecastQuery& query,
+                                                     WeatherData& output) noexcept {
   if (!valid_reference(query)) {
     return ForecastCodecStatus::invalid_request;
   }
@@ -337,8 +349,8 @@ constexpr std::array kCurrentFields{
   return (remaining_days * kDaySeconds) - seconds_today;
 }
 
-void classify_weatherapi_error(const std::span<std::uint8_t> payload, const ForecastQuery& query,
-                               ProviderResult& result) noexcept {
+void classify_weather_api_error(const std::span<std::uint8_t> payload, const ForecastQuery& query,
+                                ProviderResult& result) noexcept {
   json::Reader reader{payload};
   std::uint64_t code{};
   if (!parse_object(reader,
@@ -387,16 +399,16 @@ class WeatherApiProtocol final : public IForecastProtocol {
 
   [[nodiscard]] ForecastCodecStatus build_url(const ForecastQuery& query,
                                               ForecastUrl& output) const noexcept override {
-    return build_weatherapi_url(query, output);
+    return build_weather_api_url(query, output);
   }
   [[nodiscard]] ForecastCodecStatus decode(const std::span<std::uint8_t> payload,
                                            const ForecastQuery& query,
                                            WeatherData& output) const noexcept override {
-    return decode_weatherapi(payload, query, output);
+    return decode_weather_api(payload, query, output);
   }
   void classify_http_error(const std::span<std::uint8_t> payload, const ForecastQuery& query,
                            ProviderResult& result) const noexcept override {
-    classify_weatherapi_error(payload, query, result);
+    classify_weather_api_error(payload, query, result);
   }
 };
 
@@ -404,6 +416,6 @@ constinit const WeatherApiProtocol kWeatherApiProtocol{};
 
 }  // namespace
 
-const IForecastProtocol& weatherapi_protocol() noexcept { return kWeatherApiProtocol; }
+const IForecastProtocol& providers::weather_api_protocol() noexcept { return kWeatherApiProtocol; }
 
 }  // namespace enenra::weather

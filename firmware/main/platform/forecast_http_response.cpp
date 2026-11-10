@@ -15,7 +15,7 @@ void ForecastHttpResponse::reset(const std::span<std::uint8_t> payload) noexcept
 }
 
 bool ForecastHttpResponse::feed(const std::span<const char> bytes) noexcept {
-  if (complete_ || oversized_) {
+  if (complete_ || oversized()) {
     return false;
   }
   const http_parser_settings settings{
@@ -95,7 +95,8 @@ int ForecastHttpResponse::headers_complete(http_parser* const parser) noexcept {
   auto& self = *static_cast<ForecastHttpResponse*>(parser->data);
   self.finish_header();
   if (parser->content_length != UINT64_MAX && parser->content_length > self.payload_.size()) {
-    self.oversized_ = true;
+    self.overflow_bytes_ =
+        static_cast<std::uint32_t>(std::min<std::uint64_t>(parser->content_length, UINT32_MAX));
     return -1;
   }
   // One final response only; no informational chains or protocol upgrade for this fixed GET
@@ -107,7 +108,10 @@ int ForecastHttpResponse::body(http_parser* const parser, const char* const data
                                const std::size_t size) noexcept {
   auto& self = *static_cast<ForecastHttpResponse*>(parser->data);
   if (size > self.payload_.size() - self.size_) {
-    self.oversized_ = true;
+    constexpr std::size_t maximum_reported_bytes = UINT32_MAX;
+    const auto copied = std::min(self.size_, maximum_reported_bytes);
+    const auto remaining = maximum_reported_bytes - copied;
+    self.overflow_bytes_ = static_cast<std::uint32_t>(copied + std::min(size, remaining));
     return 1;
   }
   std::memcpy(self.payload_.data() + self.size_, data, size);

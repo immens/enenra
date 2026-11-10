@@ -459,10 +459,28 @@ and the exact branding obligations remain an explicit pre-public-distribution re
 decision does not claim provider permission or reinterpret the terms as applying only to proxies. WeatherAPI's
 explicit retention ceilings are represented by profile policy rather than inherited Open-Meteo values.
 
+The owner fixed the Yandex Smart Home refresh interval at one hour. Its profile also limits
+retention to one hour, so a longer user interval would leave a gap after every successful fetch.
+Web expert settings show the fixed value. The shared saved preference remains editable for
+Open-Meteo and WeatherAPI.com and survives selection of Yandex. Provider retry and quota rules
+can still delay requests.
+
+WeatherAPI.com's published visibility codes add haze, dust, sandstorm, smoke and smog to the
+normalized condition vocabulary. Group intensity variants into the corresponding category.
+Keep these distinct from fog and from the station's measured indoor air quality.
+[WeatherAPI.com condition catalogue](https://www.weatherapi.com/docs/weather-icons/).
+
+Development Web uses one source link formed from the provider's name and attribution URL. The
+owner removed separate credit and notice text from the development implementation. Before
+serving WeatherAPI.com data to end users, address its visible disclaimer requirement. Review
+the additional Yandex branding obligations before distribution.
+[WeatherAPI.com terms](https://www.weatherapi.com/terms),
+[Yandex personal API terms](https://yandex.ru/legal/apib2c_weather_agreement/ru/).
+
 This revises the single-provider and complete-field assumptions in `DEC-138`, `DEC-144` and `DEC-176`, extends
 Weather configuration ownership beyond `DEC-147`'s enabled/refresh pair, and generalizes attribution/profile
 handling from `DEC-139`. Presentation-only isolation, shared system location/time, default-disabled operation,
-and `DEC-179` worker bounds remain unchanged. SRS v0.123 is the normative contract;
+and `DEC-179` worker bounds remain unchanged. The SRS is the normative contract;
 implementation and live-provider verification are queued separately, not established by this documentation change.
 
 ### Exact image timestamp (`DEC-186`)

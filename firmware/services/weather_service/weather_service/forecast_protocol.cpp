@@ -2,21 +2,18 @@
 
 #include <algorithm>
 
-#include "enenra/weather/open_meteo_codec.h"
+#include "providers/protocols.h"
 
 namespace enenra::weather {
-
-const IForecastProtocol& weatherapi_protocol() noexcept;
-const IForecastProtocol& yandex_protocol() noexcept;
 
 const IForecastProtocol* find_weather_protocol(const ProviderId provider) noexcept {
   switch (provider) {
     case ProviderId::open_meteo:
-      return &open_meteo_protocol();
+      return &providers::open_meteo_protocol();
     case ProviderId::weatherapi:
-      return &weatherapi_protocol();
+      return &providers::weather_api_protocol();
     case ProviderId::yandex:
-      return &yandex_protocol();
+      return &providers::yandex_protocol();
     case ProviderId::count:
       return nullptr;
   }

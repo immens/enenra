@@ -370,6 +370,7 @@ void WeatherProvider::complete(const esp_err_t status, const weather::IForecastP
     result.status = weather::ProviderResultStatus::rate_limited;
   } else if (response_.oversized()) {
     result.status = weather::ProviderResultStatus::response_too_large;
+    result.detail = response_.overflow_bytes();
   } else if (status != ESP_OK) {
     result.status = classify_transport_error(status, result.detail);
   } else if (result.http_status != 200U) {

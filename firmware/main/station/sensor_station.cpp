@@ -752,21 +752,23 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
   return true;
 }
 
+constexpr auto kEvaluatorExternalInputs = std::to_array<core::CapabilityId>({
+    core::CapabilityId::carbon_dioxide,
+    core::CapabilityId::total_volatile_organic_compounds,
+    core::CapabilityId::temperature,
+    core::CapabilityId::relative_humidity,
+    core::CapabilityId::pm_mass_concentration_2_5,
+    core::CapabilityId::pm_mass_concentration_10,
+    core::CapabilityId::voc_index,
+    core::CapabilityId::nox_index,
+    core::CapabilityId::formaldehyde,
+});
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool configure_evaluator_pipeline(
     core::EvaluatorPipeline& pipeline, core::AttentionEvaluator& attention_evaluator,
     core::IEvaluator* const runtime_input_evaluator) noexcept {
-  constexpr std::array<core::CapabilityId, 8> external_inputs{
-      core::CapabilityId::carbon_dioxide,
-      core::CapabilityId::total_volatile_organic_compounds,
-      core::CapabilityId::temperature,
-      core::CapabilityId::relative_humidity,
-      core::CapabilityId::pm_mass_concentration_2_5,
-      core::CapabilityId::pm_mass_concentration_10,
-      core::CapabilityId::voc_index,
-      core::CapabilityId::nox_index,
-  };
   core::PipelineStatus status = core::PipelineStatus::ok;
   if (runtime_input_evaluator != nullptr) {
     status = pipeline.add(*runtime_input_evaluator);
@@ -775,7 +777,7 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
     status = pipeline.add(attention_evaluator);
   }
   if (status == core::PipelineStatus::ok) {
-    status = pipeline.build(external_inputs);
+    status = pipeline.build(kEvaluatorExternalInputs);
   }
   if (status != core::PipelineStatus::ok) {
     ESP_LOGE(kEvaluatorLogTag, "event=evaluator.pipeline_build_failed status=%u",
@@ -1059,7 +1061,7 @@ struct StationRuntime {
   core::CanonicalResult pressure{};
   core::CanonicalResult formaldehyde{};
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
-  std::array<core::Metric, 9> evaluator_inputs{};
+  std::array<core::Metric, kEvaluatorExternalInputs.size()> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
@@ -2373,15 +2375,15 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 
 [[nodiscard]] core::PipelineStatus evaluate_current_metrics(
     StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  runtime.evaluator_inputs[0] = runtime.co2.metric;
-  runtime.evaluator_inputs[1] = runtime.tvoc.metric;
-  runtime.evaluator_inputs[2] = runtime.temperature.metric;
-  runtime.evaluator_inputs[3] = runtime.humidity.metric;
-  runtime.evaluator_inputs[4] = runtime.particulate[1].metric;
-  runtime.evaluator_inputs[5] = runtime.particulate[3].metric;
-  runtime.evaluator_inputs[6] = runtime.voc_index.metric;
-  runtime.evaluator_inputs[7] = runtime.nox_index.metric;
-  runtime.evaluator_inputs[8] = runtime.formaldehyde.metric;
+  std::get<0>(runtime.evaluator_inputs) = runtime.co2.metric;
+  std::get<1>(runtime.evaluator_inputs) = runtime.tvoc.metric;
+  std::get<2>(runtime.evaluator_inputs) = runtime.temperature.metric;
+  std::get<3>(runtime.evaluator_inputs) = runtime.humidity.metric;
+  std::get<4>(runtime.evaluator_inputs) = runtime.particulate[1].metric;
+  std::get<5>(runtime.evaluator_inputs) = runtime.particulate[3].metric;
+  std::get<6>(runtime.evaluator_inputs) = runtime.voc_index.metric;
+  std::get<7>(runtime.evaluator_inputs) = runtime.nox_index.metric;
+  std::get<8>(runtime.evaluator_inputs) = runtime.formaldehyde.metric;
   return runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
 }
 

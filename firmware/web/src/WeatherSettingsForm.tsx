@@ -8,7 +8,7 @@ import {
   observeConfigurationOperation, submissionResponseTimeoutMs,
 } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
-import { identifierLabel } from './presentation';
+import { identifierLabel, intervalLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
   WeatherProviderChoice,
@@ -74,11 +74,12 @@ export function WeatherSettingsForm({
 
   const updates: Record<string, ConfigurationMutationValue> = {};
   const selected = providers?.find((candidate) => candidate.id === provider);
+  const fixedRefreshMs = selected?.fixed_refresh_ms ?? null;
   const credential = selected?.credential_key;
   const keyConfigured = credential != null && setting(configuration, credential)?.configured === true;
   const keyValid = /^[ -~]*$/.test(apiKey);
   if (enabled !== active.enabled) updates['weather.enabled'] = enabled;
-  if (refresh !== active.refresh) updates['weather.refresh_interval'] = refresh;
+  if (fixedRefreshMs === null && refresh !== active.refresh) updates['weather.refresh_interval'] = refresh;
   if (provider !== active.provider) updates['weather.provider'] = provider;
   if (credential && (apiKey || clearApiKey)) updates[credential] = clearApiKey ? '' : apiKey;
   const dirty = Object.keys(updates).length !== 0;
@@ -205,14 +206,16 @@ export function WeatherSettingsForm({
       <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={enabled}
         onChange={(event) => { setEnabled(event.currentTarget.checked); clearResult(); }}
         disabled={disabled || (!canEnable && !enabled)} /> Enable weather</label>
-      {expert && <label class="grid gap-1.5 text-sm text-base-content/80">Refresh interval
+      {expert && (fixedRefreshMs === null ? <label class="grid gap-1.5 text-sm text-base-content/80">Refresh interval
         <select class="d-select w-full" value={refresh} onChange={(event) => { setRefresh(event.currentTarget.value); clearResult(); }}
           disabled={disabled}>
           {weatherRefresh.options.map((option) => <option value={option} key={option}>
             {identifierLabel(option)}
           </option>)}
         </select>
-      </label>}
+      </label> : <p class="text-sm text-base-content/80">
+        Refresh interval is fixed at {intervalLabel(fixedRefreshMs)}.
+      </p>)}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />

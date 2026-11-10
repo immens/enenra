@@ -10,6 +10,7 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 - [Web build dependency patch](WEB_DEPENDENCY_PATCH_2026-11-10.md) — resolved pins, local advisory match and verification.
 - [mDNS dependency update](MDNS_DEPENDENCY_PATCH_2026-11-10.md) — exact responder pin, build and target checks.
 - [IANA catalogue update](TZDATA_DEPENDENCY_PATCH_2026-11-10.md) — verified archives, changed rules and Havana projection limit.
+- [Pre-flash dependency recheck](PRE_FLASH_DEPENDENCY_RECHECK_2026-11-10.md) — candidate versions, constraints and update batches.
 - Execution order and the next bounded packet: [PLAN.md](../../PLAN.md).
 - [Correction batch evidence](AUDIT_CORRECTIONS_2026-09-05.md) — implementation boundaries, focused regressions
   and combined target acceptance, separate from the imported findings.

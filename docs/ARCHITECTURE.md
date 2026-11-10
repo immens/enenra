@@ -266,19 +266,23 @@ forms the provider request, and maps the response to typed weather records. The 
 origin before connecting and does not follow redirects. WeatherAPI.com declares its query-key
 parameter separately from its request URL. Yandex Smart Home declares a header key and a small
 JSON POST body. The worker sends credentials only after TLS verification. The three admitted
-protocols share the same response and presentation contracts.
+protocols share the same response and presentation contracts. The weather service keeps private
+protocol implementations and their shared JSON helpers in its `providers/` source directory.
+Callers use the common protocol lookup and do not include provider-specific headers.
 
-One shared 16 KiB PSRAM buffer serves all three protocols and carries the Yandex request body
-before the response arrives. The per-response limits are 4 KiB for Open-Meteo, 16 KiB for
-WeatherAPI.com and 8 KiB for Yandex. Hourly providers retain at most six native forecast records
-within the anchored UTC window.
+One shared 48 KiB PSRAM buffer serves all three protocols and carries the Yandex request body
+before the response arrives. The per-response limits are 4 KiB for Open-Meteo, 48 KiB for
+WeatherAPI.com and 8 KiB for Yandex. WeatherAPI.com requests selected fields, and the buffer
+also accommodates a full two-date reply of the observed size. Hourly providers retain at most
+six native forecast records within the anchored UTC window.
 
 `WeatherService` owns generation, pacing, one volatile snapshot, expiry and removal of elapsed
 forecast periods. Switching provider or active configuration occurs after the settings commit.
 The old acquisition is cancelled, the cache is cleared, and an old generation cannot publish a
 late result. A failed write leaves the old generation and cache intact. Retry floors and server
 delays stay scoped to their provider across switches and temporary loss of prerequisites. Yandex
-also reserves a one-hour spacing when each attempt is submitted, including attempts that later
+uses a fixed hourly refresh in place of the saved preference and reserves one-hour spacing when
+each attempt is submitted, including attempts that later
 fail or are cancelled.
 
 The normalized model carries independent value validity, Enenra condition categories, source/access-profile

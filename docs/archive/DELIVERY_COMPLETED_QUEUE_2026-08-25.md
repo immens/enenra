@@ -4,9 +4,14 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [STATION-EVALUATOR-INPUTS-01](STATION_EVALUATOR_INPUTS_2026-11-10.md) | Fixed canonical formaldehyde admission and verified display and Web model publication on the station |
 | [DEPENDENCY-TZDATA-01](../audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md) | Verified and regenerated IANA 2026f, preserved all zone identifiers, and documented the Havana POSIX projection limit |
 | [WEATHER-YANDEX-01](WEATHER_YANDEX_2026-11-10.md) | Personal Smart Home GraphQL adapter, hourly attempt floor, authenticated capture decode and common Web source format |
 | [WEATHER-WEATHERAPI-01](WEATHER_WEATHERAPI_2026-11-10.md) | WeatherAPI.com free-profile admission, scoped query key, native forecast periods, retention, quota and local attribution |
+| [WEATHERAPI-PAYLOAD-01](WEATHER_WEATHERAPI_2026-11-10.md#full-two-date-response) | 48 KiB PSRAM response limit and live WeatherAPI.com success on the ordinary image |
+| [WEATHER-CONDITIONS-01](WEATHER_CONFORMANCE_2026-11-10.md#condition-catalogue-audit) | Mapped all 60 published WeatherAPI.com condition codes and verified the smog label in live current and hourly weather |
+| [WEATHER-PROVIDER-LAYOUT-01](WEATHER_CONFORMANCE_2026-11-10.md#provider-source-layout-and-web-attribution) | Private provider source layout, a single name-based Web link and a successful target fetch |
+| [WEATHER-REFRESH-01](WEATHER_CONFORMANCE_2026-11-10.md#fixed-yandex-refresh) | Fixed hourly Yandex cadence, read-only Web control and next deadline verified after a live fetch |
 | [WEATHER-SELECTION-01](WEATHER_SELECTION_2026-11-10.md) | Shared protocol and HTTPS worker, scoped write-only keys, committed provider selection, and generation-safe switching |
 | [WEATHER-CONTRACT-01](WEATHER_CONTRACT_2026-11-10.md) | Normalized Open-Meteo records, capabilities, UTC/period semantics, cache expiry, private API and bundled presentation |
 | [DEPENDENCY-WEB-PATCH-02](../audits/WEB_DEPENDENCY_PATCH_2026-11-10.md) | Patched Vite, Rolldown and source-map-js, matched the full npm lock locally, and verified reproducible assets, browser startup and target builds |

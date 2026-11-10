@@ -11,6 +11,16 @@ import type {
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
 
+export const intervalLabel = (milliseconds: number) => {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+};
+
 const maintenanceOperationLabels: Record<MaintenanceOperation, string> = {
   fan_cleaning: 'Clean fan',
   set_automatic_self_calibration: 'Apply ASC setting',

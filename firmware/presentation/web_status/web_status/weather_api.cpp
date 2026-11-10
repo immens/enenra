@@ -18,13 +18,19 @@ using JsonWriter = json::Writer;
   }
   bool first = true;
   for (const auto& choice : weather::weather_provider_choices()) {
+    const auto* protocol = weather::find_weather_protocol(choice.id);
+    const auto* profile = protocol == nullptr ? nullptr : &protocol->profile();
     if ((!first && !writer.append(",")) || !writer.append("{\"id\":") ||
         !writer.quoted(weather::to_string(choice.id)) || !writer.append(",\"name\":") ||
         !writer.quoted(choice.name) || !writer.append(",\"available\":") ||
-        !writer.append(weather::find_weather_protocol(choice.id) != nullptr ? "true" : "false") ||
+        !writer.append(profile != nullptr ? "true" : "false") ||
         !writer.append(",\"credential_key\":") ||
         !(choice.credential_key.empty() ? writer.append("null")
                                         : writer.quoted(choice.credential_key)) ||
+        !writer.append(",\"fixed_refresh_ms\":") ||
+        !(profile != nullptr && profile->fixed_refresh_interval
+              ? writer.unsigned_value(profile->minimum_refresh_ms)
+              : writer.append("null")) ||
         !writer.append("}")) {
       return false;
     }
@@ -93,10 +99,6 @@ using JsonWriter = json::Writer;
          writer.append(",\"access_profile\":") && writer.quoted(profile->access_profile) &&
          writer.append(",\"name\":") && writer.quoted(profile->name) &&
          writer.append(",\"attribution_url\":") && writer.quoted(profile->attribution_url) &&
-         writer.append(",\"credit\":") && writer.quoted(profile->credit) &&
-         writer.append(",\"usage_notice\":") &&
-         (profile->usage_notice.empty() ? writer.append("null")
-                                        : writer.quoted(profile->usage_notice)) &&
          writer.append(",\"current_fields\":") && append_fields(writer, profile->current_fields) &&
          writer.append(",\"forecast_fields\":") &&
          append_fields(writer, profile->forecast_fields) &&

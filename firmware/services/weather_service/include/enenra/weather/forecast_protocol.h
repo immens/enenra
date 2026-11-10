@@ -10,7 +10,8 @@ namespace enenra::weather {
 inline constexpr std::size_t kMaximumForecastUrlBytes = 512U;
 inline constexpr std::size_t kMaximumForecastRequestBodyBytes = 256U;
 inline constexpr std::size_t kCompactForecastPayloadBytes = 4U * 1'024U;
-inline constexpr std::size_t kMaximumForecastPayloadBytes = 16U * 1'024U;
+// WeatherAPI can return full hourly records for both dates despite the field selectors.
+inline constexpr std::size_t kMaximumForecastPayloadBytes = 48U * 1'024U;
 
 struct ForecastUrl {
   std::array<char, kMaximumForecastUrlBytes> bytes{};

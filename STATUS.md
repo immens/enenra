@@ -4,13 +4,13 @@ Last updated: 2026-11-10
 
 Stage: phase 7 implementation
 
-Next: owner-authorized connected target verification.
+Active: `WEATHER-CONFORMANCE-01`. Provider-switch recovery and the fixed Yandex deadline passed on target.
 
 ## Current result
 
 - Open-Meteo, WeatherAPI.com and Yandex Smart Home share one `WeatherProvider` worker. Yandex uses
   a fixed GraphQL POST, a scoped header key and hourly request spacing. Web uses one linked source
-  format with profile-specific credit text. Yandex retention/branding review remains a publication gate.
+format. Provider attribution, notices and retention remain part of publication review.
   [Weather slice map](docs/research/WEATHER_PROVIDER_CONTRACT.md).
 - Web now pins Vite 8.2.6, Rolldown 1.2.18 and source-map-js 1.2.2. The updated lock had zero matches
   in the local npm OSV snapshot.
@@ -37,24 +37,31 @@ Next: owner-authorized connected target verification.
 
 ## Validation
 
-- IANA 2026f full gate passed. Ordinary image remains 1,835,264 bytes.
-- mDNS full gate passed with fresh profile evidence. The ordinary image decreased by 4,736 bytes.
-  STA/AP discovery, reconnect and heap headroom await target checks.
+- The 48 KiB ordinary app is on target. STA and inventory survived reboot, and all seven sensors
+  became operational with zero acquisition errors. WeatherAPI.com returned HTTP 200 with current
+  conditions and six hourly records. Weather stack minimum free was 2,340 of 6,144 bytes.
+  [WeatherAPI.com target evidence](docs/archive/WEATHER_WEATHERAPI_2026-11-10.md#full-two-date-response).
 - Common host conformance and `./tools/check.sh full` passed for Open-Meteo, WeatherAPI.com and Yandex.
   [Conformance evidence and target procedure](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
 - Three-provider Chromium source checks passed at 1280 and 390 px. The production decoder accepted
   an authenticated Yandex response on the host. [Yandex evidence](docs/archive/WEATHER_YANDEX_2026-11-10.md).
-- Earlier provider, configuration, and Web gates are linked from the
-  [weather slice map](docs/research/WEATHER_PROVIDER_CONTRACT.md).
+- The station cleared the WeatherAPI.com snapshot on selection of Open-Meteo and reported a timeout.
+  Web and seven sensors remained operational. Switching to Yandex restored current conditions
+  and six hourly records, with the next request scheduled after one hour.
+  [Switch and cadence evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance).
+- The condition update was flashed with hash verification. Configuration loaded, inventory matched
+  seven of seven, and WeatherAPI.com returned HTTP 200. Chromium showed `Smog` in current weather
+  and three forecast cards. [Condition evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#condition-catalogue-audit).
+- The provider layout and name-based credit build passed the full gate and was flashed with hash
+  verification. WeatherAPI.com returned current conditions and six hourly records. Inventory matched
+  seven of seven. [Layout and attribution evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#provider-source-layout-and-web-attribution).
 
 ## Exact next action
 
-After owner-authorized deployment, verify mDNS on STA/AP and after reconnect, catalogue version
-in the Web API, all three weather providers, and worker and heap headroom.
-
-Deployment of schema 10 requires clean project configuration and restored network/inventory state.
-Also observe the HCHO transition from `degraded/warming_window` to a ready result after 30 minutes.
-Review any remaining volatile target evidence before deployment. Protection-device sizing remains `Q-HW-015`.
+Successful Open-Meteo acquisition on the station awaits reachability. Same-provider outage recovery
+requires an owner-controlled interruption.
+Captive AP mDNS, controlled STA reconnect, and the HCHO 30-minute transition remain target checks.
+Protection-device sizing remains `Q-HW-015`.
 
 RTC/final-bus/final-assembly gates remain hardware-blocked; final-display UI review is paused. Imported evidence
 publication hygiene and release provisioning are separate outstanding gates, not implied by development

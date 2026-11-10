@@ -1,5 +1,3 @@
-#include "enenra/weather/open_meteo_codec.h"
-
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -9,9 +7,30 @@
 #include <string_view>
 
 #include "forecast_json.h"
+#include "protocols.h"
 
 namespace enenra::weather {
 namespace {
+
+constexpr WeatherProfile kOpenMeteoProfile{
+    .id = "open_meteo",
+    .access_profile = "free_noncommercial",
+    .name = "Open-Meteo.com",
+    .attribution_url = "https://open-meteo.com/",
+    .minimum_refresh_ms = core::MonotonicTimeMs{15U} * 60U * 1'000U,
+    .forecast_resolution_seconds = kWeatherHourSeconds,
+    .forecast_horizon_hours = kForecastHourCount,
+    .maximum_requests = 1U,
+    .current_fields =
+        field_bit(WeatherField::condition) | field_bit(WeatherField::air_temperature) |
+        field_bit(WeatherField::apparent_temperature) | field_bit(WeatherField::relative_humidity) |
+        field_bit(WeatherField::dew_point) | field_bit(WeatherField::precipitation_amount) |
+        field_bit(WeatherField::wind_speed) | field_bit(WeatherField::wind_direction) |
+        field_bit(WeatherField::wind_gusts) | field_bit(WeatherField::visibility),
+    .forecast_fields =
+        field_bit(WeatherField::condition) | field_bit(WeatherField::air_temperature) |
+        field_bit(WeatherField::precipitation_amount) | field_bit(WeatherField::any_probability),
+};
 
 [[nodiscard]] bool format_utc_hour(const std::int64_t seconds,
                                    std::array<char, 17>& output) noexcept {
@@ -281,10 +300,8 @@ constexpr std::array<WeatherFields, kForecastColumns.size()> kForecastColumnFiel
   return true;
 }
 
-}  // namespace
-
-ForecastCodecStatus build_open_meteo_forecast_url(const ForecastQuery& request,
-                                                  ForecastUrl& output) noexcept {
+[[nodiscard]] ForecastCodecStatus build_open_meteo_url(const ForecastQuery& request,
+                                                       ForecastUrl& output) noexcept {
   if (request.latitude_e6 < -90 * location::kCoordinateScale ||
       request.latitude_e6 > 90 * location::kCoordinateScale ||
       request.longitude_e6 < -180 * location::kCoordinateScale ||
@@ -328,9 +345,9 @@ ForecastCodecStatus build_open_meteo_forecast_url(const ForecastQuery& request,
   return ForecastCodecStatus::ok;
 }
 
-ForecastCodecStatus parse_open_meteo_forecast(const std::span<std::uint8_t> payload,
-                                              const ForecastQuery& request,
-                                              WeatherData& output) noexcept {
+[[nodiscard]] ForecastCodecStatus decode_open_meteo(const std::span<std::uint8_t> payload,
+                                                    const ForecastQuery& request,
+                                                    WeatherData& output) noexcept {
   output = {};
   if (!valid_reference(request)) {
     return ForecastCodecStatus::invalid_request;
@@ -366,8 +383,6 @@ ForecastCodecStatus parse_open_meteo_forecast(const std::span<std::uint8_t> payl
   return has_usable_weather(output) ? ForecastCodecStatus::ok : ForecastCodecStatus::missing_field;
 }
 
-namespace {
-
 class OpenMeteoProtocol final : public IForecastProtocol {
  public:
   [[nodiscard]] const WeatherProfile& profile() const noexcept override {
@@ -376,12 +391,12 @@ class OpenMeteoProtocol final : public IForecastProtocol {
   [[nodiscard]] std::string_view host() const noexcept override { return "api.open-meteo.com"; }
   [[nodiscard]] ForecastCodecStatus build_url(const ForecastQuery& query,
                                               ForecastUrl& output) const noexcept override {
-    return build_open_meteo_forecast_url(query, output);
+    return build_open_meteo_url(query, output);
   }
   [[nodiscard]] ForecastCodecStatus decode(const std::span<std::uint8_t> payload,
                                            const ForecastQuery& query,
                                            WeatherData& output) const noexcept override {
-    return parse_open_meteo_forecast(payload, query, output);
+    return decode_open_meteo(payload, query, output);
   }
 };
 
@@ -389,6 +404,6 @@ constinit const OpenMeteoProtocol kOpenMeteoProtocol{};
 
 }  // namespace
 
-const IForecastProtocol& open_meteo_protocol() noexcept { return kOpenMeteoProtocol; }
+const IForecastProtocol& providers::open_meteo_protocol() noexcept { return kOpenMeteoProtocol; }
 
 }  // namespace enenra::weather

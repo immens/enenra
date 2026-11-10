@@ -16,7 +16,6 @@
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/time/time_configuration.h"
 #include "enenra/weather/forecast_protocol.h"
-#include "enenra/weather/open_meteo_codec.h"
 #include "enenra/weather/weather_configuration.h"
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
@@ -2338,7 +2337,12 @@ TEST_CASE("significant diagnostic event serialization rejects an expired snapsho
 TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data") {
   using weather::WeatherField;
   weather::WeatherSnapshot snapshot{};
-  snapshot.profile = &weather::kOpenMeteoProfile;
+  const auto* protocol = weather::find_weather_protocol(weather::ProviderId::open_meteo);
+  if (protocol == nullptr) {
+    FAIL("Open-Meteo is not admitted");
+    return;
+  }
+  snapshot.profile = &protocol->profile();
   snapshot.state = weather::WeatherServiceState::ready;
   snapshot.last_result = weather::ProviderResultStatus::success;
   snapshot.current_freshness = weather::WeatherFreshness::fresh;
@@ -2382,7 +2386,6 @@ TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data")
   Capture capture;
   CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"attribution_url\":\"https://open-meteo.com/\"") != std::string::npos);
-  CHECK(capture.body.find("\"usage_notice\":null") != std::string::npos);
   CHECK(capture.body.find("\"latitude\":-0.500000") != std::string::npos);
   CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\"") != std::string::npos);
   CHECK(capture.body.find("\"refresh_interval\":\"30_minutes\"") != std::string::npos);
@@ -2446,8 +2449,15 @@ TEST_CASE("WTHR-016 weather JSON does not derive total precipitation probability
   CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"id\":\"weatherapi\",\"name\":\"WeatherAPI.com\",\"available\":true") !=
         std::string::npos);
-  CHECK(capture.body.find("\"usage_notice\":\"Weather is for general information.") !=
+  CHECK(capture.body.find(
+            R"("credential_key":"weather.weatherapi.api_key","fixed_refresh_ms":null)") !=
         std::string::npos);
+  CHECK(capture.body.find(
+            R"("credential_key":"weather.yandex.api_key","fixed_refresh_ms":3600000)") !=
+        std::string::npos);
+  CHECK(
+      capture.body.find(R"("attribution_url":"https://www.weatherapi.com/","current_fields":[)") !=
+      std::string::npos);
   CHECK(capture.body.find("\"resolution_seconds\":10800") != std::string::npos);
   CHECK(capture.body.find("\"any_probability_percent\":null") != std::string::npos);
   CHECK(capture.body.find("\"rain_probability_percent\":25") != std::string::npos);

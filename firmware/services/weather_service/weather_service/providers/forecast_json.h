@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief Shared lexical operations for fixed-capacity weather response codecs.
+/// @brief Shared lexical operations for the fixed-capacity provider response codecs.
 
 #include <algorithm>
 

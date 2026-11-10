@@ -84,7 +84,7 @@ export type WeatherResultStatus = 'none' | 'success' | 'busy' | 'dns_failed' |
 
 export type WeatherCondition = 'unknown' | 'clear' | 'partly_cloudy' | 'cloudy' | 'overcast' |
   'fog' | 'drizzle' | 'rain' | 'showers' | 'snow' | 'snow_showers' | 'sleet' | 'freezing_rain' |
-  'hail' | 'thunderstorm';
+  'hail' | 'thunderstorm' | 'haze' | 'dust' | 'sandstorm' | 'smoke' | 'smog';
 export type WeatherOrigin = 'unknown' | 'observation' | 'model' | 'mixed';
 
 interface WeatherRecord {
@@ -129,6 +129,7 @@ export interface WeatherProviderChoice {
   name: string;
   available: boolean;
   credential_key: string | null;
+  fixed_refresh_ms: number | null;
 }
 
 export interface WeatherResponse {
@@ -139,8 +140,6 @@ export interface WeatherResponse {
     access_profile: string;
     name: string;
     attribution_url: string;
-    credit: string;
-    usage_notice: string | null;
     current_fields: WeatherCurrentField[];
     forecast_fields: WeatherForecastField[];
     forecast_resolution_seconds: number;

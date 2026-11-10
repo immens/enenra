@@ -209,6 +209,7 @@ enenra_configure_host_target(system_location_host)
 
 file(GLOB weather_service_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../services/weather_service/weather_service/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../services/weather_service/weather_service/providers/*.cpp"
 )
 add_library(weather_service_host STATIC ${weather_service_sources})
 target_include_directories(weather_service_host PUBLIC

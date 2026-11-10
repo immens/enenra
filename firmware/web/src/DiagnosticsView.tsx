@@ -12,7 +12,7 @@ import {
   authenticationAuthorityLabel, diagnosticStateTone, driverInputPurposeLabel,
   ambientLightStateLabel,
   driverInputQualityPolicyLabel, driverInputRequirementLabel, driverInputStateLabel, driverStateLabel,
-  identifierLabel, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
+  identifierLabel, intervalLabel as interval, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
   inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel,
   mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
   systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
@@ -56,16 +56,6 @@ const uptime = (milliseconds: number) => {
   const hours = Math.floor((seconds % 86_400) / 3_600);
   const minutes = Math.floor((seconds % 3_600) / 60);
   return `${days}d ${hours}h ${minutes}m`;
-};
-
-const interval = (milliseconds: number) => {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1_000));
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} h`;
-  return `${Math.floor(hours / 24)} d`;
 };
 
 const hex = (value: number, width: number) => `0x${value.toString(16).toUpperCase().padStart(width, '0')}`;

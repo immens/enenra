@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "forecast_json.h"
+#include "protocols.h"
 
 namespace enenra::weather {
 namespace {
@@ -22,7 +23,6 @@ constexpr WeatherProfile kYandexProfile{
     .access_profile = "smart_home_personal",
     .name = "Yandex Weather",
     .attribution_url = "https://yandex.ru/pogoda",
-    .credit = "Данные предоставлены сервисом Яндекс Погода",
     .minimum_refresh_ms = kHourMs,
     .current_retention_ms = kHourMs,
     .forecast_retention_ms = kHourMs,
@@ -35,8 +35,8 @@ constexpr WeatherProfile kYandexProfile{
     .forecast_fields =
         field_bit(WeatherField::condition) | field_bit(WeatherField::air_temperature),
     .requires_key = true,
+    .fixed_refresh_interval = true,
     .minimum_attempt_interval_ms = kHourMs,
-    .usage_notice = {},
 };
 
 [[nodiscard]] ForecastCodecStatus build_yandex_body(const ForecastQuery& query,
@@ -364,6 +364,6 @@ constinit const YandexProtocol kYandexProtocol{};
 
 }  // namespace
 
-const IForecastProtocol& yandex_protocol() noexcept { return kYandexProtocol; }
+const IForecastProtocol& providers::yandex_protocol() noexcept { return kYandexProtocol; }
 
 }  // namespace enenra::weather

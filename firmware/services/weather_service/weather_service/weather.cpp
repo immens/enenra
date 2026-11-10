@@ -186,6 +186,13 @@ void WeatherService::wait_for_dependencies() noexcept {
   next_action_ms_ = kNoDeadline;
 }
 
+core::MonotonicTimeMs WeatherService::effective_refresh_ms() const noexcept {
+  const auto minimum = profile_ == nullptr ? 0U : profile_->minimum_refresh_ms;
+  return profile_ != nullptr && profile_->fixed_refresh_interval
+             ? minimum
+             : std::max(refresh_interval_ms(configuration_.refresh_interval), minimum);
+}
+
 WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) const noexcept {
   WeatherSnapshot result{};
   result.data = storage_->data;
@@ -210,8 +217,7 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.age_ms = has_data_ ? core::monotonic_elapsed(now_ms, acquired_ms_) : 0U;
   result.current_expiry_ms = current_expiry_ms_;
   result.forecast_expiry_ms = forecast_expiry_ms_;
-  result.effective_refresh_ms = std::max(refresh_interval_ms(configuration_.refresh_interval),
-                                         profile_ == nullptr ? 0U : profile_->minimum_refresh_ms);
+  result.effective_refresh_ms = effective_refresh_ms();
   result.current_freshness = current_freshness(now_ms);
   result.forecast_freshness = forecast_freshness(now_ms);
   if (result.current_freshness == WeatherFreshness::expired) {
@@ -322,9 +328,8 @@ void WeatherService::process_result(const ProviderResult& result,
   not_before =
       std::max(not_before, core::monotonic_deadline_after(
                                now_ms, std::max(profile_->minimum_refresh_ms, provider_delay)));
-  next_action_ms_ = std::max(
-      not_before,
-      core::monotonic_deadline_after(now_ms, refresh_interval_ms(configuration_.refresh_interval)));
+  next_action_ms_ =
+      std::max(not_before, core::monotonic_deadline_after(now_ms, effective_refresh_ms()));
   ++revision_;
 }
 
@@ -441,10 +446,11 @@ std::string_view to_string(const ProviderResultStatus value) noexcept {
 }
 
 std::string_view to_string(const WeatherCondition value) noexcept {
-  constexpr std::array<std::string_view, 15> names{
+  constexpr std::array<std::string_view, 20> names{
       "unknown",      "clear",   "partly_cloudy", "cloudy",  "overcast",
       "fog",          "drizzle", "rain",          "showers", "snow",
       "snow_showers", "sleet",   "freezing_rain", "hail",    "thunderstorm",
+      "haze",         "dust",    "sandstorm",     "smoke",   "smog",
   };
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : names.front();

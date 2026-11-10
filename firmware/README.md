@@ -24,7 +24,7 @@ services/
     system_location/         shared location configuration and validation
     system_time/             UTC wall clock, IANA catalogue, and time-zone configuration
     trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
-    weather_service/         bounded provider-neutral weather state and Open-Meteo codec
+    weather_service/         bounded weather state and private forecast provider protocols
 presentation/
     rgb_status/              mandatory presentation projection and physical RGB adapter
     mqtt_telemetry/          mandatory runtime-optional complete-state MQTT projection and pacing
