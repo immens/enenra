@@ -65,12 +65,12 @@ license terms govern each item. See the [project license](README.md#license) for
 - **Font:** the linked `u8g2_font_5x7_tr` upstream metadata identifies the Misc Fixed 5x7 source as
   public domain.
 
-## Espressif mDNS 1.11.3
+## Espressif mDNS 1.15.1
 
-- **Use:** optional runtime responder for stable local hostname discovery.
-- **Source:** <https://github.com/espressif/esp-protocols/tree/1a6e7191044b2faed61ece3dc6b06112e838fa8d/components/mdns>
+- **Use:** runtime responder for stable local hostname discovery.
+- **Source:** <https://github.com/espressif/esp-protocols/tree/587888b46aa6a6fd31d69144a6d36079b7adcbb0/components/mdns>
 - **Pin:** `firmware/main/platform/network/idf_component.yml` and `firmware/dependencies.lock` select
-  exactly 1.11.3 from the Espressif Component Registry.
+  exactly 1.15.1 from the Espressif Component Registry.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
   component manager; upstream source is not committed.
 - **License:** Apache License 2.0; the resolved component includes its `LICENSE`, and the same terms are

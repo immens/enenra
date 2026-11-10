@@ -1,4 +1,4 @@
 version: "0.1.0"
 dependencies:
   espressif/mdns:
-    version: "==1.11.3"
+    version: "==1.15.1"

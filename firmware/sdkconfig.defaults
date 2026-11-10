@@ -40,6 +40,10 @@ CONFIG_MQTT_USE_CORE_0=y
 CONFIG_ESP_TIMER_TASK_AFFINITY_CPU0=y
 CONFIG_MDNS_TASK_AFFINITY_CPU0=y
 
+# NET-007: mDNS responds to local hostname queries without a console or a service browser.
+# CONFIG_MDNS_ENABLE_CONSOLE_CLI is not set
+# CONFIG_MDNS_ENABLE_BROWSE is not set
+
 # Project-owned C++ uses explicit status handling rather than exceptions or RTTI.
 CONFIG_COMPILER_CXX_EXCEPTIONS=n
 CONFIG_COMPILER_CXX_RTTI=n

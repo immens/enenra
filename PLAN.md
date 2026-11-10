@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-10
 
-Plan status: `WEATHER-CONFORMANCE-01` has host evidence. `DEPENDENCY-MDNS-PATCH-01` is next.
+Plan status: `DEPENDENCY-TZDATA-01` is next.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -26,8 +26,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `host verified; target pending` | Common host checks passed. Record authenticated target behavior and resource high-water marks |
-| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `next: before connected acceptance` | Update mDNS to 1.15.1 and check STA/AP discovery, reconnect and heap headroom |
-| DEPENDENCY-TZDATA-01 | P2 civil-time data | `queued: before next connected acceptance` | Regenerate the pinned catalogue from IANA 2026f and verify changed rule outputs |
+| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `build verified; target pending` | mDNS 1.15.1 linked. Check STA/AP discovery, reconnect and heap headroom |
+| DEPENDENCY-TZDATA-01 | P2 civil-time data | `next: before connected acceptance` | Regenerate the pinned catalogue from IANA 2026f and verify changed rule outputs |
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
@@ -49,33 +49,10 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-`WEATHER-YANDEX-01` is complete. The [packet evidence](docs/archive/WEATHER_YANDEX_2026-11-10.md)
-records the official protocol, authenticated capture, resource cost and common Web source format.
-
-### WEATHER-CONFORMANCE-01 — target follow-up
-
-- Scope: compare the three admitted profiles from HTTP framing to the private Web projection, check
-  cancellation and expiry, and bound target resource ownership. Requirements: `WTHR-007`–`WTHR-019`,
-  `TEST-007`. Live requests and target deployment require connectivity, credentials, and owner authorization.
-  Yandex retention and branding review remains a publication gate under `DEC-195`.
-- Reuse doctest, the host integration target with the exact pinned ESP-IDF `http_parser`, the production
-  protocols and weather service, and the existing Web JSON writer. No new runtime or reusable infrastructure.
-- Estimate: host fixtures add no target storage. Verify one shared payload buffer, one worker and fixed
-  caches in the ordinary image. Record actual worker stack and heap measurements separately on target.
-- Acceptance: identical normalized semantics for equivalent partial responses, no cross-provider data
-  or credential leakage on switch, monotonic cache expiry, and passing focused host and full gates.
-- [Host evidence and target procedure](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
-  Run live conformance after the queued mDNS and time-zone updates and owner-authorized deployment.
-
-`REQ-HCHO-ASSESSMENT-01` is complete and archived in
-[`HCHO_ASSESSMENT_2026-09-25.md`](docs/archive/HCHO_ASSESSMENT_2026-09-25.md). Its target image has not been
-flashed; target observation is a separate owner-commanded step because the deliberate configuration-schema break
-requires clean project configuration and network setup.
-
-The weather slice order, dependencies, SRS mapping and observable acceptance are in
-[the provider contract note](docs/research/WEATHER_PROVIDER_CONTRACT.md). Activate only one bounded slice
-at a time; protocol admission and component assessment precede implementation. Exact per-provider live
-acceptance depends on owner-supplied credentials and target connectivity, not on host fixtures alone.
+Start `DEPENDENCY-TZDATA-01` with the pinned IANA 2026f source and changed-rule verification. Record mDNS
+and weather target evidence after the time-zone update and owner-authorized deployment.
+[mDNS evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md),
+[weather evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
 
 ### FINAL-DISPLAY-UI-01 — paused packet
 
