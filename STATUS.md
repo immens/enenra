@@ -1,15 +1,27 @@
 # Project status
 
-Last updated: 2026-09-24
+Last updated: 2026-10-23
 
 Stage: phase 7 implementation
 
-Active: no implementation task. Resume the joint external-power BME280/SFA40 observation.
-`RUNTIME-FAULTS-01` weather success remains externally blocked while Open-Meteo is unreachable from the
-device network. `FINAL-DISPLAY-UI-01` remains paused.
+Active: no implementation task. `REQ-WEATHER-PROVIDERS-01` is complete; weather implementation is queued.
+No firmware or target operation was performed; the HCHO verification boundary remains intact.
 
 ## Current result
 
+- SRS v0.123 / `DEC-195` now specifies a normalized weather contract, owner-selected Open-Meteo,
+  WeatherAPI.com and Yandex Smart Home adapters, partial capabilities, separate precipitation semantics,
+  provider policy and isolated keys. Implementation remains queued. Evidence and slice acceptance are in
+  [the provider contract note](docs/research/WEATHER_PROVIDER_CONTRACT.md).
+- The local snapshot has no proxy, archive or redistribution service.
+  Yandex retention/branding interpretation is a pre-public-distribution review, not an adapter-development
+  blocker. Dependency review due 2026-10-05 is overdue and queued before weather production changes.
+- `DEC-194`/`AQI-021` are implemented: HCHO is an independent fixed 30-minute Room-condition domain with
+  40/80/100 ppb factory bands, 10 ppb recovery margin, common dwell, typed factor/action/order, producer-quality
+  propagation, and expert thresholds/margin/participation. The completed packet is
+  [`HCHO_ASSESSMENT_2026-09-25.md`](docs/archive/HCHO_ASSESSMENT_2026-09-25.md).
+- Factory profile generation 3 uses a 197-byte codec and configuration schema 9. The incompatible development
+  generation is deliberately not migrated; first target use requires clean project configuration.
 - `DEC-192` is implemented: Web loads a compact history catalogue and lazily fetches only the selected
   full-day series; the ten-column 288-bucket PSRAM ring remains unchanged. Scope and evidence are archived
   in [`WEB_HISTORY_LAZY_PACKET_2026-09-24.md`](docs/archive/WEB_HISTORY_LAZY_PACKET_2026-09-24.md).
@@ -23,17 +35,27 @@ device network. `FINAL-DISPLAY-UI-01` remains paused.
 
 ## Validation
 
-- `./tools/check.sh full` passes all 38 normal and sanitized host tests, Clang-Tidy, deterministic
-  73,954-byte Web assets, and ordinary/protected-storage/driver-OLED target profiles. Images are
-  1,817,024 / 1,825,216 / 1,741,184 bytes respectively.
+- Documentation slice: `./tools/check.sh quick` passed all 38 host tests and repository checks; the local
+  socket test required narrow host permission. Context audit and whitespace checks passed. Scope and
+  evidence are in the [completed packet](docs/archive/WEATHER_PROVIDER_REQUIREMENTS_2026-10-23.md).
+- Prior implementation evidence (2026-09-25; not a multi-provider verification):
+- `./tools/check.sh full` passes all 38 normal and sanitized host tests, formatting, embedded/context/tool policy,
+  Python and shell checks, Clang-Tidy, deterministic 74,158-byte Web assets, and ordinary/protected-storage/
+  driver-OLED target profiles. Images are 1,819,232 / 1,828,176 / 1,744,560 bytes respectively.
+- `./tools/check-context.sh audit` and `git diff --check` pass.
 - The ordinary image was flashed without NVS erase. Target catalogue/single-series/suffix/rejection and
   distinct-ETag checks passed. Live chart replacement retained the exact document/section height and
   scroll position throughout loading at 677 by 781 pixels.
 
 ## Exact next action
 
-Run the station from external power for the joint BME280/SFA40 soak. Repeat one weather acquisition when
-Open-Meteo is reachable from the device network; read volatile fault evidence before any reset or flash.
+Activate `DEPENDENCY-REVIEW-02`, followed by `WEATHER-CONTRACT-01`
+from the provider slice map. No weather production implementation is included in the documentation task.
+
+Separately, on an explicit owner command, flash the ordinary image with clean project configuration, restore network/inventory
+state, and observe the HCHO transition from immediate `degraded/warming_window` to a ready result after 30 minutes.
+Until then, do not flash. Continue the external-power BME280/SFA40 soak independently; read volatile fault evidence
+before any reset or flash.
 Protection-device sizing remains `Q-HW-015`.
 
 RTC/final-bus/final-assembly gates remain hardware-blocked; final-display UI review is paused. Imported evidence

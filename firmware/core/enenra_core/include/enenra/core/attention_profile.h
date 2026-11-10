@@ -13,9 +13,9 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint8_t kAttentionFactoryProfileVersion = 2U;
-inline constexpr std::size_t kAttentionFactorCount = 10U;
-inline constexpr std::size_t kEncodedAttentionProfileSize = 179U;
+inline constexpr std::uint8_t kAttentionFactoryProfileVersion = 3U;
+inline constexpr std::size_t kAttentionFactorCount = 11U;
+inline constexpr std::size_t kEncodedAttentionProfileSize = 197U;
 inline constexpr std::uint16_t kMaximumAttentionDwellSeconds = 3'600U;
 
 struct IncreasingAttentionBands {
@@ -50,6 +50,7 @@ struct AttentionRecoveryMargins {
   float carbon_dioxide{};
   float pm2_5{};
   float pm10{};
+  float formaldehyde{};
   float tvoc{};
   float temperature{};
   float relative_humidity{};
@@ -67,6 +68,7 @@ struct AttentionProfile {
   UnsignedIncreasingAttentionBands nox_index{};
   IncreasingAttentionBands pm2_5{};
   IncreasingAttentionBands pm10{};
+  IncreasingAttentionBands formaldehyde{};
   BidirectionalAttentionBands temperature{};
   BidirectionalAttentionBands relative_humidity{};
   AttentionRecoveryMargins recovery_margin{};
@@ -87,6 +89,7 @@ inline constexpr AttentionProfile kFactoryAttentionProfile{
     .nox_index = {.good_upper = 20U, .fair_upper = 150U, .poor_upper = 300U},
     .pm2_5 = {.good_upper = 15.0F, .fair_upper = 37.5F, .poor_upper = 50.0F},
     .pm10 = {.good_upper = 45.0F, .fair_upper = 75.0F, .poor_upper = 100.0F},
+    .formaldehyde = {.good_upper = 40.0F, .fair_upper = 80.0F, .poor_upper = 100.0F},
     .temperature = {.low_very_poor_upper = 12.0F,
                     .low_poor_upper = 16.0F,
                     .low_fair_upper = 18.0F,
@@ -102,6 +105,7 @@ inline constexpr AttentionProfile kFactoryAttentionProfile{
     .recovery_margin = {.carbon_dioxide = 50.0F,
                         .pm2_5 = 2.0F,
                         .pm10 = 5.0F,
+                        .formaldehyde = 10.0F,
                         .tvoc = 50.0F,
                         .temperature = 0.5F,
                         .relative_humidity = 3.0F,
@@ -110,10 +114,12 @@ inline constexpr AttentionProfile kFactoryAttentionProfile{
     .particulate_window_seconds = 300U,
     .worsening_dwell_seconds = 30U,
     .recovery_dwell_seconds = 120U,
-    .factor_order = {FactorId::pm2_5, FactorId::pm10, FactorId::carbon_dioxide, FactorId::nox_index,
-                     FactorId::voc_index, FactorId::tvoc, FactorId::humidity_high,
-                     FactorId::humidity_low, FactorId::temperature_high, FactorId::temperature_low},
+    .factor_order = {FactorId::pm2_5, FactorId::pm10, FactorId::formaldehyde,
+                     FactorId::carbon_dioxide, FactorId::nox_index, FactorId::voc_index,
+                     FactorId::tvoc, FactorId::humidity_high, FactorId::humidity_low,
+                     FactorId::temperature_high, FactorId::temperature_low},
     .factor_actions = {ActionId::reduce_particle_sources, ActionId::reduce_particle_sources,
+                       ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows,
                        ActionId::improve_ventilation_if_outdoor_air_allows,
                        ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows,
                        ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows,

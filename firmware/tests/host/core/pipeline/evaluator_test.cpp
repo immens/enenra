@@ -172,7 +172,7 @@ TEST_CASE("attention evaluator registers in the evaluator pipeline") {
       metric(CapabilityId::relative_humidity, 40.0F),
   };
   CHECK_EQ(pipeline.evaluate(inputs, 10), PipelineStatus::ok);
-  CHECK_EQ(pipeline.derived_outputs().size(), 8);
+  CHECK_EQ(pipeline.derived_outputs().size(), 9);
   CHECK_EQ(attention.last_snapshot().co2.level, ConditionLevel::fair);
 }
 

@@ -229,18 +229,20 @@ its internal persistence format.
   "nox_index": [20, 150, 300],
   "pm2_5": [15, 37.5, 50],
   "pm10": [45, 75, 100],
+  "formaldehyde": [40, 80, 100],
   "temperature": [12, 16, 18, 24, 27, 30],
   "relative_humidity": [20, 25, 30, 50, 60, 70],
-  "recovery_margin": [50, 2, 5, 50, 0.5, 3, 0, 0],
+  "recovery_margin": [50, 2, 5, 10, 50, 0.5, 3, 0, 0],
   "particulate_window_seconds": 300,
   "worsening_dwell_seconds": 30,
   "recovery_dwell_seconds": 120,
   "factor_order": [
-    "pm2_5", "pm10", "carbon_dioxide", "nox_index", "voc_index", "tvoc",
+    "pm2_5", "pm10", "formaldehyde", "carbon_dioxide", "nox_index", "voc_index", "tvoc",
     "humidity_high", "humidity_low", "temperature_high", "temperature_low"
   ],
   "factor_actions": [
     "reduce_particle_sources", "reduce_particle_sources",
+    "reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows",
     "improve_ventilation_if_outdoor_air_allows",
     "reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",
     "reduce_voc_sources_and_ventilate_if_outdoor_air_allows",
@@ -252,9 +254,11 @@ its internal persistence format.
 
 The increasing arrays are `good/fair/poor` upper boundaries. Temperature and RH arrays are
 `low_very_poor/low_poor/low_fair/good/high_fair/high_poor` boundaries. Recovery margins are ordered
-CO2/PM2.5/PM10/TVOC/temperature/RH/VOC Index/NOx Index. Index thresholds are whole points from 1 through 499,
+CO2/PM2.5/PM10/formaldehyde/TVOC/temperature/RH/VOC Index/NOx Index. Index thresholds are whole points from 1 through 499,
 leaving all four levels reachable inside the source domain 1-500. Index recovery margins must also keep
 `good_upper - margin >= 1`. Both indices use the common dwell settings; their factory recovery margins are zero.
+Formaldehyde thresholds are finite, strictly ordered values within 0–2000 ppb. They and the recovery margin are
+configurable, while the 30-minute/30-bucket window is fixed product semantics and therefore has no API field.
 `factor_actions` uses `none` to exclude a factor from both assessment and advice, or the factor's only
 compatible factory action to enable both. It is not a recommendation-only mute. The table uses the fixed canonical factor order shown by the factory
 `factor_order` above, independently of the active priority permutation. The parser requires every field exactly
@@ -869,6 +873,20 @@ is ready, is labelled as currently unavailable. A current-only series waits for 
 Empty supported capabilities remain catalogue entries but are not visible menu choices.
 
 ## External-weather representation
+
+Implementation boundary: the following wire shape describes the current Open-Meteo implementation.
+`DEC-195` / SRS v0.123 accepts a multi-provider replacement; it is queued, not already available through
+this endpoint. The implementation slice must update firmware serialization, bundled-client types/rendering,
+configuration descriptors and this section together. The API remains private and unversioned under `DEC-116`;
+`revision` must not be repurposed as a schema version.
+
+The planned projection carries normalized condition categories, independently nullable fields with bounded
+availability/coverage metadata, source/access-profile attribution, actual period/data-time semantics,
+separate any/rain/snow probabilities and effective timing/expiry. Provider settings are descriptor-driven;
+secret readback uses only configured/not-configured state. A partial response must not become zero humidity,
+calm wind or zero rain probability in the client. Detailed acceptance is `WTHR-014` through `019` and
+[the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md); exact new wire names are fixed with the
+contract implementation, not implied by these transition notes.
 
 `GET /api/weather` projects the one `WeatherService` snapshot and never performs provider work in the
 HTTP task. Its exact top-level fields are `provider`, `state`, `location`, `refresh_interval`, `revision`,

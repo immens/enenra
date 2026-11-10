@@ -213,7 +213,8 @@ adapter extends the service-owned writeback step. If MCU time was updated but RT
 fails, current-boot time remains `valid/manual`, the operation reports `system_updated_rtc_failed`, and RTC health
 stays independently visible.
 
-Weather has two deliberately separate external-data flows:
+Weather has two deliberately separate external-data flows. The diagram describes the implemented Open-Meteo
+path; the accepted multi-provider transition below is queued and is not yet a firmware capability.
 
 ```mermaid
 flowchart LR
@@ -254,6 +255,28 @@ TLS, HTTP, rate-limit, or payload failure remains a weather result rather than r
 network state. Recovery of a prerequisite allows one immediate attempt; ordinary failures retain the
 accepted bounded retry and freshness policy. The resulting snapshot is presentation-only in this
 iteration and never enters canonical aggregation or evaluation.
+
+### Accepted weather-provider transition (`DEC-195`, pending implementation)
+
+Retain the existing `IWeatherProvider` start/poll/cancel boundary, `WeatherService` policy owner and
+`WeatherSnapshot` publication path. The station selects one fixed adapter from the supported descriptors;
+the shared static CPU0 worker performs the selected protocol/codec work and returns one normalized result.
+Open-Meteo, WeatherAPI.com and Yandex Smart Home implementations share transport capacity where compatible;
+they do not each instantiate a worker, full payload buffer or independent service cache.
+
+The normalized model gains independent value validity, Enenra condition categories, source/access-profile
+identity, provider data time/origin, true precipitation periods and distinct any/rain/snow probabilities.
+Potential capabilities are static descriptor data; actual response coverage can be smaller. Request/auth/schema
+differences stay inside adapters. Current and forecast completeness are independent; sparse/coarse coverage
+does not become fabricated hourly weather. A provider change atomically invalidates the prior generation/cache
+and cannot reuse its credentials or accept its late result. Pacing and applicable retention policy remain
+station-owned; limited fields are not transport failure. The exact normative behavior is `WTHR-001` through `019`.
+
+Web and display consume the common projection and descriptor attribution, never source codes or source-specific
+numeric defaults. Configured and effective cadence are distinct. The browser's existing Geocoding aid remains
+independent from forecast-provider selection. Protocol admission, resource estimates, normalized fixtures and
+the implementation order are routed through [the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md)
+and [PLAN.md](../PLAN.md); current wire fields remain documented as implemented in `WEB_API.md` until replaced.
 
 ## Startup and topology construction
 
@@ -301,7 +324,8 @@ The currently enabled providers are `Scd4xProvider`, `Scd30Provider`, `Sht4xProv
 `Bme280Bmp280Provider`, `Sgp30Provider`, `Sgp4xProvider`, `Sps30Provider`, and `Sfa4xProvider`.
 Each provider owns exactly one concrete driver object; the current profile does not support multiple
 instances of one family. SFA40 emits only canonical formaldehyde; its local RHT is device-internal
-compensation evidence, and no Room-condition evaluator consumes HCHO yet.
+compensation evidence. `AttentionEvaluator` consumes that independent canonical HCHO source through a fixed
+30-minute/30-bucket window and emits `formaldehyde_condition`; it does not route HCHO through the VOC domain.
 
 The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
 presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
@@ -484,10 +508,17 @@ service performs its own non-overlapping reduction; and presentation controls on
 formatting. None of those consumers feeds a hidden smoothed value back into aggregation or driver inputs. A future
 source-specific conditioner requires a new demonstrated need and accepted contract rather than a dormant seam.
 
-`AttentionProfile` is one fixed 179-byte encoded domain value, not a rule engine or collection of independent settings.
+A new driver that supplies only already-modelled capabilities does not alter evaluator code. A new human-relevant
+canonical capability is different: `EVAL-014`/`AQI-020` require its assessment disposition to be completed alongside
+the capability contract. Inclusion extends the versioned profile/domain/factor catalog rather than adding a sensor
+model branch. Observation-only bring-up is a named temporary product state with a rationale and blocking task, not
+the implicit result of forgetting the evaluator after publication and presentation work succeeds. Auxiliary and
+diagnostic quantities remain non-participating only through an explicit SRS statement.
+
+`AttentionProfile` is one fixed 197-byte encoded domain value, not a rule engine or collection of independent settings.
 The configuration registry persists and validates one complete generation; station composition decodes it and
-applies it to `AttentionEvaluator`. A changed generation clears only the evaluator's 300-bucket PM windows and
-hysteresis candidates before the next evaluation. It does not change canonical metrics, inventory-derived domain
+applies it to `AttentionEvaluator`. A changed generation clears only the evaluator's 300-bucket PM windows,
+30-bucket HCHO window, and hysteresis candidates before the next evaluation. It does not change canonical metrics, inventory-derived domain
 enablement, source preference, or driver state. An unrelated configuration commit advances the diagnostic
 configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
 byte-exact default and restore source.
@@ -496,12 +527,13 @@ the fixed factory-compatible action accompanies assessment. No duplicate partici
 is needed. This masks assessed factors, not topology or canonical data. Deliberately excluded PM/comfort
 inputs do not count as missing coverage; high/low comfort sides remain independent. A domain with no
 participating factors is omitted, and all-excluded overall is unavailable. VOC selection also respects
-accepted Index/tVOC topology and factor participation. The snapshot includes a ten-bit exclusion mask,
+accepted Index/tVOC topology and factor participation. The snapshot includes an eleven-bit exclusion mask,
 projected as typed factor IDs for diagnostics/configuration. Under `DEC-177`, Web Status omits profile
 disclosure and hides the recommendation panel for an available assessment with action `none`; it retains
 actual advice and independent loading, unavailable-assessment, and system-health feedback.
-Factory version 2 adds VOC/NOx bands, recovery margins, and factors; configuration schema 8 rejects older
-stored layouts rather than migrating them during development. VOC assessment uses current VOC Index, falling
+Factory version 3 extends the version 2 VOC/NOx profile with the HCHO bands, margin, factor, and action;
+configuration schema 9 rejects the older persisted generation rather than migrating it during
+development. VOC assessment uses current VOC Index, falling
 back to current tVOC without double counting. Switching those capabilities clears its transition candidate
 because index points and ppb are unrelated units. NOx is a separate topology-enabled domain. Learning/coverage
 caveats propagate as quality, never as a worse environmental level or a fabricated device fault.
@@ -801,8 +833,8 @@ static capability catalog and are not repeated in each metric instance.
 | Accepted hardware | `AcceptedInventory`, `InventoryReconciliation`, and `InventoryRepository` | Repository owns the selected complete generation; startup owns the current found set and reconciliation result | Versioned physical identity/capability authority and matched/missing/replaced/unsupported device state, independent from canonical metric availability |
 | Inventory diagnostics | `InventoryDiagnosticsSnapshot` | Station task builds one self-contained profile-sized value from repository, complete observed set, reconciliation, and `SystemControlSnapshot`; presentation receives value copies | Read-only accepted/current-or-proposed identities and per-device match state without discovery, persistence, or mutation authority |
 | Sensor maintenance | `MaintenanceOperation`, driver-owned `MaintenanceDiagnostic`, and compact `MaintenanceDiagnosticsSnapshot` | Concrete driver owns eligibility/progress/result; station task serializes one typed concrete-instance request and publishes capability copies/events | Explicit allowlisted operation control without persistence, raw measurement ownership, or family-specific upper-layer branches |
-| Evaluator policy | `AttentionProfile` fixed 179-byte codec | Configuration owns the persisted generation; `AttentionEvaluator` owns one active value and transient PM/hysteresis state | Immutable factory identity plus one coherently validated expert override; runtime domains remain inventory-derived |
-| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, VOC, NOx, comfort, overall severity, dominant factor/action, and active-profile diagnostics |
+| Evaluator policy | `AttentionProfile` fixed 197-byte codec | Configuration owns the persisted generation; `AttentionEvaluator` owns one active value and transient PM/HCHO/hysteresis state | Immutable factory identity plus one coherently validated expert override; runtime domains remain inventory-derived |
+| Human-oriented result | `AttentionSnapshot` plus derived attention metrics | `AttentionEvaluator` owns its last bounded snapshot | CO2, PM, formaldehyde, VOC, NOx, comfort, overall severity, dominant factor/action, and active-profile diagnostics |
 
 `MetricProvenance` retains the producing algorithm/driver, primary physical source, additional bounded
 source identities, and contributor capabilities. Canonical selection preserves physical provenance;

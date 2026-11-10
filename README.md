@@ -8,7 +8,7 @@ for SCD40/SCD41/SCD42/SCD43 plus family-level SHT4x, SCD30, BME280/BMP280, SGP30
 has verified SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
 provider/input/lifecycle contracts, composition-owned source-preference aggregation,
 canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
-CO2/PM/TVOC/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
+CO2/PM/HCHO/VOC/NOx/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
 volatile trends, an optional generated read-only local Web status page, and a bounded diagnostic
 profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
 independent of that UART rate. Display/input selection remains deferred.
@@ -76,8 +76,8 @@ The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
 assessment and tVOC fallback. Physical acceptance remains pending; compilation is not hardware verification.
 
 The [SFA4x driver](firmware/drivers/sfa4x/README.md) is tested under
-`firmware/tests/host/drivers/sfa4x/` and exposes SFA40 formaldehyde as its own measurement; it does not
-classify formaldehyde as VOC or add an unapproved Room-condition threshold.
+`firmware/tests/host/drivers/sfa4x/` and exposes SFA40 formaldehyde as its own measurement. The independent
+HCHO Room-condition domain uses the bounded profile in `AQI-021`; formaldehyde is never classified as VOC.
 
 The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
 aggregator, and evaluator sources used by the target application:
@@ -211,7 +211,7 @@ The SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30 slices are verified on the AI-
 and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all six through static registration seams,
 schedules them with the bounded dependency graph, selects canonical sources by one ordered per-capability product profile, applies
 paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical SHT4x temperature/RH
-and applies it to SGP30, evaluates CO2/PM/TVOC/comfort, and emits bounded presentation-neutral metrics,
+and applies it to SGP30, evaluates CO2/PM/HCHO/VOC/NOx/comfort, and emits bounded presentation-neutral metrics,
 attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
 diagnostics consume that same object. Hardware runs confirmed all six devices, their expected warm-up
 paths, and expected SCD30 CO2 selection after its 120-second gate. The station-view composition is host-tested,

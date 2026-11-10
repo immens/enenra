@@ -392,6 +392,79 @@ catalogue work checks ten fixed aggregate headers per bucket but serializes no a
 `DEC-191`'s three-hour ordinary request and `DEC-190`'s all-column route representation, not their source-presence,
 gap, quality, fixed-schema, or bounded-suffix semantics.
 
+### New environmental capability assessment gate (`DEC-193`)
+
+Treat support for a new human-relevant pollutant, ventilation, exposure, or comfort capability as incomplete
+until its Room-condition disposition is explicit. Existing-capability sensor alternatives remain open/closed
+through source preference and need no model-specific evaluator branch. A genuinely new capability normally adds
+one versioned semantic domain/factor with bands and time basis, quality/freshness behavior, window/hysteresis,
+factor order and participation, typed action, presentation/configuration mappings, and deterministic tests.
+
+Observation-only support remains legitimate for bring-up when interpretation evidence is missing, but only as an
+owner-accepted temporary exception tied to a concrete rationale and blocking question/task. It must not become a
+permanent omission merely because the driver, canonical metric, history, and UI already work. Conversely, this
+gate does not force auxiliary values, diagnostics, alternate estimates, or every output of a multi-metric sensor
+into Room condition; their non-participation must remain explicit in the SRS.
+
+SFA40 is the current exception: `SFA4X-005` deliberately admitted HCHO observation before choosing defensible
+bands, time basis, quality treatment, action, and tie order. Promote that missing profile to
+`REQ-HCHO-ASSESSMENT-01`, blocked on `Q-AQI-007`. Formaldehyde remains an independent capability and shall never be
+folded into the VOC signal merely to reuse existing code. This decision changes integration governance only; it
+does not yet change `indoor_attention_v1`, its codec, target behavior, or the current SFA40 measurement path.
+
+### Formaldehyde Room-condition profile (`DEC-194`)
+
+Promote SFA40 formaldehyde from the temporary observation-only exception into one independent Room-condition
+domain. Factory profile generation 3 classifies a fixed trailing 30-minute mean at 40/80/100 ppb into the common
+`good`/`fair`/`poor`/`very_poor` levels. The evaluator owns exactly 30 one-minute monotonic buckets; it emits a
+provisional `degraded/warming_window` result immediately, becomes ready only after 30 minutes of continuous
+coverage, ignores duplicate observations, inserts no zero for a miss, and resets after a gap beyond the four-second
+source freshness deadline. A 10 ppb recovery margin and the common 30/120-second dwell apply.
+
+Health Canada's residential 40 ppb eight-hour and 100 ppb one-hour limits, plus the WHO 0.1 mg/m3 30-minute value,
+are evidence anchors rather than copied compliance categories. Enenra deliberately uses one 30-minute product
+window and intermediate 80 ppb band; it does not claim WHO, Health Canada, occupational, medical, certified-safety,
+or exposure-limit conformance. SFA40 values above the 0–200 ppb guaranteed-accuracy interval remain usable but
+degraded, and startup/within-specification quality propagates independently from concentration level.
+
+Add `formaldehyde_condition`, factor `formaldehyde`, and typed action
+`reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows`. Equal-level priority places it after PM10 and
+before carbon dioxide. Expert configuration may change the three ppb thresholds, 10 ppb recovery margin, complete
+factor order, and participation, but not the fixed 30-minute window. Absence from accepted topology omits the domain
+rather than creating false missing coverage. This resolves `Q-AQI-007` and supersedes only the observation-only
+portion of `SFA4X-005`/`DEC-189`; HCHO remains separate from VOC Index and tVOC. The incompatible structured profile
+raises the active-development configuration schema from 8 to 9 and is rejected without migration.
+
+### Selectable weather providers and normalized contract (`DEC-195`)
+
+The owner accepts one common weather contract, explicit provider selection, and maintained adapters for
+Open-Meteo, WeatherAPI.com and Yandex Weather, with other providers considered before fixing the seam.
+Keep `IWeatherProvider` and the single weather owner; normalize units/conditions, independent field availability,
+time/period semantics and provenance before presentation. Preserve useful optional fields instead of requiring
+all providers to return Open-Meteo's complete field set. Six hours remains the bounded view, with explicit gaps
+or coarser periods rather than invented hourly data. Rain, snow and any-precipitation probabilities are distinct.
+
+Provider/access-profile descriptors own capabilities, authentication, attribution and timing/retention policy.
+Use one active adapter, one static network worker and one operational snapshot, with generation-safe switching
+and provider-scoped write-only credentials. The initial Yandex target is its personal Smart Home API, consistent
+with the requested free-service comparison, rather than an assumed entitlement to its commercial API.
+MET Norway, Pirate Weather, Visual Crossing, Met Office, OpenWeather and QWeather inform extension cases;
+this decision does not add those adapters to the current implementation scope. Dated source evidence and
+requirement-to-stage mapping are in [the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md).
+
+Enenra's volatile snapshot serves its own local presentation, with no caching proxy,
+archive or onward data-distribution service. Do not treat Yandex's general cache clause as a concluded prohibition
+of this use or block adapter development on that inference. The clause's applicability to operational retention
+and the exact branding obligations remain an explicit pre-public-distribution review under `WTHR-012`; this
+decision does not claim provider permission or reinterpret the terms as applying only to proxies. WeatherAPI's
+explicit retention ceilings are represented by profile policy rather than inherited Open-Meteo values.
+
+This revises the single-provider and complete-field assumptions in `DEC-138`, `DEC-144` and `DEC-176`, extends
+Weather configuration ownership beyond `DEC-147`'s enabled/refresh pair, and generalizes attribution/profile
+handling from `DEC-139`. Presentation-only isolation, shared system location/time, default-disabled operation,
+and `DEC-179` worker bounds remain unchanged. SRS v0.123 is the normative contract;
+implementation and live-provider verification are queued separately, not established by this documentation change.
+
 ### Exact image timestamp (`DEC-186`)
 
 Replace ESP-IDF's translation-unit compilation labels with one project-generated UTC image timestamp exposed through

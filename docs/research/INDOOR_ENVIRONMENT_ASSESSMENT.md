@@ -2,7 +2,7 @@
 
 Status: non-normative research note
 
-Last reviewed: 2026-08-23
+Last reviewed: 2026-09-25
 
 Normative product behavior remains in [`../SRS.md`](../SRS.md). This note records the source review,
 reasoning, and unresolved choices behind the terminology and external-reference policy; it does not define
@@ -20,7 +20,7 @@ The station should therefore keep three concepts separate:
 1. **Canonical measurements and quality** — readings with units, source, age and the quality
    reported by that source.
 2. **Room condition** — the station-owned ordinal `overall_attention` result from independent particulate,
-   measured-CO2/ventilation, VOC-signal, and comfort domains. It explains its dominant factor and action,
+   measured-CO2/ventilation, formaldehyde, VOC/NOx-signal, and comfort domains. It explains its dominant factor and action,
    but is not named AQI, IAQI, GO IAQS, a WHO guideline result, a safety score, or a compliance result.
 3. **External reference projection** — an optional additional result calculated only when the exact
    selected scheme can be implemented and identified by publisher, document revision, scope, units, time
@@ -43,6 +43,9 @@ health index or guideline result.
 | [IQAir](https://www.iqair.com/) | Consumer presentation commonly pairs a named outdoor AQI with the dominant pollutant and live concentrations. | The useful pattern is explicit scheme plus dominant factor and raw context, not borrowing the label while changing the method. |
 | [Indoor Air Quality, NCBI Bookshelf](https://www.ncbi.nlm.nih.gov/books/NBK234057/) | This 1981 reference is valuable historical background on pollutant-specific indoor concerns but predates current sensors, contemporary guidelines, and modern AQI communication. | It is supporting context, not a source for current product thresholds. |
 | [Wikipedia indoor-air overview](https://en.wikipedia.org/wiki/Indoor_air_quality) | The overview illustrates the breadth of indoor pollutants, sources, building effects, and regional guidance. | It is useful for discovery only; normative decisions should cite primary standards, guidance, or sensor evidence. |
+| [Health Canada residential formaldehyde guideline](https://www.canada.ca/en/health-canada/services/publications/healthy-living/residential-indoor-air-quality-guideline-formaldehyde.html) | The residential limits are 40 ppb over eight hours and 100 ppb over one hour, with source reduction and ventilation as control measures. | These values anchor the Enenra product bands but their distinct averaging periods are not copied or presented as compliance. |
+| [WHO indoor-air formaldehyde guideline](https://www.afro.who.int/sites/default/files/2017-06/e94535.pdf) | WHO gives 0.1 mg/m3 over 30 minutes for formaldehyde. | A 30-minute HCHO product window is evidence-aligned, but Enenra's four ordinal bands remain its own semantics. |
+| [German Environment Agency formaldehyde summary](https://www.umweltbundesamt.de/en/formaldehyde) | UBA summarizes the 0.1 mg/m3 indoor value as approximately 0.08 ppm and recommends source control and ventilation. | It corroborates the magnitude and action without creating a new named index or certified safety determination. |
 
 ## Recommended coordinate system
 
@@ -51,6 +54,8 @@ condition` as the human-facing name for `overall_attention`:
 
 - particulate condition describes measured PM evidence and its time-window quality;
 - measured CO2 is a ventilation/occupancy proxy, not a pollutant-only health index;
+- formaldehyde is an independent 30-minute product domain with explicit producer-quality caveats, not a
+  generic VOC proxy or a WHO/Health Canada compliance result;
 - the present SGP30 TVOC output is an engineering signal for a mixed gas response, not compound-specific
   toxicology;
 - temperature and relative humidity are comfort/building-condition factors, not air-pollution sub-indices;
@@ -75,6 +80,12 @@ The current five-minute PM window is deliberately an early-attention mechanism. 
 as a WHO 24-hour guideline comparison, a daily US AQI, or a GO IAQS time-averaged report. A later design
 may add a separate bounded longer-window exposure projection, but should not silently change the meaning
 of the existing immediate Room condition.
+
+The formaldehyde domain uses a fixed 30-minute mean from 30 one-minute monotonic buckets and product bands
+at 40/80/100 ppb. Health Canada and WHO supply evidence anchors with different averaging periods; the combined
+Enenra banding is intentionally not labelled as either publisher's result. SFA40 readings above its guaranteed
+0–200 ppb accuracy interval remain classifiable with degraded quality rather than being discarded or presented
+as equally accurate.
 
 ## Auxiliary external references
 

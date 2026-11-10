@@ -137,7 +137,7 @@ TEST_CASE("factory attention profile has one stable round-trip encoding") {
   AttentionProfile decoded{};
   CHECK_EQ(decode_attention_profile(encoded, decoded), AttentionProfileStatus::ok);
   CHECK_EQ(decoded, kFactoryAttentionProfile);
-  CHECK_EQ(encoded.size(), 179U);
+  CHECK_EQ(encoded.size(), 197U);
 
   CHECK_EQ(decode_attention_profile(
                std::span<const std::uint8_t>{encoded}.first(encoded.size() - 1U), decoded),
@@ -154,6 +154,7 @@ TEST_CASE("attention profile accepts one coherent override of every configurable
       .nox_index = {.good_upper = 15U, .fair_upper = 140U, .poor_upper = 290U},
       .pm2_5 = {.good_upper = 10.0F, .fair_upper = 30.0F, .poor_upper = 45.0F},
       .pm10 = {.good_upper = 35.0F, .fair_upper = 65.0F, .poor_upper = 90.0F},
+      .formaldehyde = {.good_upper = 30.0F, .fair_upper = 70.0F, .poor_upper = 95.0F},
       .temperature = {.low_very_poor_upper = 10.0F,
                       .low_poor_upper = 15.0F,
                       .low_fair_upper = 17.0F,
@@ -169,6 +170,7 @@ TEST_CASE("attention profile accepts one coherent override of every configurable
       .recovery_margin = {.carbon_dioxide = 25.0F,
                           .pm2_5 = 1.0F,
                           .pm10 = 2.0F,
+                          .formaldehyde = 5.0F,
                           .tvoc = 25.0F,
                           .temperature = 0.25F,
                           .relative_humidity = 2.0F,
@@ -180,7 +182,7 @@ TEST_CASE("attention profile accepts one coherent override of every configurable
       .factor_order = {FactorId::temperature_low, FactorId::temperature_high,
                        FactorId::humidity_low, FactorId::humidity_high, FactorId::tvoc,
                        FactorId::voc_index, FactorId::nox_index, FactorId::carbon_dioxide,
-                       FactorId::pm10, FactorId::pm2_5},
+                       FactorId::formaldehyde, FactorId::pm10, FactorId::pm2_5},
       .factor_actions = {},
   };
   CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::ok);
@@ -207,6 +209,10 @@ TEST_CASE("attention profile rejects every incoherent cross-field family") {
   candidate = kFactoryAttentionProfile;
   candidate.recovery_margin.pm2_5 = 15.0F;
   CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_recovery_margin);
+
+  candidate = kFactoryAttentionProfile;
+  candidate.formaldehyde.poor_upper = 2'000.1F;
+  CHECK_EQ(validate_attention_profile(candidate), AttentionProfileStatus::invalid_thresholds);
 
   candidate = kFactoryAttentionProfile;
   candidate.factor_order[1] = candidate.factor_order[0];

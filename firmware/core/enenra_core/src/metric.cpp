@@ -55,6 +55,8 @@ constexpr auto kCatalog = std::to_array<CapabilityDescriptor>({
     {CapabilityId::nox_condition, ValueType::condition_level, CanonicalUnit::none, "nox_condition"},
     {CapabilityId::formaldehyde, ValueType::float32, CanonicalUnit::parts_per_billion,
      "formaldehyde"},
+    {CapabilityId::formaldehyde_condition, ValueType::condition_level, CanonicalUnit::none,
+     "formaldehyde_condition"},
 });
 
 static_assert(kCatalog.size() == static_cast<std::size_t>(CapabilityId::count));
@@ -112,6 +114,7 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
         case CapabilityId::particulate_condition:
         case CapabilityId::voc_condition:
         case CapabilityId::nox_condition:
+        case CapabilityId::formaldehyde_condition:
         case CapabilityId::comfort_condition:
         case CapabilityId::overall_attention:
         case CapabilityId::dominant_factor:
@@ -136,7 +139,7 @@ bool metric_value_is_valid_for_capability(const CapabilityId capability,
     case ValueType::action_id:
       return static_cast<std::uint8_t>(value.action_value) <=
              static_cast<std::uint8_t>(
-                 ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows);
+                 ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows);
   }
   return false;
 }
@@ -250,6 +253,7 @@ std::string_view to_string(const FactorId value) noexcept {
       "none",
       "pm2_5",
       "pm10",
+      "formaldehyde",
       "carbon_dioxide",
       "nox_index",
       "voc_index",
@@ -274,6 +278,7 @@ std::string_view to_string(const ActionId value) noexcept {
       "increase_humidity_cautiously",
       "reduce_humidity",
       "reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",
+      "reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < names.size() ? names[index] : "none";
@@ -290,6 +295,8 @@ std::string_view action_text(const ActionId value) noexcept {
       "Increase humidity cautiously and avoid condensation.",
       "Reduce humidity and check moisture sources.",
       "Reduce combustion sources; ventilate if outdoor conditions allow.",
+      "Reduce formaldehyde sources; check newly installed furniture, pressed wood, adhesives, "
+      "coatings, smoke, and combustion; ventilate if outdoor conditions allow.",
   });
   const auto index = static_cast<std::size_t>(value);
   return index < texts.size() ? texts[index] : texts[0];

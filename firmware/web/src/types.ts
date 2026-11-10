@@ -578,7 +578,7 @@ export interface NetworkIpTimeProfile {
   sntp_servers: string[];
 }
 
-export type AttentionFactor = 'pm2_5' | 'pm10' | 'carbon_dioxide' | 'nox_index' | 'voc_index' | 'tvoc' |
+export type AttentionFactor = 'pm2_5' | 'pm10' | 'formaldehyde' | 'carbon_dioxide' | 'nox_index' | 'voc_index' | 'tvoc' |
   'humidity_high' | 'humidity_low' | 'temperature_high' | 'temperature_low';
 
 export type StationAttentionFactor = AttentionFactor | 'none';
@@ -586,7 +586,8 @@ export type StationAttentionFactor = AttentionFactor | 'none';
 export type AttentionAction = 'none' | 'improve_ventilation_if_outdoor_air_allows' |
   'reduce_particle_sources' | 'reduce_voc_sources_and_ventilate_if_outdoor_air_allows' |
   'warm_room' | 'cool_room' | 'increase_humidity_cautiously' | 'reduce_humidity' |
-  'reduce_combustion_sources_and_ventilate_if_outdoor_air_allows';
+  'reduce_combustion_sources_and_ventilate_if_outdoor_air_allows' |
+  'reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows';
 
 export type SystemControlState = 'idle' | 'rescan_requested' | 'rescanning' |
   'awaiting_rescan_decision' | 'accept_requested' | 'restart_required';
@@ -608,16 +609,19 @@ export interface EvaluatorAttentionProfile {
   nox_index: [number, number, number];
   pm2_5: [number, number, number];
   pm10: [number, number, number];
+  formaldehyde: [number, number, number];
   temperature: [number, number, number, number, number, number];
   relative_humidity: [number, number, number, number, number, number];
-  recovery_margin: [number, number, number, number, number, number, number, number];
+  recovery_margin: [number, number, number, number, number, number, number, number, number];
   particulate_window_seconds: 60 | 180 | 300;
   worsening_dwell_seconds: number;
   recovery_dwell_seconds: number;
   factor_order: [AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor,
-    AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor];
+    AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor, AttentionFactor,
+    AttentionFactor];
   factor_actions: [AttentionAction, AttentionAction, AttentionAction, AttentionAction,
-    AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction];
+    AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction, AttentionAction,
+    AttentionAction];
 }
 
 export type ConfigurationValue = string | number | boolean | NetworkIpTimeProfile |

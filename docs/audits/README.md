@@ -23,5 +23,9 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 Advance this checkpoint only after recording the reviewed scope, remaining gaps, and update/defer decisions.
 This is a work-selection reminder, not a background scheduler or an automatic dependency updater.
 
+2026-10-23 task selection: the review is overdue. `REQ-WEATHER-PROVIDERS-01` changes requirements/planning
+only and adds no dependency or executable path. `DEPENDENCY-REVIEW-02` is queued before weather production
+changes; review coverage remains outstanding and the last-review date is not advanced by provider research.
+
 Original September reports, device captures and reproduction scripts are archived privately.
 Remove deployment identifiers and local paths before sharing any extracts.

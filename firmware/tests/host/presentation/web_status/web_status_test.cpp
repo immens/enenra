@@ -51,15 +51,16 @@ namespace web = enenra::web;
 constexpr std::string_view kFactoryAttentionProfileJson =
     R"({"carbon_dioxide":[800,1000,1500],"tvoc":[200,600,2000],)"
     R"("voc_index":[150,250,400],"nox_index":[20,150,300],)"
-    R"("pm2_5":[15,37.5,50],"pm10":[45,75,100],)"
+    R"("pm2_5":[15,37.5,50],"pm10":[45,75,100],"formaldehyde":[40,80,100],)"
     R"("temperature":[12,16,18,24,27,30],)"
     R"("relative_humidity":[20,25,30,50,60,70],)"
-    R"("recovery_margin":[50,2,5,50,0.5,3,0,0],)"
+    R"("recovery_margin":[50,2,5,10,50,0.5,3,0,0],)"
     R"("particulate_window_seconds":300,"worsening_dwell_seconds":30,)"
     R"("recovery_dwell_seconds":120,)"
-    R"("factor_order":["pm2_5","pm10","carbon_dioxide","nox_index","voc_index","tvoc",)"
+    R"("factor_order":["pm2_5","pm10","formaldehyde","carbon_dioxide","nox_index","voc_index","tvoc",)"
     R"("humidity_high","humidity_low","temperature_high","temperature_low"],)"
     R"("factor_actions":["reduce_particle_sources","reduce_particle_sources",)"
+    R"("reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows",)"
     R"("improve_ventilation_if_outdoor_air_allows",)"
     R"("reduce_combustion_sources_and_ventilate_if_outdoor_air_allows",)"
     R"("reduce_voc_sources_and_ventilate_if_outdoor_air_allows",)"
@@ -1072,6 +1073,23 @@ TEST_CASE("configuration mutation rejects invalid attention profile as one updat
           R"({"expected_revision":7,"client_request_id":309,"updates":{"evaluator.attention_profile":)"} +
       invalid + "}}";
   web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::invalid_value);
+  CHECK(parsed.updates.entries.empty());
+
+  invalid = std::string{kFactoryAttentionProfileJson};
+  const std::string formaldehyde_original{"\"formaldehyde\":[40,80,100]"};
+  const std::size_t formaldehyde_offset = invalid.find(formaldehyde_original);
+  CHECK_NE(formaldehyde_offset, std::string::npos);
+  if (formaldehyde_offset != std::string::npos) {
+    invalid.replace(formaldehyde_offset, formaldehyde_original.size(),
+                    "\"formaldehyde\":[40,80,2000.1]");
+  }
+  body =
+      std::string{
+          R"({"expected_revision":7,"client_request_id":310,"updates":{"evaluator.attention_profile":)"} +
+      invalid + "}}";
+  parsed = {};
   CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
            web::ConfigurationMutationParseStatus::invalid_value);
   CHECK(parsed.updates.entries.empty());

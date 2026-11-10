@@ -60,6 +60,7 @@ enum class CapabilityId : std::uint8_t {
   nox_index,
   nox_condition,
   formaldehyde,
+  formaldehyde_condition,
   count,
 };
 
@@ -126,6 +127,7 @@ enum class FactorId : std::uint8_t {
   none,
   pm2_5,
   pm10,
+  formaldehyde,
   carbon_dioxide,
   nox_index,
   voc_index,
@@ -147,6 +149,7 @@ enum class ActionId : std::uint8_t {
   increase_humidity_cautiously,
   reduce_humidity,
   reduce_combustion_sources_and_ventilate_if_outdoor_air_allows,
+  reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows,
 };
 
 enum class DriverState : std::uint8_t {

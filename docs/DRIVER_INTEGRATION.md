@@ -138,6 +138,15 @@ After the controlled inventory acceptance, verify that `/api/station` is `ready`
 metric with its source and unit. Driver-only host tests and a successful target build do not prove this
 end-to-end publication path.
 
+For a new exposure, pollution, ventilation or comfort measurement, follow `EVAL-014` and `AQI-020`.
+Include its versioned Room condition domain or factor when adding support for the measurement. If
+evidence is missing, get the owner's approval to display readings without rating them.
+Record that temporary exception in the requirements and track the open question or task.
+The checklist must cover bands/time basis, quality/freshness, window/hysteresis, factor/action/tie order,
+profile encoding and configuration, human-facing mappings, and deterministic tests, or cite the exact SRS
+reason that the capability is permanently informational. Do not merge a new pollutant into a merely similar
+existing factor, and do not treat driver/canonical/history/UI success as evaluator coverage.
+
 For inputs carried inside each measurement command (SGP4x), the separate-configuration idempotence rule
 does not apply: acknowledge cached observations as `staged`, recheck the complete pair at command time,
 and record physical application only after a successful canonical-pair write (`SGP4X-005`, `DRV-037`).
@@ -151,21 +160,23 @@ second manual list.
 ## Addition procedure
 
 1. Close only the `Q-*` items that affect the new driver and update the normative/decision documents.
-2. Create the component, positive flag, six capacity-metadata entries, public registration interface, private
+2. Record the assessment disposition of every new capability under `EVAL-014`/`AQI-020`; complete its
+   evaluator/profile work or create the explicit owner-accepted observation-only exception and blocking task.
+3. Create the component, positive flag, six capacity-metadata entries, public registration interface, private
    implementation and metadata assertions, README, and any required third-party attribution.
-3. Add the conditional registration/discovery entry in `firmware/main/station/sensor_station.cpp`, the
+4. Add the conditional registration/discovery entry in `firmware/main/station/sensor_station.cpp`, the
    endpoint/bus profile in `station_profile.h`, every source-capability pair at its product position in
    `source_preferences.h`, and explicit default/
    no-sensors selections.
-4. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
+5. Add the owned host-test subtree and requirement-linked cases, including specific common error mappings,
    non-zero fake native transport-detail retention wherever the failure enters lifecycle policy, exact advertised
    maintenance behavior or empty-span rejection, and either the safe manufacturer status/error path or evidence
    that automatic status/self-test access is unsupported or disruptive. A periodic status path must also prove its
    exact bounded cadence, acquisition/lifecycle isolation, and suppression of identical contiguous reports.
-5. Add any required explicit Web presentation label for the family/model token and verify its rendered spelling/case;
+6. Add any required explicit Web presentation label for the family/model token and verify its rendered spelling/case;
    do not alter the stable API, log, MQTT, inventory, or driver identity to fix presentation.
-6. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
-7. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
+7. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
+8. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.
 
 For an accepted maintenance extension, declare only implemented operations and preserve the typed

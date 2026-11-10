@@ -122,6 +122,7 @@ const metricLabels: Record<string, string> = {
   voc_index: 'VOC Index',
   nox_index: 'NOx Index',
   formaldehyde: 'Formaldehyde',
+  formaldehyde_condition: 'Formaldehyde condition',
   absolute_humidity: 'Absolute humidity',
   co2_condition: 'CO₂ condition',
   particulate_condition: 'Particulate condition',
@@ -144,6 +145,7 @@ const attentionFactorLabels: Record<StationAttentionFactor, string> = {
   none: 'No current factor',
   pm2_5: 'PM2.5',
   pm10: 'PM10',
+  formaldehyde: 'Formaldehyde',
   carbon_dioxide: 'CO₂',
   tvoc: 'tVOC',
   voc_index: 'VOC Index',
@@ -166,6 +168,8 @@ const attentionActionLabels: Record<AttentionAction, string> = {
   reduce_humidity: 'Reduce humidity',
   reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
     'Reduce combustion sources and ventilate if outdoor air allows',
+  reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows:
+    'Reduce formaldehyde sources and ventilate if outdoor air allows',
 };
 
 const metricQualityLabels: Record<MetricQuality, string> = {

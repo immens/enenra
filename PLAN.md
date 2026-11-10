@@ -1,9 +1,9 @@
 # Delivery plan
 
-Last updated: 2026-09-24
+Last updated: 2026-10-23
 
-Plan status: `WEB-HISTORY-LAYOUT-STABILITY-01` is complete. Resume the joint external-power BME280/SFA40
-soak; weather success verification remains externally blocked and display-UI review remains paused.
+Plan status: `REQ-WEATHER-PROVIDERS-01` is complete; weather implementation is queued below.
+No implementation packet is active. Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -25,6 +25,12 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| DEPENDENCY-REVIEW-02 | P1 prerequisite | `queued: overdue` | Review due 2026-10-05 under DEC-180 before weather production changes; retain/update/defer exact pins |
+| WEATHER-CONTRACT-01 | P1 weather | `queued: after dependency review` | Normalize Open-Meteo records, capabilities, periods and all consumers |
+| WEATHER-SELECTION-01 | P1 weather | `queued: after contract` | Provider/secret settings, shared worker, policy and atomic switching |
+| WEATHER-WEATHERAPI-01 | P1 weather | `queued: after selection` | WeatherAPI.com adapter, partial fields, probability and retention mapping |
+| WEATHER-YANDEX-01 | P1 weather | `queued: after selection` | Yandex Smart Home adapter, limited capabilities, key and request policy |
+| WEATHER-CONFORMANCE-01 | P1 weather acceptance | `queued: after three adapters` | Common conformance, resource and separately recorded live/target evidence |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
 | FINAL-DISPLAY-UI-01 | P1 local UI | `paused: physical review` | Validate portrait summary readability, touch, states, and sustained resources |
@@ -37,11 +43,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
 [`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
 
-The [audit disposition](docs/audits/AUDIT_TRIAGE_2026-09-05.md) owns finding-to-task mapping, deduplication,
-requirement links and acceptance details. Rows are execution order; the P2 SDK patch precedes P1 MQTT to avoid
-adapting against already superseded network code. If it becomes a migration project, do not let it block MQTT.
-Do not add TLS/PKI, KDF-cost escalation, blanket refactoring, or encrypted development storage from audit suggestions.
-Release protections remain required under `SEC-003`/`Q-SEC-003`.
+The [audit disposition](docs/audits/AUDIT_TRIAGE_2026-09-05.md) owns prior finding-to-task mapping.
+Release protections remain required under `SEC-003`/`Q-SEC-003`; review does not authorize blanket upgrades.
 
 At task selection, consult the [dependency checkpoint](docs/audits/README.md); `DEC-180` schedules routine review
 and small update batches without network-dependent normal builds. The completed
@@ -49,9 +52,20 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-`WEB-HISTORY-LAYOUT-STABILITY-01` is complete; its scope and target-browser geometry evidence are in the
-[archived packet](docs/archive/WEB_HISTORY_LAYOUT_STABILITY_2026-09-24.md). No implementation task is
-active while the station resumes the joint external-power BME280/SFA40 observation.
+`REQ-WEATHER-PROVIDERS-01` is complete; scope, checks and handoff are in the
+[completed packet](docs/archive/WEATHER_PROVIDER_REQUIREMENTS_2026-10-23.md). Next select
+`DEPENDENCY-REVIEW-02`, then `WEATHER-CONTRACT-01`. Yandex operational-retention interpretation is a
+publication review item under `WTHR-012`, not an adapter-development blocker.
+
+`REQ-HCHO-ASSESSMENT-01` is complete and archived in
+[`HCHO_ASSESSMENT_2026-09-25.md`](docs/archive/HCHO_ASSESSMENT_2026-09-25.md). Its target image has not been
+flashed; target observation is a separate owner-commanded step because the deliberate configuration-schema break
+requires clean project configuration and network setup.
+
+The weather slice order, dependencies, SRS mapping and observable acceptance are in
+[the provider contract note](docs/research/WEATHER_PROVIDER_CONTRACT.md). Activate only one bounded slice
+at a time; protocol admission and component assessment precede implementation. Exact per-provider live
+acceptance depends on owner-supplied credentials and target connectivity, not on host fixtures alone.
 
 ### SFA40-DRIVER-01 — target verified; soak pending
 
@@ -76,3 +90,13 @@ populated-bus evidence contract.
 
 A coding task is complete only when implementation, tests, requirement links, affected documentation,
 and `STATUS.md` agree. Passing compilation alone is insufficient. Unapproved assumptions remain blockers.
+
+## Task packet template
+
+When activating a slice, replace its queue state and add one bounded packet with:
+
+- ID, scope/non-goals, SRS IDs, dependencies and blocking questions.
+- Exact source/component assessment with `use`/`adapt`/`reject` before infrastructure code.
+- MCU cost estimate, ownership and affected contracts/files.
+- Observable acceptance, focused checks and required handoff gate.
+- Outcome, unresolved risks, evidence and exact next action; archive on completion.

@@ -4,6 +4,8 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [REQ-HCHO-ASSESSMENT-01](HCHO_ASSESSMENT_2026-09-25.md) | Added the bounded independent 30-minute HCHO Room-condition domain, generation-3 profile/configuration contract, mappings, and deterministic tests |
+| [REQ-NEW-METRIC-ASSESSMENT-01](REQ_NEW_METRIC_ASSESSMENT_2026-09-25.md) | Required an explicit Room-condition assessment disposition for every new human-relevant environmental capability and promoted HCHO assessment into a tracked blocked task |
 | [WEB-HISTORY-LAYOUT-STABILITY-01](WEB_HISTORY_LAYOUT_STABILITY_2026-09-24.md) | Kept chart geometry and scroll position stable while a newly selected full-day series loads and replaces the subdued previous chart |
 | [WEB-HISTORY-LAZY-01](WEB_HISTORY_LAZY_PACKET_2026-09-24.md) | Preserved the full 24-hour ring while transferring, caching, and rendering only a compact catalogue plus one lazily selected metric series |
 | WEB-PRESENTATION-LABEL-AUDIT-01 | Typed exhaustive Web labels for closed domain/API vocabularies, a guarded technical fallback, and target/browser verification without raw `pm2_5` presentation |

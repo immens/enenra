@@ -1067,7 +1067,7 @@ struct StationRuntime {
   core::CanonicalResult pressure{};
   core::CanonicalResult formaldehyde{};
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
-  std::array<core::Metric, 8> evaluator_inputs{};
+  std::array<core::Metric, 9> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
 #if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
   core::Metric last_logged_absolute_humidity{};
@@ -2364,6 +2364,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
   runtime.evaluator_inputs[5] = runtime.particulate[3].metric;
   runtime.evaluator_inputs[6] = runtime.voc_index.metric;
   runtime.evaluator_inputs[7] = runtime.nox_index.metric;
+  runtime.evaluator_inputs[8] = runtime.formaldehyde.metric;
   return runtime.evaluator_pipeline.evaluate(runtime.evaluator_inputs, now_ms);
 }
 
@@ -2754,6 +2755,8 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
                                                   core::CapabilityId::pm_mass_concentration_10),
       .nox_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::nox_index),
+      .formaldehyde_enabled =
+          capability_available(runtime.expected_capabilities, core::CapabilityId::formaldehyde),
       .voc_index_enabled =
           capability_available(runtime.expected_capabilities, core::CapabilityId::voc_index),
       .tvoc_enabled = capability_available(runtime.expected_capabilities,

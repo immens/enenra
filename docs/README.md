@@ -52,6 +52,8 @@ Choose a starting point by task.
 - [research/INDOOR_ENVIRONMENT_ASSESSMENT.md](research/INDOOR_ENVIRONMENT_ASSESSMENT.md) — non-normative
   review of indoor assessment models, formal named AQIs, WHO guideline comparisons, and the optional GO
   IAQS compatibility path.
+- [research/WEATHER_PROVIDER_CONTRACT.md](research/WEATHER_PROVIDER_CONTRACT.md) — dated provider evidence,
+  extension cases and implementation/acceptance mapping for `DEC-195`; the SRS owns product behavior.
 
 ## Current work and agent context
 

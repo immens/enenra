@@ -102,6 +102,8 @@ void format_message(std::array<char, Capacity>& message, const char* const forma
       return "DEHUMID";
     case core::ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
       return "NOX_VENT";
+    case core::ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows:
+      return "HCHO_VENT";
   }
   return "NONE";
 }
@@ -127,6 +129,8 @@ void format_message(std::array<char, Capacity>& message, const char* const forma
       return "Reduce humidity and check moisture sources.";
     case core::ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
       return "Reduce combustion sources; ventilate if outdoor conditions allow.";
+    case core::ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows:
+      return "Reduce formaldehyde sources; ventilate if outdoor conditions allow.";
   }
   return "No action needed.";
 }

@@ -409,6 +409,8 @@ void project_hardware(const core::StationSnapshot& snapshot, DisplayMainView& ou
       return "PM2.5 HIGH";
     case core::FactorId::pm10:
       return "PM10 HIGH";
+    case core::FactorId::formaldehyde:
+      return "FORMALDEHYDE HIGH";
     case core::FactorId::carbon_dioxide:
       return "CO2 HIGH";
     case core::FactorId::nox_index:

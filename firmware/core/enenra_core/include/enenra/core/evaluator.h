@@ -14,7 +14,7 @@
 namespace enenra::core {
 
 inline constexpr std::size_t kMaximumEvaluatorInputs = 16;
-inline constexpr std::size_t kMaximumEvaluatorOutputs = 8;
+inline constexpr std::size_t kMaximumEvaluatorOutputs = 9;
 inline constexpr std::size_t kMaximumEvaluators = 8;
 inline constexpr std::size_t kMaximumPipelineMetrics =
     static_cast<std::size_t>(CapabilityId::count);

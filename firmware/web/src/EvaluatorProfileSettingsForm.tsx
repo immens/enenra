@@ -21,13 +21,14 @@ interface EvaluatorProfileSettingsFormProps {
 }
 
 const factors: readonly AttentionFactor[] = [
-  'pm2_5', 'pm10', 'carbon_dioxide', 'nox_index', 'voc_index', 'tvoc', 'humidity_high', 'humidity_low',
-  'temperature_high', 'temperature_low',
+  'pm2_5', 'pm10', 'formaldehyde', 'carbon_dioxide', 'nox_index', 'voc_index', 'tvoc',
+  'humidity_high', 'humidity_low', 'temperature_high', 'temperature_low',
 ];
 
 const factoryActions: Record<AttentionFactor, Exclude<AttentionAction, 'none'>> = {
   pm2_5: 'reduce_particle_sources',
   pm10: 'reduce_particle_sources',
+  formaldehyde: 'reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows',
   carbon_dioxide: 'improve_ventilation_if_outdoor_air_allows',
   nox_index: 'reduce_combustion_sources_and_ventilate_if_outdoor_air_allows',
   voc_index: 'reduce_voc_sources_and_ventilate_if_outdoor_air_allows',
@@ -48,6 +49,7 @@ const cloneProfile = (profile: EvaluatorAttentionProfile): EvaluatorAttentionPro
   nox_index: [...profile.nox_index],
   pm2_5: [...profile.pm2_5],
   pm10: [...profile.pm10],
+  formaldehyde: [...profile.formaldehyde],
   temperature: [...profile.temperature],
   relative_humidity: [...profile.relative_humidity],
   recovery_margin: [...profile.recovery_margin],
@@ -64,11 +66,12 @@ const isProfile = (value: unknown): value is EvaluatorAttentionProfile => {
     Array.isArray(candidate.nox_index) && candidate.nox_index.length === 3 &&
     Array.isArray(candidate.pm2_5) && candidate.pm2_5.length === 3 &&
     Array.isArray(candidate.pm10) && candidate.pm10.length === 3 &&
+    Array.isArray(candidate.formaldehyde) && candidate.formaldehyde.length === 3 &&
     Array.isArray(candidate.temperature) && candidate.temperature.length === 6 &&
     Array.isArray(candidate.relative_humidity) && candidate.relative_humidity.length === 6 &&
-    Array.isArray(candidate.recovery_margin) && candidate.recovery_margin.length === 8 &&
-    Array.isArray(candidate.factor_order) && candidate.factor_order.length === 10 &&
-    Array.isArray(candidate.factor_actions) && candidate.factor_actions.length === 10;
+    Array.isArray(candidate.recovery_margin) && candidate.recovery_margin.length === 9 &&
+    Array.isArray(candidate.factor_order) && candidate.factor_order.length === 11 &&
+    Array.isArray(candidate.factor_actions) && candidate.factor_actions.length === 11;
 };
 
 const strictlyIncreasing = (values: readonly number[]) =>
@@ -83,11 +86,14 @@ const minimumGap = (values: readonly number[], includeZero: boolean) => {
 
 const validProfile = (profile: EvaluatorAttentionProfile) => {
   const increasingFamilies = [profile.carbon_dioxide, profile.tvoc, profile.pm2_5, profile.pm10,
-    profile.temperature, profile.relative_humidity, profile.voc_index, profile.nox_index];
+    profile.formaldehyde, profile.temperature, profile.relative_humidity, profile.voc_index,
+    profile.nox_index];
   if (!increasingFamilies.every(strictlyIncreasing)) return false;
-  if ([...profile.carbon_dioxide, ...profile.pm2_5, ...profile.pm10].some((value) => value < 0)) {
+  if ([...profile.carbon_dioxide, ...profile.pm2_5, ...profile.pm10, ...profile.formaldehyde]
+    .some((value) => value < 0)) {
     return false;
   }
+  if (profile.formaldehyde[2] > 2000) return false;
   if (profile.tvoc.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff_ffff)) {
     return false;
   }
@@ -99,14 +105,15 @@ const validProfile = (profile: EvaluatorAttentionProfile) => {
     .every((value) => Number.isInteger(value) && value >= 0 && value <= 3600)) return false;
   const maximumMargins = [
     minimumGap(profile.carbon_dioxide, true), minimumGap(profile.pm2_5, true),
-    minimumGap(profile.pm10, true), minimumGap(profile.tvoc, true),
-    minimumGap(profile.temperature, false), minimumGap(profile.relative_humidity, false),
-    minimumGap(profile.voc_index, true), minimumGap(profile.nox_index, true),
+    minimumGap(profile.pm10, true), minimumGap(profile.formaldehyde, true),
+    minimumGap(profile.tvoc, true), minimumGap(profile.temperature, false),
+    minimumGap(profile.relative_humidity, false), minimumGap(profile.voc_index, true),
+    minimumGap(profile.nox_index, true),
   ];
   if (!profile.recovery_margin.every((margin, index) =>
     Number.isFinite(margin) && margin >= 0 && margin < maximumMargins[index])) return false;
-  if (profile.recovery_margin[6] > profile.voc_index[0] - 1 ||
-    profile.recovery_margin[7] > profile.nox_index[0] - 1) return false;
+  if (profile.recovery_margin[7] > profile.voc_index[0] - 1 ||
+    profile.recovery_margin[8] > profile.nox_index[0] - 1) return false;
   if (new Set(profile.factor_order).size !== factors.length ||
     !factors.every((factor) => profile.factor_order.includes(factor))) return false;
   return factors.every((factor, index) => profile.factor_actions[index] === 'none' ||
@@ -129,6 +136,8 @@ function NumberFields({ title, labels, values, step, disabled, onValue }: Number
       ? 'grid-cols-2 sm:grid-cols-3'
       : values.length === 8
         ? 'grid-cols-2 sm:grid-cols-4'
+        : values.length === 9
+          ? 'grid-cols-2 sm:grid-cols-3'
         : 'grid-cols-1 sm:grid-cols-2';
   return <fieldset class="d-fieldset d-fieldset-border grid gap-3 p-4">
     <legend class="d-fieldset-legend">{title}</legend>
@@ -187,7 +196,8 @@ export function EvaluatorProfileSettingsForm({
   };
 
   const setThree = (
-    key: 'carbon_dioxide' | 'tvoc' | 'voc_index' | 'nox_index' | 'pm2_5' | 'pm10', index: number, value: number,
+    key: 'carbon_dioxide' | 'tvoc' | 'voc_index' | 'nox_index' | 'pm2_5' | 'pm10' | 'formaldehyde',
+    index: number, value: number,
   ) => {
     setDraft((current) => current === undefined ? current : {
       ...current, [key]: current[key].map((entry, entryIndex) =>
@@ -293,7 +303,8 @@ export function EvaluatorProfileSettingsForm({
   ];
   const marginLabels = [
     attentionFactorLabel('carbon_dioxide'), attentionFactorLabel('pm2_5'),
-    attentionFactorLabel('pm10'), attentionFactorLabel('tvoc'), 'Temperature', 'Humidity',
+    attentionFactorLabel('pm10'), attentionFactorLabel('formaldehyde'), attentionFactorLabel('tvoc'),
+    'Temperature', 'Humidity',
     `${attentionFactorLabel('voc_index')} · points`, `${attentionFactorLabel('nox_index')} · points`,
   ];
 
@@ -336,6 +347,10 @@ export function EvaluatorProfileSettingsForm({
         <NumberFields title={`${attentionFactorLabel('pm10')} · µg/m³`}
           labels={threeLabels} values={draft.pm10}
           step="0.1" disabled={disabled} onValue={(index, value) => setThree('pm10', index, value)} />
+        <NumberFields title={`${attentionFactorLabel('formaldehyde')} · ppb`}
+          labels={threeLabels} values={draft.formaldehyde}
+          step="1" disabled={disabled} onValue={(index, value) =>
+            setThree('formaldehyde', index, value)} />
         <NumberFields title="Temperature · °C" labels={directionalLabels} values={draft.temperature}
           step="0.1" disabled={disabled} onValue={(index, value) =>
             setRange('temperature', index, value)} />
@@ -376,6 +391,7 @@ export function EvaluatorProfileSettingsForm({
             }} />
         </label>
         </div>
+        <p>Formaldehyde always uses a fixed 30-minute rolling mean made from 30 bounded one-minute buckets.</p>
       </fieldset>
 
       <NumberFields title="Recovery margins" labels={marginLabels} values={draft.recovery_margin}
@@ -416,8 +432,9 @@ export function EvaluatorProfileSettingsForm({
 
       {!valid && <div class="d-alert d-alert-soft d-alert-error" role="alert">
         Keep every band strictly ordered and index thresholds within 1–499. Dwell must be within
-        0–3600 seconds. Recovery margins must be below the smallest adjacent band width; for indices,
-        Good upper minus its margin must remain at least 1.
+        0–3600 seconds. Formaldehyde thresholds must stay within 0–2000 ppb. Recovery margins must
+        be below the smallest adjacent band width; for indices, Good upper minus its margin must
+        remain at least 1.
       </div>}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
         <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}

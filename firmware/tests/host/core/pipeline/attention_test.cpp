@@ -86,6 +86,15 @@ using enenra::core::validate_attention_profile;
   return sample;
 }
 
+[[nodiscard]] AttentionInputs formaldehyde_inputs(
+    const float formaldehyde, const std::uint64_t timestamp = 0,
+    const MetricQuality quality = MetricQuality::valid,
+    const QualityReason reason = QualityReason::none) {
+  AttentionInputs sample = inputs(700.0F, 21.0F, 40.0F, timestamp);
+  sample.formaldehyde = value(CapabilityId::formaldehyde, formaldehyde, timestamp, quality, reason);
+  return sample;
+}
+
 TEST_CASE("attention evaluator classifies CO2 boundaries") {
   constexpr std::array<std::pair<float, ConditionLevel>, 8> cases{{
       {0.0F, ConditionLevel::good},
@@ -228,6 +237,127 @@ TEST_CASE("particulate evaluator preserves a current partial input") {
   CHECK_EQ(snapshot.primary_action, ActionId::reduce_particle_sources);
 }
 
+TEST_CASE("AQI-021 formaldehyde boundaries are provisional during the fixed window") {
+  constexpr std::array<std::pair<float, ConditionLevel>, 8> cases{{
+      {0.0F, ConditionLevel::good},
+      {40.0F, ConditionLevel::good},
+      {40.1F, ConditionLevel::fair},
+      {80.0F, ConditionLevel::fair},
+      {80.1F, ConditionLevel::poor},
+      {100.0F, ConditionLevel::poor},
+      {100.1F, ConditionLevel::very_poor},
+      {2'000.0F, ConditionLevel::very_poor},
+  }};
+  for (const auto& [formaldehyde, expected] : cases) {
+    AttentionEvaluator evaluator(
+        {.co2_enabled = false, .comfort_enabled = false, .formaldehyde_enabled = true});
+    const AttentionSnapshot snapshot = evaluator.evaluate(formaldehyde_inputs(formaldehyde), 0U);
+    CAPTURE(formaldehyde);
+    CHECK_EQ(snapshot.formaldehyde.level, expected);
+    CHECK_EQ(snapshot.formaldehyde.factor, FactorId::formaldehyde);
+    CHECK_EQ(snapshot.formaldehyde.quality, MetricQuality::degraded);
+    CHECK_EQ(snapshot.formaldehyde.reason, QualityReason::warming_window);
+  }
+}
+
+TEST_CASE("AQI-021 formaldehyde window becomes valid at 30 minutes and resets after a gap") {
+  AttentionEvaluator evaluator(
+      {.co2_enabled = false, .comfort_enabled = false, .formaldehyde_enabled = true});
+  AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0U; second <= 1'800U; ++second) {
+    if (second == 900U) {
+      continue;
+    }
+    const std::uint64_t timestamp = second * 1'000U;
+    snapshot = evaluator.evaluate(formaldehyde_inputs(35.0F, timestamp), timestamp);
+  }
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::good);
+  CHECK_EQ(snapshot.formaldehyde.quality, MetricQuality::valid);
+  CHECK_EQ(snapshot.formaldehyde.reason, QualityReason::none);
+
+  snapshot = evaluator.evaluate(formaldehyde_inputs(35.0F, 1'805'001U), 1'805'001U);
+  CHECK_EQ(snapshot.formaldehyde.quality, MetricQuality::degraded);
+  CHECK_EQ(snapshot.formaldehyde.reason, QualityReason::warming_window);
+}
+
+TEST_CASE("AQI-021 formaldehyde averages bucket means and ignores duplicate observations") {
+  AttentionEvaluator evaluator(
+      {.co2_enabled = false, .comfort_enabled = false, .formaldehyde_enabled = true});
+  AttentionProfile profile = kFactoryAttentionProfile;
+  profile.formaldehyde = {.good_upper = 20.0F, .fair_upper = 40.0F, .poor_upper = 60.0F};
+  profile.recovery_margin.formaldehyde = 0.0F;
+  profile.worsening_dwell_seconds = 0U;
+  profile.recovery_dwell_seconds = 0U;
+  evaluator.configure_profile(profile, 1U);
+
+  AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0U; second <= 1'800U; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    snapshot = evaluator.evaluate(formaldehyde_inputs(0.0F, timestamp), timestamp);
+    if (second >= 60U && second < 120U) {
+      static_cast<void>(evaluator.evaluate(formaldehyde_inputs(1'000.0F, timestamp), timestamp));
+      snapshot =
+          evaluator.evaluate(formaldehyde_inputs(1'000.0F, timestamp + 500U), timestamp + 500U);
+    }
+  }
+
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::good);
+  CHECK_EQ(snapshot.formaldehyde.quality, MetricQuality::valid);
+}
+
+TEST_CASE("AQI-021 formaldehyde recovery uses the ten ppb margin on its rolling mean") {
+  AttentionEvaluator evaluator(
+      {.co2_enabled = false, .comfort_enabled = false, .formaldehyde_enabled = true});
+  AttentionProfile profile = kFactoryAttentionProfile;
+  profile.worsening_dwell_seconds = 0U;
+  profile.recovery_dwell_seconds = 0U;
+  evaluator.configure_profile(profile, 1U);
+  AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0U; second <= 1'800U; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    snapshot = evaluator.evaluate(formaldehyde_inputs(101.0F, timestamp), timestamp);
+  }
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::very_poor);
+
+  for (std::uint64_t second = 1'801U; second <= 2'100U; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    snapshot = evaluator.evaluate(formaldehyde_inputs(89.0F, timestamp), timestamp);
+  }
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::very_poor);
+
+  for (std::uint64_t second = 2'101U; second <= 3'600U; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    snapshot = evaluator.evaluate(formaldehyde_inputs(89.0F, timestamp), timestamp);
+  }
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::poor);
+}
+
+TEST_CASE("AQI-021 formaldehyde quality and tie order propagate independently of level") {
+  AttentionEvaluator evaluator(
+      {.co2_enabled = true, .comfort_enabled = false, .formaldehyde_enabled = true});
+  AttentionSnapshot snapshot{};
+  for (std::uint64_t second = 0U; second <= 1'800U; ++second) {
+    const std::uint64_t timestamp = second * 1'000U;
+    AttentionInputs sample = formaldehyde_inputs(250.0F, timestamp, MetricQuality::degraded,
+                                                 QualityReason::accuracy_not_guaranteed);
+    sample.carbon_dioxide = value(CapabilityId::carbon_dioxide, 900.0F, timestamp);
+    snapshot = evaluator.evaluate(sample, timestamp);
+  }
+  CHECK_EQ(snapshot.formaldehyde.level, ConditionLevel::very_poor);
+  CHECK_EQ(snapshot.formaldehyde.quality, MetricQuality::degraded);
+  CHECK_EQ(snapshot.formaldehyde.reason, QualityReason::accuracy_not_guaranteed);
+  CHECK_EQ(snapshot.dominant_factor, FactorId::formaldehyde);
+  CHECK_EQ(snapshot.primary_action,
+           ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows);
+
+  evaluator.configure_profile(kFactoryAttentionProfile, 2U);
+  AttentionInputs tied = formaldehyde_inputs(50.0F, 0U);
+  tied.carbon_dioxide = value(CapabilityId::carbon_dioxide, 900.0F);
+  const AttentionSnapshot tie = evaluator.evaluate(tied, 0U);
+  CHECK_EQ(tie.overall.level, ConditionLevel::fair);
+  CHECK_EQ(tie.dominant_factor, FactorId::formaldehyde);
+}
+
 TEST_CASE("attention evaluator classifies comfort boundaries") {
   constexpr std::array<std::pair<float, ConditionLevel>, 12> temperature_cases{{
       {11.9F, ConditionLevel::very_poor},
@@ -334,16 +464,11 @@ TEST_CASE("attention evaluator consumes one validated custom profile generation"
   profile.carbon_dioxide = {.good_upper = 1'000.0F, .fair_upper = 1'200.0F, .poor_upper = 1'600.0F};
   profile.recovery_margin.carbon_dioxide = 25.0F;
   profile.worsening_dwell_seconds = 0U;
-  profile.factor_order = {FactorId::temperature_high,
-                          FactorId::pm2_5,
-                          FactorId::pm10,
-                          FactorId::carbon_dioxide,
-                          FactorId::tvoc,
-                          FactorId::humidity_high,
-                          FactorId::humidity_low,
-                          FactorId::temperature_low,
-                          FactorId::voc_index,
-                          FactorId::nox_index};
+  profile.factor_order = {
+      FactorId::temperature_high, FactorId::pm2_5,          FactorId::pm10,
+      FactorId::formaldehyde,     FactorId::carbon_dioxide, FactorId::tvoc,
+      FactorId::humidity_high,    FactorId::humidity_low,   FactorId::temperature_low,
+      FactorId::voc_index,        FactorId::nox_index};
   profile.factor_actions[attention_factor_index(FactorId::temperature_high)] = ActionId::none;
   CHECK_EQ(validate_attention_profile(profile), AttentionProfileStatus::ok);
   evaluator.configure_profile(profile, 9U);
@@ -561,15 +686,16 @@ TEST_CASE("attention evaluator reports partial input quality and actions") {
 TEST_CASE("attention evaluator emits the derived metric contract") {
   AttentionEvaluator evaluator;
   const auto snapshot = evaluator.evaluate(inputs(900.0F), 123);
-  CHECK_EQ(snapshot.derived_metrics.size(), 8);
-  if (snapshot.derived_metrics.size() != 8) {
+  CHECK_EQ(snapshot.derived_metrics.size(), 9);
+  if (snapshot.derived_metrics.size() != 9) {
     return;
   }
-  constexpr std::array<CapabilityId, 8> expected{
-      CapabilityId::co2_condition,     CapabilityId::particulate_condition,
-      CapabilityId::voc_condition,     CapabilityId::comfort_condition,
-      CapabilityId::overall_attention, CapabilityId::dominant_factor,
-      CapabilityId::primary_action,    CapabilityId::nox_condition,
+  constexpr std::array<CapabilityId, 9> expected{
+      CapabilityId::co2_condition,          CapabilityId::particulate_condition,
+      CapabilityId::voc_condition,          CapabilityId::comfort_condition,
+      CapabilityId::overall_attention,      CapabilityId::dominant_factor,
+      CapabilityId::primary_action,         CapabilityId::nox_condition,
+      CapabilityId::formaldehyde_condition,
   };
   for (std::size_t index = 0; index < expected.size(); ++index) {
     const Metric& metric = snapshot.derived_metrics[index];

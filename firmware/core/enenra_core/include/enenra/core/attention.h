@@ -31,6 +31,7 @@ struct AttentionInputs {
   Metric pm10{};
   Metric voc_index{.capability = CapabilityId::voc_index};
   Metric nox_index{.capability = CapabilityId::nox_index};
+  Metric formaldehyde{.capability = CapabilityId::formaldehyde};
 };
 
 struct AttentionDomains {
@@ -39,6 +40,7 @@ struct AttentionDomains {
   bool comfort_enabled{true};
   bool particulate_enabled{false};
   bool nox_enabled{false};
+  bool formaldehyde_enabled{false};
   /// Expected VOC contributor before the first current sample; supplied by accepted topology.
   bool voc_index_enabled{false};
   /// Accepted tVOC capability, independent of current data and expert factor participation.
@@ -51,6 +53,7 @@ struct AttentionSnapshot {
   ConditionResult particulate{};
   ConditionResult voc{};
   ConditionResult nox{};
+  ConditionResult formaldehyde{};
   ConditionResult comfort{};
   ConditionResult overall{};
   FactorId dominant_factor{FactorId::none};
@@ -61,7 +64,7 @@ struct AttentionSnapshot {
   std::uint16_t excluded_factor_mask{};
   std::uint8_t base_factory_version{kAttentionFactoryProfileVersion};
   bool profile_modified{};
-  BoundedVector<Metric, 8> derived_metrics{};
+  BoundedVector<Metric, kMaximumEvaluatorOutputs> derived_metrics{};
 };
 
 class AttentionEvaluator final : public IEvaluator {
@@ -146,11 +149,41 @@ class AttentionEvaluator final : public IEvaluator {
     bool has_sample_{};
   };
 
+  class FormaldehydeWindow {
+   public:
+    struct Result {
+      float mean{};
+      bool ready{};
+    };
+
+    [[nodiscard]] Result update(const Metric& metric) noexcept;
+    void reset() noexcept;
+
+   private:
+    struct Bucket {
+      float sum{};
+      std::uint16_t count{};
+    };
+
+    static constexpr std::size_t kBucketCount = 30;
+    static constexpr MonotonicTimeMs kWindowDurationMs =
+        static_cast<MonotonicTimeMs>(30U) * 60U * 1'000U;
+    std::array<Bucket, kBucketCount> buckets_{};
+    float bucket_mean_sum_{};
+    MonotonicTimeMs last_minute_{};
+    MonotonicTimeMs last_sample_timestamp_ms_{};
+    MonotonicTimeMs window_started_at_ms_{};
+    std::uint16_t populated_bucket_count_{};
+    bool has_sample_{};
+  };
+
   [[nodiscard]] static ConditionResult non_current_result(HysteresisTracker& tracker,
                                                           const Metric& metric,
                                                           CapabilityId contributor) noexcept;
   void evaluate_in_place(const AttentionInputs& inputs, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_co2(const Metric& metric, MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] ConditionResult evaluate_formaldehyde(const Metric& metric,
+                                                      MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_voc(const AttentionInputs& inputs,
                                              MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_unsigned_gas(const Metric& metric, CapabilityId capability,
@@ -179,6 +212,7 @@ class AttentionEvaluator final : public IEvaluator {
   HysteresisTracker pm10_tracker_{};
   HysteresisTracker voc_tracker_{};
   HysteresisTracker nox_tracker_{};
+  HysteresisTracker formaldehyde_tracker_{};
   CapabilityId selected_voc_capability_{domains_.voc_index_enabled
                                             ? CapabilityId::voc_index
                                             : CapabilityId::total_volatile_organic_compounds};
@@ -186,6 +220,7 @@ class AttentionEvaluator final : public IEvaluator {
   HysteresisTracker humidity_tracker_{};
   ParticulateWindow pm2_5_window_{};
   ParticulateWindow pm10_window_{};
+  FormaldehydeWindow formaldehyde_window_{};
   AttentionSnapshot last_snapshot_{};
 };
 

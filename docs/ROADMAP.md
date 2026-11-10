@@ -16,6 +16,10 @@ connected diagnostics/security, and shared configuration ownership were promoted
 `DEC-109` through `DEC-111`. Their unresolved implementation choices now live in
 `OPEN_QUESTIONS.md`, not in this roadmap.
 
+`DEC-195` promotes selectable Open-Meteo, WeatherAPI.com and Yandex Weather adapters into the current
+iteration. Other providers are contract-extension reference cases, not additional committed adapters;
+see [the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md) and the implementation queue.
+
 `DEC-146` later fixed the base always-powered MQTT state/availability publication model. Home Assistant
 Discovery remains deferred here; it is not implied by the accepted raw MQTT topics or by future compatibility.
 
@@ -82,9 +86,10 @@ evaluation register, not a production BOM, promised support matrix, or accepted 
 - **VEML7700** — connected candidate local-system ambient-light peripheral for display/night behavior. It
   remains outside environmental inventory, canonical metrics, and assessment; implementation requires an
   explicit automatic-brightness policy and populated-I2C1 evidence.
-- **SFA30 and formaldehyde assessment** — SFA40 measurement is promoted by `SFA4X-001`–`SFA4X-005`;
-  a distinct SFA30 protocol and any HCHO assessment thresholds/advice still require separate evidence
-  and acceptance. HCHO is never a generic VOC or whole-room safety claim.
+- **SFA30** — SFA40 measurement is promoted by `SFA4X-001`–`SFA4X-005`; a distinct SFA30 protocol still
+  requires separate evidence and acceptance. HCHO assessment is no longer roadmap scope: `DEC-194` and
+  `AQI-021` own its versioned profile. HCHO is never a generic VOC or whole-room
+  safety claim.
 - **SCD43** — compact true-CO2 alternative to the maintained SCD30/SCD41 families, subject to the same
   positive identification, lifecycle, compensation, placement, and assembled-accuracy review.
 - **SEN5x, especially SEN55, and SVM41** — integrated particulate/VOC/NOx/environment candidates. A
