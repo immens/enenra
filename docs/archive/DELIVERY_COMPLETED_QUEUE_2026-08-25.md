@@ -4,6 +4,7 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [DEPENDENCY-TZDATA-01](../audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md) | Verified and regenerated IANA 2026f, preserved all zone identifiers, and documented the Havana POSIX projection limit |
 | [WEATHER-YANDEX-01](WEATHER_YANDEX_2026-11-10.md) | Personal Smart Home GraphQL adapter, hourly attempt floor, authenticated capture decode and common Web source format |
 | [WEATHER-WEATHERAPI-01](WEATHER_WEATHERAPI_2026-11-10.md) | WeatherAPI.com free-profile admission, scoped query key, native forecast periods, retention, quota and local attribution |
 | [WEATHER-SELECTION-01](WEATHER_SELECTION_2026-11-10.md) | Shared protocol and HTTPS worker, scoped write-only keys, committed provider selection, and generation-safe switching |

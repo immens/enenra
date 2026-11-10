@@ -14,15 +14,15 @@ import tempfile
 import urllib.request
 
 
-TZDB_VERSION = "2026c"
+TZDB_VERSION = "2026f"
 ARCHIVES = {
     "tzdata": (
         f"https://data.iana.org/time-zones/releases/tzdata{TZDB_VERSION}.tar.gz",
-        "e4a178a4477f3d0ea77cc31828ff72aa38feff8d61aa13e7e99e142e9d902be4",
+        "01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d",
     ),
     "tzcode": (
         f"https://data.iana.org/time-zones/releases/tzcode{TZDB_VERSION}.tar.gz",
-        "b1cffc3ace4c4c7cd0efba2f7add86ec3d0b79da48bcf03582671fd3c8feace8",
+        "5a18da01393679ef2559214dc687563f7f3d05691f6f58b7fbc0166f3e796cd6",
     ),
 }
 ZONE_SOURCES = (

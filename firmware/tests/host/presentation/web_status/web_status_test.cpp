@@ -720,7 +720,7 @@ TEST_CASE("system time JSON keeps UTC authority distinct from local projection")
   CHECK_EQ(web::stream_system_time_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"validity\":\"valid\",\"source\":\"sntp\"") != std::string::npos);
   CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\"") != std::string::npos);
-  CHECK(capture.body.find("\"catalog_version\":\"2026c\"") != std::string::npos);
+  CHECK(capture.body.find("\"catalog_version\":\"2026f\"") != std::string::npos);
   CHECK(capture.body.find("\"utc_unix_seconds\":1700000004") != std::string::npos);
   CHECK(capture.body.find("\"result\":\"success\",\"source\":\"sntp\"") != std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
@@ -730,7 +730,7 @@ TEST_CASE("time-zone catalogue JSON streams every sorted name and bounds sink fa
   Capture capture;
   CHECK_EQ(web::stream_time_zone_catalog_json(sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.starts_with(
-      "{\"catalog_version\":\"2026c\",\"count\":597,\"zones\":[\"Africa/Abidjan\""));
+      "{\"catalog_version\":\"2026f\",\"count\":597,\"zones\":[\"Africa/Abidjan\""));
   CHECK(capture.body.find("\"Etc/UTC\"") != std::string::npos);
   CHECK(capture.body.find("\"Europe/Moscow\"") != std::string::npos);
   CHECK(capture.body.ends_with("\"Zulu\"]}"));

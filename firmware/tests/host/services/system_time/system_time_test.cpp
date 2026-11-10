@@ -38,7 +38,7 @@ class FakePlatform final : public enenra::time::IWallClockPlatform {
 
 TEST_CASE("pinned catalogue resolves canonical names and backward aliases") {
   using enenra::time::lookup_time_zone;
-  CHECK_EQ(enenra::time::time_zone_catalog_version(), "2026c");
+  CHECK_EQ(enenra::time::time_zone_catalog_version(), "2026f");
   CHECK_EQ(enenra::time::time_zone_catalog_size(), 597U);
   CHECK_EQ(enenra::time::time_zone_catalog_name(0U), "Africa/Abidjan");
   CHECK_EQ(enenra::time::time_zone_catalog_name(596U), "Zulu");
@@ -47,6 +47,10 @@ TEST_CASE("pinned catalogue resolves canonical names and backward aliases") {
   CHECK_EQ(lookup_time_zone("Europe/Moscow").posix_rule, "MSK-3");
   CHECK_EQ(lookup_time_zone("W-SU").posix_rule, "MSK-3");
   CHECK_EQ(lookup_time_zone("America/New_York").posix_rule, "EST5EDT,M3.2.0,M11.1.0");
+  CHECK_EQ(lookup_time_zone("America/Inuvik").posix_rule, "CST6");
+  CHECK_EQ(lookup_time_zone("America/Rainy_River").posix_rule, "EST5");
+  CHECK_EQ(lookup_time_zone("America/Winnipeg").posix_rule, "EST5");
+  CHECK_EQ(lookup_time_zone("Canada/Central").posix_rule, "EST5");
   CHECK_FALSE(lookup_time_zone("Europe/Unknown").found);
 }
 

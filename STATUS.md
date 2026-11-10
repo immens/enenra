@@ -4,7 +4,7 @@ Last updated: 2026-11-10
 
 Stage: phase 7 implementation
 
-Next: `DEPENDENCY-TZDATA-01`. mDNS and weather await target verification.
+Next: owner-authorized connected target verification.
 
 ## Current result
 
@@ -17,6 +17,9 @@ Next: `DEPENDENCY-TZDATA-01`. mDNS and weather await target verification.
   [Web patch evidence](docs/audits/WEB_DEPENDENCY_PATCH_2026-11-10.md).
 - mDNS 1.15.1 provides hostname response with console and continuous browse disabled.
   [mDNS update](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md).
+- IANA 2026f keeps all 597 accepted names and refreshes four Canadian POSIX rules.
+  Havana's one-off winter change is outside the recurring POSIX footer's representation.
+  [Catalogue evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md).
 - `DEC-194`/`AQI-021` implement the fixed 30-minute HCHO Room-condition domain. The current
   configuration schema is 10 and requires clean project configuration on first target use.
   [HCHO implementation](docs/archive/HCHO_ASSESSMENT_2026-09-25.md).
@@ -34,7 +37,8 @@ Next: `DEPENDENCY-TZDATA-01`. mDNS and weather await target verification.
 
 ## Validation
 
-- mDNS full gate passed with fresh profile evidence. Ordinary image 1,835,264 bytes (−4,736).
+- IANA 2026f full gate passed. Ordinary image remains 1,835,264 bytes.
+- mDNS full gate passed with fresh profile evidence. The ordinary image decreased by 4,736 bytes.
   STA/AP discovery, reconnect and heap headroom await target checks.
 - Common host conformance and `./tools/check.sh full` passed for Open-Meteo, WeatherAPI.com and Yandex.
   [Conformance evidence and target procedure](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
@@ -45,8 +49,8 @@ Next: `DEPENDENCY-TZDATA-01`. mDNS and weather await target verification.
 
 ## Exact next action
 
-Refresh the pinned time-zone catalogue with `DEPENDENCY-TZDATA-01`. After owner-authorized deployment,
-verify mDNS on STA/AP and after reconnect, all three weather providers, and worker and heap headroom.
+After owner-authorized deployment, verify mDNS on STA/AP and after reconnect, catalogue version
+in the Web API, all three weather providers, and worker and heap headroom.
 
 Deployment of schema 10 requires clean project configuration and restored network/inventory state.
 Also observe the HCHO transition from `degraded/warming_window` to a ready result after 30 minutes.

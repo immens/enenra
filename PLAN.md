@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-10
 
-Plan status: `DEPENDENCY-TZDATA-01` is next.
+Plan status: mDNS and weather are ready for owner-authorized target checks.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -27,7 +27,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 |---|---|---|---|
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `host verified; target pending` | Common host checks passed. Record authenticated target behavior and resource high-water marks |
 | DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `build verified; target pending` | mDNS 1.15.1 linked. Check STA/AP discovery, reconnect and heap headroom |
-| DEPENDENCY-TZDATA-01 | P2 civil-time data | `next: before connected acceptance` | Regenerate the pinned catalogue from IANA 2026f and verify changed rule outputs |
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
@@ -49,9 +48,10 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-Start `DEPENDENCY-TZDATA-01` with the pinned IANA 2026f source and changed-rule verification. Record mDNS
-and weather target evidence after the time-zone update and owner-authorized deployment.
+After owner-authorized deployment, verify mDNS discovery and reconnect, time-zone catalogue
+version, live weather providers, and target resource headroom.
 [mDNS evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md),
+[time-zone evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md),
 [weather evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
 
 ### FINAL-DISPLAY-UI-01 — paused packet

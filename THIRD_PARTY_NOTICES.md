@@ -17,12 +17,12 @@ license terms govern each item. See the [project license](README.md#license) for
   [upstream ESP-IDF 6.0.3 license file](https://github.com/espressif/esp-idf/blob/v6.0.3/LICENSE) and the
   license metadata/notices accompanying the installed SDK and its components.
 
-## IANA Time Zone Database 2026c
+## IANA Time Zone Database 2026f
 
 - **Use:** authoritative build-time source for the checked-in IANA-name/POSIX-rule snapshot compiled
   into the system-time catalogue; `tzcode` is used only by the explicit updater and is not shipped.
-- **Source:** <https://data.iana.org/time-zones/releases/> (`tzdata2026c.tar.gz` and
-  `tzcode2026c.tar.gz`).
+- **Source:** <https://www.iana.org/time-zones/releases/2026f> (`tzdata2026f.tar.gz` and
+  `tzcode2026f.tar.gz`).
 - **Pin and integrity:** exact URLs and SHA-256 values are recorded in
   `tools/update-time-zones.py` and `firmware/services/system_time/data/iana_posix_tz.csv`.
 - **Location:** the reviewed CSV is retained in the repository; generated C++ is build output.

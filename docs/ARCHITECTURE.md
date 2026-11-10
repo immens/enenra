@@ -177,13 +177,14 @@ configuration.
 
 ESP-IDF/newlib accepts POSIX `TZ` rules through the platform time facilities, while Open-Meteo Geocoding
 returns IANA identifiers. The ordinary `system.time_zone` setting stores one exact name from the
-build-pinned IANA 2026c catalogue, defaults to `Etc/UTC`, and never stores the derived POSIX rule. An
+build-pinned IANA catalogue, defaults to `Etc/UTC`, and stores the name as the source of civil-time policy. An
 explicit networked dependency update downloads the official hashed IANA release archives and regenerates a
 reviewable CSV snapshot. Every normal build deterministically compiles that snapshot into one deduplicated
 const name/rule catalogue; it performs no network access, includes backward aliases, and uses binary lookup
 only when configuration is applied. The target adapter copies the selected rule into bounded temporary
-storage before calling `setenv("TZ", ...)` and `tzset()`. Presentation, weather, and RTC code therefore
-consume the common service and cannot grow their own conversion table.
+storage before calling `setenv("TZ", ...)` and `tzset()`. The POSIX footer represents recurring rules.
+Historical and one-off transitions live in the complete TZif. Web formats UTC with the selected
+IANA name through the browser's `Intl.DateTimeFormat`, whose time-zone data is supplied by the client.
 
 Configuration initialization applies the time zone before network startup. During active development, the
 configuration codec accepts only the current schema. Any other version is reported as incompatible and

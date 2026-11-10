@@ -388,8 +388,8 @@ measured decision, hash/license review, and the full repository gate.
 - Optional wall-clock/UTC metadata is separate and shall not alter monotonic age when time synchronization corrects the clock.
 - A metric may be locally useful before wall-clock synchronization.
 - `system_time` owns one 65-byte active IANA name and no task, timer, recurring object, allocation, or
-  runtime file access. The pinned 2026c snapshot has 597 names and 93 unique POSIX rules; generated
-  deduplicated const pools plus 16-bit offsets estimate about 12.8 KiB flash and zero persistent RAM.
+  runtime file access. The pinned 2026f snapshot has 597 names and 93 unique POSIX rules. Generated
+  deduplicated const pools plus 16-bit offsets occupy about 12.5 KiB flash and zero persistent RAM.
   Lookup is binary and occurs only at initialization or an explicit configuration transaction.
 - The official IANA archives, URLs, and SHA-256 values are pinned by `tools/update-time-zones.py`. That
   explicit networked maintenance command regenerates the reviewed CSV; ordinary offline builds run only
