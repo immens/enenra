@@ -335,15 +335,18 @@ measured decision, hash/license review, and the full repository gate.
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
   descriptor and one byte, system time contributes one descriptor and 64 bytes, system location contributes
-  three descriptors and 104 bytes, and weather contributes two descriptors and two bytes. The current
-  capacity remains 11 descriptors and 1,051 value bytes. The codec accepts exactly the current schema and
+  three descriptors and 104 bytes, and weather contributes five descriptors and 515 bytes. The current
+  capacity is 21 descriptors and 2,387 value bytes. The generic Web mutation body excludes the
+  four Wi-Fi descriptors and their value capacity because they have separate routes. The codec accepts
+  exactly the current schema and
   reports every other version as incompatible. One NVS blob and `nvs_commit` provide the storage-level old-or-new
   record guarantee; this domain does not copy the inventory A/B layout. Missing configuration is initialized
   once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
   validated safe defaults while reporting a storage fault and is never silently erased; development
   hardware requires an explicit project-configuration erase/reinitialization after an incompatible change.
   A live update validates and applies a complete candidate before writing it; a failed write reapplies the
-  prior active generation. Configuration writes occur only on first initialization or an explicit accepted
+  prior active generation. Weather consumes committed settings so a failed write leaves its active
+  acquisition and cache intact. Configuration writes occur only on first initialization or an explicit accepted
   change. Secret client reads expose only configured/unconfigured state; internal decoding uses caller-owned
   fixed storage. Until a release compatibility baseline is explicitly accepted, deliberate development-schema
   changes use a direct schema bump plus explicit project-data reinitialization; do not add aliases, fallback reads,
@@ -585,8 +588,9 @@ measured decision, hash/license review, and the full repository gate.
   because they would create a second JSON ownership model without improving the existing allocation-free,
   exact, host-testable reader/writer pair. Project code therefore owns only the fixed provider URL/payload
   mapping, typed result policy, and non-owning adapter; ESP-IDF owns socket/TLS/client allocations. The
-  8 KiB response scratch, 24-hour cache, and provider result scratch are statically placed in PSRAM, while
-  control state and Web snapshot copies remain internal. The worker adds a 6,144-byte internal static stack and
+  4 KiB response scratch, fixed current/six-record forecast cache, provider result scratch and Web publication/
+  request snapshot storage are placed in PSRAM. Station control and its publication scratch remain internal.
+  The worker adds a 6,144-byte internal static stack and
   less than 1 KiB of static RTOS/control storage; it adds no project heap allocation and no idle polling.
 - Clang-Tidy uses one non-product maximal source profile: it selects the HMAC-backed project-NVS path and
   `all` project diagnostics while retaining the mandatory product graph. Diagnostic compile definitions

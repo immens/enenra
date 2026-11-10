@@ -15,6 +15,8 @@
 #include "enenra/network/network_configuration.h"
 #include "enenra/presentation/rgb_status.h"
 #include "enenra/time/time_configuration.h"
+#include "enenra/weather/forecast_protocol.h"
+#include "enenra/weather/open_meteo_codec.h"
 #include "enenra/weather/weather_configuration.h"
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
@@ -413,6 +415,12 @@ struct ConfigurationHarness {
       case core::SettingId::mqtt_password:
         value = text_bytes(mqtt_password);
         break;
+      case core::SettingId::weather_weatherapi_api_key:
+        value = text_bytes("weatherapi-fixture-secret");
+        break;
+      case core::SettingId::weather_yandex_api_key:
+        value = text_bytes("yandex-fixture-secret");
+        break;
       case core::SettingId::indicator_brightness_level:
       case core::SettingId::system_time_zone:
       case core::SettingId::system_location_latitude:
@@ -420,6 +428,7 @@ struct ConfigurationHarness {
       case core::SettingId::system_location_label:
       case core::SettingId::weather_enabled:
       case core::SettingId::weather_refresh_interval:
+      case core::SettingId::weather_provider:
       case core::SettingId::mqtt_enabled:
       case core::SettingId::mqtt_broker_host:
       case core::SettingId::mqtt_broker_port:
@@ -925,6 +934,18 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK(capture.body.find(std::string{"\"active\":"} + std::string{kFactoryAttentionProfileJson}) !=
         std::string::npos);
   CHECK(capture.body.find("\"key\":\"weather.enabled\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"weather.provider\"") != std::string::npos);
+  for (const auto key : {"weather.weatherapi.api_key", "weather.yandex.api_key"}) {
+    const auto start = capture.body.find(std::string{"\"key\":\""} + key + "\"");
+    CHECK(start != std::string::npos);
+    if (start != std::string::npos) {
+      const auto descriptor = capture.body.substr(start, capture.body.find('}', start) - start);
+      CHECK(descriptor.find("\"active\":null,\"default\":null,\"configured\":true") !=
+            std::string::npos);
+    }
+  }
+  CHECK(capture.body.find("weatherapi-fixture-secret") == std::string::npos);
+  CHECK(capture.body.find("yandex-fixture-secret") == std::string::npos);
   CHECK(capture.body.find("Home \\\"Lab\\\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"network.station.passphrase\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"mqtt.password\"") != std::string::npos);
@@ -1012,6 +1033,26 @@ TEST_CASE("configuration mutation accepts the write-only MQTT secret without ret
   CHECK(password != nullptr);
   if (password != nullptr) {
     CHECK_EQ(decoded_text(parsed.updates.value(*password)), "broker-secret");
+  }
+}
+
+TEST_CASE("WTHR-018 PATCH accepts a staged provider and two bounded write-only credentials") {
+  core::ConfigurationRegistry registry;
+  CHECK(register_complete_configuration(registry));
+  const std::string key(weather::kMaximumWeatherKeyBytes, '~');
+  std::string body = R"({"expected_revision":7,"client_request_id":309,"updates":{)"
+                     R"("weather.provider":"yandex","weather.enabled":false,)"
+                     R"("weather.weatherapi.api_key":")" +
+                     key + R"(","weather.yandex.api_key":")" + key + "\"}}";
+  web::ParsedConfigurationMutationRequest parsed{};
+  CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
+           web::ConfigurationMutationParseStatus::ok);
+  CHECK_EQ(parsed.updates.entries.size(), 4U);
+  for (const auto& entry : parsed.updates.entries.values()) {
+    if (entry.id == core::SettingId::weather_weatherapi_api_key ||
+        entry.id == core::SettingId::weather_yandex_api_key) {
+      CHECK_EQ(decoded_text(parsed.updates.value(entry)), key);
+    }
   }
 }
 
@@ -2295,7 +2336,9 @@ TEST_CASE("significant diagnostic event serialization rejects an expired snapsho
 }
 
 TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data") {
+  using weather::WeatherField;
   weather::WeatherSnapshot snapshot{};
+  snapshot.profile = &weather::kOpenMeteoProfile;
   snapshot.state = weather::WeatherServiceState::ready;
   snapshot.last_result = weather::ProviderResultStatus::success;
   snapshot.current_freshness = weather::WeatherFreshness::fresh;
@@ -2310,32 +2353,53 @@ TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data")
   CHECK(snapshot.location_label.assign("Moscow"));
   CHECK(snapshot.time_zone.assign("Europe/Moscow"));
   snapshot.refresh_interval = weather::RefreshInterval::minutes_30;
-  snapshot.data.current_present = true;
   snapshot.data.current.utc_unix_seconds = 1'800'000'000;
+  snapshot.data.current.origin = weather::WeatherOrigin::model;
+  snapshot.data.current.fields = weather::field_bit(WeatherField::air_temperature) |
+                                 weather::field_bit(WeatherField::dew_point) |
+                                 weather::field_bit(WeatherField::wind_direction) |
+                                 weather::field_bit(WeatherField::wind_gusts) |
+                                 weather::field_bit(WeatherField::visibility);
   snapshot.data.current.air_temperature_c = 20.5F;
   snapshot.data.current.dew_point_c = 11.25F;
   snapshot.data.current.wind_direction_degrees = 275.0F;
   snapshot.data.current.wind_gusts_kmh = 22.8F;
   snapshot.data.current.visibility_m = 18'400.0F;
-  snapshot.data.hourly_count = 1U;
-  snapshot.data.hourly[0] = {.utc_unix_seconds = 1'800'003'600,
-                             .air_temperature_c = 21.0F,
-                             .precipitation_mm = 0.1F,
-                             .weather_code = 3U,
-                             .precipitation_probability_percent = 10U};
+  snapshot.data.forecast_start_utc_seconds = 1'800'003'600;
+  snapshot.data.forecast_count = 1U;
+  snapshot.data.forecast[0] = {
+      .utc_unix_seconds = 1'800'003'600,
+      .period = {1'800'000'000, 1'800'003'600},
+      .air_temperature_c = 21.0F,
+      .resolution_seconds = 3'600U,
+      .fields = weather::field_bit(WeatherField::air_temperature) |
+                weather::field_bit(WeatherField::condition) |
+                weather::field_bit(WeatherField::any_probability),
+      .condition = weather::WeatherCondition::overcast,
+      .origin = weather::WeatherOrigin::model,
+      .any_probability_percent = 0U,
+  };
   Capture capture;
   CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"attribution_url\":\"https://open-meteo.com/\"") != std::string::npos);
+  CHECK(capture.body.find("\"usage_notice\":null") != std::string::npos);
   CHECK(capture.body.find("\"latitude\":-0.500000") != std::string::npos);
   CHECK(capture.body.find("\"time_zone\":\"Europe/Moscow\"") != std::string::npos);
   CHECK(capture.body.find("\"refresh_interval\":\"30_minutes\"") != std::string::npos);
   CHECK(capture.body.find("\"current\":{\"freshness\":\"fresh\"") != std::string::npos);
+  CHECK(capture.body.find("\"relative_humidity_percent\":null") != std::string::npos);
   CHECK(capture.body.find("\"dew_point_c\":11.25") != std::string::npos);
   CHECK(capture.body.find("\"wind_direction_degrees\":275") != std::string::npos);
   CHECK(capture.body.find("\"wind_gusts_kmh\":") != std::string::npos);
   CHECK(capture.body.find("\"visibility_m\":18400") != std::string::npos);
   CHECK(capture.body.find("\"forecast\":{\"freshness\":\"stale\"") != std::string::npos);
-  CHECK(capture.body.find("\"hourly\":[{") != std::string::npos);
+  CHECK(capture.body.find("\"records\":[{") != std::string::npos);
+  CHECK(capture.body.find("\"condition\":\"overcast\"") != std::string::npos);
+  CHECK(capture.body.find("\"start_utc_seconds\":1800000000") != std::string::npos);
+  CHECK(capture.body.find("\"any_probability_percent\":0") != std::string::npos);
+  CHECK(capture.body.find("\"rain_probability_percent\":null") != std::string::npos);
+  CHECK(capture.body.find("\"snow_probability_percent\":null") != std::string::npos);
+  CHECK(capture.body.find("\"weather_code\"") == std::string::npos);
   CHECK(capture.body.find("\"today\"") == std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
@@ -2345,19 +2409,49 @@ TEST_CASE("weather JSON hides expired numeric data") {
   snapshot.state = weather::WeatherServiceState::provider_failed;
   snapshot.current_freshness = weather::WeatherFreshness::expired;
   snapshot.forecast_freshness = weather::WeatherFreshness::expired;
-  snapshot.data.current_present = true;
+  snapshot.data.current.fields = weather::field_bit(weather::WeatherField::air_temperature);
   snapshot.data.current.air_temperature_c = 99.0F;
   snapshot.data.current.dew_point_c = 98.0F;
-  snapshot.data.hourly_count = 1U;
-  snapshot.data.hourly[0].air_temperature_c = 99.0F;
+  snapshot.data.forecast_count = 1U;
+  snapshot.data.forecast[0].air_temperature_c = 99.0F;
 
   Capture capture;
   CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"air_temperature_c\":null") != std::string::npos);
   CHECK(capture.body.find("\"dew_point_c\":null") != std::string::npos);
-  CHECK(capture.body.find("\"hourly\":[]") != std::string::npos);
+  CHECK(capture.body.find("\"records\":[]") != std::string::npos);
   CHECK(capture.body.find("\"today\"") == std::string::npos);
   CHECK(capture.body.find("99") == std::string::npos);
+}
+
+TEST_CASE("WTHR-016 weather JSON does not derive total precipitation probability") {
+  weather::WeatherSnapshot snapshot{};
+  const auto* protocol = weather::find_weather_protocol(weather::ProviderId::weatherapi);
+  CHECK(protocol != nullptr);
+  if (protocol == nullptr) return;
+  snapshot.provider_id = weather::ProviderId::weatherapi;
+  snapshot.profile = &protocol->profile();
+  snapshot.forecast_freshness = weather::WeatherFreshness::fresh;
+  snapshot.data.forecast_count = 1U;
+  snapshot.data.forecast[0] = {
+      .utc_unix_seconds = 1'800'010'800,
+      .period = {1'800'000'000, 1'800'010'800},
+      .resolution_seconds = 10'800U,
+      .fields = weather::field_bit(weather::WeatherField::rain_probability) |
+                weather::field_bit(weather::WeatherField::snow_probability),
+      .rain_probability_percent = 25U,
+      .snow_probability_percent = 30U,
+  };
+  Capture capture;
+  CHECK_EQ(web::stream_weather_json(snapshot, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"id\":\"weatherapi\",\"name\":\"WeatherAPI.com\",\"available\":true") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"usage_notice\":\"Weather is for general information.") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"resolution_seconds\":10800") != std::string::npos);
+  CHECK(capture.body.find("\"any_probability_percent\":null") != std::string::npos);
+  CHECK(capture.body.find("\"rain_probability_percent\":25") != std::string::npos);
+  CHECK(capture.body.find("\"snow_probability_percent\":30") != std::string::npos);
 }
 
 TEST_CASE("manual time request parser accepts exact bounded UTC and rejects schema errors") {

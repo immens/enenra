@@ -289,8 +289,10 @@ NetworkConfigurationStatus validate_station_network_configuration(
 
 core::ConfigurationRegistryStatus register_network_configuration(
     core::ConfigurationRegistry& registry) noexcept {
-  for (const core::SettingDescriptor* const descriptor : std::array{
-           &kSsidDescriptor, &kPassphraseDescriptor, &kHiddenDescriptor, &kProfileDescriptor}) {
+  constexpr std::array descriptors{&kSsidDescriptor, &kPassphraseDescriptor, &kHiddenDescriptor,
+                                   &kProfileDescriptor};
+  static_assert(descriptors.size() == kNetworkConfigurationSettingCount);
+  for (const auto* descriptor : descriptors) {
     const core::ConfigurationRegistryStatus status = registry.register_setting(*descriptor);
     if (status != core::ConfigurationRegistryStatus::ok) {
       return status;

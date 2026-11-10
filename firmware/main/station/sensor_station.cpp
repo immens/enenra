@@ -44,10 +44,10 @@
 #include "platform/configuration_nvs.h"
 #include "platform/display/waveshare_29318_display.h"
 #include "platform/esp_i2c_bus.h"
+#include "platform/esp_weather_provider.h"
 #include "platform/inventory_nvs.h"
 #include "platform/mqtt_adapter/esp_mqtt_platform.h"
 #include "platform/network/esp_wifi_platform.h"
-#include "platform/open_meteo_provider.h"
 #include "platform/owner_credential_nvs.h"
 #include "platform/owner_password_crypto.h"
 #include "platform/posix_wall_clock_platform.h"
@@ -121,7 +121,7 @@ constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
 
 EXT_RAM_BSS_ATTR history::TrendHistoryStorage trend_history_storage;
 EXT_RAM_BSS_ATTR weather::WeatherStorage weather_storage;
-EXT_RAM_BSS_ATTR OpenMeteoProviderStorage open_meteo_provider_storage;
+EXT_RAM_BSS_ATTR WeatherTransportStorage weather_transport_storage;
 EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_payload_storage;
 EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_transport_payload_storage;
 
@@ -136,7 +136,7 @@ enum class BulkStorageStatus : std::uint8_t {
     return BulkStorageStatus::psram_unavailable;
   }
   return esp_ptr_external_ram(&trend_history_storage) && esp_ptr_external_ram(&weather_storage) &&
-                 esp_ptr_external_ram(&open_meteo_provider_storage) &&
+                 esp_ptr_external_ram(&weather_transport_storage) &&
                  esp_ptr_external_ram(&mqtt_payload_storage) &&
                  esp_ptr_external_ram(&mqtt_transport_payload_storage)
              ? BulkStorageStatus::ready
@@ -919,12 +919,10 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
   StationConfigurationApplier(presentation::RgbStatusOutput& output,
                               time::WallClockService& wall_clock,
-                              weather::WeatherService& weather_service,
                               mqtt::MqttTelemetry& mqtt_telemetry,
                               core::AttentionEvaluator& attention_evaluator) noexcept
       : output_(&output),
         wall_clock_(&wall_clock),
-        weather_service_(&weather_service),
         mqtt_telemetry_(&mqtt_telemetry),
         attention_evaluator_(&attention_evaluator) {}
 
@@ -934,7 +932,6 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
                                      value) ||
         value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright) ||
         !time::read_configured_time_zone(snapshot, time_zone_scratch_) ||
-        !weather::read_weather_configuration(snapshot, weather_configuration_scratch_) ||
         mqtt::read_mqtt_configuration(snapshot, mqtt_configuration_scratch_) !=
             mqtt::ConfigurationStatus::ok ||
         !core::read_attention_profile(snapshot, attention_profile_scratch_)) {
@@ -942,9 +939,6 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
     }
     if (wall_clock_->apply_time_zone(time_zone_scratch_.view()) !=
         time::TimeZoneApplyStatus::applied) {
-      return false;
-    }
-    if (!weather_service_->apply_configuration(weather_configuration_scratch_, monotonic_ms())) {
       return false;
     }
     if (!mqtt_telemetry_->apply_configuration(mqtt_configuration_scratch_, monotonic_ms())) {
@@ -963,11 +957,9 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
  private:
   presentation::RgbStatusOutput* output_{};
   time::WallClockService* wall_clock_{};
-  weather::WeatherService* weather_service_{};
   mqtt::MqttTelemetry* mqtt_telemetry_{};
   core::AttentionEvaluator* attention_evaluator_{};
   time::TimeZoneName time_zone_scratch_{};
-  weather::WeatherConfiguration weather_configuration_scratch_{};
   mqtt::MqttConfiguration mqtt_configuration_scratch_{};
   core::AttentionProfile attention_profile_scratch_{};
 };
@@ -987,8 +979,8 @@ struct StationRuntime {
   presentation::RgbStatusOutput rgb_output{};
   PosixWallClockPlatform wall_clock_platform{};
   time::WallClockService wall_clock{wall_clock_platform};
-  EspOpenMeteoProvider open_meteo_provider{open_meteo_provider_storage};
-  weather::WeatherService weather_service{open_meteo_provider, weather_storage};
+  WeatherProvider weather_provider{weather_transport_storage};
+  weather::WeatherService weather_service{weather_provider, weather_storage};
   EspMqttPlatform mqtt_platform{mqtt_transport_payload_storage};
   mqtt::MqttTelemetry mqtt_telemetry{mqtt_platform, mqtt_payload_storage, {}};
   core::AttentionEvaluator attention_evaluator;
@@ -996,8 +988,8 @@ struct StationRuntime {
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-  StationConfigurationApplier configuration_applier{rgb_output, wall_clock, weather_service,
-                                                    mqtt_telemetry, attention_evaluator};
+  StationConfigurationApplier configuration_applier{rgb_output, wall_clock, mqtt_telemetry,
+                                                    attention_evaluator};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
   EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
@@ -1200,6 +1192,31 @@ void update_configuration_health_after_mutation(
   web::publish_system_health(runtime.system_health);
 }
 
+// Keep the snapshot return frame separate from the committed configuration decode.
+[[gnu::noinline]] void publish_weather_snapshot(StationRuntime& runtime,
+                                                const core::MonotonicTimeMs now_ms) noexcept {
+  runtime.weather_snapshot = runtime.weather_service.snapshot(now_ms);
+  web::publish_weather(runtime.weather_snapshot);
+}
+
+// Apply weather only after commit so a failed write leaves the active acquisition and cache intact.
+// ESP-IDF logging expands the error report into several nested level checks.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[gnu::noinline]] void apply_committed_weather(StationRuntime& runtime,
+                                               const core::ConfigurationSnapshot* active) noexcept {
+  if (active == nullptr) {
+    return;
+  }
+  const auto now_ms = monotonic_ms();
+  weather::WeatherConfiguration configuration{};
+  if (!weather::read_weather_configuration(*active, configuration) ||
+      !runtime.weather_service.apply_configuration(configuration, now_ms)) {
+    ESP_LOGE(kStationLogTag, "event=weather.committed_configuration_invalid");
+    return;
+  }
+  publish_weather_snapshot(runtime, now_ms);
+}
+
 // Executes at most one fixed-capacity request in the station task so HTTP never mutates runtime
 // configuration or NVS directly. NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_configuration_mutation(StationRuntime& runtime) noexcept {
@@ -1213,6 +1230,7 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
       runtime.configuration_service, request, runtime.configuration_update_views);
   const core::ConfigurationSnapshot* const active = runtime.configuration_service.current();
   if (executed.status == web::ConfigurationMutationStatus::applied) {
+    apply_committed_weather(runtime, active);
     web::publish_configuration(active);
   }
   update_configuration_health_after_mutation(runtime, executed.status);
@@ -1517,8 +1535,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   const time::WallClockSnapshot wall_time = runtime.wall_clock.snapshot(now_ms);
   runtime.weather_service.service(
       now_ms, network_state.station_state == network::NetworkStationState::connected, wall_time);
-  runtime.weather_snapshot = runtime.weather_service.snapshot(now_ms);
-  web::publish_weather(runtime.weather_snapshot);
+  publish_weather_snapshot(runtime, now_ms);
   runtime.mqtt_telemetry.service(
       runtime.station_model.current(),
       network_state.station_state == network::NetworkStationState::connected, now_ms,
@@ -1639,7 +1656,7 @@ void observe_station_loop(StationRuntime& runtime,
   snapshot.station_task_stack_available = platform::capture_current_task_stack(
       CONFIG_ESP_MAIN_TASK_STACK_SIZE, snapshot.station_task_stack);
   snapshot.task_execution = platform::capture_current_task_execution();
-  web::publish_runtime_task_diagnostics(snapshot, runtime.open_meteo_provider.diagnostics(),
+  web::publish_runtime_task_diagnostics(snapshot, runtime.weather_provider.diagnostics(),
                                         runtime.mqtt_platform.diagnostics());
 }
 
@@ -2835,12 +2852,12 @@ void run_sensor_station() noexcept {
         kStationLogTag, "event=bulk_storage.initialization_failed status=%.*s required_bytes=%u",
         static_cast<int>(status.size()), status.data(),
         static_cast<unsigned>(sizeof(trend_history_storage) + sizeof(weather_storage) +
-                              sizeof(open_meteo_provider_storage) + sizeof(mqtt_payload_storage) +
+                              sizeof(weather_transport_storage) + sizeof(mqtt_payload_storage) +
                               sizeof(mqtt_transport_payload_storage)));
     return;
   }
   static StationRuntime runtime;
-  if (!runtime.open_meteo_provider.initialize()) {
+  if (!runtime.weather_provider.initialize()) {
     ESP_LOGE(kStationLogTag,
              "event=weather.worker_initialization_failed status=resource_unavailable");
   }
@@ -2910,6 +2927,7 @@ void run_sensor_station() noexcept {
     if (registration == core::ConfigurationRegistryStatus::ok) {
       const core::ConfigurationInitializeStatus configuration =
           runtime.configuration_service.initialize();
+      apply_committed_weather(runtime, runtime.configuration_service.current());
       configuration_healthy =
           configuration == core::ConfigurationInitializeStatus::ready_stored ||
           configuration == core::ConfigurationInitializeStatus::ready_defaults_persisted;

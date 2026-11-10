@@ -3,20 +3,18 @@
 Reviewed 2026-10-23. See [SRS](../SRS.md) `WTHR-001` through `019` and `TEST-007` for requirements,
 `DEC-195` for the decision and [PLAN.md](../../PLAN.md) for open work.
 
-## Scope and current gap
+## Scope and original implementation gap
 
 The accepted adapters are Open-Meteo, WeatherAPI.com and Yandex Weather for Smart Home. The other
 services illustrate where the common format may need to handle different data.
 One provider is selected manually; there is no automatic regional ranking, failover, source blending,
 proxy backend, persistent weather archive or third-party redistribution service.
 
-The existing `weather_service/include/enenra/weather/weather.h` already defines `IWeatherProvider`,
-`WeatherService` and fixed `WeatherSnapshot` storage. The current implementation still hardcodes Open-Meteo
-identity, requires complete parser fields and six hourly records, passes raw weather codes into presentation,
-and applies common acquisition-age expiry. `weather_api.cpp` has record-wide visibility rather than field
-validity; `WeatherPanel.tsx` interprets source codes and substitutes zero for several missing values.
-`EspOpenMeteoProvider` owns the static network worker. These are concrete migration sites, not reasons
-to add a second weather framework or a worker per provider.
+The original implementation already defined `IWeatherProvider`, `WeatherService`, fixed `WeatherSnapshot`
+storage and one static network worker in `EspOpenMeteoProvider`. It required complete parser fields and six
+hourly records, passed raw codes to presentation and used record-wide visibility. These were the migration
+sites for the normalized contract. [The private API](../WEB_API.md#external-weather-representation) documents
+the implemented wire shape. Provider selection and additional adapters are tracked separately.
 
 ## Official-source compatibility evidence
 

@@ -17,6 +17,7 @@ inline constexpr std::size_t kMaximumStationSsidLength = 32;
 inline constexpr std::size_t kMinimumStationPassphraseLength = 8;
 inline constexpr std::size_t kMaximumStationPassphraseLength = 63;
 inline constexpr std::size_t kMaximumEncodedStationProfileSize = 784;
+inline constexpr std::size_t kNetworkConfigurationSettingCount = 4;
 inline constexpr std::size_t kNetworkConfigurationValueCapacity =
     kMaximumStationSsidLength + kMaximumStationPassphraseLength + 1U +
     kMaximumEncodedStationProfileSize;

@@ -60,7 +60,7 @@ and expose no secret or verifier state.
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
 | `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Its entity tag is exactly `"history-<revision>-<selector>-<N>"`, where selector `0` is the catalogue, `1..10` is the fixed metric slot, and `N=0` is the complete range. The body is streamed and represents gaps as JSON `null`. |
-| `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot. Its entity tag follows the weather revision; stale data remains explicit and expired numeric values are hidden. |
+| `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
@@ -273,8 +273,13 @@ An empty password draft preserves the stored secret; an explicit clear operation
 Neither the client nor any read response can retrieve the former value. The provisional Device
 preferences form includes `system.location.latitude`, `system.location.longitude`, and
 `system.location.label` as one shared-location block and may include an explicitly adopted
-`system.time_zone` suggestion in the same atomic mutation. Weather's separate form edits only
-`weather.enabled` and `weather.refresh_interval` and displays the location it will consume. This grouping
+`system.time_zone` suggestion in the same atomic mutation. Weather's form groups `weather.enabled`,
+`weather.provider`, `weather.refresh_interval` and the selected provider's optional credential update.
+The initial keys are `weather.weatherapi.api_key` and `weather.yandex.api_key`. Both are write-only and
+accept up to 256 printable ASCII bytes. Read responses expose only the configured flag. Omit a key to
+keep it, or write an empty value to clear it when that provider is inactive. A profile whose protocol
+is unavailable may be staged with Weather disabled. Enabling requires an available profile, a shared
+location label, and a non-empty key if that profile requires one. This grouping
 is temporary UI composition rather than a stable private-API hierarchy. Settings uses one primary vertical
 reading order on every viewport. The persistent unset-password action navigates and focuses the
 authorization region rather than merely switching to an already visible Settings page.
@@ -874,73 +879,93 @@ Empty supported capabilities remain catalogue entries but are not visible menu c
 
 ## External-weather representation
 
-Implementation boundary: the following wire shape describes the current Open-Meteo implementation.
-`DEC-195` / SRS v0.123 accepts a multi-provider replacement; it is queued, not already available through
-this endpoint. The implementation slice must update firmware serialization, bundled-client types/rendering,
-configuration descriptors and this section together. The API remains private and unversioned under `DEC-116`;
-`revision` must not be repurposed as a schema version.
+`GET /api/weather` projects the bounded weather-service snapshot through one chunked response. It does
+not perform provider work. Open-Meteo, WeatherAPI.com and Yandex Smart Home use the normalized
+contract below. This API remains
+private and unversioned. `revision` identifies weather state, not a schema version or a timestamp.
 
-The planned projection carries normalized condition categories, independently nullable fields with bounded
-availability/coverage metadata, source/access-profile attribution, actual period/data-time semantics,
-separate any/rain/snow probabilities and effective timing/expiry. Provider settings are descriptor-driven;
-secret readback uses only configured/not-configured state. A partial response must not become zero humidity,
-calm wind or zero rain probability in the client. Detailed acceptance is `WTHR-014` through `019` and
-[the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md); exact new wire names are fixed with the
-contract implementation, not implied by these transition notes.
-
-`GET /api/weather` projects the one `WeatherService` snapshot and never performs provider work in the
-HTTP task. Its exact top-level fields are `provider`, `state`, `location`, `refresh_interval`, `revision`,
-`captured_ms`, `acquisition`, `result`, `current`, and `forecast`. `provider` includes stable identity,
-display name, and attribution URL; `location` contains the shared system label and numeric WGS84
-coordinates copied into the acquisition snapshot plus the separately configured system IANA time zone.
-Acquisition fields contain UTC and monotonic timestamps plus age.
-The typed result exposes provider status, HTTP/detail metadata, bounded failure count, optional retry hint,
-and a nullable next-action deadline.
-
-Current values cover weather code, air/apparent/dew-point temperature, relative humidity, precipitation, wind
-speed/direction/gusts, and visibility. Forecast contains at most six UTC hourly records for weather code,
-air temperature, precipitation probability, and precipitation amount. A successful forecast contains exactly
-six points from the next whole UTC hour after refresh start through five hours later. Acquisition timestamps
-still identify response completion; a transfer crossing an hour boundary does not re-anchor the requested range.
-Fresh and stale numeric values remain visible with an explicit freshness label; expired/unavailable current
-values are JSON `null`, while expired/unavailable forecast arrays are empty. The
-bundled status page polls this route independently at low cadence, formats UTC hours using the snapshot's
-system zone, and always shows a visible Open-Meteo attribution link when weather is displayed. The Diagnostics
-page reuses this same representation for its Weather-provider health card and includes it in explicit sequential
-Refresh. It does not add a duplicate diagnostics route or trigger provider work from the HTTP task.
-
-### Weather field interpretation
-
-`current.weather_code` and every `forecast.hourly[].weather_code` are the integer Open-Meteo `weather_code`
-accepted in the inclusive range 0 through 99 and copied without remapping, grouping, or severity conversion.
-Interpret them using Open-Meteo's canonical
-[WMO Weather interpretation codes (WW)](https://open-meteo.com/en/docs#weather_variable_documentation).
-Consumers shall render a received but unlisted value as unknown rather than infer a condition from its numeric
-order. Enenra does not maintain a duplicate WMO lookup table in this contract.
-
-The remaining encoded fields are Enenra contracts:
-
-| Field | Values and interpretation |
+| Top-level field | Shape and semantics |
 |---|---|
-| `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`; this is Weather-service lifecycle, not an Open-Meteo code. |
-| `refresh_interval` | `15_minutes`, `30_minutes`, `1_hour`, or `3_hours`. |
-| `current.freshness`, `forecast.freshness` | `unavailable`, `fresh`, `stale`, or `expired`. Current boundaries are 3/6 hours and forecast boundaries are 24/48 hours. |
-| `result.status` | `none`, `success`, `busy`, `dns_failed`, `connection_failed`, `tls_failed`, `timeout`, `http_error`, `rate_limited`, `response_too_large`, `payload_invalid`, `cancelled`, or `internal_error`. |
-| `result.http_status` | Standard HTTP response status, or `0` when no HTTP response exists. |
-| `result.detail` | Context-dependent target evidence, not a stable cross-status enum: parser status for `payload_invalid`, otherwise the strongest available ESP-TLS, TLS, socket, or ESP-IDF error detail. Interpret it only together with `result.status`, the target build, and logs. |
-| `result.retry_after_seconds` | Provider retry hint in seconds; `0` means absent. |
+| `provider_id` | Selected provider ID, including a staged selection with no admitted protocol. |
+| `providers` | Fixed selection catalogue. Each entry has `id`, `name`, `available` and nullable `credential_key` containing the settings field name. The catalogue has no credential values. |
+| `provider` | `id`, `access_profile`, `name`, `attribution_url`, `credit`, nullable `usage_notice`, `current_fields[]` and `forecast_fields[]`, `forecast_resolution_seconds`, `forecast_horizon_hours`, `maximum_requests`, `requires_key`, `minimum_refresh_ms`, `current_retention_ms`, `forecast_retention_ms`. Null if no descriptor has been published. Field lists are potential capabilities, not a claim about this response. |
+| `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`. A usable partial response can be `ready`. |
+| `location` | Shared display `label`, WGS84 `latitude`/`longitude` and independently selected system IANA `time_zone`. |
+| `refresh_interval`, `effective_refresh_ms` | Configured enum (15/30 minutes, 1/3 hours) and effective minimum successful refresh spacing in milliseconds. Error backoff and server hints are separate. |
+| `revision`, `captured_ms` | Opaque snapshot state revision and monotonic capture time. |
+| `provider_issued_utc_seconds` | Provider issue time if documented and supplied, otherwise null. Open-Meteo's response-generation duration is not a forecast issue timestamp. |
+| `acquisition` | Successful acquisition completion as nullable `utc_unix_seconds`, `monotonic_ms`, and `age_ms`. Retained metadata can remain after individual numeric sections expire. |
+| `result` | Last `status`, `detail`, `http_status`, `retry_after_seconds`, `consecutive_failures`, and nullable monotonic `next_action_ms`. Zero HTTP status or retry seconds means absent. |
+| `current`, `forecast` | Independent freshness, effective monotonic expiry and records below. |
 
-`acquisition.utc_unix_seconds`, `current.utc_unix_seconds`, and forecast UTC fields are Unix seconds in UTC.
-`captured_ms`, `acquisition.monotonic_ms`, and `result.next_action_ms` are monotonic milliseconds in the current
-boot and are not wall-clock timestamps; the remaining delay is
-`max(0, result.next_action_ms - captured_ms)`. `revision` is an opaque Weather-state/ETag revision rather than a
-schema version or timestamp.
+`result.status` is `none`, `success`, `busy`, `dns_failed`, `connection_failed`, `tls_failed`,
+`timeout`, `http_error`, `authentication_failed`, `rate_limited`, `quota_exhausted`, `unsupported_profile`,
+`location_unavailable`, `response_too_large`, `payload_invalid`, `cancelled`,
+`internal_error`, or `provider_error` (an explicit error envelope on a successful HTTP transport).
+Interpret nonzero detail only with its status and build. Remaining retry time is
+`max(0, result.next_action_ms - captured_ms)` when a next action exists.
+For a complete WeatherAPI.com HTTP error, `detail` carries the documented numeric code.
+Monthly quota exhaustion schedules a retry no earlier than the next UTC month, subject to the
+ordinary retry floor and any longer `Retry-After` delay.
+[WeatherAPI.com error codes](https://www.weatherapi.com/docs/error-codes/).
+Yandex Smart Home spaces attempts by at least one hour, including failures and cancellations.
+HTTP 429 is `rate_limited` and a longer numeric `Retry-After` is honored. A GraphQL error envelope with
+usable data preserves the returned records, and an error envelope without usable data reports
+`provider_error`. A plain null `weatherByPoint` reports `location_unavailable`.
+[Yandex personal API terms](https://yandex.ru/legal/apib2c_weather_agreement/ru/).
 
-Provider numeric values are normalized by the fixed request profile, not encoded enums: temperatures and dew
-point are °C, relative humidity and precipitation probability are percent, precipitation is mm, wind speed/gusts
-are km/h, visibility is metres, and wind direction is degrees (`0` north, `90` east, `180` south, `270` west).
-Unavailable or expired values are `null` (and expired/unavailable forecast records are omitted), never a numeric
-sentinel.
+### Weather records and field interpretation
+
+`current` has `freshness`, `expiry_ms` and nullable `utc_unix_seconds`, `origin`, `resolution_seconds`,
+`period`, `condition`, `air_temperature_c`, `apparent_temperature_c`, `relative_humidity_percent`,
+`dew_point_c`, `precipitation_mm`, `wind_speed_kmh`, `wind_direction_degrees`, `wind_gusts_kmh`,
+and `visibility_m`. A timestamped current record may have missing air temperature if the forecast
+supplies usable air temperature. `forecast` has `freshness`, `expiry_ms`, nullable
+`window_start_utc_seconds` and `window_end_utc_seconds`, and at most six `records[]`. Each forecast
+record has UTC validity time, origin, resolution, period, condition, temperature and amount in
+the same representation. Its three independently nullable probabilities are
+`any_probability_percent`, `rain_probability_percent` and `snow_probability_percent`.
+
+- Field validity is independent. Compare the descriptor's field lists against null record values to
+  distinguish unsupported fields from supported fields that were missing or invalid. Zero remains valid.
+- `condition` is Enenra-owned: `unknown`, `clear`, `partly_cloudy`, `cloudy`, `overcast`, `fog`,
+  `drizzle`, `rain`, `showers`, `snow`, `snow_showers`, `sleet`, `freezing_rain`, `hail`, or
+  `thunderstorm`. Unknown WMO codes become `unknown`. Null means no condition. Source codes stay in
+  the adapter. `origin` is `unknown`, `observation`, `model`, or `mixed`. Both Open-Meteo sections
+  use `model`.
+- The period object contains `start_utc_seconds` and `end_utc_seconds`. It applies to precipitation
+  amount/probabilities and current peak gust, not to instantaneous temperature or wind direction.
+  Open-Meteo current uses the returned interval and forecast precipitation uses the preceding hour
+  ending at each forecast UTC time. Its probability describes any precipitation, so rain and snow
+  probabilities stay null. Amount is millimetres of liquid-water equivalent.
+  [Open-Meteo variables and response format](https://open-meteo.com/en/docs).
+- WeatherAPI.com uses the current record's update epoch, retains the native hourly epochs across
+  local midnight and maps each hourly accumulation to the hour beginning at that epoch. Rain and
+  snow probabilities are independent. Any-precipitation probability is unavailable. Current
+  precipitation is excluded because the Realtime API does not specify its period. The profile
+  retention limits are one hour for current conditions and 24 hours for forecast.
+  [WeatherAPI.com forecast fields](https://www.weatherapi.com/docs/forecast-api/),
+  [WeatherAPI.com retention policy](https://www.weatherapi.com/terms).
+- Yandex Smart Home supplies condition, temperature, apparent temperature and wind speed for
+  current conditions. It uses the response's `serverTime` as the timestamp of the current
+  snapshot and leaves forecast issue time unavailable. The forecast exposes condition and
+  temperature at their native hourly times. Wind speed is converted from metres per second to
+  kilometres per hour. Both sections have a one-hour volatile retention limit in the development
+  profile.
+  [Official Smart Home integration](https://github.com/yandex/pogoda-home-assistant).
+- Forecast validity slots are anchored to the next whole UTC hour at refresh start. The window end is
+  exclusive, six hours after the first slot. Gaps remain gaps in the UTC record list. The service
+  removes elapsed records based on validity time and actual period end without sliding the window.
+- `freshness` is `unavailable`, `fresh`, `stale` or `expired`. Current fresh/retention ceilings are
+  3/6 hours, forecast 24/48 hours. Expiry is monotonic milliseconds and may be shorter by profile.
+  Expired current values become null and forecast records are cleared. A retained forecast window with
+  no future records can be `unavailable` before its retention ceiling.
+
+The bundled Status page renders nullable values, independent section freshness, and actual periods.
+It links every provider in the same source line and displays distinct credit text and any provider
+usage notice alongside it. It formats UTC times in the configured system zone. Diagnostics reads the
+same representation and shows the effective cadence and last result without invoking provider work.
+There is currently no local-display weather page.
 
 The Device preferences block obtains location suggestions directly from
 `https://geocoding-api.open-meteo.com` in the browser. Manual shared-label/coordinate entry remains

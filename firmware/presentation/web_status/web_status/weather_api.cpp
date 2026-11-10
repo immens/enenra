@@ -5,11 +5,33 @@
 #include <limits>
 
 #include "enenra/json/json.h"
+#include "enenra/weather/forecast_protocol.h"
 
 namespace enenra::web {
 namespace {
 
 using JsonWriter = json::Writer;
+
+[[nodiscard]] bool append_provider_choices(JsonWriter& writer) noexcept {
+  if (!writer.append("[")) {
+    return false;
+  }
+  bool first = true;
+  for (const auto& choice : weather::weather_provider_choices()) {
+    if ((!first && !writer.append(",")) || !writer.append("{\"id\":") ||
+        !writer.quoted(weather::to_string(choice.id)) || !writer.append(",\"name\":") ||
+        !writer.quoted(choice.name) || !writer.append(",\"available\":") ||
+        !writer.append(weather::find_weather_protocol(choice.id) != nullptr ? "true" : "false") ||
+        !writer.append(",\"credential_key\":") ||
+        !(choice.credential_key.empty() ? writer.append("null")
+                                        : writer.quoted(choice.credential_key)) ||
+        !writer.append("}")) {
+      return false;
+    }
+    first = false;
+  }
+  return writer.append("]");
+}
 
 [[nodiscard]] bool coordinate(JsonWriter& writer, const std::int32_t value) noexcept {
   std::array<char, 24> encoded{};
@@ -44,59 +66,171 @@ using JsonWriter = json::Writer;
   return present ? writer.unsigned_value(value) : writer.append("null");
 }
 
-[[nodiscard]] bool append_current(JsonWriter& writer,
-                                  const weather::WeatherSnapshot& snapshot) noexcept {
-  const bool visible = snapshot.current_freshness == weather::WeatherFreshness::fresh ||
-                       snapshot.current_freshness == weather::WeatherFreshness::stale;
-  const weather::CurrentWeather& current = snapshot.data.current;
-  return writer.append("{\"freshness\":") &&
-         writer.quoted(weather::to_string(snapshot.current_freshness)) &&
-         writer.append(",\"utc_unix_seconds\":") &&
-         nullable_time(writer, visible, current.utc_unix_seconds) &&
-         writer.append(",\"air_temperature_c\":") &&
-         nullable_float(writer, visible, current.air_temperature_c) &&
-         writer.append(",\"apparent_temperature_c\":") &&
-         nullable_float(writer, visible, current.apparent_temperature_c) &&
-         writer.append(",\"relative_humidity_percent\":") &&
-         nullable_float(writer, visible, current.relative_humidity_percent) &&
-         writer.append(",\"dew_point_c\":") &&
-         nullable_float(writer, visible, current.dew_point_c) &&
-         writer.append(",\"precipitation_mm\":") &&
-         nullable_float(writer, visible, current.precipitation_mm) &&
-         writer.append(",\"wind_speed_kmh\":") &&
-         nullable_float(writer, visible, current.wind_speed_kmh) &&
-         writer.append(",\"wind_direction_degrees\":") &&
-         nullable_float(writer, visible, current.wind_direction_degrees) &&
-         writer.append(",\"wind_gusts_kmh\":") &&
-         nullable_float(writer, visible, current.wind_gusts_kmh) &&
-         writer.append(",\"visibility_m\":") &&
-         nullable_float(writer, visible, current.visibility_m) &&
-         writer.append(",\"weather_code\":") &&
-         nullable_unsigned(writer, visible, current.weather_code) && writer.append("}");
-}
-
-[[nodiscard]] bool append_hourly(JsonWriter& writer,
-                                 const weather::WeatherSnapshot& snapshot) noexcept {
-  const bool visible = snapshot.forecast_freshness == weather::WeatherFreshness::fresh ||
-                       snapshot.forecast_freshness == weather::WeatherFreshness::stale;
+[[nodiscard]] bool append_fields(JsonWriter& writer, const weather::WeatherFields fields) noexcept {
   if (!writer.append("[")) {
     return false;
   }
-  const std::size_t count = visible ? snapshot.data.hourly_count : 0U;
-  for (std::size_t index = 0U; index < count; ++index) {
-    const weather::HourlyWeather& hour = snapshot.data.hourly[index];
-    if ((index != 0U && !writer.append(",")) || !writer.append("{\"utc_unix_seconds\":") ||
-        !writer.signed_value(hour.utc_unix_seconds) || !writer.append(",\"air_temperature_c\":") ||
-        !writer.float_value(hour.air_temperature_c) ||
-        !writer.append(",\"precipitation_probability_percent\":") ||
-        !writer.unsigned_value(hour.precipitation_probability_percent) ||
-        !writer.append(",\"precipitation_mm\":") || !writer.float_value(hour.precipitation_mm) ||
-        !writer.append(",\"weather_code\":") || !writer.unsigned_value(hour.weather_code) ||
-        !writer.append("}")) {
-      return false;
+  bool comma = false;
+  for (unsigned index = 0U; index <= static_cast<unsigned>(weather::WeatherField::snow_probability);
+       ++index) {
+    const auto field = static_cast<weather::WeatherField>(index);
+    if (weather::has_field(fields, field)) {
+      if ((comma && !writer.append(",")) || !writer.quoted(weather::to_string(field))) {
+        return false;
+      }
+      comma = true;
     }
   }
   return writer.append("]");
+}
+
+[[nodiscard]] bool append_provider(JsonWriter& writer,
+                                   const weather::WeatherProfile* const profile) noexcept {
+  if (profile == nullptr) {
+    return writer.append("null");
+  }
+  return writer.append("{\"id\":") && writer.quoted(profile->id) &&
+         writer.append(",\"access_profile\":") && writer.quoted(profile->access_profile) &&
+         writer.append(",\"name\":") && writer.quoted(profile->name) &&
+         writer.append(",\"attribution_url\":") && writer.quoted(profile->attribution_url) &&
+         writer.append(",\"credit\":") && writer.quoted(profile->credit) &&
+         writer.append(",\"usage_notice\":") &&
+         (profile->usage_notice.empty() ? writer.append("null")
+                                        : writer.quoted(profile->usage_notice)) &&
+         writer.append(",\"current_fields\":") && append_fields(writer, profile->current_fields) &&
+         writer.append(",\"forecast_fields\":") &&
+         append_fields(writer, profile->forecast_fields) &&
+         writer.append(",\"forecast_resolution_seconds\":") &&
+         writer.unsigned_value(profile->forecast_resolution_seconds) &&
+         writer.append(",\"forecast_horizon_hours\":") &&
+         writer.unsigned_value(profile->forecast_horizon_hours) &&
+         writer.append(",\"maximum_requests\":") &&
+         writer.unsigned_value(profile->maximum_requests) && writer.append(",\"requires_key\":") &&
+         writer.append(profile->requires_key ? "true" : "false") &&
+         writer.append(",\"minimum_refresh_ms\":") &&
+         writer.unsigned_value(profile->minimum_refresh_ms) &&
+         writer.append(",\"current_retention_ms\":") &&
+         writer.unsigned_value(profile->current_retention_ms) &&
+         writer.append(",\"forecast_retention_ms\":") &&
+         writer.unsigned_value(profile->forecast_retention_ms) && writer.append("}");
+}
+
+[[nodiscard]] bool visible(const weather::WeatherFreshness freshness) noexcept {
+  return freshness == weather::WeatherFreshness::fresh ||
+         freshness == weather::WeatherFreshness::stale;
+}
+
+template <typename Record>
+[[nodiscard]] bool append_record_metadata(JsonWriter& writer, const Record& record,
+                                          const bool present) noexcept {
+  using weather::WeatherField;
+  return writer.append("\"utc_unix_seconds\":") &&
+         nullable_time(writer, present && record.utc_unix_seconds > 0, record.utc_unix_seconds) &&
+         writer.append(",\"origin\":") &&
+         (present ? writer.quoted(weather::to_string(record.origin)) : writer.append("null")) &&
+         writer.append(",\"resolution_seconds\":") &&
+         nullable_unsigned(writer, present && record.resolution_seconds != 0U,
+                           record.resolution_seconds) &&
+         writer.append(",\"period\":") &&
+         ((present && record.period.end_utc_seconds > record.period.start_utc_seconds)
+              ? (writer.append("{\"start_utc_seconds\":") &&
+                 writer.signed_value(record.period.start_utc_seconds) &&
+                 writer.append(",\"end_utc_seconds\":") &&
+                 writer.signed_value(record.period.end_utc_seconds) && writer.append("}"))
+              : writer.append("null")) &&
+         writer.append(",\"condition\":") &&
+         (present && weather::has_field(record.fields, WeatherField::condition)
+              ? writer.quoted(weather::to_string(record.condition))
+              : writer.append("null"));
+}
+
+[[nodiscard]] bool append_current(JsonWriter& writer,
+                                  const weather::WeatherSnapshot& snapshot) noexcept {
+  using weather::WeatherField;
+  const auto& current = snapshot.data.current;
+  const bool present = visible(snapshot.current_freshness);
+  const auto field = [&](const WeatherField value) {
+    return present && weather::has_field(current.fields, value);
+  };
+  return writer.append("{\"freshness\":") &&
+         writer.quoted(weather::to_string(snapshot.current_freshness)) &&
+         writer.append(",\"expiry_ms\":") &&
+         nullable_monotonic(writer, snapshot.current_expiry_ms != 0U, snapshot.current_expiry_ms) &&
+         writer.append(",") && append_record_metadata(writer, current, present) &&
+         writer.append(",\"air_temperature_c\":") &&
+         nullable_float(writer, field(WeatherField::air_temperature), current.air_temperature_c) &&
+         writer.append(",\"apparent_temperature_c\":") &&
+         nullable_float(writer, field(WeatherField::apparent_temperature),
+                        current.apparent_temperature_c) &&
+         writer.append(",\"relative_humidity_percent\":") &&
+         nullable_float(writer, field(WeatherField::relative_humidity),
+                        current.relative_humidity_percent) &&
+         writer.append(",\"dew_point_c\":") &&
+         nullable_float(writer, field(WeatherField::dew_point), current.dew_point_c) &&
+         writer.append(",\"precipitation_mm\":") &&
+         nullable_float(writer, field(WeatherField::precipitation_amount),
+                        current.precipitation_mm) &&
+         writer.append(",\"wind_speed_kmh\":") &&
+         nullable_float(writer, field(WeatherField::wind_speed), current.wind_speed_kmh) &&
+         writer.append(",\"wind_direction_degrees\":") &&
+         nullable_float(writer, field(WeatherField::wind_direction),
+                        current.wind_direction_degrees) &&
+         writer.append(",\"wind_gusts_kmh\":") &&
+         nullable_float(writer, field(WeatherField::wind_gusts), current.wind_gusts_kmh) &&
+         writer.append(",\"visibility_m\":") &&
+         nullable_float(writer, field(WeatherField::visibility), current.visibility_m) &&
+         writer.append("}");
+}
+
+[[nodiscard]] bool append_forecast_record(JsonWriter& writer,
+                                          const weather::ForecastWeather& record) noexcept {
+  using weather::WeatherField;
+  const auto field = [&](const WeatherField value) {
+    return weather::has_field(record.fields, value);
+  };
+  return writer.append("{") && append_record_metadata(writer, record, true) &&
+         writer.append(",\"air_temperature_c\":") &&
+         nullable_float(writer, field(WeatherField::air_temperature), record.air_temperature_c) &&
+         writer.append(",\"precipitation_mm\":") &&
+         nullable_float(writer, field(WeatherField::precipitation_amount),
+                        record.precipitation_mm) &&
+         writer.append(",\"any_probability_percent\":") &&
+         nullable_unsigned(writer, field(WeatherField::any_probability),
+                           record.any_probability_percent) &&
+         writer.append(",\"rain_probability_percent\":") &&
+         nullable_unsigned(writer, field(WeatherField::rain_probability),
+                           record.rain_probability_percent) &&
+         writer.append(",\"snow_probability_percent\":") &&
+         nullable_unsigned(writer, field(WeatherField::snow_probability),
+                           record.snow_probability_percent) &&
+         writer.append("}");
+}
+
+[[nodiscard]] bool append_forecast(JsonWriter& writer,
+                                   const weather::WeatherSnapshot& snapshot) noexcept {
+  const auto start = snapshot.data.forecast_start_utc_seconds;
+  if (!writer.append("{\"freshness\":") ||
+      !writer.quoted(weather::to_string(snapshot.forecast_freshness)) ||
+      !writer.append(",\"expiry_ms\":") ||
+      !nullable_monotonic(writer, snapshot.forecast_expiry_ms != 0U, snapshot.forecast_expiry_ms) ||
+      !writer.append(",\"window_start_utc_seconds\":") ||
+      !nullable_time(writer, start > 0, start) || !writer.append(",\"window_end_utc_seconds\":") ||
+      !nullable_time(writer, start > 0, start + weather::kForecastWindowSeconds) ||
+      !writer.append(",\"records\":[")) {
+    return false;
+  }
+  const std::size_t count =
+      visible(snapshot.forecast_freshness) ? snapshot.data.forecast_count : 0U;
+  if (count > snapshot.data.forecast.size()) {
+    return false;
+  }
+  for (std::size_t index = 0U; index < count; ++index) {
+    if ((index != 0U && !writer.append(",")) ||
+        !append_forecast_record(writer, snapshot.data.forecast[index])) {
+      return false;
+    }
+  }
+  return writer.append("]}");
 }
 
 }  // namespace
@@ -106,18 +240,24 @@ WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
   JsonWriter writer{sink};
   const bool acquired = snapshot.acquired_utc_seconds > 0;
   const bool encoded =
-      writer.append("{\"provider\":{\"id\":") && writer.quoted(weather::kProviderId) &&
-      writer.append(",\"name\":") && writer.quoted(weather::kProviderName) &&
-      writer.append(",\"attribution_url\":") && writer.quoted(weather::kProviderAttributionUrl) &&
-      writer.append("},\"state\":") && writer.quoted(weather::to_string(snapshot.state)) &&
-      writer.append(",\"location\":{") && writer.append("\"label\":") &&
-      writer.quoted(snapshot.location_label.view()) && writer.append(",\"latitude\":") &&
-      coordinate(writer, snapshot.latitude_e6) && writer.append(",\"longitude\":") &&
-      coordinate(writer, snapshot.longitude_e6) && writer.append(",\"time_zone\":") &&
-      writer.quoted(snapshot.time_zone.view()) && writer.append("},\"refresh_interval\":") &&
+      writer.append("{\"provider\":") && append_provider(writer, snapshot.profile) &&
+      writer.append(",\"provider_id\":") &&
+      writer.quoted(weather::to_string(snapshot.provider_id)) && writer.append(",\"providers\":") &&
+      append_provider_choices(writer) && writer.append(",\"state\":") &&
+      writer.quoted(weather::to_string(snapshot.state)) && writer.append(",\"location\":{") &&
+      writer.append("\"label\":") && writer.quoted(snapshot.location_label.view()) &&
+      writer.append(",\"latitude\":") && coordinate(writer, snapshot.latitude_e6) &&
+      writer.append(",\"longitude\":") && coordinate(writer, snapshot.longitude_e6) &&
+      writer.append(",\"time_zone\":") && writer.quoted(snapshot.time_zone.view()) &&
+      writer.append("},\"refresh_interval\":") &&
       writer.quoted(weather::to_string(snapshot.refresh_interval)) &&
-      writer.append(",\"revision\":") && writer.unsigned_value(snapshot.revision) &&
-      writer.append(",\"captured_ms\":") && writer.unsigned_value(snapshot.captured_ms) &&
+      writer.append(",\"effective_refresh_ms\":") &&
+      writer.unsigned_value(snapshot.effective_refresh_ms) && writer.append(",\"revision\":") &&
+      writer.unsigned_value(snapshot.revision) && writer.append(",\"captured_ms\":") &&
+      writer.unsigned_value(snapshot.captured_ms) &&
+      writer.append(",\"provider_issued_utc_seconds\":") &&
+      nullable_time(writer, snapshot.data.provider_issued_utc_seconds > 0,
+                    snapshot.data.provider_issued_utc_seconds) &&
       writer.append(",\"acquisition\":{\"utc_unix_seconds\":") &&
       nullable_time(writer, acquired, snapshot.acquired_utc_seconds) &&
       writer.append(",\"monotonic_ms\":") &&
@@ -136,9 +276,7 @@ WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
           writer, snapshot.next_action_ms != std::numeric_limits<core::MonotonicTimeMs>::max(),
           snapshot.next_action_ms) &&
       writer.append("},\"current\":") && append_current(writer, snapshot) &&
-      writer.append(",\"forecast\":{\"freshness\":") &&
-      writer.quoted(weather::to_string(snapshot.forecast_freshness)) &&
-      writer.append(",\"hourly\":") && append_hourly(writer, snapshot) && writer.append("}}") &&
+      writer.append(",\"forecast\":") && append_forecast(writer, snapshot) && writer.append("}") &&
       writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
 }

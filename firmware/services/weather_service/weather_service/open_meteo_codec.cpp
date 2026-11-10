@@ -1,22 +1,17 @@
 #include "enenra/weather/open_meteo_codec.h"
 
+#include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <limits>
 #include <span>
 #include <string_view>
 
-#include "enenra/json/json.h"
+#include "forecast_json.h"
 
 namespace enenra::weather {
 namespace {
-
-constexpr std::size_t kMaximumFieldNameBytes = 40U;
-constexpr std::int64_t kHourSeconds = 3'600;
-constexpr std::int64_t kForecastSpanSeconds =
-    static_cast<std::int64_t>(kForecastHourCount) * kHourSeconds;
 
 [[nodiscard]] bool format_utc_hour(const std::int64_t seconds,
                                    std::array<char, 17>& output) noexcept {
@@ -29,257 +24,280 @@ constexpr std::int64_t kForecastSpanSeconds =
          std::strftime(output.data(), output.size(), "%Y-%m-%dT%H:%M", &calendar) == 16U;
 }
 
-[[nodiscard]] bool field_name(json::Reader& reader,
-                              std::array<std::uint8_t, kMaximumFieldNameBytes>& storage,
-                              std::string_view& output) noexcept {
-  std::size_t size{};
-  if (reader.string(storage, storage.size(), size) != json::ReadStatus::ok ||
-      !reader.consume(':')) {
-    return false;
+using forecast_json::parse_object;
+using forecast_json::read_float;
+using forecast_json::read_utc;
+using forecast_json::valid_reference;
+
+[[nodiscard]] WeatherCondition condition_for(const std::uint64_t code) noexcept {
+  switch (code) {
+    case 0U:
+    case 1U:
+      return WeatherCondition::clear;
+    case 2U:
+      return WeatherCondition::partly_cloudy;
+    case 3U:
+      return WeatherCondition::overcast;
+    case 45U:
+    case 48U:
+      return WeatherCondition::fog;
+    case 51U:
+    case 53U:
+    case 55U:
+      return WeatherCondition::drizzle;
+    case 56U:
+    case 57U:
+    case 66U:
+    case 67U:
+      return WeatherCondition::freezing_rain;
+    case 61U:
+    case 63U:
+    case 65U:
+      return WeatherCondition::rain;
+    case 71U:
+    case 73U:
+    case 75U:
+    case 77U:
+      return WeatherCondition::snow;
+    case 80U:
+    case 81U:
+    case 82U:
+      return WeatherCondition::showers;
+    case 85U:
+    case 86U:
+      return WeatherCondition::snow_showers;
+    case 95U:
+    case 96U:
+    case 97U:
+    case 99U:
+      return WeatherCondition::thunderstorm;
+    default:
+      return WeatherCondition::unknown;
   }
-  output = {reinterpret_cast<const char*>(storage.data()), size};
+}
+
+[[nodiscard]] bool read_condition(json::Reader& reader, WeatherCondition& condition,
+                                  WeatherFields& fields) noexcept {
+  std::uint64_t code{};
+  if (!reader.unsigned_value(code)) {
+    return reader.skip_value();
+  }
+  condition = condition_for(code);
+  fields |= field_bit(WeatherField::condition);
   return true;
 }
 
-[[nodiscard]] bool valid_temperature(const double value) noexcept {
-  return std::isfinite(value) && value >= -150.0 && value <= 100.0;
+struct CurrentField {
+  std::string_view key;
+  WeatherField field;
+  float CurrentWeather::* value;
+  double minimum;
+  double maximum;
+};
+
+constexpr std::array kCurrentFields{
+    CurrentField{"temperature_2m", WeatherField::air_temperature,
+                 &CurrentWeather::air_temperature_c, -150, 100},
+    CurrentField{"apparent_temperature", WeatherField::apparent_temperature,
+                 &CurrentWeather::apparent_temperature_c, -150, 100},
+    CurrentField{"relative_humidity_2m", WeatherField::relative_humidity,
+                 &CurrentWeather::relative_humidity_percent, 0, 100},
+    CurrentField{"dew_point_2m", WeatherField::dew_point, &CurrentWeather::dew_point_c, -150, 100},
+    CurrentField{"precipitation", WeatherField::precipitation_amount,
+                 &CurrentWeather::precipitation_mm, 0, 1'000},
+    CurrentField{"wind_speed_10m", WeatherField::wind_speed, &CurrentWeather::wind_speed_kmh, 0,
+                 500},
+    CurrentField{"wind_direction_10m", WeatherField::wind_direction,
+                 &CurrentWeather::wind_direction_degrees, 0, 360},
+    CurrentField{"wind_gusts_10m", WeatherField::wind_gusts, &CurrentWeather::wind_gusts_kmh, 0,
+                 500},
+    CurrentField{"visibility", WeatherField::visibility, &CurrentWeather::visibility_m, 0,
+                 1'000'000},
+};
+constexpr WeatherFields kSeenTime = 0x8000U;
+constexpr WeatherFields kSeenInterval = 0x4000U;
+
+[[nodiscard]] bool mark_once(WeatherFields& seen, const WeatherFields bit) noexcept {
+  if ((seen & bit) != 0U) {
+    return false;
+  }
+  seen |= bit;
+  return true;
 }
 
-[[nodiscard]] bool valid_nonnegative(const double value, const double maximum) noexcept {
-  return std::isfinite(value) && value >= 0.0 && value <= maximum;
+[[nodiscard]] bool read_interval(json::Reader& reader, std::uint32_t& seconds) noexcept {
+  std::uint64_t value{};
+  if (!reader.unsigned_value(value)) {
+    return reader.skip_value();
+  }
+  if (value > 0U && value <= kWeatherHourSeconds) {
+    seconds = static_cast<std::uint32_t>(value);
+  }
+  return true;
 }
 
-// The fixed provider schema stays in one auditable field loop; breaking each branch into a
-// callback table would add indirection and storage to this allocation-free boundary codec.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool parse_current(json::Reader& reader, CurrentWeather& output) noexcept {
-  if (!reader.consume('{') || reader.consume('}')) {
-    return false;
-  }
-  std::array<std::uint8_t, kMaximumFieldNameBytes> key_storage{};
-  std::uint16_t fields{};
-  while (true) {
-    std::string_view key;
-    if (!field_name(reader, key_storage, key)) {
-      return false;
-    }
+  WeatherFields seen{};
+  const bool valid = parse_object(reader, [&](const std::string_view key) {
     if (key == "time") {
-      fields |= 1U << 0U;
-      if (!reader.signed_value(output.utc_unix_seconds)) {
-        return false;
-      }
-    } else if (key == "temperature_2m") {
-      double value{};
-      fields |= 1U << 1U;
-      if (!reader.number(value) || !valid_temperature(value)) {
-        return false;
-      }
-      output.air_temperature_c = static_cast<float>(value);
-    } else if (key == "relative_humidity_2m") {
-      double value{};
-      fields |= 1U << 2U;
-      if (!reader.number(value) || !valid_nonnegative(value, 100.0)) {
-        return false;
-      }
-      output.relative_humidity_percent = static_cast<float>(value);
-    } else if (key == "apparent_temperature") {
-      double value{};
-      fields |= 1U << 3U;
-      if (!reader.number(value) || !valid_temperature(value)) {
-        return false;
-      }
-      output.apparent_temperature_c = static_cast<float>(value);
-    } else if (key == "dew_point_2m") {
-      double value{};
-      fields |= 1U << 10U;
-      if (!reader.number(value) || !valid_temperature(value)) {
-        return false;
-      }
-      output.dew_point_c = static_cast<float>(value);
-    } else if (key == "precipitation") {
-      double value{};
-      fields |= 1U << 4U;
-      if (!reader.number(value) || !valid_nonnegative(value, 1'000.0)) {
-        return false;
-      }
-      output.precipitation_mm = static_cast<float>(value);
-    } else if (key == "weather_code") {
-      std::uint64_t value{};
-      fields |= 1U << 5U;
-      if (!reader.unsigned_value(value) || value > 99U) {
-        return false;
-      }
-      output.weather_code = static_cast<std::uint16_t>(value);
-    } else if (key == "wind_speed_10m") {
-      double value{};
-      fields |= 1U << 6U;
-      if (!reader.number(value) || !valid_nonnegative(value, 500.0)) {
-        return false;
-      }
-      output.wind_speed_kmh = static_cast<float>(value);
-    } else if (key == "wind_direction_10m") {
-      double value{};
-      fields |= 1U << 7U;
-      if (!reader.number(value) || !valid_nonnegative(value, 360.0)) {
-        return false;
-      }
-      output.wind_direction_degrees = static_cast<float>(value);
-    } else if (key == "wind_gusts_10m") {
-      double value{};
-      fields |= 1U << 8U;
-      if (!reader.number(value) || !valid_nonnegative(value, 500.0)) {
-        return false;
-      }
-      output.wind_gusts_kmh = static_cast<float>(value);
-    } else if (key == "visibility") {
-      double value{};
-      fields |= 1U << 9U;
-      if (!reader.number(value) || !valid_nonnegative(value, 1'000'000.0)) {
-        return false;
-      }
-      output.visibility_m = static_cast<float>(value);
-    } else if (!reader.skip_value()) {
-      return false;
+      return mark_once(seen, kSeenTime) && read_utc(reader, output.utc_unix_seconds);
     }
-    if (reader.consume('}')) {
-      break;
+    if (key == "interval") {
+      return mark_once(seen, kSeenInterval) && read_interval(reader, output.resolution_seconds);
     }
-    if (!reader.consume(',')) {
-      return false;
+    if (key == "weather_code") {
+      return mark_once(seen, field_bit(WeatherField::condition)) &&
+             read_condition(reader, output.condition, output.fields);
     }
+    const auto* const entry = std::ranges::find(kCurrentFields, key, &CurrentField::key);
+    return entry == kCurrentFields.end()
+               ? reader.skip_value()
+               : mark_once(seen, field_bit(entry->field)) &&
+                     read_float(reader, {entry->minimum, entry->maximum}, output.*(entry->value),
+                                entry->field, output.fields);
+  });
+  if (output.utc_unix_seconds == 0 || output.fields == 0U) {
+    output = {};
+    return valid;
   }
-  return fields == 0x07FFU;
+  output.origin = WeatherOrigin::model;
+  if (output.resolution_seconds != 0U && output.utc_unix_seconds > output.resolution_seconds) {
+    output.period = {output.utc_unix_seconds - output.resolution_seconds, output.utc_unix_seconds};
+  } else {
+    output.fields &= static_cast<WeatherFields>(
+        ~(field_bit(WeatherField::precipitation_amount) | field_bit(WeatherField::wind_gusts)));
+  }
+  if (output.fields == 0U) {
+    output = {};
+  }
+  return valid;
 }
 
-template <typename Consumer>
-[[nodiscard]] bool parse_array(json::Reader& reader, std::size_t& count,
-                               Consumer consume_value) noexcept {
-  count = 0U;
+enum class ForecastColumn : std::uint8_t { time, temperature, probability, amount, condition };
+
+constexpr std::array<std::string_view, 5> kForecastColumns{
+    "time", "temperature_2m", "precipitation_probability", "precipitation", "weather_code",
+};
+constexpr std::array<WeatherFields, kForecastColumns.size()> kForecastColumnFields{
+    kSeenTime,
+    field_bit(WeatherField::air_temperature),
+    field_bit(WeatherField::any_probability),
+    field_bit(WeatherField::precipitation_amount),
+    field_bit(WeatherField::condition),
+};
+
+[[nodiscard]] bool read_probability(json::Reader& reader, ForecastWeather& output) noexcept {
+  std::uint64_t value{};
+  if (!reader.unsigned_value(value)) {
+    return reader.skip_value();
+  }
+  if (value <= 100U) {
+    output.any_probability_percent = static_cast<std::uint8_t>(value);
+    output.fields |= field_bit(WeatherField::any_probability);
+  }
+  return true;
+}
+
+[[nodiscard]] bool read_forecast_field(json::Reader& reader, const ForecastColumn column,
+                                       ForecastWeather& output) noexcept {
+  switch (column) {
+    case ForecastColumn::time:
+      return read_utc(reader, output.utc_unix_seconds);
+    case ForecastColumn::temperature:
+      return read_float(reader, {-150, 100}, output.air_temperature_c,
+                        WeatherField::air_temperature, output.fields);
+    case ForecastColumn::probability:
+      return read_probability(reader, output);
+    case ForecastColumn::amount:
+      return read_float(reader, {0, 1'000}, output.precipitation_mm,
+                        WeatherField::precipitation_amount, output.fields);
+    case ForecastColumn::condition:
+      return read_condition(reader, output.condition, output.fields);
+  }
+  return false;
+}
+
+[[nodiscard]] bool parse_column(json::Reader& reader, const ForecastColumn column,
+                                std::array<ForecastWeather, kForecastHourCount>& records,
+                                std::size_t& count) noexcept {
   if (!reader.consume('[')) {
-    return false;
+    return reader.skip_value();
   }
   if (reader.consume(']')) {
     return true;
   }
-  while (true) {
-    if (count >= kForecastHourCount || !consume_value(count)) {
+  do {
+    if (count >= records.size() || !read_forecast_field(reader, column, records[count])) {
       return false;
     }
     ++count;
     if (reader.consume(']')) {
       return true;
     }
-    if (!reader.consume(',')) {
-      return false;
-    }
-  }
+  } while (reader.consume(','));
+  return false;
 }
 
-// The field and parallel-array checks deliberately remain co-located at the provider boundary.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool parse_hourly(json::Reader& reader, WeatherData& output) noexcept {
-  if (!reader.consume('{') || reader.consume('}')) {
+  std::array<std::size_t, kForecastColumns.size()> counts{};
+  WeatherFields seen{};
+  if (!parse_object(reader, [&](const std::string_view key) {
+        const auto* const entry = std::ranges::find(kForecastColumns, key);
+        if (entry == kForecastColumns.end()) {
+          return reader.skip_value();
+        }
+        const auto column = static_cast<std::size_t>(entry - kForecastColumns.begin());
+        return mark_once(seen, kForecastColumnFields[column]) &&
+               parse_column(reader, static_cast<ForecastColumn>(column), output.forecast,
+                            counts[column]);
+      })) {
     return false;
   }
-  std::array<std::uint8_t, kMaximumFieldNameBytes> key_storage{};
-  std::array<std::size_t, 5> counts{};
-  std::uint8_t fields{};
-  while (true) {
-    std::string_view key;
-    if (!field_name(reader, key_storage, key)) {
-      return false;
-    }
-    bool parsed = true;
-    if (key == "time") {
-      fields |= 1U << 0U;
-      parsed = parse_array(reader, counts[0], [&reader, &output](const std::size_t index) {
-        return reader.signed_value(output.hourly[index].utc_unix_seconds);
-      });
-    } else if (key == "temperature_2m") {
-      fields |= 1U << 1U;
-      parsed = parse_array(reader, counts[1], [&reader, &output](const std::size_t index) {
-        double value{};
-        if (!reader.number(value) || !valid_temperature(value)) {
-          return false;
-        }
-        output.hourly[index].air_temperature_c = static_cast<float>(value);
-        return true;
-      });
-    } else if (key == "precipitation_probability") {
-      fields |= 1U << 2U;
-      parsed = parse_array(reader, counts[2], [&reader, &output](const std::size_t index) {
-        std::uint64_t value{};
-        if (!reader.unsigned_value(value) || value > 100U) {
-          return false;
-        }
-        output.hourly[index].precipitation_probability_percent = static_cast<std::uint8_t>(value);
-        return true;
-      });
-    } else if (key == "precipitation") {
-      fields |= 1U << 3U;
-      parsed = parse_array(reader, counts[3], [&reader, &output](const std::size_t index) {
-        double value{};
-        if (!reader.number(value) || !valid_nonnegative(value, 1'000.0)) {
-          return false;
-        }
-        output.hourly[index].precipitation_mm = static_cast<float>(value);
-        return true;
-      });
-    } else if (key == "weather_code") {
-      fields |= 1U << 4U;
-      parsed = parse_array(reader, counts[4], [&reader, &output](const std::size_t index) {
-        std::uint64_t value{};
-        if (!reader.unsigned_value(value) || value > 99U) {
-          return false;
-        }
-        output.hourly[index].weather_code = static_cast<std::uint16_t>(value);
-        return true;
-      });
-    } else {
-      parsed = reader.skip_value();
-    }
-    if (!parsed) {
-      return false;
-    }
-    if (reader.consume('}')) {
-      break;
-    }
-    if (!reader.consume(',')) {
-      return false;
+
+  WeatherFields aligned{};
+  for (std::size_t column = 1U; column < counts.size(); ++column) {
+    if (counts[column] == counts[0]) {
+      aligned |= kForecastColumnFields[column];
     }
   }
-  if (fields != 0x1FU || counts[0] == 0U || counts[0] != kForecastHourCount) {
-    return false;
-  }
-  for (const std::size_t count : counts) {
-    if (count != counts[0]) {
-      return false;
+  const auto first = output.forecast_start_utc_seconds;
+  for (std::size_t index = 0U; index < counts[0]; ++index) {
+    ForecastWeather record = output.forecast[index];
+    const auto offset = record.utc_unix_seconds - first;
+    record.fields &= aligned;
+    if (record.fields == 0U || offset < 0 || offset >= kForecastWindowSeconds ||
+        offset % kWeatherHourSeconds != 0 ||
+        (output.forecast_count != 0U &&
+         record.utc_unix_seconds <= output.forecast[output.forecast_count - 1U].utc_unix_seconds)) {
+      continue;
     }
+    record.origin = WeatherOrigin::model;
+    record.resolution_seconds = kWeatherHourSeconds;
+    record.period = {record.utc_unix_seconds - kWeatherHourSeconds, record.utc_unix_seconds};
+    output.forecast[output.forecast_count++] = record;
   }
-  output.hourly_count = static_cast<std::uint8_t>(counts[0]);
+  std::fill(output.forecast.begin() + output.forecast_count, output.forecast.end(),
+            ForecastWeather{});
   return true;
 }
 
 }  // namespace
 
-OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& request,
-                                                   ForecastUrl& output) noexcept {
+ForecastCodecStatus build_open_meteo_forecast_url(const ForecastQuery& request,
+                                                  ForecastUrl& output) noexcept {
   if (request.latitude_e6 < -90 * location::kCoordinateScale ||
       request.latitude_e6 > 90 * location::kCoordinateScale ||
       request.longitude_e6 < -180 * location::kCoordinateScale ||
-      request.longitude_e6 > 180 * location::kCoordinateScale ||
-      request.reference_utc_seconds < 0 ||
-      request.reference_utc_seconds >
-          std::numeric_limits<std::int64_t>::max() - kForecastSpanSeconds) {
-    return OpenMeteoCodecStatus::invalid_request;
+      request.longitude_e6 > 180 * location::kCoordinateScale || !valid_reference(request)) {
+    return ForecastCodecStatus::invalid_request;
   }
   output = {};
-  const std::int64_t first_hour = (request.reference_utc_seconds / kHourSeconds + 1) * kHourSeconds;
+  const std::int64_t first_hour = forecast_start(request.reference_utc_seconds);
   std::array<char, 17> start_hour{};
   std::array<char, 17> end_hour{};
   if (!format_utc_hour(first_hour, start_hour) ||
-      !format_utc_hour(first_hour + kForecastSpanSeconds - kHourSeconds, end_hour)) {
-    return OpenMeteoCodecStatus::invalid_request;
+      !format_utc_hour(first_hour + kForecastWindowSeconds - kWeatherHourSeconds, end_hour)) {
+    return ForecastCodecStatus::invalid_request;
   }
   constexpr char format[] =
       "https://api.open-meteo.com/v1/forecast?latitude=%s%lld.%06lld&longitude=%s%lld.%06lld"
@@ -304,79 +322,73 @@ OpenMeteoCodecStatus build_open_meteo_forecast_url(const ForecastRequest& reques
                                     static_cast<long long>(longitude % location::kCoordinateScale),
                                     start_hour.data(), end_hour.data());
   if (written <= 0 || static_cast<std::size_t>(written) >= output.bytes.size()) {
-    return OpenMeteoCodecStatus::capacity_exceeded;
+    return ForecastCodecStatus::capacity_exceeded;
   }
   output.size = static_cast<std::uint16_t>(written);
-  return OpenMeteoCodecStatus::ok;
+  return ForecastCodecStatus::ok;
 }
 
-// The top-level schema parser owns duplicate-field and completeness tracking in one bounded loop.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-OpenMeteoCodecStatus parse_open_meteo_forecast(const std::span<std::uint8_t> payload,
-                                               WeatherData& output) noexcept {
+ForecastCodecStatus parse_open_meteo_forecast(const std::span<std::uint8_t> payload,
+                                              const ForecastQuery& request,
+                                              WeatherData& output) noexcept {
   output = {};
+  if (!valid_reference(request)) {
+    return ForecastCodecStatus::invalid_request;
+  }
+  if (payload.size() > kCompactForecastPayloadBytes) {
+    return ForecastCodecStatus::capacity_exceeded;
+  }
+  output.forecast_start_utc_seconds = forecast_start(request.reference_utc_seconds);
   json::Reader reader{payload};
-  if (!reader.consume('{') || reader.consume('}')) {
-    return OpenMeteoCodecStatus::malformed_json;
+  WeatherFields seen{};
+  bool provider_error{};
+  if (!reader.next_is('{') ||
+      !parse_object(reader,
+                    [&](const std::string_view key) {
+                      if (key == "current") {
+                        return mark_once(seen, 1U) && parse_current(reader, output.current);
+                      }
+                      if (key == "hourly") {
+                        return mark_once(seen, 2U) && parse_hourly(reader, output);
+                      }
+                      if (key == "error") {
+                        return mark_once(seen, 4U) &&
+                               (reader.boolean(provider_error) || reader.skip_value());
+                      }
+                      return reader.skip_value();
+                    }) ||
+      !reader.complete()) {
+    return ForecastCodecStatus::malformed_json;
   }
-  std::array<std::uint8_t, kMaximumFieldNameBytes> key_storage{};
-  std::uint8_t fields{};
-  while (true) {
-    std::string_view key;
-    if (!field_name(reader, key_storage, key)) {
-      return OpenMeteoCodecStatus::malformed_json;
-    }
-    bool parsed = true;
-    if (key == "current") {
-      if ((fields & (1U << 0U)) != 0U) {
-        return OpenMeteoCodecStatus::malformed_json;
-      }
-      fields |= 1U << 0U;
-      parsed = parse_current(reader, output.current);
-      output.current_present = parsed;
-    } else if (key == "hourly") {
-      if ((fields & (1U << 1U)) != 0U) {
-        return OpenMeteoCodecStatus::malformed_json;
-      }
-      fields |= 1U << 1U;
-      parsed = parse_hourly(reader, output);
-    } else {
-      parsed = reader.skip_value();
-    }
-    if (!parsed) {
-      return OpenMeteoCodecStatus::invalid_value;
-    }
-    if (reader.consume('}')) {
-      break;
-    }
-    if (!reader.consume(',')) {
-      return OpenMeteoCodecStatus::malformed_json;
-    }
+  if (provider_error) {
+    return ForecastCodecStatus::provider_error;
   }
-  if (!reader.complete()) {
-    return OpenMeteoCodecStatus::malformed_json;
-  }
-  return fields == 0x03U ? OpenMeteoCodecStatus::ok : OpenMeteoCodecStatus::missing_field;
+  return has_usable_weather(output) ? ForecastCodecStatus::ok : ForecastCodecStatus::missing_field;
 }
 
-std::string_view to_string(const OpenMeteoCodecStatus status) noexcept {
-  switch (status) {
-    case OpenMeteoCodecStatus::ok:
-      return "ok";
-    case OpenMeteoCodecStatus::invalid_request:
-      return "invalid_request";
-    case OpenMeteoCodecStatus::capacity_exceeded:
-      return "capacity_exceeded";
-    case OpenMeteoCodecStatus::malformed_json:
-      return "malformed_json";
-    case OpenMeteoCodecStatus::missing_field:
-      return "missing_field";
-    case OpenMeteoCodecStatus::invalid_value:
-      return "invalid_value";
-    case OpenMeteoCodecStatus::inconsistent_arrays:
-      return "inconsistent_arrays";
+namespace {
+
+class OpenMeteoProtocol final : public IForecastProtocol {
+ public:
+  [[nodiscard]] const WeatherProfile& profile() const noexcept override {
+    return kOpenMeteoProfile;
   }
-  return "invalid";
-}
+  [[nodiscard]] std::string_view host() const noexcept override { return "api.open-meteo.com"; }
+  [[nodiscard]] ForecastCodecStatus build_url(const ForecastQuery& query,
+                                              ForecastUrl& output) const noexcept override {
+    return build_open_meteo_forecast_url(query, output);
+  }
+  [[nodiscard]] ForecastCodecStatus decode(const std::span<std::uint8_t> payload,
+                                           const ForecastQuery& query,
+                                           WeatherData& output) const noexcept override {
+    return parse_open_meteo_forecast(payload, query, output);
+  }
+};
+
+constinit const OpenMeteoProtocol kOpenMeteoProtocol{};
+
+}  // namespace
+
+const IForecastProtocol& open_meteo_protocol() noexcept { return kOpenMeteoProtocol; }
 
 }  // namespace enenra::weather

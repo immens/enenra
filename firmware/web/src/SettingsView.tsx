@@ -13,6 +13,7 @@ import { PasswordInput } from './PasswordInput';
 import { WeatherSettingsForm } from './WeatherSettingsForm';
 import type {
   ConfigurationResponse, SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
+  WeatherProviderChoice,
 } from './types';
 
 interface SettingsViewProps {
@@ -20,12 +21,14 @@ interface SettingsViewProps {
   timeZoneCatalog?: TimeZoneCatalogResponse;
   timeZoneCatalogError?: string;
   systemTime?: SystemTimeResponse;
+  weatherProviders?: WeatherProviderChoice[];
   error?: string;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onExpertChange: (enabled: boolean) => void;
   onAuthorityChanged: () => void;
   onConfigurationChanged: () => void;
+  onWeatherConfigurationChanged: () => void;
   onSystemTimeChanged: () => Promise<void>;
 }
 
@@ -50,9 +53,9 @@ const passwordFailureText = (reason: unknown) => {
 };
 
 export function SettingsView({
-  configuration, timeZoneCatalog, timeZoneCatalogError, systemTime, error, expert, authority,
+  configuration, timeZoneCatalog, timeZoneCatalogError, systemTime, weatherProviders, error, expert, authority,
   onExpertChange, onAuthorityChanged,
-  onConfigurationChanged, onSystemTimeChanged,
+  onConfigurationChanged, onWeatherConfigurationChanged, onSystemTimeChanged,
 }: SettingsViewProps) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string>();
@@ -175,7 +178,7 @@ export function SettingsView({
           timeZoneCatalogError={timeZoneCatalogError}
           expert={expert}
           authority={authority}
-          onConfigurationChanged={onConfigurationChanged}
+          onConfigurationChanged={onWeatherConfigurationChanged}
         />}
 
         <ManualTimeSyncForm time={systemTime} authority={authority}
@@ -183,9 +186,10 @@ export function SettingsView({
 
         {configuration?.state === 'ready' && <WeatherSettingsForm
           configuration={configuration}
+          providers={weatherProviders}
           expert={expert}
           authority={authority}
-          onConfigurationChanged={onConfigurationChanged}
+          onConfigurationChanged={onWeatherConfigurationChanged}
         />}
 
         {configuration?.state === 'ready' && <MqttSettingsForm

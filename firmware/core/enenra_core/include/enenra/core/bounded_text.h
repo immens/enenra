@@ -7,13 +7,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <type_traits>
 
 namespace enenra::core {
 
 /// NUL-terminated text whose storage and maximum length are part of the value type.
 template <std::size_t Capacity>
 class BoundedText final {
-  static_assert(Capacity <= 0xFFU);
+  static_assert(Capacity <= 0xFFFFU);
+  using Length = std::conditional_t<Capacity <= 0xFFU, std::uint8_t, std::uint16_t>;
 
  public:
   [[nodiscard]] constexpr bool assign(const std::string_view value) noexcept {
@@ -24,7 +26,7 @@ class BoundedText final {
     for (std::size_t index = 0; index < value.size(); ++index) {
       storage_[index] = value[index];
     }
-    length_ = static_cast<std::uint8_t>(value.size());
+    length_ = static_cast<Length>(value.size());
     return true;
   }
 
@@ -32,7 +34,7 @@ class BoundedText final {
     return {storage_.data(), length_};
   }
   [[nodiscard]] constexpr const char* c_str() const noexcept { return storage_.data(); }
-  [[nodiscard]] constexpr std::uint8_t size() const noexcept { return length_; }
+  [[nodiscard]] constexpr Length size() const noexcept { return length_; }
   [[nodiscard]] constexpr const std::array<char, Capacity + 1U>& storage() const noexcept {
     return storage_;
   }
@@ -41,7 +43,7 @@ class BoundedText final {
 
  private:
   std::array<char, Capacity + 1U> storage_{};
-  std::uint8_t length_{};
+  Length length_{};
 };
 
 }  // namespace enenra::core

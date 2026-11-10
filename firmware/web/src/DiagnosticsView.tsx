@@ -414,7 +414,9 @@ export function DiagnosticsView({
             {weatherStateLabel(weather?.state)}
           </strong>
           <dl>
-            <div><dt>Provider</dt><dd>{weather?.provider.name ?? 'unavailable'}</dd></div>
+            <div><dt>Provider</dt><dd>{weather?.provider?.name ??
+              weather?.providers?.find((choice) => choice.id === weather.provider_id)?.name ?? 'Unavailable'}</dd></div>
+            {weather && <div><dt>Effective refresh</dt><dd>{interval(weather.effective_refresh_ms)}</dd></div>}
             <div><dt>Current / forecast</dt><dd>{weatherFreshnessLabel(weather?.current.freshness)} · {' '}
               {weatherFreshnessLabel(weather?.forecast.freshness)}</dd></div>
             <div><dt>Last acquisition</dt><dd>{weather?.acquisition.age_ms === null || !weather

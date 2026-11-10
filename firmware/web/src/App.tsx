@@ -90,6 +90,7 @@ export function App() {
   const [historySeries, setHistorySeries] = useState<HistoryResponse>();
   const [historyLoading, setHistoryLoading] = useState(false);
   const [weather, setWeather] = useState<WeatherResponse>();
+  const [weatherRefresh, setWeatherRefresh] = useState(0);
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
@@ -195,7 +196,7 @@ export function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, []);
+  }, [weatherRefresh]);
 
   useEffect(() => {
     if (page !== 'diagnostics') return;
@@ -576,6 +577,7 @@ export function App() {
       timeZoneCatalog={timeZoneCatalog}
       timeZoneCatalogError={timeZoneCatalogError}
       systemTime={systemTime}
+      weatherProviders={weather?.providers}
       error={configurationError}
       expert={expert}
       authority={systemHealth?.subsystems.authentication.authority}
@@ -583,6 +585,13 @@ export function App() {
       onAuthorityChanged={() => setAuthorityRefresh((value) => value + 1)}
       onConfigurationChanged={() => {
         configurationEtag.current = undefined;
+        setConfigurationRefresh((value) => value + 1);
+      }}
+      onWeatherConfigurationChanged={() => {
+        configurationEtag.current = undefined;
+        weatherEtag.current = undefined;
+        setWeather(undefined);
+        setWeatherRefresh((value) => value + 1);
         setConfigurationRefresh((value) => value + 1);
       }}
       onSystemTimeChanged={async () => {

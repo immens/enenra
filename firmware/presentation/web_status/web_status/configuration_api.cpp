@@ -76,6 +76,9 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
     case core::SettingId::weather_refresh_interval:
+    case core::SettingId::weather_provider:
+    case core::SettingId::weather_weatherapi_api_key:
+    case core::SettingId::weather_yandex_api_key:
     case core::SettingId::mqtt_enabled:
     case core::SettingId::mqtt_broker_host:
     case core::SettingId::mqtt_broker_port:
@@ -89,7 +92,9 @@ enum class MutationField : std::uint8_t {
 }
 
 [[nodiscard]] bool eligible_setting(const core::SettingDescriptor& descriptor) noexcept {
-  const bool mutable_secret = descriptor.id == core::SettingId::mqtt_password;
+  const bool mutable_secret = descriptor.id == core::SettingId::mqtt_password ||
+                              descriptor.id == core::SettingId::weather_weatherapi_api_key ||
+                              descriptor.id == core::SettingId::weather_yandex_api_key;
   return descriptor.mutability == core::SettingMutability::live &&
          (descriptor.sensitivity == core::SettingSensitivity::non_secret || mutable_secret) &&
          (descriptor.type != core::SettingValueType::structured ||
@@ -430,6 +435,9 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
     case core::SettingId::weather_refresh_interval:
+    case core::SettingId::weather_provider:
+    case core::SettingId::weather_weatherapi_api_key:
+    case core::SettingId::weather_yandex_api_key:
     case core::SettingId::mqtt_enabled:
     case core::SettingId::mqtt_broker_host:
     case core::SettingId::mqtt_broker_port:

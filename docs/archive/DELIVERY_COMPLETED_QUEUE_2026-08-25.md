@@ -4,6 +4,10 @@ Follow the task links for measurements and test results.
 
 | ID | Outcome |
 |---|---|
+| [WEATHER-YANDEX-01](WEATHER_YANDEX_2026-11-10.md) | Personal Smart Home GraphQL adapter, hourly attempt floor, authenticated capture decode and common Web source format |
+| [WEATHER-WEATHERAPI-01](WEATHER_WEATHERAPI_2026-11-10.md) | WeatherAPI.com free-profile admission, scoped query key, native forecast periods, retention, quota and local attribution |
+| [WEATHER-SELECTION-01](WEATHER_SELECTION_2026-11-10.md) | Shared protocol and HTTPS worker, scoped write-only keys, committed provider selection, and generation-safe switching |
+| [WEATHER-CONTRACT-01](WEATHER_CONTRACT_2026-11-10.md) | Normalized Open-Meteo records, capabilities, UTC/period semantics, cache expiry, private API and bundled presentation |
 | [DEPENDENCY-WEB-PATCH-02](../audits/WEB_DEPENDENCY_PATCH_2026-11-10.md) | Patched Vite, Rolldown and source-map-js, matched the full npm lock locally, and verified reproducible assets, browser startup and target builds |
 | [DEPENDENCY-REVIEW-02](../audits/DEPENDENCY_REVIEW_2026-11-10.md) | Reviewed exact firmware, Web, tool and data pins, recorded reachable paths and gaps, and queued focused Vite, mDNS, IANA and SDK follow-ups |
 | [SFA40-DRIVER-01](SFA40_BME280_SOAK_46D_2026-11-10.md) | Closed the external-power observation after 46 days 14 hours with SFA40 and BME280 operational and at zero boot-lifetime acquisition errors; accuracy and final-assembly acceptance remain separate |

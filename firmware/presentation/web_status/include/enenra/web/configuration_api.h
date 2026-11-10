@@ -9,6 +9,7 @@
 #include <span>
 
 #include "enenra/core/configuration.h"
+#include "enenra/network/network_configuration.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/status_api.h"
 
@@ -34,8 +35,11 @@ enum class WebConfigurationApiStatus : std::uint8_t {
 
 [[nodiscard]] const char* to_string(WebConfigurationApiStatus status) noexcept;
 
+// The generic PATCH cannot write Wi-Fi settings, which have separate bounded routes.
 inline constexpr std::size_t kMaximumConfigurationMutationRequestBytes =
-    512U + (core::kConfigurationSettingCapacity * 128U) + (core::kConfigurationValueCapacity * 6U);
+    512U +
+    ((core::kConfigurationSettingCapacity - network::kNetworkConfigurationSettingCount) * 128U) +
+    ((core::kConfigurationValueCapacity - network::kNetworkConfigurationValueCapacity) * 6U);
 
 struct ConfigurationMutationUpdates {
   core::BoundedVector<core::ConfigurationEntry, core::kConfigurationSettingCapacity> entries{};

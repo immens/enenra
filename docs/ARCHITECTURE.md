@@ -256,15 +256,31 @@ network state. Recovery of a prerequisite allows one immediate attempt; ordinary
 accepted bounded retry and freshness policy. The resulting snapshot is presentation-only in this
 iteration and never enters canonical aggregation or evaluation.
 
-### Accepted weather-provider transition (`DEC-195`, pending implementation)
+### Weather-provider transition (`DEC-195`)
 
-Retain the existing `IWeatherProvider` start/poll/cancel boundary, `WeatherService` policy owner and
-`WeatherSnapshot` publication path. The station selects one fixed adapter from the supported descriptors;
-the shared static CPU0 worker performs the selected protocol/codec work and returns one normalized result.
-Open-Meteo, WeatherAPI.com and Yandex Smart Home implementations share transport capacity where compatible;
-they do not each instantiate a worker, full payload buffer or independent service cache.
+The station uses `IWeatherProvider` for non-blocking start/poll/cancel. One static CPU0 worker
+selects a firmware-reviewed `IForecastProtocol` by provider ID and owns DNS, TLS, HTTP, request
+deadlines and one shared response buffer. A protocol declares its profile and exact HTTPS host,
+forms the provider request, and maps the response to typed weather records. The worker checks the
+origin before connecting and does not follow redirects. WeatherAPI.com declares its query-key
+parameter separately from its request URL. Yandex Smart Home declares a header key and a small
+JSON POST body. The worker sends credentials only after TLS verification. The three admitted
+protocols share the same response and presentation contracts.
 
-The normalized model gains independent value validity, Enenra condition categories, source/access-profile
+One shared 16 KiB PSRAM buffer serves all three protocols and carries the Yandex request body
+before the response arrives. The per-response limits are 4 KiB for Open-Meteo, 16 KiB for
+WeatherAPI.com and 8 KiB for Yandex. Hourly providers retain at most six native forecast records
+within the anchored UTC window.
+
+`WeatherService` owns generation, pacing, one volatile snapshot, expiry and removal of elapsed
+forecast periods. Switching provider or active configuration occurs after the settings commit.
+The old acquisition is cancelled, the cache is cleared, and an old generation cannot publish a
+late result. A failed write leaves the old generation and cache intact. Retry floors and server
+delays stay scoped to their provider across switches and temporary loss of prerequisites. Yandex
+also reserves a one-hour spacing when each attempt is submitted, including attempts that later
+fail or are cancelled.
+
+The normalized model carries independent value validity, Enenra condition categories, source/access-profile
 identity, provider data time/origin, true precipitation periods and distinct any/rain/snow probabilities.
 Potential capabilities are static descriptor data; actual response coverage can be smaller. Request/auth/schema
 differences stay inside adapters. Current and forecast completeness are independent; sparse/coarse coverage
@@ -272,11 +288,11 @@ does not become fabricated hourly weather. A provider change atomically invalida
 and cannot reuse its credentials or accept its late result. Pacing and applicable retention policy remain
 station-owned; limited fields are not transport failure. The exact normative behavior is `WTHR-001` through `019`.
 
-Web and display consume the common projection and descriptor attribution, never source codes or source-specific
-numeric defaults. Configured and effective cadence are distinct. The browser's existing Geocoding aid remains
+Web consumes the common projection and descriptor attribution. A later display weather page uses the
+same snapshot. Configured and effective cadence are distinct. The browser's existing Geocoding aid remains
 independent from forecast-provider selection. Protocol admission, resource estimates, normalized fixtures and
 the implementation order are routed through [the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md)
-and [PLAN.md](../PLAN.md); current wire fields remain documented as implemented in `WEB_API.md` until replaced.
+and [PLAN.md](../PLAN.md). The implemented wire fields are documented in `WEB_API.md`.
 
 ## Startup and topology construction
 
@@ -1090,7 +1106,7 @@ because the current product has no accepted runtime substitution need at those s
 | Sensirion-family I2C word/CRC protocol helper | [`firmware/drivers/common/sensirion_i2c`](../firmware/drivers/common/sensirion_i2c) |
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
-| Private ESP-IDF HTTPS Open-Meteo transport adapter | [`firmware/main/platform/open_meteo_provider.cpp`](../firmware/main/platform/open_meteo_provider.cpp) |
+| Weather protocol interface and shared ESP-IDF HTTPS worker | [`forecast_protocol.h`](../firmware/services/weather_service/include/enenra/weather/forecast_protocol.h), [`esp_weather_provider.cpp`](../firmware/main/platform/esp_weather_provider.cpp) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/presentation/rgb_status`](../firmware/presentation/rgb_status) |
 | Maintained target endpoint/capability composition and source preference | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h), [`source_preferences.h`](../firmware/main/station/source_preferences.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |

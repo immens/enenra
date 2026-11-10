@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief Target-private statically isolated ESP-IDF Open-Meteo HTTPS adapter.
+/// @brief Target-private shared ESP-IDF weather HTTPS transport.
 
 #include <array>
 #include <cstddef>
@@ -9,7 +9,7 @@
 #include <type_traits>
 
 #include "enenra/core/platform_diagnostics.h"
-#include "enenra/weather/open_meteo_codec.h"
+#include "enenra/weather/forecast_protocol.h"
 #include "esp_tls.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -19,7 +19,7 @@
 namespace enenra::station {
 
 /// Caller-owned bounded bulk transport storage placed in static PSRAM by the composition root.
-struct OpenMeteoProviderStorage {
+struct WeatherTransportStorage {
   weather::ForecastUrl url{};
   std::array<std::uint8_t, weather::kMaximumForecastPayloadBytes> payload{};
 };
@@ -29,9 +29,11 @@ struct OpenMeteoProviderStorage {
 /// WeatherService remains the station-task owner of pacing, retry, freshness, and cache state.
 /// The station-facing methods only exchange one generation-tagged request/result through static
 /// queues. The worker alone owns the ESP-IDF client handle and sleeps indefinitely while idle.
-class EspOpenMeteoProvider final : public weather::IWeatherProvider {
+class WeatherProvider final : public weather::IWeatherProvider {
  public:
-  explicit EspOpenMeteoProvider(OpenMeteoProviderStorage& storage) noexcept : storage_(&storage) {}
+  explicit WeatherProvider(WeatherTransportStorage& storage) noexcept : storage_(&storage) {}
+  [[nodiscard]] const weather::WeatherProfile* profile(
+      weather::ProviderId provider) const noexcept override;
 
   [[nodiscard]] bool initialize() noexcept;
   [[nodiscard]] bool start(const weather::ForecastRequest& request) noexcept override;
@@ -40,15 +42,8 @@ class EspOpenMeteoProvider final : public weather::IWeatherProvider {
   [[nodiscard]] core::RecurringTaskDiagnosticsSnapshot diagnostics() const noexcept;
 
  private:
-  struct WorkerCommand {
-    weather::ForecastRequest request{};
-    std::uint32_t generation{};
-  };
-
-  struct WorkerResult {
-    weather::ProviderResult result{};
-    std::uint32_t generation{};
-  };
+  using WorkerCommand = weather::ForecastRequest;
+  using WorkerResult = weather::ProviderResult;
 
   static_assert(std::is_trivially_copyable_v<WorkerCommand>);
   static_assert(std::is_trivially_copyable_v<WorkerResult>);
@@ -61,20 +56,32 @@ class EspOpenMeteoProvider final : public weather::IWeatherProvider {
   static void worker_entry(void* context) noexcept;
   void worker_loop() noexcept;
   void execute(const WorkerCommand& command) noexcept;
-  void publish(const WorkerCommand& command, const weather::ProviderResult& result) noexcept;
+  void publish(const WorkerResult& result) noexcept;
   void capture_worker_diagnostics() noexcept;
   [[nodiscard]] std::uint32_t active_generation() const noexcept;
   void set_active_generation(std::uint32_t generation) noexcept;
   [[nodiscard]] bool request_current(const WorkerCommand& command) const noexcept;
-  [[nodiscard]] esp_err_t transfer(const WorkerCommand& command) noexcept;
+  [[nodiscard]] esp_err_t transfer(const WorkerCommand& command,
+                                   const weather::IForecastProtocol& protocol,
+                                   std::string_view path, std::string_view body) noexcept;
+  [[nodiscard]] esp_err_t send_request(const WorkerCommand& command,
+                                       const weather::IForecastProtocol& protocol,
+                                       std::string_view path, std::string_view body) noexcept;
+  [[nodiscard]] esp_err_t send_parts(const WorkerCommand& command,
+                                     std::span<const std::string_view> parts) noexcept;
+  [[nodiscard]] esp_err_t send_json_body(const WorkerCommand& command,
+                                         std::string_view body) noexcept;
+  [[nodiscard]] esp_err_t send_query_key(const WorkerCommand& command,
+                                         std::string_view parameter) noexcept;
   [[nodiscard]] esp_err_t receive(const WorkerCommand& command) noexcept;
   [[nodiscard]] esp_err_t send(const WorkerCommand& command, std::string_view bytes) noexcept;
-  void complete(esp_err_t status, weather::ProviderResult& result) noexcept;
+  void complete(esp_err_t status, const weather::IForecastProtocol& protocol,
+                const weather::ForecastQuery& query, WorkerResult& result) noexcept;
   void cleanup() noexcept;
   [[nodiscard]] weather::ProviderResultStatus classify_transport_error(
       esp_err_t status, std::uint32_t& detail) noexcept;
 
-  OpenMeteoProviderStorage* storage_{};
+  WeatherTransportStorage* storage_{};
   esp_tls_t* client_{};
   ForecastHttpResponse response_{};
   std::array<char, 256> receive_buffer_{};

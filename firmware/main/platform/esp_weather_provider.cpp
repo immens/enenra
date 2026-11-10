@@ -1,10 +1,10 @@
-#include "platform/open_meteo_provider.h"
+#include "platform/esp_weather_provider.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
-#include <limits>
 #include <span>
 
 #include "esp_crt_bundle.h"
@@ -12,6 +12,7 @@
 #include "esp_http_client.h"
 #include "esp_timer.h"
 #include "esp_tls_errors.h"
+#include "mbedtls/platform_util.h"
 
 namespace enenra::station {
 namespace {
@@ -28,7 +29,7 @@ constexpr TickType_t kWorkerRetryDelayTicks = pdMS_TO_TICKS(10U);
 
 }  // namespace
 
-bool EspOpenMeteoProvider::initialize() noexcept {
+bool WeatherProvider::initialize() noexcept {
   if (initialized_) {
     return true;
   }
@@ -46,16 +47,23 @@ bool EspOpenMeteoProvider::initialize() noexcept {
   return initialized_;
 }
 
-bool EspOpenMeteoProvider::start(const weather::ForecastRequest& request) noexcept {
-  if (!initialized_ || request_active_) {
+const weather::WeatherProfile* WeatherProvider::profile(
+    const weather::ProviderId provider) const noexcept {
+  const auto* protocol = weather::find_weather_protocol(provider);
+  return protocol == nullptr ? nullptr : &protocol->profile();
+}
+
+bool WeatherProvider::start(const weather::ForecastRequest& request) noexcept {
+  const auto* selected = profile(request.provider);
+  if (!initialized_ || request_active_ || request.generation == 0U || selected == nullptr ||
+      selected->requires_key != !request.api_key.view().empty()) {
     return false;
   }
   WorkerResult stale{};
   static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
-  generation_ = generation_ == std::numeric_limits<std::uint32_t>::max() ? 1U : generation_ + 1U;
-  const WorkerCommand command{.request = request, .generation = generation_};
+  generation_ = request.generation;
   set_active_generation(generation_);
-  if (xQueueOverwrite(command_queue_, &command) != pdPASS) {
+  if (xQueueOverwrite(command_queue_, &request) != pdPASS) {
     set_active_generation(0U);
     return false;
   }
@@ -63,7 +71,7 @@ bool EspOpenMeteoProvider::start(const weather::ForecastRequest& request) noexce
   return true;
 }
 
-weather::ProviderPollStatus EspOpenMeteoProvider::poll(weather::ProviderResult& output) noexcept {
+weather::ProviderPollStatus WeatherProvider::poll(weather::ProviderResult& output) noexcept {
   if (!request_active_) {
     return weather::ProviderPollStatus::idle;
   }
@@ -74,20 +82,20 @@ weather::ProviderPollStatus EspOpenMeteoProvider::poll(weather::ProviderResult& 
   if (completed.generation != generation_) {
     return weather::ProviderPollStatus::pending;
   }
-  output = completed.result;
+  output = completed;
   request_active_ = false;
   set_active_generation(0U);
   return weather::ProviderPollStatus::complete;
 }
 
-void EspOpenMeteoProvider::cancel() noexcept {
+void WeatherProvider::cancel() noexcept {
   set_active_generation(0U);
   request_active_ = false;
   WorkerResult stale{};
   static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
 }
 
-core::RecurringTaskDiagnosticsSnapshot EspOpenMeteoProvider::diagnostics() const noexcept {
+core::RecurringTaskDiagnosticsSnapshot WeatherProvider::diagnostics() const noexcept {
   core::RecurringTaskDiagnosticsSnapshot result{};
   taskENTER_CRITICAL(&state_lock_);
   result.available = diagnostics_available_;
@@ -106,11 +114,11 @@ core::RecurringTaskDiagnosticsSnapshot EspOpenMeteoProvider::diagnostics() const
   return result;
 }
 
-void EspOpenMeteoProvider::worker_entry(void* const context) noexcept {
-  static_cast<EspOpenMeteoProvider*>(context)->worker_loop();
+void WeatherProvider::worker_entry(void* const context) noexcept {
+  static_cast<WeatherProvider*>(context)->worker_loop();
 }
 
-void EspOpenMeteoProvider::worker_loop() noexcept {
+void WeatherProvider::worker_loop() noexcept {
   while (true) {
     capture_worker_diagnostics();
     WorkerCommand command{};
@@ -118,45 +126,65 @@ void EspOpenMeteoProvider::worker_loop() noexcept {
         active_generation() == command.generation) {
       execute(command);
     }
+    mbedtls_platform_zeroize(&command.api_key, sizeof(command.api_key));
   }
 }
 
-void EspOpenMeteoProvider::execute(const WorkerCommand& command) noexcept {
-  weather::ProviderResult result{};
-  const weather::OpenMeteoCodecStatus url_status =
-      weather::build_open_meteo_forecast_url(command.request, storage_->url);
-  if (url_status != weather::OpenMeteoCodecStatus::ok) {
+void WeatherProvider::execute(const WorkerCommand& command) noexcept {
+  WorkerResult result{.generation = command.generation};
+  const auto* protocol = weather::find_weather_protocol(command.provider);
+  if (protocol == nullptr) {
     result.status = weather::ProviderResultStatus::internal_error;
-    result.detail = static_cast<std::uint32_t>(url_status);
-    publish(command, result);
+    publish(result);
+    return;
+  }
+  auto request_status = protocol->build_url(command.query, storage_->url);
+  const auto path = weather::validated_forecast_path(*protocol, storage_->url);
+  const auto capacity = protocol->payload_capacity();
+  auto body = std::span{reinterpret_cast<char*>(storage_->payload.data()),
+                        weather::kMaximumForecastRequestBodyBytes};
+  std::size_t body_size{};
+  if (request_status == weather::ForecastCodecStatus::ok) {
+    request_status = protocol->build_json_body(command.query, body, body_size);
+  }
+  if (request_status != weather::ForecastCodecStatus::ok || path.empty() || capacity == 0U ||
+      capacity > storage_->payload.size() || body_size > body.size() ||
+      !weather::valid_forecast_authentication(protocol->authentication(), command.api_key.view())) {
+    result.status = weather::ProviderResultStatus::internal_error;
+    result.detail = static_cast<std::uint32_t>(request_status);
+    publish(result);
     return;
   }
 
-  response_.reset(storage_->payload);
+  response_.reset(std::span(storage_->payload).first(capacity));
   request_deadline_ms_ = core::monotonic_deadline_after(monotonic_ms(), kRequestDeadlineMs);
   client_ = esp_tls_init();
   if (client_ == nullptr) {
     result.status = weather::ProviderResultStatus::internal_error;
     result.detail = static_cast<std::uint32_t>(ESP_ERR_NO_MEM);
-    publish(command, result);
+    publish(result);
     return;
   }
 
-  esp_err_t status = transfer(command);
+  esp_err_t status = transfer(command, *protocol, path, {body.data(), body_size});
   capture_worker_diagnostics();
   if (!request_current(command)) {
     status = ESP_ERR_HTTP_READ_TIMEOUT;
   }
-  complete(status, result);
-  publish(command, result);  // Also rejects cancelled generations after cleanup.
+  complete(status, *protocol, command.query, result);
+  if (result.status == weather::ProviderResultStatus::success && !request_current(command)) {
+    result.status = weather::ProviderResultStatus::timeout;
+    result.detail = static_cast<std::uint32_t>(ESP_ERR_HTTP_READ_TIMEOUT);
+  }
+  publish(result);
 }
 
-bool EspOpenMeteoProvider::request_current(const WorkerCommand& command) const noexcept {
+bool WeatherProvider::request_current(const WorkerCommand& command) const noexcept {
   return active_generation() == command.generation && monotonic_ms() < request_deadline_ms_;
 }
 
-esp_err_t EspOpenMeteoProvider::send(const WorkerCommand& command,
-                                     const std::string_view bytes) noexcept {
+esp_err_t WeatherProvider::send(const WorkerCommand& command,
+                                const std::string_view bytes) noexcept {
   std::size_t sent = 0U;
   while (sent < bytes.size() && request_current(command)) {
     const int count =
@@ -172,7 +200,10 @@ esp_err_t EspOpenMeteoProvider::send(const WorkerCommand& command,
   return request_current(command) ? ESP_OK : ESP_ERR_HTTP_READ_TIMEOUT;
 }
 
-esp_err_t EspOpenMeteoProvider::transfer(const WorkerCommand& command) noexcept {
+esp_err_t WeatherProvider::transfer(const WorkerCommand& command,
+                                    const weather::IForecastProtocol& protocol,
+                                    const std::string_view path,
+                                    const std::string_view body) noexcept {
   esp_tls_cfg_t configuration{};
   configuration.crt_bundle_attach = esp_crt_bundle_attach;
   // In the pinned ESP-TLS async connector, select() mutates its stored fd_sets. Returning from a
@@ -181,9 +212,11 @@ esp_err_t EspOpenMeteoProvider::transfer(const WorkerCommand& command) noexcept 
   // progression remains non-blocking and cancellation is checked between all later steps.
   configuration.timeout_ms = static_cast<int>(kRequestDeadlineMs);
   configuration.non_block = true;
+  const auto host = protocol.host();
   int connected = 0;
   while (connected == 0 && request_current(command)) {
-    connected = esp_tls_conn_http_new_async(storage_->url.c_str(), &configuration, client_);
+    connected = esp_tls_conn_new_async(host.data(), static_cast<int>(host.size()), 443,
+                                       &configuration, client_);
     if (connected == 0) {
       vTaskDelay(kWorkerRetryDelayTicks);
     }
@@ -194,28 +227,82 @@ esp_err_t EspOpenMeteoProvider::transfer(const WorkerCommand& command) noexcept 
   if (connected < 0) {
     return ESP_ERR_HTTP_CONNECT;
   }
-  // The codec owns the fixed HTTPS endpoint. No redirect, alternate host or HTTP implementation
-  // here.
-  const std::string_view url = storage_->url.view();
-  constexpr std::string_view scheme = "https://";
-  const auto path = url.find('/', scheme.size());
-  if (!url.starts_with(scheme) || path == std::string_view::npos) {
-    return ESP_ERR_INVALID_ARG;
+  const auto status = send_request(command, protocol, path, body);
+  return status == ESP_OK ? receive(command) : status;
+}
+
+esp_err_t WeatherProvider::send_request(const WorkerCommand& command,
+                                        const weather::IForecastProtocol& protocol,
+                                        const std::string_view path,
+                                        const std::string_view body) noexcept {
+  using weather::ForecastKeyLocation;
+  const auto auth = protocol.authentication();
+  const bool query_key = auth.location == ForecastKeyLocation::query;
+  const std::string_view separator = path.find('?') == std::string_view::npos ? "?" : "&";
+  const std::array<std::string_view, 3> prefix{body.empty() ? "GET " : "POST ", path,
+                                               query_key ? separator : ""};
+  auto status = send_parts(command, prefix);
+  if (status == ESP_OK && query_key) {
+    status = send_query_key(command, auth.name);
   }
-  const std::array<std::string_view, 5> request{
-      {"GET ", url.substr(path),
-       " HTTP/1.1\r\nHost: ", url.substr(scheme.size(), path - scheme.size()),
-       "\r\nAccept: application/json\r\nConnection: close\r\n\r\n"}};
-  for (const auto part : request) {
+  if (status != ESP_OK) {
+    return status;
+  }
+  const std::array<std::string_view, 3> headers{
+      " HTTP/1.1\r\nHost: ", protocol.host(),
+      "\r\nAccept: application/json\r\nConnection: close\r\n"};
+  status = send_parts(command, headers);
+  if (status == ESP_OK && auth.location == ForecastKeyLocation::header) {
+    status = send_parts(
+        command, std::array<std::string_view, 4>{auth.name, ": ", command.api_key.view(), "\r\n"});
+  }
+  if (status != ESP_OK) {
+    return status;
+  }
+  return body.empty() ? send(command, "\r\n") : send_json_body(command, body);
+}
+
+esp_err_t WeatherProvider::send_parts(const WorkerCommand& command,
+                                      const std::span<const std::string_view> parts) noexcept {
+  for (const auto part : parts) {
     const auto status = send(command, part);
     if (status != ESP_OK) {
       return status;
     }
   }
-  return receive(command);
+  return ESP_OK;
 }
 
-esp_err_t EspOpenMeteoProvider::receive(const WorkerCommand& command) noexcept {
+esp_err_t WeatherProvider::send_json_body(const WorkerCommand& command,
+                                          const std::string_view body) noexcept {
+  std::array<char, 80> header{};
+  const int size =
+      std::snprintf(header.data(), header.size(),
+                    "Content-Type: application/json\r\nContent-Length: %zu\r\n\r\n", body.size());
+  if (size < 0 || static_cast<std::size_t>(size) >= header.size()) {
+    return ESP_ERR_INVALID_SIZE;
+  }
+  return send_parts(command,
+                    std::array<std::string_view, 2>{
+                        std::string_view{header.data(), static_cast<std::size_t>(size)}, body});
+}
+
+esp_err_t WeatherProvider::send_query_key(const WorkerCommand& command,
+                                          const std::string_view parameter) noexcept {
+  auto status = send(command, parameter);
+  if (status == ESP_OK) {
+    status = send(command, "=");
+  }
+  auto remaining = command.api_key.view();
+  while (status == ESP_OK && !remaining.empty()) {
+    const auto count = weather::encode_query_value(remaining, receive_buffer_);
+    status = send(command, {receive_buffer_.data(), count});
+    mbedtls_platform_zeroize(receive_buffer_.data(), count);
+  }
+  return status;
+}
+
+esp_err_t WeatherProvider::receive(const WorkerCommand& command) noexcept {
   while (request_current(command)) {
     const int count = static_cast<int>(
         esp_tls_conn_read(client_, receive_buffer_.data(), receive_buffer_.size()));
@@ -240,16 +327,14 @@ esp_err_t EspOpenMeteoProvider::receive(const WorkerCommand& command) noexcept {
   return ESP_ERR_HTTP_READ_TIMEOUT;
 }
 
-void EspOpenMeteoProvider::publish(const WorkerCommand& command,
-                                   const weather::ProviderResult& result) noexcept {
-  if (active_generation() != command.generation) {
+void WeatherProvider::publish(const WorkerResult& result) noexcept {
+  if (active_generation() != result.generation) {
     return;
   }
-  const WorkerResult completed{.result = result, .generation = command.generation};
-  static_cast<void>(xQueueOverwrite(result_queue_, &completed));
+  static_cast<void>(xQueueOverwrite(result_queue_, &result));
 }
 
-void EspOpenMeteoProvider::capture_worker_diagnostics() noexcept {
+void WeatherProvider::capture_worker_diagnostics() noexcept {
   const std::uint32_t free_bytes = uxTaskGetStackHighWaterMark(nullptr);
   taskENTER_CRITICAL(&state_lock_);
   minimum_free_stack_bytes_ = std::min(minimum_free_stack_bytes_, free_bytes);
@@ -259,26 +344,28 @@ void EspOpenMeteoProvider::capture_worker_diagnostics() noexcept {
   taskEXIT_CRITICAL(&state_lock_);
 }
 
-std::uint32_t EspOpenMeteoProvider::active_generation() const noexcept {
+std::uint32_t WeatherProvider::active_generation() const noexcept {
   taskENTER_CRITICAL(&state_lock_);
   const std::uint32_t result = active_generation_;
   taskEXIT_CRITICAL(&state_lock_);
   return result;
 }
 
-void EspOpenMeteoProvider::set_active_generation(const std::uint32_t generation) noexcept {
+void WeatherProvider::set_active_generation(const std::uint32_t generation) noexcept {
   taskENTER_CRITICAL(&state_lock_);
   active_generation_ = generation;
   taskEXIT_CRITICAL(&state_lock_);
 }
 
-void EspOpenMeteoProvider::complete(const esp_err_t status,
-                                    weather::ProviderResult& result) noexcept {
+void WeatherProvider::complete(const esp_err_t status, const weather::IForecastProtocol& protocol,
+                               const weather::ForecastQuery& query, WorkerResult& result) noexcept {
   result.retry_after_seconds = response_.retry_after_seconds();
   result.http_status = response_.status();
   if (status == ESP_ERR_HTTP_READ_TIMEOUT) {
     result.status = weather::ProviderResultStatus::timeout;
     result.detail = static_cast<std::uint32_t>(status);
+  } else if (result.http_status == 401U) {
+    result.status = weather::ProviderResultStatus::authentication_failed;
   } else if (result.http_status == 429U) {
     result.status = weather::ProviderResultStatus::rate_limited;
   } else if (response_.oversized()) {
@@ -288,17 +375,26 @@ void EspOpenMeteoProvider::complete(const esp_err_t status,
   } else if (result.http_status != 200U) {
     result.status = weather::ProviderResultStatus::http_error;
   } else {
-    const weather::OpenMeteoCodecStatus parsed = weather::parse_open_meteo_forecast(
-        std::span<std::uint8_t>{storage_->payload.data(), response_.size()}, result.data);
-    result.status = parsed == weather::OpenMeteoCodecStatus::ok
-                        ? weather::ProviderResultStatus::success
-                        : weather::ProviderResultStatus::payload_invalid;
-    result.detail = static_cast<std::uint32_t>(parsed);
+    const auto parsed = protocol.decode(
+        std::span<std::uint8_t>{storage_->payload.data(), response_.size()}, query, result.data);
+    if (parsed == weather::ForecastCodecStatus::ok) {
+      result.status = weather::ProviderResultStatus::success;
+    } else if (parsed == weather::ForecastCodecStatus::provider_error) {
+      result.status = weather::ProviderResultStatus::provider_error;
+    } else if (parsed == weather::ForecastCodecStatus::location_unavailable) {
+      result.status = weather::ProviderResultStatus::location_unavailable;
+    } else {
+      result.status = weather::ProviderResultStatus::payload_invalid;
+      result.detail = static_cast<std::uint32_t>(parsed);
+    }
+  }
+  if (status == ESP_OK && result.http_status >= 400U && result.http_status < 500U) {
+    protocol.classify_http_error({storage_->payload.data(), response_.size()}, query, result);
   }
   cleanup();
 }
 
-weather::ProviderResultStatus EspOpenMeteoProvider::classify_transport_error(
+weather::ProviderResultStatus WeatherProvider::classify_transport_error(
     const esp_err_t status, std::uint32_t& detail) noexcept {
   if (status == ESP_ERR_HTTP_INCOMPLETE_DATA) {
     // A parser/EOF failure is not the errno left by an earlier nonblocking socket retry.
@@ -340,7 +436,7 @@ weather::ProviderResultStatus EspOpenMeteoProvider::classify_transport_error(
   return weather::ProviderResultStatus::connection_failed;
 }
 
-void EspOpenMeteoProvider::cleanup() noexcept {
+void WeatherProvider::cleanup() noexcept {
   if (client_ != nullptr) {
     static_cast<void>(esp_tls_conn_destroy(client_));
     client_ = nullptr;

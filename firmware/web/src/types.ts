@@ -78,17 +78,87 @@ export interface StationResponse {
 
 export type WeatherFreshness = 'unavailable' | 'fresh' | 'stale' | 'expired';
 export type WeatherResultStatus = 'none' | 'success' | 'busy' | 'dns_failed' |
-  'connection_failed' | 'tls_failed' | 'timeout' | 'http_error' | 'rate_limited' |
-  'response_too_large' | 'payload_invalid' | 'cancelled' | 'internal_error';
+  'connection_failed' | 'tls_failed' | 'timeout' | 'http_error' | 'authentication_failed' | 'rate_limited' |
+  'quota_exhausted' | 'unsupported_profile' | 'location_unavailable' |
+  'response_too_large' | 'payload_invalid' | 'cancelled' | 'internal_error' | 'provider_error';
+
+export type WeatherCondition = 'unknown' | 'clear' | 'partly_cloudy' | 'cloudy' | 'overcast' |
+  'fog' | 'drizzle' | 'rain' | 'showers' | 'snow' | 'snow_showers' | 'sleet' | 'freezing_rain' |
+  'hail' | 'thunderstorm';
+export type WeatherOrigin = 'unknown' | 'observation' | 'model' | 'mixed';
+
+interface WeatherRecord {
+  condition: WeatherCondition | null;
+  origin: WeatherOrigin | null;
+  utc_unix_seconds: number | null;
+  resolution_seconds: number | null;
+  period: { start_utc_seconds: number; end_utc_seconds: number } | null;
+  air_temperature_c: number | null;
+  precipitation_mm: number | null;
+}
+
+interface CurrentWeather extends WeatherRecord {
+  freshness: WeatherFreshness;
+  expiry_ms: number | null;
+  apparent_temperature_c: number | null;
+  relative_humidity_percent: number | null;
+  dew_point_c: number | null;
+  wind_speed_kmh: number | null;
+  wind_direction_degrees: number | null;
+  wind_gusts_kmh: number | null;
+  visibility_m: number | null;
+}
+
+interface ForecastWeather extends WeatherRecord {
+  utc_unix_seconds: number;
+  any_probability_percent: number | null;
+  rain_probability_percent: number | null;
+  snow_probability_percent: number | null;
+}
+
+export type WeatherCurrentField = 'condition' | 'air_temperature_c' | 'precipitation_mm' |
+  'apparent_temperature_c' | 'relative_humidity_percent' | 'dew_point_c' | 'wind_speed_kmh' |
+  'wind_direction_degrees' | 'wind_gusts_kmh' | 'visibility_m';
+export type WeatherProbabilityField = 'any_probability_percent' | 'rain_probability_percent' |
+  'snow_probability_percent';
+type WeatherForecastField = 'condition' | 'air_temperature_c' | 'precipitation_mm' |
+  WeatherProbabilityField;
+
+export interface WeatherProviderChoice {
+  id: string;
+  name: string;
+  available: boolean;
+  credential_key: string | null;
+}
 
 export interface WeatherResponse {
-  provider: { id: string; name: string; attribution_url: string };
+  provider_id: string;
+  providers: WeatherProviderChoice[];
+  provider: null | {
+    id: string;
+    access_profile: string;
+    name: string;
+    attribution_url: string;
+    credit: string;
+    usage_notice: string | null;
+    current_fields: WeatherCurrentField[];
+    forecast_fields: WeatherForecastField[];
+    forecast_resolution_seconds: number;
+    forecast_horizon_hours: number;
+    maximum_requests: number;
+    requires_key: boolean;
+    minimum_refresh_ms: number;
+    current_retention_ms: number;
+    forecast_retention_ms: number;
+  };
   state: 'disabled' | 'unconfigured' | 'waiting_for_dependencies' | 'fetching' | 'ready' |
     'stale' | 'provider_failed';
   location: { label: string; latitude: number; longitude: number; time_zone: string };
   refresh_interval: '15_minutes' | '30_minutes' | '1_hour' | '3_hours';
+  effective_refresh_ms: number;
   revision: number;
   captured_ms: number;
+  provider_issued_utc_seconds: number | null;
   acquisition: {
     utc_unix_seconds: number | null;
     monotonic_ms: number | null;
@@ -102,29 +172,13 @@ export interface WeatherResponse {
     consecutive_failures: number;
     next_action_ms: number | null;
   };
-  current: {
-    freshness: WeatherFreshness;
-    utc_unix_seconds: number | null;
-    air_temperature_c: number | null;
-    apparent_temperature_c: number | null;
-    relative_humidity_percent: number | null;
-    dew_point_c: number | null;
-    precipitation_mm: number | null;
-    wind_speed_kmh: number | null;
-    wind_direction_degrees: number | null;
-    wind_gusts_kmh: number | null;
-    visibility_m: number | null;
-    weather_code: number | null;
-  };
+  current: CurrentWeather;
   forecast: {
     freshness: WeatherFreshness;
-    hourly: Array<{
-      utc_unix_seconds: number;
-      air_temperature_c: number;
-      precipitation_probability_percent: number;
-      precipitation_mm: number;
-      weather_code: number;
-    }>;
+    expiry_ms: number | null;
+    window_start_utc_seconds: number | null;
+    window_end_utc_seconds: number | null;
+    records: ForecastWeather[];
   };
 }
 

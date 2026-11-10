@@ -4,18 +4,19 @@ Last updated: 2026-11-10
 
 Stage: phase 7 implementation
 
-Active: none. `DEPENDENCY-WEB-PATCH-02` is complete.
+Next: `DEPENDENCY-MDNS-PATCH-01`. `WEATHER-CONFORMANCE-01` has host evidence and awaits target verification.
 
 ## Current result
 
-- SRS v0.123 / `DEC-195` specifies the Open-Meteo, WeatherAPI.com and Yandex Smart Home contract.
-  Implementation is queued. Yandex retention/branding review is a publication gate.
+- Open-Meteo, WeatherAPI.com and Yandex Smart Home share one `WeatherProvider` worker. Yandex uses
+  a fixed GraphQL POST, a scoped header key and hourly request spacing. Web uses one linked source
+  format with profile-specific credit text. Yandex retention/branding review remains a publication gate.
   [Weather slice map](docs/research/WEATHER_PROVIDER_CONTRACT.md).
 - Web now pins Vite 8.2.6, Rolldown 1.2.18 and source-map-js 1.2.2. The updated lock had zero matches
   in the local npm OSV snapshot. mDNS, IANA and the tagged SDK follow-up remain queued.
   [Web patch evidence](docs/audits/WEB_DEPENDENCY_PATCH_2026-11-10.md).
-- `DEC-194`/`AQI-021` implement the fixed 30-minute HCHO Room-condition domain. Profile generation 3
-  and configuration schema 9 require clean project configuration on first target use.
+- `DEC-194`/`AQI-021` implement the fixed 30-minute HCHO Room-condition domain. The current
+  configuration schema is 10 and requires clean project configuration on first target use.
   [HCHO implementation](docs/archive/HCHO_ASSESSMENT_2026-09-25.md).
 - Web fetches only the selected full-day history series and retains chart geometry and scroll position on switch.
   [Lazy history](docs/archive/WEB_HISTORY_LAZY_PACKET_2026-09-24.md),
@@ -31,29 +32,22 @@ Active: none. `DEPENDENCY-WEB-PATCH-02` is complete.
 
 ## Validation
 
-- 2026-11-10 Web patch: full gate and synthetic Chromium Status smoke passed. Embedded Web assets
-  are 74,160 bytes (+2); the ordinary ESP32-S3 image remains 1,819,232 bytes.
-- 2026-11-10 dependency/soak records passed the context/link audit and whitespace check.
-- Documentation slice: `./tools/check.sh quick` passed all 38 host tests and repository checks; the local
-  socket test required narrow host permission. Context audit and whitespace checks passed. Scope and
-  evidence are in the [completed packet](docs/archive/WEATHER_PROVIDER_REQUIREMENTS_2026-10-23.md).
-- Prior implementation evidence (2026-09-25; not a multi-provider verification):
-- `./tools/check.sh full` passes all 38 normal and sanitized host tests, formatting, embedded/context/tool policy,
-  Python and shell checks, Clang-Tidy, deterministic 74,158-byte Web assets, and ordinary/protected-storage/
-  driver-OLED target profiles. Images are 1,819,232 / 1,828,176 / 1,744,560 bytes respectively.
-- `./tools/check-context.sh audit` and `git diff --check` pass.
-- The ordinary image was flashed without NVS erase. Target catalogue/single-series/suffix/rejection and
-  distinct-ETag checks passed. Live chart replacement retained the exact document/section height and
-  scroll position throughout loading at 677 by 781 pixels.
+- Common host conformance and `./tools/check.sh full` passed for Open-Meteo, WeatherAPI.com and Yandex.
+  Ordinary image: 1,840,000 bytes (+96). Weather PSRAM allocations are unchanged.
+  [Conformance evidence and target procedure](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
+- Three-provider Chromium source checks passed at 1280 and 390 px. The production decoder accepted
+  an authenticated Yandex response on the host. [Yandex evidence](docs/archive/WEATHER_YANDEX_2026-11-10.md).
+- Earlier provider, configuration, and Web gates are linked from the
+  [weather slice map](docs/research/WEATHER_PROVIDER_CONTRACT.md).
 
 ## Exact next action
 
-Activate `WEATHER-CONTRACT-01` from the provider slice map.
+Start `DEPENDENCY-MDNS-PATCH-01`, then refresh the pinned time-zone catalogue. After those updates and
+owner-authorized deployment, verify all three providers on the station and capture worker and heap headroom.
 
-Separately, on an explicit owner command, flash the ordinary image with clean project configuration, restore network/inventory
-state, and observe the HCHO transition from immediate `degraded/warming_window` to a ready result after 30 minutes.
-Until then, do not flash. Preserve target state until any remaining volatile evidence has been reviewed.
-Protection-device sizing remains `Q-HW-015`.
+Deployment of schema 10 requires clean project configuration and restored network/inventory state.
+Also observe the HCHO transition from `degraded/warming_window` to a ready result after 30 minutes.
+Review any remaining volatile target evidence before deployment. Protection-device sizing remains `Q-HW-015`.
 
 RTC/final-bus/final-assembly gates remain hardware-blocked; final-display UI review is paused. Imported evidence
 publication hygiene and release provisioning are separate outstanding gates, not implied by development

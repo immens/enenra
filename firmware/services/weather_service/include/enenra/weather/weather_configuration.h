@@ -1,16 +1,36 @@
 #pragma once
 
 /// @file
-/// @brief Fixed-capacity effective Open-Meteo configuration composed from shared settings.
+/// @brief Fixed-capacity effective weather configuration composed from shared settings.
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
+#include "enenra/core/bounded_text.h"
 #include "enenra/core/configuration.h"
 #include "enenra/location/location_configuration.h"
 #include "enenra/time/system_time.h"
 
 namespace enenra::weather {
+
+enum class ProviderId : std::uint8_t { open_meteo, weatherapi, yandex, count };
+
+inline constexpr std::size_t kWeatherProviderCount = static_cast<std::size_t>(ProviderId::count);
+inline constexpr std::size_t kMaximumWeatherKeyBytes = 256U;
+using WeatherApiKey = core::BoundedText<kMaximumWeatherKeyBytes>;
+
+/// Selection catalogue includes staged profiles even before their protocol is admitted.
+struct WeatherProviderChoice {
+  ProviderId id{};
+  std::string_view name;
+  std::string_view credential_key;
+  core::SettingId credential_id{};
+};
+
+[[nodiscard]] std::span<const WeatherProviderChoice> weather_provider_choices() noexcept;
+[[nodiscard]] std::string_view to_string(ProviderId provider) noexcept;
 
 enum class RefreshInterval : std::uint8_t {
   minutes_15,
@@ -22,9 +42,11 @@ enum class RefreshInterval : std::uint8_t {
 struct WeatherConfiguration {
   location::LocationLabel location_label{};
   time::TimeZoneName time_zone{};
+  WeatherApiKey api_key{};  ///< Only the selected provider's enabled credential is decoded.
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
   RefreshInterval refresh_interval{RefreshInterval::hour_1};
+  ProviderId provider{ProviderId::open_meteo};
   bool enabled{};
 
   friend bool operator==(const WeatherConfiguration&, const WeatherConfiguration&) = default;

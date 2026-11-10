@@ -8,32 +8,52 @@ namespace {
 
 constexpr core::MonotonicTimeMs kNoDeadline = std::numeric_limits<core::MonotonicTimeMs>::max();
 
-struct FreshnessBounds {
-  core::MonotonicTimeMs fresh_ms{};
+struct FreshnessWindow {
+  core::MonotonicTimeMs acquired_ms{};
   core::MonotonicTimeMs expiry_ms{};
+  core::MonotonicTimeMs fresh_ms{};
+  bool present{};
 };
 
-constexpr FreshnessBounds kCurrentBounds{.fresh_ms = kCurrentFreshMs,
-                                         .expiry_ms = kCurrentExpiryMs};
-constexpr FreshnessBounds kForecastBounds{.fresh_ms = kForecastFreshMs,
-                                          .expiry_ms = kForecastExpiryMs};
-
-[[nodiscard]] WeatherFreshness freshness(const bool present, const core::MonotonicTimeMs age_ms,
-                                         const FreshnessBounds bounds) noexcept {
-  if (!present) {
+[[nodiscard]] WeatherFreshness freshness(const core::MonotonicTimeMs now_ms,
+                                         const FreshnessWindow window) noexcept {
+  if (window.expiry_ms == 0U) {
     return WeatherFreshness::unavailable;
   }
-  if (age_ms <= bounds.fresh_ms) {
-    return WeatherFreshness::fresh;
+  if (now_ms > window.expiry_ms) {
+    return WeatherFreshness::expired;
   }
-  return age_ms <= bounds.expiry_ms ? WeatherFreshness::stale : WeatherFreshness::expired;
+  if (!window.present) {
+    return WeatherFreshness::unavailable;
+  }
+  return core::monotonic_elapsed(now_ms, window.acquired_ms) <= window.fresh_ms
+             ? WeatherFreshness::fresh
+             : WeatherFreshness::stale;
 }
 
 }  // namespace
 
+bool has_usable_weather(const WeatherData& data) noexcept {
+  if (data.forecast_count > data.forecast.size()) {
+    return false;
+  }
+  return (data.current.utc_unix_seconds > 0 &&
+          has_field(data.current.fields, WeatherField::air_temperature)) ||
+         std::ranges::any_of(std::span(data.forecast).first(data.forecast_count),
+                             [](const ForecastWeather& record) {
+                               return record.utc_unix_seconds > 0 &&
+                                      has_field(record.fields, WeatherField::air_temperature);
+                             });
+}
+
 bool WeatherService::apply_configuration(const WeatherConfiguration& configuration,
                                          const core::MonotonicTimeMs now_ms) noexcept {
-  if (configuration.enabled && configuration.location_label.view().empty()) {
+  if (static_cast<std::size_t>(configuration.provider) >= kWeatherProviderCount) {
+    return false;
+  }
+  const auto* profile = provider_->profile(configuration.provider);
+  if (configuration.enabled && (configuration.location_label.view().empty() || profile == nullptr ||
+                                profile->requires_key != !configuration.api_key.view().empty())) {
     return false;
   }
   if (configuration == configuration_) {
@@ -44,32 +64,28 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
     request_pending_ = false;
   }
   configuration_ = configuration;
+  profile_ = profile;
   clear_data();
   ++revision_;
   consecutive_failures_ = 0U;
   last_result_ = ProviderResultStatus::none;
+  last_detail_ = 0U;
+  last_http_status_ = 0U;
+  retry_after_seconds_ = 0U;
   dependencies_were_available_ = false;
   if (!configuration_.enabled) {
     state_ = WeatherServiceState::disabled;
     next_action_ms_ = kNoDeadline;
   } else {
     state_ = WeatherServiceState::waiting_for_dependencies;
-    next_action_ms_ = now_ms;
+    next_action_ms_ =
+        std::max(now_ms, provider_not_before_[static_cast<std::size_t>(configuration_.provider)]);
   }
   return true;
 }
 
 void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool network_available,
                              const time::WallClockSnapshot& wall_clock) noexcept {
-  if (request_pending_) {
-    storage_->provider_scratch = {};
-    const ProviderPollStatus polled = provider_->poll(storage_->provider_scratch);
-    if (polled == ProviderPollStatus::complete) {
-      request_pending_ = false;
-      process_result(storage_->provider_scratch, now_ms, wall_clock);
-    }
-  }
-
   if (!configuration_.enabled) {
     state_ = WeatherServiceState::disabled;
     next_action_ms_ = kNoDeadline;
@@ -81,50 +97,75 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
     return;
   }
 
+  expire_data(now_ms, wall_clock);
   const bool dependencies_available =
       network_available && wall_clock.validity == time::WallClockValidity::valid;
   if (!dependencies_available) {
-    if (request_pending_) {
-      provider_->cancel();
-      request_pending_ = false;
-    }
-    state_ = WeatherServiceState::waiting_for_dependencies;
-    dependencies_were_available_ = false;
-    next_action_ms_ = kNoDeadline;
+    wait_for_dependencies();
     return;
+  }
+  if (request_pending_ &&
+      provider_->poll(storage_->provider_scratch) == ProviderPollStatus::complete &&
+      storage_->provider_scratch.generation == generation_) {
+    request_pending_ = false;
+    process_result(storage_->provider_scratch, now_ms, wall_clock);
+    expire_data(now_ms, wall_clock);
   }
   if (!dependencies_were_available_) {
     dependencies_were_available_ = true;
-    next_action_ms_ = now_ms;
+    const auto next_action_ms =
+        std::max(now_ms, provider_not_before_[static_cast<std::size_t>(configuration_.provider)]);
+    if (next_action_ms_ != next_action_ms) {
+      next_action_ms_ = next_action_ms;
+      ++revision_;
+    }
   }
   if (request_pending_) {
     state_ = WeatherServiceState::fetching;
     return;
   }
 
-  const core::MonotonicTimeMs age_ms =
-      has_data_ ? core::monotonic_elapsed(now_ms, acquired_ms_) : 0U;
-  const WeatherFreshness current_freshness =
-      freshness(has_data_ && storage_->data.current_present, age_ms, kCurrentBounds);
-  const WeatherFreshness forecast_freshness =
-      freshness(has_data_ && storage_->data.hourly_count != 0U, age_ms, kForecastBounds);
-  if (current_freshness == WeatherFreshness::stale ||
-      forecast_freshness == WeatherFreshness::stale) {
-    state_ = WeatherServiceState::stale;
+  const auto current = current_freshness(now_ms);
+  const auto forecast = forecast_freshness(now_ms);
+  auto observed_state = state_;
+  if (current == WeatherFreshness::stale || forecast == WeatherFreshness::stale) {
+    observed_state = WeatherServiceState::stale;
   } else if (has_data_ && last_result_ == ProviderResultStatus::success) {
-    state_ = WeatherServiceState::ready;
+    observed_state = current == WeatherFreshness::fresh || forecast == WeatherFreshness::fresh
+                         ? WeatherServiceState::ready
+                         : WeatherServiceState::stale;
+  } else if (last_result_ != ProviderResultStatus::none) {
+    observed_state = WeatherServiceState::provider_failed;
+  }
+  if (state_ != observed_state) {
+    state_ = observed_state;
+    ++revision_;
   }
   if (now_ms < next_action_ms_) {
     return;
   }
 
-  ForecastRequest request{};
-  request.latitude_e6 = configuration_.latitude_e6;
-  request.longitude_e6 = configuration_.longitude_e6;
-  request.reference_utc_seconds = wall_clock.utc_unix_seconds;
+  generation_ = generation_ == std::numeric_limits<std::uint32_t>::max() ? 1U : generation_ + 1U;
+  const ForecastRequest request{
+      .query = {.latitude_e6 = configuration_.latitude_e6,
+                .longitude_e6 = configuration_.longitude_e6,
+                .reference_utc_seconds = wall_clock.utc_unix_seconds},
+      .api_key = configuration_.api_key,
+      .provider = configuration_.provider,
+      .generation = generation_,
+  };
   if (!provider_->start(request)) {
-    schedule_failure({.status = ProviderResultStatus::busy}, now_ms);
+    last_result_ = ProviderResultStatus::busy;
+    last_detail_ = 0U;
+    last_http_status_ = 0U;
+    retry_after_seconds_ = 0U;
+    schedule_failure(now_ms);
     return;
+  }
+  if (profile_->minimum_attempt_interval_ms != 0U) {
+    auto& not_before = provider_not_before_[static_cast<std::size_t>(configuration_.provider)];
+    not_before = std::max(
+        not_before, core::monotonic_deadline_after(now_ms, profile_->minimum_attempt_interval_ms));
   }
   request_pending_ = true;
   state_ = WeatherServiceState::fetching;
@@ -132,9 +173,24 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
   ++revision_;
 }
 
+void WeatherService::wait_for_dependencies() noexcept {
+  if (request_pending_) {
+    provider_->cancel();
+    request_pending_ = false;
+  }
+  if (state_ != WeatherServiceState::waiting_for_dependencies || next_action_ms_ != kNoDeadline) {
+    ++revision_;
+  }
+  state_ = WeatherServiceState::waiting_for_dependencies;
+  dependencies_were_available_ = false;
+  next_action_ms_ = kNoDeadline;
+}
+
 WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) const noexcept {
   WeatherSnapshot result{};
   result.data = storage_->data;
+  result.profile = profile_;
+  result.provider_id = configuration_.provider;
   result.location_label = configuration_.location_label;
   result.time_zone = configuration_.time_zone;
   result.last_result = last_result_;
@@ -152,10 +208,19 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.last_http_status = last_http_status_;
   result.consecutive_failures = consecutive_failures_;
   result.age_ms = has_data_ ? core::monotonic_elapsed(now_ms, acquired_ms_) : 0U;
-  result.current_freshness =
-      freshness(has_data_ && storage_->data.current_present, result.age_ms, kCurrentBounds);
-  result.forecast_freshness =
-      freshness(has_data_ && storage_->data.hourly_count != 0U, result.age_ms, kForecastBounds);
+  result.current_expiry_ms = current_expiry_ms_;
+  result.forecast_expiry_ms = forecast_expiry_ms_;
+  result.effective_refresh_ms = std::max(refresh_interval_ms(configuration_.refresh_interval),
+                                         profile_ == nullptr ? 0U : profile_->minimum_refresh_ms);
+  result.current_freshness = current_freshness(now_ms);
+  result.forecast_freshness = forecast_freshness(now_ms);
+  if (result.current_freshness == WeatherFreshness::expired) {
+    result.data.current = {};
+  }
+  if (result.forecast_freshness == WeatherFreshness::expired) {
+    result.data.forecast.fill({});
+    result.data.forecast_count = 0U;
+  }
   return result;
 }
 
@@ -163,7 +228,64 @@ void WeatherService::clear_data() noexcept {
   storage_->data = {};
   acquired_ms_ = 0U;
   acquired_utc_seconds_ = 0;
+  current_expiry_ms_ = 0U;
+  forecast_expiry_ms_ = 0U;
   has_data_ = false;
+}
+
+WeatherFreshness WeatherService::current_freshness(
+    const core::MonotonicTimeMs now_ms) const noexcept {
+  return freshness(now_ms, {.acquired_ms = acquired_ms_,
+                            .expiry_ms = current_expiry_ms_,
+                            .fresh_ms = kCurrentFreshMs,
+                            .present = storage_->data.current.fields != 0U});
+}
+
+WeatherFreshness WeatherService::forecast_freshness(
+    const core::MonotonicTimeMs now_ms) const noexcept {
+  return freshness(now_ms, {.acquired_ms = acquired_ms_,
+                            .expiry_ms = forecast_expiry_ms_,
+                            .fresh_ms = kForecastFreshMs,
+                            .present = storage_->data.forecast_count != 0U});
+}
+
+void WeatherService::expire_data(const core::MonotonicTimeMs now_ms,
+                                 const time::WallClockSnapshot& wall_clock) noexcept {
+  if (!has_data_) {
+    return;
+  }
+  auto& data = storage_->data;
+  if (data.current.fields != 0U && now_ms > current_expiry_ms_) {
+    data.current = {};
+    ++revision_;
+  }
+  if (data.forecast_count == 0U) {
+    return;
+  }
+  if (now_ms > forecast_expiry_ms_) {
+    data.forecast.fill({});
+    data.forecast_count = 0U;
+    ++revision_;
+    return;
+  }
+
+  // The monotonic projection keeps elapsed slots hidden across temporary wall-clock loss.
+  const auto elapsed_seconds =
+      static_cast<std::int64_t>(core::monotonic_elapsed(now_ms, acquired_ms_) / 1'000U);
+  const auto projected_utc = acquired_utc_seconds_ + elapsed_seconds;
+  const auto cutoff_utc = wall_clock.validity == time::WallClockValidity::valid
+                              ? std::max(wall_clock.utc_unix_seconds, projected_utc)
+                              : projected_utc;
+  const auto retained = std::ranges::remove_if(
+      std::span(data.forecast).first(data.forecast_count),
+      [cutoff_utc](const ForecastWeather& record) {
+        return std::max(record.utc_unix_seconds, record.period.end_utc_seconds) <= cutoff_utc;
+      });
+  if (!retained.empty()) {
+    data.forecast_count -= static_cast<std::uint8_t>(retained.size());
+    std::ranges::fill(retained, ForecastWeather{});
+    ++revision_;
+  }
 }
 
 void WeatherService::process_result(const ProviderResult& result,
@@ -173,46 +295,58 @@ void WeatherService::process_result(const ProviderResult& result,
   last_detail_ = result.detail;
   last_http_status_ = result.http_status;
   retry_after_seconds_ = result.retry_after_seconds;
-  if (result.status != ProviderResultStatus::success || !result.data.current_present ||
-      result.data.hourly_count == 0U || result.data.hourly_count > kForecastHourCount) {
-    schedule_failure(result, now_ms);
+  if (result.status != ProviderResultStatus::success || !has_usable_weather(result.data)) {
+    if (result.status == ProviderResultStatus::success) {
+      last_result_ = ProviderResultStatus::payload_invalid;
+    }
+    schedule_failure(now_ms);
     return;
   }
   storage_->data = result.data;
   acquired_ms_ = now_ms;
   acquired_utc_seconds_ = wall_clock.utc_unix_seconds;
+  current_expiry_ms_ = result.data.current.fields != 0U
+                           ? core::monotonic_deadline_after(
+                                 now_ms, std::min(kCurrentExpiryMs, profile_->current_retention_ms))
+                           : 0U;
+  forecast_expiry_ms_ =
+      result.data.forecast_count != 0U
+          ? core::monotonic_deadline_after(
+                now_ms, std::min(kForecastExpiryMs, profile_->forecast_retention_ms))
+          : 0U;
   has_data_ = true;
   consecutive_failures_ = 0U;
   state_ = WeatherServiceState::ready;
-  next_action_ms_ =
-      core::monotonic_deadline_after(now_ms, refresh_interval_ms(configuration_.refresh_interval));
+  const auto provider_delay = static_cast<core::MonotonicTimeMs>(retry_after_seconds_) * 1'000U;
+  auto& not_before = provider_not_before_[static_cast<std::size_t>(configuration_.provider)];
+  not_before =
+      std::max(not_before, core::monotonic_deadline_after(
+                               now_ms, std::max(profile_->minimum_refresh_ms, provider_delay)));
+  next_action_ms_ = std::max(
+      not_before,
+      core::monotonic_deadline_after(now_ms, refresh_interval_ms(configuration_.refresh_interval)));
   ++revision_;
 }
 
-void WeatherService::schedule_failure(const ProviderResult& result,
-                                      const core::MonotonicTimeMs now_ms) noexcept {
-  last_result_ = result.status;
-  last_detail_ = result.detail;
-  last_http_status_ = result.http_status;
-  retry_after_seconds_ = result.retry_after_seconds;
+void WeatherService::schedule_failure(const core::MonotonicTimeMs now_ms) noexcept {
   if (consecutive_failures_ != std::numeric_limits<std::uint8_t>::max()) {
     ++consecutive_failures_;
   }
   const core::MonotonicTimeMs provider_delay =
       static_cast<core::MonotonicTimeMs>(retry_after_seconds_) * 1'000U;
-  const core::MonotonicTimeMs delay =
-      std::max(retry_delay_ms(consecutive_failures_), provider_delay);
-  next_action_ms_ = core::monotonic_deadline_after(now_ms, delay);
-  const core::MonotonicTimeMs age_ms =
-      has_data_ ? core::monotonic_elapsed(now_ms, acquired_ms_) : 0U;
-  const WeatherFreshness current_freshness =
-      freshness(has_data_ && storage_->data.current_present, age_ms, kCurrentBounds);
-  const WeatherFreshness forecast_freshness =
-      freshness(has_data_ && storage_->data.hourly_count != 0U, age_ms, kForecastBounds);
-  state_ =
-      current_freshness == WeatherFreshness::stale || forecast_freshness == WeatherFreshness::stale
-          ? WeatherServiceState::stale
-          : WeatherServiceState::provider_failed;
+  const auto retry_floor = last_result_ == ProviderResultStatus::authentication_failed ||
+                                   last_result_ == ProviderResultStatus::unsupported_profile ||
+                                   last_http_status_ == 403U
+                               ? retry_delay_ms(4U)
+                               : retry_delay_ms(consecutive_failures_);
+  auto& not_before = provider_not_before_[static_cast<std::size_t>(configuration_.provider)];
+  not_before = std::max(
+      not_before, core::monotonic_deadline_after(now_ms, std::max(retry_floor, provider_delay)));
+  next_action_ms_ = not_before;
+  state_ = current_freshness(now_ms) == WeatherFreshness::stale ||
+                   forecast_freshness(now_ms) == WeatherFreshness::stale
+               ? WeatherServiceState::stale
+               : WeatherServiceState::provider_failed;
   ++revision_;
 }
 
@@ -282,8 +416,16 @@ std::string_view to_string(const ProviderResultStatus value) noexcept {
       return "timeout";
     case ProviderResultStatus::http_error:
       return "http_error";
+    case ProviderResultStatus::authentication_failed:
+      return "authentication_failed";
     case ProviderResultStatus::rate_limited:
       return "rate_limited";
+    case ProviderResultStatus::quota_exhausted:
+      return "quota_exhausted";
+    case ProviderResultStatus::unsupported_profile:
+      return "unsupported_profile";
+    case ProviderResultStatus::location_unavailable:
+      return "location_unavailable";
     case ProviderResultStatus::response_too_large:
       return "response_too_large";
     case ProviderResultStatus::payload_invalid:
@@ -292,8 +434,46 @@ std::string_view to_string(const ProviderResultStatus value) noexcept {
       return "cancelled";
     case ProviderResultStatus::internal_error:
       return "internal_error";
+    case ProviderResultStatus::provider_error:
+      return "provider_error";
   }
   return "invalid";
+}
+
+std::string_view to_string(const WeatherCondition value) noexcept {
+  constexpr std::array<std::string_view, 15> names{
+      "unknown",      "clear",   "partly_cloudy", "cloudy",  "overcast",
+      "fog",          "drizzle", "rain",          "showers", "snow",
+      "snow_showers", "sleet",   "freezing_rain", "hail",    "thunderstorm",
+  };
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : names.front();
+}
+
+std::string_view to_string(const WeatherOrigin value) noexcept {
+  constexpr std::array<std::string_view, 4> names{"unknown", "observation", "model", "mixed"};
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : names.front();
+}
+
+std::string_view to_string(const WeatherField value) noexcept {
+  constexpr std::array<std::string_view, 13> names{
+      "condition",
+      "air_temperature_c",
+      "apparent_temperature_c",
+      "relative_humidity_percent",
+      "dew_point_c",
+      "precipitation_mm",
+      "wind_speed_kmh",
+      "wind_direction_degrees",
+      "wind_gusts_kmh",
+      "visibility_m",
+      "any_probability_percent",
+      "rain_probability_percent",
+      "snow_probability_percent",
+  };
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : "invalid";
 }
 
 }  // namespace enenra::weather

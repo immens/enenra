@@ -16,9 +16,9 @@
 namespace enenra::weather {
 
 inline constexpr std::size_t kForecastHourCount = 6U;
-inline constexpr std::string_view kProviderId = "open_meteo";
-inline constexpr std::string_view kProviderName = "Open-Meteo.com";
-inline constexpr std::string_view kProviderAttributionUrl = "https://open-meteo.com/";
+inline constexpr std::uint32_t kWeatherHourSeconds = 3'600U;
+inline constexpr std::int64_t kForecastWindowSeconds =
+    static_cast<std::int64_t>(kForecastHourCount) * kWeatherHourSeconds;
 inline constexpr core::MonotonicTimeMs kCurrentFreshMs =
     core::MonotonicTimeMs{3U} * 60U * 60U * 1'000U;
 inline constexpr core::MonotonicTimeMs kCurrentExpiryMs =
@@ -54,11 +54,16 @@ enum class ProviderResultStatus : std::uint8_t {
   tls_failed,
   timeout,
   http_error,
+  authentication_failed,
   rate_limited,
+  quota_exhausted,
+  unsupported_profile,
+  location_unavailable,
   response_too_large,
   payload_invalid,
   cancelled,
   internal_error,
+  provider_error,
 };
 
 enum class ProviderPollStatus : std::uint8_t {
@@ -67,8 +72,82 @@ enum class ProviderPollStatus : std::uint8_t {
   complete,
 };
 
+enum class WeatherCondition : std::uint8_t {
+  unknown,
+  clear,
+  partly_cloudy,
+  cloudy,
+  overcast,
+  fog,
+  drizzle,
+  rain,
+  showers,
+  snow,
+  snow_showers,
+  sleet,
+  freezing_rain,
+  hail,
+  thunderstorm,
+};
+
+enum class WeatherOrigin : std::uint8_t { unknown, observation, model, mixed };
+
+enum class WeatherField : std::uint8_t {
+  condition,
+  air_temperature,
+  apparent_temperature,
+  relative_humidity,
+  dew_point,
+  precipitation_amount,
+  wind_speed,
+  wind_direction,
+  wind_gusts,
+  visibility,
+  any_probability,
+  rain_probability,
+  snow_probability,
+};
+
+using WeatherFields = std::uint16_t;
+
+[[nodiscard]] constexpr WeatherFields field_bit(const WeatherField field) noexcept {
+  return static_cast<WeatherFields>(1U << static_cast<unsigned>(field));
+}
+
+[[nodiscard]] constexpr bool has_field(const WeatherFields fields,
+                                       const WeatherField field) noexcept {
+  return (fields & field_bit(field)) != 0U;
+}
+
+/// Static potential fields and policy for one admitted access profile.
+struct WeatherProfile {
+  std::string_view id;
+  std::string_view access_profile;
+  std::string_view name;
+  std::string_view attribution_url;
+  std::string_view credit;
+  core::MonotonicTimeMs minimum_refresh_ms{};
+  core::MonotonicTimeMs current_retention_ms{kCurrentExpiryMs};
+  core::MonotonicTimeMs forecast_retention_ms{kForecastExpiryMs};
+  std::uint32_t forecast_resolution_seconds{};
+  std::uint8_t forecast_horizon_hours{};
+  std::uint8_t maximum_requests{};
+  WeatherFields current_fields{};
+  WeatherFields forecast_fields{};
+  bool requires_key{};
+  core::MonotonicTimeMs minimum_attempt_interval_ms{};
+  std::string_view usage_notice;
+};
+
+/// UTC interval for period-valued fields in a record. Zero endpoints indicate unavailable.
+struct WeatherPeriod {
+  std::int64_t start_utc_seconds{};
+  std::int64_t end_utc_seconds{};
+};
+
 struct CurrentWeather {
   std::int64_t utc_unix_seconds{};
+  WeatherPeriod period{};
   float air_temperature_c{};
   float apparent_temperature_c{};
   float relative_humidity_percent{};
@@ -78,34 +157,55 @@ struct CurrentWeather {
   float wind_direction_degrees{};
   float wind_gusts_kmh{};
   float visibility_m{};
-  std::uint16_t weather_code{};
+  std::uint32_t resolution_seconds{};
+  WeatherFields fields{};
+  WeatherCondition condition{};
+  WeatherOrigin origin{};
 };
 
-struct HourlyWeather {
+struct ForecastWeather {
   std::int64_t utc_unix_seconds{};
+  WeatherPeriod period{};
   float air_temperature_c{};
   float precipitation_mm{};
-  std::uint16_t weather_code{};
-  std::uint8_t precipitation_probability_percent{};
+  std::uint32_t resolution_seconds{};
+  WeatherFields fields{};
+  WeatherCondition condition{};
+  WeatherOrigin origin{};
+  std::uint8_t any_probability_percent{};
+  std::uint8_t rain_probability_percent{};
+  std::uint8_t snow_probability_percent{};
 };
 
 struct WeatherData {
   CurrentWeather current{};
-  std::array<HourlyWeather, kForecastHourCount> hourly{};
-  std::uint8_t hourly_count{};
-  bool current_present{};
+  std::array<ForecastWeather, kForecastHourCount> forecast{};
+  std::int64_t forecast_start_utc_seconds{};
+  std::int64_t provider_issued_utc_seconds{};
+  std::uint8_t forecast_count{};
 };
 
-/// Caller-owned bulk volatile cache storage.
-///
-/// The maintained target places this object in static PSRAM. WeatherService retains only a
-/// non-owning pointer and keeps its frequently accessed control state internally.
-struct ForecastRequest {
+[[nodiscard]] bool has_usable_weather(const WeatherData& data) noexcept;
+
+struct ForecastQuery {
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
   /// Valid wall-clock observation at refresh start; forecast begins at the following UTC hour.
   std::int64_t reference_utc_seconds{};
 };
+
+struct ForecastRequest {
+  ForecastQuery query{};
+  WeatherApiKey api_key{};
+  ProviderId provider{};
+  std::uint32_t generation{};
+};
+
+/// First UTC slot strictly after a nonnegative, validated wall-clock reference.
+[[nodiscard]] constexpr std::int64_t forecast_start(
+    const std::int64_t reference_utc_seconds) noexcept {
+  return (reference_utc_seconds / kWeatherHourSeconds + 1) * kWeatherHourSeconds;
+}
 
 struct ProviderResult {
   WeatherData data{};
@@ -113,8 +213,10 @@ struct ProviderResult {
   std::uint32_t detail{};
   std::uint32_t retry_after_seconds{};
   std::uint16_t http_status{};
+  std::uint32_t generation{};
 };
 
+/// Caller-owned volatile cache and mailbox receive scratch, placed in PSRAM on target.
 struct WeatherStorage {
   WeatherData data{};
   ProviderResult provider_scratch{};
@@ -123,6 +225,8 @@ struct WeatherStorage {
 class IWeatherProvider {
  public:
   virtual ~IWeatherProvider() = default;
+  /// Returns a static descriptor for an admitted provider, or nullptr.
+  [[nodiscard]] virtual const WeatherProfile* profile(ProviderId provider) const noexcept = 0;
   [[nodiscard]] virtual bool start(const ForecastRequest& request) noexcept = 0;
   [[nodiscard]] virtual ProviderPollStatus poll(ProviderResult& output) noexcept = 0;
   virtual void cancel() noexcept = 0;
@@ -130,6 +234,8 @@ class IWeatherProvider {
 
 struct WeatherSnapshot {
   WeatherData data{};
+  const WeatherProfile* profile{};
+  ProviderId provider_id{};
   location::LocationLabel location_label{};
   time::TimeZoneName time_zone{};
   ProviderResultStatus last_result{ProviderResultStatus::none};
@@ -143,6 +249,9 @@ struct WeatherSnapshot {
   core::MonotonicTimeMs acquired_ms{};
   core::MonotonicTimeMs next_action_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   core::MonotonicTimeMs age_ms{};
+  core::MonotonicTimeMs current_expiry_ms{};
+  core::MonotonicTimeMs forecast_expiry_ms{};
+  core::MonotonicTimeMs effective_refresh_ms{};
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
   std::uint32_t last_detail{};
@@ -155,7 +264,9 @@ struct WeatherSnapshot {
 class WeatherService final {
  public:
   WeatherService(IWeatherProvider& provider, WeatherStorage& storage) noexcept
-      : provider_(&provider), storage_(&storage) {}
+      : provider_(&provider),
+        storage_(&storage),
+        profile_(provider.profile(ProviderId::open_meteo)) {}
 
   [[nodiscard]] bool apply_configuration(const WeatherConfiguration& configuration,
                                          core::MonotonicTimeMs now_ms) noexcept;
@@ -165,23 +276,33 @@ class WeatherService final {
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept { return next_action_ms_; }
 
  private:
+  void wait_for_dependencies() noexcept;
   void clear_data() noexcept;
+  void expire_data(core::MonotonicTimeMs now_ms,
+                   const time::WallClockSnapshot& wall_clock) noexcept;
+  [[nodiscard]] WeatherFreshness current_freshness(core::MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] WeatherFreshness forecast_freshness(core::MonotonicTimeMs now_ms) const noexcept;
   void process_result(const ProviderResult& result, core::MonotonicTimeMs now_ms,
                       const time::WallClockSnapshot& wall_clock) noexcept;
-  void schedule_failure(const ProviderResult& result, core::MonotonicTimeMs now_ms) noexcept;
+  void schedule_failure(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] static core::MonotonicTimeMs retry_delay_ms(std::uint8_t failure_count) noexcept;
 
   IWeatherProvider* provider_{};
   WeatherStorage* storage_{};
+  const WeatherProfile* profile_{};
   WeatherConfiguration configuration_{};
   ProviderResultStatus last_result_{ProviderResultStatus::none};
   WeatherServiceState state_{WeatherServiceState::disabled};
   core::MonotonicTimeMs acquired_ms_{};
+  core::MonotonicTimeMs current_expiry_ms_{};
+  core::MonotonicTimeMs forecast_expiry_ms_{};
   core::MonotonicTimeMs next_action_ms_{std::numeric_limits<core::MonotonicTimeMs>::max()};
+  std::array<core::MonotonicTimeMs, kWeatherProviderCount> provider_not_before_{};
   std::int64_t acquired_utc_seconds_{};
   std::uint64_t revision_{};
   std::uint32_t last_detail_{};
   std::uint32_t retry_after_seconds_{};
+  std::uint32_t generation_{};
   std::uint16_t last_http_status_{};
   std::uint8_t consecutive_failures_{};
   bool has_data_{};
@@ -192,5 +313,8 @@ class WeatherService final {
 [[nodiscard]] std::string_view to_string(WeatherServiceState value) noexcept;
 [[nodiscard]] std::string_view to_string(WeatherFreshness value) noexcept;
 [[nodiscard]] std::string_view to_string(ProviderResultStatus value) noexcept;
+[[nodiscard]] std::string_view to_string(WeatherCondition value) noexcept;
+[[nodiscard]] std::string_view to_string(WeatherOrigin value) noexcept;
+[[nodiscard]] std::string_view to_string(WeatherField value) noexcept;
 
 }  // namespace enenra::weather
