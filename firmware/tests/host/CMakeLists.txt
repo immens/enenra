@@ -244,6 +244,7 @@ target_include_directories(web_status_host PUBLIC
 )
 target_link_libraries(web_status_host PUBLIC
     enenra_core_host
+    environment_summary_host
     json_codec_host
     network_service_host
     owner_auth_host

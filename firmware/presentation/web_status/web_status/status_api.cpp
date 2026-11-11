@@ -7,6 +7,7 @@
 #include "enenra/core/metric.h"
 #include "enenra/core/sensor_driver.h"
 #include "enenra/json/json.h"
+#include "enenra/presentation/environment_summary.h"
 
 namespace enenra::web {
 namespace {
@@ -165,9 +166,75 @@ using JsonWriter = json::Writer;
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
 
+[[nodiscard]] const core::ConditionResult* reading_assessment(
+    const core::AttentionSnapshot& snapshot, const core::CapabilityId capability) noexcept {
+  const core::ConditionResult* result{};
+  switch (capability) {
+    case core::CapabilityId::carbon_dioxide:
+      result = &snapshot.co2;
+      break;
+    case core::CapabilityId::pm_mass_concentration_2_5:
+      result = &snapshot.pm2_5;
+      break;
+    case core::CapabilityId::pm_mass_concentration_10:
+      result = &snapshot.pm10;
+      break;
+    case core::CapabilityId::voc_index:
+    case core::CapabilityId::total_volatile_organic_compounds:
+      result = &snapshot.voc;
+      break;
+    case core::CapabilityId::nox_index:
+      result = &snapshot.nox;
+      break;
+    case core::CapabilityId::formaldehyde:
+      result = &snapshot.formaldehyde;
+      break;
+    case core::CapabilityId::temperature:
+      result = &snapshot.temperature;
+      break;
+    case core::CapabilityId::relative_humidity:
+      result = &snapshot.relative_humidity;
+      break;
+    default:
+      break;
+  }
+  return result != nullptr && (result->contributor_mask & core::capability_bit(capability)) != 0U
+             ? result
+             : nullptr;
+}
+
+[[nodiscard]] bool append_summary_choice(JsonWriter& writer,
+                                         const presentation::SummaryMetricChoice& choice) noexcept {
+  if (!choice.selected()) {
+    return writer.append("null");
+  }
+  return writer.append("{\"metric\":") &&
+         writer.quoted(core::capability_descriptor(choice.capability).stable_id) &&
+         writer.append(choice.fallback ? ",\"proxy\":true}" : ",\"proxy\":false}");
+}
+
+[[nodiscard]] bool append_summary(JsonWriter& writer,
+                                  const core::StationSnapshot& snapshot) noexcept {
+  const presentation::EnvironmentSummarySelection selected =
+      presentation::EnvironmentSummarySelector::select(snapshot);
+  return writer.append("{\"co2\":") && append_summary_choice(writer, selected.co2) &&
+         writer.append(",\"pm2_5\":") && append_summary_choice(writer, selected.pm2_5) &&
+         writer.append(",\"pm10\":") && append_summary_choice(writer, selected.pm10) &&
+         writer.append(",\"voc\":") && append_summary_choice(writer, selected.voc) &&
+         writer.append(",\"nox\":") && append_summary_choice(writer, selected.nox) &&
+         writer.append(",\"formaldehyde\":") &&
+         append_summary_choice(writer, selected.formaldehyde) &&
+         writer.append(",\"temperature\":") &&
+         append_summary_choice(writer, selected.temperature) &&
+         writer.append(",\"relative_humidity\":") &&
+         append_summary_choice(writer, selected.relative_humidity) && writer.append("}");
+}
+
 [[nodiscard]] bool append_metric(JsonWriter& writer, const core::Metric& metric,
+                                 const core::AttentionSnapshot& attention,
                                  const core::MonotonicTimeMs now_ms) noexcept {
   const core::CapabilityDescriptor& descriptor = core::capability_descriptor(metric.capability);
+  const core::ConditionResult* const assessment = reading_assessment(attention, metric.capability);
   return writer.append("{\"id\":") && writer.quoted(descriptor.stable_id) &&
          writer.append(",\"value\":") && append_metric_value(writer, metric) &&
          writer.append(",\"unit\":") && writer.quoted(core::to_string(descriptor.unit)) &&
@@ -176,7 +243,11 @@ using JsonWriter = json::Writer;
          writer.append(",\"quality\":") && writer.quoted(core::to_string(metric.quality)) &&
          writer.append(",\"reason\":") && writer.quoted(core::to_string(metric.reason)) &&
          writer.append(",\"source\":") &&
-         writer.hex_identity(metric.provenance.source_instance_id) && writer.append("}");
+         writer.hex_identity(metric.provenance.source_instance_id) &&
+         writer.append(",\"assessment\":") &&
+         (assessment != nullptr ? append_condition(writer, *assessment, true)
+                                : writer.append("null")) &&
+         writer.append("}");
 }
 
 [[nodiscard]] bool append_history_metric(JsonWriter& writer,
@@ -424,7 +495,8 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
   if (snapshot == nullptr) {
     return writer.append(
                "{\"state\":\"starting\",\"generation\":0,\"created_ms\":null,"
-               "\"age_ms\":null,\"attention\":null,\"devices\":[],\"metrics\":[]}") &&
+               "\"age_ms\":null,\"attention\":null,\"summary\":null,\"devices\":[],\"metrics\":[]"
+               "}") &&
                    writer.finish()
                ? WebStatusApiStatus::ok
                : WebStatusApiStatus::write_failed;
@@ -452,15 +524,17 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.quoted(core::to_string(snapshot->attention.primary_action)) &&
                  writer.append(",\"action_text\":") &&
                  writer.quoted(core::action_text(snapshot->attention.primary_action)) &&
-                 writer.append("},\"devices\":[");
+                 writer.append("},\"summary\":") && append_summary(writer, *snapshot) &&
+                 writer.append(",\"devices\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->devices.size(); ++index) {
     encoded = (index == 0U || writer.append(",")) &&
               append_device(writer, snapshot->devices[index], now_ms);
   }
   encoded = encoded && writer.append("],\"metrics\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {
-    encoded = (index == 0U || writer.append(",")) &&
-              append_metric(writer, snapshot->canonical_metrics[index], now_ms);
+    encoded =
+        (index == 0U || writer.append(",")) &&
+        append_metric(writer, snapshot->canonical_metrics[index], snapshot->attention, now_ms);
   }
   encoded = encoded && writer.append("]}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;

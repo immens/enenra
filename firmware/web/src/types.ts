@@ -30,7 +30,13 @@ export interface StationMetric {
   quality: MetricQuality;
   reason: string;
   source: string;
+  assessment: (Condition & { factor: StationAttentionFactor }) | null;
 }
+
+export type SummaryKey = 'co2' | 'pm2_5' | 'pm10' | 'voc' | 'nox' | 'formaldehyde' |
+  'temperature' | 'relative_humidity';
+export interface SummaryChoice { metric: string; proxy: boolean }
+export type StationSummary = Record<SummaryKey, SummaryChoice | null>;
 
 export interface StationDevice {
   instance: string;
@@ -69,6 +75,7 @@ export interface StationResponse {
   generation: number;
   created_ms: number | null;
   age_ms: number | null;
+  summary: StationSummary | null;
   attention: null | {
     overall: Condition;
     profile: {

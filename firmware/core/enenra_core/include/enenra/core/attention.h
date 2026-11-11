@@ -55,6 +55,11 @@ struct AttentionSnapshot {
   ConditionResult nox{};
   ConditionResult formaldehyde{};
   ConditionResult comfort{};
+  /// Existing component results before domain combination; no second threshold/window path.
+  ConditionResult pm2_5{};
+  ConditionResult pm10{};
+  ConditionResult temperature{};
+  ConditionResult relative_humidity{};
   ConditionResult overall{};
   FactorId dominant_factor{FactorId::none};
   ActionId primary_action{ActionId::none};

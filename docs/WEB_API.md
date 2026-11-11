@@ -177,12 +177,34 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
+| `summary` | `null` during startup; otherwise `co2`, `pm2_5`, `pm10`, `voc`, `nox`, `formaldehyde`, `temperature` and `relative_humidity`, each `null` when unselected or `{metric, proxy}` from the shared primary-summary selector. Expected but currently unavailable capabilities retain their selected ID. |
 | `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
-| `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, and selected physical-source identity. |
+| `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, selected physical-source identity, and nullable `assessment`. |
 
 Instance/source identities are fixed hexadecimal strings. This route does not stream raw competing
 measurements or driver-private fault traces. JSON string escaping is performed by the allocation-free
 encoder. The target copies one stable bounded station snapshot before streaming it.
+
+`metrics[].assessment` is the existing contributing evaluator result as
+`{available, level, quality, reason, factor}`. It is `null` for capabilities not participating in the active
+assessment, including eCO2 and the unused VOC alternative. PM2.5/PM10 and temperature/humidity retain
+their individual results before domain combination. Windows, dwell, exclusion and provisional quality
+are unchanged: a band is an evaluator result, not a new comparison of the currently displayed number.
+Source `quality/reason`, proxy identity and accepted-device faults remain separate.
+
+The Status summary groups the selected readings into CO2, particles, gases and comfort. Independent
+NOx/formaldehyde remain visible. Unsupported/unaccepted capabilities do not gain a tile just because
+a driver was compiled; accepted but unavailable readings retain an explicit empty state. The main
+summary suppresses stale/invalid numeric values. It uses the icon catalogue and stock daisyUI cards/badges.
+Recent pollutant sparklines request only selected supported IDs with `buckets=36`, sequentially, at entry
+and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
+work; returning resumes it. Gaps are null, limited-quality aggregates use a separate labelled colour,
+and current readings/assessment continue independently if history fails. Temperature/humidity have no
+sparkline. The separate selected 24-hour chart and its stable loading geometry remain unchanged.
+
+An empty startup response is retried when the selected canonical metric first becomes current.
+Per-series ETags and browser-monotonic refresh deadlines survive readiness transitions, so this
+first-data read does not refetch already populated series or postpone their existing refresh deadline.
 
 ### Room-condition assessment diagnostics
 
@@ -892,6 +914,12 @@ only when a usable current canonical value or at least one non-gap aggregate exi
 catalogue range. A series with past points but no current reading remains selectable and, once the station model
 is ready, is labelled as currently unavailable. A current-only series waits for its first aggregate.
 Empty supported capabilities remain catalogue entries but are not visible menu choices.
+
+Chart x bounds come from the plotted bucket timestamps with half a bucket of padding at each end.
+A single point therefore spans one bucket, rather than uPlot's numeric auto-padding around a Unix epoch.
+Trusted wall time uses the native time scale and configured-zone labels, including seconds for retained
+ranges shorter than one hour; unsynchronized history retains relative-hour coordinates. Gaps and
+measurements are unchanged. The same bounded range rule applies to the compact pollutant sparklines.
 
 ## External-weather representation
 

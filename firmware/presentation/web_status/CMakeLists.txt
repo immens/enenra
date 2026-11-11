@@ -1,7 +1,7 @@
 idf_component_register(
     SRC_DIRS "web_status"
     INCLUDE_DIRS "include"
-    REQUIRES enenra_core json_codec mqtt_telemetry network_service owner_auth system_location
+    REQUIRES enenra_core environment_summary json_codec mqtt_telemetry network_service owner_auth system_location
         system_time trend_history weather_service
 )
 

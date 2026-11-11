@@ -703,6 +703,16 @@ Generate the local Web SVG sprite and const LVGL A8 masks from the same artwork.
 Keep the source licences and mark modified third-party files. Colours remain design-token/presentation policy.
 This closes the icon-source part of `Q-UI-003`; final artwork placement and physical readability remain open.
 
+### Display-aligned Web Status (`DEC-197`)
+
+Reuse the shared primary-summary selector for Web's four groups. Keep NOx and formaldehyde independent,
+retain expected unavailable capabilities and honestly label eCO2/tVOC alternatives. Publish the evaluator's
+existing per-reading PM/comfort results before domain combination, with their existing windows/dwell;
+the browser never classifies Room condition. Assessment badges, source-quality caveats and hardware
+faults remain separate. Show at most 36 existing five-minute aggregates per selected supported pollutant
+series through sequential cancellable reads, and retain the selected full-day chart. Use existing
+Preact/daisyUI/uPlot facilities without another history, polling service or chart dependency (`WEB-012`).
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

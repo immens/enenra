@@ -1194,6 +1194,11 @@ second sensor pipeline or a new owner of station truth:
 - `firmware/presentation/icons/catalog.json` owns semantic artwork names and pinned selected SVGs.
   The Web consumes a generated local sprite; the display and simulator consume generated const A8 masks.
   The build-only renderer and upstream source names remain outside domain/model contracts (`UI-039`);
+- the Web Status summary consumes `EnvironmentSummarySelector` choices through the existing station
+  route, including independent formaldehyde. `AttentionSnapshot` retains the already-computed PM and
+  comfort component results before domain combination; the Web streams these per-reading results
+  without accessing the evaluator or rebuilding thresholds. Browser-owned sequential 36-bucket reads
+  feed stock uPlot sparklines while the selected 24-hour detail chart remains lazy (`WEB-012`);
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC

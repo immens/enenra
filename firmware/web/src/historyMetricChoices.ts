@@ -6,14 +6,17 @@ export interface HistoryMetricChoice {
   hasHistory: boolean;
 }
 
+export function hasCurrentReading(metric: StationMetric): boolean {
+  return typeof metric.value === 'number' && Number.isFinite(metric.value) &&
+    (metric.quality === 'valid' || metric.quality === 'degraded');
+}
+
 export function historyMetricChoices(history: HistoryResponse, currentMetrics: readonly StationMetric[] | undefined): HistoryMetricChoice[] {
   const choices: HistoryMetricChoice[] = [];
   history.metrics.forEach((metric) => {
-    const hasCurrentReading = currentMetrics?.some((current) => current.id === metric.id &&
-      typeof current.value === 'number' && Number.isFinite(current.value) &&
-      (current.quality === 'valid' || current.quality === 'degraded')) ?? false;
-    if (hasCurrentReading || metric.has_samples) {
-      choices.push({ id: metric.id, hasCurrentReading, hasHistory: metric.has_samples });
+    const current = currentMetrics?.some((value) => value.id === metric.id && hasCurrentReading(value)) ?? false;
+    if (current || metric.has_samples) {
+      choices.push({ id: metric.id, hasCurrentReading: current, hasHistory: metric.has_samples });
     }
   });
   return choices;

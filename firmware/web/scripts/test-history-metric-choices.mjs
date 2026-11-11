@@ -7,13 +7,17 @@ import { fileURLToPath } from 'node:url';
 
 const directory = mkdtempSync(join(tmpdir(), 'enenra-history-choices-'));
 let choices;
+let summary;
+let timeRange;
 try {
   execFileSync(process.execPath, [fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url)),
     '--ignoreConfig', '--target', 'es2022', '--module', 'es2022', '--moduleResolution', 'bundler', '--skipLibCheck',
-    '--outDir', directory, 'src/historyMetricChoices.ts'], {
+    '--outDir', directory, 'src/historyMetricChoices.ts', 'src/summaryTrends.ts', 'src/historyTimeRange.ts'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit',
   });
   choices = await import(`data:text/javascript;base64,${readFileSync(join(directory, 'historyMetricChoices.js')).toString('base64')}`);
+  summary = await import(`data:text/javascript;base64,${readFileSync(join(directory, 'summaryTrends.js')).toString('base64')}`);
+  timeRange = await import(`data:text/javascript;base64,${readFileSync(join(directory, 'historyTimeRange.js')).toString('base64')}`);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
@@ -55,3 +59,38 @@ assert.equal(choices.selectedHistoryMetric(mixed, 'voc_index')?.id, 'voc_index')
 assert.equal(choices.selectedHistoryMetric(mixed, 'total_volatile_organic_compounds')?.id, 'carbon_dioxide');
 assert.equal(choices.selectedHistoryMetric([], 'voc_index'), undefined);
 console.log('Web history metric choices passed (empty, current, retained, quality, ID fallback).');
+
+const selection = {
+  co2: { metric: 'equivalent_carbon_dioxide', proxy: true },
+  voc: { metric: 'voc_index', proxy: false },
+  nox: { metric: 'nox_index', proxy: false },
+  formaldehyde: { metric: 'formaldehyde', proxy: false },
+};
+assert.deepEqual(summary.summaryTrendMetrics(selection, history()), ['voc_index']);
+assert.deepEqual(summary.summaryTrendMetrics(null, history()), []);
+const limited = { mean: 42, quality: 'degraded' };
+const valid = { mean: 12, quality: 'valid' };
+assert.deepEqual(summary.summaryTrendData({ series: { buckets: [
+  { start_ms: 1_000, value: valid }, { start_ms: 2_000, value: null }, { start_ms: 3_000, value: limited },
+] } }), [[1, 2, 3], [12, null, null], [null, null, 42]]);
+assert.equal(summary.summaryTrendData({ series: { buckets: Array.from({ length: 50 }, (_, index) => ({
+  start_ms: index * 1_000, value: valid,
+})) } })[0][0], 14);
+console.log('Web summary trends passed (selected supported series, gaps, quality and bounded suffix).');
+
+const emptyVoc = { series: { buckets: [{ value: null }] } };
+const filledCo2 = { series: { buckets: [{ value: valid }] } };
+assert.deepEqual(summary.summaryFirstPointIds({ voc_index: emptyVoc, carbon_dioxide: filledCo2 }, []), []);
+assert.deepEqual(summary.summaryFirstPointIds({ voc_index: emptyVoc, carbon_dioxide: filledCo2 },
+  ['voc_index', 'carbon_dioxide', 'formaldehyde']), ['voc_index']);
+assert.equal(choices.hasCurrentReading(current('voc_index', 'unavailable', null)), false);
+assert.equal(choices.hasCurrentReading(current('voc_index', 'degraded', 100)), true);
+console.log('Web first-point readiness passed (empty warm-up, current value and populated series).');
+
+assert.deepEqual(timeRange.historyTimeRange([], 300), [null, null]);
+// Large Unix timestamps must not expand one five-minute bucket into a multi-year interval.
+const epoch = 1_800_000_000;
+assert.deepEqual(timeRange.historyTimeRange([epoch], 300), [epoch - 150, epoch + 150]);
+assert.deepEqual(timeRange.historyTimeRange([epoch, epoch + 300, epoch + 900], 300), [epoch - 150, epoch + 1050]);
+assert.deepEqual(timeRange.historyTimeRange([-1 / 12], 1 / 12), [-1 / 8, -1 / 24]);
+console.log('Web history time ranges passed (empty, epoch singleton, gaps and relative hours).');

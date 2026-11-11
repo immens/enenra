@@ -79,6 +79,7 @@ Fresh Clang-Tidy preparation now materializes both generated token and icon head
 track source SVGs and remove generated outputs. Node dependency directories are excluded from image
 timestamp inputs.
 
-The icon slice has not been flashed. Physical-panel size/readability and sustained resources remain
-part of the next authorized target/display review. The next bounded implementation task is
-`WEB-STATUS-ROOM-CONDITION-01`.
+The icon and Web grouping changes were flashed together. The real LAN browser rendered
+metric, quality and weather artwork; [target evidence](WEB_STATUS_GROUPS_2026-11-11.md#target-deployment-and-acceptance)
+records the matching application and bounded resource observations. Physical-panel size/readability
+and sustained resources remain part of display/assembly acceptance.

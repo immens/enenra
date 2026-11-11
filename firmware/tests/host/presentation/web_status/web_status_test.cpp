@@ -448,7 +448,7 @@ TEST_CASE("station JSON exposes explicit startup state in one bounded stream") {
   CHECK_EQ(web::stream_station_json(nullptr, 1'000U, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK_EQ(capture.body,
            "{\"state\":\"starting\",\"generation\":0,\"created_ms\":null,"
-           "\"age_ms\":null,\"attention\":null,\"devices\":[],\"metrics\":[]}");
+           "\"age_ms\":null,\"attention\":null,\"summary\":null,\"devices\":[],\"metrics\":[]}");
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
@@ -494,6 +494,34 @@ TEST_CASE("DIAG-021 preserves the independent AQI-021 window and input quality")
   CHECK(ready.body.find("\"formaldehyde\":{\"available\":true,\"level\":\"fair\","
                         "\"quality\":\"valid\",\"reason\":\"none\"") != std::string::npos);
   CHECK_LE(ready.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("WEB-012 station summary uses shared selection and independent reading assessment") {
+  core::StationSnapshot model{};
+  core::AttentionEvaluator evaluator;
+  core::AttentionInputs inputs{};
+  inputs.temperature = temperature(21.0F, 1'000U);
+  inputs.relative_humidity = temperature(65.0F, 1'000U);
+  inputs.relative_humidity.capability = core::CapabilityId::relative_humidity;
+  model.attention = evaluator.evaluate(inputs, 1'000U);
+  CHECK(model.canonical_metrics.push_back(inputs.temperature));
+  CHECK(model.canonical_metrics.push_back(inputs.relative_humidity));
+  auto proxy = temperature(600.0F, 1'000U);
+  proxy.capability = core::CapabilityId::equivalent_carbon_dioxide;
+  CHECK(model.canonical_metrics.push_back(proxy));
+  model.expected_capabilities = core::capability_bit(core::CapabilityId::formaldehyde);
+  Capture capture;
+  CHECK_EQ(web::stream_station_json(&model, 1'000U, sink(capture)), web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"co2\":{\"metric\":\"equivalent_carbon_dioxide\",\"proxy\":true}") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"formaldehyde\":{\"metric\":\"formaldehyde\",\"proxy\":false}") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"assessment\":{\"available\":true,\"level\":\"good\"") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"assessment\":{\"available\":true,\"level\":\"poor\"") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"assessment\":null") != std::string::npos);
+  CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
 TEST_CASE("station JSON preserves current status health quality units and freshness") {

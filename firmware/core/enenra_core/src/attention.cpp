@@ -613,6 +613,10 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
                                            const MonotonicTimeMs now_ms) noexcept {
   AttentionSnapshot& snapshot = last_snapshot_;
   snapshot.derived_metrics.clear();
+  snapshot.pm2_5 = {};
+  snapshot.pm10 = {};
+  snapshot.temperature = {};
+  snapshot.relative_humidity = {};
   snapshot.evaluated_at_ms = now_ms;
   snapshot.profile_generation = profile_generation_;
   snapshot.base_factory_version = kAttentionFactoryProfileVersion;
@@ -969,6 +973,8 @@ ConditionResult AttentionEvaluator::evaluate_particulate(const AttentionInputs& 
                          inputs.pm10, CapabilityId::pm_mass_concentration_10, FactorId::pm10,
                          profile_.recovery_margin.pm10, pm10_window_, pm10_tracker_, now_ms)
                    : ConditionResult{};
+  last_snapshot_.pm2_5 = pm2_5;
+  last_snapshot_.pm10 = pm10;
   const bool pm2_5_current = is_current(pm2_5.quality) && pm2_5.has_level;
   const bool pm10_current = is_current(pm10.quality) && pm10.has_level;
   const CapabilityMask contributors = pm2_5.contributor_mask | pm10.contributor_mask;
@@ -1225,6 +1231,8 @@ ConditionResult AttentionEvaluator::evaluate_comfort(const AttentionInputs& inpu
       temperature_enabled ? evaluate_temperature(inputs.temperature, now_ms) : ConditionResult{};
   const ConditionResult humidity_result =
       humidity_enabled ? evaluate_humidity(inputs.relative_humidity, now_ms) : ConditionResult{};
+  last_snapshot_.temperature = temperature_result;
+  last_snapshot_.relative_humidity = humidity_result;
   const bool temperature_current =
       is_current(temperature_result.quality) && temperature_result.has_level;
   const bool humidity_current = is_current(humidity_result.quality) && humidity_result.has_level;

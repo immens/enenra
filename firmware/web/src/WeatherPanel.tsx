@@ -95,8 +95,8 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
   );
 
   return <section class={stale
-    ? 'd-card d-card-border mb-4 overflow-hidden border-t-warning bg-base-200 p-5'
-    : 'd-card d-card-border mb-4 overflow-hidden bg-base-200 p-5'} aria-label="Outdoor weather">
+    ? 'd-card d-card-border my-4 overflow-hidden border-t-warning bg-base-200 p-5'
+    : 'd-card d-card-border my-4 overflow-hidden bg-base-200 p-5'} aria-label="Outdoor weather">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60 break-words">Outdoor · {weather.location.label}</p>

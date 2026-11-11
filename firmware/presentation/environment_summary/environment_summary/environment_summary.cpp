@@ -77,6 +77,7 @@ EnvironmentSummarySelection EnvironmentSummarySelector::select(
       .pm2_5 = choose_independent(snapshot, core::CapabilityId::pm_mass_concentration_2_5),
       .pm10 = choose_independent(snapshot, core::CapabilityId::pm_mass_concentration_10),
       .nox = choose_independent(snapshot, core::CapabilityId::nox_index),
+      .formaldehyde = choose_independent(snapshot, core::CapabilityId::formaldehyde),
       .temperature = choose_independent(snapshot, core::CapabilityId::temperature),
       .relative_humidity = choose_independent(snapshot, core::CapabilityId::relative_humidity),
   };

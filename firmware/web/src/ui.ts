@@ -1,6 +1,6 @@
 import type {
   DiagnosticEventSeverity, DiagnosticHeadroomStatus, DriverInputDiagnosticRecord, DriverState,
-  MetricQuality, WeatherFreshness,
+  WeatherFreshness,
 } from './types';
 import type { DiagnosticStateTone } from './presentation';
 
@@ -24,16 +24,6 @@ const driverBadgeClasses: Record<DriverState, string> = {
 };
 
 export const driverBadgeClass = (state: DriverState) => driverBadgeClasses[state];
-
-const metricCardClasses: Record<MetricQuality, string> = {
-  valid: 'd-stat rounded-box border border-success/40 bg-base-200',
-  degraded: 'd-stat rounded-box border border-warning/60 bg-base-200',
-  stale: 'd-stat rounded-box border border-error/60 bg-base-200',
-  invalid: 'd-stat rounded-box border border-error/60 bg-base-200',
-  unavailable: 'd-stat rounded-box border border-error/60 bg-base-200',
-};
-
-export const metricCardClass = (quality: MetricQuality) => metricCardClasses[quality];
 
 const resourceCardClasses: Record<DiagnosticHeadroomStatus, string> = {
   healthy: 'd-card d-card-border border-t-success/50 bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block',

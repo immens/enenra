@@ -25,7 +25,6 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| WEB-STATUS-ROOM-CONDITION-01 | P1 Web status | `queued` | Use the display's metric groups and mark each participating reading assessed outside Good |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
 | DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA/reconnect verified; AP pending` | Multicast A and Web recovered on the same boot. Verify captive AP on an unconfigured target or after local recovery is available |
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
@@ -49,9 +48,16 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-`SHARED-ICONS-01` is complete: shared selected SVG sources, generated Web/LVGL assets, build gates
-and browser/simulator checks passed. [Implementation evidence](docs/archive/SHARED_ICONS_2026-11-11.md).
-Next activate `WEB-STATUS-ROOM-CONDITION-01`; physical deployment of the icon slice remains separate.
+### WEB-STATUS-POLISH-01
+
+Spacing, sparse axes, canvas resizing and initial-point loading are fixed, flashed and verified.
+[Packet/evidence](docs/archive/WEB_STATUS_POLISH_2026-11-11.md). Discuss visual metric grouping next;
+do not adopt a replacement layout before owner acceptance.
+
+### WEB-STATUS-ROOM-CONDITION-01
+
+Grouping/icons passed LAN acceptance. Physical review remains in `FINAL-DISPLAY-UI-01`.
+[Evidence](docs/archive/WEB_STATUS_GROUPS_2026-11-11.md); remaining corrections are the active packet above.
 
 ### WEATHER-CONFORMANCE-01
 

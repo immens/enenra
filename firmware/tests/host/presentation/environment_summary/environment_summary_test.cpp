@@ -50,6 +50,20 @@ TEST_CASE("primary summary prefers measured CO2 over eCO2") {
   CHECK_FALSE(selection.co2.fallback);
 }
 
+TEST_CASE("WEB-012 formaldehyde stays independent of preferred VOC and NOx") {
+  StationSnapshot snapshot{};
+  expect(snapshot, CapabilityId::formaldehyde);
+  CHECK(snapshot.canonical_metrics.push_back(metric(CapabilityId::voc_index, 120.0F)));
+  CHECK(snapshot.canonical_metrics.push_back(metric(CapabilityId::nox_index, 10.0F)));
+  const auto selection = EnvironmentSummarySelector::select(snapshot);
+  CHECK_EQ(selection.voc.capability, CapabilityId::voc_index);
+  CHECK_EQ(selection.nox.capability, CapabilityId::nox_index);
+  CHECK_EQ(selection.formaldehyde.capability, CapabilityId::formaldehyde);
+  CHECK(selection.formaldehyde.expected);
+  CHECK(selection.formaldehyde.metric == nullptr);
+  CHECK_FALSE(selection.formaldehyde.fallback);
+}
+
 TEST_CASE("primary summary uses honestly identified current fallback") {
   StationSnapshot snapshot{};
   expect(snapshot, CapabilityId::carbon_dioxide);

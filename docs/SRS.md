@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.128 |
+| Version | 0.130 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -996,6 +996,12 @@ The logical initialization order is:
 | WEB-010 | Private Web routes and payloads shall not carry a public API version, compatibility guarantee, or third-party integration commitment. The bundled client and firmware handlers shall be built, changed, and tested together. Documentation exists to make the implementation understandable and testable; unsupported external callers assume all breakage risk. |
 | WEB-011 | Web current-status polling and rendering cadence shall be browser-owned and independent of sensor acquisition, evaluator windows, trend buckets, and `StationModel` publication. While visible and healthy, the client shall start its next non-overlapping status poll one second after the preceding poll completes; it shall suspend polling while hidden and resume immediately when visible. Entity validation shall prevent unchanged generations from causing state replacement or repaint. This cadence is fixed product behavior, not a persisted or user-configurable setting, and the client shall not alter metric value, timestamp, quality, provenance, or evaluator result. |
 
+| WEB-012 | The Web Status summary shall reuse the primary display's semantic selection: CO2/eCO2 alternatives, paired PM2.5/PM10, VOC Index/tVOC alternatives with independent NOx and formaldehyde, and paired temperature/humidity. It shall expose each participating reading's existing evaluator result, including window/dwell and provisional semantics, separately from source quality, proxy identity and hardware fault. The client shall not calculate Room-condition thresholds or hide independent pollutants. Supported CO2/PM/gas readings shall show three-hour trends from at most 36 existing five-minute buckets, with gaps and limited-quality evidence retained; unsupported series and comfort require no sparkline. These compact suffixes may be fetched sequentially on visible Status, cancelled on page exit/hiding, and refreshed no more often than every five minutes. The selected 24-hour history chart and its lazy single-metric behavior remain available under `HIST-008`. |
+
+For `WEB-012`, an initially empty compact series shall receive its first-data read when its selected
+canonical input becomes usable. This initial-data acquisition shall not refresh already populated
+series or shorten their five-minute periodic refresh interval.
+
 ### 11.3 MQTT and external weather
 
 | ID | Requirement |
@@ -1558,6 +1564,12 @@ domain results, including the `AQI-021` formaldehyde window status.
 
 Revision note (2026-11-11): version 0.128 adds `UI-039` / `DEC-196` for selected MDI/Weather
 SVG sources, custom variants and reproducible shared Web/LVGL icon resources.
+
+Revision note (2026-11-11): version 0.129 adds `WEB-012` / `DEC-197` for display-aligned Web
+groups, existing per-reading evaluator results and bounded recent pollutant sparklines.
+
+Revision note (2026-11-11): version 0.130 clarifies first-data loading of an initially empty compact
+trend under `WEB-012`, preserving the ordinary five-minute refresh interval for populated series.
 
 ## 16. Release baseline and traceability
 

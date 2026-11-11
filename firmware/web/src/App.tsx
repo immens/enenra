@@ -8,28 +8,26 @@ import {
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
-import { Icon } from './Icon';
 import { HistoryChartFrame } from './HistoryChart';
 import { historyMetricChoices, selectedHistoryMetric } from './historyMetricChoices';
 import {
-  attentionFactorLabel, conditionLevelLabel, metricIconName, metricLabel, metricStatusLabel, qualityIconName,
-  systemHealthIssueLabel, unitLabel,
+  attentionFactorLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
 } from './presentation';
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
-import { metricCardClass } from './ui';
+import { StatusSummary } from './StatusSummary';
 import type {
   AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
   InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
-  MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationMetric, StationResponse,
+  MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
   WeatherResponse,
 } from './types';
 
 const metricOrder = [
   'carbon_dioxide', 'pm_mass_concentration_2_5', 'pm_mass_concentration_10',
-  'nox_index', 'voc_index',
+  'formaldehyde', 'nox_index', 'voc_index',
   'total_volatile_organic_compounds', 'temperature', 'relative_humidity',
   'atmospheric_pressure',
 ];
@@ -37,13 +35,6 @@ const metricOrder = [
 const metricRank = (id: string) => {
   const rank = metricOrder.indexOf(id);
   return rank < 0 ? metricOrder.length : rank;
-};
-
-const valueText = (metric: StationMetric) => {
-  if (metric.value === null) return '—';
-  if (typeof metric.value !== 'number') return metric.value;
-  if (metric.id === 'temperature' || metric.id === 'relative_humidity') return metric.value.toFixed(1);
-  return metric.value.toFixed(metric.value < 100 ? 1 : 0);
 };
 
 const settle = async <T,>(request: Promise<T>): Promise<PromiseSettledResult<T>> => {
@@ -384,8 +375,6 @@ export function App() {
     };
   }, [page, timeZoneCatalog]);
 
-  const metrics = useMemo(() => [...(station?.metrics ?? [])]
-    .sort((left, right) => metricRank(left.id) - metricRank(right.id)), [station]);
   const historyChoices = useMemo(() => historyCatalog
     ? historyMetricChoices(historyCatalog, station?.metrics)
       .sort((left, right) => metricRank(left.id) - metricRank(right.id))
@@ -545,26 +534,9 @@ export function App() {
       <small>{attentionFactorLabel(station?.attention?.factor)}</small>
     </section>}
 
-    {weather && <WeatherPanel weather={weather} />}
+    {station && <StatusSummary station={station} catalog={historyCatalog} />}
 
-    <section class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3" aria-label="Current measurements">
-      {metrics.map((metric) => {
-        const metricIcon = metricIconName(metric.id);
-        const qualityIcon = qualityIconName(metric.quality, metric.reason);
-        return <article class={metricCardClass(metric.quality)} key={metric.id}>
-        <div class="d-stat-title flex items-start justify-between gap-3">
-          <span class="inline-flex items-center gap-2">{metricIcon && <Icon name={metricIcon} />}{metricLabel(metric.id)}</span>
-          <span class="inline-flex items-center gap-1 text-right text-xs">
-            {qualityIcon && <Icon name={qualityIcon} class="size-4" />}
-            {metricStatusLabel(metric.quality, metric.reason)}
-          </span></div>
-        <div class="d-stat-value mt-4 flex flex-wrap items-baseline gap-x-2 leading-tight tabular-nums">
-          {valueText(metric)} <small>{unitLabel(metric.unit)}</small>
-        </div>
-        <div class="d-stat-desc mt-2 flex justify-between gap-3">{metric.age_ms === null ? 'unknown age' : `${Math.round(metric.age_ms / 1000)} s ago`}</div>
-      </article>; })}
-      {metrics.length === 0 && <article class="d-stat rounded-box border border-base-300 bg-base-200 text-base-content/60">Waiting for sensor data…</article>}
-    </section>
+    {weather && <WeatherPanel weather={weather} />}
 
     {historyCatalog && historyCatalog.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
       <div class="flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">

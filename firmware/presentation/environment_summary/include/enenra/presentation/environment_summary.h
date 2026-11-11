@@ -39,6 +39,7 @@ struct EnvironmentSummarySelection {
   SummaryMetricChoice pm2_5{};
   SummaryMetricChoice pm10{};
   SummaryMetricChoice nox{};
+  SummaryMetricChoice formaldehyde{};
   SummaryMetricChoice temperature{};
   SummaryMetricChoice relative_humidity{};
 };

@@ -866,4 +866,27 @@ TEST_CASE("AQI-013 index assessments share dwell while quality changes remain im
   }
 }
 
+TEST_CASE("WEB-012 component results retain distinct bands and existing windows") {
+  AttentionEvaluator evaluator{{.particulate_enabled = true}};
+  AttentionInputs sample = particulate_inputs(12.0F, 90.0F);
+  sample.relative_humidity = value(CapabilityId::relative_humidity, 65.0F, 0U);
+  const auto result = evaluator.evaluate(sample, 0U);
+  CHECK_EQ(result.pm2_5.level, ConditionLevel::good);
+  CHECK_EQ(result.pm10.level, ConditionLevel::poor);
+  CHECK_EQ(result.particulate.level, result.pm10.level);
+  CHECK_EQ(result.pm2_5.reason, QualityReason::warming_window);
+  CHECK_EQ(result.pm10.reason, QualityReason::warming_window);
+  CHECK_EQ(result.temperature.level, ConditionLevel::good);
+  CHECK_EQ(result.relative_humidity.level, ConditionLevel::poor);
+  CHECK_EQ(result.comfort.level, result.relative_humidity.level);
+
+  auto profile = kFactoryAttentionProfile;
+  profile.factor_actions[attention_factor_index(FactorId::pm2_5)] = ActionId::none;
+  profile.factor_actions[attention_factor_index(FactorId::pm10)] = ActionId::none;
+  evaluator.configure_profile(profile, 1U);
+  const auto excluded = evaluator.evaluate(sample, 1U);
+  CHECK_FALSE(excluded.pm2_5.has_level);
+  CHECK_FALSE(excluded.pm10.has_level);
+}
+
 }  // namespace
