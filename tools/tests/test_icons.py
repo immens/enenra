@@ -43,6 +43,20 @@ class IconGenerationTest(unittest.TestCase):
         self.assertIn('fill="none"', sprite)
         self.assertIn('stroke="currentColor"', sprite)
 
+    def test_web_only_icon_keeps_its_web_alias(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "sources").symlink_to(ICONS.DEFAULT_SOURCE.parent / "sources", target_is_directory=True)
+            (directory / "licenses").symlink_to(ICONS.DEFAULT_SOURCE.parent / "licenses", target_is_directory=True)
+            data = json.loads(ICONS.DEFAULT_SOURCE.read_text())
+            data["icons"]["metric.voc"]["display_sizes"] = []
+            source = directory / "catalog.json"
+            source.write_text(json.dumps(data))
+            loaded, drawings = ICONS.load_catalog(source)
+            sprite, typescript = ICONS.web_resources(loaded, drawings)
+            self.assertIn('"metric.voc"', typescript)
+            self.assertIn("<symbol ", sprite)
+
     def test_bad_source_integrity_paths_and_sizes_are_rejected(self):
         original = json.loads(ICONS.DEFAULT_SOURCE.read_text())
         for changes in (

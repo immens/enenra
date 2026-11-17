@@ -8,6 +8,7 @@
 #include <span>
 
 #include "enenra/core/station_model.h"
+#include "enenra/presentation/metric_presentation.h"
 
 namespace enenra::presentation {
 
@@ -20,7 +21,6 @@ namespace enenra::presentation {
 struct SummaryMetricChoice {
   core::CapabilityId capability{core::CapabilityId::count};
   const core::Metric* metric{};
-  bool expected{};
   bool fallback{};
 
   [[nodiscard]] constexpr bool selected() const noexcept {
@@ -28,21 +28,22 @@ struct SummaryMetricChoice {
   }
 };
 
-/// Stable four-group selection used by primary Web and local-display summaries.
+/// Catalogue-ordered selection shared by primary Web and local-display summaries.
 ///
 /// CO2 and VOC are alternative chains. PM, NOx, temperature, and humidity are independent values:
 /// selecting one does not suppress another. Future independent pollutants extend their semantic
 /// group explicitly instead of being inserted into an unrelated alternative chain.
+/// UI-040 eligibility is read from the static metric presentation catalogue before selection.
 struct EnvironmentSummarySelection {
-  SummaryMetricChoice co2{};
-  SummaryMetricChoice voc{};
-  SummaryMetricChoice pm2_5{};
-  SummaryMetricChoice pm10{};
-  SummaryMetricChoice nox{};
-  SummaryMetricChoice formaldehyde{};
-  SummaryMetricChoice temperature{};
-  SummaryMetricChoice relative_humidity{};
+  core::BoundedVector<SummaryMetricChoice, kSummaryMetricCapacity> readings{};
+
+  [[nodiscard]] const SummaryMetricChoice* find(core::CapabilityId capability) const noexcept;
 };
+
+/// Returns an existing contributing per-reading assessment, or nullptr for unassessed capabilities.
+/// The pointer borrows from attention and never re-evaluates thresholds or source quality.
+[[nodiscard]] const core::ConditionResult* reading_assessment(
+    const core::AttentionSnapshot& snapshot, core::CapabilityId capability) noexcept;
 
 class EnvironmentSummarySelector final {
  public:

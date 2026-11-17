@@ -1199,6 +1199,19 @@ second sensor pipeline or a new owner of station truth:
   comfort component results before domain combination; the Web streams these per-reading results
   without accessing the evaluator or rebuilding thresholds. Browser-owned sequential 36-bucket reads
   feed stock uPlot sparklines while the selected 24-hour detail chart remains lazy (`WEB-012`);
+- `environment_summary` owns the constexpr `metric_presentation.h` catalogue keyed by `CapabilityId`.
+  Its broad group and `show_in_summary` flag are shared by Web and primary-display selection (`UI-040`).
+  Eligibility precedes alternative/expected-state selection. One bounded catalogue-order collection
+  feeds both renderers; neither keeps a per-metric membership list. Display group spans refer to flat
+  owned arrays whose capacities derive from eligibility; queue copies contain no borrowed pointers.
+  Native LVGL flex/vertical scrolling retains readings when a group exceeds the portrait viewport.
+  The same derived group offsets partition GUI handles without reserving the largest group in every
+  card. Display trends read each recent history bucket once for all selected series; temporary mapping
+  pointers stay inside that projection call and never cross the queue. Web-only artwork may declare
+  an empty display-size list, retaining its SVG/alias without generating an unused LVGL mask.
+  Web serializes the metadata alongside canonical readings without altering the complete model,
+  acquisition, assessment, diagnostics, history or MQTT. Missing/duplicate/reordered entries fail
+  compilation; unknown IDs are ineligible auxiliary capabilities;
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC

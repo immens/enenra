@@ -177,13 +177,21 @@ request time and becomes `null` when monotonic ordering cannot be established.
 | `generation` | Complete `StationModel` publication generation; zero in startup state. |
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
-| `summary` | `null` during startup; otherwise `co2`, `pm2_5`, `pm10`, `voc`, `nox`, `formaldehyde`, `temperature` and `relative_humidity`, each `null` when unselected or `{metric, proxy}` from the shared primary-summary selector. Expected but currently unavailable capabilities retain their selected ID. |
+| `summary` | `null` during startup; otherwise a catalogue-ordered array of `{metric, group, proxy}` from the shared primary-summary selector. Only eligible observed/expected capabilities participate; expected but unavailable readings retain their ID/group. Alternatives appear at most once. |
 | `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
-| `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, acquisition time/age, quality/reason, selected physical-source identity, and nullable `assessment`. |
+| `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, static presentation `group`/`show_in_summary`, acquisition time/age, quality/reason, selected physical-source identity, and nullable `assessment`. |
 
 Instance/source identities are fixed hexadecimal strings. This route does not stream raw competing
 measurements or driver-private fault traces. JSON string escaping is performed by the allocation-free
 encoder. The target copies one stable bounded station snapshot before streaming it.
+
+`metrics[].group` is `gases`, `particles`, `microclimate` or `auxiliary`; it classifies the capability,
+not the current tile layout. `show_in_summary` is static eligibility for both Web Status and the
+primary physical display (`UI-040`). The shared selector checks this flag before its existing
+CO2/eCO2 and VOC Index/tVOC alternatives. A true flag does not imply current presence or selection;
+a false flag does not remove the reading from `metrics[]`, diagnostics, history, assessment or MQTT.
+These fields come from the single presentation catalogue and are not persisted or copied into model
+and history records. They are not runtime settings or a second source-preference policy.
 
 `metrics[].assessment` is the existing contributing evaluator result as
 `{available, level, quality, reason, factor}`. It is `null` for capabilities not participating in the active
@@ -192,10 +200,12 @@ their individual results before domain combination. Windows, dwell, exclusion an
 are unchanged: a band is an evaluator result, not a new comparison of the currently displayed number.
 Source `quality/reason`, proxy identity and accepted-device faults remain separate.
 
-The Status summary groups the selected readings into CO2, particles, gases and comfort. Independent
-NOx/formaldehyde remain visible. Unsupported/unaccepted capabilities do not gain a tile just because
+The Status summary renders the catalogue groups (gases, particles, microclimate and auxiliary) and omits
+empty groups. It has no per-metric membership lists; gases include CO2 and independent NOx/formaldehyde.
+Unsupported/unaccepted capabilities do not gain a tile just because
 a driver was compiled; accepted but unavailable readings retain an explicit empty state. The main
-summary suppresses stale/invalid numeric values. It uses the icon catalogue and stock daisyUI cards/badges.
+summary suppresses stale/invalid numeric values. Larger groups wrap responsively instead of dropping
+readings. It uses the icon catalogue and stock daisyUI cards/badges.
 Recent pollutant sparklines request only selected supported IDs with `buckets=36`, sequentially, at entry
 and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
 work; returning resumes it. Gaps are null, limited-quality aggregates use a separate labelled colour,
@@ -400,6 +410,11 @@ publication-failure counters. A disconnection is counted once when an establishe
 unusable, whether ESP-IDF reports `ERROR`, `DISCONNECTED`, or both for the same loss. Publisher state is
 `disabled`, `waiting_for_network`, `connecting`,
 `connected`, or `fault`; target-native details are bounded numeric evidence rather than broker text.
+An asynchronous retry handoff does not clear an observed failure. An unexpected disconnection is
+`fault` with `unavailable` unless a more specific error was already recorded. Error evidence remains
+through the retry delay and connection attempt, and clears on a confirmed connected session or successful
+publication. The Web page explicitly identifies an unusable failed session as a broker-connection outage
+with automatic retry; zero publication failures does not mean that the broker is connected.
 
 The response deliberately omits broker host/port, username, password, device identity, and topics. It is
 an operational observation only: it cannot enable MQTT, retry a session, acknowledge an error, or alter
@@ -934,6 +949,7 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 | `providers` | Fixed selection catalogue. Each entry has `id`, `name`, `available`, nullable `credential_key` containing the settings field name, and nullable `fixed_refresh_ms` for the provider's read-only interval. The catalogue has no credential values. |
 | `provider` | `id`, `access_profile`, `name`, `attribution_url`, `current_fields[]` and `forecast_fields[]`, `forecast_resolution_seconds`, `forecast_horizon_hours`, `maximum_requests`, `requires_key`, `minimum_refresh_ms`, `current_retention_ms`, `forecast_retention_ms`. Null if no descriptor has been published. Field lists are potential capabilities, not a claim about this response. |
 | `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`. A usable partial response can be `ready`. |
+| `result.transport_error` | Three bounded native diagnostic integers: signed `tls_code` (SDK magnitudes normalized to the original negative library code), unsigned certificate-verification `certificate_flags`, and signed `socket_errno`. Zero means no captured evidence. Errno is operation context and can come from an earlier nonblocking retry; a captured TLS error takes precedence. Evidence remains while retrying and is replaced by the next result or cleared when configuration changes. No certificate, hostname, request, key, or response body is returned here. |
 | `location` | Shared display `label`, WGS84 `latitude`/`longitude` and independently selected system IANA `time_zone`. |
 | `refresh_interval`, `effective_refresh_ms` | Shared configured preference (15/30 minutes, 1/3 hours) and effective minimum successful refresh spacing in milliseconds. A fixed profile uses its own interval regardless of the preference. Error backoff and server hints are separate. |
 | `revision`, `captured_ms` | Opaque snapshot state revision and monotonic capture time. |

@@ -135,6 +135,28 @@ struct MetricPresentation {
       return {"CO2", "ppm", 0U};
     case core::CapabilityId::equivalent_carbon_dioxide:
       return {"eCO2", "ppm", 0U};
+    case core::CapabilityId::atmospheric_pressure:
+      return {"PRESSURE", "hPa", 1U};
+    case core::CapabilityId::absolute_humidity:
+      return {"ABS HUMIDITY", "g/m3", 1U};
+    case core::CapabilityId::formaldehyde:
+      return {"HCHO", "ppb", 1U};
+    case core::CapabilityId::pm_mass_concentration_1_0:
+      return {"PM1.0", "ug/m3", 1U};
+    case core::CapabilityId::pm_mass_concentration_4_0:
+      return {"PM4.0", "ug/m3", 1U};
+    case core::CapabilityId::pm_number_concentration_0_5:
+      return {"NC0.5", "#/cm3", 1U};
+    case core::CapabilityId::pm_number_concentration_1_0:
+      return {"NC1.0", "#/cm3", 1U};
+    case core::CapabilityId::pm_number_concentration_2_5:
+      return {"NC2.5", "#/cm3", 1U};
+    case core::CapabilityId::pm_number_concentration_4_0:
+      return {"NC4.0", "#/cm3", 1U};
+    case core::CapabilityId::pm_number_concentration_10:
+      return {"NC10", "#/cm3", 1U};
+    case core::CapabilityId::typical_particle_size:
+      return {"PARTICLE SIZE", "um", 1U};
     case core::CapabilityId::pm_mass_concentration_2_5:
       return {"PM2.5", "ug/m3", 1U};
     case core::CapabilityId::pm_mass_concentration_10:
@@ -188,7 +210,6 @@ void project_metric(const SummaryMetricChoice& choice, const core::MonotonicTime
   }
   output.tone = quality_tone(choice.metric);
   output.visible = true;
-  output.fallback = choice.fallback;
 
   double value{};
   if (choice.metric == nullptr || !numeric_value(*choice.metric, value)) {
@@ -209,7 +230,9 @@ struct TrendDomain {
   switch (capability) {
     case core::CapabilityId::carbon_dioxide:
       return {400.0F, 2'000.0F};
+    case core::CapabilityId::pm_mass_concentration_1_0:
     case core::CapabilityId::pm_mass_concentration_2_5:
+    case core::CapabilityId::pm_mass_concentration_4_0:
     case core::CapabilityId::pm_mass_concentration_10:
       return {0.0F, 300.0F};
     case core::CapabilityId::voc_index:
@@ -217,6 +240,8 @@ struct TrendDomain {
       return {0.0F, 500.0F};
     case core::CapabilityId::total_volatile_organic_compounds:
       return {0.0F, 1'000.0F};
+    case core::CapabilityId::formaldehyde:
+      return {0.0F, 100.0F};
     default:
       return {0.0F, 1.0F};
   }
@@ -242,117 +267,85 @@ struct TrendDomain {
   return static_cast<std::int16_t>(normalized * 1'000.0F);
 }
 
-void project_trend(const history::TrendHistoryService& service,
-                   const history::TrendHistorySnapshot& snapshot,
-                   const core::CapabilityId capability, const DisplayTone tone,
-                   DisplayTrendSeries& output) noexcept {
-  output = {};
-  output.points.fill(DisplayTrendSeries::kGap);
-  const std::size_t metric_index = trend_metric_index(capability);
-  if (metric_index == history::kTrendMetricCount || snapshot.bucket_count == 0U) {
+struct TrendProjection {
+  DisplayTrendSeries* output{};
+  std::size_t metric_index{};
+  TrendDomain domain{};
+  std::size_t sample_count{};
+};
+
+void project_trends(const history::TrendHistoryService& service,
+                    const EnvironmentSummarySelection& selection,
+                    DisplayMainView& output) noexcept {
+  std::array<TrendProjection, kSummaryMetricCapacity> projections{};
+  std::array<std::size_t, static_cast<std::size_t>(MetricGroup::count)> lines{};
+  std::size_t projection_count{};
+  for (const auto& choice : selection.readings.values()) {
+    const auto group = metric_presentation_descriptor(choice.capability).group;
+    const auto line = lines[static_cast<std::size_t>(group)]++;
+    if (group != MetricGroup::gases && group != MetricGroup::particles) {
+      continue;
+    }
+    const auto metric_index = trend_metric_index(choice.capability);
+    if (metric_index == history::kTrendMetricCount) {
+      continue;
+    }
+    auto& trend = output.trends_for(group)[line];
+    trend.points.fill(DisplayTrendSeries::kGap);
+    trend.tone = output.metrics_for(group)[line].tone;
+    projections[projection_count++] = {
+        .output = &trend, .metric_index = metric_index, .domain = trend_domain(choice.capability)};
+  }
+  const auto snapshot = service.snapshot();
+  if (projection_count == 0U || snapshot.bucket_count == 0U) {
     return;
   }
-
-  const std::size_t count = std::min(snapshot.bucket_count, output.points.size());
-  const std::size_t first = snapshot.bucket_count - count;
-  const TrendDomain domain = trend_domain(capability);
-  std::size_t sample_count{};
+  const auto count = std::min(snapshot.bucket_count, DisplayTrendSeries::kPointCapacity);
+  const auto first = snapshot.bucket_count - count;
+  history::TrendBucket bucket{};
+  // Read/copy each PSRAM bucket once for all lines, not once per selected pollutant.
   for (std::size_t point = 0U; point < count; ++point) {
-    history::TrendBucket bucket{};
     if (service.read_bucket(snapshot, first + point, bucket) != history::TrendHistoryStatus::ok) {
       return;
     }
-    const history::TrendMetricAggregate& aggregate = bucket.metrics[metric_index];
-    if (!aggregate.has_samples) {
-      continue;
+    for (std::size_t index = 0U; index < projection_count; ++index) {
+      auto& projection = projections[index];
+      const auto& aggregate = bucket.metrics[projection.metric_index];
+      if (!aggregate.has_samples) {
+        continue;
+      }
+      auto& trend = *projection.output;
+      trend.points[point] = normalize_trend_value(aggregate.mean, projection.domain);
+      trend.accuracy_limited =
+          trend.accuracy_limited || aggregate.worst_quality == core::MetricQuality::degraded;
+      ++projection.sample_count;
     }
-    output.points[point] = normalize_trend_value(aggregate.mean, domain);
-    output.accuracy_limited =
-        output.accuracy_limited || aggregate.worst_quality == core::MetricQuality::degraded;
-    ++sample_count;
   }
-  output.point_count = count;
-  output.tone = output.accuracy_limited ? DisplayTone::warning : tone;
-  output.visible = sample_count >= 2U;
-}
-
-void project_trends(const history::TrendHistoryService* const service,
-                    const EnvironmentSummarySelection& selection,
-                    DisplayMainView& output) noexcept {
-  if (service == nullptr) {
-    return;
-  }
-  const history::TrendHistorySnapshot snapshot = service->snapshot();
-  if (snapshot.bucket_count == 0U) {
-    return;
-  }
-  if (selection.co2.selected()) {
-    project_trend(*service, snapshot, selection.co2.capability, output.cards[0].metrics[0].tone,
-                  output.cards[0].trends[0]);
-  }
-  if (selection.pm2_5.selected()) {
-    project_trend(*service, snapshot, selection.pm2_5.capability, output.cards[1].metrics[0].tone,
-                  output.cards[1].trends[0]);
-  }
-  if (selection.pm10.selected()) {
-    project_trend(*service, snapshot, selection.pm10.capability, output.cards[1].metrics[1].tone,
-                  output.cards[1].trends[1]);
-  }
-  if (selection.voc.selected()) {
-    project_trend(*service, snapshot, selection.voc.capability, output.cards[2].metrics[0].tone,
-                  output.cards[2].trends[0]);
-  }
-  if (selection.nox.selected()) {
-    project_trend(*service, snapshot, selection.nox.capability, output.cards[2].metrics[1].tone,
-                  output.cards[2].trends[1]);
+  for (std::size_t index = 0U; index < projection_count; ++index) {
+    auto& projection = projections[index];
+    auto& trend = *projection.output;
+    trend.point_count = count;
+    if (trend.accuracy_limited) {
+      trend.tone = DisplayTone::warning;
+    }
+    trend.visible = projection.sample_count >= 2U;
   }
 }
 
-[[nodiscard]] constexpr bool factor_matches(const DisplayCardId card,
-                                            const core::FactorId factor) noexcept {
-  switch (card) {
-    case DisplayCardId::co2:
-      return factor == core::FactorId::carbon_dioxide;
-    case DisplayCardId::particulate:
-      return factor == core::FactorId::pm2_5 || factor == core::FactorId::pm10;
-    case DisplayCardId::gases:
-      return factor == core::FactorId::voc_index || factor == core::FactorId::tvoc ||
-             factor == core::FactorId::nox_index;
-    case DisplayCardId::comfort:
-      return factor == core::FactorId::temperature_high ||
-             factor == core::FactorId::temperature_low || factor == core::FactorId::humidity_high ||
-             factor == core::FactorId::humidity_low;
-    case DisplayCardId::count:
-      return false;
+[[nodiscard]] const char* group_title(const MetricGroup group) noexcept {
+  switch (group) {
+    case MetricGroup::gases:
+      return "GASES";
+    case MetricGroup::particles:
+      return "PARTICLES";
+    case MetricGroup::microclimate:
+      return "MICROCLIMATE";
+    case MetricGroup::auxiliary:
+      return "OTHER";
+    case MetricGroup::count:
+      break;
   }
-  return false;
-}
-
-void apply_condition(DisplaySummaryCard& card, const core::ConditionResult& condition,
-                     const core::FactorId dominant_factor) noexcept {
-  if (!condition.has_level || !core::is_current(condition.quality)) {
-    copy_text(card.condition, "WAITING");
-    card.tone = quality_tone(nullptr);
-    card.attention = false;
-    return;
-  }
-  copy_text(card.condition, condition_text(condition.level));
-  card.tone = condition_tone(condition.level);
-  card.attention =
-      condition.level != core::ConditionLevel::good && factor_matches(card.id, condition.factor);
-  if (factor_matches(card.id, dominant_factor)) {
-    card.attention = true;
-  }
-}
-
-[[nodiscard]] const core::ConditionResult& gas_condition(
-    const core::AttentionSnapshot& attention) noexcept {
-  if (attention.nox.has_level && core::is_current(attention.nox.quality) &&
-      (!attention.voc.has_level || !core::is_current(attention.voc.quality) ||
-       attention.nox.level > attention.voc.level)) {
-    return attention.nox;
-  }
-  return attention.voc;
+  return "OTHER";
 }
 
 [[nodiscard]] constexpr unsigned driver_state_rank(const core::DriverState state) noexcept {
@@ -431,10 +424,29 @@ void project_hardware(const core::StationSnapshot& snapshot, DisplayMainView& ou
   return "NO DOMINANT FACTOR";
 }
 
-void initialize_card(DisplaySummaryCard& card, const DisplayCardId id,
-                     const char* const title) noexcept {
-  card.id = id;
-  copy_text(card.title, title);
+void clear_view(DisplayMainView& output) noexcept {
+  output.overall.fill('\0');
+  output.factor.fill('\0');
+  output.action.fill('\0');
+  output.hardware.fill('\0');
+  output.overall_tone = DisplayTone::neutral;
+  output.has_model = false;
+  output.has_hardware_alert = false;
+  for (std::size_t index = 0; index < output.cards.size(); ++index) {
+    auto& card = output.cards[index];
+    card.group = static_cast<MetricGroup>(index);
+    copy_text(card.title, group_title(card.group));
+    card.condition.fill('\0');
+    card.tone = DisplayTone::neutral;
+    card.visible = false;
+    card.attention = false;
+  }
+  for (auto& metric : output.metric_lines) {
+    metric = {};
+  }
+  for (auto& trend : output.trend_series) {
+    trend = {};
+  }
 }
 
 }  // namespace
@@ -443,11 +455,7 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
                                    const core::MonotonicTimeMs now_ms,
                                    const history::TrendHistoryService* const history,
                                    DisplayMainView& output) noexcept {
-  output = {};
-  initialize_card(output.cards[0], DisplayCardId::co2, "CO2");
-  initialize_card(output.cards[1], DisplayCardId::particulate, "PARTICLES");
-  initialize_card(output.cards[2], DisplayCardId::gases, "GASES");
-  initialize_card(output.cards[3], DisplayCardId::comfort, "COMFORT");
+  clear_view(output);
 
   if (snapshot == nullptr) {
     copy_text(output.overall, "STARTING");
@@ -458,35 +466,38 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
   }
 
   output.has_model = true;
-  const EnvironmentSummarySelection selection = EnvironmentSummarySelector::select(*snapshot);
-  DisplaySummaryCard& co2 = output.cards[0];
-  DisplaySummaryCard& particulate = output.cards[1];
-  DisplaySummaryCard& gases = output.cards[2];
-  DisplaySummaryCard& comfort = output.cards[3];
-
-  project_metric(selection.co2, now_ms, co2.metrics[0]);
-  project_metric(selection.pm2_5, now_ms, particulate.metrics[0]);
-  project_metric(selection.pm10, now_ms, particulate.metrics[1]);
-  project_metric(selection.voc, now_ms, gases.metrics[0]);
-  project_metric(selection.nox, now_ms, gases.metrics[1]);
-  project_metric(selection.temperature, now_ms, comfort.metrics[0]);
-  project_metric(selection.relative_humidity, now_ms, comfort.metrics[1]);
-
-  if (selection.co2.fallback) {
-    copy_text(co2.title, "eCO2");
+  const auto selection = EnvironmentSummarySelector::select(*snapshot);
+  std::array<std::size_t, static_cast<std::size_t>(MetricGroup::count)> counts{};
+  std::array<const core::ConditionResult*, static_cast<std::size_t>(MetricGroup::count)>
+      assessments{};
+  for (const auto& choice : selection.readings.values()) {
+    const auto group = metric_presentation_descriptor(choice.capability).group;
+    const auto index = static_cast<std::size_t>(group);
+    auto& card = output.cards[index];
+    const auto line = counts[index]++;
+    project_metric(choice, now_ms, output.metrics_for(group)[line]);
+    card.visible = true;
+    const auto* assessment = reading_assessment(snapshot->attention, choice.capability);
+    if (assessment != nullptr && assessment->has_level && core::is_current(assessment->quality) &&
+        choice.metric != nullptr && core::is_current(choice.metric->quality)) {
+      if (assessments[index] == nullptr || assessment->level > assessments[index]->level) {
+        assessments[index] = assessment;
+      }
+      card.attention =
+          card.attention || (assessment->factor != core::FactorId::none &&
+                             assessment->factor == snapshot->attention.dominant_factor);
+    }
+  }
+  for (std::size_t index = 0; index < output.cards.size(); ++index) {
+    if (assessments[index] != nullptr) {
+      copy_text(output.cards[index].condition, condition_text(assessments[index]->level));
+      output.cards[index].tone = condition_tone(assessments[index]->level);
+    }
   }
 
-  co2.visible = selection.co2.selected();
-  particulate.visible = selection.pm2_5.selected() || selection.pm10.selected();
-  gases.visible = selection.voc.selected() || selection.nox.selected();
-  comfort.visible = selection.temperature.selected() || selection.relative_humidity.selected();
-
-  apply_condition(co2, snapshot->attention.co2, snapshot->attention.dominant_factor);
-  apply_condition(particulate, snapshot->attention.particulate,
-                  snapshot->attention.dominant_factor);
-  apply_condition(gases, gas_condition(snapshot->attention), snapshot->attention.dominant_factor);
-  apply_condition(comfort, snapshot->attention.comfort, snapshot->attention.dominant_factor);
-  project_trends(history, selection, output);
+  if (history != nullptr) {
+    project_trends(*history, selection, output);
+  }
 
   if (snapshot->attention.overall.has_level &&
       core::is_current(snapshot->attention.overall.quality)) {

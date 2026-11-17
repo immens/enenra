@@ -79,7 +79,7 @@ class WeatherProvider final : public weather::IWeatherProvider {
                 const weather::ForecastQuery& query, WorkerResult& result) noexcept;
   void cleanup() noexcept;
   [[nodiscard]] weather::ProviderResultStatus classify_transport_error(
-      esp_err_t status, std::uint32_t& detail) noexcept;
+      esp_err_t status, WorkerResult& result) noexcept;
 
   WeatherTransportStorage* storage_{};
   esp_tls_t* client_{};

@@ -4,11 +4,15 @@ import type {
   AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
   InventoryDiagnosticsResponse, InventoryLoadStatus, InventoryReconciliationStatus, IoOperation,
   MaintenanceDeviceDiagnostic, MaintenanceOperation, MaintenanceState, MaintenanceSubmissionState,
-  ManualTimeOperationResponse, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
+  ManualTimeOperationResponse, MetricGroup, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   StationAttentionFactor, SystemHealthIssue, SystemHealthResponse, SystemSubsystemStatus,
   SystemControlState, SystemControlStatus, SystemTimeResponse, WeatherFreshness, WeatherResponse,
   WeatherResultStatus, WeatherCondition,
 } from './types';
+
+export const metricGroupLabels: Record<MetricGroup, string> = {
+  gases: 'Gases', particles: 'Particles', microclimate: 'Microclimate', auxiliary: 'Other readings',
+};
 
 export type DiagnosticStateTone = 'neutral' | 'healthy' | 'progress' | 'warning' | 'failure';
 
@@ -442,6 +446,37 @@ export const weatherResultDetailLabel = (status: WeatherResultStatus, detail: nu
   if (status === 'tls_failed') return `TLS setup or handshake failed (${code})`;
   if (status === 'timeout') return `Network operation timed out (${code})`;
   return `Platform error ${code}`;
+};
+
+// Values follow the TLS library pinned by ESP-IDF; unknown values retain their exact signed code.
+const weatherTlsErrors: Record<number, string> = {
+  [-80]: 'Connection reset by peer',
+  [-135]: 'TLS library rejected a parameter',
+  [-141]: 'TLS allocation failed: insufficient memory',
+  [-0x2700]: 'Certificate verification failed',
+  [-0x6600]: 'TLS handshake parameter mismatch',
+  [-0x6800]: 'TLS operation timed out',
+  [-0x6e00]: 'TLS handshake negotiation failed',
+  [-0x7200]: 'Invalid TLS record',
+  [-0x7780]: 'Server sent a fatal TLS alert',
+};
+
+export const weatherTransportErrorLabel = (error: WeatherResponse['result']['transport_error']) => {
+  const parts: string[] = [];
+  if (error.tls_code !== 0) {
+    const code = `${error.tls_code < 0 ? '-' : ''}0x${Math.abs(error.tls_code).toString(16).toUpperCase()}`;
+    parts.push(`${weatherTlsErrors[error.tls_code] ?? 'TLS library error'} (${code})`);
+  }
+  const flags = error.certificate_flags;
+  if (flags !== 0) {
+    const reasons = [
+      [0x01, 'expired'], [0x04, 'hostname mismatch'], [0x08, 'untrusted chain'], [0x0200, 'not yet valid'],
+    ] as const;
+    const labels = reasons.filter(([flag]) => (flags & flag) !== 0).map(([, label]) => label);
+    parts.push(`Certificate: ${labels.length ? labels.join(', ') : 'verification flags'} (0x${flags.toString(16).toUpperCase()})`);
+  }
+  if (error.socket_errno !== 0) parts.push(`Socket errno ${error.socket_errno} (operation context)`);
+  return parts.join(' · ');
 };
 
 const ioOperationLabels: Record<IoOperation, string> = {

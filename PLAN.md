@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-11-11
+Last updated: 2026-11-16
 
-Plan status: current-image LAN mDNS and controlled STA reconnect passed. Captive AP verification remains open.
+Plan status: catalogue UI and behavior-preserving presentation cleanup deployed. Captive AP verification remains open.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -25,6 +25,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `deployed; recovery pending` | MQTT outage and weather TLS evidence verified on ordinary image; live broker recovery remains pending |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
 | DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA/reconnect verified; AP pending` | Multicast A and Web recovered on the same boot. Verify captive AP on an unconfigured target or after local recovery is available |
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
@@ -48,23 +49,21 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-### WEB-STATUS-POLISH-01
+### PRESENTATION-CLEANUP-01
 
-Spacing, sparse axes, canvas resizing and initial-point loading are fixed, flashed and verified.
-[Packet/evidence](docs/archive/WEB_STATUS_POLISH_2026-11-11.md). Discuss visual metric grouping next;
-do not adopt a replacement layout before owner acceptance.
+Deployed and verified: one history pass, compact GUI handles, unused projection fields/masks removed.
+Full gate and byte-identical renderer checks pass; all seven devices operational, zero acquisition errors,
+weather HTTP 200 and matching image digest. Settings are preserved.
+[Scope, estimates and target evidence](docs/archive/PRESENTATION_CLEANUP_2026-11-16.md).
 
-### WEB-STATUS-ROOM-CONDITION-01
+### SERVICE-FAILURE-DIAGNOSTICS-01
 
-Grouping/icons passed LAN acceptance. Physical review remains in `FINAL-DISPLAY-UI-01`.
-[Evidence](docs/archive/WEB_STATUS_GROUPS_2026-11-11.md); remaining corrections are the active packet above.
+Ordinary image deployed; outage/evidence verified. Live broker recovery remains pending.
+[Packet/evidence](docs/archive/SERVICE_FAILURE_DIAGNOSTICS_2026-11-16.md).
 
 ### WEATHER-CONFORMANCE-01
 
-The ordinary image passed WeatherAPI.com acquisition, Open-Meteo timeout with a cleared snapshot,
-and recovery after switching to Yandex. Yandex published six hourly records and scheduled its
-next request one hour after acquisition. Recheck Open-Meteo when reachable and verify same-provider
-outage recovery in an owner-controlled test.
+Recheck Open-Meteo when reachable and verify same-provider outage recovery in an owner-controlled test.
 [Station startup and LAN evidence](docs/archive/STATION_EVALUATOR_INPUTS_2026-11-10.md),
 [mDNS evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md),
 [time-zone evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md),

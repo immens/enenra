@@ -362,8 +362,7 @@ void WeatherProvider::complete(const esp_err_t status, const weather::IForecastP
   result.retry_after_seconds = response_.retry_after_seconds();
   result.http_status = response_.status();
   if (status == ESP_ERR_HTTP_READ_TIMEOUT) {
-    result.status = weather::ProviderResultStatus::timeout;
-    result.detail = static_cast<std::uint32_t>(status);
+    result.status = classify_transport_error(status, result);
   } else if (result.http_status == 401U) {
     result.status = weather::ProviderResultStatus::authentication_failed;
   } else if (result.http_status == 429U) {
@@ -372,7 +371,7 @@ void WeatherProvider::complete(const esp_err_t status, const weather::IForecastP
     result.status = weather::ProviderResultStatus::response_too_large;
     result.detail = response_.overflow_bytes();
   } else if (status != ESP_OK) {
-    result.status = classify_transport_error(status, result.detail);
+    result.status = classify_transport_error(status, result);
   } else if (result.http_status != 200U) {
     result.status = weather::ProviderResultStatus::http_error;
   } else {
@@ -396,7 +395,8 @@ void WeatherProvider::complete(const esp_err_t status, const weather::IForecastP
 }
 
 weather::ProviderResultStatus WeatherProvider::classify_transport_error(
-    const esp_err_t status, std::uint32_t& detail) noexcept {
+    const esp_err_t status, WorkerResult& result) noexcept {
+  auto& detail = result.detail;
   if (status == ESP_ERR_HTTP_INCOMPLETE_DATA) {
     // A parser/EOF failure is not the errno left by an earlier nonblocking socket retry.
     detail = static_cast<std::uint32_t>(status);
@@ -412,6 +412,10 @@ weather::ProviderResultStatus WeatherProvider::classify_transport_error(
   const esp_err_t tls_error = error_handle == nullptr ? ESP_OK
                                                       : esp_tls_get_and_clear_last_error(
                                                             error_handle, &tls_code, &tls_flags);
+  // ESP-TLS captures -ret during handshake; restore the TLS library's original signed error.
+  result.transport_error = {.tls_code = tls_code > 0 ? -tls_code : tls_code,
+                            .certificate_flags = static_cast<std::uint32_t>(tls_flags),
+                            .socket_errno = socket_error};
   if (tls_error != ESP_OK) {
     detail = static_cast<std::uint32_t>(tls_error);
   } else if (tls_code != 0) {
@@ -426,7 +430,7 @@ weather::ProviderResultStatus WeatherProvider::classify_transport_error(
   if (tls_error == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME) {
     return weather::ProviderResultStatus::dns_failed;
   }
-  if (status == ESP_ERR_HTTP_READ_TIMEOUT || socket_error == ETIMEDOUT ||
+  if (status == ESP_ERR_HTTP_READ_TIMEOUT || (tls_error == ESP_OK && socket_error == ETIMEDOUT) ||
       tls_error == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT ||
       tls_error == ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT) {
     return weather::ProviderResultStatus::timeout;

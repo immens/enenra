@@ -14,10 +14,10 @@ export function summaryFirstPointIds(trends: Readonly<Record<string, HistoryResp
 
 // The server's shared selector owns alternatives; only actually selected history series are requested.
 export function summaryTrendMetrics(summary: StationSummary | null, catalog?: HistoryResponse): string[] {
-  const keys = ['co2', 'pm2_5', 'pm10', 'voc', 'nox', 'formaldehyde'] as const;
-  return [...new Set(keys.flatMap((key) => {
-    const id = summary?.[key]?.metric;
-    return id && catalog?.metrics.some((metric) => metric.id === id) ? [id] : [];
+  return [...new Set((summary ?? []).flatMap((choice) => {
+    const id = choice.metric;
+    return (choice.group === 'gases' || choice.group === 'particles') &&
+      catalog?.metrics.some((metric) => metric.id === id) ? [id] : [];
   }))];
 }
 

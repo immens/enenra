@@ -509,18 +509,27 @@ TEST_CASE("WEB-012 station summary uses shared selection and independent reading
   auto proxy = temperature(600.0F, 1'000U);
   proxy.capability = core::CapabilityId::equivalent_carbon_dioxide;
   CHECK(model.canonical_metrics.push_back(proxy));
+  auto pressure = temperature(990.0F, 1'000U);
+  pressure.capability = core::CapabilityId::atmospheric_pressure;
+  CHECK(model.canonical_metrics.push_back(pressure));
   model.expected_capabilities = core::capability_bit(core::CapabilityId::formaldehyde);
   Capture capture;
   CHECK_EQ(web::stream_station_json(&model, 1'000U, sink(capture)), web::WebStatusApiStatus::ok);
-  CHECK(capture.body.find("\"co2\":{\"metric\":\"equivalent_carbon_dioxide\",\"proxy\":true}") !=
+  CHECK(capture.body.find(
+            "{\"metric\":\"equivalent_carbon_dioxide\",\"group\":\"gases\",\"proxy\":true}") !=
         std::string::npos);
-  CHECK(capture.body.find("\"formaldehyde\":{\"metric\":\"formaldehyde\",\"proxy\":false}") !=
+  CHECK(capture.body.find("{\"metric\":\"formaldehyde\",\"group\":\"gases\",\"proxy\":false}") !=
         std::string::npos);
   CHECK(capture.body.find("\"assessment\":{\"available\":true,\"level\":\"good\"") !=
         std::string::npos);
   CHECK(capture.body.find("\"assessment\":{\"available\":true,\"level\":\"poor\"") !=
         std::string::npos);
   CHECK(capture.body.find("\"assessment\":null") != std::string::npos);
+  CHECK(capture.body.find("\"id\":\"equivalent_carbon_dioxide\",\"value\":600,\"unit\":\"ppm\","
+                          "\"group\":\"gases\",\"show_in_summary\":true") != std::string::npos);
+  CHECK(capture.body.find("\"id\":\"atmospheric_pressure\",\"value\":990,\"unit\":\"hPa\","
+                          "\"group\":\"microclimate\",\"show_in_summary\":false") !=
+        std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
@@ -2481,6 +2490,9 @@ TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data")
 
 TEST_CASE("weather JSON hides expired numeric data") {
   weather::WeatherSnapshot snapshot{};
+  snapshot.last_result = weather::ProviderResultStatus::tls_failed;
+  snapshot.last_detail = 0x801AU;
+  snapshot.transport_error = {.tls_code = -0x2700, .certificate_flags = 0x08U, .socket_errno = 11};
   snapshot.state = weather::WeatherServiceState::provider_failed;
   snapshot.current_freshness = weather::WeatherFreshness::expired;
   snapshot.forecast_freshness = weather::WeatherFreshness::expired;
@@ -2495,8 +2507,12 @@ TEST_CASE("weather JSON hides expired numeric data") {
   CHECK(capture.body.find("\"air_temperature_c\":null") != std::string::npos);
   CHECK(capture.body.find("\"dew_point_c\":null") != std::string::npos);
   CHECK(capture.body.find("\"records\":[]") != std::string::npos);
+  CHECK(
+      capture.body.find(
+          "\"transport_error\":{\"tls_code\":-9984,\"certificate_flags\":8,\"socket_errno\":11}") !=
+      std::string::npos);
   CHECK(capture.body.find("\"today\"") == std::string::npos);
-  CHECK(capture.body.find("99") == std::string::npos);
+  CHECK(capture.body.find(":99") == std::string::npos);
 }
 
 TEST_CASE("WTHR-016 weather JSON does not derive total precipitation probability") {

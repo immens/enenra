@@ -3,11 +3,11 @@ import { fetchHistory } from './api';
 import { Icon } from './Icon';
 import { SummarySparkline } from './HistoryChart';
 import { conditionLevelLabel, driverStateLabel, metricIconName, metricLabel, metricStatusLabel,
-  qualityIconName, unitLabel } from './presentation';
+  qualityIconName, unitLabel, metricGroupLabels } from './presentation';
 import { summaryFirstPointIds, summaryTrendBuckets, summaryTrendHasSamples,
   summaryTrendMetrics, summaryTrendRefreshMs } from './summaryTrends';
 import { hasCurrentReading } from './historyMetricChoices';
-import type { ConditionLevel, HistoryResponse, StationMetric, StationResponse, SummaryKey } from './types';
+import type { ConditionLevel, HistoryResponse, MetricGroup, StationMetric, StationResponse } from './types';
 
 const conditionClasses: Record<ConditionLevel, string> = {
   good: 'd-badge d-badge-soft d-badge-success',
@@ -16,12 +16,6 @@ const conditionClasses: Record<ConditionLevel, string> = {
   very_poor: 'd-badge d-badge-soft d-badge-error',
 };
 
-const groups: { title: string; keys: SummaryKey[] }[] = [
-  { title: 'Carbon dioxide', keys: ['co2'] },
-  { title: 'Particles', keys: ['pm2_5', 'pm10'] },
-  { title: 'Gases', keys: ['voc', 'nox', 'formaldehyde'] },
-  { title: 'Comfort', keys: ['temperature', 'relative_humidity'] },
-];
 
 function readingValue(metric?: StationMetric): string {
   if (!metric || (metric.quality !== 'valid' && metric.quality !== 'degraded') || metric.value === null) return '—';
@@ -90,7 +84,10 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
 
   const faults = station.devices.filter((device) => device.state === 'failed' || device.state === 'unavailable' ||
     device.state === 'degraded' || device.device_status.fault_mask !== 0);
-  const visibleGroups = groups.filter((group) => group.keys.some((key) => station.summary?.[key]));
+  const visibleGroups = (Object.keys(metricGroupLabels) as MetricGroup[]).flatMap((group) => {
+    const readings = station.summary?.filter((choice) => choice.group === group) ?? [];
+    return readings.length ? [{ group, readings }] : [];
+  });
 
   return <>
     {faults.length > 0 && <div class="d-alert d-alert-soft d-alert-error mb-4" role="alert">
@@ -103,18 +100,18 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
       <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2>Indoors</h2><span class="text-xs text-base-content/60">Trends · last 3 hours · 5-minute means</span>
       </div>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {visibleGroups.map((group) => {
-          const keys = group.keys.filter((key) => station.summary?.[key]);
-          return <article class="d-card d-card-border min-w-0 bg-base-200" key={group.title}>
+      <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        {visibleGroups.map(({ group, readings }) => {
+          return <article class={readings.length > 2
+            ? 'd-card d-card-border min-w-0 bg-base-200 md:col-span-2'
+            : 'd-card d-card-border min-w-0 bg-base-200'} key={group}>
           <div class="d-card-body gap-4 p-5 max-sm:p-4">
-            <h3 class="d-card-title text-base text-base-content/70">{group.title}</h3>
-            <div class={keys.length === 1 ? 'grid grid-cols-1' : keys.length === 3
-              ? 'grid grid-cols-2 gap-x-5 max-sm:gap-x-3 lg:grid-cols-3'
-              : 'grid grid-cols-2 gap-x-5 max-sm:gap-x-3'}>
-              {keys.map((key, index) => {
-                const choice = station.summary?.[key];
-                if (!choice) return null;
+            <h3 class="d-card-title text-base text-base-content/70">{metricGroupLabels[group]}</h3>
+            <div class={readings.length === 1 ? 'grid grid-cols-1' : readings.length === 2
+              ? 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3' : readings.length === 3
+              ? 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3 lg:grid-cols-3'
+              : 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3 lg:grid-cols-4'}>
+              {readings.map((choice) => {
                 const metric = station.metrics.find((value) => value.id === choice.metric);
                 const assessment = metric?.assessment;
                 const assessed = assessment?.available && metric && (metric.quality === 'valid' || metric.quality === 'degraded');
@@ -124,9 +121,8 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
                 const trend = trends[choice.metric];
                 const hasPoints = summaryTrendHasSamples(trend);
                 const limited = trend?.series?.buckets.some((bucket) => bucket.value && bucket.value.quality !== 'valid');
-                return <section key={key} class={index === 2
-                  ? 'row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid mt-6 lg:mt-0'
-                  : 'row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid'} aria-label={metricLabel(choice.metric)}>
+                return <section key={choice.metric} class="min-w-0"
+                  aria-label={metricLabel(choice.metric)}>
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     {icon && <Icon name={icon} class="size-4" />}<h4>{metricLabel(choice.metric)}</h4>
                   </div>
@@ -162,7 +158,9 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
           </div>
         </article>; })}
       </div>
-      {visibleGroups.length === 0 && <p class="d-card d-card-border bg-base-200 p-5 text-base-content/60">Waiting for sensor data…</p>}
+      {visibleGroups.length === 0 && <p class="d-card d-card-border bg-base-200 p-5 text-base-content/60">
+        {station.state === 'starting' ? 'Waiting for sensor data…' : 'No summary readings available.'}
+      </p>}
     </section>
   </>;
 }

@@ -22,6 +22,7 @@ using enenra::core::StationSnapshot;
 using enenra::presentation::DisplayMainProjector;
 using enenra::presentation::DisplayMainView;
 using enenra::presentation::DisplayTone;
+using enenra::presentation::MetricGroup;
 
 [[nodiscard]] Metric float_metric(const CapabilityId capability, const float value,
                                   const MetricQuality quality = MetricQuality::valid,
@@ -112,20 +113,26 @@ TEST_CASE("display projection supplies a useful startup state without StationMod
   CHECK_FALSE(view.has_model);
 }
 
-TEST_CASE("display projection creates four semantic cards rather than every metric") {
+TEST_CASE(
+    "display projection groups selected metrics from the catalogue without fixed per-metric "
+    "slots") {
   const StationSnapshot model = snapshot();
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
 
   CHECK_EQ(std::string_view{view.overall.data()}, "FAIR");
   CHECK_EQ(std::string_view{view.factor.data()}, "HUMIDITY HIGH");
-  CHECK_EQ(std::string_view{view.cards[0].metrics[0].label.data()}, "CO2");
-  CHECK_EQ(std::string_view{view.cards[1].metrics[0].label.data()}, "PM2.5");
-  CHECK_EQ(std::string_view{view.cards[1].metrics[1].label.data()}, "PM10");
-  CHECK_EQ(std::string_view{view.cards[2].metrics[0].label.data()}, "VOC INDEX");
-  CHECK_EQ(std::string_view{view.cards[2].metrics[1].label.data()}, "NOx INDEX");
-  CHECK_EQ(std::string_view{view.cards[3].metrics[0].label.data()}, "TEMP");
-  CHECK_EQ(std::string_view{view.cards[3].metrics[1].label.data()}, "HUMIDITY");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].label.data()}, "CO2");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[0].label.data()},
+           "PM2.5");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[1].label.data()}, "PM10");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].label.data()},
+           "VOC INDEX");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[2].label.data()},
+           "NOx INDEX");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[0].label.data()}, "TEMP");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[1].label.data()},
+           "HUMIDITY");
 }
 
 TEST_CASE("display projection labels eCO2 fallback honestly and keeps device fault visible") {
@@ -142,10 +149,10 @@ TEST_CASE("display projection labels eCO2 fallback honestly and keeps device fau
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.cards[0].title.data()}, "eCO2");
-  CHECK_EQ(std::string_view{view.cards[0].metrics[0].label.data()}, "eCO2");
-  CHECK(view.cards[0].metrics[0].fallback);
-  CHECK_EQ(std::string_view{view.cards[0].metrics[0].state.data()}, "PROXY");
+  CHECK_EQ(std::string_view{view.cards[0].title.data()}, "GASES");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].label.data()}, "eCO2");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
+           "PROXY");
   CHECK(view.has_hardware_alert);
   CHECK_EQ(std::string_view{view.hardware.data()}, "! SCD4x unavailable");
 }
@@ -160,9 +167,10 @@ TEST_CASE("display projection retains warm-up numeric value with explicit state"
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.cards[2].metrics[0].value.data()}, "93");
-  CHECK_EQ(std::string_view{view.cards[2].metrics[0].state.data()}, "WARMING");
-  CHECK_EQ(view.cards[2].metrics[0].tone, DisplayTone::progress);
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].value.data()}, "93");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].state.data()},
+           "WARMING");
+  CHECK_EQ(view.metrics_for(static_cast<MetricGroup>(0))[1].tone, DisplayTone::progress);
 }
 
 TEST_CASE("display projection withdraws stale numeric value") {
@@ -172,8 +180,29 @@ TEST_CASE("display projection withdraws stale numeric value") {
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 20'000U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.cards[0].metrics[0].value.data()}, "--");
-  CHECK_EQ(std::string_view{view.cards[0].metrics[0].state.data()}, "STALE 19s");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].value.data()}, "--");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
+           "STALE 19s");
+}
+
+TEST_CASE("UI-040 display includes independent formaldehyde and keeps copied group spans local") {
+  StationSnapshot model = snapshot();
+  CHECK(model.canonical_metrics.push_back(float_metric(CapabilityId::formaldehyde, 12.3F)));
+  expect(model, CapabilityId::formaldehyde);
+  model.attention.formaldehyde = condition(ConditionLevel::poor, FactorId::formaldehyde);
+  model.attention.formaldehyde.contributor_mask =
+      enenra::core::capability_bit(CapabilityId::formaldehyde);
+  model.attention.dominant_factor = FactorId::formaldehyde;
+  DisplayMainView view{};
+  DisplayMainProjector::project(&model, 2'000U, nullptr, view);
+  const auto gas = view.metrics_for(MetricGroup::gases);
+  CHECK_EQ(std::string_view{gas[3].label.data()}, "HCHO");
+  CHECK_EQ(std::string_view{gas[3].value.data()}, "12.3");
+  CHECK_EQ(std::string_view{view.cards[0].condition.data()}, "POOR");
+  CHECK(view.cards[0].attention);
+  DisplayMainView copy = view;
+  copy.metrics_for(MetricGroup::gases)[3].value[0] = '9';
+  CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[3].value.data()}, "12.3");
 }
 
 TEST_CASE("display projection uses the bounded three-hour history suffix") {
@@ -196,9 +225,47 @@ TEST_CASE("display projection uses the bounded three-hour history suffix") {
   DisplayMainView view{};
   DisplayMainProjector::project(&second, second.created_at_ms, &history, view);
 
-  const enenra::presentation::DisplayTrendSeries& trend = view.cards[0].trends[0];
+  const enenra::presentation::DisplayTrendSeries& trend =
+      view.trends_for(static_cast<MetricGroup>(0))[0];
   CHECK(trend.visible);
   CHECK_EQ(trend.point_count, 2U);
   CHECK_NE(trend.points[0], enenra::presentation::DisplayTrendSeries::kGap);
   CHECK_GT(trend.points[1], trend.points[0]);
+}
+
+TEST_CASE("display projects independent trend gaps and limited quality from common buckets") {
+  enenra::history::TrendHistoryStorage storage{};
+  enenra::history::TrendHistoryService history{storage};
+  StationSnapshot model{};
+  for (std::size_t index = 0U; index < 3U; ++index) {
+    model = {};
+    model.created_at_ms = (index * enenra::history::kTrendBucketDurationMs) + 1'000U;
+    auto co2 =
+        float_metric(CapabilityId::carbon_dioxide, 600.0F + (50.0F * static_cast<float>(index)));
+    co2.timestamp_ms = model.created_at_ms;
+    CHECK(model.canonical_metrics.push_back(co2));
+    if (index != 1U) {
+      auto pm = float_metric(CapabilityId::pm_mass_concentration_2_5, 20.0F,
+                             MetricQuality::degraded, QualityReason::accuracy_not_guaranteed);
+      pm.timestamp_ms = model.created_at_ms;
+      CHECK(model.canonical_metrics.push_back(pm));
+    }
+    auto hcho = float_metric(CapabilityId::formaldehyde, 12.3F);
+    hcho.timestamp_ms = model.created_at_ms;
+    CHECK(model.canonical_metrics.push_back(hcho));
+    CHECK_EQ(history.ingest(model), enenra::history::TrendHistoryStatus::ok);
+  }
+  DisplayMainView view{};
+  DisplayMainProjector::project(&model, model.created_at_ms, &history, view);
+  const auto gases = view.trends_for(MetricGroup::gases);
+  const auto particles = view.trends_for(MetricGroup::particles);
+  CHECK_EQ(gases[0].point_count, 3U);
+  CHECK(gases[0].visible);
+  CHECK_FALSE(gases[0].accuracy_limited);
+  CHECK(gases[1].visible);
+  CHECK_EQ(gases[1].point_count, 3U);
+  CHECK(particles[0].visible);
+  CHECK(particles[0].accuracy_limited);
+  CHECK_EQ(particles[0].points[1], enenra::presentation::DisplayTrendSeries::kGap);
+  CHECK_EQ(particles[0].tone, DisplayTone::warning);
 }

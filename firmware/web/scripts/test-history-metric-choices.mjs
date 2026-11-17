@@ -60,14 +60,18 @@ assert.equal(choices.selectedHistoryMetric(mixed, 'total_volatile_organic_compou
 assert.equal(choices.selectedHistoryMetric([], 'voc_index'), undefined);
 console.log('Web history metric choices passed (empty, current, retained, quality, ID fallback).');
 
-const selection = {
-  co2: { metric: 'equivalent_carbon_dioxide', proxy: true },
-  voc: { metric: 'voc_index', proxy: false },
-  nox: { metric: 'nox_index', proxy: false },
-  formaldehyde: { metric: 'formaldehyde', proxy: false },
-};
+const selection = [
+  { metric: 'equivalent_carbon_dioxide', group: 'gases', proxy: true },
+  { metric: 'voc_index', group: 'gases', proxy: false },
+  { metric: 'nox_index', group: 'gases', proxy: false },
+  { metric: 'formaldehyde', group: 'gases', proxy: false },
+];
 assert.deepEqual(summary.summaryTrendMetrics(selection, history()), ['voc_index']);
 assert.deepEqual(summary.summaryTrendMetrics(null, history()), []);
+assert.deepEqual(summary.summaryTrendMetrics([
+  { metric: 'future_gas', group: 'gases', proxy: false },
+  { metric: 'temperature', group: 'microclimate', proxy: false },
+], { metrics: [{ id: 'future_gas' }, { id: 'temperature' }] }), ['future_gas']);
 const limited = { mean: 42, quality: 'degraded' };
 const valid = { mean: 12, quality: 'valid' };
 assert.deepEqual(summary.summaryTrendData({ series: { buckets: [

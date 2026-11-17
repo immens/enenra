@@ -267,8 +267,14 @@ WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
       nullable_monotonic(writer, acquired, snapshot.age_ms) &&
       writer.append("},\"result\":{\"status\":") &&
       writer.quoted(weather::to_string(snapshot.last_result)) && writer.append(",\"detail\":") &&
-      writer.unsigned_value(snapshot.last_detail) && writer.append(",\"http_status\":") &&
-      writer.unsigned_value(snapshot.last_http_status) &&
+      writer.unsigned_value(snapshot.last_detail) &&
+      writer.append(",\"transport_error\":{\"tls_code\":") &&
+      writer.signed_value(snapshot.transport_error.tls_code) &&
+      writer.append(",\"certificate_flags\":") &&
+      writer.unsigned_value(snapshot.transport_error.certificate_flags) &&
+      writer.append(",\"socket_errno\":") &&
+      writer.signed_value(snapshot.transport_error.socket_errno) &&
+      writer.append("},\"http_status\":") && writer.unsigned_value(snapshot.last_http_status) &&
       writer.append(",\"retry_after_seconds\":") &&
       writer.unsigned_value(snapshot.retry_after_seconds) &&
       writer.append(",\"consecutive_failures\":") &&

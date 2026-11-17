@@ -897,6 +897,46 @@ TEST_CASE("Weather service applies bounded failure backoff and provider retry hi
   CHECK(limited.last_http_status == 429U);
 }
 
+TEST_CASE("WTHR-010 TLS evidence survives retry and clears after a successful acquisition") {
+  FakeProvider provider;
+  weather::WeatherStorage storage;
+  weather::WeatherService service{provider, storage};
+  CHECK(service.apply_configuration(enabled_configuration(), 1'000U));
+  service.service(1'000U, true, valid_clock(1'000U));
+  provider.result = {
+      .status = weather::ProviderResultStatus::tls_failed,
+      .detail = 0x801AU,
+      .transport_error = {.tls_code = -0x2700, .certificate_flags = 0x08U, .socket_errno = 11}};
+  provider.complete = true;
+  service.service(1'001U, true, valid_clock(1'001U));
+  const auto failed = service.snapshot(1'001U);
+  CHECK_EQ(failed.last_detail, 0x801AU);
+  CHECK_EQ(failed.transport_error.tls_code, -0x2700);
+  CHECK_EQ(failed.transport_error.certificate_flags, 0x08U);
+  CHECK_EQ(failed.transport_error.socket_errno, 11);
+  service.service(failed.next_action_ms, true, valid_clock(failed.next_action_ms));
+  CHECK_EQ(service.snapshot(failed.next_action_ms).transport_error.tls_code, -0x2700);
+  provider.result = successful_result();
+  provider.complete = true;
+  service.service(failed.next_action_ms + 1U, true, valid_clock(failed.next_action_ms + 1U));
+  const auto recovered = service.snapshot(failed.next_action_ms + 1U);
+  CHECK_EQ(recovered.last_result, weather::ProviderResultStatus::success);
+  CHECK_EQ(recovered.transport_error.tls_code, 0);
+  CHECK_EQ(recovered.transport_error.certificate_flags, 0U);
+  CHECK_EQ(recovered.transport_error.socket_errno, 0);
+
+  service.service(recovered.next_action_ms, true, valid_clock(recovered.next_action_ms));
+  provider.result = {.status = weather::ProviderResultStatus::tls_failed,
+                     .transport_error = {.tls_code = -141}};
+  provider.complete = true;
+  service.service(recovered.next_action_ms + 1U, true, valid_clock(recovered.next_action_ms + 1U));
+  const auto retry_ms = service.next_action_ms();
+  provider.allow_start = false;
+  service.service(retry_ms, true, valid_clock(retry_ms));
+  CHECK_EQ(service.snapshot(retry_ms).last_result, weather::ProviderResultStatus::busy);
+  CHECK_EQ(service.snapshot(retry_ms).transport_error.tls_code, 0);
+}
+
 TEST_CASE("Weather service cancels an in-flight request and retries immediately after recovery") {
   FakeProvider provider;
   weather::WeatherStorage storage;

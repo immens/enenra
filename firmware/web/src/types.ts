@@ -21,10 +21,14 @@ export type AssessmentDiagnosticsResponse =
     domains: Record<AssessmentDomain, Condition & { factor: StationAttentionFactor }>;
   };
 
+export type MetricGroup = 'gases' | 'particles' | 'microclimate' | 'auxiliary';
+
 export interface StationMetric {
   id: string;
   value: number | string | null;
   unit: string;
+  group: MetricGroup;
+  show_in_summary: boolean;
   acquired_ms: number;
   age_ms: number | null;
   quality: MetricQuality;
@@ -33,10 +37,8 @@ export interface StationMetric {
   assessment: (Condition & { factor: StationAttentionFactor }) | null;
 }
 
-export type SummaryKey = 'co2' | 'pm2_5' | 'pm10' | 'voc' | 'nox' | 'formaldehyde' |
-  'temperature' | 'relative_humidity';
-export interface SummaryChoice { metric: string; proxy: boolean }
-export type StationSummary = Record<SummaryKey, SummaryChoice | null>;
+export interface SummaryChoice { metric: string; group: MetricGroup; proxy: boolean }
+export type StationSummary = SummaryChoice[];
 
 export interface StationDevice {
   instance: string;
@@ -183,6 +185,7 @@ export interface WeatherResponse {
   result: {
     status: WeatherResultStatus;
     detail: number;
+    transport_error: { tls_code: number; certificate_flags: number; socket_errno: number };
     http_status: number;
     retry_after_seconds: number;
     consecutive_failures: number;

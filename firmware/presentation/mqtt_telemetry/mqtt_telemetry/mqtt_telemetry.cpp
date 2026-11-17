@@ -96,7 +96,8 @@ void MqttTelemetry::service(const core::StationSnapshot* const snapshot,
     }
   }
   if (!diagnostics_.session_usable) {
-    diagnostics_.state = PublisherState::connecting;
+    diagnostics_.state = diagnostics_.last_error == PlatformStatus::ok ? PublisherState::connecting
+                                                                       : PublisherState::fault;
     return;
   }
   if (online_pending_) {
@@ -210,7 +211,11 @@ void MqttTelemetry::process_events(const core::MonotonicTimeMs now_ms) noexcept 
         break;
       case PlatformEventId::disconnected:
         publication_pending_ = false;
-        diagnostics_.state = PublisherState::connecting;
+        diagnostics_.state = PublisherState::fault;
+        if (diagnostics_.last_error == PlatformStatus::ok) {
+          diagnostics_.last_error = PlatformStatus::unavailable;
+          diagnostics_.last_error_detail = event.detail;
+        }
         if (diagnostics_.session_usable) {
           ++diagnostics_.disconnect_count;
         }
@@ -279,9 +284,9 @@ bool MqttTelemetry::start(const core::MonotonicTimeMs now_ms) noexcept {
     return false;
   }
   started_ = true;
-  diagnostics_.state = PublisherState::connecting;
-  diagnostics_.last_error = PlatformStatus::ok;
-  diagnostics_.last_error_detail = 0U;
+  // An accepted asynchronous start is not a recovered broker session.
+  diagnostics_.state = diagnostics_.last_error == PlatformStatus::ok ? PublisherState::connecting
+                                                                     : PublisherState::fault;
   return true;
 }
 

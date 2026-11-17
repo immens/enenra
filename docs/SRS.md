@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.130 |
+| Version | 0.132 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -849,6 +849,23 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 | UI-038 | The portrait primary summary shall omit persistent product/station branding and other normal-state labels that do not help a glance decision. It shall retain overall Room condition, a non-`none` dominant factor/action, persistent hardware fault, and four compact semantic groups: measured CO2 with honestly labelled eCO2 fallback; paired PM2.5/PM10; preferred current VOC Index with honestly labelled tVOC fallback plus independent NOx Index; and paired temperature/relative humidity comfort. Normal `GOOD`/`LIVE`, absent action, and healthy hardware need not consume visible space. Each available CO2, PM, or gas series supported by the volatile history shall use only a bounded recent suffix of existing five-minute aggregates, preserving gaps and limited-accuracy evidence without creating another history, conversion, threshold, or persistence path. Independent new pollutants shall be added explicitly rather than hidden inside an unrelated fallback chain. |
 | UI-039 | Web and the primary display shall use one presentation-owned icon catalogue backed by selected pinned MDI SVGs and Erik Flowers Weather Icons SVGs. Prefer available outline variants. The catalogue shall associate semantic names with source artwork and required display sizes, permit separately retained custom SVG variants, preserve source/license provenance, and reproducibly generate Web and LVGL resources at build time. Generated resources shall remain build output. Icon meaning shall follow existing environmental/data/device semantics and retain accompanying text wherever the pictogram alone is ambiguous. |
 
+`UI-040`: Every known capability shall have one static presentation-owned classification (`gases`,
+`particles`, `microclimate`, or `auxiliary`) and one `show_in_summary` flag shared by Web Status and
+the primary physical display. The flag grants eligibility in the existing primary-summary selection;
+it shall be applied before equivalent-metric fallback. Both primary UIs shall iterate the shared selected
+collection and organize it by catalogue group, superseding `UI-038`'s four-card arrangement. Gases include
+CO2/eCO2, preferred VOC Index/tVOC, independent NOx and formaldehyde; particles include eligible PM
+readings; microclimate includes eligible temperature/humidity. Empty groups shall be omitted, expected
+unavailable readings shall retain their identity, and display overflow shall use native vertical scrolling
+rather than silently drop readings. Ordering shall follow the catalogue; grouping shall not change
+alternatives or assessment. Initial eligibility shall preserve the current CO2/eCO2, PM2.5/PM10,
+VOC Index/tVOC, NOx, formaldehyde, temperature and relative-humidity choices. Other capabilities remain
+ineligible for these summaries. Neither classification nor visibility shall change acquisition,
+canonical selection, assessment, diagnostics, history or MQTT. Metadata shall be held once per capability,
+not copied into every measurement/history point, and shall not create a runtime setting or NVS write.
+Unknown capability IDs shall be ineligible. Factual absence and expected-device failure remain separate
+from eligibility; allowing a capability shall not fabricate a reading or hide an accepted-device fault.
+
 ## 9. Configuration and persistence
 
 ### 9.1 Configuration
@@ -1571,7 +1588,15 @@ groups, existing per-reading evaluator results and bounded recent pollutant spar
 Revision note (2026-11-11): version 0.130 clarifies first-data loading of an initially empty compact
 trend under `WEB-012`, preserving the ordinary five-minute refresh interval for populated series.
 
+Revision note (2026-11-16): version 0.131 adds `UI-040` / `DEC-198`: one static presentation catalogue
+owns broad metric groups and primary-summary eligibility shared by Web and the physical display.
+Acquisition, assessment, diagnostics, history and MQTT remain independent.
+
 ## 16. Release baseline and traceability
+
+Revision note (2026-11-16): version 0.132 / `DEC-199` makes Web and primary-display rendering consume
+the shared selected collection and catalogue groups, replacing fixed summary slots and four-card
+membership. Display capacity derives from metadata; native scrolling retains overflowing readings.
 
 This draft cannot be baselined until all P0 questions applicable to the current connected standalone
 iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained

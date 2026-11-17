@@ -713,6 +713,28 @@ faults remain separate. Show at most 36 existing five-minute aggregates per sele
 series through sequential cancellable reads, and retain the selected full-day chart. Use existing
 Preact/daisyUI/uPlot facilities without another history, polling service or chart dependency (`WEB-012`).
 
+### Shared metric presentation catalogue (`DEC-198`)
+
+Under `UI-040`, one const catalogue keyed by `CapabilityId` owns broad metric classification and
+`show_in_summary` for both Web Status and the primary display. It lives in presentation, alongside the
+existing summary selector, rather than in drivers or measurement/history records. The selector applies
+eligibility before its existing fallback and expected/unavailable handling. Broad groups are gases,
+particles, microclimate and auxiliary; they do not prescribe visual tile composition. Initial flags
+preserve current summary choices. Diagnostics, history, assessment and MQTT remain independent, and
+there is no runtime configuration or persisted schema change. This is project-only metadata, not a
+new registry, widget framework or source-priority mechanism.
+
+### Catalogue-driven primary summaries (`DEC-199`)
+
+The owner requests both Web and display to consume the catalogue rather than retain fixed metric
+memberships. `UI-040` now owns generic catalogue-order selection/grouping, preserving the two existing
+alternative chains and independent pollutants. CO2 joins the gases group; HCHO must be represented on
+both outputs. A bounded collection replaces named per-metric slots. Display capacities derive from the
+catalogue, with native LVGL flex/vertical scrolling for content that exceeds the portrait viewport.
+Web uses stock responsive cards and maps group names explicitly. Existing hardware faults, source
+quality, assessment and history contracts remain separate. No migration, user setting or new framework
+is needed; this supersedes only the fixed memberships in `DEC-185`/`DEC-197`.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

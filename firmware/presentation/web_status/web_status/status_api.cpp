@@ -8,6 +8,7 @@
 #include "enenra/core/sensor_driver.h"
 #include "enenra/json/json.h"
 #include "enenra/presentation/environment_summary.h"
+#include "enenra/presentation/metric_presentation.h"
 
 namespace enenra::web {
 namespace {
@@ -166,78 +167,45 @@ using JsonWriter = json::Writer;
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
 
-[[nodiscard]] const core::ConditionResult* reading_assessment(
-    const core::AttentionSnapshot& snapshot, const core::CapabilityId capability) noexcept {
-  const core::ConditionResult* result{};
-  switch (capability) {
-    case core::CapabilityId::carbon_dioxide:
-      result = &snapshot.co2;
-      break;
-    case core::CapabilityId::pm_mass_concentration_2_5:
-      result = &snapshot.pm2_5;
-      break;
-    case core::CapabilityId::pm_mass_concentration_10:
-      result = &snapshot.pm10;
-      break;
-    case core::CapabilityId::voc_index:
-    case core::CapabilityId::total_volatile_organic_compounds:
-      result = &snapshot.voc;
-      break;
-    case core::CapabilityId::nox_index:
-      result = &snapshot.nox;
-      break;
-    case core::CapabilityId::formaldehyde:
-      result = &snapshot.formaldehyde;
-      break;
-    case core::CapabilityId::temperature:
-      result = &snapshot.temperature;
-      break;
-    case core::CapabilityId::relative_humidity:
-      result = &snapshot.relative_humidity;
-      break;
-    default:
-      break;
-  }
-  return result != nullptr && (result->contributor_mask & core::capability_bit(capability)) != 0U
-             ? result
-             : nullptr;
-}
-
 [[nodiscard]] bool append_summary_choice(JsonWriter& writer,
                                          const presentation::SummaryMetricChoice& choice) noexcept {
-  if (!choice.selected()) {
-    return writer.append("null");
-  }
   return writer.append("{\"metric\":") &&
          writer.quoted(core::capability_descriptor(choice.capability).stable_id) &&
+         writer.append(",\"group\":") &&
+         writer.quoted(presentation::to_string(
+             presentation::metric_presentation_descriptor(choice.capability).group)) &&
          writer.append(choice.fallback ? ",\"proxy\":true}" : ",\"proxy\":false}");
 }
 
 [[nodiscard]] bool append_summary(JsonWriter& writer,
                                   const core::StationSnapshot& snapshot) noexcept {
-  const presentation::EnvironmentSummarySelection selected =
-      presentation::EnvironmentSummarySelector::select(snapshot);
-  return writer.append("{\"co2\":") && append_summary_choice(writer, selected.co2) &&
-         writer.append(",\"pm2_5\":") && append_summary_choice(writer, selected.pm2_5) &&
-         writer.append(",\"pm10\":") && append_summary_choice(writer, selected.pm10) &&
-         writer.append(",\"voc\":") && append_summary_choice(writer, selected.voc) &&
-         writer.append(",\"nox\":") && append_summary_choice(writer, selected.nox) &&
-         writer.append(",\"formaldehyde\":") &&
-         append_summary_choice(writer, selected.formaldehyde) &&
-         writer.append(",\"temperature\":") &&
-         append_summary_choice(writer, selected.temperature) &&
-         writer.append(",\"relative_humidity\":") &&
-         append_summary_choice(writer, selected.relative_humidity) && writer.append("}");
+  const auto selected = presentation::EnvironmentSummarySelector::select(snapshot);
+  if (!writer.append("[")) {
+    return false;
+  }
+  bool first = true;
+  for (const auto& choice : selected.readings.values()) {
+    if ((!first && !writer.append(",")) || !append_summary_choice(writer, choice)) {
+      return false;
+    }
+    first = false;
+  }
+  return writer.append("]");
 }
 
 [[nodiscard]] bool append_metric(JsonWriter& writer, const core::Metric& metric,
                                  const core::AttentionSnapshot& attention,
                                  const core::MonotonicTimeMs now_ms) noexcept {
   const core::CapabilityDescriptor& descriptor = core::capability_descriptor(metric.capability);
-  const core::ConditionResult* const assessment = reading_assessment(attention, metric.capability);
+  const auto& metadata = presentation::metric_presentation_descriptor(metric.capability);
+  const core::ConditionResult* const assessment =
+      presentation::reading_assessment(attention, metric.capability);
   return writer.append("{\"id\":") && writer.quoted(descriptor.stable_id) &&
          writer.append(",\"value\":") && append_metric_value(writer, metric) &&
          writer.append(",\"unit\":") && writer.quoted(core::to_string(descriptor.unit)) &&
+         writer.append(",\"group\":") && writer.quoted(presentation::to_string(metadata.group)) &&
+         writer.append(",\"show_in_summary\":") &&
+         writer.append(metadata.show_in_summary ? "true" : "false") &&
          writer.append(",\"acquired_ms\":") && writer.unsigned_value(metric.timestamp_ms) &&
          writer.append(",\"age_ms\":") && append_age(writer, now_ms, metric.timestamp_ms) &&
          writer.append(",\"quality\":") && writer.quoted(core::to_string(metric.quality)) &&

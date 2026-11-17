@@ -4,7 +4,9 @@
 and Erik Flowers Weather Icons 2.0.12 for weather. Prefer an upstream outline variant when available.
 The SVGs under `sources/` are the original selected artwork. `catalog.json` owns semantic IDs,
 archive/file hashes, library provenance and each icon's actual display sizes. Aliases share one
-Web symbol and one mask at each required size. Label the exact metric/condition beside an ambiguous icon.
+Web symbol and one mask at each required size. Use `display_sizes: []` for a Web-only icon: its source,
+Web symbol and alias remain, while no LVGL mask is generated. Label the exact metric/condition beside
+an ambiguous icon.
 
 ## Adding or adapting an icon
 

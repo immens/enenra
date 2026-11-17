@@ -138,6 +138,14 @@ After the controlled inventory acceptance, verify that `/api/station` is `ready`
 metric with its source and unit. Driver-only host tests and a successful target build do not prove this
 end-to-end publication path.
 
+Also add the capability to the ordered presentation catalogue in
+`firmware/presentation/environment_summary/include/enenra/presentation/metric_presentation.h` (`UI-040`).
+Choose its broad group and `show_in_summary` eligibility explicitly; compilation rejects an omitted,
+duplicate or reordered entry. Eligibility is shared by Web Status and the primary display and does not
+replace equivalent-metric selection, assessment disposition or actual presence checks. Eligible numeric
+readings join their catalogue group automatically; add suitable human labels, units and any accepted
+trend representation, rather than another per-metric summary-slot/member list. Auxiliary readings remain available outside the primary summaries.
+
 For a new exposure, pollution, ventilation or comfort measurement, follow `EVAL-014` and `AQI-020`.
 Include its versioned Room condition domain or factor when adding support for the measurement. If
 evidence is missing, get the owner's approval to display readings without rating them.

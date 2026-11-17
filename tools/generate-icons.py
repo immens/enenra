@@ -118,7 +118,7 @@ def load_catalog(source):
         if (match[1] != "custom" or "sha256" in entry) and entry.get("sha256") != hashlib.sha256(raw).hexdigest():
             raise ValueError(f"source integrity mismatch: {name}")
         sizes = entry["display_sizes"]
-        if not isinstance(sizes, list) or not sizes or len(set(sizes)) != len(sizes):
+        if not isinstance(sizes, list) or len(set(sizes)) != len(sizes):
             raise ValueError("expected unique display sizes")
         if any(type(size) is not int or not 8 <= size <= 64 for size in sizes):
             raise ValueError("display sizes must be integers from 8 through 64")

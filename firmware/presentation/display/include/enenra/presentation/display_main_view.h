@@ -6,6 +6,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
+
+#include "enenra/presentation/metric_presentation.h"
 
 namespace enenra::presentation {
 
@@ -20,14 +23,6 @@ enum class DisplayTone : std::uint8_t {
   failure,
 };
 
-enum class DisplayCardId : std::uint8_t {
-  co2,
-  particulate,
-  gases,
-  comfort,
-  count,
-};
-
 template <std::size_t Capacity>
 using DisplayText = std::array<char, Capacity>;
 
@@ -38,7 +33,6 @@ struct DisplayMetricLine {
   DisplayText<16> state{};
   DisplayTone tone{DisplayTone::neutral};
   bool visible{};
-  bool fallback{};
 
   [[nodiscard]] bool operator==(const DisplayMetricLine&) const noexcept = default;
 };
@@ -58,14 +52,9 @@ struct DisplayTrendSeries {
 };
 
 struct DisplaySummaryCard {
-  static constexpr std::size_t kMetricCapacity = 3U;
-  static constexpr std::size_t kTrendCapacity = 2U;
-
-  DisplayCardId id{DisplayCardId::co2};
+  MetricGroup group{MetricGroup::auxiliary};
   DisplayText<16> title{};
   DisplayText<16> condition{};
-  std::array<DisplayMetricLine, kMetricCapacity> metrics{};
-  std::array<DisplayTrendSeries, kTrendCapacity> trends{};
   DisplayTone tone{DisplayTone::neutral};
   bool visible{};
   bool attention{};
@@ -79,10 +68,30 @@ struct DisplayMainView {
   DisplayText<32> factor{};
   DisplayText<96> action{};
   DisplayText<64> hardware{};
-  std::array<DisplaySummaryCard, static_cast<std::size_t>(DisplayCardId::count)> cards{};
+  std::array<DisplaySummaryCard, static_cast<std::size_t>(MetricGroup::count)> cards{};
+  std::array<DisplayMetricLine, kSummaryMetricCapacity> metric_lines{};
+  std::array<DisplayTrendSeries, kSummaryMetricCapacity> trend_series{};
   DisplayTone overall_tone{DisplayTone::neutral};
   bool has_model{};
   bool has_hardware_alert{};
+
+  /// Group spans borrow this value's contiguous storage; no pointer survives a queue copy.
+  [[nodiscard]] std::span<DisplayMetricLine> metrics_for(MetricGroup group) noexcept {
+    return std::span{metric_lines}.subspan(summary_group_offset(group),
+                                           summary_group_capacity(group));
+  }
+  [[nodiscard]] std::span<const DisplayMetricLine> metrics_for(MetricGroup group) const noexcept {
+    return std::span{metric_lines}.subspan(summary_group_offset(group),
+                                           summary_group_capacity(group));
+  }
+  [[nodiscard]] std::span<DisplayTrendSeries> trends_for(MetricGroup group) noexcept {
+    return std::span{trend_series}.subspan(summary_group_offset(group),
+                                           summary_group_capacity(group));
+  }
+  [[nodiscard]] std::span<const DisplayTrendSeries> trends_for(MetricGroup group) const noexcept {
+    return std::span{trend_series}.subspan(summary_group_offset(group),
+                                           summary_group_capacity(group));
+  }
 
   [[nodiscard]] bool operator==(const DisplayMainView&) const noexcept = default;
 };

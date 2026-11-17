@@ -17,7 +17,7 @@ import {
   mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
   systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
   timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
-  weatherResultDetailLabel,
+  weatherResultDetailLabel, weatherTransportErrorLabel,
 } from './presentation';
 import type { DiagnosticStateTone } from './presentation';
 import {
@@ -106,6 +106,8 @@ const weatherResult = (weather?: WeatherResponse) => {
   if (weather.result.http_status !== 0) context.push(`HTTP ${weather.result.http_status}`);
   const detail = weatherResultDetailLabel(weather.result.status, weather.result.detail);
   if (detail !== undefined) context.push(detail);
+  const transport = weatherTransportErrorLabel(weather.result.transport_error);
+  if (transport) context.push(transport);
   return context.join(' · ');
 };
 
@@ -423,14 +425,16 @@ export function DiagnosticsView({
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">MQTT telemetry</p>
           <strong class={diagnosticBadgeClass(diagnosticStateTone(mqtt?.state))}>
-            {mqttStateLabel(mqtt?.state)}
+            {mqtt?.state === 'fault' && !mqtt.session_usable ? 'Disconnected' : mqttStateLabel(mqtt?.state)}
           </strong>
+          {mqtt?.enabled && mqtt.state === 'fault' && !mqtt.session_usable &&
+            <p role="status">Broker connection unavailable. Retrying automatically; no measurements are being sent.</p>}
           <dl>
             <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
               {mqtt?.session_usable ? 'usable' : 'not usable'}</dd></div>
             <div><dt>Last publication</dt><dd>{mqtt?.last_publication.generation === null || !mqtt
               ? 'none'
-              : `generation ${mqtt.last_publication.generation} · ${Math.floor((mqtt.last_publication.age_ms ?? 0) / 1000)} s ago`}</dd></div>
+              : `generation ${mqtt.last_publication.generation} · ${interval(mqtt.last_publication.age_ms ?? 0)} ago`}</dd></div>
             <div><dt>Connections / disconnects</dt><dd>{mqtt?.counters.connections ?? 0} / {' '}
               {mqtt?.counters.disconnects ?? 0}</dd></div>
             <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>

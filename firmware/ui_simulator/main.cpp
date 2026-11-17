@@ -12,13 +12,13 @@
 
 namespace {
 
-using enenra::presentation::DisplayCardId;
 using enenra::presentation::DisplayMainView;
 using enenra::presentation::DisplayMetricLine;
 using enenra::presentation::DisplaySummaryCard;
 using enenra::presentation::DisplayText;
 using enenra::presentation::DisplayTone;
 using enenra::presentation::DisplayTrendSeries;
+using enenra::presentation::MetricGroup;
 
 constexpr std::int32_t kWidth = 320;
 constexpr std::int32_t kHeight = 480;
@@ -57,9 +57,9 @@ void trend(DisplayTrendSeries& output, const std::array<std::int16_t, 12>& patte
   }
 }
 
-void card(DisplaySummaryCard& output, const DisplayCardId id, const char* const title,
+void card(DisplaySummaryCard& output, const MetricGroup group, const char* const title,
           const char* const condition, const DisplayTone tone, const bool attention = false) {
-  output.id = id;
+  output.group = group;
   text(output.title, title);
   text(output.condition, condition);
   output.tone = tone;
@@ -75,30 +75,26 @@ void card(DisplaySummaryCard& output, const DisplayCardId id, const char* const 
   text(view.factor, "HUMIDITY HIGH");
   text(view.action, "Reduce humidity and check moisture sources.");
 
-  card(view.cards[0], DisplayCardId::co2, "CO2", "GOOD", DisplayTone::good);
-  metric(view.cards[0].metrics[0], "CO2", "642", "ppm", "LIVE");
-  trend(view.cards[0].trends[0], {290, 310, 360, 410, 520, 590, 560, 510, 470, 430, 390, 360},
-        DisplayTone::good);
-
-  card(view.cards[1], DisplayCardId::particulate, "PARTICLES", "GOOD", DisplayTone::good);
-  metric(view.cards[1].metrics[0], "PM2.5", "8.4", "ug/m3", "LIVE");
-  metric(view.cards[1].metrics[1], "PM10", "11.2", "ug/m3", "LIVE");
-  trend(view.cards[1].trends[0], {180, 190, 210, 250, 390, 610, 420, 300, 260, 230, 210, 200},
-        DisplayTone::good);
-  trend(view.cards[1].trends[1], {230, 250, 280, 320, 450, 690, 500, 380, 330, 290, 270, 250},
-        DisplayTone::progress);
-
-  card(view.cards[2], DisplayCardId::gases, "GASES", "GOOD", DisplayTone::good);
-  metric(view.cards[2].metrics[0], "VOC INDEX", "93", "index", "LIVE");
-  metric(view.cards[2].metrics[1], "NOx INDEX", "12", "index", "LIVE");
-  trend(view.cards[2].trends[0], {320, 350, 390, 440, 480, 510, 470, 430, 400, 370, 350, 340},
-        DisplayTone::good);
-  trend(view.cards[2].trends[1], {90, 100, 110, 140, 170, 200, 180, 150, 130, 120, 100, 90},
-        DisplayTone::progress);
-
-  card(view.cards[3], DisplayCardId::comfort, "COMFORT", "FAIR", DisplayTone::fair, true);
-  metric(view.cards[3].metrics[0], "TEMP", "24.6", "C", "LIVE");
-  metric(view.cards[3].metrics[1], "HUMIDITY", "63.4", "%", "LIVE", DisplayTone::fair);
+  card(view.cards[0], MetricGroup::gases, "GASES", "GOOD", DisplayTone::good);
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[0], "CO2", "642", "ppm", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[1], "VOC INDEX", "93", "index", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[2], "NOx INDEX", "11", "index", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[3], "HCHO", "12.3", "ppb", "LIVE");
+  trend(view.trends_for(static_cast<MetricGroup>(0))[0],
+        {290, 310, 360, 410, 520, 590, 560, 510, 470, 430, 390, 360}, DisplayTone::good);
+  trend(view.trends_for(static_cast<MetricGroup>(0))[1],
+        {320, 350, 390, 440, 480, 510, 470, 430, 400, 370, 350, 340}, DisplayTone::good);
+  card(view.cards[1], MetricGroup::particles, "PARTICLES", "GOOD", DisplayTone::good);
+  metric(view.metrics_for(static_cast<MetricGroup>(1))[0], "PM2.5", "8.4", "ug/m3", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(1))[1], "PM10", "11.2", "ug/m3", "LIVE");
+  trend(view.trends_for(static_cast<MetricGroup>(1))[0],
+        {180, 190, 210, 250, 390, 610, 420, 300, 260, 230, 210, 200}, DisplayTone::good);
+  trend(view.trends_for(static_cast<MetricGroup>(1))[1],
+        {230, 250, 280, 320, 450, 690, 500, 380, 330, 290, 270, 250}, DisplayTone::progress);
+  card(view.cards[2], MetricGroup::microclimate, "MICROCLIMATE", "FAIR", DisplayTone::fair, true);
+  metric(view.metrics_for(static_cast<MetricGroup>(2))[0], "TEMP", "24.6", "C", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(2))[1], "HUMIDITY", "63.4", "%", "LIVE",
+         DisplayTone::fair);
   return view;
 }
 
@@ -106,30 +102,48 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   if (scenario == "valid") {
     return;
   }
+  if (scenario == "starting") {
+    view = {};
+    text(view.overall, "STARTING");
+    text(view.factor, "WAITING FOR SENSOR DATA");
+    text(view.action, "Preparing the first complete reading.");
+    view.overall_tone = DisplayTone::progress;
+    return;
+  }
+  if (scenario == "sparse") {
+    view.cards[1].visible = false;
+    view.cards[2].visible = false;
+    for (std::size_t index = 1; index < view.metrics_for(static_cast<MetricGroup>(0)).size();
+         ++index) {
+      view.metrics_for(static_cast<MetricGroup>(0))[index].visible = false;
+      view.trends_for(static_cast<MetricGroup>(0))[index].visible = false;
+    }
+    return;
+  }
   if (scenario == "warming") {
     text(view.overall, "WARMING");
     text(view.factor, "VOC SENSOR LEARNING");
     text(view.action, "Current values remain visible with limited accuracy.");
     view.overall_tone = DisplayTone::progress;
-    text(view.cards[2].condition, "WARMING");
-    view.cards[2].tone = DisplayTone::progress;
-    text(view.cards[2].metrics[0].state, "WARMING");
-    view.cards[2].metrics[0].tone = DisplayTone::progress;
+    text(view.cards[0].condition, "WARMING");
+    view.cards[0].tone = DisplayTone::progress;
+    text(view.metrics_for(static_cast<MetricGroup>(0))[1].state, "WARMING");
+    view.metrics_for(static_cast<MetricGroup>(0))[1].tone = DisplayTone::progress;
     return;
   }
   if (scenario == "degraded") {
     text(view.factor, "PM ACCURACY LIMITED");
     text(view.action, "Particle trend is available outside the guaranteed accuracy range.");
-    text(view.cards[1].metrics[0].state, "LIMITED");
-    view.cards[1].metrics[0].tone = DisplayTone::warning;
-    view.cards[1].trends[0].accuracy_limited = true;
+    text(view.metrics_for(static_cast<MetricGroup>(1))[0].state, "LIMITED");
+    view.metrics_for(static_cast<MetricGroup>(1))[0].tone = DisplayTone::warning;
+    view.trends_for(static_cast<MetricGroup>(1))[0].accuracy_limited = true;
     return;
   }
   if (scenario == "stale") {
-    text(view.cards[0].metrics[0].value, "--");
-    text(view.cards[0].metrics[0].state, "STALE");
-    view.cards[0].metrics[0].tone = DisplayTone::warning;
-    view.cards[0].trends[0].points.back() = DisplayTrendSeries::kGap;
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "STALE");
+    view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::warning;
+    view.trends_for(static_cast<MetricGroup>(0))[0].points.back() = DisplayTrendSeries::kGap;
     return;
   }
   if (scenario == "unavailable") {
@@ -137,18 +151,23 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
     text(view.factor, "NO CURRENT CO2 SOURCE");
     text(view.action, "Other room measurements remain available.");
     view.overall_tone = DisplayTone::warning;
-    text(view.cards[0].metrics[0].value, "--");
-    text(view.cards[0].metrics[0].state, "UNAVAILABLE");
-    view.cards[0].metrics[0].tone = DisplayTone::failure;
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "UNAVAILABLE");
+    view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::failure;
     return;
   }
   if (scenario == "fallback") {
-    text(view.cards[0].metrics[0].label, "eCO2");
-    text(view.cards[0].metrics[0].value, "701");
-    text(view.cards[0].metrics[0].state, "PROXY");
-    view.cards[0].metrics[0].fallback = true;
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].label, "eCO2");
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "701");
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "PROXY");
     view.has_hardware_alert = true;
     text(view.hardware, "! SCD4x unavailable; showing eCO2");
+    return;
+  }
+  if (scenario == "overflow") {
+    metric(view.metrics_for(static_cast<MetricGroup>(0))[4], "EXTRA A", "123", "ppb", "LIMITED");
+    metric(view.metrics_for(static_cast<MetricGroup>(0))[5], "EXTRA B", "456", "ppb",
+           "UNAVAILABLE");
     return;
   }
   if (scenario == "device-fault") {
@@ -195,17 +214,49 @@ int main(const int argument_count, char** const arguments) {
 
   DisplayMainView view = valid_fixture();
   apply_scenario(view, options.scenario);
+  lv_mem_monitor_t before_ui{};
+  lv_mem_monitor(&before_ui);
   enenra::presentation::DisplayUi ui{};
   if (!ui.create(display, view)) {
     return 1;
   }
 
+  lv_mem_monitor_t after_ui{};
+  lv_mem_monitor(&after_ui);
+  std::printf("Display UI pool: incremental=%zu B, total-used=%zu B, view=%zu B\n",
+              before_ui.free_size - after_ui.free_size, after_ui.total_size - after_ui.free_size,
+              sizeof(view));
   if (options.screenshot != nullptr) {
+    if (options.scenario == "overflow") {
+      // Exercise the native LVGL scroll path offscreen, without a test seam in DisplayUi.
+      lv_obj_t* const screen = lv_screen_active();
+      lv_obj_update_layout(screen);
+      bool scrolled = false;
+      for (std::uint32_t index = 0U; index < lv_obj_get_child_count(screen); ++index) {
+        lv_obj_t* const child = lv_obj_get_child(screen, static_cast<std::int32_t>(index));
+        if (!lv_obj_has_flag(child, LV_OBJ_FLAG_SCROLLABLE) ||
+            lv_obj_get_scroll_dir(child) != LV_DIR_VER) {
+          continue;
+        }
+        const auto bottom = lv_obj_get_scroll_bottom(child);
+        if (bottom <= 0) {
+          continue;
+        }
+        lv_obj_scroll_to_y(child, bottom, LV_ANIM_OFF);
+        scrolled = lv_obj_get_scroll_y(child) > 0;
+        std::printf("Display overflow scroll: range=%ld px, position=%ld px\n",
+                    static_cast<long>(bottom), static_cast<long>(lv_obj_get_scroll_y(child)));
+      }
+      if (!scrolled) {
+        return 1;
+      }
+    }
     for (std::uint8_t frame = 0; frame < 8U; ++frame) {
       static_cast<void>(lv_timer_handler());
       SDL_Delay(kMaximumDelayMs);
     }
-    // The SDL backbuffer is undefined after Present. Capture LVGL's configured single direct buffer.
+    // The SDL backbuffer is undefined after Present. Capture LVGL's configured single direct
+    // buffer.
     const lv_draw_buf_t* const buffer = lv_display_get_buf_active(display);
     if (buffer == nullptr || buffer->header.cf != LV_COLOR_FORMAT_RGB565) {
       return 1;

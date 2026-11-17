@@ -211,10 +211,18 @@ struct ForecastRequest {
   return (reference_utc_seconds / kWeatherHourSeconds + 1) * kWeatherHourSeconds;
 }
 
+/// Provider-native error evidence, never certificate/hostname or request/credential contents.
+struct TransportError {
+  std::int32_t tls_code{};            ///< Signed TLS-library error; zero when none was captured.
+  std::uint32_t certificate_flags{};  ///< TLS-library certificate-verification bitmask.
+  std::int32_t socket_errno{};        ///< Observed errno; may be from a nonblocking retry.
+};
+
 struct ProviderResult {
   WeatherData data{};
   ProviderResultStatus status{ProviderResultStatus::none};
   std::uint32_t detail{};
+  TransportError transport_error{};
   std::uint32_t retry_after_seconds{};
   std::uint16_t http_status{};
   std::uint32_t generation{};
@@ -259,6 +267,7 @@ struct WeatherSnapshot {
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
   std::uint32_t last_detail{};
+  TransportError transport_error{};
   std::uint32_t retry_after_seconds{};
   std::uint16_t last_http_status{};
   std::uint8_t consecutive_failures{};
@@ -306,6 +315,7 @@ class WeatherService final {
   std::int64_t acquired_utc_seconds_{};
   std::uint64_t revision_{};
   std::uint32_t last_detail_{};
+  TransportError transport_error_{};
   std::uint32_t retry_after_seconds_{};
   std::uint32_t generation_{};
   std::uint16_t last_http_status_{};

@@ -70,6 +70,7 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
   consecutive_failures_ = 0U;
   last_result_ = ProviderResultStatus::none;
   last_detail_ = 0U;
+  transport_error_ = {};
   last_http_status_ = 0U;
   retry_after_seconds_ = 0U;
   dependencies_were_available_ = false;
@@ -157,6 +158,7 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
   if (!provider_->start(request)) {
     last_result_ = ProviderResultStatus::busy;
     last_detail_ = 0U;
+    transport_error_ = {};
     last_http_status_ = 0U;
     retry_after_seconds_ = 0U;
     schedule_failure(now_ms);
@@ -211,6 +213,7 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.latitude_e6 = configuration_.latitude_e6;
   result.longitude_e6 = configuration_.longitude_e6;
   result.last_detail = last_detail_;
+  result.transport_error = transport_error_;
   result.retry_after_seconds = retry_after_seconds_;
   result.last_http_status = last_http_status_;
   result.consecutive_failures = consecutive_failures_;
@@ -299,6 +302,7 @@ void WeatherService::process_result(const ProviderResult& result,
                                     const time::WallClockSnapshot& wall_clock) noexcept {
   last_result_ = result.status;
   last_detail_ = result.detail;
+  transport_error_ = result.transport_error;
   last_http_status_ = result.http_status;
   retry_after_seconds_ = result.retry_after_seconds;
   if (result.status != ProviderResultStatus::success || !has_usable_weather(result.data)) {

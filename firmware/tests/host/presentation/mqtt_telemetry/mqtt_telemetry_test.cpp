@@ -239,11 +239,14 @@ TEST_CASE("publisher reconnects after ten seconds without replaying stale snapsh
   platform.events.push_back({.id = mqtt::PlatformEventId::disconnected});
   telemetry.service(&snapshot, true, 2U, {});
   CHECK_EQ(platform.stop_count, 1U);
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
+  CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::unavailable);
   snapshot = station_snapshot(20U);
   telemetry.service(&snapshot, true, 10'001U, {});
   CHECK_EQ(platform.start_count, 1U);
   telemetry.service(&snapshot, true, 10'002U, {});
   CHECK_EQ(platform.start_count, 2U);
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
   CHECK_EQ(platform.publications.size(), 2U);
 
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
@@ -275,6 +278,21 @@ TEST_CASE("MQTT-008 transport events count one loss of an established session") 
   CHECK_FALSE(telemetry.diagnostics().session_usable);
   CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::command_failed);
   CHECK_EQ(telemetry.diagnostics().last_error_detail, 0x8004U);
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
+
+  // MQTT-001: handing off another async attempt must not hide the outage or its reason.
+  telemetry.service(&snapshot, true, 10'002U, {});
+  CHECK_EQ(platform.start_count, 2U);
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
+  CHECK_EQ(telemetry.diagnostics().last_error_detail, 0x8004U);
+  CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::command_failed);
+  telemetry.service(&snapshot, true, 10'003U, {});
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 10'004U, {});
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::connected);
+  CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::ok);
+  CHECK_EQ(telemetry.diagnostics().last_error_detail, 0U);
 }
 
 TEST_CASE("MQTT-001 MQTT-006 asynchronous publication never reports acceptance as completion") {

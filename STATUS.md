@@ -1,62 +1,63 @@
 # Project status
 
-Last updated: 2026-11-11
+Last updated: 2026-11-16
 
 Stage: phase 7 implementation
 
-Active: none. Status corrections are flashed and verified; visual metric grouping awaits discussion.
+Active: `PRESENTATION-CLEANUP-01` complete; optimized image deployed and verified.
 
 ## Current result
 
-- `WEB-STATUS-POLISH-01` fixes weather spacing, sparse-history axes and canvas resizing. Empty startup
-  trends load when their source becomes current, while populated series retain five-minute deadlines.
-  [Implementation and target verification](docs/archive/WEB_STATUS_POLISH_2026-11-11.md).
-- `WEB-012` / `DEC-197` group Web Status like the display, retaining independent NOx/HCHO. Shared
-  selection controls proxies; per-reading evaluator bands remain separate from source quality/faults.
-  Three-hour pollutant sparklines reuse existing buckets; the selected 24-hour chart remains available.
-  [Implementation and checks](docs/archive/WEB_STATUS_GROUPS_2026-11-11.md).
-- `UI-039` / `DEC-196` share 41 semantic icon names backed by 34 pinned MDI/Weather SVGs.
-  Web uses a generated local sprite; the display links four generated 24-pixel A8 masks.
-  Original artwork, custom-source instructions, licences and deterministic generation are retained.
-  [Icon guide](firmware/presentation/icons/README.md), [evidence](docs/archive/SHARED_ICONS_2026-11-11.md).
-- Open-Meteo, WeatherAPI.com and Yandex Smart Home share one `WeatherProvider` worker. Yandex uses
-  a fixed GraphQL POST, a scoped header key and hourly request spacing. Web uses one linked source
-  format. Provider attribution, notices and retention remain part of publication review.
-  [Weather slice map](docs/research/WEATHER_PROVIDER_CONTRACT.md).
-- Web now pins Vite 8.2.6, Rolldown 1.2.18 and source-map-js 1.2.2. The updated lock had zero matches
-  in the local npm OSV snapshot.
-  [Web patch evidence](docs/audits/WEB_DEPENDENCY_PATCH_2026-11-10.md).
-- mDNS 1.15.1 provides hostname response with console and continuous browse disabled.
-  [mDNS update](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md).
-- IANA 2026f keeps all 597 accepted names and refreshes four Canadian POSIX rules.
-  Havana's one-off winter change is outside the recurring POSIX footer's representation.
-  [Catalogue evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md).
+- Presentation cleanup uses one history pass for all lines and compact GUI handles; redundant fields
+  and unused display masks are removed. Six renderer fixtures remain byte-identical. Both the initial
+  checked UI and final optimized image were flashed without clearing settings.
+  [Implementation and target evidence](docs/archive/PRESENTATION_CLEANUP_2026-11-16.md).
+- `UI-040` / `DEC-199` make Web/display render the shared catalogue-selected collection in gases,
+  particles and microclimate groups, retaining independent HCHO and honest alternatives. Fixed metric
+  memberships are removed; flat display arrays retain the 2 KiB view guard. Native scrolling handles
+  overflow. [Implementation and checks](docs/archive/CATALOG_SUMMARY_RENDERING_2026-11-16.md).
+- MQTT retains failure through asynchronous retries; Web clearly marks an unusable failed session.
+  Weather now preserves native TLS code, certificate flags and socket errno in its existing result/API.
+  [Investigation and checks](docs/archive/SERVICE_FAILURE_DIAGNOSTICS_2026-11-16.md).
+  An owner-controlled network-path exclusion restored WeatherAPI HTTPS on the unchanged ordinary image.
+  The observed incompatible ServerHello was associated with external handshake manipulation; no TLS
+  workaround is needed. The exact packet strategy was not inspected. Verification followed a restart.
+- Prior [Web Status polish](docs/archive/WEB_STATUS_POLISH_2026-11-11.md) and
+  [summary/trend evidence](docs/archive/WEB_STATUS_GROUPS_2026-11-11.md) remain archived.
+- [Shared icons](firmware/presentation/icons/README.md) retain their SVG sources and licences.
+- Open-Meteo, WeatherAPI.com and Yandex share one worker and source-label format.
+  [Contract and publication boundaries](docs/research/WEATHER_PROVIDER_CONTRACT.md).
+- November Web, mDNS and IANA updates remain recorded in the
+  [dependency review](docs/audits/DEPENDENCY_REVIEW_2026-11-10.md); manifests and locks own exact pins.
 - `DEC-194`/`AQI-021` implement the fixed 30-minute HCHO Room-condition domain. The current
   configuration schema is 10 and requires clean project configuration on first target use.
   [HCHO implementation](docs/archive/HCHO_ASSESSMENT_2026-09-25.md).
-- The joint SFA40/BME280 external-power observation is complete: one power-on boot reached 46 days 14 hours with
-  both devices operational and at zero boot-lifetime acquisition errors. This closes transport/lifecycle soak only;
-  SFA40 accuracy, the unflashed generation-3 HCHO evaluator, final resources, and final assembly remain separate.
-  Evidence is archived in
-  [`SFA40_BME280_SOAK_46D_2026-11-10.md`](docs/archive/SFA40_BME280_SOAK_46D_2026-11-10.md).
-  Final-display UI review remains paused with the hardware path verified.
+- The [46-day SFA40/BME280 soak](docs/archive/SFA40_BME280_SOAK_46D_2026-11-10.md) closes transport/lifecycle
+  observation only. Final assembly acceptance and physical display UI review remain separate.
 
 ## Validation
 
-- `./tools/check.sh full --metrics` passed on the final source, including 38 normal/sanitized host
-  suites, Clang-Tidy, reproducible assets and required target/profile gates.
-  Ordinary app: 1,856,112 bytes (+320 since grouping); compressed Web assets: 92,027 bytes (+315).
-- Synthetic browser cases passed at 1280, 390 and 320 px, including mixed bands, proxies, failed/stale
-  data, empty selection and aligned graphs. Shared icon simulator/catalogue checks remain valid.
-- The final application flash preserved settings and seven matched devices. At 136 seconds all
-  seven sensors were operational with zero acquisition errors. Live VOC/NOx plots appeared after
-  initialization without reload. Resizing through 1280/390/320 px had no document overflow.
-  Internal heap free/minimum was 107,591/43,424 bytes; loop maximum pass/lateness was 11.934/12 ms.
+- `./tools/check.sh full --metrics` passed all 14 stages, including 38 normal/sanitized host suites,
+  Clang-Tidy, reproducible assets and target/profile checks. Ordinary image: 1,787,328 bytes
+  (-144 versus the initially flashed UI); compressed Web assets remain 92,456 bytes.
+  Gate elapsed: 87.1 seconds; captured output: 1,987 bytes.
+- Built Web fixtures passed at 1280/390 px: all eight readings, alternatives, source/device fault,
+  sparse, empty and startup states; no horizontal overflow. Portrait simulator covers the same
+  geometry and a 54-pixel native overflow scroll. Host view: 1,824 bytes; LVGL pool use about 33 KiB.
+- Final running ELF digest matches the checked image. At 135.6 seconds all seven devices were operational,
+  acquisition errors were zero, eight summary readings were present and weather returned HTTP 200.
+  Internal heap free/minimum: 109,403/27,728 bytes; total arena gained 304 bytes. Latest station maximum
+  pass/lateness: 11.967/14 ms. This is startup smoke evidence, not a controlled performance test or soak.
+- Following the network-path control, WeatherAPI reports `ready`, HTTP 200, zero consecutive failures
+  and zero TLS/certificate/socket error fields. Running ELF SHA still matches the ordinary image.
 - Earlier weather/HCHO/provider evidence remains in
   [weather conformance](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md) and
   [per-domain acceptance](docs/archive/STATION_EVALUATOR_INPUTS_2026-11-10.md#per-domain-target-acceptance).
 
 ## Exact next action
+
+Owner review of physical portrait readability/touch remains open; code cleanup and deployment are complete.
+Verify MQTT recovery when the owner-controlled broker is available.
 
 Discuss visual metric grouping and the proposed layouts before changing presentation structure.
 Owner review of physical-display icon readability and later resource observation remain open.
