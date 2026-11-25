@@ -63,7 +63,7 @@ and expose no secret or verifier state.
 | `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Its entity tag is exactly `"history-<revision>-<selector>-<N>"`, where selector `0` is the catalogue, `1..10` is the fixed metric slot, and `N=0` is the complete range. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
-| `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"system-<revision>"`; no persisted value or sensor-private state is returned. |
+| `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/light` | Implemented | Public bounded VEML7700 local-system state, identity, retained raw/lux sample and age, saturation, current error, and boot-lifetime failure evidence. It uses `Cache-Control: no-store`, has no entity tag, and is separate from environmental inventory and metrics. |
 | `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
@@ -408,7 +408,7 @@ history, control, or persistence is exposed.
 `last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and
 publication-failure counters. A disconnection is counted once when an established usable session becomes
 unusable, whether ESP-IDF reports `ERROR`, `DISCONNECTED`, or both for the same loss. Publisher state is
-`disabled`, `waiting_for_network`, `connecting`,
+`disabled`, `waiting_for_network`, `waiting_for_time` (station IP available, shared UTC invalid), `connecting`,
 `connected`, or `fault`; target-native details are bounded numeric evidence rather than broker text.
 An asynchronous retry handoff does not clear an observed failure. An unexpected disconnection is
 `fault` with `unavailable` unless a more specific error was already recorded. Error evidence remains
@@ -580,6 +580,9 @@ view. Invalid input returns `400 invalid_request`; failed/missing authorization 
 throttling returns `429 too_many_requests`; a queued submission returns `409 operation_in_progress`; bounded
 service/lock failures return `503 temporarily_unavailable`; oversized input returns `413 request_rejected`.
 Common `403`/`405`/`415` mutation-guard mapping is unchanged.
+
+During diagnostics-only startup, an unavailable inventory executor returns `503 temporarily_unavailable`
+with `Retry-After: 1` before admitting an inventory operation.
 
 Diagnostics shows Rescan only for an authoritative idle generation and shows Accept/Keep-current only for a complete
 proposal awaiting decision. It explains measurement pause and restart effects, clears the system-password draft after
@@ -826,7 +829,8 @@ The HTTP task authorizes the complete request, reserves one fixed depth-one mail
 owned decoded values to the station task. If that response cannot be sent, the reservation is cancelled
 and no configuration mutation occurs. Only the station task calls the configuration service. It checks
 the expected revision, validates the complete candidate, applies it, persists it, and reapplies the former
-generation if persistence fails.
+generation if persistence fails. When a Web publication mutex is busy, the station retains the executed
+result and retries delivery. An applied receipt follows publication of the active configuration and health.
 
 `GET /api/configuration-operation` is public, secret-free, non-cacheable, and returns the latest bounded
 operation projection:
@@ -975,6 +979,10 @@ HTTP 429 is `rate_limited` and a longer numeric `Retry-After` is honored. A Grap
 usable data preserves the returned records, and an error envelope without usable data reports
 `provider_error`. A plain null `weatherByPoint` reports `location_unavailable`.
 [Yandex personal API terms](https://yandex.ru/legal/apib2c_weather_agreement/ru/).
+
+The bundled client advances acquisition age using elapsed monotonic time since receipt. A failed or
+unchanged read preserves that clock. Current values and elapsed forecast periods continue to expire
+while refresh is unavailable.
 
 ### Weather records and field interpretation
 

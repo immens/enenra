@@ -50,8 +50,8 @@ bool CaptiveNetworkTransition::platform_rejected(const CandidateFailure failure)
 }
 
 bool CaptiveNetworkTransition::candidate_has_usable_ip(
-    const core::MonotonicTimeMs /*now_ms*/) noexcept {
-  if (state_ != CaptiveTransitionState::candidate_connecting) {
+    const core::MonotonicTimeMs now_ms) noexcept {
+  if (state_ != CaptiveTransitionState::candidate_connecting || now_ms >= next_action_ms_) {
     return false;
   }
   state_ = CaptiveTransitionState::candidate_usable_ip;

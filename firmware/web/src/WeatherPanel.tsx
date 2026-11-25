@@ -5,6 +5,7 @@ import { freshnessBadgeClass } from './ui';
 
 interface WeatherPanelProps {
   weather: WeatherResponse;
+  refreshFailed: boolean;
 }
 
 const conditionLabels: Record<WeatherCondition, string> = {
@@ -68,7 +69,7 @@ const probabilityLabels: Record<WeatherProbabilityField, string> = {
 };
 const probabilityFields = Object.keys(probabilityLabels) as WeatherProbabilityField[];
 
-export function WeatherPanel({ weather }: WeatherPanelProps) {
+export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
   const { current, forecast, provider, state } = weather;
   if (state === 'disabled' || state === 'unconfigured' || provider === null) return null;
 
@@ -97,12 +98,14 @@ export function WeatherPanel({ weather }: WeatherPanelProps) {
   return <section class={stale
     ? 'd-card d-card-border my-4 overflow-hidden border-t-warning bg-base-200 p-5'
     : 'd-card d-card-border my-4 overflow-hidden bg-base-200 p-5'} aria-label="Outdoor weather">
+    {refreshFailed && <p role="status">Weather refresh unavailable.</p>}
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60 break-words">Outdoor · {weather.location.label}</p>
         <h2 class="flex items-center gap-2">
           {currentVisible && <Icon name={weatherIconName(current.condition)} class="size-10" />}
-          {currentVisible ? condition(current.condition) : weatherStateLabel(state)}
+          {currentVisible ? condition(current.condition) : current.freshness === 'expired'
+            ? weatherFreshnessLabel('expired') : weatherStateLabel(state)}
         </h2>
         {current.utc_unix_seconds !== null && <small class="text-base-content/60">
           {current.origin === 'model' ? 'Model time' : 'Valid at'} {localTime(current.utc_unix_seconds)}

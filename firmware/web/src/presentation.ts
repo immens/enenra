@@ -59,6 +59,7 @@ const diagnosticStateTones: Record<DiagnosticServiceState, DiagnosticStateTone> 
   ready: 'healthy',
   starting: 'progress',
   waiting_for_network: 'progress',
+  waiting_for_time: 'progress',
   waiting_for_dependencies: 'progress',
   connecting: 'progress',
   fetching: 'progress',
@@ -224,6 +225,7 @@ const authenticationAuthorityLabels: Record<AuthenticationAuthority, string> = {
 const mqttStateLabels: Record<MqttDiagnosticsResponse['state'], string> = {
   disabled: 'Disabled',
   waiting_for_network: 'Waiting for network',
+  waiting_for_time: 'Waiting for time synchronization',
   connecting: 'Connecting',
   connected: 'Connected',
   fault: 'Fault',

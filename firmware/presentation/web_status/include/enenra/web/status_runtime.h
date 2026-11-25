@@ -68,11 +68,11 @@ void publish_maintenance_diagnostics(const core::MaintenanceDiagnosticsSnapshot*
 ///
 /// A null snapshot explicitly publishes configuration startup/unavailable state. Descriptor storage
 /// belongs to the immutable registry supplied at server start and shall outlive the server.
-void publish_configuration(const core::ConfigurationSnapshot* snapshot) noexcept;
+bool publish_configuration(const core::ConfigurationSnapshot* snapshot) noexcept;
 
 /// Replaces the latest complete startup/persistent-subsystem health snapshot copied by the Web
 /// adapter. This contract remains independent from StationModel and contains no stored values.
-void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
+bool publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept;
 
 /// Replaces the latest bounded shared wall-clock snapshot used by diagnostics clients.
 void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept;
@@ -113,7 +113,7 @@ void publish_runtime_task_diagnostics(
     ConfigurationMutationSubmissionRequest& output) noexcept;
 
 /// Publishes the terminal result of one station-owned ordinary-configuration transaction.
-void publish_configuration_mutation_result(std::uint64_t request_id,
+bool publish_configuration_mutation_result(std::uint64_t request_id,
                                            ConfigurationMutationStatus status,
                                            std::uint64_t resulting_revision) noexcept;
 
@@ -128,6 +128,9 @@ void publish_network_configuration_start(
 /// Publishes the latest secret-free station-owned operation state for Web polling.
 void publish_network_configuration_operation(
     const network::NetworkConfigurationOperationSnapshot& snapshot) noexcept;
+
+/// Enables inventory commands once the station loop can execute them.
+void enable_inventory_control() noexcept;
 
 /// Moves one authorized inventory command into station-task ownership.
 [[nodiscard]] bool take_inventory_control_request(

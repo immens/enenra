@@ -80,6 +80,22 @@ TEST_CASE("Bosch humidity calibration uses the packed signed fields") {
   CHECK_EQ(calibration.h6, -30);
 }
 
+TEST_CASE("humidity compensation keeps a wide intermediate for high H2") {
+  using namespace enenra::sensors::bme280_bmp280;
+  Calibration calibration{};
+  CHECK_EQ(parse_temperature_pressure_calibration(datasheet_calibration(), calibration),
+           DecodeStatus::ok);
+  const std::array<std::uint8_t, 7> bytes{0x6A, 0x01, 0x00, 0x14, 0x2E, 0x03, 0xE2};
+  CHECK_EQ(parse_humidity_calibration(bytes, calibration), DecodeStatus::ok);
+  RawMeasurement raw{.pressure = 415'148U, .temperature = 519'888U, .humidity = 35'000U};
+  Measurement measurement{};
+  CHECK_EQ(compensate(raw, calibration, Variant::bme280, measurement), DecodeStatus::ok);
+  CHECK_EQ(measurement.humidity_percent_x1024, 73'636U);
+  calibration.h2 = 1'386;
+  CHECK_EQ(compensate(raw, calibration, Variant::bme280, measurement), DecodeStatus::ok);
+  CHECK_EQ(measurement.humidity_percent_x1024, 102'400U);
+}
+
 TEST_CASE("Bosch parser rejects invalid sizes and calibration but preserves raw codes") {
   using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};

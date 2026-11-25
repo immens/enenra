@@ -155,13 +155,13 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
   const bool lcd_ready = initialize_lcd();
   const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus);
   const bool micro_sd_ready = lcd_ready && probe_micro_sd();
-  const bool lvgl_ready = lcd_ready && touch_ready && initialize_lvgl();
+  const bool lvgl_ready = lcd_ready && initialize_lvgl(touch_ready);
   const std::size_t internal_after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const std::size_t psram_after = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   ESP_LOGI(kLogTag,
            "event=display.initialized lcd=%s touch=%s lvgl=%s micro_sd=%s resolution=%ux%u "
            "draw_buffers=2x%zu_pixels internal_delta_bytes=%zu psram_delta_bytes=%zu",
-           lcd_ready ? "ready" : "failed", touch_ready ? "ready" : "failed",
+           lcd_ready ? "ready" : "failed", touch_input_ != nullptr ? "ready" : "failed",
            lvgl_ready ? "ready" : "failed", micro_sd_ready ? "readable" : "unavailable", kWidth,
            kHeight, kDrawBufferPixels, internal_before - std::min(internal_before, internal_after),
            psram_before - std::min(psram_before, psram_after));
@@ -378,7 +378,7 @@ bool Waveshare29318Display::probe_micro_sd() noexcept {
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool Waveshare29318Display::initialize_lvgl() noexcept {
+bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   lvgl_port_cfg_t port_config = ESP_LVGL_PORT_INIT_CONFIG();
   port_config.task_priority = 4;
   port_config.task_stack = kGuiTaskStackBytes;
@@ -417,7 +417,7 @@ bool Waveshare29318Display::initialize_lvgl() noexcept {
     ESP_LOGE(kLogTag, "event=display.lvgl_lock_failed");
     return false;
   }
-  touch_input_ = lv_indev_create();
+  touch_input_ = touch_ready ? lv_indev_create() : nullptr;
   if (touch_input_ != nullptr) {
     lv_indev_set_type(touch_input_, LV_INDEV_TYPE_POINTER);
     lv_indev_set_mode(touch_input_, LV_INDEV_MODE_EVENT);
@@ -427,8 +427,7 @@ bool Waveshare29318Display::initialize_lvgl() noexcept {
   }
   presentation::DisplayMainProjector::project(nullptr, 0U, nullptr,
                                               g_display_projection_storage.incoming);
-  const bool ui_ready =
-      touch_input_ != nullptr && ui_.create(display_, g_display_projection_storage.incoming);
+  const bool ui_ready = ui_.create(display_, g_display_projection_storage.incoming);
   lv_timer_t* const view_timer =
       ui_ready ? lv_timer_create(apply_pending_view, kViewPollMs, this) : nullptr;
   if (ui_ready && view_timer != nullptr) {

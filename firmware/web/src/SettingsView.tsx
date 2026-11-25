@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { submissionResponseTimeoutMs } from './configurationTransaction';
 import { useState } from 'preact/hooks';
 
 import {
@@ -34,7 +35,7 @@ interface SettingsViewProps {
 
 const passwordFailureText = (reason: unknown) => {
   if (!(reason instanceof OwnerPasswordMutationError)) {
-    return 'The device password request could not be completed.';
+    return 'The device did not confirm the password change. Its outcome is unknown. Verify access before submitting again.';
   }
   switch (reason.statusCode) {
     case 400:
@@ -80,16 +81,19 @@ export function SettingsView({
     setPasswordBusy(true);
     setPasswordMessage(undefined);
     setPasswordError(undefined);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
     try {
       await mutateOwnerPassword(transaction, {
         ...(transaction === 'create' ? {} : { current_password: currentPassword }),
         new_password: newPassword,
-      });
+      }, controller.signal);
       setPasswordMessage('Device password updated.');
       onAuthorityChanged();
     } catch (reason) {
       setPasswordError(passwordFailureText(reason));
     } finally {
+      window.clearTimeout(timeout);
       form.reset();
       setPasswordBusy(false);
     }

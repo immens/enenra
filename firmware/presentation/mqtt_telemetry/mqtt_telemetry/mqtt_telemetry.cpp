@@ -78,16 +78,8 @@ void MqttTelemetry::service(const core::StationSnapshot* const snapshot,
     return;
   }
   diagnostics_.enabled = true;
-  if (!network_available) {
-    if (started_) {
-      static_cast<void>(platform_->stop(false));
-      started_ = false;
-      publication_pending_ = false;
-      diagnostics_.session_usable = false;
-      online_pending_ = false;
-      retry_ms_ = now_ms;
-    }
-    diagnostics_.state = PublisherState::waiting_for_network;
+  if (!network_available || !wall_time.valid) {
+    wait_for_prerequisite(network_available, now_ms);
     return;
   }
   if (!started_) {
@@ -128,8 +120,23 @@ void MqttTelemetry::service(const core::StationSnapshot* const snapshot,
   }
 }
 
+void MqttTelemetry::wait_for_prerequisite(const bool network_available,
+                                          const core::MonotonicTimeMs now_ms) noexcept {
+  if (started_) {
+    static_cast<void>(platform_->stop(false));
+    started_ = false;
+    retry_ms_ = now_ms;
+  }
+  publication_pending_ = false;
+  diagnostics_.session_usable = false;
+  online_pending_ = false;
+  diagnostics_.state =
+      network_available ? PublisherState::waiting_for_time : PublisherState::waiting_for_network;
+}
+
 core::MonotonicTimeMs MqttTelemetry::next_action_ms() const noexcept {
-  if (!configuration_applied_ || !configuration_.enabled) {
+  if (!configuration_applied_ || !configuration_.enabled ||
+      diagnostics_.state == PublisherState::waiting_for_time) {
     return kNoDeadline;
   }
   if (!started_) {
@@ -345,6 +352,8 @@ std::string_view to_string(const PublisherState state) noexcept {
       return "disabled";
     case PublisherState::waiting_for_network:
       return "waiting_for_network";
+    case PublisherState::waiting_for_time:
+      return "waiting_for_time";
     case PublisherState::connecting:
       return "connecting";
     case PublisherState::connected:

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,6 +19,8 @@ namespace {
 
 namespace core = enenra::core;
 namespace mqtt = enenra::mqtt;
+
+constexpr mqtt::WallTime kValidUtc{.unix_seconds = 1'800'000'000, .valid = true};
 
 class FakePlatform final : public mqtt::IMqttPlatform {
  public:
@@ -191,12 +194,12 @@ TEST_CASE("publisher orders availability before state and coalesces material tra
   CHECK(telemetry.apply_configuration(enabled_configuration(), 1'000U));
   core::StationSnapshot snapshot = station_snapshot();
 
-  telemetry.service(&snapshot, true, 1'000U, {});
+  telemetry.service(&snapshot, true, 1'000U, kValidUtc);
   CHECK_EQ(platform.start_count, 1U);
   CHECK(platform.publications.empty());
 
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1'001U, {});
+  telemetry.service(&snapshot, true, 1'001U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
   if (platform.publications.size() != 2U) {
     return;
@@ -206,15 +209,15 @@ TEST_CASE("publisher orders availability before state and coalesces material tra
 
   snapshot.generation = 8U;
   snapshot.created_at_ms = 2'000U;
-  telemetry.service(&snapshot, true, 2'000U, {});
+  telemetry.service(&snapshot, true, 2'000U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
 
   snapshot.attention.overall.level = core::ConditionLevel::poor;
-  telemetry.service(&snapshot, true, 2'100U, {});
+  telemetry.service(&snapshot, true, 2'100U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
-  telemetry.service(&snapshot, true, 7'099U, {});
+  telemetry.service(&snapshot, true, 7'099U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
-  telemetry.service(&snapshot, true, 7'100U, {});
+  telemetry.service(&snapshot, true, 7'100U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 3U);
   if (platform.publications.size() != 3U) {
     return;
@@ -228,29 +231,29 @@ TEST_CASE("publisher reconnects after ten seconds without replaying stale snapsh
   mqtt::MqttTelemetry telemetry{platform, storage, identity()};
   CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
   core::StationSnapshot snapshot = station_snapshot();
-  telemetry.service(&snapshot, true, 0U, {});
+  telemetry.service(&snapshot, true, 0U, kValidUtc);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1U, {});
+  telemetry.service(&snapshot, true, 1U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
   if (platform.publications.size() != 2U) {
     return;
   }
 
   platform.events.push_back({.id = mqtt::PlatformEventId::disconnected});
-  telemetry.service(&snapshot, true, 2U, {});
+  telemetry.service(&snapshot, true, 2U, kValidUtc);
   CHECK_EQ(platform.stop_count, 1U);
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
   CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::unavailable);
   snapshot = station_snapshot(20U);
-  telemetry.service(&snapshot, true, 10'001U, {});
+  telemetry.service(&snapshot, true, 10'001U, kValidUtc);
   CHECK_EQ(platform.start_count, 1U);
-  telemetry.service(&snapshot, true, 10'002U, {});
+  telemetry.service(&snapshot, true, 10'002U, kValidUtc);
   CHECK_EQ(platform.start_count, 2U);
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
   CHECK_EQ(platform.publications.size(), 2U);
 
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 10'003U, {});
+  telemetry.service(&snapshot, true, 10'003U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 4U);
   if (platform.publications.size() != 4U) {
     return;
@@ -265,15 +268,15 @@ TEST_CASE("MQTT-008 transport events count one loss of an established session") 
   mqtt::MqttTelemetry telemetry{platform, storage, identity()};
   CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
   const core::StationSnapshot snapshot = station_snapshot();
-  telemetry.service(&snapshot, true, 0U, {});
+  telemetry.service(&snapshot, true, 0U, kValidUtc);
 
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1U, {});
+  telemetry.service(&snapshot, true, 1U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().connection_count, 1U);
 
   platform.events.push_back({.id = mqtt::PlatformEventId::error, .detail = 0x8004U});
   platform.events.push_back({.id = mqtt::PlatformEventId::disconnected});
-  telemetry.service(&snapshot, true, 2U, {});
+  telemetry.service(&snapshot, true, 2U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().disconnect_count, 1U);
   CHECK_FALSE(telemetry.diagnostics().session_usable);
   CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::command_failed);
@@ -281,15 +284,15 @@ TEST_CASE("MQTT-008 transport events count one loss of an established session") 
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
 
   // MQTT-001: handing off another async attempt must not hide the outage or its reason.
-  telemetry.service(&snapshot, true, 10'002U, {});
+  telemetry.service(&snapshot, true, 10'002U, kValidUtc);
   CHECK_EQ(platform.start_count, 2U);
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
   CHECK_EQ(telemetry.diagnostics().last_error_detail, 0x8004U);
   CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::command_failed);
-  telemetry.service(&snapshot, true, 10'003U, {});
+  telemetry.service(&snapshot, true, 10'003U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::fault);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 10'004U, {});
+  telemetry.service(&snapshot, true, 10'004U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::connected);
   CHECK_EQ(telemetry.diagnostics().last_error, mqtt::PlatformStatus::ok);
   CHECK_EQ(telemetry.diagnostics().last_error_detail, 0U);
@@ -302,18 +305,18 @@ TEST_CASE("MQTT-001 MQTT-006 asynchronous publication never reports acceptance a
   mqtt::MqttTelemetry telemetry{platform, storage, identity()};
   CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
   auto snapshot = station_snapshot();
-  telemetry.service(&snapshot, true, 0U, {});
+  telemetry.service(&snapshot, true, 0U, kValidUtc);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1U, {});
+  telemetry.service(&snapshot, true, 1U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
   snapshot.generation = 8U;
-  telemetry.service(&snapshot, true, 90'000U, {});
+  telemetry.service(&snapshot, true, 90'000U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 2U);
   platform.events.push_back({.id = mqtt::PlatformEventId::state_published});
-  telemetry.service(&snapshot, true, 90'001U, {});
+  telemetry.service(&snapshot, true, 90'001U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().last_published_generation, 7U);
   CHECK_EQ(telemetry.diagnostics().last_publish_ms, 90'001U);
-  telemetry.service(&snapshot, true, 150'001U, {});
+  telemetry.service(&snapshot, true, 150'001U, kValidUtc);
   CHECK_EQ(platform.publications.size(), 3U);
   CHECK(platform.publications.back().find("\"generation\":8") != std::string::npos);
 }
@@ -327,19 +330,19 @@ TEST_CASE(
   mqtt::MqttTelemetry telemetry{platform, storage, identity()};
   CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
   auto snapshot = station_snapshot();
-  telemetry.service(&snapshot, true, 0U, {});
+  telemetry.service(&snapshot, true, 0U, kValidUtc);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1U, {});
-  telemetry.service(&snapshot, false, 2U, {});
+  telemetry.service(&snapshot, true, 1U, kValidUtc);
+  telemetry.service(&snapshot, false, 2U, kValidUtc);
   CHECK_EQ(platform.stop_count, 1U);
   CHECK_FALSE(platform.graceful_stop);
   platform.events.push_back({.id = mqtt::PlatformEventId::state_published});
-  telemetry.service(&snapshot, false, 3U, {});
+  telemetry.service(&snapshot, false, 3U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
   snapshot.generation = 10U;
-  telemetry.service(&snapshot, true, 4U, {});
+  telemetry.service(&snapshot, true, 4U, kValidUtc);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 5U, {});
+  telemetry.service(&snapshot, true, 5U, kValidUtc);
   CHECK(platform.publications.back().find("\"generation\":10") != std::string::npos);
 }
 
@@ -350,15 +353,56 @@ TEST_CASE("MQTT-006 busy transport retries without a fault or stale backlog") {
   mqtt::MqttTelemetry telemetry{platform, storage, identity()};
   CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
   auto snapshot = station_snapshot();
-  telemetry.service(&snapshot, true, 0U, {});
+  telemetry.service(&snapshot, true, 0U, kValidUtc);
   platform.events.push_back({.id = mqtt::PlatformEventId::connected});
-  telemetry.service(&snapshot, true, 1U, {});
+  telemetry.service(&snapshot, true, 1U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().publication_failure_count, 0U);
   CHECK_EQ(telemetry.diagnostics().last_published_generation, 0U);
   platform.state_result = {};
   snapshot.generation = 12U;
-  telemetry.service(&snapshot, true, 101U, {});
+  telemetry.service(&snapshot, true, 101U, kValidUtc);
   CHECK_EQ(telemetry.diagnostics().last_published_generation, 12U);
+}
+
+TEST_CASE("MQTT-001 TIME-002 wait for valid UTC and publish only the latest local generation") {
+  FakePlatform platform;
+  mqtt::MqttPayloadStorage storage{};
+  mqtt::MqttTelemetry telemetry{platform, storage, identity()};
+  CHECK(telemetry.apply_configuration(enabled_configuration(), 0U));
+  auto snapshot = station_snapshot();
+  telemetry.service(&snapshot, false, 0U, {});
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::waiting_for_network);
+
+  for (std::uint64_t generation = 1U; generation <= 3U; ++generation) {
+    snapshot.generation = generation;
+    telemetry.service(&snapshot, true, generation * 60'000U, {});
+  }
+  CHECK_EQ(platform.start_count, 0U);
+  CHECK(platform.publications.empty());
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::waiting_for_time);
+  CHECK_EQ(telemetry.next_action_ms(), std::numeric_limits<core::MonotonicTimeMs>::max());
+
+  telemetry.service(&snapshot, true, 180'001U, kValidUtc);
+  CHECK_EQ(platform.start_count, 1U);
+  CHECK(platform.publications.empty());
+  snapshot.generation = 4U;
+  platform.events.push_back({.id = mqtt::PlatformEventId::connected});
+  telemetry.service(&snapshot, true, 180'002U, kValidUtc);
+  CHECK_EQ(platform.publications.size(), 2U);
+  if (platform.publications.size() != 2U) {
+    return;
+  }
+  CHECK_EQ(platform.publications.front(), "online");
+  CHECK(platform.publications.back().find("\"generation\":4") != std::string::npos);
+  CHECK(platform.publications.back().find("\"published_at_utc\":1800000000") != std::string::npos);
+
+  telemetry.service(&snapshot, true, 180'003U, {});
+  CHECK_EQ(platform.stop_count, 1U);
+  CHECK_FALSE(telemetry.diagnostics().session_usable);
+  CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::waiting_for_time);
+  telemetry.service(&snapshot, true, 280'000U, {});
+  CHECK_EQ(platform.start_count, 1U);
+  CHECK_EQ(platform.publications.size(), 2U);
 }
 
 }  // namespace

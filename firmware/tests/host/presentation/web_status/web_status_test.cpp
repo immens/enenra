@@ -630,13 +630,14 @@ TEST_CASE("entity tags are fixed and compare without hidden compatibility parsin
   const web::WebEntityTag recent_trend =
       web::history_entity_tag(99U, {.metric_index = 4U, .maximum_bucket_count = 36U});
   const web::WebEntityTag configuration = web::configuration_entity_tag(7U);
-  const web::WebEntityTag system = web::system_health_entity_tag(3U);
+  const web::WebEntityTag system = web::system_health_entity_tag(17U, 3U);
+  CHECK_FALSE(web::entity_tag_matches(system.view(), web::system_health_entity_tag(18U, 3U)));
   CHECK_EQ(station.view(), "\"station-42\"");
   CHECK_EQ(trend.view(), "\"history-99-0-0\"");
   CHECK_EQ(selected_trend.view(), "\"history-99-5-0\"");
   CHECK_EQ(recent_trend.view(), "\"history-99-5-36\"");
   CHECK_EQ(configuration.view(), "\"config-7\"");
-  CHECK_EQ(system.view(), "\"system-3\"");
+  CHECK_EQ(system.view(), "\"s-0000000000000011-3\"");
   CHECK(web::entity_tag_matches("\"station-42\"", station));
   CHECK(web::entity_tag_matches("\"config-7\"", configuration));
   CHECK_FALSE(web::entity_tag_matches("W/\"station-42\"", station));

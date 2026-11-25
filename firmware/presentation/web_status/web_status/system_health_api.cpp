@@ -59,9 +59,11 @@ using JsonWriter = json::Writer;
 
 }  // namespace
 
-WebEntityTag system_health_entity_tag(const std::uint64_t revision) noexcept {
+WebEntityTag system_health_entity_tag(const std::uint64_t boot_id,
+                                      const std::uint64_t revision) noexcept {
   WebEntityTag result{};
-  const int length = std::snprintf(result.value.data(), result.value.size(), "\"system-%llu\"",
+  const int length = std::snprintf(result.value.data(), result.value.size(), "\"s-%016llx-%llx\"",
+                                   static_cast<unsigned long long>(boot_id),
                                    static_cast<unsigned long long>(revision));
   if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
     result.length = static_cast<std::uint8_t>(length);

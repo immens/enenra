@@ -137,6 +137,9 @@ void project_services(const DisplayDiagnosticsSources& input,
     case mqtt::PublisherState::waiting_for_network:
       text(output.mqtt, "Waiting for network");
       break;
+    case mqtt::PublisherState::waiting_for_time:
+      text(output.mqtt, "Waiting for time");
+      break;
     case mqtt::PublisherState::connecting:
       text(output.mqtt, "Connecting / retrying");
       break;

@@ -348,7 +348,7 @@ export interface AmbientLightDiagnosticsResponse {
 
 export interface MqttDiagnosticsResponse {
   enabled: boolean;
-  state: 'disabled' | 'waiting_for_network' | 'connecting' | 'connected' | 'fault';
+  state: 'disabled' | 'waiting_for_network' | 'waiting_for_time' | 'connecting' | 'connected' | 'fault';
   session_usable: boolean;
   last_error: { status: string; detail: number };
   last_publication: {

@@ -1,12 +1,13 @@
 import {
-  ConfigurationMutationError, fetchConfigurationMutationOperation,
+  ConfigurationMutationError, fetchConfigurationMutationOperation, mutateConfiguration,
 } from './api';
 import { identifierLabel } from './presentation';
-import type { ConfigurationMutationOperationResponse } from './types';
+import { createClientRequestId } from './clientRequestId';
+import type { ConfigurationMutationOperationResponse, ConfigurationMutationRequest } from './types';
 
 export const submissionResponseTimeoutMs = 3_000;
 
-export const configurationSubmissionFailureText = (reason: unknown) => {
+const configurationSubmissionFailureText = (reason: unknown) => {
   if (!(reason instanceof ConfigurationMutationError)) {
     return 'The submission response was interrupted. Checking whether the device accepted it…';
   }
@@ -59,7 +60,7 @@ const fetchOperation = async () => {
   }
 };
 
-export const observeConfigurationOperation = async (
+const observeConfigurationOperation = async (
   clientRequestId: number,
   requestId?: number,
 ) => {
@@ -78,3 +79,29 @@ export const observeConfigurationOperation = async (
   }
   return undefined;
 };
+
+export async function submitConfiguration(
+  payload: Omit<ConfigurationMutationRequest, 'client_request_id'>,
+  acceptedMessage: string,
+  setMessage: (message: string) => void,
+  unknownOutcome = 'The device did not publish a result in time. Refresh to verify the active settings.',
+): Promise<{ operation?: ConfigurationMutationOperationResponse; failure?: string }> {
+  const clientRequestId = createClientRequestId();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
+  let requestId: number | undefined;
+  try {
+    const receipt = await mutateConfiguration({ ...payload, client_request_id: clientRequestId }, controller.signal);
+    if (receipt.client_request_id !== clientRequestId) throw new Error('Mismatched configuration receipt');
+    requestId = receipt.request_id;
+    setMessage(acceptedMessage);
+  } catch (reason) {
+    const message = configurationSubmissionFailureText(reason);
+    if (reason instanceof ConfigurationMutationError) return { failure: message };
+    setMessage(message);
+  } finally {
+    window.clearTimeout(timeout);
+  }
+  const operation = await observeConfigurationOperation(clientRequestId, requestId);
+  return operation ? { operation } : { failure: unknownOutcome };
+}

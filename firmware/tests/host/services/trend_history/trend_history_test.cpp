@@ -150,6 +150,32 @@ TEST_CASE("history retains all configured metrics and explicit gaps") {
   }
 }
 
+TEST_CASE("fallback deduplicates per source and late samples expire completed snapshots") {
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
+  const auto capability = core::CapabilityId::temperature;
+  const auto first = metric(capability, 20.0F, 100U, 1U);
+  CHECK_EQ(service.ingest(model(100U, first)), history::TrendHistoryStatus::ok);
+  CHECK_EQ(service.ingest(model(200U, metric(capability, 26.0F, 200U, 2U))),
+           history::TrendHistoryStatus::ok);
+  CHECK_EQ(service.ingest(model(300U, first)), history::TrendHistoryStatus::ok);
+  auto aggregate = read_bucket(service, 0U).metrics[metric_index(capability)];
+  CHECK_EQ(aggregate.sample_count, 2U);
+  CHECK_EQ(aggregate.mean, 23.0F);
+  core::StationSnapshot next{};
+  next.created_at_ms = history::kTrendBucketDurationMs;
+  CHECK_EQ(service.ingest(next), history::TrendHistoryStatus::ok);
+  const auto captured = service.snapshot();
+  CHECK_EQ(service.ingest(model(next.created_at_ms + 1U, metric(capability, 32.0F, 350U, 1U))),
+           history::TrendHistoryStatus::ok);
+  history::TrendBucket output{};
+  CHECK_EQ(service.read_bucket(captured, 0U, output),
+           history::TrendHistoryStatus::snapshot_expired);
+  aggregate = read_bucket(service, 0U).metrics[metric_index(capability)];
+  CHECK_EQ(aggregate.sample_count, 3U);
+  CHECK_EQ(aggregate.mean, 26.0F);
+}
+
 TEST_CASE("source transitions remain visible across bucket boundaries") {
   history::TrendHistoryStorage storage{};
   history::TrendHistoryService service{storage};

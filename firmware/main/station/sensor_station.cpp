@@ -1015,6 +1015,8 @@ struct StationRuntime {
   network::NetworkConfigurationTransaction network_configuration_transaction{network_runtime,
                                                                              configuration_service};
   web::ConfigurationMutationSubmissionRequest configuration_mutation_request{};
+  web::ConfigurationMutationExecutionResult configuration_result{};
+  bool configuration_result_pending{};
   std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> configuration_update_views{};
   network::StationNetworkConfiguration network_configuration{};
   web::NetworkConfigurationSubmissionRequest network_configuration_request{};
@@ -1191,7 +1193,6 @@ void update_configuration_health_after_mutation(
     return;
   }
   ++runtime.system_health.revision;
-  web::publish_system_health(runtime.system_health);
 }
 
 // Keep the snapshot return frame separate from the committed configuration decode.
@@ -1219,10 +1220,27 @@ void update_configuration_health_after_mutation(
   publish_weather_snapshot(runtime, now_ms);
 }
 
+void publish_configuration_receipt(StationRuntime& runtime) noexcept {
+  const auto& result = runtime.configuration_result;
+  if (result.status == web::ConfigurationMutationStatus::applied &&
+      !web::publish_configuration(runtime.configuration_service.current())) {
+    return;
+  }
+  if (!web::publish_system_health(runtime.system_health)) {
+    return;
+  }
+  runtime.configuration_result_pending = !web::publish_configuration_mutation_result(
+      runtime.configuration_mutation_request.request_id, result.status, result.resulting_revision);
+}
+
 // Executes at most one fixed-capacity request in the station task so HTTP never mutates runtime
 // configuration or NVS directly. NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_configuration_mutation(StationRuntime& runtime) noexcept {
   web::ConfigurationMutationSubmissionRequest& request = runtime.configuration_mutation_request;
+  if (runtime.configuration_result_pending) {
+    publish_configuration_receipt(runtime);
+    return;
+  }
   request = {};
   if (!web::take_configuration_mutation_request(request)) {
     return;
@@ -1233,11 +1251,11 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
   const core::ConfigurationSnapshot* const active = runtime.configuration_service.current();
   if (executed.status == web::ConfigurationMutationStatus::applied) {
     apply_committed_weather(runtime, active);
-    web::publish_configuration(active);
   }
   update_configuration_health_after_mutation(runtime, executed.status);
-  web::publish_configuration_mutation_result(request.request_id, executed.status,
-                                             executed.resulting_revision);
+  runtime.configuration_result = executed;
+  runtime.configuration_result_pending = true;
+  publish_configuration_receipt(runtime);
   if (executed.status == web::ConfigurationMutationStatus::applied) {
     ESP_LOGI(kStationLogTag,
              "event=configuration.applied request_id=%" PRIu64 " resulting_revision=%" PRIu64
@@ -1251,6 +1269,7 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
              request.request_id, request.expected_revision, executed.resulting_revision,
              to_string(executed.status));
   }
+  request.updates.clear();
 }
 
 void service_inventory_control_request(StationRuntime& runtime,
@@ -1494,6 +1513,49 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
                 snapshot.last_detail);
 }
 
+// ESP-IDF logging macros expand into nested level checks.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[gnu::noinline]] void publish_network_operation(StationRuntime& runtime) noexcept {
+  const network::NetworkConfigurationOperationSnapshot& operation =
+      runtime.network_configuration_transaction.snapshot();
+  if ((operation.state == network::NetworkConfigurationOperationState::succeeded ||
+       operation.state == network::NetworkConfigurationOperationState::failed) &&
+      operation.operation_id != 0U &&
+      operation.operation_id != runtime.last_network_configuration_terminal_operation_id) {
+    const std::string_view status = network::to_string(operation.status);
+    if (operation.state == network::NetworkConfigurationOperationState::succeeded) {
+      const core::ConfigurationSnapshot* const configuration =
+          runtime.configuration_service.current();
+      if (configuration != nullptr) {
+        if (runtime.system_health.configuration.generation != configuration->generation) {
+          update_configuration_health_after_mutation(runtime,
+                                                     web::ConfigurationMutationStatus::applied);
+        }
+        if (!web::publish_configuration(configuration) ||
+            !web::publish_system_health(runtime.system_health)) {
+          return;
+        }
+        static_cast<void>(
+            network::read_network_configuration(*configuration, runtime.network_configuration));
+      }
+      ESP_LOGI(kStationLogTag,
+               "event=network.configuration_succeeded operation_id=%" PRIu64
+               " resulting_revision=%" PRIu64,
+               operation.operation_id, operation.resulting_generation);
+    } else {
+      const std::string_view platform_failure = network::to_string(operation.platform_failure);
+      ESP_LOGW(kStationLogTag,
+               "event=network.configuration_failed operation_id=%" PRIu64
+               " status=%.*s platform_failure=%.*s detail=0x%08" PRIX32,
+               operation.operation_id, static_cast<int>(status.size()), status.data(),
+               static_cast<int>(platform_failure.size()), platform_failure.data(),
+               operation.detail);
+    }
+    runtime.last_network_configuration_terminal_operation_id = operation.operation_id;
+  }
+  web::publish_network_configuration_operation(operation);
+}
+
 // Keep the network transaction's comparatively large status formatting frame out of the
 // fixed-stack station loop. This boundary runs at the low-rate network service cadence.
 // ESP-IDF logging macros expand to nested level checks around the bounded transaction states.
@@ -1545,37 +1607,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
        .valid = wall_time.validity == time::WallClockValidity::valid});
   web::publish_mqtt_diagnostics(runtime.mqtt_telemetry.diagnostics());
   web::publish_network_diagnostics(runtime.network_runtime.diagnostics());
-  const network::NetworkConfigurationOperationSnapshot& operation =
-      runtime.network_configuration_transaction.snapshot();
-  web::publish_network_configuration_operation(operation);
-  if ((operation.state == network::NetworkConfigurationOperationState::succeeded ||
-       operation.state == network::NetworkConfigurationOperationState::failed) &&
-      operation.operation_id != 0U &&
-      operation.operation_id != runtime.last_network_configuration_terminal_operation_id) {
-    runtime.last_network_configuration_terminal_operation_id = operation.operation_id;
-    const std::string_view status = network::to_string(operation.status);
-    if (operation.state == network::NetworkConfigurationOperationState::succeeded) {
-      const core::ConfigurationSnapshot* const configuration =
-          runtime.configuration_service.current();
-      if (configuration != nullptr) {
-        web::publish_configuration(configuration);
-        static_cast<void>(
-            network::read_network_configuration(*configuration, runtime.network_configuration));
-      }
-      ESP_LOGI(kStationLogTag,
-               "event=network.configuration_succeeded operation_id=%" PRIu64
-               " resulting_revision=%" PRIu64,
-               operation.operation_id, operation.resulting_generation);
-    } else {
-      const std::string_view platform_failure = network::to_string(operation.platform_failure);
-      ESP_LOGW(kStationLogTag,
-               "event=network.configuration_failed operation_id=%" PRIu64
-               " status=%.*s platform_failure=%.*s detail=0x%08" PRIX32,
-               operation.operation_id, static_cast<int>(status.size()), status.data(),
-               static_cast<int>(platform_failure.size()), platform_failure.data(),
-               operation.detail);
-    }
-  }
+  publish_network_operation(runtime);
   runtime.network_next_service_ms =
       std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
                runtime.network_runtime.snapshot().next_action_ms);
@@ -1604,10 +1636,10 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
                                    static_cast<std::uint32_t>(station_mac[5]);
   mqtt::DeviceIdentity mqtt_identity{};
   if (!mqtt::make_device_identity(station_mac, mqtt_identity) ||
-      !runtime.mqtt_telemetry.set_device_identity(mqtt_identity) ||
-      !runtime.mqtt_platform.initialize()) {
+      !runtime.mqtt_telemetry.set_device_identity(mqtt_identity)) {
     ESP_LOGE(kStationLogTag, "event=mqtt.identity_unavailable");
-    return false;
+  } else if (!runtime.mqtt_platform.initialize()) {
+    ESP_LOGE(kStationLogTag, "event=mqtt.worker_unavailable");
   }
   runtime.network_names = network::make_device_network_names(mac_suffix);
   const network::NetworkRuntimeResult result =
@@ -2210,7 +2242,7 @@ void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs 
   if (runtime.network_started) {
     deadline = std::min(deadline, runtime.network_next_service_ms);
   }
-  deadline = std::min(deadline, runtime.weather_service.next_action_ms());
+  // Weather is serviced by the network pass at its bounded polling cadence.
   return deadline;
 }
 
@@ -3034,6 +3066,7 @@ void run_sensor_station() noexcept {
   const bool station_ready = application_storage_ready && initialize_station(runtime);
   finalize_system_health(runtime, station_ready);
   if (station_ready) {
+    web::enable_inventory_control();
     publish_maintenance_diagnostics_current(runtime, monotonic_ms());
   }
   if (!station_ready) {

@@ -37,7 +37,7 @@ class Waveshare29318Display final {
   [[nodiscard]] bool initialize_lcd() noexcept;
   [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus) noexcept;
   [[nodiscard]] bool probe_micro_sd() noexcept;
-  [[nodiscard]] bool initialize_lvgl() noexcept;
+  [[nodiscard]] bool initialize_lvgl(bool touch_ready) noexcept;
   static void handle_touch_interrupt(esp_lcd_touch_handle_t touch) noexcept;
   static void read_touch(lv_indev_t* input, lv_indev_data_t* data) noexcept;
   static void apply_pending_view(lv_timer_t* timer) noexcept;

@@ -1245,7 +1245,9 @@ second sensor pipeline or a new owner of station truth:
 - MQTT is one bounded output adapter over complete station generations and cannot own configuration,
   evaluation, inventory, or maintenance. Its current profile publishes one versioned complete-state JSON
   object to `enenra/<device-id>/state` at QoS 0 retained and separate QoS-1 retained `online`/`offline`
-  availability with broker-managed Last Will. It publishes the latest snapshot on connect and at a bounded
+  availability with broker-managed Last Will. The publisher waits for both station IP and a valid
+  shared UTC clock before starting the broker session. Local acquisition and presentation continue
+  while it waits. It publishes the latest snapshot on connect and at a bounded
   cadence, coalesces superseded generations, and owns neither offline history nor per-metric topics. A retained
   snapshot is current context rather than proof of liveness; consumers combine it with availability and its
   generation/time/freshness projection. Commands and Home Assistant Discovery are outside this profile;
@@ -1371,8 +1373,9 @@ The implemented trend flow is deliberately shorter than the presentation flow. A
 `StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
 to `TrendHistoryService::ingest()`. Publication monotonic time advances the ring and creates bounded empty
 buckets, while each usable canonical metric is placed by its own acquisition timestamp. Only `valid` and
-`degraded` observations contribute numerically. The service suppresses repeated timestamp/source
-observations, aggregates min/mean/max/count, retains the worst accepted quality/reason, and marks a
+`degraded` observations contribute numerically. A profile-sized table remembers the last acquisition
+per source and capability, including across canonical fallback. The service aggregates min/mean/max/count,
+retains the worst accepted quality/reason, and marks a
 canonical source transition even when it occurs exactly at a bucket boundary. Missing, stale, invalid, or
 unavailable input therefore leaves a gap instead of copying an old value or inventing zero.
 
@@ -1387,9 +1390,8 @@ revision/range descriptor plus an immutable copy of the active bucket, and `read
 completed bucket into caller-owned storage. The implemented Web adapter briefly serializes each
 individual copy, releases the mutex before encoding/network I/O, and retains no per-client history. A
 bounded suffix request advances only the captured range descriptor and streams the newest requested
-bucket count through the same reader. An
-overwritten or reset snapshot closes the in-progress chunked response; the browser later requests the
-current revision instead of forcing publication to wait or creating a backlog.
+bucket count through the same reader. A late sample that changes a completed bucket invalidates earlier
+captures. An invalidated, overwritten or reset capture closes the stream. The browser can request a new snapshot.
 
 The implemented `NetworkRuntime` keeps station-link and captive-activation state as independent bounded
 dimensions and depends on project-owned `INetworkPlatform` and `INetworkEntropy` seams. It owns no task,

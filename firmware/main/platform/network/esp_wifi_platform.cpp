@@ -11,6 +11,7 @@
 #include "esp_mac.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
 #include "mdns.h"
@@ -24,11 +25,6 @@ constexpr char kLogTag[] = "network";
 [[nodiscard]] network::NetworkPlatformResult failure(const network::NetworkPlatformStatus status,
                                                      const esp_err_t detail) noexcept {
   return {.status = status, .detail = static_cast<std::uint32_t>(detail)};
-}
-
-[[nodiscard]] bool accepted_disconnect_result(const esp_err_t status) noexcept {
-  return status == ESP_OK || status == ESP_ERR_WIFI_NOT_CONNECT ||
-         status == ESP_ERR_WIFI_NOT_STARTED;
 }
 
 [[nodiscard]] network::NetworkPlatformFailure disconnect_failure(
@@ -90,12 +86,9 @@ void log_station_connect_command(const esp_err_t status) noexcept {
 
 // See log_station_start_requested(). NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_station_disconnected(const std::uint8_t reason,
-                              const network::NetworkPlatformFailure classified,
-                              const bool suppressed) noexcept {
-  ESP_LOGD(kLogTag,
-           "event=network.station_disconnected reason=%u classified_failure=%u suppressed=%s",
-           static_cast<unsigned>(reason), static_cast<unsigned>(classified),
-           suppressed ? "true" : "false");
+                              const network::NetworkPlatformFailure classified) noexcept {
+  ESP_LOGD(kLogTag, "event=network.station_disconnected reason=%u classified_failure=%u",
+           static_cast<unsigned>(reason), static_cast<unsigned>(classified));
 }
 
 // See log_station_start_requested(). NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -292,7 +285,8 @@ network::NetworkPlatformResult EspWifiPlatform::stop_captive() noexcept {
 }
 
 network::NetworkPlatformResult EspWifiPlatform::start_station(
-    const network::StationNetworkConfiguration& configuration, const bool keep_captive) noexcept {
+    const network::StationNetworkConfiguration& configuration, const bool keep_captive,
+    const std::uint32_t station_attempt) noexcept {
   if (!initialized_) {
     return {.status = network::NetworkPlatformStatus::not_initialized};
   }
@@ -302,16 +296,15 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
     return {.status = network::NetworkPlatformStatus::invalid_configuration};
   }
 
-  if (wifi_started_ && station_enabled_ && station_connection_active()) {
-    suppress_next_disconnect();
-    const esp_err_t disconnect_status = esp_wifi_disconnect();
-    if (disconnect_status != ESP_OK) {
-      cancel_suppressed_disconnect();
+  if (station_enabled_) {
+    const auto stopped = stop_station();
+    if (!stopped.succeeded()) {
+      return stopped;
     }
-    if (!accepted_disconnect_result(disconnect_status)) {
-      return failure(network::NetworkPlatformStatus::command_failed, disconnect_status);
-    }
-    set_station_connection_active(false);
+  }
+  // STA_STOP runs after the old netif has been torn down, even for a same-SSID replacement.
+  if (waiting_for_station_stop_.load()) {
+    return {.status = network::NetworkPlatformStatus::waiting_for_station_stop};
   }
 
   const bool retain_captive = keep_captive && captive_enabled_;
@@ -321,6 +314,7 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
   if (!result.succeeded()) {
     return result;
   }
+  station_enabled_ = true;
   if (!retain_captive) {
     captive_dns_responder_.stop();
   }
@@ -351,10 +345,9 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
   if (!result.succeeded()) {
     return result;
   }
-  station_enabled_ = true;
   captive_enabled_ = retain_captive;
+  station_attempt_.store(station_attempt);
   status = esp_wifi_connect();
-  set_station_connection_active(status == ESP_OK);
   log_station_connect_command(status);
   return status == ESP_OK ? network::NetworkPlatformResult{}
                           : failure(network::NetworkPlatformStatus::command_failed, status);
@@ -368,28 +361,14 @@ network::NetworkPlatformResult EspWifiPlatform::stop_station() noexcept {
     stop_sntp();
     return {};
   }
-  if (station_connection_active()) {
-    suppress_next_disconnect();
-    const esp_err_t disconnect_status = esp_wifi_disconnect();
-    if (disconnect_status != ESP_OK) {
-      cancel_suppressed_disconnect();
-    }
-    if (!accepted_disconnect_result(disconnect_status)) {
-      return failure(network::NetworkPlatformStatus::command_failed, disconnect_status);
-    }
-    set_station_connection_active(false);
-  }
-  if (captive_enabled_) {
-    const network::NetworkPlatformResult result = set_mode(false, true);
-    if (!result.succeeded()) {
-      return result;
-    }
-  } else if (wifi_started_) {
-    const esp_err_t status = esp_wifi_stop();
+  if (wifi_started_) {
+    waiting_for_station_stop_.store(true);
+    const esp_err_t status = captive_enabled_ ? esp_wifi_set_mode(WIFI_MODE_AP) : esp_wifi_stop();
     if (status != ESP_OK) {
+      waiting_for_station_stop_.store(false);
       return failure(network::NetworkPlatformStatus::command_failed, status);
     }
-    wifi_started_ = false;
+    wifi_started_ = captive_enabled_;
   }
   station_enabled_ = false;
   stop_sntp();
@@ -401,7 +380,6 @@ network::NetworkPlatformResult EspWifiPlatform::connect_station() noexcept {
     return {.status = network::NetworkPlatformStatus::not_initialized};
   }
   const esp_err_t status = esp_wifi_connect();
-  set_station_connection_active(status == ESP_OK);
   return status == ESP_OK ? network::NetworkPlatformResult{}
                           : failure(network::NetworkPlatformStatus::command_failed, status);
 }
@@ -459,12 +437,11 @@ network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
     return failure(network::NetworkPlatformStatus::command_failed, status);
   }
 
-  for (std::size_t index = 0U; index < network::kMaximumDnsServerCount; ++index) {
+  // Setting static IP info on the station clears the main and backup DNS slots in ESP-NETIF.
+  for (std::size_t index = 0U; index < profile_ip.dns_servers.size(); ++index) {
     esp_netif_dns_info_t dns{};
     dns.ip.type = ESP_IPADDR_TYPE_V4;
-    if (index < profile_ip.dns_servers.size()) {
-      dns.ip.u_addr.ip4.addr = address_value(profile_ip.dns_servers[index]);
-    }
+    dns.ip.u_addr.ip4.addr = address_value(profile_ip.dns_servers[index]);
     const esp_netif_dns_type_t type = index == 0U ? ESP_NETIF_DNS_MAIN : ESP_NETIF_DNS_BACKUP;
     status = esp_netif_set_dns_info(station_netif_, type, &dns);
     if (status != ESP_OK) {
@@ -584,36 +561,9 @@ network::NetworkPlatformResult EspWifiPlatform::ensure_started() noexcept {
   return {};
 }
 
-bool EspWifiPlatform::station_connection_active() const noexcept {
-  taskENTER_CRITICAL(&event_lock_);
-  const bool active = station_connection_active_;
-  taskEXIT_CRITICAL(&event_lock_);
-  return active;
-}
-
-void EspWifiPlatform::set_station_connection_active(const bool active) noexcept {
-  taskENTER_CRITICAL(&event_lock_);
-  station_connection_active_ = active;
-  taskEXIT_CRITICAL(&event_lock_);
-}
-
-void EspWifiPlatform::suppress_next_disconnect() noexcept {
-  taskENTER_CRITICAL(&event_lock_);
-  if (suppressed_disconnect_count_ < 0xFFU) {
-    ++suppressed_disconnect_count_;
-  }
-  taskEXIT_CRITICAL(&event_lock_);
-}
-
-void EspWifiPlatform::cancel_suppressed_disconnect() noexcept {
-  taskENTER_CRITICAL(&event_lock_);
-  if (suppressed_disconnect_count_ > 0U) {
-    --suppressed_disconnect_count_;
-  }
-  taskEXIT_CRITICAL(&event_lock_);
-}
-
-void EspWifiPlatform::enqueue(const network::NetworkPlatformEvent event) noexcept {
+void EspWifiPlatform::enqueue(network::NetworkPlatformEvent event) noexcept {
+  event.station_attempt = station_attempt_.load();
+  event.observed_ms = static_cast<core::MonotonicTimeMs>(esp_timer_get_time()) / 1'000U;
   taskENTER_CRITICAL(&event_lock_);
   if (event_size_ == events_.size()) {
     if (dropped_event_count_ != std::numeric_limits<std::uint32_t>::max()) {
@@ -674,31 +624,31 @@ void EspWifiPlatform::shutdown() noexcept {
   }
   initialized_ = false;
   station_enabled_ = false;
-  station_connection_active_ = false;
+  station_associated_ = false;
+  station_has_ip_ = false;
+  waiting_for_station_stop_.store(false);
   captive_enabled_ = false;
 }
 
 void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t event_base,
                                     const std::int32_t event_id, void* const event_data) noexcept {
   auto& self = *static_cast<EspWifiPlatform*>(argument);
-  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_STOP) {
+    self.station_associated_ = false;
+    self.station_has_ip_ = false;
+    self.waiting_for_station_stop_.store(false);
+  } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
     const auto& disconnected = *static_cast<wifi_event_sta_disconnected_t*>(event_data);
-    taskENTER_CRITICAL(&self.event_lock_);
-    if (self.suppressed_disconnect_count_ > 0U) {
-      --self.suppressed_disconnect_count_;
-      taskEXIT_CRITICAL(&self.event_lock_);
-      log_station_disconnected(disconnected.reason, network::NetworkPlatformFailure::none, true);
-      return;
-    }
-    self.station_connection_active_ = false;
-    taskEXIT_CRITICAL(&self.event_lock_);
+    self.station_associated_ = false;
+    self.station_has_ip_ = false;
     const network::NetworkPlatformFailure classified = disconnect_failure(disconnected.reason);
-    log_station_disconnected(disconnected.reason, classified, false);
+    log_station_disconnected(disconnected.reason, classified);
     self.enqueue({.id = network::NetworkPlatformEventId::station_disconnected,
                   .failure = classified,
                   .detail = disconnected.reason});
   } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
     const auto& connected = *static_cast<wifi_event_sta_connected_t*>(event_data);
+    self.station_associated_ = true;
     log_station_associated(connected);
   } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STACONNECTED) {
     const auto& connected = *static_cast<wifi_event_ap_staconnected_t*>(event_data);
@@ -710,6 +660,11 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
         {.id = network::NetworkPlatformEventId::captive_client_left, .detail = disconnected.aid});
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
     const auto& got_ip = *static_cast<ip_event_got_ip_t*>(event_data);
+    if (!self.station_associated_ || got_ip.esp_netif != self.station_netif_ ||
+        got_ip.ip_info.ip.addr == 0U) {
+      return;
+    }
+    self.station_has_ip_ = true;
     log_station_usable_ip(got_ip);
     self.enqueue(
         {.id = network::NetworkPlatformEventId::station_usable_ip,
@@ -718,6 +673,10 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
                               esp_ip4_addr3(&got_ip.ip_info.ip), esp_ip4_addr4(&got_ip.ip_info.ip)),
                           .present = true}});
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_LOST_IP) {
+    if (!self.station_has_ip_) {
+      return;
+    }
+    self.station_has_ip_ = false;
     log_station_ip_lost();
     self.enqueue({.id = network::NetworkPlatformEventId::station_ip_lost,
                   .failure = network::NetworkPlatformFailure::ip_configuration_rejected});

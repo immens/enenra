@@ -1,12 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { ConfigurationMutationError, mutateConfiguration } from './api';
-import { createClientRequestId } from './clientRequestId';
-import {
-  configurationOperationFailureText, configurationSubmissionFailureText,
-  observeConfigurationOperation, submissionResponseTimeoutMs,
-} from './configurationTransaction';
+import { configurationOperationFailureText, submitConfiguration } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -99,46 +94,20 @@ export function MqttSettingsForm({
   const submit = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || disabled || !valid) return;
-    const clientRequestId = createClientRequestId();
     setBusy(true);
     setMessage('Submitting one atomic MQTT settings change…');
     setFailure(undefined);
-    let requestId: number | undefined;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
-    try {
-      const accepted = await mutateConfiguration({
-        expected_revision: configuration.revision,
-        client_request_id: clientRequestId,
-        ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
-        updates,
-      }, controller.signal);
-      if (accepted.client_request_id !== clientRequestId) {
-        throw new Error('The device returned a mismatched configuration receipt.');
-      }
-      requestId = accepted.request_id;
-      setMessage('Accepted. Applying and saving MQTT settings…');
-    } catch (reason) {
-      if (reason instanceof ConfigurationMutationError) {
-        setOwnerPassword('');
-        setNewPassword('');
-        setMessage(undefined);
-        setFailure(configurationSubmissionFailureText(reason));
-        setBusy(false);
-        return;
-      }
-      setMessage(configurationSubmissionFailureText(reason));
-    } finally {
-      window.clearTimeout(timeout);
-    }
-
-    const operation = await observeConfigurationOperation(clientRequestId, requestId);
+    const { operation, failure: submissionFailure } = await submitConfiguration({
+      expected_revision: configuration.revision,
+      ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
+      updates,
+    }, 'Accepted. Applying and saving MQTT settings…', setMessage);
     setOwnerPassword('');
     setNewPassword('');
     setBusy(false);
     if (!operation) {
       setMessage(undefined);
-      setFailure('The device did not publish a result in time. Refresh to verify the active settings.');
+      setFailure(submissionFailure);
     } else if (operation.state === 'succeeded') {
       setFailure(undefined);
       setMessage('MQTT settings applied and saved.');

@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-11-18
+Last updated: 2026-11-25
 
-Plan status: fixed-screen display layout queued after native performance measurements.
+MQTT waits for valid UTC. [Verification](docs/audits/REMEDIATION_PLAN_2026-11-25.md#mqtt-clock-prerequisite). Audit item 2 moves to GUI development.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -25,6 +25,9 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| AUDIT-CORRECTIONS | P1 | `implemented` | [Items 3–17 and checks](docs/audits/REMEDIATION_PLAN_2026-11-25.md#verification-of-items-317). Item 2 deferred to GUI. |
+| AUDIT-WIFI-TRIAL-01 | P1 | `verified` | [Captive rollback/handover, LAN static/DHCP](docs/audits/REMEDIATION_PLAN_2026-11-25.md#target-session-on-november-25). |
+| AUDIT-DISPLAY-TOUCH-14 | P1 | `verified` | [LCD updated without touch; ordinary touch restored](docs/audits/REMEDIATION_PLAN_2026-11-25.md#target-session-on-november-25). |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
 | DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
 | DISPLAY-INTERNAL-BUFFERS-01 | P1 local UI | `measured` | Internal vs PSRAM: median 9 vs 8 FPS, render 85.5 vs 89 ms; no large acceleration |

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <cinttypes>
 #include <cstddef>
@@ -34,6 +35,7 @@
 #include "esp_attr.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -146,10 +148,15 @@ struct TargetState {
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
   NetworkConfigurationMailbox network_configuration_mailbox{};
+  // Station-owned until copied under the mailbox mutex.
+  std::uint64_t pending_network_start_id{};
+  network::NetworkConfigurationStartResult pending_network_start{};
   ParsedNetworkConfigurationRequest parsed_network_configuration{};
   network::StationNetworkConfiguration merged_network_configuration{};
   NetworkConfigurationSubmissionSnapshot request_network_configuration{};
   InventoryControlMailbox inventory_control_mailbox{};
+  std::uint64_t pending_inventory_result_id{};
+  InventoryControlExecutionStatus pending_inventory_result{};
   InventoryControlSubmissionSnapshot request_inventory_control{};
   MaintenanceMailbox maintenance_mailbox{};
   MaintenanceSubmissionSnapshot request_maintenance{};
@@ -161,9 +168,11 @@ struct TargetState {
   std::array<char, kMaximumHostHeaderBytes> host_header{};
   std::array<char, kMaximumOriginHeaderBytes> origin_header{};
   std::uint64_t authentication_revision{};
+  std::uint64_t boot_id{};
   bool has_station{};
   bool has_driver_input_diagnostics{};
   bool has_inventory_diagnostics{};
+  std::atomic<bool> inventory_control_available;
   bool has_maintenance_diagnostics{};
   bool has_configuration{};
 };
@@ -1237,7 +1246,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_temporarily_unavailable(request);
   }
   const WebEntityTag entity =
-      system_health_entity_tag(state.snapshots->request_system_health.revision);
+      system_health_entity_tag(state.boot_id, state.snapshots->request_system_health.revision);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
@@ -1462,7 +1471,8 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_authorization_failure(request, authorization);
   }
 
-  if (!take(state.inventory_control_mutex, kRequestLockWaitTicks)) {
+  if (!state.inventory_control_available.load() ||
+      !take(state.inventory_control_mutex, kRequestLockWaitTicks)) {
     return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
   }
   const InventoryControlSubmitResult submitted = state.inventory_control_mailbox.submit(
@@ -2030,6 +2040,7 @@ bool start_status_server(history::TrendHistoryService& history,
            target_state.owner_credentials == &owner_credentials &&
            target_state.configuration_registry == &registry;
   }
+  esp_fill_random(&target_state.boot_id, sizeof(target_state.boot_id));
   if (!ensure_mutexes(target_state) ||
       !start_http_transport(target_state, history, significant_events, owner_credentials, registry,
                             configuration, system_health, system_time, weather_snapshot,
@@ -2060,7 +2071,9 @@ void stop_status_server() noexcept {
   target_state.has_configuration = false;
   target_state.configuration_mutation_mailbox = {};
   target_state.network_configuration_mailbox = {};
+  target_state.pending_network_start_id = 0U;
   target_state.inventory_control_mailbox = {};
+  target_state.pending_inventory_result_id = 0U;
   target_state.maintenance_mailbox = {};
   target_state.manual_time_mailbox = {};
   target_state.network_names = {};
@@ -2117,23 +2130,25 @@ void publish_maintenance_diagnostics(
   give(target_state.station_mutex);
 }
 
-void publish_configuration(const core::ConfigurationSnapshot* const snapshot) noexcept {
+bool publish_configuration(const core::ConfigurationSnapshot* const snapshot) noexcept {
   if (!take(target_state.configuration_mutex, kStationLockWaitTicks)) {
-    return;
+    return false;
   }
   target_state.has_configuration = snapshot != nullptr;
   if (snapshot != nullptr) {
     target_state.latest_configuration = *snapshot;
   }
   give(target_state.configuration_mutex);
+  return true;
 }
 
-void publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept {
+bool publish_system_health(const core::SystemHealthSnapshot& snapshot) noexcept {
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
-    return;
+    return false;
   }
   target_state.snapshots->latest_system_health = snapshot;
   give(target_state.system_health_mutex);
+  return true;
 }
 
 void publish_system_time(const time::WallClockSnapshot& snapshot) noexcept {
@@ -2231,15 +2246,16 @@ bool take_configuration_mutation_request(ConfigurationMutationSubmissionRequest&
   return available;
 }
 
-void publish_configuration_mutation_result(const std::uint64_t request_id,
+bool publish_configuration_mutation_result(const std::uint64_t request_id,
                                            const ConfigurationMutationStatus status,
                                            const std::uint64_t resulting_revision) noexcept {
   if (!take(target_state.configuration_mutex, kStationLockWaitTicks)) {
-    return;
+    return false;
   }
   target_state.configuration_mutation_mailbox.publish_result(request_id, status,
                                                              resulting_revision);
   give(target_state.configuration_mutex);
+  return true;
 }
 
 bool take_network_configuration_request(NetworkConfigurationSubmissionRequest& output) noexcept {
@@ -2255,6 +2271,8 @@ void publish_network_configuration_start(
     const std::uint64_t request_id,
     const network::NetworkConfigurationStartResult& result) noexcept {
   if (!take(target_state.network_configuration_mutex, kStationLockWaitTicks)) {
+    target_state.pending_network_start_id = request_id;
+    target_state.pending_network_start = result;
     return;
   }
   target_state.network_configuration_mailbox.publish_start(request_id, result);
@@ -2266,13 +2284,25 @@ void publish_network_configuration_operation(
   if (!take(target_state.network_configuration_mutex, kStationLockWaitTicks)) {
     return;
   }
+  if (target_state.pending_network_start_id != 0U) {
+    target_state.network_configuration_mailbox.publish_start(target_state.pending_network_start_id,
+                                                             target_state.pending_network_start);
+    target_state.pending_network_start_id = 0U;
+  }
   target_state.network_configuration_mailbox.publish_operation(snapshot);
   give(target_state.network_configuration_mutex);
 }
 
+void enable_inventory_control() noexcept { target_state.inventory_control_available.store(true); }
+
 bool take_inventory_control_request(InventoryControlSubmissionRequest& output) noexcept {
   if (!take(target_state.inventory_control_mutex, kStationLockWaitTicks)) {
     return false;
+  }
+  if (target_state.pending_inventory_result_id != 0U) {
+    target_state.inventory_control_mailbox.publish_result(target_state.pending_inventory_result_id,
+                                                          target_state.pending_inventory_result);
+    target_state.pending_inventory_result_id = 0U;
   }
   const bool available = target_state.inventory_control_mailbox.take(output);
   give(target_state.inventory_control_mutex);
@@ -2282,6 +2312,8 @@ bool take_inventory_control_request(InventoryControlSubmissionRequest& output) n
 void publish_inventory_control_result(const std::uint64_t request_id,
                                       const InventoryControlExecutionStatus status) noexcept {
   if (!take(target_state.inventory_control_mutex, kStationLockWaitTicks)) {
+    target_state.pending_inventory_result_id = request_id;
+    target_state.pending_inventory_result = status;
     return;
   }
   target_state.inventory_control_mailbox.publish_result(request_id, status);

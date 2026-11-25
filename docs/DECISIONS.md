@@ -773,6 +773,15 @@ reading or diagnostic reachable. Small elements may animate if the effect is smo
 Exact page grouping and controls remain under `Q-UI-001`. `TEST-026` covers overflow and any optional
 element animation. The current firmware demonstrates the previous interaction and is the comparison baseline.
 
+### MQTT waits for valid station time (`DEC-203`)
+
+On 2026-11-25 the owner confirmed that the station must keep measuring and showing values offline.
+MQTT waits for both usable IP and valid shared UTC before connecting. A valid clock seeded by an
+accepted source is sufficient. A later SNTP failure alone does not invalidate an already usable clock.
+After the broker session becomes usable, publish availability and the latest complete snapshot with
+its UTC publication time. Generations produced during the wait are coalesced under `MQTT-006`.
+Wi-Fi, LAN Web and the synchronization paths remain available throughout.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

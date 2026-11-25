@@ -19,8 +19,8 @@ Use the SRS, architecture, decision log, plan and status to resolve discrepancie
   model-current conditions plus six native-hourly records for glance-oriented display/Web presentation;
   it does not request daily or interpolated 15-minute data. Sunrise/sunset is a separate future local
   derivation; current dew point is provider-supplied and presentation-only (`DEC-141`, `DEC-144`, `DEC-145`).
-  MQTT is the next connected slice: one retained QoS-0 complete-state snapshot plus separate retained QoS-1
-  availability/LWT, with no commands, offline history, per-metric topics, or current HA Discovery (`DEC-146`).
+  MQTT waits for station IP and valid UTC, then sends retained availability and the latest snapshot.
+  Local acquisition and display continue offline (`DEC-146`, `DEC-203`).
 - The accepted pending Web styling migration retains Preact/Vite/uPlot, depends on one project-owned shared token
   source, and uses build-time Tailwind plus a strict prefixed DaisyUI family whitelist. Six shared presentation
   primitives and genuinely semantic domain components replace per-module style variants; Svelte/SvelteKit,

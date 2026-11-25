@@ -11,7 +11,8 @@
 
 namespace enenra::web {
 
-[[nodiscard]] WebEntityTag system_health_entity_tag(std::uint64_t revision) noexcept;
+[[nodiscard]] WebEntityTag system_health_entity_tag(std::uint64_t boot_id,
+                                                    std::uint64_t revision) noexcept;
 
 /// Serializes one caller-owned stable system-health copy.
 ///

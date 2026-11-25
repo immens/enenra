@@ -70,9 +70,9 @@ struct TrendBucket {
 /// Revision-bound range descriptor for subsequent read_bucket() calls.
 ///
 /// It owns the captured active bucket but no completed ring data. Completed buckets remain readable
-/// until the ring overwrites them; reset or a monotonic discontinuity invalidates the complete
-/// snapshot epoch. Callers must serialize ingest(), reset(), snapshot(), and each read_bucket()
-/// operation, but shall not retain a per-client copy or backlog.
+/// until overwritten. Late updates to a completed bucket, reset or a monotonic discontinuity
+/// invalidate the complete snapshot epoch. Callers must serialize ingest(), reset(), snapshot(),
+/// and each read_bucket() operation, but shall not retain a per-client copy or backlog.
 struct TrendHistorySnapshot {
   std::uint64_t revision{};
   std::uint64_t epoch{};
@@ -148,19 +148,23 @@ class TrendHistoryService final {
   struct ObservationKey {
     core::MonotonicTimeMs timestamp_ms{};
     std::uint64_t source_instance_id{};
-    bool available{};
+    std::size_t metric_index{};
   };
 
+  [[nodiscard]] ObservationKey* observation_entry(std::size_t metric_index,
+                                                  std::uint64_t source) noexcept;
   [[nodiscard]] std::size_t physical_index(std::size_t logical_offset) const noexcept;
   static void copy_stored_bucket(std::uint64_t number, const StoredBucket& stored,
                                  TrendBucket& output) noexcept;
   void begin_at(std::uint64_t bucket_number) noexcept;
   void advance_to(std::uint64_t bucket_number) noexcept;
   [[nodiscard]] bool add_metric(std::size_t metric_index, const core::Metric& metric) noexcept;
+  [[nodiscard]] bool record_source(std::size_t metric_index, std::uint64_t source,
+                                   StoredBucket& bucket) noexcept;
   void bump_revision() noexcept;
 
   TrendHistoryStorage& storage_;
-  std::array<ObservationKey, kTrendMetricCount> last_observations_{};
+  std::array<ObservationKey, core::kSensorSourceCapacity> last_observations_{};
   std::array<std::uint64_t, kTrendMetricCount> last_sources_{};
   std::uint64_t oldest_bucket_number_{};
   std::uint64_t revision_{};

@@ -4,6 +4,7 @@
 /// @brief Private ESP-IDF Wi-Fi/netif implementation of the network platform seam.
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -34,8 +35,8 @@ class EspWifiPlatform final : public network::INetworkPlatform {
       const network::CaptiveAccessConfiguration& configuration) noexcept override;
   [[nodiscard]] network::NetworkPlatformResult stop_captive() noexcept override;
   [[nodiscard]] network::NetworkPlatformResult start_station(
-      const network::StationNetworkConfiguration& configuration,
-      bool keep_captive) noexcept override;
+      const network::StationNetworkConfiguration& configuration, bool keep_captive,
+      std::uint32_t station_attempt) noexcept override;
   [[nodiscard]] network::NetworkPlatformResult stop_station() noexcept override;
   [[nodiscard]] network::NetworkPlatformResult connect_station() noexcept override;
   [[nodiscard]] bool poll_event(network::NetworkPlatformEvent& event) noexcept override;
@@ -53,10 +54,6 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   [[nodiscard]] static network::NetworkPlatformResult set_mode(bool station_enabled,
                                                                bool captive_enabled) noexcept;
   [[nodiscard]] network::NetworkPlatformResult ensure_started() noexcept;
-  [[nodiscard]] bool station_connection_active() const noexcept;
-  void set_station_connection_active(bool active) noexcept;
-  void suppress_next_disconnect() noexcept;
-  void cancel_suppressed_disconnect() noexcept;
   void enqueue(network::NetworkPlatformEvent event) noexcept;
   void shutdown() noexcept;
 
@@ -70,7 +67,8 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   std::size_t event_head_{};
   std::size_t event_size_{};
   std::uint32_t dropped_event_count_{};
-  std::uint8_t suppressed_disconnect_count_{};
+  std::atomic<std::uint32_t> station_attempt_;
+  std::atomic<bool> waiting_for_station_stop_;
   esp_netif_t* station_netif_{};
   esp_netif_t* captive_netif_{};
   esp_event_handler_instance_t wifi_event_instance_{};
@@ -91,7 +89,9 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   bool wifi_initialized_{};
   bool wifi_started_{};
   bool station_enabled_{};
-  bool station_connection_active_{};
+  // Written only on the default event loop after the default netif handlers.
+  bool station_associated_{};
+  bool station_has_ip_{};
   bool captive_enabled_{};
 };
 

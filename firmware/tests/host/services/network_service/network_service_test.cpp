@@ -135,8 +135,13 @@ class FakeNetworkPlatform final : public INetworkPlatform {
   }
 
   [[nodiscard]] NetworkPlatformResult start_station(const StationNetworkConfiguration& value,
-                                                    const bool keep) noexcept override {
+                                                    const bool keep,
+                                                    const std::uint32_t attempt) noexcept override {
     ++start_station_count;
+    if (waiting_for_station_stop) {
+      return {.status = NetworkPlatformStatus::waiting_for_station_stop};
+    }
+    station_attempt = attempt;
     station = value;
     keep_captive = keep;
     if (fail_next_start_station) {
@@ -168,8 +173,9 @@ class FakeNetworkPlatform final : public INetworkPlatform {
     return {.dropped_event_count = dropped_event_count};
   }
 
-  void push_event(const NetworkPlatformEvent event) {
+  void push_event(NetworkPlatformEvent event) {
     if (event_count < events.size()) {
+      event.station_attempt = station_attempt;
       events[event_count++] = event;
     }
   }
@@ -189,7 +195,9 @@ class FakeNetworkPlatform final : public INetworkPlatform {
   std::size_t stop_station_count{};
   std::size_t connect_station_count{};
   std::uint32_t dropped_event_count{};
+  std::uint32_t station_attempt{};
   bool fail_next_start_station{};
+  bool waiting_for_station_stop{};
   bool keep_captive{};
 };
 
@@ -594,6 +602,119 @@ TEST_CASE("usable IP commits exactly one complete network generation before hand
 
   transaction.service(10'000U);
   CHECK_EQ(storage.write_count, 2U);
+}
+
+TEST_CASE("only the candidate's timely IP can persist a replacement for the same SSID") {
+  ConfigurationRegistry registry;
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK(initialize_network_configuration(registry, configuration));
+  const auto accepted = configured_station("same-network", "accepted-password");
+  CHECK(apply_credentials(configuration, accepted));
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK(runtime.initialize(accepted, 0x010203U).succeeded());
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  const auto candidate = configured_station("same-network", "replacement-password");
+  const auto generation = configuration.current()->generation;
+  const auto writes = storage.write_count;
+  // Same millisecond as the new request: the observation time alone cannot identify a profile.
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip, .observed_ms = 1'000U});
+  CHECK(transaction.start(candidate, {.expected_generation = generation, .now_ms = 1'000U})
+            .started());
+  runtime.service(1'050U);
+  transaction.service(1'050U);
+  CHECK_EQ(transaction.snapshot().state, NetworkConfigurationOperationState::trial);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connecting);
+  bool should_commit = false;
+  MonotonicTimeMs observed_ms{};
+  SUBCASE("candidate IP observed one millisecond before expiry but drained late") {
+    observed_ms = 30'999U;
+    should_commit = true;
+  }
+  SUBCASE("candidate IP observed at expiry") { observed_ms = 31'000U; }
+  SUBCASE("candidate IP observed after expiry") { observed_ms = 31'050U; }
+  platform.push_event(
+      {.id = NetworkPlatformEventId::station_usable_ip, .observed_ms = observed_ms});
+  runtime.service(31'050U);
+  transaction.service(31'050U);
+  transaction.service(31'100U);
+  transaction.service(31'150U);
+  CHECK_EQ(transaction.snapshot().state, should_commit
+                                             ? NetworkConfigurationOperationState::succeeded
+                                             : NetworkConfigurationOperationState::failed);
+  CHECK_EQ(configuration.current()->generation, generation + (should_commit ? 1U : 0U));
+  CHECK_EQ(storage.write_count, writes + (should_commit ? 1U : 0U));
+  StationNetworkConfiguration stored{};
+  CHECK_EQ(enenra::network::read_network_configuration(*configuration.current(), stored),
+           NetworkConfigurationStatus::ok);
+  CHECK_EQ(stored.credentials.passphrase.view(),
+           (should_commit ? candidate : accepted).credentials.passphrase.view());
+  CHECK_EQ(platform.station.credentials.passphrase.view(), stored.credentials.passphrase.view());
+  CHECK_EQ(platform.start_captive_count, 0U);
+  if (!should_commit) {
+    CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::timed_out);
+  }
+}
+
+TEST_CASE("profile replacement waits for the old station to stop while captive stays available") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  const auto accepted = configured_station("same-network", "accepted-password");
+  const auto candidate = configured_station("same-network", "replacement-password");
+  CHECK(runtime.initialize(accepted, 0x010203U).succeeded());
+  CHECK(runtime.activate_captive(0x010203U).succeeded());
+  platform.waiting_for_station_stop = true;
+  CHECK(runtime.begin_candidate(candidate, 1'000U).succeeded());
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::authentication_rejected,
+                       .observed_ms = 1'100U});
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip, .observed_ms = 1'100U});
+  platform.push_event({.id = NetworkPlatformEventId::captive_client_joined});
+  runtime.service(1'150U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::candidate_connecting);
+  CHECK_EQ(runtime.snapshot().captive_client_count, 1U);
+  CHECK_EQ(platform.station.credentials.passphrase.view(), accepted.credentials.passphrase.view());
+
+  SUBCASE("a delayed stop still permits a fresh candidate association") {
+    platform.waiting_for_station_stop = false;
+    runtime.service(1'200U);
+    CHECK_EQ(platform.station.credentials.passphrase.view(),
+             candidate.credentials.passphrase.view());
+    CHECK_FALSE(runtime.snapshot().candidate_ready_to_commit);
+    platform.push_event({.id = NetworkPlatformEventId::station_usable_ip, .observed_ms = 1'300U});
+    runtime.service(1'350U);
+    CHECK(runtime.snapshot().candidate_ready_to_commit);
+    CHECK(runtime.complete_candidate(true, 1'350U).succeeded());
+    CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::successful_handover);
+  }
+  SUBCASE("a stop completed after timeout resumes only the accepted profile") {
+    runtime.service(31'000U);
+    CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::timed_out);
+    platform.waiting_for_station_stop = false;
+    runtime.service(31'050U);
+    CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+    CHECK_EQ(platform.station.credentials.passphrase.view(),
+             accepted.credentials.passphrase.view());
+  }
+  SUBCASE("a deferred command failure restores the accepted profile") {
+    platform.waiting_for_station_stop = false;
+    platform.fail_next_start_station = true;
+    platform.next_start_station_result = {.status = NetworkPlatformStatus::command_failed,
+                                          .detail = 7U};
+    runtime.service(1'200U);
+    CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::platform_error);
+    CHECK_EQ(runtime.snapshot().last_platform_detail, 7U);
+    CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+    CHECK_EQ(platform.station.credentials.passphrase.view(),
+             accepted.credentials.passphrase.view());
+  }
+  CHECK_EQ(platform.connect_station_count, 0U);
+  CHECK_EQ(platform.stop_captive_count, 0U);
 }
 
 TEST_CASE("LAN-origin candidate commits without starting a captive handover") {
@@ -1266,6 +1387,24 @@ TEST_CASE("ordinary station loss follows the immediate then bounded reconnect sc
   runtime.service(1'200U);
   CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connected);
   CHECK_EQ(runtime.snapshot().reconnect_attempt_count, 0U);
+}
+
+TEST_CASE("a transient initial start retries the complete accepted profile") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  platform.fail_next_start_station = true;
+  platform.next_start_station_result = {.status = NetworkPlatformStatus::command_failed,
+                                        .detail = 7U};
+  CHECK(runtime.initialize(configured_station(), 1U).succeeded());
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::reconnect_wait);
+  CHECK_EQ(runtime.snapshot().last_platform_detail, 7U);
+  runtime.service(100U);
+  CHECK_EQ(platform.start_station_count, 2U);
+  CHECK_EQ(platform.connect_station_count, 0U);
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(200U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connected);
 }
 
 TEST_CASE("platform command failure remains typed and does not claim a started interface") {

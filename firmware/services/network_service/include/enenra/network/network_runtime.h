@@ -29,6 +29,7 @@ struct CaptiveAccessConfiguration {
 
 enum class NetworkPlatformStatus : std::uint8_t {
   ok,
+  waiting_for_station_stop,
   not_initialized,
   invalid_configuration,
   initialization_failed,
@@ -65,8 +66,10 @@ enum class NetworkPlatformEventId : std::uint8_t {
 struct NetworkPlatformEvent {
   NetworkPlatformEventId id{NetworkPlatformEventId::platform_error};
   NetworkPlatformFailure failure{NetworkPlatformFailure::none};
-  std::uint32_t detail{};
   OptionalIpv4Address station_ipv4{};
+  std::uint32_t detail{};
+  std::uint32_t station_attempt{};
+  core::MonotonicTimeMs observed_ms{};
 };
 
 enum class SntpSynchronizationState : std::uint8_t {
@@ -95,8 +98,11 @@ class INetworkPlatform {
   [[nodiscard]] virtual NetworkPlatformResult start_captive(
       const CaptiveAccessConfiguration& configuration) noexcept = 0;
   [[nodiscard]] virtual NetworkPlatformResult stop_captive() noexcept = 0;
+  /// May return waiting_for_station_stop. Retry on the station task with the same attempt.
+  /// Station events carry the originating attempt and the monotonic time observed by the adapter.
   [[nodiscard]] virtual NetworkPlatformResult start_station(
-      const StationNetworkConfiguration& configuration, bool keep_captive) noexcept = 0;
+      const StationNetworkConfiguration& configuration, bool keep_captive,
+      std::uint32_t station_attempt) noexcept = 0;
   [[nodiscard]] virtual NetworkPlatformResult stop_station() noexcept = 0;
   [[nodiscard]] virtual NetworkPlatformResult connect_station() noexcept = 0;
   [[nodiscard]] virtual bool poll_event(NetworkPlatformEvent& event) noexcept = 0;
@@ -224,7 +230,10 @@ class NetworkRuntime final {
 
  private:
   [[nodiscard]] NetworkRuntimeResult platform_result(NetworkPlatformResult result) noexcept;
+  [[nodiscard]] NetworkRuntimeResult start_profile(const StationNetworkConfiguration& profile,
+                                                   bool keep_captive) noexcept;
   [[nodiscard]] bool start_accepted_station(bool keep_captive) noexcept;
+  void resume_station_start(core::MonotonicTimeMs now_ms) noexcept;
   void process_event(const NetworkPlatformEvent& event, core::MonotonicTimeMs now_ms) noexcept;
   void fail_candidate(CandidateFailure failure, NetworkPlatformFailure platform_failure,
                       std::uint32_t detail) noexcept;
@@ -246,6 +255,9 @@ class NetworkRuntime final {
   OptionalIpv4Address station_ipv4_{};
   NetworkBootstrapPresentationSnapshot bootstrap_presentation_{};
   core::MonotonicTimeMs reconnect_deadline_ms_{kNoDeadline};
+  std::uint32_t station_attempt_{1U};
+  bool station_start_pending_{};
+  bool retry_profile_start_{};
   bool initialized_{};
   bool captive_configuration_present_{};
   bool candidate_present_{};

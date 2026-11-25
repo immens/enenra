@@ -159,7 +159,8 @@ run_step() {
 }
 
 run_shell_syntax_check() {
-    shell_files=()
+    local file
+    local -a shell_files=()
     while IFS= read -r file; do
         shell_files+=("${file}")
     done < <(find "${project_root}/tools" -maxdepth 1 -type f -name '*.sh' -print | sort)
@@ -169,7 +170,9 @@ run_shell_syntax_check() {
         return 1
     fi
 
-    bash -n "${shell_files[@]}"
+    for file in "${shell_files[@]}"; do
+        bash -n "${file}" || return 1
+    done
 }
 
 run_quick() {

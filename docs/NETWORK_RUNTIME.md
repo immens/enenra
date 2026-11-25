@@ -68,6 +68,9 @@ The handover is considered closed only after the platform confirms AP shutdown. 
 captive access reported as available, preserves the volatile access configuration, records the platform
 error, and permits an explicit retry instead of claiming a radio state that was not reached.
 
+When the initial start of an accepted station profile fails, the network service retries that profile
+on its reconnect schedule. A failed optional MQTT worker leaves Wi-Fi and Web startup available.
+
 Obtaining an IP does not itself make a candidate authoritative. `NetworkConfigurationTransaction` starts
 one already validated candidate against an expected configuration generation and retains a secret-free
 operation ID/status. Its station-task-only states are `idle`, `trial`, `committing`, `succeeded`, and
@@ -111,7 +114,10 @@ The target adapter:
 - owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
   synchronizing/synchronized/failed state, last successful Unix time, and initialization error into the
   target-neutral runtime snapshot;
-- suppresses only disconnect events caused by its own deliberate profile replacement/stop;
+- tags station events with the profile attempt and monotonic observation time. Before replacing an
+  enabled station it stops STA, keeps an active AP running, and waits across service passes for
+  the default event loop's STA_STOP callback. The new profile can supply usable IP only after its
+  STA_CONNECTED callback. A delayed loss timer can invalidate only an address acquired on that link;
 - classifies ESP-IDF authentication, association, IP-loss, and generic disconnect events into project
   statuses while retaining the raw reason/error as diagnostic detail;
 - preserves the captive AP and its passphrase while a station candidate changes the shared radio channel.
@@ -167,9 +173,12 @@ commit, restoration, and handover. They also publish a secret-free state (`queue
 `committing`, `succeeded`, or `failed`) with typed start/runtime/platform status and bounded detail. The
 browser polls that latest snapshot at one-second intervals without overlap, clears submitted station and
 owner credentials after completion, refreshes the active configuration on success, and presents the
-stable mDNS address. A lost browser connection does not own or cancel the transaction.
+stable mDNS address. A successful receipt becomes visible after the Web configuration and system-health
+generation reflect the commit. A lost browser connection does not own or cancel the transaction.
 
-The 30-second bound applies only when a syntactically valid candidate trial remains inconclusive. An
+An IP observed by the adapter before the 30-second deadline counts even if the next service pass
+drains it later. At the deadline or later an inconclusive trial expires. Events from earlier profile
+attempts have no effect on that decision, including when the SSID is unchanged. An
 explicit authentication/association/IP rejection returns earlier. The prior accepted profile and captive
 access remain intact after every failure. Only successful atomic commit starts the separate 120-second
 captive handover; the page can therefore direct the owner to the new mDNS address before AP shutdown.

@@ -53,8 +53,11 @@ bool EspMqttPlatform::initialize() noexcept {
 }
 
 mqtt::PlatformResult EspMqttPlatform::start(const mqtt::ConnectionParameters& parameters) noexcept {
+  if (task_ == nullptr) {
+    return {.status = mqtt::PlatformStatus::unavailable};
+  }
   Control command{};
-  if (task_ == nullptr || parameters.broker_host.empty() || parameters.client_id.empty() ||
+  if (parameters.broker_host.empty() || parameters.client_id.empty() ||
       parameters.state_topic.empty() || parameters.availability_topic.empty() ||
       parameters.broker_port == 0U || parameters.keep_alive_seconds == 0U ||
       parameters.reconnect_timeout_ms == 0U ||

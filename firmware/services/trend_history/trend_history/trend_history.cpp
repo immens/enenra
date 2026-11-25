@@ -56,20 +56,25 @@ namespace {
   return revision == std::numeric_limits<std::uint64_t>::max() ? 1U : revision + 1U;
 }
 
+[[nodiscard]] bool valid_history_model(const core::StationSnapshot& model) noexcept {
+  return std::ranges::all_of(kTrendCapabilities, [&model](const core::CapabilityId capability) {
+    const core::Metric* const metric = model.find_canonical(capability);
+    if (metric == nullptr || !metric->has_value || !core::is_current(metric->quality)) {
+      return true;
+    }
+    return metric->kind == core::MetricKind::canonical &&
+           metric->value.type == core::capability_descriptor(metric->capability).value_type &&
+           core::metric_value_is_valid_for_capability(metric->capability, metric->value) &&
+           metric->timestamp_ms <= model.created_at_ms &&
+           metric->provenance.source_instance_id != 0U;
+  });
+}
+
 }  // namespace
 
 TrendHistoryStatus TrendHistoryService::ingest(const core::StationSnapshot& model) noexcept {
-  for (const core::CapabilityId capability : kTrendCapabilities) {
-    const core::Metric* const metric = model.find_canonical(capability);
-    if (metric == nullptr || !metric->has_value || !core::is_current(metric->quality)) {
-      continue;
-    }
-    if (metric->kind != core::MetricKind::canonical ||
-        metric->value.type != core::capability_descriptor(metric->capability).value_type ||
-        !core::metric_value_is_valid_for_capability(metric->capability, metric->value) ||
-        metric->timestamp_ms > model.created_at_ms || metric->provenance.source_instance_id == 0U) {
-      return TrendHistoryStatus::invalid_model;
-    }
+  if (!valid_history_model(model)) {
+    return TrendHistoryStatus::invalid_model;
   }
 
   TrendHistoryStatus result = TrendHistoryStatus::ok;
@@ -93,21 +98,30 @@ TrendHistoryStatus TrendHistoryService::ingest(const core::StationSnapshot& mode
     if (metric == nullptr || !metric->has_value || !core::is_current(metric->quality)) {
       continue;
     }
-    const ObservationKey& previous = last_observations_[metric_index];
-    if (previous.available && previous.timestamp_ms == metric->timestamp_ms &&
-        previous.source_instance_id == metric->provenance.source_instance_id) {
+    if (bucket_number(metric->timestamp_ms) < oldest_bucket_number_) {
       continue;
     }
-    if (!add_metric(metric_index, *metric)) {
+    const auto source = metric->provenance.source_instance_id;
+    ObservationKey* const entry = observation_entry(metric_index, source);
+    if (entry != nullptr && entry->source_instance_id == source &&
+        entry->metric_index == metric_index && metric->timestamp_ms <= entry->timestamp_ms) {
+      auto& active = storage_.buckets_[physical_index(bucket_count_ - 1U)];
+      mutated = record_source(metric_index, source, active) || mutated;
+      continue;
+    }
+    if (entry == nullptr || !add_metric(metric_index, *metric)) {
       if (mutated) {
         bump_revision();
       }
       return TrendHistoryStatus::sample_capacity_exceeded;
     }
-    last_observations_[metric_index] = {
+    if (bucket_number(metric->timestamp_ms) < publication_bucket) {
+      epoch_ = next_revision(epoch_);
+    }
+    *entry = {
         .timestamp_ms = metric->timestamp_ms,
         .source_instance_id = metric->provenance.source_instance_id,
-        .available = true,
+        .metric_index = metric_index,
     };
     mutated = true;
   }
@@ -116,6 +130,20 @@ TrendHistoryStatus TrendHistoryService::ingest(const core::StationSnapshot& mode
     bump_revision();
   }
   return result;
+}
+
+TrendHistoryService::ObservationKey* TrendHistoryService::observation_entry(
+    const std::size_t metric_index, const std::uint64_t source) noexcept {
+  ObservationKey* reusable = nullptr;
+  for (auto& key : last_observations_) {
+    if (key.source_instance_id == source && key.metric_index == metric_index) {
+      return &key;
+    }
+    if (key.source_instance_id == 0U || bucket_number(key.timestamp_ms) < oldest_bucket_number_) {
+      reusable = &key;
+    }
+  }
+  return reusable;
 }
 
 void TrendHistoryService::reset() noexcept {
@@ -277,15 +305,20 @@ bool TrendHistoryService::add_metric(const std::size_t metric_index,
     }
   }
 
-  const std::uint64_t source = metric.provenance.source_instance_id;
+  encoded = static_cast<std::uint16_t>((encoded & kSourceChangedFlag) | (count + 1U));
+  static_cast<void>(record_source(metric_index, metric.provenance.source_instance_id, bucket));
+  return true;
+}
+
+bool TrendHistoryService::record_source(const std::size_t metric_index, const std::uint64_t source,
+                                        StoredBucket& bucket) noexcept {
   const bool source_changed =
       last_sources_[metric_index] != 0U && last_sources_[metric_index] != source;
-  encoded = static_cast<std::uint16_t>((encoded & kSourceChangedFlag) | (count + 1U));
   if (source_changed) {
-    encoded |= kSourceChangedFlag;
+    bucket.counts_and_flags[metric_index] |= kSourceChangedFlag;
   }
   last_sources_[metric_index] = source;
-  return true;
+  return source_changed;
 }
 
 void TrendHistoryService::bump_revision() noexcept { revision_ = next_revision(revision_); }

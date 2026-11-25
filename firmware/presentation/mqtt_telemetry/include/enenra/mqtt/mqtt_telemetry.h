@@ -114,6 +114,7 @@ class IMqttPlatform {
 enum class PublisherState : std::uint8_t {
   disabled,
   waiting_for_network,
+  waiting_for_time,
   connecting,
   connected,
   fault,
@@ -179,6 +180,7 @@ class MqttTelemetry final {
   [[nodiscard]] static MaterialState material_state(const core::StationSnapshot& snapshot) noexcept;
   [[nodiscard]] static bool same_material(const MaterialState& left,
                                           const MaterialState& right) noexcept;
+  void wait_for_prerequisite(bool network_available, core::MonotonicTimeMs now_ms) noexcept;
   void process_events(core::MonotonicTimeMs now_ms) noexcept;
   void record_failure(PlatformResult result) noexcept;
   void complete_publication(core::MonotonicTimeMs now_ms) noexcept;

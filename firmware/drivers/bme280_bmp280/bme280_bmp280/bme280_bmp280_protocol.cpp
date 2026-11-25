@@ -63,18 +63,18 @@ namespace {
 [[nodiscard]] std::uint32_t compensate_humidity(const std::uint16_t raw,
                                                 const Calibration& calibration,
                                                 const std::int32_t fine) noexcept {
-  std::int32_t first = fine - 76'800;
-  std::int32_t second = static_cast<std::int32_t>(raw) * 16'384;
-  std::int32_t third = static_cast<std::int32_t>(calibration.h4) * 1'048'576;
-  std::int32_t fourth = static_cast<std::int32_t>(calibration.h5) * first;
-  std::int32_t fifth = ((second - third - fourth) + 16'384) / 32'768;
-  second = (first * static_cast<std::int32_t>(calibration.h6)) / 1'024;
-  third = (first * static_cast<std::int32_t>(calibration.h3)) / 2'048;
+  std::int64_t first = fine - 76'800;
+  std::int64_t second = static_cast<std::int64_t>(raw) * 16'384;
+  std::int64_t third = static_cast<std::int64_t>(calibration.h4) * 1'048'576;
+  std::int64_t fourth = static_cast<std::int64_t>(calibration.h5) * first;
+  std::int64_t fifth = ((second - third - fourth) + 16'384) / 32'768;
+  second = (first * static_cast<std::int64_t>(calibration.h6)) / 1'024;
+  third = (first * static_cast<std::int64_t>(calibration.h3)) / 2'048;
   fourth = ((second * (third + 32'768)) / 1'024) + 2'097'152;
-  second = ((fourth * static_cast<std::int32_t>(calibration.h2)) + 8'192) / 16'384;
+  second = ((fourth * static_cast<std::int64_t>(calibration.h2)) + 8'192) / 16'384;
   third = fifth * second;
   fourth = ((third / 32'768) * (third / 32'768)) / 128;
-  fifth = third - ((fourth * static_cast<std::int32_t>(calibration.h1)) / 16);
+  fifth = third - ((fourth * static_cast<std::int64_t>(calibration.h1)) / 16);
   if (fifth < 0) {
     fifth = 0;
   } else if (fifth > 419'430'400) {

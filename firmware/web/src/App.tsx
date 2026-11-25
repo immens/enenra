@@ -15,6 +15,7 @@ import {
 } from './presentation';
 import { SettingsView } from './SettingsView';
 import { WeatherPanel } from './WeatherPanel';
+import { useWeatherClock, type ReceivedWeather } from './weatherClock';
 import { StatusSummary } from './StatusSummary';
 import type {
   AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
@@ -22,7 +23,6 @@ import type {
   InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
-  WeatherResponse,
 } from './types';
 
 const metricOrder = [
@@ -81,7 +81,9 @@ export function App() {
   const [historyCatalog, setHistoryCatalog] = useState<HistoryResponse>();
   const [historySeries, setHistorySeries] = useState<HistoryResponse>();
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [weather, setWeather] = useState<WeatherResponse>();
+  const [weatherSample, setWeather] = useState<ReceivedWeather>();
+  const [weatherReadFailed, setWeatherReadFailed] = useState(false);
+  const weather = useWeatherClock(weatherSample);
   const [weatherRefresh, setWeatherRefresh] = useState(0);
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
@@ -168,10 +170,11 @@ export function App() {
       try {
         const update = await fetchWeather(weatherEtag.current, lifetime.signal);
         if (stopped) return;
-        if (!update.unchanged && update.value) setWeather(update.value);
+        setWeatherReadFailed(false);
+        if (!update.unchanged && update.value) setWeather({ value: update.value, receivedAt: performance.now() });
         weatherEtag.current = update.etag;
       } catch {
-        // Indoor status remains useful when external weather is temporarily unavailable.
+        if (!stopped) setWeatherReadFailed(true);
       } finally {
         inFlight = false;
         if (!stopped && !document.hidden) timer = window.setTimeout(poll, 60_000);
@@ -213,6 +216,11 @@ export function App() {
         if (stopped) return;
         const weatherResult = await settle(fetchWeather());
         if (stopped) return;
+        if (weatherResult.status === 'fulfilled' && weatherResult.value.value) {
+          setWeather({ value: weatherResult.value.value, receivedAt: performance.now() });
+          setWeatherReadFailed(false);
+          weatherEtag.current = weatherResult.value.etag;
+        }
         const timeResult = await settle(fetchSystemTime());
         if (stopped) return;
         const eventResult = await settle(fetchDiagnosticEvents());
@@ -236,10 +244,6 @@ export function App() {
         }
         if (networkResult.status === 'fulfilled' && networkResult.value.value) {
           setNetworkDiagnostics(networkResult.value.value);
-        }
-        if (weatherResult.status === 'fulfilled' && weatherResult.value.value) {
-          setWeather(weatherResult.value.value);
-          weatherEtag.current = weatherResult.value.etag;
         }
         if (timeResult.status === 'fulfilled' && timeResult.value.value) {
           setSystemTime(timeResult.value.value);
@@ -536,7 +540,7 @@ export function App() {
 
     {station && <StatusSummary station={station} catalog={historyCatalog} />}
 
-    {weather && <WeatherPanel weather={weather} />}
+    {weather && <WeatherPanel weather={weather} refreshFailed={weatherReadFailed} />}
 
     {historyCatalog && historyCatalog.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
       <div class="flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
