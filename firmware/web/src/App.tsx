@@ -388,22 +388,40 @@ export function App() {
   useEffect(() => {
     if (page !== 'status' || station?.state !== 'ready') return;
     let stopped = false;
+    let timer = 0;
+    let inFlight = false;
+    let retryDelayMs = 5_000;
     const controller = new AbortController();
     const load = async () => {
+      if (stopped || document.hidden || inFlight) return;
+      inFlight = true;
       try {
         const update = await fetchHistory(undefined, undefined, historyCatalogEtag.current,
           controller.signal);
         if (stopped) return;
         if (!update.unchanged && update.value) setHistoryCatalog(update.value);
         historyCatalogEtag.current = update.etag;
+        document.removeEventListener('visibilitychange', visibility);
       } catch {
-        // Current status remains useful when the trend catalogue is temporarily unavailable.
+        if (!stopped && !document.hidden) {
+          timer = window.setTimeout(load, retryDelayMs);
+          retryDelayMs = Math.min(60_000, retryDelayMs * 2);
+        }
+      } finally {
+        inFlight = false;
       }
     };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      void load();
+    };
+    document.addEventListener('visibilitychange', visibility);
     void load();
     return () => {
       stopped = true;
       controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
     };
   }, [page, station?.state]);
 

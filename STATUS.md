@@ -4,7 +4,7 @@ Last updated: 2026-11-25
 
 Stage: phase 7 implementation
 
-Active: `BMP58X-01` target smoke passed.
+Active: reliability implementation and Web API audit complete. Target acceptance pending.
 
 ## Current result
 
@@ -14,6 +14,10 @@ Active: `BMP58X-01` target smoke passed.
   canonical pressure is valid and SCD30 reports it applied. This is a short target smoke.
 - Audit items 1 and 3–17 implemented. Firmware, host, sanitizer, native fault-injection and Chromium checks passed.
   [Numbered results and hardware acceptance](docs/audits/REMEDIATION_PLAN_2026-11-25.md).
+- Second audit: ten findings implemented. [Reliability verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md).
+  Full gate passed all 14 stages. The new ordinary build is 1,805,424 bytes.
+  The [Web API audit](docs/audits/WEB_API_AUDIT_2026-11-25.md) traces eleven sequential diagnostics reads
+  and records a fixture baseline and migration options.
 - MQTT waited for UTC while local measurements advanced, then published after SNTP on the ordinary target (`DEC-203`).
 - Owner accepts fixed screens and direct navigation, with pages/details for overflow. Optional small
   element animations require smooth playback on the panel (`UI-023`/`040`, `DEC-202`).
@@ -35,24 +39,11 @@ Active: `BMP58X-01` target smoke passed.
 - [Implementation, component assessment and evidence](docs/archive/DISPLAY_LIVE_PAGES_2026-11-17.md).
   Current configuration schema remains 10; both flashes preserved settings/inventory.
 
-## Previous display validation
-
-- Diagnostic build/flash passed: 1,841,744-byte image; running ELF matches. Configuration diff contains
-  only LVGL monitor/logging keys; ordinary ELF/bin hashes unchanged. Native serial records received.
-- Final `./tools/check.sh full --metrics`: all 14 stages passed, including normal/sanitized host suites,
-  Clang-Tidy, target and profile checks. Elapsed 94.015 s, captured output 1,984 bytes.
-- Display host suite: 11 cases/114 assertions. Shared simulator validates native animated wraparound,
-  old-screen deletion, Back, held input, idle return and equal-snapshot redraw suppression. Transient
-  host pool peak: 45,600/65,536 bytes; this is not an exact target pool measurement.
-- Final application: 1,797,920 bytes (+224 versus the first live-page image). Running ELF digest matches.
-  At 474.6 seconds all seven devices were operational, acquisition errors zero and weather HTTP 200.
-  Internal heap free/minimum: 108,807/27,008 bytes; the historical minimum retains degraded headroom.
-  Latest station maximum pass/lateness: 9.363/14 ms. This is startup smoke, not a soak/FPS benchmark.
-
 ## Exact next action
 
-BMP58x bring-up is complete for the current bench. Resume the queued display work, including captive
-bootstrap. Sustained sensor and bus verification remains part of final assembly acceptance.
+With owner authorization, validate rollback and concurrent captive/LAN, MQTT and weather
+on the station, then measure the Web baseline before changing its contract.
+Sustained sensor and bus verification remains part of final assembly acceptance.
 Ordinary CPU promotion requires credential timing evidence. Dependency review due December 10.
 
 Remaining acceptance: MQTT broker recovery; Open-Meteo reachability/same-provider recovery;

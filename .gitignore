@@ -61,6 +61,13 @@ htmlcov/
 *.profdata
 /warnings.txt
 
+# Impeccable local configuration and generated artifacts
+/.impeccable/config.local.json
+/.impeccable/critique/*
+!/.impeccable/critique/ignore.md
+/.impeccable/live/*
+!/.impeccable/live/config.json
+
 # Python and JavaScript local environments/caches used by auxiliary tooling
 __pycache__/
 *.py[cod]

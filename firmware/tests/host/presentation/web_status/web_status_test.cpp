@@ -625,23 +625,50 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
 
 TEST_CASE("entity tags are fixed and compare without hidden compatibility parsing") {
   const web::WebEntityTag station = web::station_entity_tag(42U);
-  const web::WebEntityTag trend = web::history_entity_tag(99U, {});
-  const web::WebEntityTag selected_trend = web::history_entity_tag(99U, {.metric_index = 4U});
-  const web::WebEntityTag recent_trend =
-      web::history_entity_tag(99U, {.metric_index = 4U, .maximum_bucket_count = 36U});
   const web::WebEntityTag configuration = web::configuration_entity_tag(7U);
   const web::WebEntityTag system = web::system_health_entity_tag(17U, 3U);
   CHECK_FALSE(web::entity_tag_matches(system.view(), web::system_health_entity_tag(18U, 3U)));
   CHECK_EQ(station.view(), "\"station-42\"");
-  CHECK_EQ(trend.view(), "\"history-99-0-0\"");
-  CHECK_EQ(selected_trend.view(), "\"history-99-5-0\"");
-  CHECK_EQ(recent_trend.view(), "\"history-99-5-36\"");
   CHECK_EQ(configuration.view(), "\"config-7\"");
   CHECK_EQ(system.view(), "\"s-0000000000000011-3\"");
   CHECK(web::entity_tag_matches("\"station-42\"", station));
   CHECK(web::entity_tag_matches("\"config-7\"", configuration));
   CHECK_FALSE(web::entity_tag_matches("W/\"station-42\"", station));
   CHECK_FALSE(web::entity_tag_matches("\"station-41\"", station));
+}
+
+TEST_CASE("history validates one boot, range, and stable wall time projection") {
+  const history::TrendHistorySnapshot snapshot{.revision = 99U};
+  const web::HistoryRequest selected{.metric_index = 4U};
+  const auto unsynchronized = web::history_entity_tag(1U, snapshot, selected, {});
+  CHECK(unsynchronized.view().starts_with("\"h-"));
+  CHECK_FALSE(web::entity_tag_matches(unsynchronized.view(),
+                                      web::history_entity_tag(1U, snapshot, {}, {})));
+  CHECK_FALSE(web::entity_tag_matches(
+      unsynchronized.view(),
+      web::history_entity_tag(1U, snapshot, {.metric_index = 4U, .maximum_bucket_count = 36U},
+                              {})));
+  CHECK_FALSE(web::entity_tag_matches(unsynchronized.view(),
+                                      web::history_entity_tag(2U, snapshot, selected, {})));
+
+  time::WallClockSnapshot wall_time{.validity = time::WallClockValidity::valid,
+                                    .source = time::WallClockSource::sntp,
+                                    .last_sync_unix_seconds = 1'700'000'000,
+                                    .last_sync_ms = 9'000U};
+  CHECK(wall_time.time_zone.assign("UTC"));
+  const auto synchronized = web::history_entity_tag(1U, snapshot, selected, wall_time);
+  CHECK_FALSE(web::entity_tag_matches(unsynchronized.view(), synchronized));
+  wall_time.captured_ms = 20'000U;
+  wall_time.utc_unix_seconds = 1'700'000'011;
+  CHECK(web::entity_tag_matches(synchronized.view(),
+                                web::history_entity_tag(1U, snapshot, selected, wall_time)));
+  ++wall_time.last_sync_unix_seconds;
+  CHECK_FALSE(web::entity_tag_matches(synchronized.view(),
+                                      web::history_entity_tag(1U, snapshot, selected, wall_time)));
+  --wall_time.last_sync_unix_seconds;
+  CHECK(wall_time.time_zone.assign("Europe/Moscow"));
+  CHECK_FALSE(web::entity_tag_matches(synchronized.view(),
+                                      web::history_entity_tag(1U, snapshot, selected, wall_time)));
 }
 
 TEST_CASE("history query selects a known metric and rejects ambiguous projections") {
@@ -1585,14 +1612,16 @@ TEST_CASE("history JSON streams a compact catalogue and one selected 24-hour ser
   wall_time.source = time::WallClockSource::sntp;
   wall_time.utc_unix_seconds = 1'700'000'000;
   wall_time.captured_ms = 86'400'000U;
+  wall_time.last_sync_unix_seconds = wall_time.utc_unix_seconds - 1;
+  wall_time.last_sync_ms = wall_time.captured_ms - 1'000U;
   CHECK(wall_time.time_zone.assign("Europe/Moscow"));
   Capture catalogue;
   CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(catalogue), {}),
            web::WebStatusApiStatus::ok);
   CHECK(catalogue.body.find("\"bucket_duration_ms\":300000") != std::string::npos);
   CHECK(catalogue.body.find("\"bucket_count\":288") != std::string::npos);
-  CHECK(catalogue.body.find("\"wall_time\":{\"captured_ms\":86400000,") != std::string::npos);
-  CHECK(catalogue.body.find("\"utc_unix_seconds\":1700000000") != std::string::npos);
+  CHECK(catalogue.body.find("\"wall_time\":{\"captured_ms\":86399000,") != std::string::npos);
+  CHECK(catalogue.body.find("\"utc_unix_seconds\":1699999999") != std::string::npos);
   CHECK(catalogue.body.find("\"time_zone\":\"Europe/Moscow\",\"source\":\"sntp\"") !=
         std::string::npos);
   CHECK(catalogue.body.find("\"series\":null") != std::string::npos);

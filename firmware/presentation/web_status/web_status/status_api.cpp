@@ -233,17 +233,19 @@ using JsonWriter = json::Writer;
          writer.append(metric.source_changed ? "true}" : "false}");
 }
 
+[[nodiscard]] bool has_history_wall_time(const time::WallClockSnapshot& wall_time) noexcept {
+  return wall_time.validity == time::WallClockValidity::valid &&
+         wall_time.last_sync_unix_seconds >= 0;
+}
+
 [[nodiscard]] bool append_history_wall_time(
     JsonWriter& writer, const time::WallClockSnapshot* const wall_time) noexcept {
-  const bool valid = wall_time != nullptr &&
-                     wall_time->validity == time::WallClockValidity::valid &&
-                     wall_time->utc_unix_seconds >= 0;
-  if (!valid) {
+  if (wall_time == nullptr || !has_history_wall_time(*wall_time)) {
     return writer.append("null");
   }
-  return writer.append("{\"captured_ms\":") && writer.unsigned_value(wall_time->captured_ms) &&
+  return writer.append("{\"captured_ms\":") && writer.unsigned_value(wall_time->last_sync_ms) &&
          writer.append(",\"utc_unix_seconds\":") &&
-         writer.unsigned_value(static_cast<std::uint64_t>(wall_time->utc_unix_seconds)) &&
+         writer.unsigned_value(static_cast<std::uint64_t>(wall_time->last_sync_unix_seconds)) &&
          writer.append(",\"time_zone\":") && writer.quoted(wall_time->time_zone.view()) &&
          writer.append(",\"source\":") && writer.quoted(time::to_string(wall_time->source)) &&
          writer.append("}");
@@ -414,13 +416,22 @@ WebEntityTag station_entity_tag(const std::uint64_t generation) noexcept {
   return result;
 }
 
-WebEntityTag history_entity_tag(const std::uint64_t revision,
-                                const HistoryRequest& request) noexcept {
+WebEntityTag history_entity_tag(const std::uint64_t boot_id,
+                                const history::TrendHistorySnapshot& snapshot,
+                                const HistoryRequest& request,
+                                const time::WallClockSnapshot& wall_time) noexcept {
   WebEntityTag result{};
   const std::size_t selector = request.includes_series() ? request.metric_index + 1U : 0U;
+  const bool valid = has_history_wall_time(wall_time);
+  const std::string_view zone = valid ? wall_time.time_zone.view() : "-";
   const int length = std::snprintf(
-      result.value.data(), result.value.size(), "\"history-%llu-%zu-%zu\"",
-      static_cast<unsigned long long>(revision), selector, request.maximum_bucket_count);
+      result.value.data(), result.value.size(), "\"h-%llx-%llx-%zu-%zu-%llx-%llx-%x-%.*s\"",
+      static_cast<unsigned long long>(boot_id), static_cast<unsigned long long>(snapshot.revision),
+      selector, request.maximum_bucket_count,
+      static_cast<unsigned long long>(valid ? wall_time.last_sync_ms : 0U),
+      static_cast<unsigned long long>(valid ? wall_time.last_sync_unix_seconds : 0),
+      static_cast<unsigned int>(valid ? wall_time.source : time::WallClockSource::none),
+      static_cast<int>(zone.size()), zone.data());
   if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
     result.length = static_cast<std::uint8_t>(length);
   }

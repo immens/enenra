@@ -12,6 +12,8 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 - [IANA catalogue update](TZDATA_DEPENDENCY_PATCH_2026-11-10.md) — verified archives, changed rules and Havana projection limit.
 - [Pre-flash dependency recheck](PRE_FLASH_DEPENDENCY_RECHECK_2026-11-10.md) — candidate versions, constraints and update batches.
 - [November 25 remediation](REMEDIATION_PLAN_2026-11-25.md) — numbered findings, fixes, verification and hardware follow-up.
+- [November 25 reliability follow-up](RELIABILITY_FOLLOWUP_2026-11-25.md) — ten findings and separate Web API audit scope.
+- [Web API audit](WEB_API_AUDIT_2026-11-25.md) — browser latency baseline, contract gaps, and migration options.
 - Execution order and the next bounded packet: [PLAN.md](../../PLAN.md).
 - [Correction batch evidence](AUDIT_CORRECTIONS_2026-09-05.md) — implementation boundaries, focused regressions
   and combined target acceptance, separate from the imported findings.

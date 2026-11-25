@@ -9,9 +9,13 @@
 #include "esp_err.h"
 #include "esp_event.h"
 #include "esp_timer.h"
+#include "sdkconfig.h"
 
 namespace enenra::station {
 namespace {
+
+static_assert(CONFIG_MQTT_EVENT_QUEUE_SIZE >= 2,
+              "ESP-MQTT must have room for a native event during transport abort");
 
 [[nodiscard]] mqtt::PlatformResult platform_error(const esp_err_t error) noexcept {
   return {.status = error == ESP_ERR_INVALID_ARG ? mqtt::PlatformStatus::invalid_configuration
@@ -145,7 +149,7 @@ bool EspMqttPlatform::worker_stop(const bool graceful) noexcept {
     return true;
   }
   bool acknowledged = false;
-  if (graceful && session_usable_) {
+  if (graceful && !abort_requested_ && session_usable_) {
     xQueueReset(ack_queue_);
     const int message_id = esp_mqtt_client_enqueue(client_, control_.availability_topic.c_str(),
                                                    "offline", 7, 1, 1, false);
@@ -246,6 +250,7 @@ void EspMqttPlatform::event_handler(void* const argument, const esp_event_base_t
         static_cast<void>(esp_transport_close(self->transport_));
       }
       self->session_usable_.store(false);
+      self->abort_completed_.store(true);
       const int ack = kAbortAck;
       static_cast<void>(xQueueSend(self->ack_queue_, &ack, 0U));
       break;
@@ -275,6 +280,8 @@ void EspMqttPlatform::clear_client() noexcept {
   client_ = nullptr;
   transport_ = nullptr;
   client_started_ = false;
+  abort_requested_ = false;
+  abort_completed_ = false;
   session_usable_ = false;
 }
 
@@ -298,10 +305,16 @@ bool EspMqttPlatform::wait_ack(const AckWait wait) noexcept {
 }
 
 bool EspMqttPlatform::abort_transport() noexcept {
-  esp_mqtt_event_t event{};
-  event.event_id = MQTT_USER_EVENT;
-  return esp_mqtt_dispatch_custom_event(client_, &event) == ESP_OK &&
-         wait_ack({.message_id = kAbortAck, .timeout_ms = 3'000U});
+  if (!abort_requested_) {
+    esp_mqtt_event_t event{};
+    event.event_id = MQTT_USER_EVENT;
+    abort_requested_ = esp_mqtt_dispatch_custom_event(client_, &event) == ESP_OK;
+  }
+  if (abort_requested_ && !abort_completed_.load()) {
+    // The queue wakes the worker. Completion survives a delayed or dropped acknowledgement.
+    static_cast<void>(wait_ack({.message_id = kAbortAck, .timeout_ms = 3'000U}));
+  }
+  return abort_completed_.load();
 }
 
 void EspMqttPlatform::worker_entry(void* const argument) noexcept {

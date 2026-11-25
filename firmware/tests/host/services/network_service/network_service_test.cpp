@@ -1357,6 +1357,38 @@ TEST_CASE("candidate command and persistence failures restore the previously acc
   CHECK_EQ(platform.start_station_count, 5U);
 }
 
+TEST_CASE("failed rollback start retries the accepted Wi-Fi profile with bounded backoff") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK(runtime.initialize(configured_station("accepted", "accepted-password"), 0x010203U)
+            .succeeded());
+  CHECK(runtime.activate_captive(0x010203U).succeeded());
+  CHECK(runtime.begin_candidate(configured_station("candidate", "candidate-password"), 1'000U)
+            .succeeded());
+
+  platform.command_result = {.status = NetworkPlatformStatus::command_failed, .detail = 7U};
+  runtime.service(31'000U);
+  CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::reconnect_wait);
+  CHECK_EQ(runtime.snapshot().next_action_ms, 32'000U);
+  CHECK_EQ(runtime.snapshot().last_platform_detail, 7U);
+
+  platform.command_result = {};
+  const auto starts = platform.start_station_count;
+  runtime.service(31'999U);
+  CHECK_EQ(platform.start_station_count, starts);
+  runtime.service(32'000U);
+  CHECK_EQ(platform.start_station_count, starts + 1U);
+  CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
+  CHECK(platform.keep_captive);
+  CHECK_EQ(platform.connect_station_count, 0U);
+  platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
+  runtime.service(32'250U);
+  CHECK_EQ(runtime.snapshot().station_state, NetworkStationState::connected);
+  CHECK_EQ(runtime.snapshot().reconnect_attempt_count, 0U);
+}
+
 TEST_CASE("ordinary station loss follows the immediate then bounded reconnect schedule") {
   FakeNetworkPlatform platform;
   FakeNetworkEntropy entropy;

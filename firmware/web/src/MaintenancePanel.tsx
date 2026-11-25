@@ -21,9 +21,13 @@ interface MaintenancePanelProps {
 interface PendingOperation {
   clientRequestId: number;
   requestId?: number;
+  observationStartedAtMs?: number;
   instance: string;
   operation: MaintenanceOperation;
 }
+
+const submissionResponseTimeoutMs = 3_000;
+const operationRegistrationTimeoutMs = 15_000;
 
 const activeState = (state?: MaintenanceSubmissionState) => state === 'queued' || state === 'accepted' ||
   state === 'running';
@@ -91,26 +95,27 @@ export function MaintenancePanel({
   const authorizationReady = authority === 'open' || (authority === 'configured' && password !== '');
 
   useEffect(() => {
-    if (!pending) return;
+    if (pending?.observationStartedAtMs === undefined) return;
     let stopped = false;
     let timer = 0;
+    let lastObservedAtMs = pending.observationStartedAtMs;
     const poll = async () => {
-      let current: MaintenanceDiagnosticsResponse | undefined;
-      try {
-        current = await refresh.current();
-      } catch {
-        if (stopped) return;
-        setMessage('The diagnostics read was interrupted. Retrying…');
-        timer = window.setTimeout(poll, 1_500);
-        return;
-      }
+      const current = await refresh.current().catch(() => undefined);
       if (stopped) return;
       if (!current || current.control.client_request_id !== pending.clientRequestId ||
           (pending.requestId !== undefined && current.control.request_id !== pending.requestId)) {
-        setMessage('Waiting for the station to register this operation…');
+        if (performance.now() - lastObservedAtMs >= operationRegistrationTimeoutMs) {
+          setPending(undefined);
+          setMessage(undefined);
+          setFailure('The station did not confirm the maintenance result. Inspect the sensor state before trying again.');
+          return;
+        }
+        setMessage(current ? 'Waiting for the station to register this operation…' :
+          'The diagnostics read was interrupted. Retrying…');
         timer = window.setTimeout(poll, 750);
         return;
       }
+      lastObservedAtMs = performance.now();
       if (activeState(current.control.state)) {
         setMessage(current.control.state === 'running'
           ? 'Maintenance is running. Waiting for the command result and a fresh sample…'
@@ -167,6 +172,8 @@ export function MaintenancePanel({
     setPending(candidate);
     setMessage('Submitting maintenance operation…');
     setFailure(undefined);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
     try {
       const accepted = await mutateMaintenance({
         instance: device.instance,
@@ -174,19 +181,23 @@ export function MaintenancePanel({
         client_request_id: candidate.clientRequestId,
         ...(isExpert ? { value, confirmed: true } : {}),
         ...(password === '' ? {} : { owner_password: password }),
-      });
+      }, controller.signal);
       if (accepted.client_request_id !== candidate.clientRequestId) {
         throw new Error('The device returned a mismatched maintenance receipt.');
       }
-      setPending({ ...candidate, requestId: accepted.request_id });
+      setPending({ ...candidate, requestId: accepted.request_id, observationStartedAtMs: performance.now() });
       setMessage('Accepted by Web. Waiting for the station task…');
     } catch (reason) {
       if (reason instanceof MaintenanceMutationError) {
         setPending(undefined);
         setMessage(undefined);
+      } else {
+        setPending({ ...candidate, observationStartedAtMs: performance.now() });
+        setMessage(undefined);
       }
       setFailure(requestFailureText(reason));
     } finally {
+      window.clearTimeout(timer);
       setPassword('');
     }
   };

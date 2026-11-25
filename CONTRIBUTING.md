@@ -111,6 +111,11 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 
 ## Required checks
 
+ESP-IDF retains values in existing local `sdkconfig` files. When moving a configured build to the
+current network defaults, set `CONFIG_LWIP_MAX_SOCKETS=12`, `CONFIG_MQTT_USE_CUSTOM_CONFIG=y`
+and `CONFIG_MQTT_EVENT_QUEUE_SIZE=2` in the local configuration before building. Fresh configurations
+inherit these values. The checks reject insufficient capacity.
+
 The HTTP transport host regression binds an ephemeral loopback port to exercise the SDK-style dual-stack
 address contract. A sandbox that denies local socket binding needs a narrowly approved host-test invocation;
 do not replace the port with a fixed value or silently skip the assertion. No external service is required.

@@ -3,15 +3,13 @@
 **Indoor environment monitoring station.**
 
 Enenra is native ESP-IDF firmware for the standalone indoor-environment station specified in
-[`docs/SRS.md`](docs/SRS.md). The current sensor-first development profile includes one SCD4x family driver
-for SCD40/SCD41/SCD42/SCD43 plus family-level SHT4x, SCD30, BME280/BMP280, SGP30, and SPS30 drivers; the available hardware
-has verified SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30. It provides profile-derived fixed-capacity
-provider/input/lifecycle contracts, composition-owned source-preference aggregation,
-canonical pressure compensation for SCD4x and SCD30, evaluator-derived absolute-humidity compensation for SGP30,
-CO2/PM/HCHO/VOC/NOx/comfort attention, one bounded multi-device current station view, optional fixed 24-hour
-volatile trends, an optional generated read-only local Web status page, and a bounded diagnostic
-profile with console UART and serial monitor fixed at 576000 baud. Native USB Serial/JTAG remains
-independent of that UART rate. Display/input selection remains deferred.
+[`docs/SRS.md`](docs/SRS.md). Maintained sensor families include SCD4x, SCD30, SHT4x, BME280/BMP280,
+BMP58x, SGP30, SGP4x, and SPS30. The station selects canonical measurements, applies cross-sensor
+compensation, evaluates room conditions, and can retain 24 hours of volatile trends.
+
+The prototype has a touchscreen. Open the web app over LAN or the setup network
+for status, history, diagnostics and settings. MQTT and weather are optional.
+See [project status](STATUS.md) for hardware and display test results.
 
 The station-owned ordinal `overall_attention` is presented as **Room condition**, not as a formal AQI,
 IAQI, GO IAQS, or WHO guideline result. Future named external references remain separate versioned

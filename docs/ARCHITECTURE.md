@@ -1303,6 +1303,8 @@ the pre-trial state. Failure returns to that state; success begins the fixed 120
 shutdown. An activation otherwise has no lifetime timer and ends only through confirmed stop or successful
 handover. AP+STA temporarily share the ESP32-S3 radio/channel and current passphrase.
 Two AP associations, six shared HTTP connections, and one serialized mutation bound the reachable work.
+The maintained SDK configuration provides twelve lwIP sockets for those six clients, the HTTP
+listener and two control sockets, captive DNS, MQTT, and an outbound weather request.
 The target HTTP adapter enables ESP-IDF's bounded least-recently-used session eviction: a browser's stale
 HTTP/1.1 sockets from a disappeared STA address cannot consume all six slots and prevent a fresh request
 after rollback, while the connection limit and single server task remain unchanged.

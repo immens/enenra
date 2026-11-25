@@ -101,6 +101,8 @@ class EspMqttPlatform final : public mqtt::IMqttPlatform {
   std::atomic<bool> diagnostics_available_;
   std::uint32_t stop_failure_detail_{};
   bool client_started_{};
+  bool abort_requested_{};
+  std::atomic<bool> abort_completed_;
   std::atomic<bool> session_usable_;
 };
 

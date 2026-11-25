@@ -41,6 +41,7 @@
 #include "freertos/semphr.h"
 #include "http_transport.h"
 #include "lwip/sockets.h"
+#include "sdkconfig.h"
 
 namespace enenra::web {
 namespace {
@@ -65,7 +66,7 @@ constexpr std::string_view kStatusAuthenticationFailed{"authentication_failed"};
 constexpr std::string_view kStatusTooManyRequests{"too_many_requests"};
 constexpr std::string_view kStatusInvalidRequest{"invalid_request"};
 constexpr std::string_view kStatusOperationInProgress{"operation_in_progress"};
-constexpr std::size_t kMaximumEntityHeaderBytes = 40U;
+constexpr std::size_t kMaximumEntityHeaderBytes = WebEntityTag::kCapacity;
 constexpr std::size_t kMaximumContentTypeHeaderBytes = 64U;
 constexpr std::size_t kMaximumRequestMarkerHeaderBytes = 8U;
 constexpr std::size_t kMaximumHostHeaderBytes = 96U;
@@ -80,6 +81,7 @@ constexpr std::uint16_t kRouteCount = 34U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
+static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
               kMaximumConfigurationMutationRequestBytes, kMaximumInventoryControlRequestBytes,
@@ -849,7 +851,9 @@ template <std::size_t Size>
       !copy_system_time(state, state.snapshots->request_system_time)) {
     return send_temporarily_unavailable(request);
   }
-  const WebEntityTag entity = history_entity_tag(context.snapshot.revision, history_request);
+  const auto& wall_time = state.snapshots->request_system_time;
+  const WebEntityTag entity =
+      history_entity_tag(state.boot_id, context.snapshot, history_request, wall_time);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
@@ -858,10 +862,7 @@ template <std::size_t Size>
   }
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
-      state.snapshots->request_system_time.validity == time::WallClockValidity::valid
-          ? &state.snapshots->request_system_time
-          : nullptr,
-      {.context = request, .write = response_chunk}, history_request);
+      &wall_time, {.context = request, .write = response_chunk}, history_request);
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }

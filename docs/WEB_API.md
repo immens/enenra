@@ -60,7 +60,7 @@ and expose no secret or verifier state.
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
 | `GET /api/diagnostics/assessment` | Implemented | Public secret-free Room-condition domain results from the latest complete `StationModel` (`DIAG-021`). Uses `Cache-Control: no-store` and no entity tag. |
-| `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Its entity tag is exactly `"history-<revision>-<selector>-<N>"`, where selector `0` is the catalogue, `1..10` is the fixed metric slot, and `N=0` is the complete range. The body is streamed and represents gaps as JSON `null`. |
+| `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Echo the opaque quoted entity tag in `If-None-Match`. It validates the boot, history revision, projection and clock anchor, including the zone. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
@@ -648,8 +648,11 @@ ASC change and sensor reset are distinct from station configuration/factory rese
 record is created. These operations are tested exclusively with synthetic sensors.
 
 The bundled Diagnostics client hides expert controls initially and requires an explicit
-confirmation immediately before submission, clears its password draft after transmission, correlates both IDs,
-and polls the read route until a terminal result. Accepted cleaning pauses SPS30 acquisition for the manufacturer
+confirmation immediately before submission and clears its password draft after transmission. It bounds receipt
+waiting to three seconds, checks the observer by client and station request IDs when both are available, and
+reports an unknown outcome after 15 seconds without matching evidence (plus an in-progress read). A matching
+active record continues observation until completion. The bundled client never replays maintenance on receipt
+loss. Accepted cleaning pauses SPS30 acquisition for the manufacturer
 ten-second interval and succeeds only after a fresh validated frame; ordinary metrics age naturally. The operation
 and its significant events are volatile and never enter NVS. Invalid input returns `400 invalid_request`;
 failed/missing authorization returns `401 authentication_failed`; throttling returns `429 too_many_requests`;
@@ -912,8 +915,9 @@ preserving the existing column order. A firmware without an index source leaves 
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
 `bucket_count`, `wall_time`, `series`, and `metrics`. `wall_time` is `null` while shared UTC is unavailable;
-otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `source`. This maps a monotonic
-bucket timestamp to UTC without changing bucket ownership or ordering. `metrics` fixes array identity/order
+otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `source`. The two timestamps are
+the monotonic and UTC times of the last successful synchronization. This stable anchor maps a bucket
+timestamp to UTC. Bucket ownership and ordering follow monotonic time. `metrics` fixes array identity/order
 as `{id, unit, has_samples}` descriptors, where availability covers the captured top-level range. Catalogue
 responses set `series` to `null`. A selected response sets `series.metric` to `{id, unit}` and
 `series.buckets` to same-order records containing `start_ms`, `end_ms`, and one `value`. A gap is `null`; an aggregate contains
@@ -925,7 +929,8 @@ active bucket is immutable; completed reads remain valid until their bucket is o
 starts a new epoch. This is a fixed trend export, not a general query engine.
 
 The bundled Status page does not request history until `/api/station` has a complete current model. It
-then loads the catalogue, selects the highest-ranked available metric, and requests that metric's complete
+then loads the catalogue, retrying an unavailable read while visible with delays from five to sixty
+seconds. It selects the highest-ranked available metric and requests that metric's complete
 24-hour series. A selector change cancels superseded work and requests only the newly selected series; page
 exit or hiding aborts/suspends history work, and the active series refreshes no more often than every five
 minutes. The chart menu is intentionally narrower than the route schema: it offers a capability

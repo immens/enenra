@@ -232,11 +232,11 @@ class NetworkRuntime final {
   [[nodiscard]] NetworkRuntimeResult platform_result(NetworkPlatformResult result) noexcept;
   [[nodiscard]] NetworkRuntimeResult start_profile(const StationNetworkConfiguration& profile,
                                                    bool keep_captive) noexcept;
-  [[nodiscard]] bool start_accepted_station(bool keep_captive) noexcept;
+  [[nodiscard]] bool start_accepted_station(core::MonotonicTimeMs now_ms) noexcept;
   void resume_station_start(core::MonotonicTimeMs now_ms) noexcept;
   void process_event(const NetworkPlatformEvent& event, core::MonotonicTimeMs now_ms) noexcept;
-  void fail_candidate(CandidateFailure failure, NetworkPlatformFailure platform_failure,
-                      std::uint32_t detail) noexcept;
+  void fail_candidate(core::MonotonicTimeMs now_ms, CandidateFailure failure,
+                      NetworkPlatformFailure platform_failure, std::uint32_t detail) noexcept;
   void schedule_reconnect(core::MonotonicTimeMs now_ms, NetworkPlatformFailure failure,
                           std::uint32_t detail) noexcept;
   void refresh_snapshot() noexcept;

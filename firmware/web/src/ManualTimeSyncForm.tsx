@@ -73,18 +73,18 @@ export function ManualTimeSyncForm({
   const [pending, setPending] = useState<PendingOperation>();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
-  const [nowMs, setNowMs] = useState(Date.now());
-  const snapshotReceivedAt = useRef(Date.now());
+  const [nowMs, setNowMs] = useState(performance.now());
+  const snapshotReceivedAt = useRef(performance.now());
   const refresh = useRef(onTimeChanged);
   refresh.current = onTimeChanged;
 
   useEffect(() => {
-    snapshotReceivedAt.current = Date.now();
-    setNowMs(Date.now());
+    snapshotReceivedAt.current = performance.now();
+    setNowMs(snapshotReceivedAt.current);
   }, [time]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    const timer = window.setInterval(() => setNowMs(performance.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -93,7 +93,7 @@ export function ManualTimeSyncForm({
     let stopped = false;
     let timer = 0;
     const poll = async () => {
-      if (Date.now() - pending.startedAtMs >= operationRegistrationTimeoutMs) {
+      if (performance.now() - pending.startedAtMs >= operationRegistrationTimeoutMs) {
         setPending(undefined);
         setMessage(undefined);
         setFailure('The station did not confirm the operation in time. Refresh system diagnostics.');
@@ -155,7 +155,7 @@ export function ManualTimeSyncForm({
     }
     const operation: PendingOperation = {
       clientRequestId: createClientRequestId(),
-      startedAtMs: Date.now(),
+      startedAtMs: performance.now(),
     };
     setPending(operation);
     setMessage('Submitting browser time…');

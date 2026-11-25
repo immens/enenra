@@ -184,12 +184,15 @@ export const fetchConfigurationMutationOperation = (signal?: AbortSignal) =>
     '/api/configuration-operation', undefined, signal,
   );
 
-export async function mutateConfiguration(
-  payload: ConfigurationMutationRequest,
+async function sendMutation<T>(
+  path: string,
+  payload: object,
+  MutationError: new (statusCode: number, retryAfterSeconds?: number) => Error,
   signal?: AbortSignal,
-): Promise<ConfigurationMutationAcceptedResponse> {
-  const response = await fetch('/api/config', {
-    method: 'PATCH',
+  method: 'POST' | 'PATCH' = 'POST',
+): Promise<T> {
+  const response = await fetch(path, {
+    method,
     headers: {
       'Content-Type': 'application/json',
       'X-Enenra-Request': '1',
@@ -204,12 +207,21 @@ export async function mutateConfiguration(
   if (!response.ok) {
     const retryHeader = response.headers.get('Retry-After');
     const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new ConfigurationMutationError(
+    throw new MutationError(
       response.status,
       Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
     );
   }
-  return await response.json() as ConfigurationMutationAcceptedResponse;
+  return await response.json() as T;
+}
+
+export async function mutateConfiguration(
+  payload: ConfigurationMutationRequest,
+  signal?: AbortSignal,
+): Promise<ConfigurationMutationAcceptedResponse> {
+  return sendMutation<ConfigurationMutationAcceptedResponse>(
+    '/api/config', payload, ConfigurationMutationError, signal, 'PATCH',
+  );
 }
 
 async function mutateNetworkConfiguration(
@@ -217,28 +229,9 @@ async function mutateNetworkConfiguration(
   payload: NetworkCredentialsRequest | NetworkProfileRequest,
   signal?: AbortSignal,
 ): Promise<NetworkConfigurationAcceptedResponse> {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Enenra-Request': '1',
-    },
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'same-origin',
-    signal,
-  });
-  if (!response.ok) {
-    const retryHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new NetworkConfigurationMutationError(
-      response.status,
-      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
-    );
-  }
-  return await response.json() as NetworkConfigurationAcceptedResponse;
+  return sendMutation<NetworkConfigurationAcceptedResponse>(
+    path, payload, NetworkConfigurationMutationError, signal,
+  );
 }
 
 export const mutateNetworkCredentials = (payload: NetworkCredentialsRequest, signal?: AbortSignal) =>
@@ -252,84 +245,27 @@ export async function mutateInventoryControl(
   payload: InventoryControlRequest,
   signal?: AbortSignal,
 ): Promise<InventoryControlAcceptedResponse> {
-  const response = await fetch(`/api/inventory/${command}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Enenra-Request': '1',
-    },
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'same-origin',
-    signal,
-  });
-  if (!response.ok) {
-    const retryHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new InventoryControlMutationError(
-      response.status,
-      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
-    );
-  }
-  return await response.json() as InventoryControlAcceptedResponse;
+  return sendMutation<InventoryControlAcceptedResponse>(
+    `/api/inventory/${command}`, payload, InventoryControlMutationError, signal,
+  );
 }
 
 export async function mutateMaintenance(
   payload: MaintenanceRequest,
   signal?: AbortSignal,
 ): Promise<MaintenanceAcceptedResponse> {
-  const response = await fetch('/api/maintenance/execute', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Enenra-Request': '1',
-    },
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'same-origin',
-    signal,
-  });
-  if (!response.ok) {
-    const retryHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new MaintenanceMutationError(
-      response.status,
-      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
-    );
-  }
-  return await response.json() as MaintenanceAcceptedResponse;
+  return sendMutation<MaintenanceAcceptedResponse>(
+    '/api/maintenance/execute', payload, MaintenanceMutationError, signal,
+  );
 }
 
 export async function synchronizeManualTime(
   payload: ManualTimeRequest,
   signal?: AbortSignal,
 ): Promise<ManualTimeAcceptedResponse> {
-  const response = await fetch('/api/time/synchronize', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Enenra-Request': '1',
-    },
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'same-origin',
-    signal,
-  });
-  if (!response.ok) {
-    const retryHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new ManualTimeMutationError(
-      response.status,
-      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
-    );
-  }
-  return await response.json() as ManualTimeAcceptedResponse;
+  return sendMutation<ManualTimeAcceptedResponse>(
+    '/api/time/synchronize', payload, ManualTimeMutationError, signal,
+  );
 }
 
 export async function mutateOwnerPassword(
@@ -337,26 +273,7 @@ export async function mutateOwnerPassword(
   payload: OwnerPasswordPayload,
   signal?: AbortSignal,
 ): Promise<OwnerPasswordResponse> {
-  const response = await fetch(`/api/owner-password/${transaction}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Enenra-Request': '1',
-    },
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'same-origin',
-    signal,
-  });
-  if (!response.ok) {
-    const retryHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new OwnerPasswordMutationError(
-      response.status,
-      Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
-    );
-  }
-  return await response.json() as OwnerPasswordResponse;
+  return sendMutation<OwnerPasswordResponse>(
+    `/api/owner-password/${transaction}`, payload, OwnerPasswordMutationError, signal,
+  );
 }

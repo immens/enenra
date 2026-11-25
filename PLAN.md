@@ -25,6 +25,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| AUDIT-RELIABILITY-02 | P1 | `target acceptance pending` | [Ten findings and verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md) |
+| WEB-API-RESPONSIVENESS-01 | P1 Web API | `queued: target baseline` | [Baseline and migration options](docs/audits/WEB_API_AUDIT_2026-11-25.md) |
 | BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
 | DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
@@ -57,13 +59,10 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-### BMP58X-01
+### WEB-API-RESPONSIVENESS-01
 
-Implemented `BMP58X-001`–`005` using IDF 6.0.3 I2C and the station deadline loop. The
-[component audit and results](firmware/drivers/bmp58x/README.md) cover Bosch v1.5.0, registry fit,
-shared 0x46 discovery and three transfers per sample. All 14 full-gate stages passed.
-Ordinary app flashed and verified. After enrollment the target reports fresh pressure from BMP58x and
-a successful SCD30 pressure application. Target smoke passed. Routine dependency review due December 10.
+Measure the ordinary target on LAN/captive before changing the contract. Compare first useful data,
+command feedback, socket and heap use under concurrent clients (`NET-008`, `WEB-006`, `NFR-009`).
 
 ### DISPLAY-FIXED-PAGES-01
 

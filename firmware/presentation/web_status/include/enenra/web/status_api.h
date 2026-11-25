@@ -18,7 +18,8 @@ namespace enenra::web {
 inline constexpr std::size_t kWebJsonChunkBytes = json::kChunkBytes;
 
 struct WebEntityTag {
-  std::array<char, 40> value{};
+  static constexpr std::size_t kCapacity = 152U;
+  std::array<char, kCapacity> value{};
   std::uint8_t length{};
 
   [[nodiscard]] std::string_view view() const noexcept {
@@ -74,8 +75,10 @@ enum class WebStatusApiStatus : std::uint8_t {
 };
 
 [[nodiscard]] WebEntityTag station_entity_tag(std::uint64_t generation) noexcept;
-[[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t revision,
-                                              const HistoryRequest& request) noexcept;
+[[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t boot_id,
+                                              const history::TrendHistorySnapshot& snapshot,
+                                              const HistoryRequest& request,
+                                              const time::WallClockSnapshot& wall_time) noexcept;
 [[nodiscard]] bool entity_tag_matches(std::string_view request_value,
                                       const WebEntityTag& current) noexcept;
 

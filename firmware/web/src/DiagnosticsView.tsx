@@ -180,7 +180,8 @@ const eventLabels: Record<string, string> = {
   'recovery.failed': 'Sensor recovery failed',
 };
 
-const eventAge = (now: number, timestamp: number) => {
+const eventAge = (now: number | undefined, timestamp: number) => {
+  if (now === undefined) return `boot + ${uptime(timestamp)}`;
   if (timestamp > now) return 'time unavailable';
   const seconds = Math.floor((now - timestamp) / 1000);
   if (seconds < 60) return `${seconds} s ago`;
@@ -321,7 +322,6 @@ export function DiagnosticsView({
     <AssessmentDiagnostics assessment={assessment} loading={loading} />
     {!platform && !error && <div class="d-alert d-alert-soft">Reading platform diagnostics…</div>}
 
-    {platform && <>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Ambient light · VEML7700</p>
@@ -360,9 +360,11 @@ export function DiagnosticsView({
               <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
             {(system?.subsystems.authentication.crypto_detail ?? 0) !== 0 &&
               <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
-            <div><dt>Uptime</dt><dd>{uptime(platform.uptime_ms)}</dd></div>
-            <div><dt>Reset</dt><dd>{identifierLabel(platform.platform.reset.reason)} {' '}
-              ({platform.platform.reset.code})</dd></div>
+            {platform && <>
+              <div><dt>Uptime</dt><dd>{uptime(platform.uptime_ms)}</dd></div>
+              <div><dt>Reset</dt><dd>{identifierLabel(platform.platform.reset.reason)} {' '}
+                ({platform.platform.reset.code})</dd></div>
+            </>}
           </dl>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
@@ -379,7 +381,7 @@ export function DiagnosticsView({
             <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
           </dl>
         </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+        {platform && <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Firmware</p>
           <strong>{platform.build.project} {platform.build.version}</strong>
           <dl>
@@ -388,8 +390,8 @@ export function DiagnosticsView({
             <div><dt>Board</dt><dd>{platform.build.board_profile}</dd></div>
             <div><dt>ELF SHA-256</dt><dd class="diagnostic-hash">{platform.build.app_elf_sha256}</dd></div>
           </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+        </article>}
+        {platform && <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Platform</p>
           <strong>{platform.platform.target.toUpperCase()}</strong>
           <dl>
@@ -397,7 +399,7 @@ export function DiagnosticsView({
             <div><dt>Silicon revision</dt><dd>{platform.platform.silicon_revision}</dd></div>
             <div><dt>Configured clock</dt><dd>{platform.platform.configured_cpu_mhz} MHz</dd></div>
           </dl>
-        </article>
+        </article>}
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Network</p>
           <strong class={diagnosticBadgeClass(networkStateTone(network))}>
@@ -465,7 +467,7 @@ export function DiagnosticsView({
             </dd></div>}
           </dl>
         </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+        {platform && <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Station loop</p>
           <strong>{platform.resources.station_loop.available
             ? `${platform.resources.station_loop.cycle_wall_share_percent?.toFixed(2)}% wall share`
@@ -481,10 +483,10 @@ export function DiagnosticsView({
             </>}
           </dl>}
           <small class="mt-3 block text-sm leading-snug text-base-content/60">Serialized pass wall time, not CPU utilization.</small>
-        </article>
+        </article>}
       </div>
 
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
+      {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
         {resources.map((resource) => <article class={resourceCardClass(resource.status)} key={resource.name}>
           <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
           {resource.present && <dl>
@@ -494,15 +496,15 @@ export function DiagnosticsView({
             {resource.largest !== null && <div><dt>Largest block</dt><dd>{bytes(resource.largest)}</dd></div>}
           </dl>}
         </article>)}
-      </div>
+      </div>}
 
-      <article class="d-card d-card-border flex flex-row items-center justify-between gap-6 bg-base-200 p-5 max-sm:flex-col max-sm:items-start">
+      {platform && <article class="d-card d-card-border flex flex-row items-center justify-between gap-6 bg-base-200 p-5 max-sm:flex-col max-sm:items-start">
         <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
         <div class="flex flex-wrap justify-end gap-2 max-sm:justify-start">{features(platform).map(([name, enabled]) =>
           <span class={enabled
             ? 'd-badge d-badge-soft d-badge-success d-badge-sm'
             : 'd-badge d-badge-soft d-badge-sm line-through opacity-60'} key={name}>{name}</span>)}</div>
-      </article>
+      </article>}
 
       <article class="d-card d-card-border overflow-hidden bg-base-200">
         <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
@@ -645,7 +647,7 @@ export function DiagnosticsView({
                   : ''}
                 {input.last_result.detail ? ` · ${input.last_result.detail}` : ''}</small>
               <small>{driverInputApplication(
-                input, driverInputs?.captured_ms ?? platform.uptime_ms,
+                input, driverInputs?.captured_ms ?? 0,
               )}</small>
               {input.last_applied_provenance && <small>
                 {identifierLabel(input.last_applied_provenance.producer)} · {' '}
@@ -671,11 +673,10 @@ export function DiagnosticsView({
             <div>
               <div class="flex items-baseline justify-between gap-4"><strong>
                 {eventLabels[event.event] ?? identifierLabel(event.event)}
-              </strong><time>{eventAge(platform.uptime_ms, event.timestamp_ms)}</time></div>
+              </strong><time>{eventAge(platform?.uptime_ms, event.timestamp_ms)}</time></div>
               {eventContext(event, devices) && <small>{eventContext(event, devices)}</small>}
             </div>
           </li>)}</ol>}
       </article>
-    </>}
   </section>;
 }
