@@ -71,6 +71,9 @@ pull-up/capacitance profile support that rate.
 - I2C0 uses a 100 kHz default endpoint profile; SCD30 alone retains its accepted 50 kHz endpoint profile.
   Final default timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy
   remain open in `Q-HW-005` and `Q-HW-008`.
+- BMP58x uses I2C0 at `0x46` or `0x47`. If an SHT4x module is wired to `0x46`, select `0x47` on
+  BMP58x. Bare-chip power and signal limits apply at its pins. The module address and electrical
+  configuration still need hardware verification.
 
 ### Reserved local-system bus
 

@@ -75,6 +75,7 @@ flowchart LR
         sht4x[firmware/drivers/sht4x]
         scd30[firmware/drivers/scd30]
         bosch[firmware/drivers/bme280_bmp280]
+        bmp58x[firmware/drivers/bmp58x]
         sgp30[firmware/drivers/sgp30]
         sps30[firmware/drivers/sps30]
     end
@@ -305,7 +306,9 @@ Startup persistence/discovery is separate from recurring acquisition. The statio
 accepted inventory through a narrow storage adapter. Only a genuinely absent record enters automatic
 first enrollment; a corrupt, incompatible, or failed record stops topology construction without silently
 redefining the accepted hardware. Providers are registered statically, a probe is run only for declared
-endpoints, and no runtime driver is admitted on address ACK alone.
+endpoints, and no runtime driver is admitted on address ACK alone. BMP58x and SHT4x can both probe
+`0x46`; the transport opens one handle. Discovery claims a provider on driver creation and skips
+already matched endpoints so later probes cannot overwrite an accepted driver in that batch.
 
 ```mermaid
 flowchart TD
@@ -342,7 +345,7 @@ flowchart TD
 ```
 
 The currently enabled providers are `Scd4xProvider`, `Scd30Provider`, `Sht4xProvider`,
-`Bme280Bmp280Provider`, `Sgp30Provider`, `Sgp4xProvider`, `Sps30Provider`, and `Sfa4xProvider`.
+`Bme280Bmp280Provider`, `Bmp58xProvider`, `Sgp30Provider`, `Sgp4xProvider`, `Sps30Provider`, and `Sfa4xProvider`.
 Each provider owns exactly one concrete driver object; the current profile does not support multiple
 instances of one family. SFA40 emits only canonical formaldehyde; its local RHT is device-internal
 compensation evidence. `AttentionEvaluator` consumes that independent canonical HCHO source through a fixed
@@ -922,11 +925,13 @@ classDiagram
     class Scd4xProvider
     class Scd30Provider
     class Bme280Bmp280Provider
+    class Bmp58xProvider
     class Sgp30Provider
     class Sps30Provider
     ISensorDriverProvider <|.. Scd4xProvider
     ISensorDriverProvider <|.. Scd30Provider
     ISensorDriverProvider <|.. Bme280Bmp280Provider
+    ISensorDriverProvider <|.. Bmp58xProvider
     ISensorDriverProvider <|.. Sgp30Provider
     ISensorDriverProvider <|.. Sps30Provider
 
@@ -946,11 +951,13 @@ classDiagram
     class Scd4xDriver
     class Scd30Driver
     class Bme280Bmp280Driver
+    class Bmp58xDriver
     class Sgp30Driver
     class Sps30Driver
     ISensorDriver <|.. Scd4xDriver
     ISensorDriver <|.. Scd30Driver
     ISensorDriver <|.. Bme280Bmp280Driver
+    ISensorDriver <|.. Bmp58xDriver
     ISensorDriver <|.. Sgp30Driver
     ISensorDriver <|.. Sps30Driver
 

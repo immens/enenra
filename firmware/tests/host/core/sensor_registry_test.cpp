@@ -310,4 +310,23 @@ TEST_CASE("sensor provider registry serializes probes and reports terminal failu
   CHECK_EQ(invalid_step.probe.status, OperationStatus::invalid_state);
 }
 
+TEST_CASE("A claimed driver is skipped at overlapping endpoints until the next discovery batch") {
+  constexpr ProbeEndpoint shared{0, 0x46};
+  FakeBus bus;
+  FakeProvider first(shared, FakeProbeBehavior::immediate_match);
+  FakeProvider second(shared, FakeProbeBehavior::immediate_match);
+  SensorProviderRegistry registry;
+  CHECK_EQ(registry.register_provider(first), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.register_provider(second), ProviderRegistryStatus::ok);
+  CHECK_EQ(registry.begin_probe(shared, 0).matched_provider, &first);
+  CHECK_NE(registry.create(bus), nullptr);
+  CHECK_EQ(registry.create(bus), nullptr);
+  CHECK_EQ(registry.begin_probe(shared, 1).matched_provider, &second);
+  CHECK_EQ(first.begin_count(), 1);
+  CHECK_NE(registry.create(bus), nullptr);
+  CHECK_EQ(registry.begin_probe(shared, 2).probe.state, ProbeState::no_match);
+  registry.clear_claims();
+  CHECK_EQ(registry.begin_probe(shared, 3).matched_provider, &first);
+}
+
 }  // namespace

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.137 |
+| Version | 0.138 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -273,6 +273,7 @@ canonical or derived metric
 | Sensirion SPS30 | I2C | `pm_mass_concentration_1_0`, `pm_mass_concentration_2_5`, `pm_mass_concentration_4_0`, `pm_mass_concentration_10`, `pm_number_concentration_0_5`, `pm_number_concentration_1_0`, `pm_number_concentration_2_5`, `pm_number_concentration_4_0`, `pm_number_concentration_10`, `typical_particle_size` | None in the initial profile | Supported driver |
 | Bosch BME280 | I2C | `temperature`, `relative_humidity`, `atmospheric_pressure` | None in the initial profile | Explicitly supported by the combined BME280/BMP280 component |
 | Bosch BMP280 | I2C | `temperature`, `atmospheric_pressure` | None in the initial profile | Explicitly supported by the combined BME280/BMP280 component |
+| Bosch BMP58x (BMP580/BMP581) | I2C | `temperature`, `atmospheric_pressure` | None | Common positive-ID profile under `BMP58X-001`–`005` |
 | Sensirion SGP30 | I2C | `total_volatile_organic_compounds`, `equivalent_carbon_dioxide` | Optional runtime derived `absolute_humidity` | Supported driver |
 | Sensirion SGP40 / SGP41 | I2C | `voc_index`; SGP41 additionally `nox_index` | Optional paired canonical temperature and relative humidity | Accepted family implementation |
 | Sensirion SHT4x (SHT40/SHT41/SHT43/SHT45) | I2C | `temperature`, `relative_humidity` | None in the maintained profile | Supported as one family-level source; the wire protocol does not identify the accuracy variant |
@@ -451,6 +452,16 @@ other variants passed hardware tests.
 | BOSCH-005 | Three consecutive acquisition errors shall move the driver to `degraded` and begin soft-reset/reinitialization attempts after delays of 1 second, 5 seconds, and 30 seconds. If all three attempts fail, the driver shall enter `failed` and positively re-probe the same address no more often than once every 300 seconds. A successful recovery shall reload calibration and return through `initializing`. The PoC shall not require or attempt a hardware power-cycle. |
 | BOSCH-006 | The initial BME280/BMP280 driver shall expose no maintenance operation and no driver input. Configuration writes used to establish the fixed measurement profile are runtime initialization, not persisted user settings. |
 | BOSCH-007 | Reserved after version 0.119. The former raw-unavailable trace requirement was removed when captured evidence proved that its trigger code is a valid enabled-channel conversion input under `BOSCH-003`, not a distinct unavailable state. Historical evidence remains archived; production firmware shall not retain or expose the superseded trace. |
+
+#### BMP58x operating profile
+
+| ID | Requirement |
+|---|---|
+| BMP58X-001 | One BMP58x instance on the sensor bus shall be supported at `0x46` or `0x47`. Register `0x01` must identify chip ID `0x50`. BMP580 and BMP581 share that ID and are reported as BMP58x. The fallback identity shall include family, bus, address and chip ID. A shared probe address shall not displace a previously discovered device. |
+| BMP58X-002 | Initialize with a soft reset and verify reset completion and NVM readiness before enabling pressure and temperature at x1 oversampling with default bypass filtering. Use forced conversions at a one-second cadence, bounded readiness polling, a single burst read, and scheduler deadlines. Only a fresh valid measurement ends initialization. |
+| BMP58X-003 | Publish compensated atmospheric pressure in hPa and temperature in °C. Admit 300–1250 hPa and −40–85 °C. Pressure above 1100 hPa or measured outside −5–65 °C shall retain its numeric value with `accuracy_not_guaranteed`. Report range and transport failures separately. Report read-only NVM faults through device diagnostics. |
+| BMP58X-004 | Use the common three-error recovery policy with reinitialization after 1, 5 and 30 seconds, then a 300-second identity reprobe interval. Provide no driver input or user maintenance. Sensor configuration writes shall be volatile. |
+| BMP58X-005 | Prefer BMP58x for atmospheric pressure ahead of BMP280/BME280. Existing temperature preferences remain ahead of BMP58x. The existing compensation graph shall consume eligible canonical pressure without a BMP58x-specific path. |
 
 ### 6.6 Initial SGP30 operating profile
 
@@ -633,10 +644,10 @@ an ordinary user-facing measurement:
 
 | Capability | Source preference, highest to lowest |
 |---|---|
-| `temperature` | SHT4x > BME280 > SCD30 > BMP280 > SCD4x equivalent tier (SCD40/SCD41/SCD42/SCD43) |
+| `temperature` | SHT4x > BME280 > SCD30 > BMP280 > SCD4x equivalent tier (SCD40/SCD41/SCD42/SCD43) > BMP58x |
 | `relative_humidity` | SHT4x > BME280 > SCD30 > SCD4x equivalent tier (SCD40/SCD41/SCD42/SCD43) |
 | `carbon_dioxide` | SCD30 > SCD43 > SCD41 > SCD42 > SCD40 |
-| `atmospheric_pressure` | BMP280 > BME280 |
+| `atmospheric_pressure` | BMP58x > BMP280 > BME280 |
 | `total_volatile_organic_compounds` | SGP30 |
 | `equivalent_carbon_dioxide` | SGP30 |
 | `formaldehyde` | SFA40 |
@@ -1617,6 +1628,9 @@ Optional animation under `UI-030` is limited to elements that render smoothly on
 
 Revision note (2026-11-25): version 0.137 / `DEC-203` revises `MQTT-001` and `MQTT-005`.
 Broker activity waits for valid shared UTC. The first publication carries the newest complete generation.
+
+Revision note (2026-11-25): version 0.138 / `DEC-204` adds `BMP58X-001` through `BMP58X-005`
+for the Bosch barometer, shared-address discovery and canonical pressure preference.
 
 This draft cannot be baselined until all P0 questions applicable to the current connected standalone
 iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained

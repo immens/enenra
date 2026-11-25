@@ -37,6 +37,9 @@ inline constexpr std::size_t kSourcePreferenceEntryCount =
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
     5U +
 #endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+    2U +
+#endif
 #if CONFIG_ENENRA_DRIVER_SGP30
     2U +
 #endif
@@ -82,6 +85,9 @@ inline constexpr std::array<SourcePreferenceEntry, kSourcePreferenceEntryCount> 
     {core::CapabilityId::temperature, "scd42.temperature", true},
     {core::CapabilityId::temperature, "scd43.temperature", true},
 #endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+    {core::CapabilityId::temperature, "bmp58x.temperature", false},
+#endif
 #if CONFIG_ENENRA_DRIVER_SHT4X
     {core::CapabilityId::relative_humidity, "sht4x.relative_humidity", false},
 #endif
@@ -96,6 +102,9 @@ inline constexpr std::array<SourcePreferenceEntry, kSourcePreferenceEntryCount> 
     {core::CapabilityId::relative_humidity, "scd41.relative_humidity", true},
     {core::CapabilityId::relative_humidity, "scd42.relative_humidity", true},
     {core::CapabilityId::relative_humidity, "scd43.relative_humidity", true},
+#endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+    {core::CapabilityId::atmospheric_pressure, "bmp58x.atmospheric_pressure", false},
 #endif
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
     {core::CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure", false},

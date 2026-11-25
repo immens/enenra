@@ -4,7 +4,7 @@ if(NOT CONFIG_ENENRA_OUTPUT_SSD1306)
     list(APPEND main_excluded_sources "platform/ssd1306_u8g2.cpp")
 endif()
 set(main_required_components
-    absolute_humidity display environment_summary enenra_core bme280_bmp280 rgb_status scd30 scd4x sgp30 sgp4x sfa4x sht4x sps30
+    absolute_humidity display environment_summary enenra_core bme280_bmp280 bmp58x rgb_status scd30 scd4x sgp30 sgp4x sfa4x sht4x sps30
     ssd1306_summary esp_app_format esp_driver_gpio esp_driver_i2c esp_driver_sdspi esp_driver_spi
     esp_hw_support esp_lcd_st7796 esp_lcd_touch_ft6336u esp_lvgl_port esp_psram esp_system esp_timer freertos log
     lvgl

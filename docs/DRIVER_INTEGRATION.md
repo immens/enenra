@@ -1,6 +1,6 @@
 # Sensor-driver integration contract
 
-Last updated: 2026-08-29
+Last updated: 2026-11-25
 
 [Architecture](ARCHITECTURE.md) shows how the station discovers drivers, reads sensors
 and sends compensation inputs back to them.
@@ -101,6 +101,12 @@ Instead, validation remains linear:
 Station orchestration is mandatory and owns a registry whose capacity is derived from the enabled driver
 families. Each driver gates only its own source, registration, and capacity contributions. Adding another
 family therefore requires no model-specific composition expression and cannot disable the station shell.
+
+When provider endpoints overlap, the station opens one physical transport handle for an address
+with a shared electrical profile. Each provider owns one runtime instance and is claimed when it
+creates a driver. Discovery skips claimed providers and previously matched physical endpoints until
+the next batch. Address collisions between two simultaneously wired devices still need a wiring or
+address-selection change. BMP58x and the optional SHT4x endpoint at `0x46` exercise this rule.
 
 ## Required integration points
 

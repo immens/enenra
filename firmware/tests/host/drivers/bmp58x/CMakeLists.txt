@@ -1,0 +1,4 @@
+add_executable(bmp58x_test bmp58x_driver_test.cpp)
+target_link_libraries(bmp58x_test PRIVATE bmp58x_host enenra_doctest_main)
+enenra_configure_host_target(bmp58x_test)
+add_test(NAME bmp58x_test COMMAND bmp58x_test)

@@ -88,8 +88,7 @@ class EspI2cMasterBus final {
 /// physical bus.
 class EspI2cBus final : public core::II2cBus {
  public:
-  EspI2cBus(I2cBusHardwareProfile hardware,
-            std::span<const I2cEndpointProfile, core::kSensorEndpointCapacity> profiles) noexcept;
+  EspI2cBus(I2cBusHardwareProfile hardware, std::span<const I2cEndpointProfile> profiles) noexcept;
 
   [[nodiscard]] bool initialize() noexcept;
   void shutdown() noexcept;
@@ -116,6 +115,7 @@ class EspI2cBus final : public core::II2cBus {
   I2cBusHardwareProfile hardware_{};
   EspI2cMasterBus master_;
   std::array<DeviceSlot, core::kSensorEndpointCapacity> devices_{};
+  std::size_t device_count_{};
 };
 
 }  // namespace enenra::station

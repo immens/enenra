@@ -320,6 +320,14 @@ target_include_directories(bme280_bmp280_host PUBLIC
 target_link_libraries(bme280_bmp280_host PUBLIC enenra_core_host)
 enenra_configure_host_target(bme280_bmp280_host)
 
+add_library(bmp58x_host STATIC ../../drivers/bmp58x/bmp58x/bmp58x_driver.cpp)
+target_include_directories(bmp58x_host PUBLIC
+    ../../drivers/bmp58x/bmp58x
+    ../../drivers/bmp58x/include
+)
+target_link_libraries(bmp58x_host PUBLIC enenra_core_host)
+enenra_configure_host_target(bmp58x_host)
+
 file(GLOB sgp30_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../drivers/sgp30/sgp30/*.cpp"
 )
@@ -360,6 +368,7 @@ add_subdirectory(services/weather_service)
 add_subdirectory(presentation/web_status)
 add_subdirectory(drivers/common/sensirion_i2c)
 add_subdirectory(drivers/bme280_bmp280)
+add_subdirectory(drivers/bmp58x)
 add_subdirectory(drivers/scd4x)
 add_subdirectory(drivers/sht4x)
 add_subdirectory(drivers/sfa4x)

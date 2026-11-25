@@ -73,7 +73,8 @@ constexpr std::size_t kMaximumOriginHeaderBytes = 160U;
 // Secrets, request-control state, and RTOS synchronization remain in internal SRAM. Large,
 // reproducible Web projections are cold presentation data and have an explicit PSRAM owner.
 constexpr std::size_t kMaximumInternalAdapterBytes = 28U * 1'024U;
-constexpr std::size_t kMaximumExternalSnapshotBytes = 24U * 1'024U;
+// Includes the default profile's additional BMP58x inventory and diagnostics slot.
+constexpr std::size_t kMaximumExternalSnapshotBytes = 25U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
 constexpr std::uint16_t kRouteCount = 34U;
 constexpr TickType_t kStationLockWaitTicks = 1U;

@@ -161,11 +161,10 @@ void EspI2cMasterBus::shutdown() noexcept {
   bus_ = nullptr;
 }
 
-EspI2cBus::EspI2cBus(
-    const I2cBusHardwareProfile hardware,
-    const std::span<const I2cEndpointProfile, core::kSensorEndpointCapacity> profiles) noexcept
-    : hardware_(hardware), master_(hardware) {
-  for (std::size_t index = 0; index < profiles.size(); ++index) {
+EspI2cBus::EspI2cBus(const I2cBusHardwareProfile hardware,
+                     const std::span<const I2cEndpointProfile> profiles) noexcept
+    : hardware_(hardware), master_(hardware), device_count_(profiles.size()) {
+  for (std::size_t index = 0; index < device_count_ && index < devices_.size(); ++index) {
     const I2cEndpointProfile& profile = profiles[index];
     devices_[index] = {
         .address = profile.address,
@@ -179,11 +178,11 @@ EspI2cBus::EspI2cBus(
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool EspI2cBus::initialize() noexcept {
-  if (!master_.initialize()) {
+  if (device_count_ > devices_.size() || !master_.initialize()) {
     return false;
   }
 
-  for (DeviceSlot& slot : devices_) {
+  for (DeviceSlot& slot : std::span{devices_}.first(device_count_)) {
     if (!master_.add_endpoint({.address = slot.address,
                                .scl_speed_hz = slot.scl_speed_hz,
                                .scl_wait_us = slot.scl_wait_us,
@@ -234,7 +233,10 @@ core::IoResult EspI2cBus::write_read(const std::uint8_t address,
 }
 
 const EspI2cBus::DeviceSlot* EspI2cBus::find_device(const std::uint8_t address) const noexcept {
-  for (const DeviceSlot& slot : devices_) {
+  if (device_count_ > devices_.size()) {
+    return nullptr;
+  }
+  for (const DeviceSlot& slot : std::span{devices_}.first(device_count_)) {
     if (slot.address == address) {
       return &slot;
     }

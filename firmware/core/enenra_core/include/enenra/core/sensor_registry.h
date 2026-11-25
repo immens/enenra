@@ -3,6 +3,7 @@
 /// @file
 /// @brief Fixed-capacity registry and serialized matching for sensor providers.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -41,6 +42,9 @@ class SensorProviderRegistry {
   /// are registered before the registry is sealed.
   [[nodiscard]] std::span<ISensorDriverProvider* const> providers() const noexcept;
 
+  /// Clears provider claims between discovery batches, after the previous drivers have stopped.
+  void clear_claims() noexcept { claimed_.fill(false); }
+
   /// Starts one serialized match. Candidates are attempted in registration
   /// order only when they declare the exact endpoint. A failed candidate is
   /// counted and does not prevent later candidates from matching.
@@ -51,7 +55,7 @@ class SensorProviderRegistry {
   [[nodiscard]] ProviderProbeResult step_probe(II2cBus& bus, MonotonicTimeMs now_ms) noexcept;
 
   /// Delegates creation only to the provider selected by a positive match.
-  /// The provider owns the returned driver and defines its lifetime.
+  /// The provider owns one driver. A successful create claims it for the remainder of the batch.
   [[nodiscard]] ISensorDriver* create(II2cBus& bus) noexcept;
 
  private:
@@ -62,6 +66,7 @@ class SensorProviderRegistry {
   void record_failed_provider(OperationStatus status) noexcept;
 
   BoundedVector<ISensorDriverProvider*, kSensorProviderCapacity> providers_{};
+  std::array<bool, kSensorProviderCapacity> claimed_{};
   ProbeEndpoint endpoint_{};
   std::size_t next_provider_index_{};
   ISensorDriverProvider* active_provider_{};

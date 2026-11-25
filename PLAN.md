@@ -25,9 +25,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| AUDIT-CORRECTIONS | P1 | `implemented` | [Items 3–17 and checks](docs/audits/REMEDIATION_PLAN_2026-11-25.md#verification-of-items-317). Item 2 deferred to GUI. |
-| AUDIT-WIFI-TRIAL-01 | P1 | `verified` | [Captive rollback/handover, LAN static/DHCP](docs/audits/REMEDIATION_PLAN_2026-11-25.md#target-session-on-november-25). |
-| AUDIT-DISPLAY-TOUCH-14 | P1 | `verified` | [LCD updated without touch; ordinary touch restored](docs/audits/REMEDIATION_PLAN_2026-11-25.md#target-session-on-november-25). |
+| BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
 | DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
 | DISPLAY-INTERNAL-BUFFERS-01 | P1 local UI | `measured` | Internal vs PSRAM: median 9 vs 8 FPS, render 85.5 vs 89 ms; no large acceleration |
@@ -59,20 +57,20 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
+### BMP58X-01
+
+Implemented `BMP58X-001`–`005` using IDF 6.0.3 I2C and the station deadline loop. The
+[component audit and results](firmware/drivers/bmp58x/README.md) cover Bosch v1.5.0, registry fit,
+shared 0x46 discovery and three transfers per sample. All 14 full-gate stages passed.
+Ordinary app flashed and verified. After enrollment the target reports fresh pressure from BMP58x and
+a successful SCD30 pressure application. Target smoke passed. Routine dependency review due December 10.
+
 ### DISPLAY-FIXED-PAGES-01
 
 Next layout slice: use Devices as the first overflow case. Mock up list/detail navigation at 320x480
 and check required content remains reachable with a full inventory. Apply the accepted layout to the
 remaining screens. Check optional element motion on hardware (`TEST-026`). Exact layout is `Q-UI-001`.
 Main artwork remains deferred. Buffer and CPU defaults are separate (`Q-HW-002`).
-
-### Completed display evidence
-
-- [Buffer size](docs/archive/DISPLAY_BUFFER_SIZE_2026-11-18.md): 20→48 rows, FPS 8→11 and render 89→66 ms.
-- [Internal buffers](docs/archive/DISPLAY_INTERNAL_BUFFERS_2026-11-18.md): FPS 8→9, render 89→85.5 ms; small effect.
-- [CPU](docs/archive/DISPLAY_CPU_COMPARISON_2026-11-18.md): 160→240 MHz, FPS 7→8, render 104→89 ms.
-- [160 MHz baseline](docs/archive/DISPLAY_SCROLL_PERFORMANCE_2026-11-18.md): native monitor and unchanged clocks.
-- [Live pages/navigation](docs/archive/DISPLAY_LIVE_PAGES_2026-11-17.md): owner-verified slide, full gate passed.
 
 ### FINAL-DISPLAY-UI-01 — paused packet
 

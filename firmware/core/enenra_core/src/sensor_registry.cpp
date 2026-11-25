@@ -67,15 +67,21 @@ ISensorDriver* SensorProviderRegistry::create(II2cBus& bus) noexcept {
   if (matched_provider_ == nullptr || result_.probe.state != ProbeState::matched) {
     return nullptr;
   }
-  return matched_provider_->create(bus);
+  bool& claimed = claimed_[next_provider_index_ - 1U];
+  if (claimed) {
+    return nullptr;
+  }
+  ISensorDriver* const driver = matched_provider_->create(bus);
+  claimed = driver != nullptr;
+  return driver;
 }
 
 ProviderProbeResult SensorProviderRegistry::begin_next_provider(
     const MonotonicTimeMs now_ms) noexcept {
   while (next_provider_index_ < providers_.size()) {
-    ISensorDriverProvider* const provider = providers_[next_provider_index_];
-    ++next_provider_index_;
-    if (!supports_endpoint(*provider, endpoint_)) {
+    const std::size_t index = next_provider_index_++;
+    ISensorDriverProvider* const provider = providers_[index];
+    if (claimed_[index] || !supports_endpoint(*provider, endpoint_)) {
       continue;
     }
 

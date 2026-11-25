@@ -1,0 +1,35 @@
+menu "Indoor environment BMP58x driver"
+
+    config ENENRA_DRIVER_BMP58X
+        bool "Enable the BMP580/BMP581 driver"
+        default y
+
+    config ENENRA_CAPACITY_BMP58X_PROVIDERS
+        int
+        default 1 if ENENRA_DRIVER_BMP58X
+        default 0
+
+    config ENENRA_CAPACITY_BMP58X_INSTANCES
+        int
+        default 1 if ENENRA_DRIVER_BMP58X
+        default 0
+
+    config ENENRA_CAPACITY_BMP58X_ENDPOINTS
+        int
+        default 2 if ENENRA_DRIVER_BMP58X
+        default 0
+
+    config ENENRA_CAPACITY_BMP58X_SOURCES
+        int
+        default 2 if ENENRA_DRIVER_BMP58X
+        default 0
+
+    config ENENRA_CAPACITY_BMP58X_INPUTS
+        int
+        default 0
+
+    config ENENRA_CAPACITY_BMP58X_INVENTORY_DEVICES
+        int
+        default 1
+
+endmenu

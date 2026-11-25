@@ -72,6 +72,10 @@ inline constexpr auto kScd30ProbeEndpoints =
 inline constexpr auto kBme280Bmp280ProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x76}, {kSensorLogicalBusId, 0x77}});
 #endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+inline constexpr auto kBmp58xProbeEndpoints =
+    std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x46}, {kSensorLogicalBusId, 0x47}});
+#endif
 #if CONFIG_ENENRA_DRIVER_SGP30
 inline constexpr auto kSgp30ProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x58}});
@@ -89,8 +93,15 @@ inline constexpr auto kSps30ProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x69}});
 #endif
 
-inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> kI2cEndpointProfiles{
-    {
+// The provider count includes both claims on 0x46, but the transport owns one physical handle.
+#if CONFIG_ENENRA_DRIVER_SHT4X && CONFIG_ENENRA_DRIVER_BMP58X
+inline constexpr std::size_t kSharedEndpointCount = 1U;
+#else
+inline constexpr std::size_t kSharedEndpointCount = 0U;
+#endif
+inline constexpr std::array<I2cEndpointProfile,
+                            core::kSensorEndpointCapacity - kSharedEndpointCount>
+    kI2cEndpointProfiles{{
 #if CONFIG_ENENRA_DRIVER_SHT4X
         {.address = 0x44,
          .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
@@ -98,7 +109,14 @@ inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> k
         {.address = 0x45,
          .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
          .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_BMP58X
         {.address = 0x46,
+         .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
+         .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
+#endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+        {.address = 0x47,
          .scl_speed_hz = CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
          .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
@@ -142,7 +160,6 @@ inline constexpr std::array<I2cEndpointProfile, core::kSensorEndpointCapacity> k
          .transaction_timeout_ms = kDefaultTransactionTimeoutMs},
 #endif
     }};
-static_assert(kI2cEndpointProfiles.size() == core::kSensorEndpointCapacity);
 
 inline constexpr auto kParticulateCapabilities = std::to_array<core::CapabilityId>({
     core::CapabilityId::pm_mass_concentration_1_0,

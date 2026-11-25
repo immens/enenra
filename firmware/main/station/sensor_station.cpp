@@ -63,6 +63,9 @@
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
 #include "enenra/sensors/bme280_bmp280_registration.h"
 #endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+#include "enenra/sensors/bmp58x_registration.h"
+#endif
 #if CONFIG_ENENRA_DRIVER_SCD4X
 #include "enenra/sensors/scd4x_registration.h"
 #endif
@@ -787,17 +790,12 @@ constexpr auto kEvaluatorExternalInputs = std::to_array<core::CapabilityId>({
   return true;
 }
 
-#if CONFIG_ENENRA_DRIVER_SCD4X || CONFIG_ENENRA_DRIVER_SCD30 ||                               \
-    CONFIG_ENENRA_DRIVER_BME280_BMP280 || CONFIG_ENENRA_DRIVER_SGP30 ||                       \
-    CONFIG_ENENRA_DRIVER_SHT4X || CONFIG_ENENRA_DRIVER_SPS30 || CONFIG_ENENRA_DRIVER_SGP4X || \
-    CONFIG_ENENRA_DRIVER_SFA4X
 [[nodiscard]] bool inventory_contains_family(const core::AcceptedInventory& inventory,
                                              const std::string_view family) noexcept {
   return std::ranges::any_of(
       inventory.devices.values(),
       [family](const core::InventoryDevice& item) { return item.driver_type.view() == family; });
 }
-#endif
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -811,6 +809,18 @@ constexpr auto kEvaluatorExternalInputs = std::to_array<core::CapabilityId>({
     const core::ProviderRegistryStatus status = sensors::register_scd4x_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
       ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd4x status=%u",
+               static_cast<unsigned>(status));
+      return false;
+    }
+    ++expected_provider_count;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+  if (expose_all_compiled ||
+      (accepted != nullptr && inventory_contains_family(*accepted, "bmp58x"))) {
+    const core::ProviderRegistryStatus status = sensors::register_bmp58x_provider(registry);
+    if (status != core::ProviderRegistryStatus::ok) {
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=bmp58x status=%u",
                static_cast<unsigned>(status));
       return false;
     }
@@ -1803,6 +1813,11 @@ void log_optional_not_identified(const std::string_view family,
 void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool compiled_family_available(const std::string_view family) noexcept {
+#if CONFIG_ENENRA_DRIVER_BMP58X
+  if (family == "bmp58x") {
+    return true;
+  }
+#endif
 #if CONFIG_ENENRA_DRIVER_SCD4X
   if (family == "scd4x") {
     return true;
@@ -1868,18 +1883,37 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 [[nodiscard]] bool discover_optional_family(
     StationRuntime& runtime, core::SensorProviderRegistry& registry, const std::string_view family,
     const std::span<const core::ProbeEndpoint> endpoints) noexcept {
+  if (inventory_contains_family(runtime.discovered_inventory, family)) {
+    return true;
+  }
+  auto last_status = core::OperationStatus::no_match;
   for (const core::ProbeEndpoint endpoint : endpoints) {
+    if (std::ranges::any_of(runtime.discovered_inventory.devices.values(),
+                            [endpoint](const core::InventoryDevice& device) {
+                              return device.bus_id == endpoint.bus_id &&
+                                     device.address == endpoint.address;
+                            })) {
+      continue;
+    }
     core::ISensorDriver* const driver = discover(runtime, registry, endpoint);
     if (driver != nullptr) {
-      return record_discovered(runtime, *driver);
+      if (!record_discovered(runtime, *driver)) {
+        return false;
+      }
+      if (driver->identity().driver_type == family) {
+        return true;
+      }
+    } else {
+      last_status = runtime.probe.probe.status;
     }
   }
-  log_optional_not_identified(family, runtime.probe.probe.status);
+  log_optional_not_identified(family, last_status);
   return true;
 }
 
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime,
                                              core::SensorProviderRegistry& registry) noexcept {
+  registry.clear_claims();
 #if CONFIG_ENENRA_DRIVER_SCD4X
   if (!discover_optional_family(runtime, registry, "scd4x", profile::kScd4xProbeEndpoints)) {
     return false;
@@ -1892,6 +1926,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 #endif
 #if CONFIG_ENENRA_DRIVER_SHT4X
   if (!discover_optional_family(runtime, registry, "sht4x", profile::kSht4xProbeEndpoints)) {
+    return false;
+  }
+#endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+  if (!discover_optional_family(runtime, registry, "bmp58x", profile::kBmp58xProbeEndpoints)) {
     return false;
   }
 #endif
@@ -1929,6 +1968,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 [[nodiscard]] bool discover_accepted_profile(StationRuntime& runtime,
                                              core::SensorProviderRegistry& registry,
                                              const core::AcceptedInventory& accepted) noexcept {
+  registry.clear_claims();
   for (const core::InventoryDevice& expected : accepted.devices.values()) {
     if (!compiled_family_available(expected.driver_type.view())) {
       ESP_LOGE(kStationLogTag, "event=inventory.provider_unavailable family=%.*s address=0x%02X",

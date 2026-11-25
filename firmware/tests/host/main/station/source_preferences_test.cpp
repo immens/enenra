@@ -41,7 +41,7 @@ TEST_CASE("source preference catalogue is ordered per capability") {
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 1U);
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 2U);
 #else
-  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 38U);
+  CHECK_EQ(enenra::station::profile::kSourcePreferences.size(), 40U);
   CHECK_EQ(*source_preference_rank(CapabilityId::formaldehyde, "sfa40.formaldehyde"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::voc_index, "sgp40.voc_index"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::voc_index, "sgp41.voc_index"), 0U);
@@ -57,17 +57,21 @@ TEST_CASE("source preference catalogue is ordered per capability") {
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp280.temperature"), 3U);
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd40.temperature"), 4U);
   CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "scd43.temperature"), 4U);
+  CHECK_EQ(*source_preference_rank(CapabilityId::temperature, "bmp58x.temperature"), 5U);
   CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "sht4x.relative_humidity"), 0U);
   CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "bme280.relative_humidity"),
            1U);
   CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd30.relative_humidity"), 2U);
   CHECK_EQ(*source_preference_rank(CapabilityId::relative_humidity, "scd41.relative_humidity"), 3U);
   CHECK_EQ(
-      *source_preference_rank(CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure"),
+      *source_preference_rank(CapabilityId::atmospheric_pressure, "bmp58x.atmospheric_pressure"),
       0U);
   CHECK_EQ(
-      *source_preference_rank(CapabilityId::atmospheric_pressure, "bme280.atmospheric_pressure"),
+      *source_preference_rank(CapabilityId::atmospheric_pressure, "bmp280.atmospheric_pressure"),
       1U);
+  CHECK_EQ(
+      *source_preference_rank(CapabilityId::atmospheric_pressure, "bme280.atmospheric_pressure"),
+      2U);
 #endif
 
   CHECK_FALSE(source_preference_rank(CapabilityId::temperature, "unknown.temperature").has_value());

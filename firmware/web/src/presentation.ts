@@ -84,6 +84,7 @@ const tokenLabels: Record<string, string> = {
   ap: 'AP',
   bme280: 'BME280',
   bmp280: 'BMP280',
+  bmp58x: 'BMP58x',
   co2: 'CO₂',
   crc: 'CRC',
   dhcp: 'DHCP',

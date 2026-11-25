@@ -782,6 +782,14 @@ After the broker session becomes usable, publish availability and the latest com
 its UTC publication time. Generations produced during the wait are coalesced under `MQTT-006`.
 Wi-Fi, LAN Web and the synchronization paths remain available throughout.
 
+### BMP58x barometer (`DEC-204`)
+
+Integrate the owner-connected BMP580 with the common BMP580/BMP581 register profile. Bosch assigns
+the same chip ID to both, so publish the shared BMP58x model and a stable endpoint-based identity.
+Prefer its atmospheric pressure for the existing CO2 compensation inputs. Use temperature as a
+fallback behind the existing room sources. Apply `BMP58X-001` through `005` and leave the populated-bus
+electrical acceptance under `Q-HW-005`/`Q-HW-008`.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

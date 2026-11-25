@@ -71,6 +71,9 @@ environment are managed independently from this project.
 The [VEML7700 driver](firmware/drivers/veml7700/README.md) lives outside environmental inventory and
 publishes local-system light diagnostics. Its host tests live under `firmware/tests/host/drivers/veml7700/`.
 
+The [BMP58x driver](firmware/drivers/bmp58x/README.md) covers BMP580/BMP581 pressure and temperature.
+Its host tests live under `firmware/tests/host/drivers/bmp58x/`.
+
 The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
 `firmware/tests/host/drivers/sgp4x/` and included in the target catalogue, with index-based Room-condition
 assessment and tVOC fallback. Physical acceptance remains pending; compilation is not hardware verification.

@@ -71,6 +71,7 @@ file(GLOB_RECURSE enenra_web_build_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES fal
 )
 foreach(enenra_optional_source_mapping
         "CONFIG_ENENRA_DRIVER_BME280_BMP280:drivers/bme280_bmp280"
+        "CONFIG_ENENRA_DRIVER_BMP58X:drivers/bmp58x"
         "CONFIG_ENENRA_DRIVER_SCD30:drivers/scd30"
         "CONFIG_ENENRA_DRIVER_SCD4X:drivers/scd4x"
         "CONFIG_ENENRA_DRIVER_SGP30:drivers/sgp30"
