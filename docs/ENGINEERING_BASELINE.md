@@ -436,7 +436,7 @@ measured decision, hash/license review, and the full repository gate.
   ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
   code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
   hardware profiles, wiring, and evidence. The first render-path slice uses a CPU1/priority-4 GUI task with a
-  6,144-byte internal stack, two 20-line RGB565 DMA buffers in PSRAM (38,400 bytes total), and LVGL's fixed
+  6,144-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
   65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
   renderer-state placement remain measured target work under `Q-HW-002`. The
   temporary 128x64 SSD1306-compatible development output stays a separate fixed-summary adapter.
@@ -490,8 +490,9 @@ measured decision, hash/license review, and the full repository gate.
   percentage. Each additional configured pixel adds exactly three bytes to the fixed payload and about
   30 microseconds of WS2812 wire time per update; enclosure power is expected to dominate before compute
   or storage does.
-- The local display has no general-purpose full settings page. Minimal display controls call the common
-  configuration contract from system/diagnostics or a bounded quick panel. The local Web client exposes
+- The local display is read-only for configuration (`UI-041`/`DEC-200`); display-related settings are
+  Web-owned. Separately approved maintenance/recovery operations do not imply editable settings.
+  The local Web client exposes
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.

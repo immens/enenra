@@ -708,10 +708,27 @@ linked into the disabled image.
 The mandatory `firmware/presentation/display` component owns the platform-neutral LVGL object tree under
 the concise `DisplayUi` name. The exact portrait 320 by 480 SDL workbench compiles that same source and generated
 design-token header, so it is the ordinary fast render/input fixture rather than a second UI implementation.
+`DisplayDiagnosticsUi` now shares live read-only System/Network/Devices and detail widgets with the
+simulator; synthetic values live only in `ui_simulator/diagnostics_fixture.*`. The implemented carousel
+uses native horizontal gesture events, nested Back and a 60-second native input-inactivity return to
+Status. There is no Home/bottom menu. The current implementation uses a 250 ms post-swipe slide that
+retains both trees in the fixed LVGL pool. LVGL blocks input and deletes the outgoing screen afterward. Queued publication
+coalesces during that short interval so outgoing text/chart backing stays stable. Steady state has one
+tree, and unchanged diagnostic labels/styles/visibility are not rewritten. No framebuffer or extra task
+is introduced. The next layout slice will adopt the direct fixed-screen navigation in `UI-023`/`DEC-202`.
+
+An independent profile-sized `DisplayDiagnosticsView` owns every displayed string. The GUI asks for
+updates through one atomic visibility flag. The station task projects its existing complete subsystem
+snapshots at most once per second while requested, including platform resources, and copies the value
+through a depth-one static PSRAM mailbox. Only the GUI consumes its incoming storage; retained text
+references point into that GUI-owned lifetime, never producer storage. No service is called from a
+gesture or widget callback. Startup/system health remains available without a current StationModel;
+device measurements remain unavailable in that state. Device detail shows selected canonical readings,
+not a new raw-sensor acquisition path. Main and diagnostic views retain separate copy budgets.
 `EnvironmentSummarySelector` first reduces one complete `StationSnapshot` to presentation alternatives without
 changing canonical-source selection: measured CO2 precedes eCO2, VOC Index precedes tVOC, while PM2.5/PM10, NOx,
 temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
-containing overall condition, exceptional factor/action/device-health text, four semantic cards, and at most 36
+containing overall condition, exceptional factor/action/device-health text, catalogue-derived cards, and at most 36
 existing five-minute trend points per supported series. It creates no history, threshold, or product identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
@@ -1204,7 +1221,8 @@ second sensor pipeline or a new owner of station truth:
   Eligibility precedes alternative/expected-state selection. One bounded catalogue-order collection
   feeds both renderers; neither keeps a per-metric membership list. Display group spans refer to flat
   owned arrays whose capacities derive from eligibility; queue copies contain no borrowed pointers.
-  Native LVGL flex/vertical scrolling retains readings when a group exceeds the portrait viewport.
+  The current implementation uses LVGL overflow scrolling. The fixed-screen layout in `UI-040`/`DEC-202`
+  will keep overflow readings reachable through pages or details.
   The same derived group offsets partition GUI handles without reserving the largest group in every
   card. Display trends read each recent history bucket once for all selected series; temporary mapping
   pointers stay inside that projection call and never cross the queue. Web-only artwork may declare

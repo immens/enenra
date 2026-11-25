@@ -1,8 +1,8 @@
 # Delivery plan
 
-Last updated: 2026-11-16
+Last updated: 2026-11-18
 
-Plan status: catalogue UI and behavior-preserving presentation cleanup deployed. Captive AP verification remains open.
+Plan status: fixed-screen display layout queued after native performance measurements.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -25,6 +25,13 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
+| DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
+| DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
+| DISPLAY-INTERNAL-BUFFERS-01 | P1 local UI | `measured` | Internal vs PSRAM: median 9 vs 8 FPS, render 85.5 vs 89 ms; no large acceleration |
+| DISPLAY-CPU-COMPARISON-01 | P1 local UI | `measured` | CPU 160→240 MHz: 7–8→8–9 FPS, render ~105→90 ms |
+| DISPLAY-SCROLL-PERFORMANCE-01 | P1 local UI | `measured` | Native baseline: 7–8 FPS, median render/flush 104/11 ms |
+| DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
+| DISPLAY-LIVE-PAGES-01 | P1 local UI | `deployed; owner verified` | Real data/transitions work; seven devices operational, zero errors, weather HTTP 200 |
 | SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `deployed; recovery pending` | MQTT outage and weather TLS evidence verified on ordinary image; live broker recovery remains pending |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
 | DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA/reconnect verified; AP pending` | Multicast A and Web recovered on the same boot. Verify captive AP on an unconfigured target or after local recovery is available |
@@ -49,32 +56,20 @@ and small update batches without network-dependent normal builds. The completed
 
 ## Current task transition
 
-### PRESENTATION-CLEANUP-01
+### DISPLAY-FIXED-PAGES-01
 
-Deployed and verified: one history pass, compact GUI handles, unused projection fields/masks removed.
-Full gate and byte-identical renderer checks pass; all seven devices operational, zero acquisition errors,
-weather HTTP 200 and matching image digest. Settings are preserved.
-[Scope, estimates and target evidence](docs/archive/PRESENTATION_CLEANUP_2026-11-16.md).
+Next layout slice: use Devices as the first overflow case. Mock up list/detail navigation at 320x480
+and check required content remains reachable with a full inventory. Apply the accepted layout to the
+remaining screens. Check optional element motion on hardware (`TEST-026`). Exact layout is `Q-UI-001`.
+Main artwork remains deferred. Buffer and CPU defaults are separate (`Q-HW-002`).
 
-### SERVICE-FAILURE-DIAGNOSTICS-01
+### Completed display evidence
 
-Ordinary image deployed; outage/evidence verified. Live broker recovery remains pending.
-[Packet/evidence](docs/archive/SERVICE_FAILURE_DIAGNOSTICS_2026-11-16.md).
-
-### WEATHER-CONFORMANCE-01
-
-Recheck Open-Meteo when reachable and verify same-provider outage recovery in an owner-controlled test.
-[Station startup and LAN evidence](docs/archive/STATION_EVALUATOR_INPUTS_2026-11-10.md),
-[mDNS evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md),
-[time-zone evidence](docs/audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md),
-[weather evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md).
-
-### DEPENDENCY-MDNS-PATCH-01
-
-The current image replied to multicast A queries on UDP 5353 before and after a controlled STA
-disconnect. Web returned HTTP 200 through the system resolver after reconnect on the same boot.
-Captive AP verification requires a boot without an accepted network profile or a local recovery entry point.
-[Target evidence](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md#target-acceptance).
+- [Buffer size](docs/archive/DISPLAY_BUFFER_SIZE_2026-11-18.md): 20→48 rows, FPS 8→11 and render 89→66 ms.
+- [Internal buffers](docs/archive/DISPLAY_INTERNAL_BUFFERS_2026-11-18.md): FPS 8→9, render 89→85.5 ms; small effect.
+- [CPU](docs/archive/DISPLAY_CPU_COMPARISON_2026-11-18.md): 160→240 MHz, FPS 7→8, render 104→89 ms.
+- [160 MHz baseline](docs/archive/DISPLAY_SCROLL_PERFORMANCE_2026-11-18.md): native monitor and unchanged clocks.
+- [Live pages/navigation](docs/archive/DISPLAY_LIVE_PAGES_2026-11-17.md): owner-verified slide, full gate passed.
 
 ### FINAL-DISPLAY-UI-01 — paused packet
 
@@ -87,11 +82,6 @@ Requirements: HW-010 through HW-015; REC-001, REC-002; DIAG-002, DIAG-004; TEST-
 
 Blocked by `Q-HW-005` and `Q-HW-008`; the eventual task owns the final timing, pull-up, recovery, and
 populated-bus evidence contract.
-
-## Completion rule
-
-A coding task is complete only when implementation, tests, requirement links, affected documentation,
-and `STATUS.md` agree. Passing compilation alone is insufficient. Unapproved assumptions remain blockers.
 
 ## Task packet template
 

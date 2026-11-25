@@ -1643,6 +1643,28 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   return true;
 }
 
+EXT_RAM_BSS_ATTR core::PlatformDiagnosticsSnapshot display_platform_snapshot;
+
+void publish_display_diagnostics(StationRuntime& runtime,
+                                 const core::MonotonicTimeMs now_ms) noexcept {
+  if (!runtime.display.diagnostics_due(now_ms) ||
+      !platform::capture_platform_diagnostics(CONFIG_ESP_MAIN_TASK_STACK_SIZE,
+                                              display_platform_snapshot)) {
+    return;
+  }
+  display_platform_snapshot.station_loop = runtime.station_loop_diagnostics.snapshot();
+  const auto network = runtime.network_runtime.diagnostics();
+  const auto time = runtime.wall_clock.snapshot(now_ms);
+  runtime.display.publish_diagnostics(runtime.station_model.current(), now_ms,
+                                      {.system = runtime.system_health,
+                                       .network = network,
+                                       .time = time,
+                                       .weather = runtime.weather_snapshot,
+                                       .mqtt = runtime.mqtt_telemetry.diagnostics(),
+                                       .platform = display_platform_snapshot,
+                                       .web_running = web::status_server_running()});
+}
+
 void observe_station_loop(StationRuntime& runtime,
                           const core::MonotonicTimeMs scheduled_deadline_ms,
                           const std::uint64_t cycle_started_us,
@@ -3036,6 +3058,7 @@ void run_sensor_station() noexcept {
       const core::MonotonicTimeMs service_ms = monotonic_ms();
       service_configuration_mutation(runtime);
       service_network(runtime, service_ms);
+      publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
       runtime.rgb_output.service(service_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -3052,6 +3075,7 @@ void run_sensor_station() noexcept {
     core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
     service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
+    publish_display_diagnostics(runtime, now_ms);
     service_inventory_control_request(runtime, now_ms);
     service_maintenance_request(runtime, now_ms);
     service_ambient_light(runtime, now_ms);

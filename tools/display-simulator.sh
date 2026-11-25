@@ -7,10 +7,13 @@ readonly simulator_root="${project_root}/firmware/ui_simulator"
 readonly build_directory="${project_root}/build-display-simulator"
 readonly lvgl_source="${project_root}/firmware/managed_components/lvgl__lvgl"
 action="${1:-build}"
+if [[ $# -gt 0 ]]; then
+    shift
+fi
 
-if [[ $# -gt 1 ]] ||
+if { [[ "${action}" == build || "${action}" == clean ]] && [[ $# -gt 0 ]]; } ||
     [[ "${action}" != build && "${action}" != run && "${action}" != capture && "${action}" != clean ]]; then
-    echo "Usage: ./tools/display-simulator.sh [build|run|capture|clean]" >&2
+    echo "Usage: ./tools/display-simulator.sh [build|run|capture|clean] [simulator arguments for run/capture]" >&2
     exit 2
 fi
 
@@ -55,10 +58,10 @@ run_logged configure cmake -S "${simulator_root}" -B "${build_directory}" \
 run_logged build cmake --build "${build_directory}" --parallel
 
 if [[ "${action}" == run ]]; then
-    exec "${build_directory}/enenra-display-simulator"
+    exec "${build_directory}/enenra-display-simulator" "$@"
 fi
 if [[ "${action}" == capture ]]; then
     readonly screenshot="${build_directory}/enenra-display-simulator.bmp"
-    "${build_directory}/enenra-display-simulator" --screenshot "${screenshot}"
+    "${build_directory}/enenra-display-simulator" --screenshot "${screenshot}" "$@"
     echo "Display simulator capture written to ${screenshot}."
 fi

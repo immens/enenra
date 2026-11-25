@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS "display/display_main_projector.cpp" "display/display_ui.cpp"
+    SRC_DIRS "display"
     INCLUDE_DIRS "include"
-    REQUIRES environment_summary lvgl trend_history
+    REQUIRES environment_summary lvgl trend_history network_service system_time weather_service mqtt_telemetry
 )
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

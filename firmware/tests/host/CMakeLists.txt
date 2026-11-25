@@ -63,16 +63,8 @@ add_library(enenra_core_host STATIC ${enenra_core_sources})
 target_include_directories(enenra_core_host PUBLIC
     ../../core/enenra_core/include
 )
-target_compile_definitions(enenra_core_host PUBLIC
-    ENENRA_PROFILE_SENSOR_PROVIDER_COUNT=8
-    ENENRA_PROFILE_SENSOR_DRIVER_COUNT=8
-    ENENRA_PROFILE_SENSOR_ENDPOINT_COUNT=11
-    ENENRA_PROFILE_SENSOR_SOURCE_COUNT=26
-    ENENRA_PROFILE_DRIVER_INPUT_COUNT=5
-    ENENRA_PROFILE_ACCEPTED_INVENTORY_COUNT=8
-    ENENRA_PROFILE_CONFIGURATION_SETTING_COUNT=21
-    ENENRA_PROFILE_CONFIGURATION_VALUE_BYTE_COUNT=2387
-)
+include("${CMAKE_CURRENT_LIST_DIR}/profile.cmake")
+enenra_set_host_profile(enenra_core_host)
 enenra_configure_host_target(enenra_core_host)
 
 file(GLOB absolute_humidity_sources CONFIGURE_DEPENDS
@@ -142,6 +134,7 @@ enenra_configure_host_target(environment_summary_host)
 
 add_library(display_main_host STATIC
     ../../presentation/display/display/display_main_projector.cpp
+    ../../presentation/display/display/display_diagnostics_projector.cpp
 )
 target_include_directories(display_main_host PUBLIC
     ../../presentation/display/include
@@ -150,6 +143,7 @@ target_link_libraries(display_main_host PUBLIC
     enenra_core_host
     environment_summary_host
     trend_history_host
+    network_service_host system_time_host weather_service_host mqtt_telemetry_host
 )
 enenra_configure_host_target(display_main_host)
 

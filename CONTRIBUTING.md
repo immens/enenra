@@ -135,6 +135,15 @@ It requires CMake, `pkg-config`, and SDL2 (`brew install sdl2 pkgconf` on macOS 
 ./tools/display-simulator.sh clean
 ```
 
+The shared production display UI can use synthetic diagnostic data for navigation/layout checks:
+
+```sh
+./tools/display-simulator.sh run --prototype
+./tools/display-simulator.sh capture --prototype --page network
+```
+
+See the [prototype guide](firmware/ui_simulator/README.md) for pages, example failure states and limits.
+
 `capture` writes an inspection BMP below the ignored simulator build directory. Use the simulator
 to test layout and input. Verify color, clipping, touch mapping,
 flush behavior, resource placement and readability on the physical panel.

@@ -4,11 +4,13 @@
 /// @brief LVGL target adapter for the selected Waveshare 29318 module.
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 #include "driver/i2c_master.h"
 #include "enenra/core/station_model.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/presentation/display_diagnostics_projector.h"
 #include "enenra/presentation/display_main_view.h"
 #include "enenra/presentation/display_ui.h"
 #include "esp_lcd_panel_io.h"
@@ -26,6 +28,10 @@ class Waveshare29318Display final {
   [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                const history::TrendHistoryService* history) noexcept;
+  /// Station-task-only request check; the GUI requests low-rate snapshots only while visible.
+  [[nodiscard]] bool diagnostics_due(core::MonotonicTimeMs now_ms) const noexcept;
+  void publish_diagnostics(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
+                           const presentation::DisplayDiagnosticsSources& sources) noexcept;
 
  private:
   [[nodiscard]] bool initialize_lcd() noexcept;
@@ -44,6 +50,10 @@ class Waveshare29318Display final {
   lv_indev_t* touch_input_{};
   QueueHandle_t update_queue_{};
   StaticQueue_t update_queue_control_{};
+  QueueHandle_t diagnostics_queue_{};
+  StaticQueue_t diagnostics_queue_control_{};
+  std::atomic_bool diagnostics_requested_;
+  core::MonotonicTimeMs next_diagnostics_ms_{};
   alignas(alignof(presentation::DisplayMainView))
       std::array<std::uint8_t, sizeof(presentation::DisplayMainView)> update_queue_storage_{};
   presentation::DisplayUi ui_{};

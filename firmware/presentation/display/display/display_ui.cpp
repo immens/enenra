@@ -76,16 +76,22 @@ bool DisplayUi::create(lv_display_t* const display, const DisplayMainView& initi
   }
 
   lv_display_set_default(display);
+  display_ = display;
 
-  screen_ = lv_obj_create(nullptr);
+  screen_ = create_root();
   if (screen_ == nullptr) {
     return false;
   }
-  make_plain(screen_);
-  lv_obj_set_style_bg_color(screen_, color(ui::tokens::kCanvas), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(screen_, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_remove_flag(screen_, LV_OBJ_FLAG_SCROLLABLE);
+  if (!create_main()) {
+    return false;
+  }
+  create_position_cue();
+  lv_screen_load(screen_);
+  update(initial_view);
+  return true;
+}
 
+bool DisplayUi::create_main() noexcept {
   overall_ = lv_label_create(screen_);
   factor_ = lv_label_create(screen_);
   action_ = lv_label_create(screen_);
@@ -122,7 +128,7 @@ bool DisplayUi::create(lv_display_t* const display, const DisplayMainView& initi
   }
   make_plain(content_);
   lv_obj_set_pos(content_, 0, 110);
-  lv_obj_set_size(content_, 320, 370);
+  lv_obj_set_size(content_, 320, 354);
   lv_obj_set_style_bg_opa(content_, LV_OPA_TRANSP, LV_PART_MAIN);
   lv_obj_set_style_pad_all(content_, 8, LV_PART_MAIN);
   lv_obj_set_style_pad_row(content_, 5, LV_PART_MAIN);
@@ -142,9 +148,112 @@ bool DisplayUi::create(lv_display_t* const display, const DisplayMainView& initi
     }
   }
 
-  lv_screen_load(screen_);
-  update(initial_view);
   return true;
+}
+
+lv_obj_t* DisplayUi::create_root() noexcept {
+  lv_obj_t* root = lv_obj_create(nullptr);
+  if (root == nullptr) {
+    return nullptr;
+  }
+  make_plain(root);
+  lv_obj_set_style_bg_color(root, color(ui::tokens::kCanvas), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(root, on_gesture, LV_EVENT_GESTURE, this);
+  lv_obj_add_event_cb(root, on_loaded, LV_EVENT_SCREEN_LOADED, this);
+  return root;
+}
+
+void DisplayUi::create_position_cue() noexcept {
+  constexpr std::array<const char*, 4> positions{"*  .  .  .", ".  *  .  .", ".  .  *  .",
+                                                 ".  .  .  *"};
+  lv_obj_t* cue = lv_label_create(screen_);
+  lv_label_set_text(cue, positions[static_cast<std::size_t>(page_)]);
+  configure_label(cue, color(ui::tokens::kMuted), &lv_font_montserrat_14);
+  lv_obj_align(cue, LV_ALIGN_BOTTOM_MID, 0, 0);
+}
+
+void DisplayUi::show_page(const DisplayPage page) noexcept {
+  if (screen_ == nullptr || transitioning_) {
+    return;
+  }
+  lv_obj_clean(screen_);
+  populate_page(page);
+}
+
+void DisplayUi::populate_page(const DisplayPage page) noexcept {
+  cards_.fill({});
+  metric_objects_.fill({});
+  if (page_ == DisplayPage::status) {
+    diagnostics_view_ = nullptr;
+  }
+  page_ = page;
+  if (page == DisplayPage::status) {
+    if (!create_main()) {
+      return;
+    }
+    update(view_);
+  } else {
+    diagnostics_.create(screen_, page, diagnostics_view_);
+  }
+  create_position_cue();
+}
+
+void DisplayUi::slide_to(const DisplayPage page, const bool forward) noexcept {
+  if (transitioning_) {
+    return;
+  }
+  lv_obj_t* next = create_root();
+  if (next == nullptr) {
+    return;
+  }
+  screen_ = next;
+  populate_page(page);
+  transitioning_ = true;
+  lv_screen_load_anim(screen_,
+                      forward ? LV_SCREEN_LOAD_ANIM_MOVE_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
+                      250U, 0U, true);
+}
+
+void DisplayUi::on_loaded(lv_event_t* event) noexcept {
+  static_cast<DisplayUi*>(lv_event_get_user_data(event))->transitioning_ = false;
+}
+
+void DisplayUi::on_gesture(lv_event_t* event) noexcept {
+  auto& self = *static_cast<DisplayUi*>(lv_event_get_user_data(event));
+  if (self.transitioning_ || (self.diagnostics_active() && self.diagnostics_.details_open())) {
+    return;
+  }
+  lv_indev_t* input = lv_indev_active();
+  if (input == nullptr) {
+    return;
+  }
+  const auto direction = lv_indev_get_gesture_dir(input);
+  if (direction != LV_DIR_LEFT && direction != LV_DIR_RIGHT) {
+    return;
+  }
+  lv_indev_wait_release(input);
+  const auto index = static_cast<unsigned>(self.page_);
+  self.slide_to(static_cast<DisplayPage>((index + (direction == LV_DIR_LEFT ? 1U : 3U)) % 4U),
+                direction == LV_DIR_LEFT);
+}
+
+void DisplayUi::update_diagnostics(const DisplayDiagnosticsView& view) noexcept {
+  if (transitioning_) {
+    return;
+  }
+  diagnostics_view_ = &view;
+  if (diagnostics_active()) {
+    diagnostics_.update(view);
+  }
+}
+
+void DisplayUi::service() noexcept {
+  if (!transitioning_ && diagnostics_active() &&
+      lv_display_get_inactive_time(display_) >= 60'000U) {
+    show_page(DisplayPage::status);
+  }
 }
 
 bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noexcept {
@@ -237,10 +346,13 @@ std::span<DisplayUi::MetricObjects> DisplayUi::metric_objects(const MetricGroup 
 }
 
 void DisplayUi::update(const DisplayMainView& view) noexcept {
-  if (screen_ == nullptr) {
+  if (screen_ == nullptr || transitioning_) {
     return;
   }
   view_ = view;
+  if (diagnostics_active()) {
+    return;
+  }
   lv_label_set_text_static(overall_, view_.overall.data());
   lv_label_set_text_static(factor_, view_.factor.data());
   lv_label_set_text_static(action_, view_.action.data());

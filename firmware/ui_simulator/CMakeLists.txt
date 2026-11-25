@@ -39,7 +39,9 @@ add_custom_command(
 
 add_executable(enenra-display-simulator
     "main.cpp"
+    "diagnostics_fixture.cpp"
     "${project_root}/firmware/presentation/display/display/display_ui.cpp"
+    "${project_root}/firmware/presentation/display/display/display_diagnostics_ui.cpp"
     "${token_header}"
 )
 target_include_directories(enenra-display-simulator PRIVATE
@@ -49,6 +51,8 @@ target_include_directories(enenra-display-simulator PRIVATE
     "${token_output}/include"
 )
 target_link_libraries(enenra-display-simulator PRIVATE lvgl PkgConfig::SDL2)
+include("${project_root}/firmware/tests/host/profile.cmake")
+enenra_set_host_profile(enenra-display-simulator)
 include("${project_root}/firmware/presentation/icons/icons.cmake")
 enenra_add_icons(enenra-display-simulator)
 target_compile_options(enenra-display-simulator PRIVATE

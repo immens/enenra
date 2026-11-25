@@ -735,6 +735,44 @@ Web uses stock responsive cards and maps group names explicitly. Existing hardwa
 quality, assessment and history contracts remain separate. No migration, user setting or new framework
 is needed; this supersedes only the fixed memberships in `DEC-185`/`DEC-197`.
 
+### Read-only display and navigation prototype (`DEC-200`)
+
+The owner defers main-screen composition and requests a navigable mock-up of the other local pages.
+`UI-041` makes settings Web-owned: no network, brightness, night-mode or other configuration forms on
+the physical display. Factory reset remains the existing physical procedure; no display reset is added.
+Read-only system/network/device context can be designed now. Existing separately approved operational
+contracts are not expanded by a prototype. Native LVGL horizontal swipes may duplicate visible buttons;
+there is no custom gesture recognizer or gesture-only navigation. Initial fixtures are simulator-only
+and synthetic, with no target flash, live service calls, real credentials or configuration writes.
+
+### Circular read-only display navigation (`DEC-201`)
+
+The owner replaces Home and bottom navigation menus with a circular root carousel: Status, System,
+Network, Devices, then Status again; reverse swipes traverse the same circle in reverse. Use native
+LVGL gesture events and stock widgets, with a compact non-interactive position cue. Nested details keep
+a visible Back route rather than joining the root circle. Read-only views return to Status after the
+existing 60-second inactivity interval. Only actual input renews activity; background model publication
+does not. Settings/reset/action scope remains unchanged. Reuse existing complete subsystem snapshots,
+fixed latest-only value ownership and the existing GUI task; do not add a recognizer or polling task.
+
+After confirming live data/input on the panel, the owner selects a short slide after gesture recognition,
+not finger-following dragging. Use native screen-load animation and automatic old-screen deletion;
+temporary two-tree peak must stay within the existing fixed LVGL pool. Freeze/coalesce publication
+application during the bounded slide. Suppress unchanged diagnostic text/style/visibility writes to
+avoid needless layout/invalidations. Keep SPI 40 MHz for this comparison; clock experiments are separate.
+
+### Fixed screens on the physical display (`DEC-202`)
+
+The owner found scrolling noticeably better with larger buffers and chose to design the physical UI
+around screens that fit the viewport. In the [20- versus 48-row comparison](archive/DISPLAY_BUFFER_SIZE_2026-11-18.md),
+median refresh rate during manual scrolling rose from 8 to 11 FPS. Use direct screen changes and keep
+root swipes as discrete navigation. Split long device lists into pages or details and keep every required
+reading or diagnostic reachable. Small elements may animate if the effect is smooth on the physical panel.
+
+`UI-023` and `UI-040` supersede the earlier slide and overflow scrolling in `DEC-201` and `DEC-199`.
+Exact page grouping and controls remain under `Q-UI-001`. `TEST-026` covers overflow and any optional
+element animation. The current firmware demonstrates the previous interaction and is the comparison baseline.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

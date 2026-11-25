@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "SDL2/SDL.h"
+#include "diagnostics_fixture.h"
 #include "enenra/presentation/display_ui.h"
 #include "lvgl.h"
 #include "src/drivers/sdl/lv_sdl_mouse.h"
@@ -27,7 +28,10 @@ constexpr std::uint32_t kMaximumDelayMs = 16;
 
 struct Arguments {
   std::string_view scenario{"valid"};
+  std::string_view page{"system"};
   const char* screenshot{};
+  bool prototype{};
+  bool smoke{};
   bool valid{true};
 };
 
@@ -185,9 +189,22 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
       result.scenario = values[++index];
     } else if (argument == "--screenshot" && index + 1 < count) {
       result.screenshot = values[++index];
+    } else if (argument == "--prototype") {
+      result.prototype = true;
+    } else if (argument == "--page" && index + 1 < count) {
+      result.page = values[++index];
+    } else if (argument == "--smoke") {
+      result.smoke = true;
     } else {
       result.valid = false;
     }
+  }
+  if (result.prototype) {
+    constexpr std::array<std::string_view, 10> scenarios{
+        "valid",    "reconnecting",          "unconfigured", "captive",       "connecting",
+        "handover", "authentication-failed", "device-fault", "storage-fault", "starting"};
+    result.valid = result.valid && std::find(scenarios.begin(), scenarios.end(), result.scenario) !=
+                                       scenarios.end();
   }
   return result;
 }
@@ -197,6 +214,10 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
 int main(const int argument_count, char** const arguments) {
   const Arguments options = parse_arguments(argument_count, arguments);
   if (!options.valid) {
+    std::fputs(
+        "Usage: enenra-display-simulator [--prototype] [--scenario NAME] [--page NAME] "
+        "[--smoke] [--screenshot FILE.bmp]\n",
+        stderr);
     return 2;
   }
 
@@ -217,8 +238,20 @@ int main(const int argument_count, char** const arguments) {
   lv_mem_monitor_t before_ui{};
   lv_mem_monitor(&before_ui);
   enenra::presentation::DisplayUi ui{};
+  enenra::presentation::DisplayDiagnosticsView diagnostics{};
   if (!ui.create(display, view)) {
     return 1;
+  }
+  if (options.prototype) {
+    lv_sdl_window_set_title(display, "Enenra read-only prototype | SYNTHETIC DATA | 320 x 480");
+    enenra::simulator::diagnostics_fixture(options.scenario, diagnostics);
+    if (options.smoke && !enenra::simulator::verify_navigation(ui, diagnostics, display)) {
+      return 1;
+    }
+    if (!enenra::simulator::show_fixture_page(ui, diagnostics, options.page)) {
+      std::fputs("Unknown prototype page.\n", stderr);
+      return 2;
+    }
   }
 
   lv_mem_monitor_t after_ui{};
@@ -227,7 +260,7 @@ int main(const int argument_count, char** const arguments) {
               before_ui.free_size - after_ui.free_size, after_ui.total_size - after_ui.free_size,
               sizeof(view));
   if (options.screenshot != nullptr) {
-    if (options.scenario == "overflow") {
+    if (!options.prototype && options.scenario == "overflow") {
       // Exercise the native LVGL scroll path offscreen, without a test seam in DisplayUi.
       lv_obj_t* const screen = lv_screen_active();
       lv_obj_update_layout(screen);
@@ -271,8 +304,12 @@ int main(const int argument_count, char** const arguments) {
     SDL_FreeSurface(surface);
     return 0;
   }
+  if (options.smoke) {
+    return options.prototype ? 0 : 2;
+  }
 
   while (true) {
+    ui.service();
     const std::uint32_t delay_ms = std::clamp(lv_timer_handler(), kMinimumDelayMs, kMaximumDelayMs);
     lv_delay_ms(delay_ms);
   }

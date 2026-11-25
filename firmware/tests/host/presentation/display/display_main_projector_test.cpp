@@ -4,6 +4,97 @@
 
 #include <string_view>
 
+#include "enenra/presentation/display_diagnostics_projector.h"
+
+namespace {
+struct DiagnosticsFixture {
+  enenra::core::SystemHealthSnapshot system{};
+  enenra::network::NetworkDiagnosticsSnapshot network{};
+  enenra::time::WallClockSnapshot time{};
+  enenra::weather::WeatherSnapshot weather{};
+  enenra::mqtt::PublisherDiagnostics mqtt{};
+  enenra::core::PlatformDiagnosticsSnapshot platform{};
+  enenra::presentation::DisplayDiagnosticsView output{};
+
+  void project(const enenra::core::StationSnapshot* model = nullptr) {
+    enenra::presentation::DisplayDiagnosticsProjector::project(
+        model, 2'000U, {system, network, time, weather, mqtt, platform, true}, output);
+  }
+};
+}  // namespace
+
+TEST_CASE("display diagnostics remain usable during blocked startup without current readings") {
+  DiagnosticsFixture fixture{};
+  fixture.system.project_storage.status = enenra::core::SystemSubsystemStatus::failed;
+  fixture.network.station_configured = true;
+  fixture.network.runtime.station_state = enenra::network::NetworkStationState::connected;
+  fixture.network.station_ipv4 = {enenra::network::Ipv4Address::from_octets(192, 0, 2, 24), true};
+  CHECK(fixture.network.accepted_ssid.assign("Example Wi-Fi"));
+  CHECK(fixture.network.device_names.mdns_name.assign("enenra-123456.local"));
+  fixture.project();
+  CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Connected");
+  CHECK_EQ(std::string_view{fixture.output.address.data()}, "192.0.2.24");
+  CHECK_EQ(std::string_view{fixture.output.clock.data()}, "Not synchronized");
+  CHECK(std::string_view{fixture.output.description.data()}.find("storage") !=
+        std::string_view::npos);
+  CHECK_EQ(fixture.output.device_count, 0U);
+}
+
+TEST_CASE(
+    "display network projection withdraws an old IP and separates provisioning from a trial") {
+  DiagnosticsFixture fixture{};
+  fixture.network.station_configured = true;
+  fixture.network.runtime.station_state = enenra::network::NetworkStationState::reconnect_wait;
+  fixture.network.runtime.last_failure =
+      enenra::network::NetworkPlatformFailure::authentication_rejected;
+  fixture.network.station_ipv4 = {enenra::network::Ipv4Address::from_octets(192, 0, 2, 24), true};
+  fixture.project();
+  CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Reconnecting");
+  CHECK_EQ(std::string_view{fixture.output.address.data()}, "Not available");
+  fixture.network.candidate_active = true;
+  fixture.project();
+  CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Testing connection");
+  fixture.network = {};
+  fixture.network.captive_access_active = true;
+  fixture.project();
+  CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Local access");
+}
+
+TEST_CASE(
+    "display diagnostic readings retain units and limited accuracy without showing stale numbers") {
+  DiagnosticsFixture fixture{};
+  enenra::core::StationSnapshot model{};
+  enenra::core::StationDeviceSnapshot device{};
+  device.identity.model = "SPS30";
+  device.identity.instance_id = 1U;
+  device.health.state = enenra::core::DriverState::operational;
+  CHECK(model.devices.push_back(device));
+  enenra::core::Metric metric{};
+  metric.capability = enenra::core::CapabilityId::pm_mass_concentration_2_5;
+  metric.value = enenra::core::MetricValue::from_float(1200.0F);
+  metric.provenance.source_instance_id = 1U;
+  metric.has_value = true;
+  metric.quality = enenra::core::MetricQuality::degraded;
+  metric.reason = enenra::core::QualityReason::accuracy_not_guaranteed;
+  CHECK(model.canonical_metrics.push_back(metric));
+  fixture.project(&model);
+  const std::string_view readings{fixture.output.devices[0].readings.data()};
+  CHECK(readings.find("PM2.5: 1200.0 ug/m3") != std::string_view::npos);
+  CHECK(readings.find("Accuracy not guaranteed") != std::string_view::npos);
+  model.canonical_metrics.clear();
+  metric.quality = enenra::core::MetricQuality::stale;
+  metric.reason = enenra::core::QualityReason::none;
+  CHECK(model.canonical_metrics.push_back(metric));
+  fixture.project(&model);
+  CHECK(std::string_view{fixture.output.devices[0].readings.data()}.find("1200") ==
+        std::string_view::npos);
+  CHECK(std::string_view{fixture.output.devices[0].readings.data()}.find("unavailable") !=
+        std::string_view::npos);
+  fixture.project();
+  CHECK_EQ(fixture.output.device_count, 0U);
+  CHECK_EQ(fixture.output.devices[0].model[0], '\0');
+}
+
 namespace {
 
 using enenra::core::ActionId;

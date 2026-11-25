@@ -5,6 +5,7 @@
 
 #include <array>
 
+#include "enenra/presentation/display_diagnostics_ui.h"
 #include "enenra/presentation/display_main_view.h"
 #include "lvgl.h"
 
@@ -15,6 +16,15 @@ class DisplayUi final {
  public:
   [[nodiscard]] bool create(lv_display_t* display, const DisplayMainView& initial_view) noexcept;
   void update(const DisplayMainView& view) noexcept;
+  /// GUI-owned snapshot must retain a stable address/lifetime; never pass producer-task storage.
+  void update_diagnostics(const DisplayDiagnosticsView& view) noexcept;
+  /// GUI-context navigation; rebuilds only the selected tree in the fixed LVGL pool.
+  void show_page(DisplayPage page) noexcept;
+  /// Uses the native display input clock from the existing GUI service cadence.
+  void service() noexcept;
+  [[nodiscard]] DisplayPage page() const noexcept { return page_; }
+  [[nodiscard]] bool diagnostics_active() const noexcept { return page_ != DisplayPage::status; }
+  [[nodiscard]] bool transition_active() const noexcept { return transitioning_; }
 
  private:
   struct CardObjects {
@@ -39,6 +49,13 @@ class DisplayUi final {
   };
 
   [[nodiscard]] bool create_card(lv_obj_t* screen, std::size_t index) noexcept;
+  [[nodiscard]] bool create_main() noexcept;
+  [[nodiscard]] lv_obj_t* create_root() noexcept;
+  void populate_page(DisplayPage page) noexcept;
+  void slide_to(DisplayPage page, bool forward) noexcept;
+  static void on_loaded(lv_event_t* event) noexcept;
+  static void on_gesture(lv_event_t* event) noexcept;
+  void create_position_cue() noexcept;
   [[nodiscard]] std::span<MetricObjects> metric_objects(MetricGroup group) noexcept;
   void update_card(std::size_t index) noexcept;
   static void update_card_trends(CardObjects& objects, std::span<MetricObjects> metric_objects,
@@ -49,6 +66,11 @@ class DisplayUi final {
                                  MetricLayout layout) noexcept;
 
   lv_obj_t* screen_{};
+  lv_display_t* display_{};
+  DisplayPage page_{DisplayPage::status};
+  bool transitioning_{};
+  DisplayDiagnosticsUi diagnostics_{};
+  const DisplayDiagnosticsView* diagnostics_view_{};
   lv_obj_t* overall_{};
   lv_obj_t* factor_{};
   lv_obj_t* action_{};

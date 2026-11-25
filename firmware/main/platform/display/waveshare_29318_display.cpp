@@ -89,6 +89,13 @@ struct DisplayProjectionStorage {
 };
 
 EXT_RAM_BSS_ATTR DisplayProjectionStorage g_display_projection_storage;
+struct DisplayDiagnosticsStorage {
+  presentation::DisplayDiagnosticsView outgoing{};
+  presentation::DisplayDiagnosticsView incoming{};
+  alignas(alignof(presentation::DisplayDiagnosticsView))
+      std::array<std::uint8_t, sizeof(presentation::DisplayDiagnosticsView)> queue{};
+};
+EXT_RAM_BSS_ATTR DisplayDiagnosticsStorage g_display_diagnostics_storage;
 static_assert(sizeof(presentation::DisplayMainView) <= 2'048U,
               "Primary display view unexpectedly exceeded its bounded copy budget");
 
@@ -138,6 +145,12 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
     ESP_LOGE(kLogTag, "event=display.update_queue_creation_failed");
     return false;
   }
+  diagnostics_queue_ =
+      xQueueCreateStatic(1U, sizeof(presentation::DisplayDiagnosticsView),
+                         g_display_diagnostics_storage.queue.data(), &diagnostics_queue_control_);
+  if (diagnostics_queue_ == nullptr) {
+    return false;
+  }
 
   const bool lcd_ready = initialize_lcd();
   const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus);
@@ -179,6 +192,23 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
   if (xQueueOverwrite(update_queue_, &g_display_projection_storage.outgoing) != pdPASS) {
     ESP_LOGE(kLogTag, "event=display.update_publish_failed");
   }
+}
+
+bool Waveshare29318Display::diagnostics_due(const core::MonotonicTimeMs now_ms) const noexcept {
+  return diagnostics_queue_ != nullptr && diagnostics_requested_.load(std::memory_order_relaxed) &&
+         now_ms >= next_diagnostics_ms_;
+}
+
+void Waveshare29318Display::publish_diagnostics(
+    const core::StationSnapshot* snapshot, const core::MonotonicTimeMs now_ms,
+    const presentation::DisplayDiagnosticsSources& sources) noexcept {
+  if (!diagnostics_due(now_ms)) {
+    return;
+  }
+  presentation::DisplayDiagnosticsProjector::project(snapshot, now_ms, sources,
+                                                     g_display_diagnostics_storage.outgoing);
+  next_diagnostics_ms_ = core::monotonic_deadline_after(now_ms, 1'000U);
+  static_cast<void>(xQueueOverwrite(diagnostics_queue_, &g_display_diagnostics_storage.outgoing));
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -492,9 +522,19 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
   if (self == nullptr || self->update_queue_ == nullptr) {
     return;
   }
+  self->diagnostics_requested_.store(self->ui_.diagnostics_active(), std::memory_order_relaxed);
+  if (self->ui_.transition_active()) {
+    return;
+  }
   if (xQueueReceive(self->update_queue_, &g_display_projection_storage.incoming, 0U) == pdTRUE) {
     self->ui_.update(g_display_projection_storage.incoming);
   }
+  if (xQueueReceive(self->diagnostics_queue_, &g_display_diagnostics_storage.incoming, 0U) ==
+      pdTRUE) {
+    self->ui_.update_diagnostics(g_display_diagnostics_storage.incoming);
+  }
+  self->ui_.service();
+  self->diagnostics_requested_.store(self->ui_.diagnostics_active(), std::memory_order_relaxed);
 }
 
 }  // namespace enenra::station
