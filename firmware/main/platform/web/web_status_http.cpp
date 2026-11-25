@@ -10,10 +10,12 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/diagnostics_overview_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/http_authority.h"
 #include "enenra/web/inventory_control_api.h"
@@ -77,10 +79,11 @@ constexpr std::size_t kMaximumInternalAdapterBytes = 28U * 1'024U;
 // Includes the default profile's additional BMP58x inventory and diagnostics slot.
 constexpr std::size_t kMaximumExternalSnapshotBytes = 25U * 1'024U;
 constexpr std::uint32_t kWebTaskStackBytes = 6'144U;
-constexpr std::uint16_t kRouteCount = 34U;
+constexpr std::uint16_t kRouteCount = 35U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
+constexpr std::size_t kHistoryResponseBufferBytes = 1'024U;
 static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
@@ -116,6 +119,7 @@ struct WebSnapshotStorage {
 };
 
 EXT_RAM_BSS_ATTR WebSnapshotStorage web_snapshot_storage;
+EXT_RAM_BSS_ATTR std::array<char, kHistoryResponseBufferBytes> history_response_buffer;
 std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body;
 
 struct TargetState {
@@ -196,6 +200,7 @@ struct SignificantEventRequestContext {
 };
 
 struct MaintenanceCopyAvailability {
+  std::optional<core::MonotonicTimeMs> station_copied_ms;
   bool diagnostics{};
   bool station{};
 };
@@ -590,6 +595,7 @@ template <std::size_t Size>
   if (availability.station) {
     station = state.snapshots->latest_station;
   }
+  availability.station_copied_ms = monotonic_ms();
   give(state.station_mutex);
   if (!take(state.maintenance_mutex, kRequestLockWaitTicks)) {
     return false;
@@ -752,6 +758,29 @@ template <std::size_t Size>
                                static_cast<ssize_t>(chunk.size())) == ESP_OK;
 }
 
+// The HTTP server executes one handler at a time, so history sends share one PSRAM buffer.
+struct HistoryResponse {
+  httpd_req_t* request;
+  std::size_t size{};
+
+  [[nodiscard]] bool flush() noexcept {
+    const std::size_t pending = std::exchange(size, 0U);
+    return pending == 0U || response_chunk(request, {history_response_buffer.data(), pending});
+  }
+
+  [[nodiscard]] static bool write(void* const context, const std::string_view chunk) noexcept {
+    auto& response = *static_cast<HistoryResponse*>(context);
+    if (chunk.size() > history_response_buffer.size() - response.size && !response.flush()) {
+      return false;
+    }
+    if (chunk.size() > history_response_buffer.size()) {
+      return response_chunk(response.request, chunk);
+    }
+    response.size += chunk.copy(history_response_buffer.data() + response.size, chunk.size());
+    return true;
+  }
+};
+
 [[nodiscard]] bool history_snapshot(void* const context,
                                     history::TrendHistorySnapshot& output) noexcept {
   output = static_cast<HistoryRequestContext*>(context)->snapshot;
@@ -860,10 +889,11 @@ template <std::size_t Size>
   if (begin_json(request, entity) != ESP_OK) {
     return ESP_FAIL;
   }
+  HistoryResponse response{.request = request};
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
-      &wall_time, {.context = request, .write = response_chunk}, history_request);
-  if (status != WebStatusApiStatus::ok) {
+      &wall_time, {.context = &response, .write = HistoryResponse::write}, history_request);
+  if (status != WebStatusApiStatus::ok || !response.flush()) {
     return ESP_FAIL;
   }
   return httpd_resp_send_chunk(request, nullptr, 0U);
@@ -1560,6 +1590,44 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   return httpd_resp_send_chunk(request, nullptr, 0U);
 }
 
+[[nodiscard]] esp_err_t diagnostics_overview_handler(httpd_req_t* const request) noexcept {
+  auto& state = *static_cast<TargetState*>(request->user_ctx);
+  auto& snapshots = *state.snapshots;
+  MaintenanceCopyAvailability available{};
+  const bool maintenance =
+      copy_maintenance_diagnostics(state, snapshots.request_maintenance_diagnostics,
+                                   snapshots.request_station, state.request_maintenance, available);
+  DiagnosticsOverview overview{
+      .station_copied_ms = available.station_copied_ms,
+      .runtime_copied_ms = std::nullopt,
+      .station = available.station ? &snapshots.request_station : nullptr,
+      .maintenance = available.diagnostics ? &snapshots.request_maintenance_diagnostics : nullptr,
+      .maintenance_submission = maintenance ? &state.request_maintenance : nullptr,
+  };
+  core::AmbientLightSnapshot light{};
+  if (take(state.system_health_mutex, kRequestLockWaitTicks)) {
+    snapshots.request_network = snapshots.latest_network;
+    snapshots.request_mqtt = snapshots.latest_mqtt;
+    snapshots.request_system_time = snapshots.latest_system_time;
+    light = snapshots.latest_light;
+    overview.runtime_copied_ms = monotonic_ms();
+    give(state.system_health_mutex);
+    overview.network = &snapshots.request_network;
+    overview.mqtt = &snapshots.request_mqtt;
+    overview.light = &light;
+    overview.time = &snapshots.request_system_time;
+  }
+  if (!overview.station_copied_ms.has_value() && !overview.runtime_copied_ms.has_value()) {
+    return send_temporarily_unavailable(request);
+  }
+  if (begin_live_json(request) != ESP_OK ||
+      stream_diagnostics_overview_json(overview, {.context = request, .write = response_chunk}) !=
+          WebStatusApiStatus::ok) {
+    return ESP_FAIL;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0U);
+}
+
 // Parsing and authorization run in the bounded HTTP task; only the station task may invoke a
 // driver operation. NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] esp_err_t maintenance_execute_handler(httpd_req_t* const request) noexcept {
@@ -1891,6 +1959,10 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
        .handler = asset_handler,
        .user_ctx = &state},
       {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
+      {.uri = "/api/diagnostics/overview",
+       .method = HTTP_GET,
+       .handler = diagnostics_overview_handler,
+       .user_ctx = &state},
       {.uri = "/api/diagnostics/assessment",
        .method = HTTP_GET,
        .handler = assessment_diagnostics_handler,

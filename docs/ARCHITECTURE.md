@@ -1295,6 +1295,9 @@ second sensor pipeline or a new owner of station truth:
 - public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
   configured and calls the same owning service used by local controls; Web handlers do not reproduce
   validation or mutate storage directly.
+- The diagnostics overview combines existing alloc-free projections from bounded station and runtime
+  copies. Both groups carry copy timestamps, and a lock failure can leave one group unavailable.
+  The maintenance observer keeps its own ownership. The browser requests larger detail reads on demand.
 
 Captive access uses one small activation state rather than a general provisioning orchestrator. Missing
 station configuration or explicit local recovery starts AP; ordinary station loss does not. When a
@@ -1363,6 +1366,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
 | Cold Web/API snapshot duplicates | External BSS in static PSRAM on the maintained target | The 48-hour connected run exposed 16.2% internal-heap low-water reserve; the explicit 21,000-byte non-secret presentation store is reproducible and never owns credentials or control state |
+| History HTTP send buffer | One fixed 1 KiB PSRAM buffer owned by the synchronous HTTP task | Groups encoded fragments to reduce socket sends. The buffer belongs to the current handler and is never retained per client |
 
 PSRAM is not a transparent overflow heap for project objects. A profile declares each project-owned external fixed
 store. The maintained profile also enables pinned ESP-IDF's external-BSS policy, so dependency objects that ESP-IDF
@@ -1505,9 +1509,10 @@ the active series no more often than every five minutes, aborts superseded selec
 and resumes on visibility. The same route retains an optional bounded newest-suffix projection for an
 explicitly selected metric.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
-polling, with its own entity validation and backoff. The assessment, platform and network routes are loaded
-only when Diagnostics is opened or explicitly refreshed and are never conditionally cached. Assessment
-diagnostics streams the six evaluator domains from the existing stable Web station copy (`DIAG-021`).
+polling, with its own entity validation and backoff. The Diagnostics overview polls at a ten-second cadence
+while visible and retains the last read on transport failure. Its larger detail reads start on disclosure
+or local reload. Assessment diagnostics streams the six evaluator domains from the existing stable Web
+station copy (`DIAG-021`).
 Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.

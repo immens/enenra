@@ -13,6 +13,8 @@ interface DevicePreferencesFormProps {
   configuration: ConfigurationResponse;
   timeZoneCatalog?: TimeZoneCatalogResponse;
   timeZoneCatalogError?: string;
+  timeZoneCatalogLoading: boolean;
+  onLoadTimeZones: () => void;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onConfigurationChanged: () => void;
@@ -71,7 +73,8 @@ const locationLabel = (result: GeocodingResult) =>
     .join(', ');
 
 export function DevicePreferencesForm({
-  configuration, timeZoneCatalog, timeZoneCatalogError, expert, authority, onConfigurationChanged,
+  configuration, timeZoneCatalog, timeZoneCatalogError, timeZoneCatalogLoading,
+  onLoadTimeZones, expert, authority, onConfigurationChanged,
 }: DevicePreferencesFormProps) {
   const settings = useMemo(() => configuration.settings
     .filter(editable)
@@ -301,10 +304,11 @@ export function DevicePreferencesForm({
           <span class="d-list-col-grow grid min-w-0 gap-1">
             <strong>{labels[candidate.key] ?? candidate.key}</strong>
             <small>Default: {defaultText(candidate)} · {candidate.disclosure}</small>
-            {candidate.key === 'system.time_zone' && <small>{timeZoneCatalogError ??
-              (timeZoneCatalog
-                ? `${timeZoneCatalog.count} IANA zones · ${timeZoneCatalog.catalog_version}`
-                : 'Loading the IANA catalogue…')}</small>}
+            {candidate.key === 'system.time_zone' && (timeZoneCatalog
+              ? <small>{timeZoneCatalog.count} IANA zones · {timeZoneCatalog.catalog_version}</small>
+              : <small>{String(draft[candidate.key] ?? candidate.active ?? 'Unavailable')}</small>)}
+            {candidate.key === 'system.time_zone' && timeZoneCatalogError &&
+              <small role="alert">{timeZoneCatalogError}</small>}
           </span>
           {candidate.type === 'enumerated' && <select class="d-select w-full"
             value={String(draft[candidate.key] ?? '')}
@@ -321,16 +325,18 @@ export function DevicePreferencesForm({
             onChange={(event) => update(candidate.key, event.currentTarget.checked)}
             disabled={disabled}
           />}
-          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && <select class="d-select w-full min-w-0"
-            value={String(draft[candidate.key] ?? '')}
-            onChange={(event) => update(candidate.key, event.currentTarget.value)}
-            disabled={disabled || timeZoneCatalog === undefined}
-          >
-            {timeZoneCatalog === undefined && <option value={String(draft[candidate.key] ?? '')}>
-              {String(draft[candidate.key] ?? 'Catalogue unavailable')}
-            </option>}
-            {timeZoneCatalog?.zones.map((zone) => <option value={zone} key={zone}>{zone}</option>)}
-          </select>}
+          {candidate.type === 'utf8' && candidate.key === 'system.time_zone' && (timeZoneCatalog
+            ? <select class="d-select w-full min-w-0" aria-label="Time zone"
+              value={String(draft[candidate.key] ?? '')}
+              onChange={(event) => update(candidate.key, event.currentTarget.value)}
+              disabled={disabled}
+            >
+              {timeZoneCatalog.zones.map((zone) => <option value={zone} key={zone}>{zone}</option>)}
+            </select>
+            : <button class="d-btn d-btn-soft" type="button" aria-label="Load time zones"
+              disabled={timeZoneCatalogLoading} onClick={onLoadTimeZones}>
+              {timeZoneCatalogLoading ? 'Loading time zones…' : 'Load time zones'}
+            </button>)}
           {candidate.type === 'utf8' && candidate.key !== 'system.time_zone' && <input class="d-input w-full"
             value={String(draft[candidate.key] ?? '')}
             minlength={candidate.minimum_size}

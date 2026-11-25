@@ -6,6 +6,7 @@ import {
   NetworkConfigurationMutationError,
 } from './api';
 import { createClientRequestId } from './clientRequestId';
+import { receiveOperationReceipt, type OperationIdentity } from './operationReceipt';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -30,7 +31,6 @@ interface PendingNetworkOperationReceipt {
 }
 
 const pendingOperationReceiptKey = 'enenra.network.pending-operation';
-const submissionResponseTimeoutMs = 3_000;
 const operationPollTimeoutMs = 2_000;
 const operationRegistrationTimeoutMs = 45_000;
 
@@ -285,7 +285,7 @@ export function NetworkSettingsForm({
     submit: (
       clientRequestId: number,
       signal: AbortSignal,
-    ) => Promise<{ request_id: number; client_request_id: number }>,
+    ) => Promise<OperationIdentity>,
   ) => {
     const clientRequestId = createClientRequestId();
     const receipt = { change, clientRequestId, startedAtMs: Date.now() };
@@ -300,14 +300,11 @@ export function NetworkSettingsForm({
     setOperation(undefined);
     const controller = new AbortController();
     submissionRequest.current = { clientRequestId, controller };
-    const timeout = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
     try {
-      const accepted = await submit(clientRequestId, controller.signal);
+      const requestId = await receiveOperationReceipt(clientRequestId,
+        (signal) => submit(clientRequestId, signal), controller);
       if (submissionRequest.current?.clientRequestId !== clientRequestId) return;
-      if (accepted.client_request_id !== clientRequestId) {
-        throw new Error('The device returned a mismatched network-operation receipt.');
-      }
-      const identified = { ...receipt, requestId: accepted.request_id };
+      const identified = { ...receipt, requestId };
       writePendingOperationReceipt(identified);
       setPendingReceipt(identified);
       setSubmittingChange(undefined);
@@ -329,7 +326,6 @@ export function NetworkSettingsForm({
         setMessage('The submission response was interrupted. Checking the device for this operation…');
       }
     } finally {
-      window.clearTimeout(timeout);
       if (submissionRequest.current?.clientRequestId === clientRequestId) {
         submissionRequest.current = undefined;
       }

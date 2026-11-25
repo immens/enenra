@@ -44,6 +44,31 @@ shared mutation transport (9), README (10), API audit. Only one code slice is ac
   request marker, abort propagation, receipt parsing and typed `429` with `Retry-After`.
 - Finding 10 updated the README to match the current profile.
 
+## Ordinary target upgrade
+
+The on-device partition table matched the ordinary build. The application-only flash started the
+1,805,424-byte image, and LAN diagnostics reported the matching ELF SHA-256. Configuration and
+inventory stayed at generations 24 and 2. During startup the established Wi-Fi connection reported
+UTC unavailable and MQTT waiting for time. MQTT connected when UTC became valid, then weather
+became fresh.
+
+The owner submitted an invalid Wi-Fi passphrase for the accepted SSID from LAN. The page reported
+admission, then a Wi-Fi authentication failure. The observer ended in `failed/trial_failed` with
+`authentication_rejected` and revision 24 on both sides. LAN and the accepted profile returned.
+MQTT recorded one disconnect and a second usable connection, with no publication failures. Weather
+was fresh with HTTP 200 after recovery, and all six sensors were operational.
+
+An application-only bench profile activated captive access with the saved profile and the same
+12-socket and two-event budgets. The phone opened Diagnostics over the captive AP. With one AP
+client associated, ten samples over 27 seconds returned HTTP 200 over LAN on the same boot, with
+valid MQTT session, no publication failures, fresh weather with HTTP 200 and zero dropped network
+events. Configuration and inventory stayed at generations 24 and 2. A LAN Chromium pass also
+completed. This is a concurrent client smoke check. Socket saturation and the exact SDK stop-queue
+race were not induced on hardware.
+
+The ordinary build was restored with AP inactive. LAN and the matching build digest were verified,
+with configuration and inventory still at generations 24 and 2.
+
 ## Separate Web API audit
 
 The [Web API audit](WEB_API_AUDIT_2026-11-25.md) records route ownership, request fan-out, browser

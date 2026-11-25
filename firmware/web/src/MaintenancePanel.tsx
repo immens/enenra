@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 
 import { MaintenanceMutationError, mutateMaintenance } from './api';
-import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
+import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
 import {
   ascReferenceDescription, identifierLabel, maintenanceOperationLabel, maintenanceStateLabel, maintenanceSubmissionStateLabel,
 } from './presentation';
@@ -15,19 +15,8 @@ import { inventoryBadgeClass } from './ui';
 interface MaintenancePanelProps {
   maintenance?: MaintenanceDiagnosticsResponse;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
-  onMaintenanceRefresh: () => Promise<MaintenanceDiagnosticsResponse | undefined>;
+  onMaintenanceRefresh: (signal: AbortSignal) => Promise<MaintenanceDiagnosticsResponse | undefined>;
 }
-
-interface PendingOperation {
-  clientRequestId: number;
-  requestId?: number;
-  observationStartedAtMs?: number;
-  instance: string;
-  operation: MaintenanceOperation;
-}
-
-const submissionResponseTimeoutMs = 3_000;
-const operationRegistrationTimeoutMs = 15_000;
 
 const activeState = (state?: MaintenanceSubmissionState) => state === 'queued' || state === 'accepted' ||
   state === 'running';
@@ -59,8 +48,7 @@ const requestFailureText = (reason: unknown) => {
   }
 };
 
-const terminalText = (snapshot: MaintenanceDiagnosticsResponse) => {
-  const control = snapshot.control;
+const terminalText = (control: MaintenanceDiagnosticsResponse['control']) => {
   switch (control.state) {
     case 'succeeded': return { message: control.operation === 'fan_cleaning'
       ? 'Fan cleaning completed and a fresh particle sample was accepted.'
@@ -74,6 +62,25 @@ const terminalText = (snapshot: MaintenanceDiagnosticsResponse) => {
   }
 };
 
+const operationFeedback = (
+  progress: OperationProgress<MaintenanceDiagnosticsResponse['control']>,
+): { message?: string; failure?: string } | undefined => {
+  switch (progress.kind) {
+    case 'submitting': return { message: 'Submitting maintenance operation…' };
+    case 'active': return {
+      message: progress.observation.state === 'running'
+        ? 'Maintenance is running. Waiting for the command result and a fresh sample…'
+        : progress.observation.operation === 'forced_recalibration'
+          ? 'Preparing calibration. Keep the trusted reference conditions stable; ordinary measurements continue.'
+          : 'Maintenance accepted. Waiting for the driver…',
+    };
+    case 'complete': return terminalText(progress.observation);
+    case 'unconfirmed': return { failure: 'The station did not confirm the maintenance result. Inspect the sensor state before trying again.' };
+    case 'rejected': return { failure: requestFailureText(progress.reason) };
+    default: return { message: operationObservationMessage(progress.kind) };
+  }
+};
+
 const deviceContext = (device: MaintenanceDeviceDiagnostic) =>
   `${identifierLabel(device.family)} · I²C${device.bus} · 0x${device.address.toString(16).padStart(2, '0')}`;
 
@@ -81,69 +88,30 @@ export function MaintenancePanel({
   maintenance, authority, onMaintenanceRefresh,
 }: MaintenancePanelProps) {
   const [password, setPassword] = useState('');
-  const [pending, setPending] = useState<PendingOperation>();
-  const [message, setMessage] = useState<string>();
-  const [failure, setFailure] = useState<string>();
+  const [validationFailure, setValidationFailure] = useState<string>();
+  const command = useObservedOperation(
+    async (signal) => (await onMaintenanceRefresh(signal))?.control,
+    (control) => activeState(control.state),
+    750,
+  );
+  const feedback = operationFeedback(command.progress);
+  const message = feedback?.message;
+  const failure = validationFailure ?? feedback?.failure;
   const [feedbackFor, setFeedbackFor] = useState<{ instance: string; operation: MaintenanceOperation }>();
   const [expert, setExpert] = useState(false);
   const [references, setReferences] = useState<Record<string, string>>({});
   const [ascSelections, setAscSelections] = useState<Record<string, string>>({});
-  const refresh = useRef(onMaintenanceRefresh);
-  refresh.current = onMaintenanceRefresh;
 
   const serverBusy = activeState(maintenance?.control.state);
   const authorizationReady = authority === 'open' || (authority === 'configured' && password !== '');
 
-  useEffect(() => {
-    if (pending?.observationStartedAtMs === undefined) return;
-    let stopped = false;
-    let timer = 0;
-    let lastObservedAtMs = pending.observationStartedAtMs;
-    const poll = async () => {
-      const current = await refresh.current().catch(() => undefined);
-      if (stopped) return;
-      if (!current || current.control.client_request_id !== pending.clientRequestId ||
-          (pending.requestId !== undefined && current.control.request_id !== pending.requestId)) {
-        if (performance.now() - lastObservedAtMs >= operationRegistrationTimeoutMs) {
-          setPending(undefined);
-          setMessage(undefined);
-          setFailure('The station did not confirm the maintenance result. Inspect the sensor state before trying again.');
-          return;
-        }
-        setMessage(current ? 'Waiting for the station to register this operation…' :
-          'The diagnostics read was interrupted. Retrying…');
-        timer = window.setTimeout(poll, 750);
-        return;
-      }
-      lastObservedAtMs = performance.now();
-      if (activeState(current.control.state)) {
-        setMessage(current.control.state === 'running'
-          ? 'Maintenance is running. Waiting for the command result and a fresh sample…'
-          : current.control.operation === 'forced_recalibration'
-            ? 'Preparing calibration. Keep the trusted reference conditions stable; ordinary measurements continue.'
-            : 'Maintenance accepted. Waiting for the driver…');
-        timer = window.setTimeout(poll, 750);
-        return;
-      }
-      const terminal = terminalText(current);
-      setMessage(terminal?.message);
-      setFailure(terminal?.failure);
-      setPending(undefined);
-    };
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [pending]);
-
   const submit = async (device: MaintenanceDeviceDiagnostic, operation: MaintenanceOperation) => {
-    if (pending || serverBusy || !device.maintenance.available || !authorizationReady) return;
+    if (command.busy || serverBusy || !device.maintenance.available || !authorizationReady) return;
     const isExpert = operation !== 'fan_cleaning';
     if (isExpert && !expert) return;
     setFeedbackFor({ instance: device.instance, operation });
-    setMessage(undefined);
-    setFailure(undefined);
+    command.reset();
+    setValidationFailure(undefined);
     const text = operation === 'forced_recalibration' ? references[device.instance] ?? '' :
       operation === 'set_automatic_self_calibration' ? ascSelections[device.instance] ?? '' : '0';
     const value = Number(text);
@@ -151,7 +119,7 @@ export function MaintenancePanel({
     if (isExpert && (text === '' || !Number.isInteger(value) ||
       (operation === 'forced_recalibration' &&
         (value < calibration.minimum_reference_ppm || value > calibration.maximum_reference_ppm)))) {
-      setFailure('Enter an explicit valid reference or select the ASC setting. No command was submitted.');
+      setValidationFailure('Enter an explicit valid reference or select the ASC setting. No command was submitted.');
       return;
     }
     const rollback = device.operations.includes('factory_reset')
@@ -164,42 +132,14 @@ export function MaintenancePanel({
           operationDescription(operation)),
     )) return;
 
-    const candidate: PendingOperation = {
-      clientRequestId: createClientRequestId(),
+    await command.start((clientRequestId, signal) => mutateMaintenance({
       instance: device.instance,
       operation,
-    };
-    setPending(candidate);
-    setMessage('Submitting maintenance operation…');
-    setFailure(undefined);
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
-    try {
-      const accepted = await mutateMaintenance({
-        instance: device.instance,
-        operation,
-        client_request_id: candidate.clientRequestId,
-        ...(isExpert ? { value, confirmed: true } : {}),
-        ...(password === '' ? {} : { owner_password: password }),
-      }, controller.signal);
-      if (accepted.client_request_id !== candidate.clientRequestId) {
-        throw new Error('The device returned a mismatched maintenance receipt.');
-      }
-      setPending({ ...candidate, requestId: accepted.request_id, observationStartedAtMs: performance.now() });
-      setMessage('Accepted by Web. Waiting for the station task…');
-    } catch (reason) {
-      if (reason instanceof MaintenanceMutationError) {
-        setPending(undefined);
-        setMessage(undefined);
-      } else {
-        setPending({ ...candidate, observationStartedAtMs: performance.now() });
-        setMessage(undefined);
-      }
-      setFailure(requestFailureText(reason));
-    } finally {
-      window.clearTimeout(timer);
-      setPassword('');
-    }
+      client_request_id: clientRequestId,
+      ...(isExpert ? { value, confirmed: true } : {}),
+      ...(password === '' ? {} : { owner_password: password }),
+    }, signal), (reason) => reason instanceof MaintenanceMutationError);
+    setPassword('');
   };
 
   const capableDevices = maintenance?.devices.filter((device) => device.operations.length !== 0) ?? [];
@@ -210,13 +150,13 @@ export function MaintenancePanel({
       </strong></div>
       <small>Explicit operations only</small>
     </div>
-    <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={expert} disabled={pending !== undefined || serverBusy}
+    <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={expert} disabled={command.busy || serverBusy}
       onChange={(event) => setExpert(event.currentTarget.checked)} /> Show expert calibration controls</label>
     {authority === 'configured' && capableDevices.length !== 0 && <label class="grid gap-1.5 text-sm text-base-content/80">
       System password
       <PasswordInput value={password} maxLength={64} autoComplete="current-password"
-        disabled={pending !== undefined || serverBusy} onValue={setPassword}
-        onEdit={() => { setMessage(undefined); setFailure(undefined); }} />
+        disabled={command.busy || serverBusy} onValue={setPassword}
+        onEdit={() => { command.reset(); setValidationFailure(undefined); }} />
     </label>}
     {!maintenance && <div class="d-alert d-alert-soft">Reading maintenance capabilities…</div>}
     {maintenance?.state === 'startup' &&
@@ -254,19 +194,19 @@ export function MaintenancePanel({
             <input class="d-input w-full" type="number" inputMode="numeric" step="1"
               min={device.automatic_calibration.minimum_reference_ppm}
               max={device.automatic_calibration.maximum_reference_ppm}
-              value={references[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
+              value={references[device.instance] ?? ''} disabled={command.busy || serverBusy}
               onInput={(event) => setReferences({ ...references, [device.instance]: event.currentTarget.value })} />
           </label>
         </>}
         {operation === 'set_automatic_self_calibration' && <label class="grid gap-1.5 text-sm text-base-content/80">Desired ASC setting
           <small>{ascReferenceDescription(device.automatic_calibration.reference_schedule)}</small>
-          <select class="d-select w-full" value={ascSelections[device.instance] ?? ''} disabled={pending !== undefined || serverBusy}
+          <select class="d-select w-full" value={ascSelections[device.instance] ?? ''} disabled={command.busy || serverBusy}
             onChange={(event) => setAscSelections({ ...ascSelections, [device.instance]: event.currentTarget.value })}>
             <option value="">Select explicitly…</option><option value="1">Enabled</option><option value="0">Disabled</option>
           </select>
         </label>}
         <button class="d-btn d-btn-soft" type="button"
-          disabled={!device.maintenance.available || serverBusy || pending !== undefined ||
+          disabled={!device.maintenance.available || serverBusy || command.busy ||
             !authorizationReady}
           onClick={() => void submit(device, operation)}>{maintenanceOperationLabel(operation)}</button>
         {feedbackFor?.instance === device.instance && feedbackFor.operation === operation && <>
@@ -277,7 +217,7 @@ export function MaintenancePanel({
     </section>)}
     {(authority === 'failed_closed' || authority === 'starting' || authority === undefined) &&
       <small class="mt-3 block text-sm leading-snug text-base-content/60">Maintenance is disabled until system authorization is available.</small>}
-    {!pending && serverBusy && <div class="d-alert d-alert-soft d-alert-info" role="status">
+    {!command.busy && serverBusy && <div class="d-alert d-alert-soft d-alert-info" role="status">
       A maintenance operation is already {' '}
       {maintenance ? maintenanceSubmissionStateLabel(maintenance.control.state).toLowerCase() : 'active'}.
     </div>}

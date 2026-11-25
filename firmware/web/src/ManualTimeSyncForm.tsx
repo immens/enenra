@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   fetchManualTimeOperation, ManualTimeMutationError, synchronizeManualTime,
 } from './api';
-import { createClientRequestId } from './clientRequestId';
 import { PasswordInput } from './PasswordInput';
+import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
 import { manualTimeStatusLabel, timeSourceLabel } from './presentation';
 import type {
   ManualTimeOperationResponse, SystemHealthResponse, SystemTimeResponse,
@@ -15,14 +15,6 @@ interface ManualTimeSyncFormProps {
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onTimeChanged: () => Promise<void>;
 }
-
-interface PendingOperation {
-  clientRequestId: number;
-  requestId?: number;
-  startedAtMs: number;
-}
-
-const operationRegistrationTimeoutMs = 15_000;
 
 const activeState = (state: ManualTimeOperationResponse['state']) =>
   state === 'queued' || state === 'running';
@@ -55,6 +47,22 @@ const terminalText = (operation: ManualTimeOperationResponse) => {
   }
 };
 
+const operationFeedback = (
+  progress: OperationProgress<ManualTimeOperationResponse>,
+): { message?: string; failure?: string } | undefined => {
+  switch (progress.kind) {
+    case 'submitting': return { message: 'Submitting browser time…' };
+    case 'active': return {
+      message: progress.observation.state === 'running'
+        ? 'Updating the system clock…' : 'Synchronization accepted. Waiting for the station…',
+    };
+    case 'complete': return terminalText(progress.observation);
+    case 'unconfirmed': return { failure: 'The station did not confirm the operation in time. Refresh system diagnostics.' };
+    case 'rejected': return { failure: requestFailureText(progress.reason) };
+    default: return { message: operationObservationMessage(progress.kind) };
+  }
+};
+
 const formattedTime = (time: SystemTimeResponse | undefined, elapsedSeconds: number) => {
   if (time?.validity !== 'valid' || time.utc_unix_seconds === null) return 'Unavailable';
   try {
@@ -70,9 +78,13 @@ export function ManualTimeSyncForm({
   time, authority, onTimeChanged,
 }: ManualTimeSyncFormProps) {
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [pending, setPending] = useState<PendingOperation>();
-  const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const command = useObservedOperation(
+    async (signal) => (await fetchManualTimeOperation(signal)).value,
+    (operation) => activeState(operation.state),
+    500,
+  );
+  const feedback = operationFeedback(command.progress);
   const [nowMs, setNowMs] = useState(performance.now());
   const snapshotReceivedAt = useRef(performance.now());
   const refresh = useRef(onTimeChanged);
@@ -89,102 +101,40 @@ export function ManualTimeSyncForm({
   }, []);
 
   useEffect(() => {
-    if (!pending) return;
+    const { kind } = command.progress;
+    if (kind !== 'complete' && kind !== 'unconfirmed') return;
     let stopped = false;
-    let timer = 0;
-    const poll = async () => {
-      if (performance.now() - pending.startedAtMs >= operationRegistrationTimeoutMs) {
-        setPending(undefined);
-        setMessage(undefined);
-        setFailure('The station did not confirm the operation in time. Refresh system diagnostics.');
-        try {
-          await refresh.current();
-        } catch {
-          // The operation result is already explicit; Settings can be reopened to retry the read.
-        }
-        return;
+    void refresh.current().catch(() => {
+      if (!stopped && kind === 'complete') {
+        setFailure('The operation completed, but the current system-time view could not be refreshed.');
       }
-      try {
-        const update = await fetchManualTimeOperation();
-        if (stopped || !update.value) return;
-        const operation = update.value;
-        if (operation.client_request_id !== pending.clientRequestId ||
-            (pending.requestId !== undefined && operation.request_id !== pending.requestId)) {
-          setMessage('Waiting for the station to register this operation…');
-          timer = window.setTimeout(poll, 500);
-          return;
-        }
-        if (activeState(operation.state)) {
-          setMessage(operation.state === 'running'
-            ? 'Updating the system clock…' : 'Synchronization accepted. Waiting for the station…');
-          timer = window.setTimeout(poll, 500);
-          return;
-        }
-        const terminal = terminalText(operation);
-        setMessage(terminal?.message);
-        setFailure(terminal?.failure);
-        setPending(undefined);
-        try {
-          await refresh.current();
-        } catch {
-          setFailure(terminal?.failure ??
-            'The operation completed, but the current system-time view could not be refreshed.');
-        }
-        return;
-      } catch {
-        if (stopped) return;
-        setMessage('The operation observer was interrupted. Retrying…');
-        timer = window.setTimeout(poll, 1_000);
-      }
-    };
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [pending]);
+    });
+    return () => { stopped = true; };
+  }, [command.progress]);
 
+  const authorizationReady = authority === 'open' || (authority === 'configured' && ownerPassword !== '');
   const submit = async () => {
-    if (pending || authority === 'starting' || authority === 'failed_closed' ||
-        (authority === 'configured' && ownerPassword === '')) return;
+    if (command.busy || !authorizationReady) return;
+    setFailure(undefined);
+    command.reset();
     const utcUnixSeconds = Math.floor(Date.now() / 1_000);
     if (!Number.isSafeInteger(utcUnixSeconds) || utcUnixSeconds < 946_684_800 ||
         utcUnixSeconds > 7_258_118_399) {
       setFailure('This browser clock is outside the supported years 2000–2199.');
       return;
     }
-    const operation: PendingOperation = {
-      clientRequestId: createClientRequestId(),
-      startedAtMs: performance.now(),
-    };
-    setPending(operation);
-    setMessage('Submitting browser time…');
-    setFailure(undefined);
-    try {
-      const accepted = await synchronizeManualTime({
-        utc_unix_seconds: utcUnixSeconds,
-        client_request_id: operation.clientRequestId,
-        ...(ownerPassword === '' ? {} : { owner_password: ownerPassword }),
-      });
-      if (accepted.client_request_id !== operation.clientRequestId) {
-        throw new Error('The device returned a mismatched time-synchronization receipt.');
-      }
-      setPending({ ...operation, requestId: accepted.request_id });
-      setMessage('Accepted by Web. Waiting for the station task…');
-    } catch (reason) {
-      if (reason instanceof ManualTimeMutationError) {
-        setPending(undefined);
-        setMessage(undefined);
-      }
-      setFailure(requestFailureText(reason));
-    } finally {
-      setOwnerPassword('');
-    }
+    await command.start((clientRequestId, signal) => synchronizeManualTime({
+      utc_unix_seconds: utcUnixSeconds,
+      client_request_id: clientRequestId,
+      ...(ownerPassword === '' ? {} : { owner_password: ownerPassword }),
+    }, signal), (reason) => reason instanceof ManualTimeMutationError);
+    setOwnerPassword('');
   };
 
   const elapsedSeconds = Math.max(0, Math.floor((nowMs - snapshotReceivedAt.current) / 1_000));
-  const disabled = pending !== undefined || authority === 'starting' || authority === 'failed_closed' ||
-    authority === undefined || (authority === 'configured' && ownerPassword === '');
+  const disabled = command.busy || !authorizationReady;
+  const message = feedback?.message;
+  const shownFailure = feedback?.failure ?? failure;
 
   return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="manual-time-title">
     <div>
@@ -199,12 +149,12 @@ export function ManualTimeSyncForm({
     </div>
     {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">System password
       <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
-        autoComplete="current-password" required disabled={pending !== undefined} />
+        autoComplete="current-password" required disabled={command.busy} />
     </label>}
     <button class="d-btn d-btn-soft" type="button" onClick={() => void submit()} disabled={disabled}>
-      {pending ? 'Synchronizing…' : 'Synchronize from this browser'}
+      {command.busy ? 'Synchronizing…' : 'Synchronize from this browser'}
     </button>
     {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
-    {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
+    {shownFailure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{shownFailure}</div>}
   </section>;
 }

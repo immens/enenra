@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { submissionResponseTimeoutMs } from './configurationTransaction';
+import { submissionResponseTimeoutMs } from './operationReceipt';
 import { useState } from 'preact/hooks';
 
 import {
@@ -21,9 +21,13 @@ interface SettingsViewProps {
   configuration?: ConfigurationResponse;
   timeZoneCatalog?: TimeZoneCatalogResponse;
   timeZoneCatalogError?: string;
+  timeZoneCatalogLoading: boolean;
+  onLoadTimeZones: () => void;
   systemTime?: SystemTimeResponse;
   weatherProviders?: WeatherProviderChoice[];
   error?: string;
+  timeError?: string;
+  onRetry: () => void;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onExpertChange: (enabled: boolean) => void;
@@ -54,7 +58,8 @@ const passwordFailureText = (reason: unknown) => {
 };
 
 export function SettingsView({
-  configuration, timeZoneCatalog, timeZoneCatalogError, systemTime, weatherProviders, error, expert, authority,
+  configuration, timeZoneCatalog, timeZoneCatalogError, timeZoneCatalogLoading, onLoadTimeZones,
+  systemTime, weatherProviders, error, timeError, onRetry, expert, authority,
   onExpertChange, onAuthorityChanged,
   onConfigurationChanged, onWeatherConfigurationChanged, onSystemTimeChanged,
 }: SettingsViewProps) {
@@ -115,7 +120,10 @@ export function SettingsView({
     </div>
 
     <p class="text-sm text-base-content/60">Secrets are write-only and are never returned by the device.</p>
-    {error && <div class="d-alert d-alert-soft d-alert-error">{error}</div>}
+    {(error || timeError) && <div class="d-alert d-alert-soft d-alert-error d-alert-vertical sm:d-alert-horizontal">
+      <div role="alert">{[error, timeError].filter(Boolean).join(' · ')}</div>
+      <button class="d-btn d-btn-soft" type="button" onClick={onRetry}>Retry settings reads</button>
+    </div>}
     {!configuration && !error && <div class="d-alert d-alert-soft">Loading configuration…</div>}
     {configuration?.state === 'starting' && <div class="d-alert d-alert-soft">Configuration is not ready.</div>}
 
@@ -180,6 +188,8 @@ export function SettingsView({
           configuration={configuration}
           timeZoneCatalog={timeZoneCatalog}
           timeZoneCatalogError={timeZoneCatalogError}
+          timeZoneCatalogLoading={timeZoneCatalogLoading}
+          onLoadTimeZones={onLoadTimeZones}
           expert={expert}
           authority={authority}
           onConfigurationChanged={onWeatherConfigurationChanged}

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import {
-  fetchConfiguration, fetchDiagnosticEvents, fetchDriverInputDiagnostics, fetchHistory,
-  fetchInventoryDiagnostics, fetchMaintenanceDiagnostics, fetchMqttDiagnostics,
-  fetchAmbientLightDiagnostics, fetchAssessmentDiagnostics,
-  fetchNetworkDiagnostics, fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
+  fetchConfiguration, fetchDiagnosticEvents, fetchDiagnosticsOverview, fetchDriverInputDiagnostics,
+  fetchHistory, fetchInventoryDiagnostics, fetchMaintenanceDiagnostics,
+  fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -18,9 +17,8 @@ import { WeatherPanel } from './WeatherPanel';
 import { useWeatherClock, type ReceivedWeather } from './weatherClock';
 import { StatusSummary } from './StatusSummary';
 import type {
-  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
-  ConfigurationResponse, DiagnosticEventsResponse, DriverInputDiagnosticsResponse, HistoryResponse,
-  InventoryDiagnosticsResponse, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
+  ConfigurationResponse, DiagnosticEventsResponse, DiagnosticsOverviewResponse,
+  DriverInputDiagnosticsResponse, HistoryResponse, InventoryDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
@@ -35,14 +33,6 @@ const metricOrder = [
 const metricRank = (id: string) => {
   const rank = metricOrder.indexOf(id);
   return rank < 0 ? metricOrder.length : rank;
-};
-
-const settle = async <T,>(request: Promise<T>): Promise<PromiseSettledResult<T>> => {
-  try {
-    return { status: 'fulfilled', value: await request };
-  } catch (reason) {
-    return { status: 'rejected', reason };
-  }
 };
 
 const systemIssueText = (health: SystemHealthResponse) => {
@@ -88,13 +78,11 @@ export function App() {
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
-  const [assessmentDiagnostics, setAssessmentDiagnostics] = useState<AssessmentDiagnosticsResponse>();
-  const [mqttDiagnostics, setMqttDiagnostics] = useState<MqttDiagnosticsResponse>();
-  const [lightDiagnostics, setLightDiagnostics] = useState<AmbientLightDiagnosticsResponse>();
-  const [networkDiagnostics, setNetworkDiagnostics] = useState<NetworkDiagnosticsResponse>();
+  const [overview, setOverview] = useState<DiagnosticsOverviewResponse>();
   const [systemTime, setSystemTime] = useState<SystemTimeResponse>();
   const [timeZoneCatalog, setTimeZoneCatalog] = useState<TimeZoneCatalogResponse>();
   const [timeZoneCatalogError, setTimeZoneCatalogError] = useState<string>();
+  const [timeZoneCatalogRequest, setTimeZoneCatalogRequest] = useState(0);
   const [diagnosticEvents, setDiagnosticEvents] = useState<DiagnosticEventsResponse>();
   const [driverInputDiagnostics, setDriverInputDiagnostics] =
     useState<DriverInputDiagnosticsResponse>();
@@ -103,9 +91,14 @@ export function App() {
     useState<MaintenanceDiagnosticsResponse>();
   const [error, setError] = useState<string>();
   const [configurationError, setConfigurationError] = useState<string>();
-  const [platformError, setPlatformError] = useState<string>();
-  const [platformLoading, setPlatformLoading] = useState(false);
-  const [diagnosticRefresh, setDiagnosticRefresh] = useState(0);
+  const [settingsTimeError, setSettingsTimeError] = useState<string>();
+  const [overviewError, setOverviewError] = useState<string>();
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewReadAt, setOverviewReadAt] = useState<Date>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<string>();
+  const [detailsRefresh, setDetailsRefresh] = useState(0);
   const [authorityRefresh, setAuthorityRefresh] = useState(0);
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
@@ -115,6 +108,12 @@ export function App() {
   const weatherEtag = useRef<string>();
   const configurationEtag = useRef<string>();
   const systemHealthEtag = useRef<string>();
+  const maintenanceRead = useRef({ started: 0, published: 0 });
+  const publishMaintenance = useCallback((read: number, snapshot?: MaintenanceDiagnosticsResponse) => {
+    if (read < maintenanceRead.current.published) return;
+    maintenanceRead.current.published = read;
+    setMaintenanceDiagnostics(snapshot);
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -195,86 +194,100 @@ export function App() {
   }, [weatherRefresh]);
 
   useEffect(() => {
-    if (page !== 'diagnostics') return;
-    let stopped = false;
-    const load = async () => {
-      setPlatformLoading(true);
+    if (page !== 'diagnostics') {
+      setDetailsOpen(false);
+      setOverviewLoading(true);
+      setOverviewError(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer = 0;
+    let failures = 0;
+    let inFlight = false;
+    const poll = async () => {
+      if (signal.aborted || document.hidden || inFlight) return;
+      inFlight = true;
+      const read = ++maintenanceRead.current.started;
       try {
-        // ESP-IDF dispatches all handlers on one synchronous HTTP task. Sequential requests avoid
-        // consuming the complete six-socket browser budget without increasing response latency.
-        const assessmentResult = await settle(fetchAssessmentDiagnostics());
-        if (stopped) return;
-        setAssessmentDiagnostics(assessmentResult.status === 'fulfilled'
-          ? assessmentResult.value.value : undefined);
-        const platformResult = await settle(fetchPlatformDiagnostics());
-        if (stopped) return;
-        const mqttResult = await settle(fetchMqttDiagnostics());
-        if (stopped) return;
-        const lightResult = await settle(fetchAmbientLightDiagnostics());
-        if (stopped) return;
-        const networkResult = await settle(fetchNetworkDiagnostics());
-        if (stopped) return;
-        const weatherResult = await settle(fetchWeather());
-        if (stopped) return;
-        if (weatherResult.status === 'fulfilled' && weatherResult.value.value) {
-          setWeather({ value: weatherResult.value.value, receivedAt: performance.now() });
-          setWeatherReadFailed(false);
-          weatherEtag.current = weatherResult.value.etag;
-        }
-        const timeResult = await settle(fetchSystemTime());
-        if (stopped) return;
-        const eventResult = await settle(fetchDiagnosticEvents());
-        if (stopped) return;
-        const inputResult = await settle(fetchDriverInputDiagnostics());
-        if (stopped) return;
-        const inventoryResult = await settle(fetchInventoryDiagnostics());
-        if (stopped) return;
-        const maintenanceResult = await settle(fetchMaintenanceDiagnostics());
-        if (stopped) return;
-        if (platformResult.status === 'fulfilled' && platformResult.value.value) {
-          setPlatformDiagnostics(platformResult.value.value);
-        }
-        if (mqttResult.status === 'fulfilled' && mqttResult.value.value) {
-          setMqttDiagnostics(mqttResult.value.value);
-        }
-        if (lightResult.status === 'fulfilled' && lightResult.value.value) {
-          setLightDiagnostics(lightResult.value.value);
-        } else {
-          setLightDiagnostics(undefined);
-        }
-        if (networkResult.status === 'fulfilled' && networkResult.value.value) {
-          setNetworkDiagnostics(networkResult.value.value);
-        }
-        if (timeResult.status === 'fulfilled' && timeResult.value.value) {
-          setSystemTime(timeResult.value.value);
-        }
-        if (eventResult.status === 'fulfilled' && eventResult.value.value) {
-          setDiagnosticEvents(eventResult.value.value);
-        }
-        if (inputResult.status === 'fulfilled' && inputResult.value.value) {
-          setDriverInputDiagnostics(inputResult.value.value);
-        }
-        if (inventoryResult.status === 'fulfilled' && inventoryResult.value.value) {
-          setInventoryDiagnostics(inventoryResult.value.value);
-        }
-        if (maintenanceResult.status === 'fulfilled' && maintenanceResult.value.value) {
-          setMaintenanceDiagnostics(maintenanceResult.value.value);
-        }
-        const failures = [assessmentResult, platformResult, mqttResult, lightResult, networkResult, weatherResult, timeResult,
-          eventResult, inputResult, inventoryResult, maintenanceResult]
-          .filter((result) => result.status === 'rejected')
-          .map((result) => result.status === 'rejected' && result.reason instanceof Error
-            ? result.reason.message : 'Diagnostics unavailable');
-        setPlatformError(failures.length ? failures.join(' · ') : undefined);
+        const { value } = await fetchDiagnosticsOverview(signal);
+        if (signal.aborted) return;
+        if (value === undefined) throw new Error('Empty diagnostics overview');
+        setOverview(value);
+        setOverviewReadAt(new Date());
+        publishMaintenance(read, value.maintenance ?? undefined);
+        failures = 0;
+        const missing = [
+          ['room condition', value.assessment], ['maintenance', value.maintenance],
+          ['network', value.network], ['MQTT', value.mqtt],
+          ['ambient light', value.light], ['time', value.time],
+        ].filter(([, section]) => section === null).map(([name]) => name);
+        setOverviewError(missing.length ? `Diagnostics unavailable for ${missing.join(', ')}.` : undefined);
+      } catch {
+        if (signal.aborted) return;
+        failures = Math.min(3, failures + 1);
+        setOverviewError('Could not read the diagnostics overview. Retrying automatically.');
       } finally {
-        if (!stopped) setPlatformLoading(false);
+        inFlight = false;
+        if (!signal.aborted) {
+          setOverviewLoading(false);
+          if (!document.hidden) {
+            const delay = 10_000 * (failures || 1);
+            timer = window.setTimeout(poll, delay);
+          }
+        }
+      }
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [page, publishMaintenance]);
+
+  useEffect(() => {
+    if (page !== 'diagnostics' || !detailsOpen || overviewLoading) {
+      setDetailsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const failures: string[] = [];
+    const read = async <T,>(
+      fetchSnapshot: (signal: AbortSignal) => Promise<{ value?: T }>,
+      publish: (value: T) => void,
+    ) => {
+      if (signal.aborted) return;
+      try {
+        const { value } = await fetchSnapshot(signal);
+        if (!signal.aborted && value !== undefined) publish(value);
+      } catch (reason) {
+        if (signal.aborted) return;
+        failures.push(reason instanceof Error ? reason.message : 'Diagnostics unavailable');
+        setDetailsError(failures.join(' · '));
+      }
+    };
+    const load = async () => {
+      setDetailsLoading(true);
+      setDetailsError(undefined);
+      try {
+        await read(fetchPlatformDiagnostics, setPlatformDiagnostics);
+        await read(fetchInventoryDiagnostics, setInventoryDiagnostics);
+        await read(fetchDriverInputDiagnostics, setDriverInputDiagnostics);
+        await read(fetchDiagnosticEvents, setDiagnosticEvents);
+      } finally {
+        if (!signal.aborted) setDetailsLoading(false);
       }
     };
     void load();
-    return () => {
-      stopped = true;
-    };
-  }, [page, diagnosticRefresh]);
+    return () => controller.abort();
+  }, [page, detailsRefresh, overviewLoading, detailsOpen]);
 
   useEffect(() => {
     let stopped = false;
@@ -313,20 +326,21 @@ export function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [diagnosticRefresh, authorityRefresh]);
+  }, [authorityRefresh]);
 
   useEffect(() => {
     if (page !== 'settings') return;
-    let stopped = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       try {
-        const update = await fetchConfiguration(configurationEtag.current);
-        if (stopped) return;
+        const update = await fetchConfiguration(configurationEtag.current, signal);
+        if (signal.aborted) return;
         if (!update.unchanged && update.value) setConfiguration(update.value);
         configurationEtag.current = update.etag;
         setConfigurationError(undefined);
       } catch (reason) {
-        if (!stopped) {
+        if (!signal.aborted) {
           setConfigurationError(
             reason instanceof Error ? reason.message : 'Configuration unavailable',
           );
@@ -334,39 +348,46 @@ export function App() {
       }
     };
     void load();
-    return () => {
-      stopped = true;
-    };
+    return () => controller.abort();
   }, [page, configurationRefresh]);
 
   useEffect(() => {
     if (page !== 'settings') return;
-    let stopped = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       try {
-        const update = await fetchSystemTime();
-        if (!stopped && update.value) setSystemTime(update.value);
+        const update = await fetchSystemTime(signal);
+        if (signal.aborted) return;
+        if (update.value) setSystemTime(update.value);
+        setSettingsTimeError(undefined);
       } catch {
-        if (!stopped) setSystemTime(undefined);
+        if (signal.aborted) return;
+        setSystemTime(undefined);
+        setSettingsTimeError('Current station time could not be read.');
       }
     };
     void load();
-    return () => {
-      stopped = true;
-    };
-  }, [page]);
+    return () => controller.abort();
+  }, [page, configurationRefresh]);
 
   useEffect(() => {
-    if (page !== 'settings' || timeZoneCatalog !== undefined) return;
-    let stopped = false;
+    if (page !== 'settings') {
+      setTimeZoneCatalogRequest(0);
+      setTimeZoneCatalogError(undefined);
+      return;
+    }
+    if (timeZoneCatalogRequest === 0 || timeZoneCatalog !== undefined) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       try {
-        const update = await fetchTimeZoneCatalog();
-        if (stopped) return;
+        const update = await fetchTimeZoneCatalog(signal);
+        if (signal.aborted) return;
         if (update.value) setTimeZoneCatalog(update.value);
         setTimeZoneCatalogError(undefined);
       } catch (reason) {
-        if (!stopped) {
+        if (!signal.aborted) {
           setTimeZoneCatalogError(
             reason instanceof Error ? reason.message : 'Time-zone catalogue unavailable',
           );
@@ -374,10 +395,8 @@ export function App() {
       }
     };
     void load();
-    return () => {
-      stopped = true;
-    };
-  }, [page, timeZoneCatalog]);
+    return () => controller.abort();
+  }, [page, timeZoneCatalog, timeZoneCatalogRequest]);
 
   const historyChoices = useMemo(() => historyCatalog
     ? historyMetricChoices(historyCatalog, station?.metrics)
@@ -503,15 +522,16 @@ export function App() {
       return undefined;
     }
   }, []);
-  const refreshMaintenanceDiagnostics = useCallback(async () => {
+  const refreshMaintenanceDiagnostics = useCallback(async (signal: AbortSignal) => {
+    const read = ++maintenanceRead.current.started;
     try {
-      const update = await fetchMaintenanceDiagnostics();
-      if (update.value) setMaintenanceDiagnostics(update.value);
+      const update = await fetchMaintenanceDiagnostics(signal);
+      if (!signal.aborted && update.value) publishMaintenance(read, update.value);
       return update.value;
     } catch {
       return undefined;
     }
-  }, []);
+  }, [publishMaintenance]);
 
   return <main class="mx-auto w-full max-w-[1152px] px-4 py-10 max-sm:px-2.5 max-sm:py-6">
     <header class="flex items-center justify-between gap-5 max-sm:items-start">
@@ -583,9 +603,20 @@ export function App() {
       configuration={configuration}
       timeZoneCatalog={timeZoneCatalog}
       timeZoneCatalogError={timeZoneCatalogError}
+      timeZoneCatalogLoading={timeZoneCatalogRequest !== 0 && !timeZoneCatalog && !timeZoneCatalogError}
+      onLoadTimeZones={() => {
+        setTimeZoneCatalogError(undefined);
+        setTimeZoneCatalogRequest((value) => value + 1);
+      }}
       systemTime={systemTime}
       weatherProviders={weather?.providers}
       error={configurationError}
+      timeError={settingsTimeError}
+      onRetry={() => {
+        setConfigurationError(undefined);
+        setSettingsTimeError(undefined);
+        setConfigurationRefresh((value) => value + 1);
+      }}
       expert={expert}
       authority={systemHealth?.subsystems.authentication.authority}
       onExpertChange={setExpert}
@@ -603,14 +634,17 @@ export function App() {
       }}
       onSystemTimeChanged={async () => {
         const update = await fetchSystemTime();
-        if (update.value) setSystemTime(update.value);
+        if (update.value) {
+          setSystemTime(update.value);
+          setSettingsTimeError(undefined);
+        }
       }}
     /> : <DiagnosticsView
       platform={platformDiagnostics}
-      assessment={assessmentDiagnostics}
-      mqtt={mqttDiagnostics}
-      light={lightDiagnostics}
-      network={networkDiagnostics}
+      assessment={overview?.assessment ?? undefined}
+      mqtt={overview?.mqtt ?? undefined}
+      light={overview?.light ?? undefined}
+      network={overview?.network ?? undefined}
       weather={weather}
       events={diagnosticEvents}
       driverInputs={driverInputDiagnostics}
@@ -618,10 +652,16 @@ export function App() {
       maintenance={maintenanceDiagnostics}
       devices={station?.devices}
       system={systemHealth}
-      time={systemTime}
-      error={platformError}
-      loading={platformLoading}
-      onRefresh={() => setDiagnosticRefresh((value) => value + 1)}
+      time={overview?.time ?? undefined}
+      error={[overviewError, weatherReadFailed ? 'Weather status unavailable' : undefined]
+        .filter(Boolean).join(' · ') || undefined}
+      loading={overviewLoading}
+      overviewReadAt={overviewReadAt}
+      detailsOpen={detailsOpen}
+      detailsLoading={detailsLoading}
+      detailsError={detailsError}
+      onDetailsChange={setDetailsOpen}
+      onDetailsRefresh={() => setDetailsRefresh((value) => value + 1)}
       onInventoryRefresh={refreshInventoryDiagnostics}
       onMaintenanceRefresh={refreshMaintenanceDiagnostics}
     />}

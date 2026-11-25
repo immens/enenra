@@ -23,6 +23,17 @@ export type AssessmentDiagnosticsResponse =
 
 export type MetricGroup = 'gases' | 'particles' | 'microclimate' | 'auxiliary';
 
+export interface DiagnosticsOverviewResponse {
+  station_copied_ms: number | null;
+  runtime_copied_ms: number | null;
+  assessment: AssessmentDiagnosticsResponse | null;
+  maintenance: MaintenanceDiagnosticsResponse | null;
+  network: NetworkDiagnosticsResponse | null;
+  mqtt: MqttDiagnosticsResponse | null;
+  light: AmbientLightDiagnosticsResponse | null;
+  time: SystemTimeResponse | null;
+}
+
 export interface StationMetric {
   id: string;
   value: number | string | null;

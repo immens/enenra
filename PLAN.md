@@ -3,6 +3,7 @@
 Last updated: 2026-11-25
 
 MQTT waits for valid UTC. [Verification](docs/audits/REMEDIATION_PLAN_2026-11-25.md#mqtt-clock-prerequisite). Audit item 2 moves to GUI development.
+[Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md) covers the deployed diagnostics, command and Settings slices.
 Target operations require an explicit owner command.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
@@ -25,8 +26,9 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| AUDIT-RELIABILITY-02 | P1 | `target acceptance pending` | [Ten findings and verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md) |
-| WEB-API-RESPONSIVENESS-01 | P1 Web API | `queued: target baseline` | [Baseline and migration options](docs/audits/WEB_API_AUDIT_2026-11-25.md) |
+| AUDIT-RELIABILITY-02 | P1 | `target smoke passed` | [Reliability verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md) |
+| WEB-API-FINAL-01 | P1 Web API | `target verified` | [Receipts and contention](docs/audits/WEB_API_AUDIT_2026-11-25.md#settings-receipts-and-target-contention) |
+| WEB-DIAGNOSTICS-LIVE-01 | P1 Web | `target verified` | [Live overview and detail reload](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) |
 | BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
 | DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
@@ -58,11 +60,6 @@ and small update batches without network-dependent normal builds. The completed
 [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence, not a fault-bound proof.
 
 ## Current task transition
-
-### WEB-API-RESPONSIVENESS-01
-
-Measure the ordinary target on LAN/captive before changing the contract. Compare first useful data,
-command feedback, socket and heap use under concurrent clients (`NET-008`, `WEB-006`, `NFR-009`).
 
 ### DISPLAY-FIXED-PAGES-01
 

@@ -19,6 +19,7 @@
 #include "enenra/weather/weather_configuration.h"
 #include "enenra/web/ambient_light_api.h"
 #include "enenra/web/configuration_api.h"
+#include "enenra/web/diagnostics_overview_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/http_authority.h"
 #include "enenra/web/inventory_control_api.h"
@@ -88,6 +89,44 @@ struct Capture {
 
 [[nodiscard]] web::JsonChunkSink sink(Capture& capture) noexcept {
   return {.context = &capture, .write = capture_chunk};
+}
+
+TEST_CASE("diagnostics overview preserves independently available sections") {
+  core::StationSnapshot station{};
+  station.attention.evaluated_at_ms = 31U;
+  mqtt::PublisherDiagnostics mqtt_snapshot{};
+  mqtt_snapshot.last_published_generation = 2U;
+  mqtt_snapshot.last_publish_ms = 20U;
+  web::DiagnosticsOverview overview{
+      .station_copied_ms = 35U,
+      .runtime_copied_ms = 41U,
+      .station = &station,
+      .mqtt = &mqtt_snapshot,
+  };
+  Capture partial;
+  CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(partial)),
+           web::WebStatusApiStatus::ok);
+  CHECK(partial.body.starts_with(
+      "{\"station_copied_ms\":35,\"runtime_copied_ms\":41,\"assessment\":{\"state\":\"ready\","
+      "\"evaluated_ms\":31"));
+  CHECK(partial.body.find("\"maintenance\":null,\"network\":null") != std::string::npos);
+  CHECK(partial.body.find("\"timestamp_ms\":20,\"age_ms\":21") != std::string::npos);
+  CHECK(partial.body.ends_with(",\"light\":null,\"time\":null}"));
+  CHECK_LE(partial.maximum_chunk, web::kWebJsonChunkBytes);
+
+  const web::MaintenanceSubmissionSnapshot submission{};
+  overview.maintenance_submission = &submission;
+  overview.station = nullptr;
+  Capture starting;
+  CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(starting)),
+           web::WebStatusApiStatus::ok);
+  CHECK(starting.body.find("\"assessment\":{\"state\":\"starting\"") != std::string::npos);
+  CHECK(starting.body.find("\"maintenance\":{\"state\":\"startup\",\"captured_ms\":0") !=
+        std::string::npos);
+  Capture rejecting{.accepted_chunks = 2U};
+  CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(rejecting)),
+           web::WebStatusApiStatus::write_failed);
+  CHECK_EQ(rejecting.chunk_count, 2U);
 }
 
 [[nodiscard]] core::Metric temperature(const float value,

@@ -4,7 +4,7 @@ Last updated: 2026-11-25
 
 Stage: phase 7 implementation
 
-Active: reliability implementation and Web API audit complete. Target acceptance pending.
+Active: none. `WEB-DIAGNOSTICS-LIVE-01` passed target verification.
 
 ## Current result
 
@@ -15,9 +15,17 @@ Active: reliability implementation and Web API audit complete. Target acceptance
 - Audit items 1 and 3–17 implemented. Firmware, host, sanitizer, native fault-injection and Chromium checks passed.
   [Numbered results and hardware acceptance](docs/audits/REMEDIATION_PLAN_2026-11-25.md).
 - Second audit: ten findings implemented. [Reliability verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md).
-  Full gate passed all 14 stages. The new ordinary build is 1,805,424 bytes.
-  The [Web API audit](docs/audits/WEB_API_AUDIT_2026-11-25.md) traces eleven sequential diagnostics reads
-  and records a fixture baseline and migration options.
+  The reliability build passed the full gate.
+  Target smoke verified Wi-Fi rollback, MQTT recovery and simultaneous captive/LAN.
+- [Web API](docs/audits/WEB_API_AUDIT_2026-11-25.md): progressive diagnostics, fewer Settings reads,
+  shared receipts, and monotonic Settings waits. Fan cleaning, manual UTC, and captive preferences
+  passed authenticated hardware trials. With 288 history buckets, a concurrent station read median
+  fell from 949 to 351 ms. All 14 gate stages passed. The 1,807,616-byte ordinary app is back on the
+  station with a matching ELF digest, AP inactive, inventory generation 2 and Bright at revision 26.
+  Six sensors are operational with zero acquisition errors. SNTP, MQTT and weather are ready.
+- [Live Diagnostics](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) reads the overview
+  every ten seconds while visible and keeps the last successful read on failure. Reload details is local
+  to the expanded section. Two Chromium clients verified the cadence and continued Status reads.
 - MQTT waited for UTC while local measurements advanced, then published after SNTP on the ordinary target (`DEC-203`).
 - Owner accepts fixed screens and direct navigation, with pages/details for overflow. Optional small
   element animations require smooth playback on the panel (`UI-023`/`040`, `DEC-202`).
@@ -41,8 +49,7 @@ Active: reliability implementation and Web API audit complete. Target acceptance
 
 ## Exact next action
 
-With owner authorization, validate rollback and concurrent captive/LAN, MQTT and weather
-on the station, then measure the Web baseline before changing its contract.
+Select the next bounded item in `PLAN.md`. Live Diagnostics target verification is complete.
 Sustained sensor and bus verification remains part of final assembly acceptance.
 Ordinary CPU promotion requires credential timing evidence. Dependency review due December 10.
 

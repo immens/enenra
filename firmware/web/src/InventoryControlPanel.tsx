@@ -4,6 +4,7 @@ import {
   fetchInventoryControlOperation, InventoryControlMutationError, mutateInventoryControl,
 } from './api';
 import { createClientRequestId } from './clientRequestId';
+import { receiveOperationReceipt } from './operationReceipt';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -26,7 +27,6 @@ interface PendingInventoryOperation {
 }
 
 const pendingOperationKey = 'enenra.inventory.pending-operation';
-const submissionResponseTimeoutMs = 3_000;
 const operationPollTimeoutMs = 2_000;
 const operationRegistrationTimeoutMs = 15_000;
 
@@ -339,18 +339,15 @@ export function InventoryControlPanel({
     setFailure(undefined);
     const controller = new AbortController();
     submissionRequest.current = { clientRequestId: operation.clientRequestId, controller };
-    const timeout = window.setTimeout(() => controller.abort(), submissionResponseTimeoutMs);
     try {
-      const accepted = await mutateInventoryControl(command, {
-        expected_generation: operation.expectedGeneration,
-        client_request_id: operation.clientRequestId,
-        ...(password === '' ? {} : { owner_password: password }),
-      }, controller.signal);
+      const requestId = await receiveOperationReceipt(operation.clientRequestId,
+        (signal) => mutateInventoryControl(command, {
+          expected_generation: operation.expectedGeneration,
+          client_request_id: operation.clientRequestId,
+          ...(password === '' ? {} : { owner_password: password }),
+        }, signal), controller);
       if (submissionRequest.current?.clientRequestId !== operation.clientRequestId) return;
-      if (accepted.client_request_id !== operation.clientRequestId) {
-        throw new Error('The device returned a mismatched inventory-operation receipt.');
-      }
-      const identified = { ...operation, requestId: accepted.request_id };
+      const identified = { ...operation, requestId };
       writePendingOperation(identified);
       setPending(identified);
       setMessage('Accepted by Web. Waiting for the station task…');
@@ -366,7 +363,6 @@ export function InventoryControlPanel({
         setMessage('The submission response was interrupted. Checking the device for this operation…');
       }
     } finally {
-      window.clearTimeout(timeout);
       if (submissionRequest.current?.clientRequestId === operation.clientRequestId) {
         submissionRequest.current = undefined;
       }

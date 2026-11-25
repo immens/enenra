@@ -51,8 +51,17 @@ The implemented read routes return `200` with JSON, `304` for an exact entity-ta
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health/driver-input copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
 that response; the client retries from a new snapshot and the server retains no per-client backlog.
+The single HTTP task groups encoded history fragments into a shared 1 KiB PSRAM send buffer before
+calling ESP-IDF. JSON content, validators, and client retry behavior are unchanged.
 Owner-password, ordinary-configuration, network, and inventory mutations use the bounded outcomes described below
 and expose no secret or verifier state.
+
+For ordinary configuration, network, inventory, manual time, and maintenance, the bundled client waits
+up to three seconds for a receipt. It checks the echoed client identifier and a positive safe integer
+station request identifier. A missing or invalid receipt is reconciled with the endpoint's observer by
+client identifier and by station identifier when known. This path submits each command only once. The
+ordinary configuration observer uses a 12-second monotonic window, so a change to the browser's system
+clock cannot extend or shorten it. Network and inventory retain their reconnect and restart recovery.
 
 ## Read routes
 
@@ -64,6 +73,7 @@ and expose no secret or verifier state.
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
+| `GET /api/diagnostics/overview` | Implemented | Public secret-free composite of assessment, maintenance, network, MQTT, light and time. Independently unavailable sections are JSON `null`. It uses `Cache-Control: no-store`. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/light` | Implemented | Public bounded VEML7700 local-system state, identity, retained raw/lux sample and age, saturation, current error, and boot-lifetime failure evidence. It uses `Cache-Control: no-store`, has no entity tag, and is separate from environmental inventory and metrics. |
 | `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
@@ -82,6 +92,19 @@ and expose no secret or verifier state.
 
 The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
 because the owning service contracts, not the Web client, define their operations.
+
+### Diagnostics overview
+
+The overview embeds the existing read-only JSON shapes as `assessment`, `maintenance`, `network`,
+`mqtt`, `light`, and `time`. `station_copied_ms` and `runtime_copied_ms` identify when the two source
+groups were copied on the current boot. A missing group stamp is `null`. Assessment and maintenance
+share the station copy, and maintenance also reads its separate submission observer. Network, MQTT,
+light and time share one runtime copy. The stamps describe the Web copy boundaries. The timestamps
+inside each section still describe its own measurements and operations. Startup states are preserved.
+
+Failure to capture one section leaves the other sections usable. A request returns retryable `503`
+when neither group can be copied. Encoders stream their bounded fields after releasing the copy locks.
+The same URI and authority checks apply on LAN and captive access.
 
 ### Significant-event representation
 
@@ -387,7 +410,7 @@ The top-level members are:
 | `resources.station_loop.task_execution` | Same execution fields for the station task, captured only when the completed window closed; omitted before the first window. Effective priority can transiently include kernel priority inheritance, so it is not a declaration of configured base priority. The accepted base layout is `DEC-175`. |
 | `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, temporary SSD1306, and protected project storage. |
 
-The dedicated Diagnostics page loads this route when opened and on explicit Refresh. System health keeps
+The browser reads this route when Detailed diagnostics opens and when the user selects Reload details. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
 
@@ -401,7 +424,7 @@ current after a failure or after three seconds. Zero lux is darkness, not missin
 `last_error` and nullable `last_failure.error` contain the existing `status`, `context`, `operation`, and
 numeric `detail` vocabulary; `last_failure.age_ms` and saturating `error_count` survive recovery until
 reboot. The disabled build returns disabled/no sample, not a missing-inventory alarm. Reading this route
-does not trigger I2C, and the Web page uses its ordinary explicit-refresh diagnostic pass. No credentials,
+does not trigger I2C. The live Diagnostics overview includes this snapshot. No credentials,
 history, control, or persistence is exposed.
 
 `GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
@@ -418,8 +441,7 @@ with automatic retry; zero publication failures does not mean that the broker is
 
 The response deliberately omits broker host/port, username, password, device identity, and topics. It is
 an operational observation only: it cannot enable MQTT, retry a session, acknowledge an error, or alter
-publication pacing. The bundled Diagnostics page fetches it in the same sequential explicit-refresh pass
-as the other non-periodic component diagnostics.
+publication pacing. The live Diagnostics overview includes this snapshot.
 
 ## Implemented network diagnostics representation
 
@@ -436,8 +458,7 @@ The accepted SSID is intentionally shown as public network identity; saved/candi
 passphrase, owner secret/verifier, BSSID, and platform-native structures cannot enter this snapshot or response.
 
 The endpoint is observational only and duplicates neither trial outcome ownership nor mutation authority from
-`/api/network/configuration-operation`. Diagnostics reads it in the same sequential, explicit-refresh pass as
-other non-periodic component health.
+`/api/network/configuration-operation`. The live Diagnostics overview includes the network snapshot.
 
 ## Implemented system-time representation
 
@@ -453,9 +474,11 @@ relative chart axis; it neither changes the device setting nor reinterprets wall
 
 `GET /api/time-zones` returns `catalog_version`, `count`, and the complete sorted `zones` array. The
 Settings client loads it on demand and renders `system.time_zone` as a native selector, so an ordinary
-configuration transaction cannot originate a misspelled or otherwise unknown name. If the catalogue route
-is unavailable, the current accepted value remains visible but the selector is disabled; it does not fall
-back to unrestricted text entry.
+configuration transaction cannot originate a misspelled or otherwise unknown name. Settings shows the
+current zone and fetches the catalogue when the user selects Load time zones. It reuses the loaded list
+for the lifetime of the app. A failed read leaves the current zone visible and offers another load.
+Settings also offers an explicit retry for configuration and wall-clock read failures. Leaving Settings
+aborts an in-flight page read, including the catalogue.
 
 ### Manual wall-clock synchronization
 
@@ -501,8 +524,11 @@ already-consumed network snapshot cannot replay over a manual success.
 
 Settings displays the shared time in the configured IANA zone and offers only “Synchronize from this browser”. It
 captures browser UTC at activation, contains no free-form calendar editor, clears the password draft after
-submission, correlates both IDs, polls the observer at 2 Hz, and stops with an explicit result or a 15-second UI
-registration bound. Invalid input returns `400 invalid_request`; failed/missing authorization returns
+submission, and uses the same receipt and observer lifecycle as maintenance. It waits up to three
+seconds for the receipt before starting its observer polls at 2 Hz. It correlates the client identifier
+and the station identifier when known. A terminal observation ends polling. After 15 seconds without
+a matching record, the next completed read checks the bound, reports the result as unknown, and refreshes
+the time view. Invalid input returns `400 invalid_request`; failed/missing authorization returns
 `401 authentication_failed`; throttling returns `429 too_many_requests`; an active operation returns
 `409 operation_in_progress`; bounded service failures return `503 temporarily_unavailable`; oversized input returns
 `413 request_rejected`. Common `403`/`405`/`415` mutation-guard mapping is unchanged.
@@ -523,11 +549,14 @@ fresh station generation. It polls once per second only while startup is incompl
 seconds, uses its own entity tag, never overlaps itself, suspends while hidden, and applies the same capped
 retry backoff. This state is small and changes rarely; it is not folded into the 1 Hz station payload.
 
-Platform, MQTT, event, driver-input, and inventory diagnostics are not ordinarily polled in the background. The client performs
-one sequential, non-overlapping refresh pass when Diagnostics is opened and another only after explicit Refresh;
-that action also restarts the independent system-health read so the panels converge without merging their cache
-semantics. Sequential reads match ESP-IDF's synchronous HTTP task and avoid consuming all six browser sockets
-without providing parallel response work. Accepted user-initiated inventory and manual-time operations poll only
+Diagnostics reads the overview on entry and ten seconds after each completed read while visible. A failed
+read retains the last overview and its browser receipt time, shows that retry is automatic, and backs off
+to at most 30 seconds. Only one overview read can be in flight. Leaving Diagnostics aborts it; hiding the
+tab suspends scheduling. The Detailed diagnostics disclosure loads platform, inventory, driver inputs
+and events in order after the first overview attempt. Reload details repeats only these four reads.
+Each response updates its own panel. Closing details aborts the active detail read. Sequential detail
+reads match ESP-IDF's synchronous HTTP task. Weather and system health retain their independent polls.
+Accepted user-initiated inventory and manual-time operations poll only
 their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
 refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or post-restart
 idle snapshot with the unchanged authoritative generation is observed; otherwise the UI reports the 30-second bound.
@@ -652,7 +681,8 @@ confirmation immediately before submission and clears its password draft after t
 waiting to three seconds, checks the observer by client and station request IDs when both are available, and
 reports an unknown outcome after 15 seconds without matching evidence (plus an in-progress read). A matching
 active record continues observation until completion. The bundled client never replays maintenance on receipt
-loss. Accepted cleaning pauses SPS30 acquisition for the manufacturer
+loss. Leaving the page stops the browser observer, and any admitted operation remains owned by the station.
+Accepted cleaning pauses SPS30 acquisition for the manufacturer
 ten-second interval and succeeds only after a fresh validated frame; ordinary metrics age naturally. The operation
 and its significant events are volatile and never enter NVS. Invalid input returns `400 invalid_request`;
 failed/missing authorization returns `401 authentication_failed`; throttling returns `429 too_many_requests`;

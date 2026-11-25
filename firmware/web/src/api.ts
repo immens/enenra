@@ -1,14 +1,13 @@
 import type {
-  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   ConfigurationMutationAcceptedResponse, ConfigurationMutationOperationResponse,
-  ConfigurationMutationRequest, ConfigurationResponse, DiagnosticEventsResponse, HistoryResponse,
+  ConfigurationMutationRequest, ConfigurationResponse, DiagnosticEventsResponse,
+  DiagnosticsOverviewResponse, HistoryResponse,
   DriverInputDiagnosticsResponse, InventoryControlAcceptedResponse, InventoryControlCommand,
   InventoryControlOperationResponse, InventoryControlRequest, InventoryDiagnosticsResponse,
   MaintenanceAcceptedResponse, MaintenanceDiagnosticsResponse, MaintenanceRequest,
   ManualTimeAcceptedResponse, ManualTimeOperationResponse, ManualTimeRequest,
   NetworkConfigurationAcceptedResponse, NetworkConfigurationOperationResponse, NetworkCredentialsRequest,
-  NetworkDiagnosticsResponse, NetworkProfileRequest,
-  MqttDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
+  NetworkProfileRequest, PlatformDiagnosticsResponse, StationResponse, SystemHealthResponse,
   SystemTimeResponse, TimeZoneCatalogResponse, WeatherResponse,
 } from './types';
 
@@ -134,17 +133,8 @@ export const fetchSystemHealth = (etag?: string, signal?: AbortSignal) =>
 export const fetchPlatformDiagnostics = (signal?: AbortSignal) =>
   fetchEntity<PlatformDiagnosticsResponse>('/api/diagnostics/platform', undefined, signal);
 
-export const fetchAssessmentDiagnostics = (signal?: AbortSignal) =>
-  fetchEntity<AssessmentDiagnosticsResponse>('/api/diagnostics/assessment', undefined, signal);
-
-export const fetchMqttDiagnostics = (signal?: AbortSignal) =>
-  fetchEntity<MqttDiagnosticsResponse>('/api/diagnostics/mqtt', undefined, signal);
-
-export const fetchAmbientLightDiagnostics = (signal?: AbortSignal) =>
-  fetchEntity<AmbientLightDiagnosticsResponse>('/api/diagnostics/light', undefined, signal);
-
-export const fetchNetworkDiagnostics = (signal?: AbortSignal) =>
-  fetchEntity<NetworkDiagnosticsResponse>('/api/diagnostics/network', undefined, signal);
+export const fetchDiagnosticsOverview = (signal?: AbortSignal) =>
+  fetchEntity<DiagnosticsOverviewResponse>('/api/diagnostics/overview', undefined, signal);
 
 export const fetchSystemTime = (signal?: AbortSignal) =>
   fetchEntity<SystemTimeResponse>('/api/diagnostics/time', undefined, signal);
