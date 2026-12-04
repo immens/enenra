@@ -714,11 +714,24 @@ design-token header, so it is the ordinary fast render/input fixture rather than
 `DisplayDiagnosticsUi` now shares live read-only System/Network/Devices and detail widgets with the
 simulator; synthetic values live only in `ui_simulator/diagnostics_fixture.*`. The implemented carousel
 uses native horizontal gesture events, nested Back and a 60-second native input-inactivity return to
-Status. There is no Home/bottom menu. The current implementation uses a 250 ms post-swipe slide that
-retains both trees in the fixed LVGL pool. LVGL blocks input and deletes the outgoing screen afterward. Queued publication
-coalesces during that short interval so outgoing text/chart backing stays stable. Steady state has one
-tree, and unchanged diagnostic labels/styles/visibility are not rewritten. No framebuffer or extra task
-is introduced. The next layout slice will adopt the direct fixed-screen navigation in `UI-023`/`DEC-202`.
+Status. A root swipe rebuilds the next page in the existing screen and suppresses input until
+release. One widget tree uses the fixed LVGL pool. Devices uses four-row fixed pages and separates
+Readings from Diagnostics (`UI-023`, `DEC-202`/`205`). Previous and Next page within a list or readings. The fault
+summary opens the first affected device, and Back restores the list page. Unchanged diagnostic
+labels, styles and visibility are not rewritten.
+
+System, Network and their nested views also use fixed layouts. Network opens Wi-Fi setup only
+while the separate `DisplayBootstrapView` carries the current captive activation. The station
+adapter copies the network-owned local bootstrap snapshot through a dedicated depth-one static
+mailbox and reads the portal address from the AP netif. AP withdrawal overwrites the producer and
+mailbox copies with empty values. The GUI clears its copies and closes the dedicated page. Its
+password label borrows the GUI-owned buffer. Diagnostic and Web snapshots remain secret-free
+(`NET-007`, `UI-037`).
+
+While waiting for its first model, Status requests the same low-rate diagnostics snapshot. A blocking
+storage or inventory state links to the System recovery page and withholds readings. A local Retry
+tap queues one non-destructive restart request, consumed only by the station's diagnostics-only
+loop. The separate bootloader reset remains the sole physical erase path (`UI-029`, `REC-006`).
 
 An independent profile-sized `DisplayDiagnosticsView` owns every displayed string. The GUI asks for
 updates through one atomic visibility flag. The station task projects its existing complete subsystem
@@ -726,13 +739,17 @@ snapshots at most once per second while requested, including platform resources,
 through a depth-one static PSRAM mailbox. Only the GUI consumes its incoming storage; retained text
 references point into that GUI-owned lifetime, never producer storage. No service is called from a
 gesture or widget callback. Startup/system health remains available without a current StationModel;
-device measurements remain unavailable in that state. Device detail shows selected canonical readings,
-not a new raw-sensor acquisition path. Main and diagnostic views retain separate copy budgets.
+device measurements remain unavailable in that state. Devices → Readings shows selected canonical
+numeric readings with age and quality under the source device (`DEC-207`). It uses a flat,
+owned array bounded by canonical metric capacity. Each device owns its range in the array. Main
+and diagnostic views retain separate copy budgets.
 `EnvironmentSummarySelector` first reduces one complete `StationSnapshot` to presentation alternatives without
 changing canonical-source selection: measured CO2 precedes eCO2, VOC Index precedes tVOC, while PM2.5/PM10, NOx,
 temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
 containing overall condition, exceptional factor/action/device-health text, catalogue-derived cards, and at most 36
-existing five-minute trend points per supported series. It creates no history, threshold, or product identity field.
+existing five-minute trend points per supported series. Gas and particle traces are local to each reading
+cell. Status group cards are passive. The projection creates no history, threshold, or product
+identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,

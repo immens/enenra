@@ -6,10 +6,23 @@
 #include <array>
 #include <cstddef>
 
-#include "enenra/core/profile_capacity.h"
+#include "enenra/core/station_model.h"
 #include "enenra/presentation/display_main_view.h"
 
 namespace enenra::presentation {
+
+enum class WifiSetupAction : std::uint8_t { none, start, stop };
+enum class WifiSetupResult : std::uint8_t { none, succeeded, busy, failed };
+
+/// Local-only credential for the current AP activation. Keep outside DisplayDiagnosticsView.
+struct DisplayBootstrapView {
+  DisplayText<14> ssid{};
+  DisplayText<9> passphrase{};
+  DisplayText<24> url{};
+  [[nodiscard]] bool available() const noexcept { return ssid[0] != '\0'; }
+  friend bool operator==(const DisplayBootstrapView&,
+                         const DisplayBootstrapView&) noexcept = default;
+};
 
 struct DisplayDeviceView {
   DisplayText<24> model{};
@@ -19,7 +32,10 @@ struct DisplayDeviceView {
   DisplayText<96> error{};
   DisplayText<32> errors{};
   DisplayText<48> hardware{};
-  DisplayText<240> readings{};
+  std::size_t first_reading{};
+  std::size_t reading_count{};
+  std::uint8_t address{};
+  bool fault{};
   DisplayTone tone{DisplayTone::neutral};
   friend bool operator==(const DisplayDeviceView&, const DisplayDeviceView&) noexcept = default;
 };
@@ -47,6 +63,7 @@ struct DisplayDiagnosticsView {
   DisplayText<48> platform{};
   DisplayText<40> reset{};
   DisplayText<48> storage{};
+  DisplayText<64> storage_blocker{};
   DisplayText<40> network_status{};
   DisplayText<128> network_description{};
   DisplayText<40> ssid{};
@@ -54,11 +71,13 @@ struct DisplayDiagnosticsView {
   DisplayText<80> hostname{};
   DisplayTone network_tone{DisplayTone::neutral};
   std::array<DisplayDeviceView, core::kAcceptedInventoryCapacity> devices{};
+  std::array<DisplayText<112>, core::kMaximumStationCanonicalMetrics> readings{};
   std::size_t device_count{};
   friend bool operator==(const DisplayDiagnosticsView&,
                          const DisplayDiagnosticsView&) noexcept = default;
 };
 
-static_assert(sizeof(DisplayDiagnosticsView) <= 1'600U + 656U * core::kAcceptedInventoryCapacity);
+static_assert(sizeof(DisplayDiagnosticsView) <= 1'600U + 340U * core::kAcceptedInventoryCapacity +
+                                                    112U * core::kMaximumStationCanonicalMetrics);
 
 }  // namespace enenra::presentation

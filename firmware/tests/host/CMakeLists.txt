@@ -64,7 +64,7 @@ target_include_directories(enenra_core_host PUBLIC
     ../../core/enenra_core/include
 )
 include("${CMAKE_CURRENT_LIST_DIR}/profile.cmake")
-enenra_set_host_profile(enenra_core_host)
+enenra_set_host_profile(enenra_core_host 8)
 enenra_configure_host_target(enenra_core_host)
 
 file(GLOB absolute_humidity_sources CONFIGURE_DEPENDS

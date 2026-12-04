@@ -1,10 +1,10 @@
 # Delivery plan
 
-Last updated: 2026-11-25
+Last updated: 2026-12-04
 
 MQTT waits for valid UTC. [Verification](docs/audits/REMEDIATION_PLAN_2026-11-25.md#mqtt-clock-prerequisite). Audit item 2 moves to GUI development.
 [Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md) covers the deployed diagnostics, command and Settings slices.
-Target operations require an explicit owner command.
+Deployment permissions are local to each device. This record grants no authorization to flash hardware.
 
 See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 
@@ -30,11 +30,7 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | WEB-API-FINAL-01 | P1 Web API | `target verified` | [Receipts and contention](docs/audits/WEB_API_AUDIT_2026-11-25.md#settings-receipts-and-target-contention) |
 | WEB-DIAGNOSTICS-LIVE-01 | P1 Web | `target verified` | [Live overview and detail reload](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) |
 | BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
-| DISPLAY-FIXED-PAGES-01 | P1 local UI | `queued: layout` | Fixed screens, direct transitions and reachable overflow (`UI-023`/`040`, `DEC-202`) |
-| DISPLAY-BUFFER-SIZE-01 | P1 local UI | `measured` | PSRAM 20→48 rows: FPS 8→11, render 89→66 ms; strongest tested candidate |
-| DISPLAY-INTERNAL-BUFFERS-01 | P1 local UI | `measured` | Internal vs PSRAM: median 9 vs 8 FPS, render 85.5 vs 89 ms; no large acceleration |
-| DISPLAY-CPU-COMPARISON-01 | P1 local UI | `measured` | CPU 160→240 MHz: 7–8→8–9 FPS, render ~105→90 ms |
-| DISPLAY-SCROLL-PERFORMANCE-01 | P1 local UI | `measured` | Native baseline: 7–8 FPS, median render/flush 104/11 ms |
+| DISPLAY-FIXED-PAGES-01 | P1 local UI | `target smoke passed` | Owner verified the active Devices rows and disabled Previous on the panel. |
 | DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
 | DISPLAY-LIVE-PAGES-01 | P1 local UI | `deployed; owner verified` | Real data/transitions work; seven devices operational, zero errors, weather HTTP 200 |
 | SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `deployed; recovery pending` | MQTT outage and weather TLS evidence verified on ordinary image; live broker recovery remains pending |
@@ -43,7 +39,8 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
-| FINAL-DISPLAY-UI-01 | P1 local UI | `paused: physical review` | Validate portrait summary readability, touch, states, and sustained resources |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `Status summary deployed` | Passive Status cards and one device-reading path (`DEC-207`). |
+| DISPLAY-LOCAL-RECOVERY-01 | P1 local UI | `target verified` | [Phone portal and password withdrawal](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery). |
 | AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
@@ -59,19 +56,20 @@ At task selection, consult the [dependency checkpoint](docs/audits/README.md); `
 and small update batches without network-dependent normal builds. The completed
 [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence, not a fault-bound proof.
 
+The [UI review follow-up](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md) owns the Impeccable and Unslop
+findings, acceptance checks, and completed prototype measurements.
+
 ## Current task transition
 
-### DISPLAY-FIXED-PAGES-01
+### Combined display acceptance
 
-Next layout slice: use Devices as the first overflow case. Mock up list/detail navigation at 320x480
-and check required content remains reachable with a full inventory. Apply the accepted layout to the
-remaining screens. Check optional element motion on hardware (`TEST-026`). Exact layout is `Q-UI-001`.
-Main artwork remains deferred. Buffer and CPU defaults are separate (`Q-HW-002`).
+The [target record](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#first-panel-run) tracks verified
+Devices row affordance (`UI-023`, `UI-026`) and remaining `TEST-026` panel checks.
 
-### FINAL-DISPLAY-UI-01 — paused packet
-
-- Physical review remains paused with display defects unchanged. Resume using `DEC-184`/`DEC-185`, the
-  [paused packet archive](docs/archive/PAUSED_TASK_PACKETS_2026-09-16.md), and `Q-UI-001`/`003`/`006`.
+Local recovery adapts `NetworkRuntime`, ESP-IDF v6.0.3 `softap_sta` and LVGL 9.5.0 controls. The Espressif
+`network_provisioning` v1.4.0 component would add a second credential protocol; retain the shared Web
+transactions. Configure the WPA2 AP with the radio stopped, then resume the saved STA profile.
+The display uses one byte-sized action and result mailbox over the existing GUI and station cadences.
 
 ## Blocked task summary: `REQ-I2C-01`
 

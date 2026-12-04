@@ -32,6 +32,12 @@ class Waveshare29318Display final {
   [[nodiscard]] bool diagnostics_due(core::MonotonicTimeMs now_ms) const noexcept;
   void publish_diagnostics(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                            const presentation::DisplayDiagnosticsSources& sources) noexcept;
+  /// Station-task-only path for NET-007. Credentials never enter the diagnostic queue.
+  void publish_bootstrap(const network::NetworkBootstrapPresentationSnapshot& source,
+                         const network::OptionalIpv4Address& address) noexcept;
+  [[nodiscard]] bool take_storage_retry() noexcept;
+  [[nodiscard]] presentation::WifiSetupAction take_wifi_setup_action() noexcept;
+  void finish_wifi_setup(presentation::WifiSetupResult result) noexcept;
 
  private:
   [[nodiscard]] bool initialize_lcd() noexcept;
@@ -52,7 +58,15 @@ class Waveshare29318Display final {
   StaticQueue_t update_queue_control_{};
   QueueHandle_t diagnostics_queue_{};
   StaticQueue_t diagnostics_queue_control_{};
+  QueueHandle_t bootstrap_queue_{};
+  StaticQueue_t bootstrap_queue_control_{};
+  std::array<std::uint8_t, sizeof(presentation::DisplayBootstrapView)> bootstrap_queue_storage_{};
+  presentation::DisplayBootstrapView bootstrap_outgoing_{};
+  presentation::DisplayBootstrapView bootstrap_incoming_{};
   std::atomic_bool diagnostics_requested_;
+  std::atomic_bool storage_retry_requested_;
+  std::atomic<presentation::WifiSetupAction> wifi_setup_action_;
+  std::atomic<presentation::WifiSetupResult> wifi_setup_result_;
   core::MonotonicTimeMs next_diagnostics_ms_{};
   alignas(alignof(presentation::DisplayMainView))
       std::array<std::uint8_t, sizeof(presentation::DisplayMainView)> update_queue_storage_{};

@@ -1453,12 +1453,11 @@ void service_active_maintenance(StationRuntime& runtime,
 
 void publish_network_bootstrap(StationRuntime& runtime,
                                const core::MonotonicTimeMs now_ms) noexcept {
+  const auto bootstrap = runtime.network_runtime.bootstrap_presentation();
+  runtime.display.publish_bootstrap(bootstrap, runtime.network_platform.captive_address());
 #if CONFIG_ENENRA_OUTPUT_SSD1306
-  const network::NetworkBootstrapPresentationSnapshot& bootstrap =
-      runtime.network_runtime.bootstrap_presentation();
   runtime.ssd1306_output.publish_bootstrap(&bootstrap, now_ms);
 #else
-  static_cast<void>(runtime);
   static_cast<void>(now_ms);
 #endif
 }
@@ -1566,13 +1565,43 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   web::publish_network_configuration_operation(operation);
 }
 
+[[nodiscard]] presentation::WifiSetupResult service_local_wifi_setup(
+    StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  using presentation::WifiSetupAction;
+  using presentation::WifiSetupResult;
+  const auto action = runtime.display.take_wifi_setup_action();
+  if (action == WifiSetupAction::none) {
+    return WifiSetupResult::none;
+  }
+  if (!runtime.network_started) {
+    return WifiSetupResult::failed;
+  }
+  const bool start = action == WifiSetupAction::start;
+  if (runtime.network_runtime.bootstrap_presentation().applicable() == start) {
+    return WifiSetupResult::succeeded;
+  }
+  const auto result = start ? runtime.network_runtime.activate_captive(now_ms)
+                            : runtime.network_runtime.confirmed_stop_captive();
+  if (result.status == network::NetworkRuntimeStatus::invalid_state) {
+    return WifiSetupResult::busy;
+  }
+  return result.succeeded() ? WifiSetupResult::succeeded : WifiSetupResult::failed;
+}
+
 // Keep the network transaction's comparatively large status formatting frame out of the
 // fixed-stack station loop. This boundary runs at the low-rate network service cadence.
 // ESP-IDF logging macros expand to nested level checks around the bounded transaction states.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[gnu::noinline]] void service_network(StationRuntime& runtime,
                                        const core::MonotonicTimeMs now_ms) noexcept {
-  if (!runtime.network_started || now_ms < runtime.network_next_service_ms) {
+  if (!runtime.network_started) {
+    const auto setup = service_local_wifi_setup(runtime, now_ms);
+    if (setup != presentation::WifiSetupResult::none) {
+      runtime.display.finish_wifi_setup(setup);
+    }
+    return;
+  }
+  if (now_ms < runtime.network_next_service_ms) {
     return;
   }
   web::NetworkConfigurationSubmissionRequest& request = runtime.network_configuration_request;
@@ -1604,6 +1633,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   }
   runtime.network_runtime.service(now_ms);
   runtime.network_configuration_transaction.service(now_ms);
+  const auto setup = service_local_wifi_setup(runtime, now_ms);
   service_system_time(runtime, now_ms);
   const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
   const time::WallClockSnapshot wall_time = runtime.wall_clock.snapshot(now_ms);
@@ -1622,6 +1652,9 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
       std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
                runtime.network_runtime.snapshot().next_action_ms);
   publish_network_bootstrap(runtime, now_ms);
+  if (setup != presentation::WifiSetupResult::none) {
+    runtime.display.finish_wifi_setup(setup);
+  }
 }
 
 // ESP-IDF logging macros expand to nested level checks; the source-level startup flow remains
@@ -1729,7 +1762,9 @@ void observe_station_loop(StationRuntime& runtime,
 void finalize_system_health(StationRuntime& runtime, const bool station_ready) noexcept {
   core::InventoryHealth& inventory = runtime.system_health.inventory;
   inventory.load = runtime.inventory_repository.load_status();
-  inventory.storage_detail = runtime.inventory_repository.last_storage_detail();
+  if (inventory.load != core::InventoryLoadStatus::not_loaded) {
+    inventory.storage_detail = runtime.inventory_repository.last_storage_detail();
+  }
   const core::AcceptedInventory* const accepted = runtime.inventory_repository.current();
   inventory.generation = accepted == nullptr ? 0U : accepted->generation;
   inventory.accepted_count = accepted == nullptr ? 0U : accepted->devices.size();
@@ -3129,6 +3164,10 @@ void run_sensor_station() noexcept {
 #endif
       wait_until(deadline);
       const core::MonotonicTimeMs service_ms = monotonic_ms();
+      if (runtime.display.take_storage_retry()) {
+        ESP_LOGI(kStationLogTag, "event=storage.local_retry");
+        esp_restart();
+      }
       service_configuration_mutation(runtime);
       service_network(runtime, service_ms);
       publish_display_diagnostics(runtime, service_ms);

@@ -211,7 +211,8 @@ class NetworkRuntime final {
 
   [[nodiscard]] NetworkRuntimeResult initialize(const StationNetworkConfiguration& accepted,
                                                 std::uint32_t mac_suffix) noexcept;
-  [[nodiscard]] NetworkRuntimeResult activate_captive(std::uint32_t mac_suffix) noexcept;
+  /// Requires local confirmation after initialization.
+  [[nodiscard]] NetworkRuntimeResult activate_captive(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] NetworkRuntimeResult confirmed_stop_captive() noexcept;
   [[nodiscard]] NetworkRuntimeResult begin_candidate(const StationNetworkConfiguration& candidate,
                                                      core::MonotonicTimeMs now_ms) noexcept;
@@ -255,6 +256,7 @@ class NetworkRuntime final {
   OptionalIpv4Address station_ipv4_{};
   NetworkBootstrapPresentationSnapshot bootstrap_presentation_{};
   core::MonotonicTimeMs reconnect_deadline_ms_{kNoDeadline};
+  std::uint32_t mac_suffix_{};
   std::uint32_t station_attempt_{1U};
   bool station_start_pending_{};
   bool retry_profile_start_{};

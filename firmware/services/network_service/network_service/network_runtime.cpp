@@ -101,8 +101,9 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
   }
 
   initialized_ = true;
+  mac_suffix_ = mac_suffix;
   if (!accepted_.credentials.configured()) {
-    return activate_captive(mac_suffix);
+    return activate_captive(0U);
   }
 
   const NetworkRuntimeResult station = start_profile(accepted_, false);
@@ -115,15 +116,23 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
   return {};
 }
 
-NetworkRuntimeResult NetworkRuntime::activate_captive(const std::uint32_t mac_suffix) noexcept {
+NetworkRuntimeResult NetworkRuntime::activate_captive(const core::MonotonicTimeMs now_ms) noexcept {
   if (!initialized_ || captive_transition_.captive_required() ||
       captive_transition_.candidate_active()) {
     return {.status = NetworkRuntimeStatus::invalid_state};
   }
   CaptiveAccessConfiguration generated{};
-  if (make_captive_access_configuration(mac_suffix, entropy_, generated) !=
+  if (make_captive_access_configuration(mac_suffix_, entropy_, generated) !=
       CaptiveConfigurationStatus::ok) {
     return {.status = NetworkRuntimeStatus::entropy_unavailable};
+  }
+  const bool resume_station = accepted_.credentials.configured();
+  if (resume_station) {
+    // Configure the protected AP before a running radio can advertise it.
+    const auto stopped = platform_result(platform_.stop_station());
+    if (!stopped.succeeded()) {
+      return stopped;
+    }
   }
   const NetworkRuntimeResult result = platform_result(platform_.start_captive(generated));
   if (result.succeeded()) {
@@ -132,6 +141,12 @@ NetworkRuntimeResult NetworkRuntime::activate_captive(const std::uint32_t mac_su
     captive_transition_.activate();
     snapshot_.last_failure = NetworkPlatformFailure::none;
     snapshot_.last_platform_detail = 0U;
+  }
+  if (resume_station) {
+    reconnect_deadline_ms_ = kNoDeadline;
+    retry_profile_start_ = false;
+    snapshot_.reconnect_attempt_count = 0U;
+    static_cast<void>(start_accepted_station(now_ms));
   }
   refresh_snapshot();
   return result;
@@ -363,15 +378,15 @@ bool NetworkRuntime::start_accepted_station(const core::MonotonicTimeMs now_ms) 
 void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
                                    const core::MonotonicTimeMs now_ms) noexcept {
   const bool candidate_active = captive_transition_.candidate_active();
-  if (event.id != NetworkPlatformEventId::captive_client_joined &&
-      event.id != NetworkPlatformEventId::captive_client_left) {
-    if (event.station_attempt != station_attempt_ || station_start_pending_) {
-      return;
-    }
-    if (captive_transition_.state() == CaptiveTransitionState::candidate_connecting &&
-        event.observed_ms >= captive_transition_.next_action_ms()) {
-      return;
-    }
+  const bool station_event = event.id != NetworkPlatformEventId::captive_client_joined &&
+                             event.id != NetworkPlatformEventId::captive_client_left;
+  if (station_event && (event.station_attempt != station_attempt_ || station_start_pending_)) {
+    return;
+  }
+  if (station_event &&
+      captive_transition_.state() == CaptiveTransitionState::candidate_connecting &&
+      event.observed_ms >= captive_transition_.next_action_ms()) {
+    return;
   }
   switch (event.id) {
     case NetworkPlatformEventId::station_usable_ip:
@@ -406,7 +421,8 @@ void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
       }
       break;
     case NetworkPlatformEventId::captive_client_joined:
-      if (snapshot_.captive_client_count < kMaximumCaptiveClientCount) {
+      if (captive_configuration_present_ &&
+          snapshot_.captive_client_count < kMaximumCaptiveClientCount) {
         ++snapshot_.captive_client_count;
       }
       break;

@@ -790,6 +790,28 @@ Prefer its atmospheric pressure for the existing CO2 compensation inputs. Use te
 fallback behind the existing room sources. Apply `BMP58X-001` through `005` and leave the populated-bus
 electrical acceptance under `Q-HW-005`/`Q-HW-008`.
 
+### Devices list and detail paging (`DEC-205`)
+
+The owner accepts the four-row fixed Devices mockup and the separation between local page controls
+and native root swipes. Previous and Next page within the open list or readings. Re-entry from a root
+screen starts at page one. Back from a device restores its originating list page. A fault summary
+opens diagnostics for the first affected device in inventory order. Details keep all selected
+canonical readings reachable locally. Other screen layouts and physical acceptance remain open.
+
+### Gases trends on physical Status (`DEC-206`)
+
+The owner selected the mockup with a muted trend in each reading cell. Each line uses that reading's
+existing five-minute history, with gaps and a dashed line when the displayed history includes limited
+accuracy. Values and quality labels lead at a glance. `TEST-026` covers readability on the physical panel.
+
+### Measurement detail on the physical display (`DEC-207`)
+
+The owner selected Status as a glance-only summary with passive measurement group cards. Devices →
+Readings provides the measurement, age and quality under the selected source device. This supersedes
+the separate physical domain pages from `DEC-092`; it preserves the standalone investigation journey
+in `PROD-012`. Canonical integer readings such as VOC Index and NOx Index use the same device detail
+path as floating-point readings.
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

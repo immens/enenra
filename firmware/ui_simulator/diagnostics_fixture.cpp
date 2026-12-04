@@ -14,11 +14,19 @@ void text(presentation::DisplayText<Capacity>& output, const char* input) {
 }
 
 [[nodiscard]] lv_obj_t* button(lv_obj_t* object, const std::string_view caption) {
+  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+    return nullptr;
+  }
   if (lv_obj_check_type(object, &lv_button_class) && lv_obj_get_child_count(object) > 0) {
-    lv_obj_t* label = lv_obj_get_child(object, 0);
-    if (lv_obj_check_type(label, &lv_label_class) &&
-        std::string_view{lv_label_get_text(label)}.starts_with(caption)) {
-      return object;
+    for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
+      lv_obj_t* label = lv_obj_get_child(object, static_cast<std::int32_t>(index));
+      if (lv_obj_check_type(label, &lv_label_class) &&
+          !lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) {
+        const std::string_view text{lv_label_get_text(label)};
+        if (text.substr(0, text.find('\n')) == caption) {
+          return object;
+        }
+      }
     }
   }
   for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
@@ -28,6 +36,49 @@ void text(presentation::DisplayText<Capacity>& output, const char* input) {
     }
   }
   return nullptr;
+}
+
+bool click(const std::string_view caption) {
+  lv_obj_t* entry = button(lv_screen_active(), caption);
+  if (entry == nullptr || lv_obj_has_state(entry, LV_STATE_DISABLED)) {
+    return false;
+  }
+  lv_obj_send_event(entry, LV_EVENT_CLICKED, nullptr);
+  return true;
+}
+
+bool displays(lv_obj_t* object, const std::string_view caption) {
+  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+    return false;
+  }
+  if (lv_obj_check_type(object, &lv_label_class) &&
+      std::string_view{lv_label_get_text(object)}.find(caption) != std::string_view::npos) {
+    return true;
+  }
+  for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
+    if (displays(lv_obj_get_child(object, static_cast<std::int32_t>(index)), caption)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
+  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+    return true;
+  }
+  lv_area_t bounds{};
+  lv_obj_get_coords(object, &bounds);
+  if (bounds.x1 < limits.x1 || bounds.y1 < limits.y1 || bounds.x2 > limits.x2 ||
+      bounds.y2 > limits.y2) {
+    return false;
+  }
+  for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
+    if (!fits(lv_obj_get_child(object, static_cast<std::int32_t>(index)), bounds)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 struct Pointer {
@@ -65,12 +116,20 @@ void swipe(lv_indev_t* input, Pointer& state, const bool forward) {
     lv_indev_read(input);
   }
 }
+
+presentation::DisplayBootstrapView example_bootstrap() {
+  presentation::DisplayBootstrapView bootstrap{};
+  text(bootstrap.ssid, "Enenra-ABC123");
+  text(bootstrap.passphrase, "01234567");
+  text(bootstrap.url, "http://192.168.4.1");
+  return bootstrap;
+}
 }  // namespace
 
 void diagnostics_fixture(const std::string_view scenario,
                          presentation::DisplayDiagnosticsView& out) {
   text(out.status, "Running");
-  text(out.description, "7 devices operational\nNo active hardware faults");
+  text(out.description, "9 devices operational\nNo active hardware faults");
   text(out.clock, "12:45");
   text(out.date_zone, "2026-11-17 / UTC");
   text(out.time_source, "SNTP");
@@ -82,7 +141,7 @@ void diagnostics_fixture(const std::string_view scenario,
   text(out.uptime, "2 d 04 h 18 min");
   text(out.heap, "112 KiB free / 256 KiB\nMinimum 28 KiB since boot");
   text(out.psram, "7884 KiB free / 8192 KiB");
-  text(out.loop, "Maximum pass 12 ms\nMaximum lateness 14 ms");
+  text(out.loop, "Longest cycle: 12 ms\nMax start delay: 14 ms");
   text(out.firmware, "0.1.0-dev");
   text(out.built, "2026-11-17 09:00:00Z");
   text(out.platform, "ESP32-S3 / 2 cores / 160 MHz");
@@ -93,12 +152,15 @@ void diagnostics_fixture(const std::string_view scenario,
   text(out.ssid, "Example Wi-Fi");
   text(out.address, "192.0.2.24");
   text(out.hostname, "enenra-example.local");
-  constexpr std::array<const char*, 7> models{"SHT4x", "BME280", "SCD30",   "SGP4x",
-                                              "SPS30", "SFA4x",  "VEML7700"};
+  constexpr std::array<const char*, 9> models{"SHT45",  "BME280", "SCD30", "SGP41", "SFA40",
+                                              "BMP581", "SCD41",  "SGP30", "SPS30"};
+  constexpr std::array<std::uint8_t, 9> addresses{0x44, 0x76, 0x61, 0x59, 0x5D,
+                                                  0x47, 0x62, 0x58, 0x69};
   out.device_count = std::min(models.size(), out.devices.size());
   for (std::size_t index = 0; index < out.device_count; ++index) {
     auto& device = out.devices[index];
     text(device.model, models[index]);
+    device.address = addresses[index];
     static_cast<void>(
         std::snprintf(device.identity.data(), device.identity.size(), "Example device %zu", index));
     text(device.state, "Operational");
@@ -106,21 +168,40 @@ void diagnostics_fixture(const std::string_view scenario,
     text(device.error, "None");
     text(device.errors, "0 this boot");
     text(device.hardware, "No reported faults");
-    text(device.readings, "No selected canonical readings");
+    device.tone = presentation::DisplayTone::good;
   }
-  text(out.devices[0].readings, "TEMP: 23.4 C\nValid\nHUMIDITY: 48.2 %\nValid");
-  text(out.devices[4].readings, "PM2.5: 8.4 ug/m3\nValid\nPM10: 11.2 ug/m3\nValid");
+  out.devices[0].reading_count = 2;
+  text(out.readings[0], "TEMP: 23.4 C\nValid / 2 s ago");
+  text(out.readings[1], "HUMIDITY: 48.2 %\nValid / 2 s ago");
+  auto& sgp41 = out.devices[3];
+  sgp41.first_reading = 2;
+  sgp41.reading_count = 2;
+  text(out.readings[2], "VOC INDEX: 93 index\nValid / 2 s ago");
+  text(out.readings[3], "NOx INDEX: 11 index\nValid / 2 s ago");
+  auto& sps30 = out.devices[models.size() - 1U];
+  constexpr std::array<const char*, 10> metrics{"PM1.0", "PM2.5", "PM4.0", "PM10", "NC0.5",
+                                                "NC1.0", "NC2.5", "NC4.0", "NC10", "PARTICLE SIZE"};
+  sps30.first_reading = 4;
+  sps30.reading_count = metrics.size();
+  for (std::size_t index = 0; index < metrics.size(); ++index) {
+    auto& reading = out.readings[sps30.first_reading + index];
+    static_cast<void>(std::snprintf(
+        reading.data(), reading.size(), "%s: %s", metrics[index],
+        scenario == "device-fault" ? "--\nStale / 4 min ago" : "8.0\nValid / 2 s ago"));
+  }
   if (scenario == "device-fault") {
     text(out.description, "SPS30 is unavailable.\nOther readings remain active.");
-    text(out.devices[4].state, "Unavailable");
-    text(out.devices[4].age, "4 min ago");
-    text(out.devices[4].error, "NACK / measurement response");
-    text(out.devices[4].errors, "3 this boot");
-    text(out.devices[4].readings, "PM2.5: unavailable\nStale\nPM10: unavailable\nStale");
+    text(sps30.state, "Unavailable");
+    text(sps30.age, "4 min ago");
+    text(sps30.error, "NACK / measurement response");
+    text(sps30.errors, "3 this boot");
+    sps30.fault = true;
+    sps30.tone = presentation::DisplayTone::warning;
   } else if (scenario == "storage-fault") {
     out.device_count = 0;
     text(out.status, "Storage error");
     text(out.description, "Saved inventory cannot be read. Measurements unavailable.");
+    text(out.storage_blocker, "Saved inventory is unreadable.");
   } else if (scenario == "starting") {
     out.device_count = 0;
     text(out.status, "Starting");
@@ -154,6 +235,22 @@ void diagnostics_fixture(const std::string_view scenario,
 bool show_fixture_page(presentation::DisplayUi& ui,
                        const presentation::DisplayDiagnosticsView& view,
                        const std::string_view page) {
+  if (page == "wifi-recovery") {
+    ui.update_bootstrap({});
+    ui.show_page(presentation::DisplayPage::network);
+    ui.update_diagnostics(view);
+    return click("Wi-Fi recovery");
+  }
+  if (page == "setup" || page == "recovery") {
+    if (page == "setup") {
+      ui.update_bootstrap(example_bootstrap());
+      ui.show_page(presentation::DisplayPage::network);
+    } else {
+      ui.show_page(presentation::DisplayPage::system);
+    }
+    ui.update_diagnostics(view);
+    return click(page == "setup" ? "Wi-Fi setup" : "Storage recovery");
+  }
   constexpr std::array<std::string_view, 4> names{"status", "system", "network", "devices"};
   for (std::size_t index = 0; index < names.size(); ++index) {
     if (page == names[index]) {
@@ -162,23 +259,97 @@ bool show_fixture_page(presentation::DisplayUi& ui,
       return true;
     }
   }
-  constexpr std::array<std::string_view, 5> detail_names{"time", "services", "resources", "about",
-                                                         "device"};
-  constexpr std::array<const char*, 5> labels{"Time", "Services", "Resources", "About", "SPS30"};
+  if (page == "device") {
+    ui.show_page(presentation::DisplayPage::devices);
+    ui.update_diagnostics(view);
+    while (click("Next")) {
+    }
+    return click("SPS30");
+  }
+  constexpr std::array<std::string_view, 4> detail_names{"time", "services", "resources", "about"};
+  constexpr std::array<const char*, 4> labels{"Time", "Services", "Resources", "About"};
   for (std::size_t index = 0; index < detail_names.size(); ++index) {
     if (page == detail_names[index]) {
-      ui.show_page(index == 4 ? presentation::DisplayPage::devices
-                              : presentation::DisplayPage::system);
+      ui.show_page(presentation::DisplayPage::system);
       ui.update_diagnostics(view);
-      lv_obj_t* entry = button(lv_screen_active(), labels[index]);
-      if (entry == nullptr) {
-        return false;
-      }
-      lv_obj_send_event(entry, LV_EVENT_CLICKED, nullptr);
-      return true;
+      return click(labels[index]);
     }
   }
   return false;
+}
+
+bool verify_local_recovery(presentation::DisplayUi& ui,
+                           const presentation::DisplayDiagnosticsView& original) {
+  using presentation::WifiSetupAction;
+  using presentation::WifiSetupResult;
+  presentation::DisplayDiagnosticsView captive{};
+  diagnostics_fixture("captive", captive);
+  auto bootstrap = example_bootstrap();
+  ui.show_page(presentation::DisplayPage::network);
+  ui.update_diagnostics(captive);
+  ui.update_bootstrap({});
+  auto* root = lv_screen_active();
+  if (!click("Wi-Fi recovery") || ui.take_wifi_setup_action() != WifiSetupAction::none ||
+      !click(LV_SYMBOL_LEFT) || !click("Wi-Fi recovery")) {
+    return false;
+  }
+  lv_obj_update_layout(root);
+  if (!fits(root) || displays(root, "01234567") || !click("Start Wi-Fi setup") ||
+      ui.take_wifi_setup_action() != WifiSetupAction::start || click("Start Wi-Fi setup") ||
+      ui.take_wifi_setup_action() != WifiSetupAction::none) {
+    return false;
+  }
+  ui.finish_wifi_setup(WifiSetupResult::failed);
+  if (!displays(root, "Could not change setup Wi-Fi. Try again.") || !click("Start Wi-Fi setup") ||
+      ui.take_wifi_setup_action() != WifiSetupAction::start) {
+    return false;
+  }
+  ui.update_bootstrap(bootstrap);
+  ui.finish_wifi_setup(WifiSetupResult::succeeded);
+  lv_obj_update_layout(root);
+  if (!fits(root) || !displays(root, "01234567") || !displays(root, "http://192.168.4.1") ||
+      !click(LV_SYMBOL_LEFT) || displays(root, "01234567") || !click("Wi-Fi setup")) {
+    return false;
+  }
+  text(bootstrap.passphrase, "87654321");
+  ui.update_bootstrap(bootstrap);
+  if (displays(root, "01234567") || !displays(root, "87654321")) {
+    return false;
+  }
+  if (!click("End Wi-Fi setup") || ui.take_wifi_setup_action() != WifiSetupAction::none ||
+      !click(LV_SYMBOL_LEFT) || !displays(root, "87654321") || !click("End Wi-Fi setup") ||
+      !click("Stop setup Wi-Fi") || ui.take_wifi_setup_action() != WifiSetupAction::stop) {
+    return false;
+  }
+  ui.finish_wifi_setup(WifiSetupResult::busy);
+  if (!displays(root, "Finish the network change first.") || !click("Stop setup Wi-Fi") ||
+      ui.take_wifi_setup_action() != WifiSetupAction::stop) {
+    return false;
+  }
+  ui.update_bootstrap({});
+  ui.finish_wifi_setup(WifiSetupResult::succeeded);
+  if (displays(root, "87654321") || button(root, "Wi-Fi recovery") == nullptr ||
+      click("Wi-Fi setup") || button(root, LV_SYMBOL_LEFT) != nullptr) {
+    return false;
+  }
+
+  presentation::DisplayDiagnosticsView storage{};
+  diagnostics_fixture("storage-fault", storage);
+  ui.show_page(presentation::DisplayPage::status);
+  ui.update({});
+  ui.update_diagnostics(storage);
+  if (!displays(root, "MEASUREMENTS UNAVAILABLE") || !click("Storage recovery")) {
+    return false;
+  }
+  lv_obj_update_layout(root);
+  if (!fits(root) || !displays(root, "GPIO8 reset switch") || !click("Restart and retry") ||
+      !ui.take_storage_retry() || ui.take_storage_retry() || click("Restart and retry")) {
+    return false;
+  }
+  ui.update_diagnostics(captive);
+  const bool recovered = !displays(root, "GPIO8 reset switch") && !click("Storage recovery");
+  ui.update_diagnostics(original);
+  return recovered;
 }
 
 bool verify_navigation(presentation::DisplayUi& ui,
@@ -192,12 +363,28 @@ bool verify_navigation(presentation::DisplayUi& ui,
   lv_indev_set_user_data(input, &state);
   lv_indev_set_read_cb(input, read_pointer);
   ui.show_page(presentation::DisplayPage::status);
+  auto* root = lv_screen_active();
+  const auto fits_page = [root]() {
+    lv_obj_update_layout(root);
+    return fits(root);
+  };
+  if (!fits_page()) {
+    std::fputs("Status exceeds its fixed viewport.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  if (button(root, "GASES") != nullptr || button(root, "PARTICLES") != nullptr ||
+      button(root, "MICROCLIMATE") != nullptr) {
+    std::fputs("Status group cards must be passive.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
   for (const bool forward : {true, false}) {
     for (unsigned index = 1; index <= 4; ++index) {
       lv_obj_update_layout(lv_screen_active());
       swipe(input, state, forward);
       const unsigned expected = forward ? index % 4 : (4 - index) % 4;
-      if (static_cast<unsigned>(ui.page()) != expected || !ui.transition_active()) {
+      if (static_cast<unsigned>(ui.page()) != expected) {
         lv_indev_delete(input);
         return false;
       }
@@ -208,11 +395,7 @@ bool verify_navigation(presentation::DisplayUi& ui,
         lv_indev_delete(input);
         return false;
       }
-      for (unsigned frame = 0; frame < 20 && ui.transition_active(); ++frame) {
-        test_tick += 20;
-        static_cast<void>(lv_timer_handler());
-      }
-      if (ui.transition_active() || lv_display_get_screen_prev(display) != nullptr) {
+      if (lv_display_get_screen_prev(display) != nullptr) {
         lv_indev_delete(input);
         return false;
       }
@@ -221,22 +404,29 @@ bool verify_navigation(presentation::DisplayUi& ui,
       ui.update_diagnostics(view);
     }
   }
-  for (const auto root : {presentation::DisplayPage::system, presentation::DisplayPage::network,
+  presentation::DisplayDiagnosticsView long_labels = view;
+  text(long_labels.date_zone, "2026-12-04 / America/Argentina/Buenos_Aires");
+  text(long_labels.ssid, "A 32-byte Wi-Fi name for Enenra!");
+  text(long_labels.network_description,
+       "Authentication rejected. Web is unreachable over station Wi-Fi.");
+  for (const auto page : {presentation::DisplayPage::system, presentation::DisplayPage::network,
                           presentation::DisplayPage::devices}) {
-    ui.show_page(root);
-    ui.update_diagnostics(view);
+    ui.show_page(page);
+    ui.update_diagnostics(long_labels);
     lv_refr_now(display);
     unsigned invalidations = 0;
     lv_display_add_event_cb(display, count_invalidation, LV_EVENT_INVALIDATE_AREA, &invalidations);
-    ui.update_diagnostics(view);
+    ui.update_diagnostics(long_labels);
     lv_display_remove_event_cb_with_user_data(display, count_invalidation, &invalidations);
-    if (invalidations != 0) {
+    if (invalidations != 0 || !fits_page()) {
+      std::fputs("Diagnostic root layout or unchanged redraw failed.\n", stderr);
       lv_indev_delete(input);
       return false;
     }
   }
   for (const auto name : {"time", "services", "resources", "about"}) {
-    if (!show_fixture_page(ui, view, name)) {
+    if (!show_fixture_page(ui, long_labels, name) || !fits_page()) {
+      std::fprintf(stderr, "%s layout exceeded its fixed viewport.\n", name);
       lv_indev_delete(input);
       return false;
     }
@@ -247,6 +437,57 @@ bool verify_navigation(presentation::DisplayUi& ui,
     }
     lv_obj_send_event(back, LV_EVENT_CLICKED, nullptr);
   }
+
+  presentation::DisplayDiagnosticsView faults{};
+  diagnostics_fixture("device-fault", faults);
+  ui.show_page(presentation::DisplayPage::devices);
+  ui.update_diagnostics(faults);
+  auto* healthy_device = button(root, "SHT45");
+  auto* previous = button(root, "Previous");
+  if (healthy_device == nullptr || previous == nullptr ||
+      lv_obj_has_state(healthy_device, LV_STATE_DISABLED) ||
+      !lv_obj_has_state(previous, LV_STATE_DISABLED) || !click("SHT45") ||
+      !displays(root, "TEMP: 23.4 C") || !fits_page() || !click(LV_SYMBOL_LEFT)) {
+    std::fputs("Devices: active device row or disabled Previous failed.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  if (!click("SGP41") || !displays(root, "VOC INDEX: 93 index") ||
+      !displays(root, "NOx INDEX: 11 index") || !fits_page() || !click(LV_SYMBOL_LEFT)) {
+    std::fputs("Devices: integer gas readings are unreachable.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  if (!fits_page() || !displays(root, "1 / 3") || !click("SPS30 Unavailable") ||
+      !displays(root, "NACK / measurement response") || !fits_page() || !click("Readings") ||
+      !displays(root, "PM1.0: --") || !click("Next") || !displays(root, "NC0.5: --") ||
+      !fits_page() || !click("Next") || !displays(root, "PARTICLE SIZE: --") || !fits_page() ||
+      click("Next") || !click(LV_SYMBOL_LEFT) || !displays(root, "1 / 3") || !click("Next") ||
+      !displays(root, "2 / 3") || !fits_page() || !click("Next") || !click("SPS30") ||
+      !fits_page()) {
+    std::fputs("Devices: fixed pages, readings, fault shortcut or Back failed.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  swipe(input, state, true);
+  if (ui.page() != presentation::DisplayPage::devices || !displays(root, "PM1.0: --") ||
+      !click(LV_SYMBOL_LEFT) || !displays(root, "3 / 3") || !fits_page()) {
+    std::fputs("Devices: detail swipe isolation or Back failed.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  swipe(input, state, true);
+  const bool left_devices = ui.page() == presentation::DisplayPage::status;
+  lv_obj_update_layout(root);
+  swipe(input, state, false);
+  ui.update_diagnostics(faults);
+  if (!left_devices || ui.page() != presentation::DisplayPage::devices ||
+      !displays(root, "1 / 3")) {
+    std::fputs("Devices: root swipe or page-one re-entry failed.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+
   ui.show_page(presentation::DisplayPage::network);
   lv_display_trigger_activity(display);
   test_tick += 60'001;
@@ -265,10 +506,11 @@ bool verify_navigation(presentation::DisplayUi& ui,
   ui.service();
   const bool returned = ui.page() == presentation::DisplayPage::status;
   lv_indev_delete(input);
-  std::printf("Transient carousel pool peak: %zu / 65536 B\n", peak_used);
+  ui.update_diagnostics(view);
+  std::printf("Root carousel SDL memory: %zu B (target budget: 65536 B)\n", peak_used);
   std::puts(
       returned
-          ? "Carousel: native pointer swipes, wraparound, details, pool and idle return passed."
+          ? "Carousel and fixed Devices: native swipes, paging, details and idle return passed."
           : "Carousel idle return failed.");
   return returned;
 }

@@ -152,7 +152,7 @@ void project_metric(const SummaryMetricChoice& choice, const core::MonotonicTime
   if (choice.metric != nullptr && choice.metric->quality == core::MetricQuality::stale) {
     format_age(now_ms, choice.metric->timestamp_ms, output.state);
   } else if (choice.fallback && choice.metric != nullptr &&
-             core::is_current(choice.metric->quality)) {
+             choice.metric->quality == core::MetricQuality::valid) {
     copy_text(output.state, "PROXY");
   }
   output.tone = quality_tone(choice.metric);

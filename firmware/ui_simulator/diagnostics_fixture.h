@@ -9,6 +9,8 @@
 
 namespace enenra::simulator {
 void diagnostics_fixture(std::string_view scenario, presentation::DisplayDiagnosticsView& output);
+[[nodiscard]] bool verify_local_recovery(presentation::DisplayUi& ui,
+                                         const presentation::DisplayDiagnosticsView& original);
 [[nodiscard]] bool show_fixture_page(presentation::DisplayUi& ui,
                                      const presentation::DisplayDiagnosticsView& view,
                                      std::string_view page);

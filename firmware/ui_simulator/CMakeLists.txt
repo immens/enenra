@@ -52,7 +52,7 @@ target_include_directories(enenra-display-simulator PRIVATE
 )
 target_link_libraries(enenra-display-simulator PRIVATE lvgl PkgConfig::SDL2)
 include("${project_root}/firmware/tests/host/profile.cmake")
-enenra_set_host_profile(enenra-display-simulator)
+enenra_set_host_profile(enenra-display-simulator 9)
 include("${project_root}/firmware/presentation/icons/icons.cmake")
 enenra_add_icons(enenra-display-simulator)
 target_compile_options(enenra-display-simulator PRIVATE

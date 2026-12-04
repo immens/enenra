@@ -88,6 +88,12 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
         {290, 310, 360, 410, 520, 590, 560, 510, 470, 430, 390, 360}, DisplayTone::good);
   trend(view.trends_for(static_cast<MetricGroup>(0))[1],
         {320, 350, 390, 440, 480, 510, 470, 430, 400, 370, 350, 340}, DisplayTone::good);
+  view.trends_for(MetricGroup::gases)[1].points[11] = DisplayTrendSeries::kGap;
+  view.trends_for(MetricGroup::gases)[1].accuracy_limited = true;
+  trend(view.trends_for(MetricGroup::gases)[2],
+        {240, 260, 250, 280, 290, 280, 275, 300, 290, 285, 290, 280}, DisplayTone::good);
+  trend(view.trends_for(MetricGroup::gases)[3],
+        {750, 690, 710, 650, 645, 600, 580, 540, 560, 515, 520, 510}, DisplayTone::good);
   card(view.cards[1], MetricGroup::particles, "PARTICLES", "GOOD", DisplayTone::good);
   metric(view.metrics_for(static_cast<MetricGroup>(1))[0], "PM2.5", "8.4", "ug/m3", "LIVE");
   metric(view.metrics_for(static_cast<MetricGroup>(1))[1], "PM10", "11.2", "ug/m3", "LIVE");
@@ -106,7 +112,7 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   if (scenario == "valid") {
     return;
   }
-  if (scenario == "starting") {
+  if (scenario == "starting" || scenario == "storage-fault") {
     view = {};
     text(view.overall, "STARTING");
     text(view.factor, "WAITING FOR SENSOR DATA");
@@ -166,12 +172,6 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "PROXY");
     view.has_hardware_alert = true;
     text(view.hardware, "! SCD4x unavailable; showing eCO2");
-    return;
-  }
-  if (scenario == "overflow") {
-    metric(view.metrics_for(static_cast<MetricGroup>(0))[4], "EXTRA A", "123", "ppb", "LIMITED");
-    metric(view.metrics_for(static_cast<MetricGroup>(0))[5], "EXTRA B", "456", "ppb",
-           "UNAVAILABLE");
     return;
   }
   if (scenario == "device-fault") {
@@ -248,6 +248,13 @@ int main(const int argument_count, char** const arguments) {
     if (options.smoke && !enenra::simulator::verify_navigation(ui, diagnostics, display)) {
       return 1;
     }
+    if (options.smoke && !enenra::simulator::verify_local_recovery(ui, diagnostics)) {
+      std::fputs("Local setup or storage recovery smoke failed.\n", stderr);
+      return 1;
+    }
+    ui.show_page(enenra::presentation::DisplayPage::status);
+    ui.update(view);
+    ui.update_diagnostics(diagnostics);
     if (!enenra::simulator::show_fixture_page(ui, diagnostics, options.page)) {
       std::fputs("Unknown prototype page.\n", stderr);
       return 2;
@@ -260,30 +267,6 @@ int main(const int argument_count, char** const arguments) {
               before_ui.free_size - after_ui.free_size, after_ui.total_size - after_ui.free_size,
               sizeof(view));
   if (options.screenshot != nullptr) {
-    if (!options.prototype && options.scenario == "overflow") {
-      // Exercise the native LVGL scroll path offscreen, without a test seam in DisplayUi.
-      lv_obj_t* const screen = lv_screen_active();
-      lv_obj_update_layout(screen);
-      bool scrolled = false;
-      for (std::uint32_t index = 0U; index < lv_obj_get_child_count(screen); ++index) {
-        lv_obj_t* const child = lv_obj_get_child(screen, static_cast<std::int32_t>(index));
-        if (!lv_obj_has_flag(child, LV_OBJ_FLAG_SCROLLABLE) ||
-            lv_obj_get_scroll_dir(child) != LV_DIR_VER) {
-          continue;
-        }
-        const auto bottom = lv_obj_get_scroll_bottom(child);
-        if (bottom <= 0) {
-          continue;
-        }
-        lv_obj_scroll_to_y(child, bottom, LV_ANIM_OFF);
-        scrolled = lv_obj_get_scroll_y(child) > 0;
-        std::printf("Display overflow scroll: range=%ld px, position=%ld px\n",
-                    static_cast<long>(bottom), static_cast<long>(lv_obj_get_scroll_y(child)));
-      }
-      if (!scrolled) {
-        return 1;
-      }
-    }
     for (std::uint8_t frame = 0; frame < 8U; ++frame) {
       static_cast<void>(lv_timer_handler());
       SDL_Delay(kMaximumDelayMs);

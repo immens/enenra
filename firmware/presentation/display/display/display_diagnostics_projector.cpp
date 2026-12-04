@@ -54,7 +54,7 @@ void age(DisplayText<Capacity>& output, const core::MonotonicTimeMs now,
   }
 }
 
-void project_network(const network::NetworkDiagnosticsSnapshot& input,
+void project_network(const network::NetworkDiagnosticsSnapshot& input, const bool web_running,
                      DisplayDiagnosticsView& output) noexcept {
   output.network_tone = DisplayTone::neutral;
   if (input.candidate_active) {
@@ -63,14 +63,19 @@ void project_network(const network::NetworkDiagnosticsSnapshot& input,
     output.network_tone = DisplayTone::progress;
   } else if (input.runtime.station_state == network::NetworkStationState::connected) {
     text(output.network_status, input.captive_access_active ? "AP + Wi-Fi" : "Connected");
-    text(output.network_description, "Web is available on the local network.");
+    text(output.network_description, web_running ? "Open Web on the same local network."
+                                                 : "Wi-Fi is connected. Web is unavailable.");
     output.network_tone = DisplayTone::good;
   } else if (input.runtime.last_failure != network::NetworkPlatformFailure::none) {
     text(output.network_status,
          input.runtime.station_state == network::NetworkStationState::reconnect_wait
              ? "Reconnecting"
              : "Connection failed");
-    human(output.network_description, network::to_string(input.runtime.last_failure));
+    DisplayText<64> failure{};
+    human(failure, network::to_string(input.runtime.last_failure));
+    format(output.network_description, "%s. %s", failure.data(),
+           input.captive_access_active ? "Local setup is available."
+                                       : "Web is unreachable over station Wi-Fi.");
     output.network_tone = DisplayTone::warning;
   } else if (input.captive_access_active) {
     text(output.network_status, "Local access");
@@ -190,7 +195,7 @@ void project_platform(const core::PlatformDiagnosticsSnapshot& input,
   format(output.psram, "%u KiB free / %u KiB", input.resources.psram.free_bytes / 1024U,
          input.resources.psram.total_bytes / 1024U);
   if (input.station_loop.available) {
-    format(output.loop, "Maximum pass %" PRIu64 " ms\nMaximum lateness %" PRIu64 " ms",
+    format(output.loop, "Longest cycle: %" PRIu64 " ms\nMax start delay: %" PRIu64 " ms",
            input.station_loop.cycle_wall_max_us / 1000U, input.station_loop.scheduler_late_max_ms);
   } else {
     text(output.loop, "Waiting for a complete 30 s window");
@@ -209,15 +214,21 @@ void project_device(const core::StationDeviceSnapshot& input, const core::Monoto
                     DisplayDeviceView& output) noexcept {
   output = {};
   text(output.model, input.identity.model);
+  output.address = input.identity.address;
   format(output.identity, "0x%012" PRIX64 " / I2C 0x%02X", input.identity.instance_id,
          input.identity.address);
   human(output.state, core::to_string(input.health.state));
   age(output.age, now, input.health.last_success_ms);
-  const bool fault = input.health.state == core::DriverState::failed ||
-                     input.health.state == core::DriverState::degraded ||
-                     input.health.state == core::DriverState::unavailable;
+  const bool hardware_fault =
+      input.health.device_status.available && input.health.device_status.fault_mask != 0;
+  output.fault = input.health.state == core::DriverState::failed ||
+                 input.health.state == core::DriverState::degraded ||
+                 input.health.state == core::DriverState::unavailable || hardware_fault;
+  if (hardware_fault && input.health.state == core::DriverState::operational) {
+    text(output.state, "Hardware fault");
+  }
   output.tone = DisplayTone::progress;
-  if (fault) {
+  if (output.fault) {
     output.tone = DisplayTone::warning;
   } else if (input.health.state == core::DriverState::operational) {
     output.tone = DisplayTone::good;
@@ -241,44 +252,42 @@ void project_device(const core::StationDeviceSnapshot& input, const core::Monoto
   } else {
     text(output.hardware, input.health.device_status.supported ? "Not available" : "Not supported");
   }
-  text(output.readings, "No selected canonical readings");
 }
 
-void append_readings(const core::StationSnapshot& model, const std::uint64_t instance,
-                     DisplayText<240>& output) noexcept {
-  std::size_t used = 0;
+std::size_t append_readings(const core::StationSnapshot& model,
+                            const core::StationDeviceSnapshot& device,
+                            const core::MonotonicTimeMs now,
+                            const std::span<DisplayText<112>> output) noexcept {
+  std::size_t count = 0;
   for (const auto& metric : model.canonical_metrics.values()) {
-    if (metric.provenance.source_instance_id != instance ||
-        metric.value.type != core::ValueType::float32) {
+    const auto type = metric.value.type;
+    if (metric.provenance.source_instance_id != device.identity.instance_id ||
+        (type != core::ValueType::float32 && type != core::ValueType::uint32)) {
       continue;
     }
     const bool current = metric.has_value && metric.quality != core::MetricQuality::stale &&
                          metric.quality != core::MetricQuality::invalid &&
                          metric.quality != core::MetricQuality::unavailable;
     const auto presentation = metric_presentation(metric.capability);
-    if (output.size() - used < 112U) {
-      static_cast<void>(
-          std::snprintf(output.data() + used, output.size() - used, "More in Web diagnostics"));
-      return;
-    }
     DisplayText<40> quality{};
-    human(quality, core::to_string(metric.quality));
-    if (metric.reason != core::QualityReason::none) {
-      human(quality, core::to_string(metric.reason));
+    human(quality, metric.reason == core::QualityReason::none ? core::to_string(metric.quality)
+                                                              : core::to_string(metric.reason));
+    DisplayText<32> elapsed{};
+    age(elapsed, now, metric.timestamp_ms);
+    // A StationSnapshot contains unique device instances. Each metric enters at most one slice.
+    auto& caption = output[count++];
+    if (current) {
+      const auto value = type == core::ValueType::uint32
+                             ? static_cast<double>(metric.value.uint32_value)
+                             : static_cast<double>(metric.value.float32_value);
+      format(caption, "%s: %.*f %s\n%s / %s", presentation.label,
+             static_cast<int>(presentation.decimals), value, presentation.unit, quality.data(),
+             elapsed.data());
+    } else {
+      format(caption, "%s: --\n%s / %s", presentation.label, quality.data(), elapsed.data());
     }
-    const int count =
-        current ? std::snprintf(output.data() + used, output.size() - used, "%s: %.*f %s\n%s\n",
-                                presentation.label, static_cast<int>(presentation.decimals),
-                                static_cast<double>(metric.value.float32_value), presentation.unit,
-                                quality.data())
-                : std::snprintf(output.data() + used, output.size() - used, "%s: unavailable\n%s\n",
-                                presentation.label, quality.data());
-    if (count < 0 || static_cast<std::size_t>(count) >= output.size() - used) {
-      text(output, "Additional readings in Web diagnostics");
-      return;
-    }
-    used += static_cast<std::size_t>(count);
   }
+  return count;
 }
 
 }  // namespace
@@ -296,11 +305,27 @@ void DisplayDiagnosticsProjector::project(const core::StationSnapshot* const mod
     text(output.description, "No active system faults");
   }
   human(output.storage, core::to_string(sources.system.project_storage.status));
-  project_network(sources.network, output);
+  output.storage_blocker = {};
+  const auto& inventory = sources.system.inventory;
+  if (model == nullptr &&
+      sources.system.project_storage.status == core::SystemSubsystemStatus::failed) {
+    text(output.storage_blocker, "Project storage is unreadable.");
+  } else if (model == nullptr && (inventory.load == core::InventoryLoadStatus::corrupt ||
+                                  inventory.load == core::InventoryLoadStatus::incompatible)) {
+    const auto status = core::to_string(inventory.load);
+    format(output.storage_blocker, "Saved inventory is %.*s.", static_cast<int>(status.size()),
+           status.data());
+  } else if (model == nullptr && (inventory.load == core::InventoryLoadStatus::storage_error ||
+                                  (inventory.status == core::SystemSubsystemStatus::failed &&
+                                   inventory.storage_detail != 0))) {
+    text(output.storage_blocker, "Saved inventory is unreadable.");
+  }
+  project_network(sources.network, sources.web_running, output);
   project_time(sources.time, output);
   project_services(sources, output);
   project_platform(sources.platform, output);
   output.device_count = 0;
+  output.readings.fill({});
   for (auto& device : output.devices) {
     device = {};
   }
@@ -314,10 +339,14 @@ void DisplayDiagnosticsProjector::project(const core::StationSnapshot* const mod
     }
     return;
   }
+  std::size_t next_reading = 0;
   for (const auto& device : model->devices.values()) {
     auto& projected = output.devices[output.device_count++];
     project_device(device, now_ms, projected);
-    append_readings(*model, device.identity.instance_id, projected.readings);
+    projected.first_reading = next_reading;
+    projected.reading_count =
+        append_readings(*model, device, now_ms, std::span{output.readings}.subspan(next_reading));
+    next_reading += projected.reading_count;
   }
 }
 

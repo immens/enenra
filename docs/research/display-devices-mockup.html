@@ -1,0 +1,241 @@
+<figure id="enenra-devices-mockup">
+  <div class="viz-dotted-background devices-stage">
+    <div class="devices-screen" aria-label="Enenra Devices display"></div>
+  </div>
+  <figcaption>320 × 480 · Synthetic inventory</figcaption>
+</figure>
+<style>
+  #enenra-devices-mockup {
+    --screen-base: #07171c;
+    --screen-panel: #0c2228;
+    --screen-raised: #102a31;
+    --screen-text: #eaf4f2;
+    --screen-muted: #a4bbbf;
+    --screen-accent: #51dbc8;
+    --screen-warning: #f3bd65;
+    --screen-divider: #274148;
+    margin: 0;
+  }
+  #enenra-devices-mockup .devices-stage { padding-block: 8px; }
+  #enenra-devices-mockup figcaption {
+    color: var(--muted-foreground, #586065);
+    text-align: center;
+    font: 13px/1.3 system-ui, sans-serif;
+  }
+  #enenra-devices-mockup .devices-screen {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(100%, 320px);
+    height: 480px;
+    margin-inline: auto;
+    padding: 10px;
+    background: var(--screen-base);
+    color: var(--screen-text);
+    font: 16px/1.2 system-ui, sans-serif;
+  }
+  #enenra-devices-mockup :is(h2, p, ul, dl, dd) { margin: 0; }
+  #enenra-devices-mockup h2 { font: 600 25px/1.12 system-ui, sans-serif; }
+  #enenra-devices-mockup ul { list-style: none; padding: 0; }
+  #enenra-devices-mockup .devices-title,
+  #enenra-devices-mockup .devices-detail-heading,
+  #enenra-devices-mockup .devices-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  #enenra-devices-mockup .devices-title { min-height: 34px; }
+  #enenra-devices-mockup .devices-detail-heading { justify-content: flex-start; }
+  #enenra-devices-mockup .devices-meta { color: var(--screen-muted); font-size: 15px; }
+  #enenra-devices-mockup .devices-warning { color: var(--screen-warning); }
+  #enenra-devices-mockup .devices-list {
+    display: grid;
+    gap: 6px;
+  }
+  #enenra-devices-mockup .d-btn {
+    box-sizing: border-box;
+    min-width: 62px;
+    min-height: 62px;
+    border: 1px solid var(--screen-divider);
+    border-radius: 9px;
+    background: var(--screen-panel);
+    color: var(--screen-text);
+    padding: 6px 10px;
+    font: inherit;
+  }
+  #enenra-devices-mockup .d-btn[aria-pressed="true"] { border-color: var(--screen-accent); }
+  #enenra-devices-mockup .d-btn:not(:disabled):hover { background: var(--screen-raised); }
+  #enenra-devices-mockup .d-btn:focus-visible { outline: 2px solid var(--screen-accent); outline-offset: -4px; }
+  #enenra-devices-mockup .d-btn:disabled { opacity: 0.55; }
+  #enenra-devices-mockup .devices-row { width: 100%; text-align: left; }
+  #enenra-devices-mockup .devices-row::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border: solid var(--screen-muted);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
+  #enenra-devices-mockup .devices-row strong { display: block; font-size: 19px; font-weight: 600; }
+  #enenra-devices-mockup .devices-row .devices-meta { display: block; margin-top: 3px; }
+  #enenra-devices-mockup .devices-fault { background: color-mix(in srgb, var(--screen-panel), var(--screen-warning) 7%); }
+  #enenra-devices-mockup .devices-pagination {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  #enenra-devices-mockup .devices-position {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 11px;
+  }
+  #enenra-devices-mockup .devices-position span {
+    width: 4px; height: 4px; border-radius: 50%; background: var(--screen-muted);
+  }
+  #enenra-devices-mockup .devices-position span:last-child {
+    width: 7px; height: 7px; background: var(--screen-accent);
+  }
+  #enenra-devices-mockup .devices-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #enenra-devices-mockup .devices-reading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 53px;
+    padding: 4px 5px;
+    border-bottom: 1px solid var(--screen-divider);
+  }
+  #enenra-devices-mockup .devices-reading strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+  #enenra-devices-mockup .devices-diagnostics > div {
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--screen-divider);
+  }
+  #enenra-devices-mockup .devices-diagnostics dd { margin-top: 2px; overflow-wrap: anywhere; }
+  #enenra-devices-mockup .devices-text { padding: 10px 4px; }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('enenra-devices-mockup');
+    const screen = root.querySelector('.devices-screen');
+    const devices = [
+      { model: 'SHT45', address: '44', readings: [['Temperature', '23.4 °C'], ['Humidity', '48.2 %']] },
+      { model: 'BME280', address: '76', readings: [] },
+      { model: 'SCD30', address: '61', readings: [['CO₂', '642 ppm']] },
+      { model: 'SGP41', address: '59', readings: [['VOC Index', '93'], ['NOx Index', '11']] },
+      { model: 'SFA40', address: '5D', readings: [['Formaldehyde', '12.3 ppb']] },
+      { model: 'BMP581', address: '47', readings: [['Pressure', '1012.8 hPa']] },
+      { model: 'SCD41', address: '62', readings: [] },
+      { model: 'SGP30', address: '58', readings: [] },
+      { model: 'SPS30', address: '69', unavailable: true, readings: [
+        ['PM1.0 mass'], ['PM2.5 mass'], ['PM4.0 mass'], ['PM10 mass'],
+        ['PM0.5 number'], ['PM1.0 number'], ['PM2.5 number'], ['PM4.0 number'],
+        ['PM10 number'], ['Typical particle size'],
+      ] },
+    ];
+    const rowsPerPage = 4;
+    const faultIndex = devices.findIndex(device => device.unavailable);
+    let listPage = 0;
+    let readingPage = 0;
+    let selectedIndex = null;
+    let showDiagnostics = false;
+    let returnFocus = '';
+
+    function paginate(page, count, label) {
+      const pages = Math.ceil(count / rowsPerPage);
+      return pages > 1 ? `<nav class="devices-pagination" aria-label="${label}">
+        <button class="d-btn" type="button" data-prev ${page === 0 ? 'disabled' : ''}>Previous</button>
+        <span aria-live="polite">${page + 1} / ${pages}</span>
+        <button class="d-btn" type="button" data-next ${page + 1 === pages ? 'disabled' : ''}>Next</button>
+      </nav>` : '';
+    }
+
+    function listView() {
+      const first = listPage * rowsPerPage;
+      const visible = devices.slice(first, first + rowsPerPage);
+      return `<header class="devices-title"><h2>Devices</h2><span class="devices-meta">${devices.length} accepted</span></header>
+        <button class="d-btn devices-row devices-fault" type="button" data-fault>
+          <span><strong class="devices-warning">${devices[faultIndex].model} unavailable</strong>
+          <span class="devices-meta">1 device needs attention</span></span>
+        </button>
+        <ul class="devices-list" aria-label="Accepted devices">
+          ${visible.map((device, offset) => `<li><button class="d-btn devices-row" type="button" data-device="${first + offset}">
+            <span><strong>${device.model}</strong>
+            <span class="devices-meta ${device.unavailable ? 'devices-warning' : ''}">${device.unavailable ? 'Unavailable' : 'Operational'} · I²C 0x${device.address}</span></span>
+          </button></li>`).join('')}
+        </ul>
+        ${paginate(listPage, devices.length, 'Device pages')}
+        <div class="devices-position" role="img" aria-label="Devices, fourth root screen"><span></span><span></span><span></span><span></span></div>`;
+    }
+
+    function detailView(device) {
+      const first = readingPage * rowsPerPage;
+      const visible = device.readings.slice(first, first + rowsPerPage);
+      const fields = [
+        ['Identity', `0x0000000000${device.address} / I²C 0x${device.address}`],
+        ['Last successful reading', device.unavailable ? '4 min ago' : '2 s ago'],
+        ['Last driver error', device.unavailable ? 'NACK / detail 0x00000107' : 'None'],
+        ['Acquisition errors', device.unavailable ? '3 this boot' : '0 this boot'],
+        ['Manufacturer status', device.unavailable ? 'Not available' : 'Not supported'],
+      ];
+      return `<header class="devices-detail-heading">
+          <button class="d-btn" type="button" data-back>Back</button>
+          <div><h2>${device.model}</h2><p class="${device.unavailable ? 'devices-warning' : 'devices-meta'}">${device.unavailable ? 'Unavailable' : 'Operational'}</p></div>
+        </header>
+        <div class="devices-tabs" role="group" aria-label="Device details">
+          <button class="d-btn" type="button" data-readings aria-pressed="${!showDiagnostics}">Readings</button>
+          <button class="d-btn" type="button" data-diagnostics aria-pressed="${showDiagnostics}">Diagnostics</button>
+        </div>
+        ${showDiagnostics ? `<dl class="devices-diagnostics">
+          ${fields.map(([name, value]) => `<div><dt class="devices-meta">${name}</dt><dd>${value}</dd></div>`).join('')}
+        </dl>` : `${visible.length ? `<ul aria-label="Selected canonical readings">
+          ${visible.map(([name, value]) => `<li class="devices-reading">
+            <div><p>${name}</p><p class="devices-meta">${device.unavailable ? 'Stale · last read 4 min ago' : 'Valid · 2 s ago'}</p></div>
+            <strong>${value ?? '—'}</strong>
+          </li>`).join('')}
+        </ul>` : '<p class="devices-meta devices-text">No selected canonical readings.</p>'}
+        ${paginate(readingPage, device.readings.length, 'Reading pages')}`}`;
+    }
+
+    function draw(focus) {
+      screen.innerHTML = selectedIndex === null ? listView() : detailView(devices[selectedIndex]);
+      if (focus) screen.querySelector(focus)?.focus();
+    }
+
+    screen.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.hasAttribute('data-back')) {
+        selectedIndex = null;
+        draw(returnFocus);
+      } else if (button.hasAttribute('data-device') || button.hasAttribute('data-fault')) {
+        const fromFault = button.hasAttribute('data-fault');
+        selectedIndex = fromFault ? faultIndex : Number(button.dataset.device);
+        returnFocus = fromFault ? '[data-fault]' : `[data-device="${selectedIndex}"]`;
+        showDiagnostics = fromFault;
+        readingPage = 0;
+        draw('[data-back]');
+      } else if (button.hasAttribute('data-readings') || button.hasAttribute('data-diagnostics')) {
+        showDiagnostics = button.hasAttribute('data-diagnostics');
+        draw(showDiagnostics ? '[data-diagnostics]' : '[data-readings]');
+      } else {
+        const next = button.hasAttribute('data-next');
+        if (selectedIndex === null) listPage += next ? 1 : -1;
+        else readingPage += next ? 1 : -1;
+        draw();
+        const sameControl = screen.querySelector(next ? '[data-next]:enabled' : '[data-prev]:enabled');
+        (sameControl ?? screen.querySelector('.devices-pagination button:enabled'))?.focus();
+      }
+    });
+    draw();
+  })();
+</script>

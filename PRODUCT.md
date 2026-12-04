@@ -31,9 +31,9 @@ or excess humidity, and selects the corresponding action. Both interfaces presen
 
 ## Operating Context
 
-- **On the panel**, the viewer reads Status from across the room and opens details at arm’s length.
-  Design for fixed pages with direct horizontal swipes between Status, System, Network, and Devices.
-  Overflow belongs on another page or in details. The display offers read-only diagnostic context.
+- **On the panel**, the viewer reads Status from across the room. Open Devices → Readings at arm’s
+  length for measurement age, quality, and source. Swipe horizontally between four fixed pages,
+  Status, System, Network and Devices. Move text that won't fit to the relevant detail page.
   See `UI-023`, `UI-032`, and `UI-041`.
 - **In a local browser**, the viewer can read current status without signing in. The owner can
   inspect up to 24 hours of volatile trends, change settings, or maintain the station. When an owner

@@ -14,6 +14,8 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 - [November 25 remediation](REMEDIATION_PLAN_2026-11-25.md) — numbered findings, fixes, verification and hardware follow-up.
 - [November 25 reliability follow-up](RELIABILITY_FOLLOWUP_2026-11-25.md) — ten findings and separate Web API audit scope.
 - [Web API audit](WEB_API_AUDIT_2026-11-25.md) — browser latency baseline, contract gaps, and migration options.
+- [UI review follow-up](UI_REVIEW_FOLLOWUP_2026-12-04.md) — Impeccable and Unslop findings, Devices verification,
+  and display prototype measurements.
 - Execution order and the next bounded packet: [PLAN.md](../../PLAN.md).
 - [Correction batch evidence](AUDIT_CORRECTIONS_2026-09-05.md) — implementation boundaries, focused regressions
   and combined target acceptance, separate from the imported findings.

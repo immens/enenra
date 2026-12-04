@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <string_view>
 
 #include "enenra/presentation/display_diagnostics_projector.h"
@@ -15,10 +16,11 @@ struct DiagnosticsFixture {
   enenra::mqtt::PublisherDiagnostics mqtt{};
   enenra::core::PlatformDiagnosticsSnapshot platform{};
   enenra::presentation::DisplayDiagnosticsView output{};
+  bool web_running{true};
 
   void project(const enenra::core::StationSnapshot* model = nullptr) {
     enenra::presentation::DisplayDiagnosticsProjector::project(
-        model, 2'000U, {system, network, time, weather, mqtt, platform, true}, output);
+        model, 2'000U, {system, network, time, weather, mqtt, platform, web_running}, output);
   }
 };
 }  // namespace
@@ -38,6 +40,8 @@ TEST_CASE("display diagnostics remain usable during blocked startup without curr
   CHECK(std::string_view{fixture.output.description.data()}.find("storage") !=
         std::string_view::npos);
   CHECK_EQ(fixture.output.device_count, 0U);
+  CHECK_EQ(std::string_view{fixture.output.storage_blocker.data()},
+           "Project storage is unreadable.");
 }
 
 TEST_CASE(
@@ -51,6 +55,8 @@ TEST_CASE(
   fixture.project();
   CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Reconnecting");
   CHECK_EQ(std::string_view{fixture.output.address.data()}, "Not available");
+  CHECK(std::string_view{fixture.output.network_description.data()}.find("Web is unreachable") !=
+        std::string_view::npos);
   fixture.network.candidate_active = true;
   fixture.project();
   CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Testing connection");
@@ -58,6 +64,11 @@ TEST_CASE(
   fixture.network.captive_access_active = true;
   fixture.project();
   CHECK_EQ(std::string_view{fixture.output.network_status.data()}, "Local access");
+  fixture.network.runtime.station_state = enenra::network::NetworkStationState::connected;
+  fixture.web_running = false;
+  fixture.project();
+  CHECK(std::string_view{fixture.output.network_description.data()}.find("Web is unavailable") !=
+        std::string_view::npos);
 }
 
 TEST_CASE(
@@ -76,23 +87,98 @@ TEST_CASE(
   metric.has_value = true;
   metric.quality = enenra::core::MetricQuality::degraded;
   metric.reason = enenra::core::QualityReason::accuracy_not_guaranteed;
+  metric.timestamp_ms = 1'000U;
   CHECK(model.canonical_metrics.push_back(metric));
   fixture.project(&model);
-  const std::string_view readings{fixture.output.devices[0].readings.data()};
+  CHECK_EQ(fixture.output.devices[0].reading_count, 1U);
+  const std::string_view readings{fixture.output.readings[0].data()};
   CHECK(readings.find("PM2.5: 1200.0 ug/m3") != std::string_view::npos);
   CHECK(readings.find("Accuracy not guaranteed") != std::string_view::npos);
+  CHECK(readings.find("1 s ago") != std::string_view::npos);
   model.canonical_metrics.clear();
   metric.quality = enenra::core::MetricQuality::stale;
   metric.reason = enenra::core::QualityReason::none;
   CHECK(model.canonical_metrics.push_back(metric));
   fixture.project(&model);
-  CHECK(std::string_view{fixture.output.devices[0].readings.data()}.find("1200") ==
-        std::string_view::npos);
-  CHECK(std::string_view{fixture.output.devices[0].readings.data()}.find("unavailable") !=
-        std::string_view::npos);
+  const std::string_view stale{fixture.output.readings[0].data()};
+  CHECK(stale.find("1200") == std::string_view::npos);
+  CHECK(stale.find("PM2.5: --\nStale / 1 s ago") != std::string_view::npos);
   fixture.project();
   CHECK_EQ(fixture.output.device_count, 0U);
   CHECK_EQ(fixture.output.devices[0].model[0], '\0');
+}
+
+TEST_CASE("display device paging can reach every canonical reading from an SPS30") {
+  using enenra::core::CapabilityId;
+  DiagnosticsFixture fixture{};
+  enenra::core::StationSnapshot model{};
+  enenra::core::StationDeviceSnapshot device{};
+  device.identity.model = "SHT45";
+  device.identity.instance_id = 1U;
+  CHECK(model.devices.push_back(device));
+  device.identity.model = "SPS30";
+  device.identity.instance_id = 2U;
+  device.health.state = enenra::core::DriverState::operational;
+  device.health.device_status.available = true;
+  device.health.device_status.fault_mask = 1U;
+  CHECK(model.devices.push_back(device));
+
+  enenra::core::Metric metric{};
+  metric.capability = CapabilityId::temperature;
+  metric.value = enenra::core::MetricValue::from_float(22.5F);
+  metric.provenance.source_instance_id = 1U;
+  metric.has_value = true;
+  metric.quality = enenra::core::MetricQuality::valid;
+  CHECK(model.canonical_metrics.push_back(metric));
+  metric.provenance.source_instance_id = 2U;
+  constexpr std::array capabilities{
+      CapabilityId::pm_mass_concentration_1_0,   CapabilityId::pm_mass_concentration_2_5,
+      CapabilityId::pm_mass_concentration_4_0,   CapabilityId::pm_mass_concentration_10,
+      CapabilityId::pm_number_concentration_0_5, CapabilityId::pm_number_concentration_1_0,
+      CapabilityId::pm_number_concentration_2_5, CapabilityId::pm_number_concentration_4_0,
+      CapabilityId::pm_number_concentration_10,  CapabilityId::typical_particle_size,
+  };
+  for (const auto capability : capabilities) {
+    metric.capability = capability;
+    CHECK(model.canonical_metrics.push_back(metric));
+  }
+  fixture.project(&model);
+  const auto& sps30 = fixture.output.devices[1];
+  CHECK_EQ(sps30.first_reading, 1U);
+  CHECK_EQ(sps30.reading_count, capabilities.size());
+  CHECK(sps30.fault);
+  CHECK(std::string_view{fixture.output.readings[10].data()}.starts_with("PARTICLE SIZE: "));
+}
+
+TEST_CASE("display device readings include the integer gas indices") {
+  using enenra::core::CapabilityId;
+  using enenra::core::MetricQuality;
+  DiagnosticsFixture fixture{};
+  enenra::core::StationSnapshot model{};
+  enenra::core::StationDeviceSnapshot device{};
+  device.identity.model = "SGP41";
+  device.identity.instance_id = 1U;
+  CHECK(model.devices.push_back(device));
+
+  enenra::core::Metric metric{};
+  metric.capability = CapabilityId::voc_index;
+  metric.value = enenra::core::MetricValue::from_uint32(93U);
+  metric.provenance.source_instance_id = 1U;
+  metric.timestamp_ms = 1'000U;
+  metric.has_value = true;
+  metric.quality = MetricQuality::valid;
+  metric.reason = enenra::core::QualityReason::none;
+  CHECK(model.canonical_metrics.push_back(metric));
+  metric.capability = CapabilityId::nox_index;
+  metric.value = enenra::core::MetricValue::from_uint32(12U);
+  metric.quality = MetricQuality::stale;
+  CHECK(model.canonical_metrics.push_back(metric));
+
+  fixture.project(&model);
+  CHECK_EQ(fixture.output.devices[0].reading_count, 2U);
+  CHECK_EQ(std::string_view{fixture.output.readings[0].data()},
+           "VOC INDEX: 93 index\nValid / 1 s ago");
+  CHECK_EQ(std::string_view{fixture.output.readings[1].data()}, "NOx INDEX: --\nStale / 1 s ago");
 }
 
 namespace {

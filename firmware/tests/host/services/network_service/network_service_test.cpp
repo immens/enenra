@@ -125,8 +125,9 @@ class FakeNetworkPlatform final : public INetworkPlatform {
   [[nodiscard]] NetworkPlatformResult start_captive(
       const CaptiveAccessConfiguration& value) noexcept override {
     ++start_captive_count;
+    station_stops_at_captive_start = stop_station_count;
     captive = value;
-    return command_result;
+    return captive_start_result.succeeded() ? command_result : captive_start_result;
   }
 
   [[nodiscard]] NetworkPlatformResult stop_captive() noexcept override {
@@ -187,12 +188,14 @@ class FakeNetworkPlatform final : public INetworkPlatform {
   CaptiveAccessConfiguration captive{};
   StationNetworkConfiguration station{};
   NetworkPlatformResult command_result{};
+  NetworkPlatformResult captive_start_result{};
   NetworkPlatformResult next_start_station_result{};
   std::size_t initialize_count{};
   std::size_t start_captive_count{};
   std::size_t stop_captive_count{};
   std::size_t start_station_count{};
   std::size_t stop_station_count{};
+  std::size_t station_stops_at_captive_start{};
   std::size_t connect_station_count{};
   std::uint32_t dropped_event_count{};
   std::uint32_t station_attempt{};
@@ -667,7 +670,7 @@ TEST_CASE("profile replacement waits for the old station to stop while captive s
   const auto accepted = configured_station("same-network", "accepted-password");
   const auto candidate = configured_station("same-network", "replacement-password");
   CHECK(runtime.initialize(accepted, 0x010203U).succeeded());
-  CHECK(runtime.activate_captive(0x010203U).succeeded());
+  CHECK(runtime.activate_captive(100U).succeeded());
   platform.waiting_for_station_stop = true;
   CHECK(runtime.begin_candidate(candidate, 1'000U).succeeded());
   platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
@@ -774,7 +777,7 @@ TEST_CASE("persistence failure restores the previously accepted profile and gene
   entropy.values[0] = 42U;
   NetworkRuntime runtime(platform, entropy);
   CHECK_EQ(runtime.initialize(active, 0x010203U).status, NetworkRuntimeStatus::ok);
-  CHECK_EQ(runtime.activate_captive(0x010203U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(100U).status, NetworkRuntimeStatus::ok);
   NetworkConfigurationTransaction transaction(runtime, configuration);
   CHECK(transaction
             .start(configured_station("replacement", "replacement-password"),
@@ -864,7 +867,7 @@ TEST_CASE("network transaction distinguishes apply rollback and runtime-restore 
     entropy.values[0] = 42U;
     NetworkRuntime runtime(platform, entropy);
     CHECK_EQ(runtime.initialize(accepted, 0x010203U).status, NetworkRuntimeStatus::ok);
-    CHECK_EQ(runtime.activate_captive(0x010203U).status, NetworkRuntimeStatus::ok);
+    CHECK_EQ(runtime.activate_captive(100U).status, NetworkRuntimeStatus::ok);
     NetworkConfigurationTransaction transaction(runtime, configuration);
     CHECK(transaction
               .start(configured_station("new", "new-password"),
@@ -1262,6 +1265,46 @@ TEST_CASE("failed handover stop keeps captive access reported and retryable") {
   CHECK_FALSE(runtime.bootstrap_presentation().applicable());
 }
 
+TEST_CASE("confirmed local recovery keeps the saved station and rotates the setup password") {
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values = {1234567U, 7654321U};
+  NetworkRuntime runtime(platform, entropy);
+  const auto accepted = configured_station("accepted", "accepted-password");
+  CHECK(runtime.initialize(accepted, 0x102030U).succeeded());
+  platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
+                       .failure = NetworkPlatformFailure::disconnected});
+  runtime.service(100U);
+  CHECK_EQ(platform.start_captive_count, 0U);
+
+  SUBCASE("activation succeeds even when the previous network is unavailable") {
+    CHECK(runtime.activate_captive(200U).succeeded());
+    CHECK_EQ(platform.station_stops_at_captive_start, 1U);
+    CHECK_EQ(platform.start_station_count, 2U);
+    CHECK(platform.keep_captive);
+    CHECK_EQ(platform.station.credentials.passphrase.view(),
+             accepted.credentials.passphrase.view());
+    CHECK(runtime.bootstrap_presentation().applicable());
+    CHECK_EQ(platform.captive.ssid.view(), std::string_view{"Enenra-102030"});
+    CHECK_EQ(platform.captive.passphrase.view(), std::string_view{"01234567"});
+    CHECK_EQ(runtime.activate_captive(300U).status, NetworkRuntimeStatus::invalid_state);
+    CHECK(runtime.confirmed_stop_captive().succeeded());
+    CHECK_FALSE(runtime.bootstrap_presentation().applicable());
+    CHECK(runtime.activate_captive(400U).succeeded());
+    CHECK_EQ(platform.captive.passphrase.view(), std::string_view{"07654321"});
+  }
+  SUBCASE("an AP error restarts the accepted station without claiming setup is available") {
+    platform.captive_start_result = {.status = NetworkPlatformStatus::command_failed,
+                                     .detail = 0x42U};
+    CHECK_EQ(runtime.activate_captive(200U).detail, 0x42U);
+    CHECK_EQ(platform.station_stops_at_captive_start, 1U);
+    CHECK_EQ(platform.start_station_count, 2U);
+    CHECK_FALSE(platform.keep_captive);
+    CHECK_EQ(platform.station.credentials.ssid.view(), accepted.credentials.ssid.view());
+    CHECK_FALSE(runtime.bootstrap_presentation().applicable());
+  }
+}
+
 TEST_CASE("candidate rejection and timeout restore the previously accepted station") {
   FakeNetworkPlatform platform;
   FakeNetworkEntropy entropy;
@@ -1269,7 +1312,7 @@ TEST_CASE("candidate rejection and timeout restore the previously accepted stati
   NetworkRuntime runtime(platform, entropy);
   const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
   CHECK_EQ(runtime.initialize(accepted, 0x102030U).status, NetworkRuntimeStatus::ok);
-  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(100U).status, NetworkRuntimeStatus::ok);
   const StationNetworkConfiguration candidate = configured_station("rejected", "rejected-password");
   CHECK_EQ(runtime.begin_candidate(candidate, 1'000U).status, NetworkRuntimeStatus::ok);
 
@@ -1283,15 +1326,15 @@ TEST_CASE("candidate rejection and timeout restore the previously accepted stati
   CHECK_EQ(runtime.bootstrap_presentation().last_failure,
            NetworkPlatformFailure::authentication_rejected);
   CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
-  CHECK_EQ(platform.start_station_count, 3U);
+  CHECK_EQ(platform.start_station_count, 4U);
 
   CHECK_EQ(runtime.begin_candidate(candidate, 10'000U).status, NetworkRuntimeStatus::ok);
   runtime.service(39'999U);
-  CHECK_EQ(platform.start_station_count, 4U);
+  CHECK_EQ(platform.start_station_count, 5U);
   runtime.service(40'000U);
   CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::timed_out);
   CHECK_EQ(runtime.bootstrap_presentation().last_failure, NetworkPlatformFailure::timed_out);
-  CHECK_EQ(platform.start_station_count, 5U);
+  CHECK_EQ(platform.start_station_count, 6U);
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
 }
 
@@ -1308,7 +1351,7 @@ TEST_CASE("ordinary LAN candidate trial restores the accepted station without st
   CHECK_EQ(runtime.begin_candidate(candidate, 1'000U).status, NetworkRuntimeStatus::ok);
   CHECK_FALSE(platform.keep_captive);
   CHECK_EQ(platform.start_captive_count, 0U);
-  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::invalid_state);
+  CHECK_EQ(runtime.activate_captive(1'100U).status, NetworkRuntimeStatus::invalid_state);
   CHECK_EQ(platform.start_captive_count, 0U);
   platform.push_event({.id = NetworkPlatformEventId::station_disconnected,
                        .failure = NetworkPlatformFailure::authentication_rejected,
@@ -1330,7 +1373,7 @@ TEST_CASE("candidate command and persistence failures restore the previously acc
   NetworkRuntime runtime(platform, entropy);
   const StationNetworkConfiguration accepted = configured_station("accepted", "accepted-password");
   CHECK_EQ(runtime.initialize(accepted, 0x102030U).status, NetworkRuntimeStatus::ok);
-  CHECK_EQ(runtime.activate_captive(0x102030U).status, NetworkRuntimeStatus::ok);
+  CHECK_EQ(runtime.activate_captive(100U).status, NetworkRuntimeStatus::ok);
   const StationNetworkConfiguration candidate =
       configured_station("candidate", "candidate-password");
 
@@ -1344,7 +1387,7 @@ TEST_CASE("candidate command and persistence failures restore the previously acc
   CHECK_EQ(command_failure.detail, 0x1234U);
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
   CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
-  CHECK_EQ(platform.start_station_count, 3U);
+  CHECK_EQ(platform.start_station_count, 4U);
 
   CHECK_EQ(runtime.begin_candidate(candidate, 2'000U).status, NetworkRuntimeStatus::ok);
   platform.push_event({.id = NetworkPlatformEventId::station_usable_ip});
@@ -1354,7 +1397,7 @@ TEST_CASE("candidate command and persistence failures restore the previously acc
   CHECK_EQ(runtime.snapshot().last_failure, NetworkPlatformFailure::commit_failed);
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
   CHECK_EQ(platform.station.credentials.ssid.view(), std::string_view{"accepted"});
-  CHECK_EQ(platform.start_station_count, 5U);
+  CHECK_EQ(platform.start_station_count, 6U);
 }
 
 TEST_CASE("failed rollback start retries the accepted Wi-Fi profile with bounded backoff") {
@@ -1363,7 +1406,7 @@ TEST_CASE("failed rollback start retries the accepted Wi-Fi profile with bounded
   NetworkRuntime runtime(platform, entropy);
   CHECK(runtime.initialize(configured_station("accepted", "accepted-password"), 0x010203U)
             .succeeded());
-  CHECK(runtime.activate_captive(0x010203U).succeeded());
+  CHECK(runtime.activate_captive(100U).succeeded());
   CHECK(runtime.begin_candidate(configured_station("candidate", "candidate-password"), 1'000U)
             .succeeded());
 

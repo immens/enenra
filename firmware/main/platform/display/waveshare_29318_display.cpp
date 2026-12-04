@@ -5,6 +5,8 @@
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <string_view>
 
 #include "driver/gpio.h"
 #include "driver/sdspi_host.h"
@@ -151,11 +153,19 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
   if (diagnostics_queue_ == nullptr) {
     return false;
   }
+  bootstrap_queue_ = xQueueCreateStatic(1U, sizeof(presentation::DisplayBootstrapView),
+                                        bootstrap_queue_storage_.data(), &bootstrap_queue_control_);
+  if (bootstrap_queue_ == nullptr) {
+    return false;
+  }
 
   const bool lcd_ready = initialize_lcd();
   const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus);
   const bool micro_sd_ready = lcd_ready && probe_micro_sd();
   const bool lvgl_ready = lcd_ready && initialize_lvgl(touch_ready);
+  if (!lvgl_ready) {
+    bootstrap_queue_ = nullptr;
+  }
   const std::size_t internal_after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const std::size_t psram_after = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   ESP_LOGI(kLogTag,
@@ -199,6 +209,19 @@ bool Waveshare29318Display::diagnostics_due(const core::MonotonicTimeMs now_ms) 
          now_ms >= next_diagnostics_ms_;
 }
 
+bool Waveshare29318Display::take_storage_retry() noexcept {
+  return storage_retry_requested_.exchange(false, std::memory_order_relaxed);
+}
+
+presentation::WifiSetupAction Waveshare29318Display::take_wifi_setup_action() noexcept {
+  return wifi_setup_action_.exchange(presentation::WifiSetupAction::none,
+                                     std::memory_order_relaxed);
+}
+
+void Waveshare29318Display::finish_wifi_setup(const presentation::WifiSetupResult result) noexcept {
+  wifi_setup_result_.store(result, std::memory_order_relaxed);
+}
+
 void Waveshare29318Display::publish_diagnostics(
     const core::StationSnapshot* snapshot, const core::MonotonicTimeMs now_ms,
     const presentation::DisplayDiagnosticsSources& sources) noexcept {
@@ -209,6 +232,41 @@ void Waveshare29318Display::publish_diagnostics(
                                                      g_display_diagnostics_storage.outgoing);
   next_diagnostics_ms_ = core::monotonic_deadline_after(now_ms, 1'000U);
   static_cast<void>(xQueueOverwrite(diagnostics_queue_, &g_display_diagnostics_storage.outgoing));
+}
+
+void Waveshare29318Display::publish_bootstrap(
+    const network::NetworkBootstrapPresentationSnapshot& source,
+    const network::OptionalIpv4Address& address) noexcept {
+  if (bootstrap_queue_ == nullptr) {
+    return;
+  }
+  if (!source.applicable()) {
+    if (bootstrap_outgoing_.available()) {
+      bootstrap_outgoing_ = {};
+      // Overwrite the mailbox bytes even if the GUI already consumed the previous message.
+      static_cast<void>(xQueueOverwrite(bootstrap_queue_, &bootstrap_outgoing_));
+    }
+    return;
+  }
+
+  presentation::DisplayText<24> url{};
+  if (address.present) {
+    const auto& ip = address.value.octets;
+    static_cast<void>(
+        std::snprintf(url.data(), url.size(), "http://%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]));
+  }
+  const auto& access = *source.access;
+  if (std::string_view{bootstrap_outgoing_.ssid.data()} == access.ssid.view() &&
+      std::string_view{bootstrap_outgoing_.passphrase.data()} == access.passphrase.view() &&
+      bootstrap_outgoing_.url == url) {
+    return;
+  }
+  std::copy_n(access.ssid.c_str(), bootstrap_outgoing_.ssid.size(),
+              bootstrap_outgoing_.ssid.begin());
+  std::copy_n(access.passphrase.c_str(), bootstrap_outgoing_.passphrase.size(),
+              bootstrap_outgoing_.passphrase.begin());
+  bootstrap_outgoing_.url = url;
+  static_cast<void>(xQueueOverwrite(bootstrap_queue_, &bootstrap_outgoing_));
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -521,10 +579,6 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
   if (self == nullptr || self->update_queue_ == nullptr) {
     return;
   }
-  self->diagnostics_requested_.store(self->ui_.diagnostics_active(), std::memory_order_relaxed);
-  if (self->ui_.transition_active()) {
-    return;
-  }
   if (xQueueReceive(self->update_queue_, &g_display_projection_storage.incoming, 0U) == pdTRUE) {
     self->ui_.update(g_display_projection_storage.incoming);
   }
@@ -532,8 +586,23 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
       pdTRUE) {
     self->ui_.update_diagnostics(g_display_diagnostics_storage.incoming);
   }
+  if (xQueueReceive(self->bootstrap_queue_, &self->bootstrap_incoming_, 0U) == pdTRUE) {
+    self->ui_.update_bootstrap(self->bootstrap_incoming_);
+  }
+  const auto wifi_result = self->wifi_setup_result_.exchange(presentation::WifiSetupResult::none,
+                                                             std::memory_order_relaxed);
+  if (wifi_result != presentation::WifiSetupResult::none) {
+    self->ui_.finish_wifi_setup(wifi_result);
+  }
+  const auto wifi_action = self->ui_.take_wifi_setup_action();
+  if (wifi_action != presentation::WifiSetupAction::none) {
+    self->wifi_setup_action_.store(wifi_action, std::memory_order_relaxed);
+  }
   self->ui_.service();
-  self->diagnostics_requested_.store(self->ui_.diagnostics_active(), std::memory_order_relaxed);
+  if (self->ui_.take_storage_retry()) {
+    self->storage_retry_requested_.store(true, std::memory_order_relaxed);
+  }
+  self->diagnostics_requested_.store(self->ui_.diagnostics_requested(), std::memory_order_relaxed);
 }
 
 }  // namespace enenra::station

@@ -28,6 +28,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
 
   /// Reads the stable Wi-Fi STA base MAC used by integration identities.
   [[nodiscard]] static bool read_station_mac(std::array<std::uint8_t, 6>& output) noexcept;
+  [[nodiscard]] network::OptionalIpv4Address captive_address() const noexcept;
 
   [[nodiscard]] network::NetworkPlatformResult initialize(
       const network::DeviceNetworkNames& names) noexcept override;

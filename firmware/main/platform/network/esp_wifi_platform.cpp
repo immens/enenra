@@ -451,6 +451,17 @@ network::NetworkPlatformResult EspWifiPlatform::apply_station_ip(
   return {};
 }
 
+network::OptionalIpv4Address EspWifiPlatform::captive_address() const noexcept {
+  esp_netif_ip_info_t ip{};
+  if (!captive_enabled_ || esp_netif_get_ip_info(captive_netif_, &ip) != ESP_OK ||
+      ip.ip.addr == 0U) {
+    return {};
+  }
+  return {.value = network::Ipv4Address::from_octets(esp_ip4_addr1(&ip.ip), esp_ip4_addr2(&ip.ip),
+                                                     esp_ip4_addr3(&ip.ip), esp_ip4_addr4(&ip.ip)),
+          .present = true};
+}
+
 network::NetworkPlatformResult EspWifiPlatform::configure_captive_dns_offer() noexcept {
   esp_netif_ip_info_t ip{};
   esp_err_t status = esp_netif_get_ip_info(captive_netif_, &ip);

@@ -144,6 +144,14 @@ assistant.
 
 ## Local bootstrap presentation
 
+On the primary display, **Network → Wi-Fi recovery → Start Wi-Fi setup** explicitly activates
+captive access (`NET-002`, `NET-007`). The station stops its radio before configuring the protected
+AP, then resumes the accepted profile with captive access retained. It attempts to resume the same
+profile if AP startup fails. This may briefly interrupt LAN access. It changes no saved settings.
+The display then opens **Wi-Fi setup**, which shows the temporary credentials and portal address.
+**End Wi-Fi setup** requires a separate confirmation. The AP stays active while a new profile is
+being tried (`NET-008`). On an accepted replacement, the existing handover timer still applies.
+
 `NetworkRuntime::bootstrap_presentation()` is the only secret-bearing presentation contract. It exposes
 a non-owning view of the current captive configuration together with the captive state and one typed
 failure category only while that activation remains applicable. It is separate from `NetworkRuntimeSnapshot`,
