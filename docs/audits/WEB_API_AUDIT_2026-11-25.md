@@ -246,6 +246,36 @@ The final smoke read confirmed all six sensors operational with zero acquisition
 MQTT connected, fresh weather, and the captive AP disabled. The history ring was reading actual samples
 again. The last saved preferences and inventory generations were 26 and 2, respectively.
 
+## Shared Status and overview send buffer
+
+`WEB-RESPONSE-BATCH-01` reuses history's 1 KiB PSRAM send buffer for station and diagnostics
+overview. The pinned ESP-IDF synchronous server handles one request at a time; it sends a frame
+length, payload and delimiter for each nonempty chunk. The copy and ETag checks still precede
+body streaming and a matching validator still returns 304 without a body.
+
+An ASan/UBSan host harness ran the target adapter's buffering code against a recording sink.
+The same 6,400-byte body went from 25 to 7 data chunks. An 11,083-byte body went from 44 to 11.
+The received bytes matched; a failed write propagated and the next request reused the buffer
+without retained bytes. All eight quick-gate stages passed. These are send counts, not measured
+target latency. LAN and USB were unavailable.
+
+### LAN measurement after ordinary app deployment
+
+Both runs used the same station and LAN path shortly after boot. Each row has three samples. The
+history read in the paired workload contained one bucket in both runs.
+
+| Workload | Body chunks before → after | Median elapsed before → after |
+|---|---:|---:|
+| Station, approximately 9.0 kB | 36 → 9 | 203 → 80 ms |
+| Diagnostics overview, approximately 6.4 kB | 35 → 7 | 324 → 70 ms |
+| Station with an adjacent history read | 36 → 9 | 243 → 65 ms |
+
+These observations verify the expected reduction in chunked sends. The brief runs do not establish
+sustained latency or performance with a full history ring. Live Chromium at 390 px requested the
+full series only after disclosure and issued zero `/api/station` reads during 3.3 seconds on Settings.
+The deployed station tag included its boot ID. Eight immediate conditional pairs returned changed
+generations with 200; history returned 304 for an unchanged validator.
+
 ## Live Diagnostics overview
 
 `WEB-DIAGNOSTICS-LIVE-01` removes the page-wide Refresh action. While visible, Diagnostics reads one

@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import type { IconName } from 'enenra-icons';
 import { fetchHistory } from './api';
 import { Icon } from './Icon';
 import { SummarySparkline } from './HistoryChart';
-import { conditionLevelLabel, driverStateLabel, metricIconName, metricLabel, metricStatusLabel,
+import { conditionLevelLabel, driverStateLabel, metricLabel, metricStatusLabel,
   qualityIconName, unitLabel, metricGroupLabels } from './presentation';
 import { summaryFirstPointIds, summaryTrendBuckets, summaryTrendHasSamples,
   summaryTrendMetrics, summaryTrendRefreshMs } from './summaryTrends';
 import { hasCurrentReading } from './historyMetricChoices';
 import type { ConditionLevel, HistoryResponse, MetricGroup, StationMetric, StationResponse } from './types';
+
+const groupIcons: Partial<Record<MetricGroup, IconName>> = {
+  gases: 'metric.voc',
+  particles: 'metric.particulate',
+  microclimate: 'metric.temperature',
+};
 
 const conditionClasses: Record<ConditionLevel, string> = {
   good: 'd-badge d-badge-soft d-badge-success',
@@ -16,6 +23,46 @@ const conditionClasses: Record<ConditionLevel, string> = {
   very_poor: 'd-badge d-badge-soft d-badge-error',
 };
 
+function ReadingQualityHint({ icon, label, text }: {
+  icon: NonNullable<ReturnType<typeof qualityIconName>>; label: string; text: string;
+}) {
+  const [alignment, setAlignment] = useState<'d-tooltip-start' | 'd-tooltip-center' | 'd-tooltip-end'>();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const hintId = useId();
+  useEffect(() => {
+    if (!alignment) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !anchor.current?.contains(event.target)) {
+        setAlignment(undefined);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    return () => document.removeEventListener('pointerdown', dismissOutside, true);
+  }, [alignment]);
+
+  const show = (anchor: HTMLElement) => {
+    const { left, width } = anchor.getBoundingClientRect();
+    const center = left + width / 2;
+    setAlignment(center < 96 ? 'd-tooltip-start'
+      : center > document.documentElement.clientWidth - 96 ? 'd-tooltip-end' : 'd-tooltip-center');
+  };
+  const hide = () => setAlignment(undefined);
+  return <span ref={anchor} class={`d-tooltip d-tooltip-top inline-flex shrink-0 [--tt-bg:var(--color-base-100)]
+    ${alignment ? `d-tooltip-open z-20 ${alignment}` : ''}`}
+    onPointerEnter={(event) => { if (event.pointerType === 'mouse') show(event.currentTarget); }}
+    onPointerLeave={(event) => { if (event.pointerType === 'mouse') hide(); }}>
+    <button class="relative inline-flex size-5 items-center justify-center rounded-sm text-warning
+      after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-primary max-sm:size-4 max-[360px]:size-3.5"
+      type="button" aria-label={`${label} reading status`} aria-describedby={hintId}
+      onFocus={(event) => show(event.currentTarget)} onBlur={hide} onClick={(event) => show(event.currentTarget)}
+      onKeyDown={(event) => { if (event.key === 'Escape') hide(); }}>
+      <Icon name={icon} class="size-4 max-sm:size-3.5" />
+    </button>
+    <span id={hintId} role="tooltip" class={alignment
+      ? 'd-tooltip-content max-w-44 border border-base-content/30 text-base-content shadow-lg shadow-black/40'
+      : 'sr-only'}>{text}</span>
+  </span>;
+}
 
 function readingValue(metric?: StationMetric): string {
   if (!metric || (metric.quality !== 'valid' && metric.quality !== 'degraded') || metric.value === null) return '—';
@@ -23,11 +70,15 @@ function readingValue(metric?: StationMetric): string {
   return metric.value.toFixed(metric.id === 'temperature' || metric.id === 'relative_humidity' || metric.value < 100 ? 1 : 0);
 }
 
-export function StatusSummary({ station, catalog }: { station: StationResponse; catalog?: HistoryResponse }) {
+export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiagnostics }: {
+  station: StationResponse; catalog?: HistoryResponse; lastReceived: boolean;
+  onOpenSensorDiagnostics: () => void;
+}) {
   const [trends, setTrends] = useState<Record<string, HistoryResponse>>({});
   const [failed, setFailed] = useState<string[]>([]);
   const cache = useRef(new Map<string, { etag?: string; refreshAt: number }>());
-  const trendKey = summaryTrendMetrics(station.summary, catalog).join(',');
+  const choices = station.summary ?? [];
+  const trendKey = summaryTrendMetrics(choices, catalog).join(',');
   const trendIds = useMemo(() => trendKey ? trendKey.split(',') : [], [trendKey]);
   const readyKey = trendIds.filter((id) => station.metrics.some((metric) =>
     metric.id === id && hasCurrentReading(metric))).join(',');
@@ -69,8 +120,12 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
     };
     const visibility = () => {
       window.clearTimeout(timer);
-      controller?.abort();
-      if (!document.hidden) void poll();
+      if (document.hidden) {
+        controller?.abort();
+        return;
+      }
+      for (const entry of cache.current.values()) entry.refreshAt = 0;
+      void poll();
     };
     document.addEventListener('visibilitychange', visibility);
     void poll();
@@ -85,72 +140,77 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
   const faults = station.devices.filter((device) => device.state === 'failed' || device.state === 'unavailable' ||
     device.state === 'degraded' || device.device_status.fault_mask !== 0);
   const visibleGroups = (Object.keys(metricGroupLabels) as MetricGroup[]).flatMap((group) => {
-    const readings = station.summary?.filter((choice) => choice.group === group) ?? [];
+    const readings = choices.filter((choice) => choice.group === group);
     return readings.length ? [{ group, readings }] : [];
   });
+  const measurementsHeading = lastReceived ? 'Last received measurements' : 'Indoors';
 
   return <>
     {faults.length > 0 && <div class="d-alert d-alert-soft d-alert-error mb-4" role="alert">
       <Icon name="device.fault" />
-      <span>Hardware needs attention: {faults.map((device) => `${device.model} — ${
-        device.device_status.fault_mask ? 'Hardware fault' : driverStateLabel(device.state)}`).join('; ')}.
-        {' '}See Diagnostics.</span>
+      <span>{lastReceived ? 'Hardware faults in the last update: ' : 'Hardware needs attention: '}{faults.map((device) => `${device.model} — ${
+        device.device_status.fault_mask ? 'Hardware fault' : driverStateLabel(device.state)}`).join('; ')}.</span>
+      <button class="d-btn d-btn-soft" type="button" onClick={onOpenSensorDiagnostics}>Sensor diagnostics</button>
     </div>}
-    <section aria-label="Current measurements">
+    <section aria-labelledby="status-measurements-title">
       <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2>Indoors</h2><span class="text-xs text-base-content/60">Trends · last 3 hours · 5-minute means</span>
+        <h2 id="status-measurements-title">{measurementsHeading}</h2><span class="text-xs text-base-content/60">Trends · last 3 hours · 5-minute means</span>
       </div>
       <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {visibleGroups.map(({ group, readings }) => {
-          return <article class={readings.length > 2
+          const icon = groupIcons[group];
+          return <article class={group === 'gases' && readings.length > 2
             ? 'd-card d-card-border min-w-0 bg-base-200 md:col-span-2'
             : 'd-card d-card-border min-w-0 bg-base-200'} key={group}>
-          <div class="d-card-body gap-4 p-5 max-sm:p-4">
-            <h3 class="d-card-title text-base text-base-content/70">{metricGroupLabels[group]}</h3>
-            <div class={readings.length === 1 ? 'grid grid-cols-1' : readings.length === 2
-              ? 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3' : readings.length === 3
-              ? 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3 lg:grid-cols-3'
-              : 'grid grid-cols-2 gap-x-5 gap-y-5 max-sm:gap-x-3 lg:grid-cols-4'}>
+          <div class="d-card-body @container gap-4 px-3 py-5 max-sm:py-4 min-[361px]:max-sm:px-4 sm:px-5">
+            <h3 class="d-card-title text-base text-base-content/70">
+              {icon && <Icon name={icon} class="size-4" />}
+              {metricGroupLabels[group]}
+            </h3>
+            <div class={`grid gap-x-2 gap-y-2 min-[361px]:gap-x-3 sm:gap-x-5 ${readings.length === 1 ? 'grid-cols-1'
+              : readings.length === 2 ? 'grid-cols-2' : readings.length === 3 ? 'grid-cols-2 @min-[27rem]:grid-cols-3'
+                : 'grid-cols-2 lg:grid-cols-4'}`}>
               {readings.map((choice) => {
                 const metric = station.metrics.find((value) => value.id === choice.metric);
                 const assessment = metric?.assessment;
                 const assessed = assessment?.available && metric && (metric.quality === 'valid' || metric.quality === 'degraded');
                 const quality = metric?.quality ?? 'unavailable';
-                const qualityIcon = qualityIconName(quality, metric?.reason ?? 'input_unavailable');
-                const icon = metricIconName(choice.metric);
+                const reason = metric?.reason ?? 'input_unavailable';
+                const assessmentWarming = assessment?.reason === 'warming_window' && reason !== 'warming_window';
+                const qualityIcon = qualityIconName(quality, reason) ?? (assessmentWarming ? 'quality.warming' : undefined);
+                const hint = [
+                  quality === 'valid' ? undefined : metricStatusLabel(quality, reason),
+                  assessmentWarming ? 'Assessment warming up' : undefined,
+                ].filter(Boolean).join(' · ');
+                const label = metricLabel(choice.metric);
+                const unit = metric?.unit ?? catalog?.metrics.find((entry) => entry.id === choice.metric)?.unit;
                 const trend = trends[choice.metric];
                 const hasPoints = summaryTrendHasSamples(trend);
-                const limited = trend?.series?.buckets.some((bucket) => bucket.value && bucket.value.quality !== 'valid');
-                return <section key={choice.metric} class="min-w-0"
-                  aria-label={metricLabel(choice.metric)}>
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                    {icon && <Icon name={icon} class="size-4" />}<h4>{metricLabel(choice.metric)}</h4>
-                  </div>
-                  <div class="mt-2 flex min-h-8 flex-wrap gap-1.5">
-                    {assessed && assessment.level && <span class={`${conditionClasses[assessment.level]} d-badge-sm`}
+                const trendFailed = failed.includes(choice.metric);
+                return <section key={choice.metric} class="row-span-3 grid min-w-0 grid-rows-subgrid" aria-label={label}>
+                  <div class="flex min-h-6 flex-wrap items-center gap-1 self-start text-sm max-sm:text-xs max-[360px]:gap-x-0.5">
+                    <h4 class="max-[360px]:text-[0.6875rem]">{label}</h4>
+                    {qualityIcon && hint && <ReadingQualityHint icon={qualityIcon} label={label} text={hint} />}
+                    {assessed && assessment.level && <span class={`${conditionClasses[assessment.level]} d-badge-sm
+                      ms-auto max-sm:h-4 max-sm:px-1 max-[360px]:border-0 max-[360px]:px-0.5`}
                       title="Room-condition profile assessment, including its window and transition delay">{conditionLevelLabel(assessment.level)}</span>}
-                    {choice.proxy && <span class="d-badge d-badge-soft d-badge-info d-badge-sm">Proxy</span>}
+                    {choice.proxy && <span class="d-badge d-badge-soft d-badge-info d-badge-sm max-sm:h-4 max-sm:px-1">Proxy</span>}
                   </div>
-                  <div class="mt-1 flex flex-wrap items-baseline gap-x-2 tabular-nums">
-                    <strong class="text-4xl font-semibold tracking-tight leading-tight">{readingValue(metric)}</strong>
-                    {metric && <span class="text-sm text-base-content/60">{unitLabel(metric.unit)}</span>}
+                  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 self-start tabular-nums
+                    max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-1">
+                    <strong class="text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2">{readingValue(metric)}</strong>
+                    <span class="text-sm text-base-content/70 max-sm:text-xs">{unit ? unitLabel(unit) : ''}</span>
+                    {metric?.age_ms != null && <span class="ms-auto text-right text-xs text-base-content/70 max-sm:max-w-[9ch]">
+                      {`${Math.round(metric.age_ms / 1000)} s ${lastReceived ? 'old at receipt' : 'ago'}`}
+                    </span>}
                   </div>
-                  <div class="mt-2 min-h-10 text-xs text-base-content/60">
-                    {quality !== 'valid' && <p class="inline-flex items-start gap-1 text-warning">
-                      {qualityIcon && <Icon name={qualityIcon} class="size-4" />}
-                      {metricStatusLabel(quality, metric?.reason ?? 'input_unavailable')}
-                    </p>}
-                    {assessment?.reason === 'warming_window' && metric?.reason !== 'warming_window' &&
-                      <p>Assessment warming up</p>}
-                    <p>{metric?.age_ms == null ? 'No current reading' : `${Math.round(metric.age_ms / 1000)} s ago`}</p>
-                  </div>
-                  {trendIds.includes(choice.metric) && <div class="mt-2 min-h-[92px]">
-                    {trend && hasPoints ? <SummarySparkline history={trend} metricId={choice.metric} />
-                      : <p class="flex h-[72px] items-center text-xs text-base-content/60">{failed.includes(choice.metric)
-                        ? 'Trend temporarily unavailable' : trend ? 'Waiting for history samples' : 'Loading trend…'}</p>}
-                    {failed.includes(choice.metric) && hasPoints
-                      ? <p class="text-xs text-warning">Trend refresh failed · showing previous data</p>
-                      : limited && <p class="text-xs text-warning">Includes limited-quality samples</p>}
+                  {trendIds.includes(choice.metric) && <div class="relative h-[72px]">
+                    <SummarySparkline history={trend} metricId={choice.metric} />
+                    {!hasPoints && <p class="pointer-events-none absolute inset-0 grid place-items-center text-center text-xs text-base-content/70">{trendFailed
+                      ? 'Trend temporarily unavailable' : trend ? 'Waiting for history samples' : 'Loading trend…'}</p>}
+                    {trendFailed && hasPoints &&
+                      <p class="pointer-events-none absolute top-0 right-0 bg-base-200 px-1 text-xs text-warning"
+                        aria-label="Trend refresh failed · showing previous data">Previous trend</p>}
                   </div>}
                 </section>;
               })}
@@ -159,7 +219,7 @@ export function StatusSummary({ station, catalog }: { station: StationResponse; 
         </article>; })}
       </div>
       {visibleGroups.length === 0 && <p class="d-card d-card-border bg-base-200 p-5 text-base-content/60">
-        {station.state === 'starting' ? 'Waiting for sensor data…' : 'No summary readings available.'}
+        No summary readings available.
       </p>}
     </section>
   </>;

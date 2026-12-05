@@ -1,10 +1,11 @@
 # Project status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 Stage: phase 7 implementation
 
-Latest completed: `DISPLAY-LOCAL-RECOVERY-01` verified on the panel and from a phone.
+Active: owner review of deployed Web styling.
+See [work history](docs/WORK_HISTORY.md).
 
 ## Current result
 
@@ -26,6 +27,12 @@ Latest completed: `DISPLAY-LOCAL-RECOVERY-01` verified on the panel and from a p
 - [Live Diagnostics](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) reads the overview
   every ten seconds while visible and keeps the last successful read on failure. Reload details is local
   to the expanded section. Two Chromium clients verified the cadence and continued Status reads.
+- [Web Status freshness](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#web-status-freshness) distinguishes
+  connection, startup and retained data. Boot-scoped ETags prevent repeated generations from validating a
+  stale snapshot.
+- [Web review](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#designers-second-web-concept) verifies on-demand
+  history, navigation, setup handover and suspended Settings polling. Station and overview share the
+  bounded history send buffer. LAN chunk counts dropped from 36 to 9 and from 35 to 7, respectively.
 - MQTT waited for UTC while local measurements advanced, then published after SNTP on the ordinary target (`DEC-203`).
 - Owner accepts fixed screens and direct navigation, with pages/details for overflow. Optional small
   element animations require smooth playback on the panel (`UI-023`/`040`, `DEC-202`).
@@ -33,18 +40,29 @@ Latest completed: `DISPLAY-LOCAL-RECOVERY-01` verified on the panel and from a p
   cover draw-buffer size and placement, CPU rate and the original scrolling baseline.
 - The fixed display build supersedes the older scrolling and slide prototype. Settings remain
   Web-owned and factory reset remains physical (`UI-041`).
-- The [running Status summary image](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#status-summary-consolidation)
-  is 1,882,000 bytes. The target matched the verified ELF and resumed fresh readings from all six
-  devices with unchanged settings and inventory. Devices includes canonical integer measurements.
+- [Status summary](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#status-summary-consolidation) is passive;
+  Devices includes canonical integer measurements.
+- [Shared chart styling](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#shared-24-hour-trend-styling)
+  passed fixture, Chromium and LAN checks.
+- [Aligned readings and anchored tooltips](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#summary-alignment-and-anchored-tooltips)
+  passed LAN verification.
+- [Compact Microclimate and plain history rows](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-microclimate-and-plain-history-rows)
+  passed LAN verification.
+- [Group icons](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#icon-placement-in-the-web-status-summary)
+  are deployed.
+- [Reading tooltip dismissal](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#reading-tooltip-touch-dismissal)
+  passed touch, hover and keyboard checks on the installed 1,889,424-byte app. Revision 26 and inventory
+  generation 2 were preserved.
 - [Local Wi-Fi recovery](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery) passed all
   ten SDL smokes and the full repository gate. The owner opened Web from a phone and saw the password
   disappear after confirmed stop. Configuration revision 26 and inventory generation 2 were unchanged.
-- [Implementation, component assessment and evidence](docs/archive/DISPLAY_LIVE_PAGES_2026-11-17.md).
-  Current configuration schema remains 10; both flashes preserved settings/inventory.
+- [Display implementation and evidence](docs/archive/DISPLAY_LIVE_PAGES_2026-11-17.md).
+  Configuration schema remains 10. USB deployment preserved settings and inventory.
 
 ## Exact next action
 
-Continue `TEST-026` with the remaining panel checks for day/night modes, viewing distance and touch.
+Continue owner review of live Status after the tooltip fix.
+Display `TEST-026` stays deferred.
 Sustained sensor and bus verification remains part of final assembly acceptance.
 Ordinary CPU promotion requires credential timing evidence. Dependency review due December 10.
 

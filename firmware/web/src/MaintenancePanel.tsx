@@ -143,9 +143,9 @@ export function MaintenancePanel({
   };
 
   const capableDevices = maintenance?.devices.filter((device) => device.operations.length !== 0) ?? [];
-  return <article class="d-card d-card-border grid gap-4 bg-base-200 p-5">
+  return <article aria-labelledby="sensor-maintenance" class="d-card d-card-border grid gap-4 bg-base-200 p-5">
     <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start">
-      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Sensor maintenance</p><strong>
+      <div><h2 id="sensor-maintenance" class="section-anchor text-base" tabIndex={-1}>Sensor maintenance</h2><strong>
         {capableDevices.length} serviceable {capableDevices.length === 1 ? 'device' : 'devices'}
       </strong></div>
       <small>Explicit operations only</small>

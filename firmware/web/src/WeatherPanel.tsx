@@ -138,7 +138,9 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
         <span class={freshnessBadgeClass(forecast.freshness)}>{weatherFreshnessLabel(forecast.freshness)}</span>
       </div>
       {hasInteriorGap && <p class="mb-2 text-xs text-base-content/60">Some forecast periods are unavailable.</p>}
-      <div class="grid auto-cols-[minmax(126px,1fr)] grid-flow-col gap-2 overflow-x-auto pb-2" aria-label="Forecast periods">
+      {forecast.records.length > 2 && <p class="mb-2 text-xs text-base-content/70 sm:hidden">Scroll for later hours</p>}
+      <div class="grid auto-cols-[minmax(126px,1fr)] grid-flow-col gap-2 overflow-x-auto pb-2"
+        tabIndex={0} role="region" aria-label="Forecast periods">
         {forecast.records.map((record) => <div class="d-card d-card-border grid gap-1 bg-base-300 p-3" key={record.utc_unix_seconds}>
           <time dateTime={new Date(record.utc_unix_seconds * 1_000).toISOString()}>{localTime(record.utc_unix_seconds)}</time>
           <strong>{rounded(record.air_temperature_c, '°')}</strong>

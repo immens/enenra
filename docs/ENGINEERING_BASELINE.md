@@ -511,7 +511,7 @@ measured decision, hash/license review, and the full repository gate.
 - The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. Exact build-time
   Tailwind CSS/`@tailwindcss/vite` 4.3.3 and DaisyUI 5.7.28 pins add no browser runtime. Tailwind scans only
   `firmware/web/src`; DaisyUI disables built-in themes, uses the visible `d-` prefix, and emits only the families
-  fixed by `DEC-164`. Direct stock components and layout utilities are the default. The sole additional class map
+  fixed by `DEC-164` and `DEC-214`. Direct stock components and layout utilities are the default. The sole additional class map
   translates bounded presentation tones to complete literal class strings; runtime API values never construct
   utility names. Project CSS is limited to global typography/background plus the uPlot canvas and long diagnostic
   hash. No page- or service-named styling wrapper aliases Daisy classes, and no custom widget framework exists.
@@ -520,15 +520,15 @@ measured decision, hash/license review, and the full repository gate.
   of resetting their TCP sockets on visibility changes; a ten-second complete-read deadline aborts a hung
   header/body receive and allows recovery (`DEC-182`).
   On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
-  task. The visible Status page waits for a current model, loads the compact history catalogue, then
-  requests only one selected 288-bucket/24-hour metric series every five minutes and aborts superseded,
-  hidden-page, or page-exit work; the
-  Settings page fetches the active enabled registry when entered and owns separate uncontrolled
-  owner-password forms plus independent credential and IP/time network forms in one vertical flow. The
+  task. The visible Status page waits for a current model and loads the compact history catalogue.
+  The 24-hour disclosure loads one selected series, refreshes it at five-minute intervals, and cancels
+  superseded, closed or hidden work. Settings suspends the station poll and reads the active registry
+  on entry. It owns separate owner-password, credential and IP/time forms. The
   target merges either network draft with the authoritative other half before the same bounded
   trial/commit owner. The allocation-free encoder
-  owns one 256-byte chunk; history holds one bucket copy and configuration holds one fixed snapshot copy,
-  releasing their mutexes before HTTP sends. ESP-IDF's synchronous server is bounded to 24 routes,
+  owns one 256-byte chunk. History, station and overview share a 1 KiB PSRAM send buffer. History holds
+  one bucket copy and configuration holds one fixed snapshot copy, releasing their mutexes before
+  HTTP sends. ESP-IDF's synchronous server is bounded to 35 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   remains below a 32 KiB compile-time bound including the 896-byte password and 6,400-byte station-network
   zeroized body scratches. Current

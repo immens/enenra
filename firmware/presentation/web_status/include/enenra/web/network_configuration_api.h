@@ -123,7 +123,7 @@ class NetworkConfigurationMailbox final {
 
 [[nodiscard]] WebStatusApiStatus stream_network_configuration_operation_json(
     const NetworkConfigurationSubmissionSnapshot& snapshot, std::string_view mdns_name,
-    JsonChunkSink sink) noexcept;
+    const network::OptionalIpv4Address& station_ipv4, JsonChunkSink sink) noexcept;
 
 [[nodiscard]] const char* to_string(NetworkConfigurationParseStatus status) noexcept;
 [[nodiscard]] const char* to_string(NetworkConfigurationSubmissionState state) noexcept;

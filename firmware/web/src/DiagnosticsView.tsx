@@ -317,19 +317,21 @@ export function DiagnosticsView({
   }, {}));
 
   return <section class="grid gap-4">
-    <header>
-      <h2>Diagnostics</h2>
-      {overviewReadAt && <p class="mt-1 text-sm text-base-content/80">
-        Overview last read <time dateTime={overviewReadAt.toISOString()}>{overviewReadAt.toLocaleTimeString()}</time>
-      </p>}
-    </header>
+    <nav class="section-nav" aria-label="Diagnostics sections">
+      <a href="#sensor-acquisition">Sensors</a>
+      <a href="#sensor-maintenance">Maintenance</a>
+      <a href="#diagnostics-details" onClick={() => onDetailsChange(true)}>Details</a>
+    </nav>
+    {overviewReadAt && <p class="text-sm text-base-content/80">
+      Overview last read <time dateTime={overviewReadAt.toISOString()}>{overviewReadAt.toLocaleTimeString()}</time>
+    </p>}
 
     {error && <div class="d-alert d-alert-soft d-alert-error" role="alert">{error}</div>}
     <AssessmentDiagnostics assessment={assessment} loading={loading} />
 
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Ambient light · VEML7700</p>
+          <p class="text-sm font-medium text-base-content/70">Ambient light · VEML7700</p>
           <strong class={diagnosticBadgeClass(diagnosticStateTone(light?.state))}>
             {ambientLightStateLabel(light?.state)}
           </strong>
@@ -352,7 +354,7 @@ export function DiagnosticsView({
           <p class="mt-3 text-sm text-base-content/60">System peripheral only. Automatic brightness is not enabled.</p>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System</p>
+          <p class="text-sm font-medium text-base-content/70">System</p>
           <strong class={diagnosticBadgeClass(diagnosticStateTone(system?.status))}>
             {systemSubsystemStatusLabel(system?.status ?? 'starting')}
           </strong>
@@ -368,7 +370,7 @@ export function DiagnosticsView({
           </dl>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System time</p>
+          <p class="text-sm font-medium text-base-content/70">System time</p>
           <strong>{localWallTime(time)}</strong>
           <dl>
             <div><dt>Validity / source</dt><dd>{timeValidityLabel(time?.validity)} · {' '}
@@ -382,7 +384,7 @@ export function DiagnosticsView({
           </dl>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Network</p>
+          <p class="text-sm font-medium text-base-content/70">Network</p>
           <strong class={diagnosticBadgeClass(networkStateTone(network))}>
             {networkState(network)}
           </strong>
@@ -406,7 +408,7 @@ export function DiagnosticsView({
           </dl>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">MQTT telemetry</p>
+          <p class="text-sm font-medium text-base-content/70">MQTT telemetry</p>
           <strong class={diagnosticBadgeClass(diagnosticStateTone(mqtt?.state))}>
             {mqtt?.state === 'fault' && !mqtt.session_usable ? 'Disconnected' : mqttStateLabel(mqtt?.state)}
           </strong>
@@ -427,7 +429,7 @@ export function DiagnosticsView({
           </dl>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Weather provider</p>
+          <p class="text-sm font-medium text-base-content/70">Weather provider</p>
           <strong class={diagnosticBadgeClass(diagnosticStateTone(weather?.state))}>
             {weatherStateLabel(weather?.state)}
           </strong>
@@ -451,9 +453,9 @@ export function DiagnosticsView({
 
       </div>
 
-      <article class="d-card d-card-border overflow-hidden bg-base-200">
+      <article class="d-card d-card-border overflow-hidden bg-base-200" aria-labelledby="sensor-acquisition">
         <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
-          <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Sensor acquisition</p><strong>{devices?.length ?? 0} devices</strong></div>
+          <div><h2 id="sensor-acquisition" class="section-anchor" tabIndex={-1}>Sensor acquisition</h2><small>{devices?.length ?? 0} devices</small></div>
           <small>Boot-lifetime volatile evidence</small>
         </div>
         {!devices?.length && <div class="d-alert d-alert-soft">No live sensor diagnostics available.</div>}
@@ -498,7 +500,7 @@ export function DiagnosticsView({
       <details class="d-card d-card-border bg-base-200 p-5" open={detailsOpen}
         onToggle={(event) => onDetailsChange(event.currentTarget.open)}
         aria-busy={detailsLoading || (detailsOpen && loading)}>
-        <summary class="cursor-pointer rounded-sm text-sm font-semibold">Detailed diagnostics</summary>
+        <summary id="diagnostics-details" class="section-anchor cursor-pointer rounded-sm text-sm font-semibold">Detailed diagnostics</summary>
         <div class="mt-4 grid gap-4">
           <div>
             <button class="d-btn d-btn-soft" type="button" disabled={loading || detailsLoading} onClick={onDetailsRefresh}>
@@ -509,7 +511,7 @@ export function DiagnosticsView({
           {!platform && !detailsError && <div class="d-alert d-alert-soft">Reading platform diagnostics…</div>}
           {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
             <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-              <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Firmware</p>
+              <p class="text-sm font-medium text-base-content/70">Firmware</p>
               <strong>{platform.build.project} {platform.build.version}</strong>
               <dl>
                 <div><dt>Built</dt><dd>{platform.build.compiled_date} · {platform.build.compiled_time}</dd></div>
@@ -519,7 +521,7 @@ export function DiagnosticsView({
               </dl>
             </article>
             <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-              <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Platform</p>
+              <p class="text-sm font-medium text-base-content/70">Platform</p>
               <strong>{platform.platform.target.toUpperCase()}</strong>
               <dl>
                 <div><dt>Cores</dt><dd>{platform.platform.core_count}</dd></div>
@@ -531,7 +533,7 @@ export function DiagnosticsView({
               </dl>
             </article>
             <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-              <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Station loop</p>
+              <p class="text-sm font-medium text-base-content/70">Station loop</p>
               <strong>{platform.resources.station_loop.available
                 ? `${platform.resources.station_loop.cycle_wall_share_percent?.toFixed(2)}% wall share`
                 : 'Collecting first window'}</strong>
@@ -550,7 +552,7 @@ export function DiagnosticsView({
           </div>}
           {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
             {resources.map((resource) => <article class={resourceCardClass(resource.status)} key={resource.name}>
-              <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
+              <div><p class="text-sm font-medium text-base-content/70">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
               {resource.present && <dl>
                 <div><dt>Free / total</dt><dd>{bytes(resource.free)} / {bytes(resource.total)}</dd></div>
                 <div><dt>Peak used</dt><dd>{resource.peak.toFixed(1)}%</dd></div>
@@ -561,7 +563,7 @@ export function DiagnosticsView({
           </div>}
 
           {platform && <article class="d-card d-card-border flex flex-row items-center justify-between gap-6 bg-base-200 p-5 max-sm:flex-col max-sm:items-start">
-            <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
+            <div><p class="text-sm font-medium text-base-content/70">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
             <div class="flex flex-wrap justify-end gap-2 max-sm:justify-start">{features(platform).map(([name, enabled]) =>
               <span class={enabled
                 ? 'd-badge d-badge-soft d-badge-success d-badge-sm'
@@ -571,7 +573,7 @@ export function DiagnosticsView({
           <article class="d-card d-card-border overflow-hidden bg-base-200">
             <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
               <div>
-                <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Accepted hardware inventory</p>
+                <p class="text-sm font-medium text-base-content/70">Accepted hardware inventory</p>
                 <strong>{inventory?.repository?.generation === null || !inventory?.repository
                   ? 'No authoritative generation'
                   : `Generation ${inventory.repository.generation}`}</strong>
@@ -639,15 +641,15 @@ export function DiagnosticsView({
 
           <article class="d-card d-card-border overflow-hidden bg-base-200">
             <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
-              <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
+              <div><p class="text-sm font-medium text-base-content/70">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
               <small>{driverInputs?.state === 'ready' ? 'Current volatile state' : 'Waiting for input dispatch'}</small>
             </div>
             {!driverInputs && <div class="d-alert d-alert-soft">Reading driver inputs…</div>}
             {driverInputs?.state === 'starting' && <div class="d-alert d-alert-soft">Driver inputs are not initialized yet.</div>}
             {driverInputs?.state === 'ready' && inputGroups.length === 0 &&
               <div class="d-alert d-alert-soft">No enabled driver declares an external input.</div>}
-            {inputGroups.map((group) => <section class="d-card d-card-border m-4 overflow-hidden bg-base-300" key={group.name}>
-              <strong class="block border-b border-base-200 px-4 py-3">{group.name}</strong>
+            {inputGroups.map((group) => <section class="border-b border-base-300 last:border-b-0" key={group.name}>
+              <strong class="block px-4 pt-3">{group.name}</strong>
               <div class="d-list">
               {group.inputs.map((input) => <div class="grid grid-cols-1 gap-3 border-b border-base-200 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1fr)]" key={`${input.target.instance}-${input.capability}`}>
                 <div class="grid min-w-0 gap-1 [&_small]:block [&_small]:break-words">
@@ -680,7 +682,7 @@ export function DiagnosticsView({
 
           <article class="d-card d-card-border overflow-hidden bg-base-200">
             <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
-              <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
+              <div><p class="text-sm font-medium text-base-content/70">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
               <small>{events?.overwritten ? `${events.overwritten} older events overwritten` : `Capacity ${events?.capacity ?? 0}`}</small>
             </div>
             {!events && <div class="d-alert d-alert-soft">Reading event history…</div>}

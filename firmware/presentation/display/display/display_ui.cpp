@@ -416,28 +416,23 @@ void DisplayUi::update_card(const std::size_t index) noexcept {
   lv_obj_set_style_border_width(objects.panel, card.attention ? 2 : 1, LV_PART_MAIN);
   const auto trends = view_.trends_for(card.group);
   update_card_metrics(metric_objects(card.group), view_.metrics_for(card.group), trends);
-  set_hidden(objects.trend_period,
-             std::none_of(trends.begin(), trends.end(), [](const auto& trend) {
-               return trend.visible && trend.point_count > 1U;
-             }));
+  set_hidden(objects.trend_period, std::none_of(trends.begin(), trends.end(),
+                                                [](const auto& trend) { return trend.visible; }));
 }
 
 void DisplayUi::update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept {
   if (objects.chart == nullptr) {
     return;
   }
-  const bool visible = trend.visible && trend.point_count > 1U;
-  set_hidden(objects.chart, !visible);
-  if (!visible) {
+  set_hidden(objects.chart, !trend.visible);
+  if (!trend.visible) {
     return;
   }
   lv_chart_set_series_color(objects.chart, objects.series, tone_color(trend.tone));
   lv_obj_set_style_line_dash_width(objects.chart, trend.accuracy_limited ? 3 : 0, LV_PART_ITEMS);
   lv_obj_set_style_line_dash_gap(objects.chart, trend.accuracy_limited ? 3 : 0, LV_PART_ITEMS);
   for (std::size_t point = 0U; point < DisplayTrendSeries::kPointCapacity; ++point) {
-    const std::int32_t value = point < trend.point_count && trend.points[point] >= 0
-                                   ? trend.points[point]
-                                   : LV_CHART_POINT_NONE;
+    const std::int32_t value = trend.points[point] >= 0 ? trend.points[point] : LV_CHART_POINT_NONE;
     lv_chart_set_series_value_by_id(objects.chart, objects.series, point, value);
   }
   lv_chart_refresh(objects.chart);

@@ -2,11 +2,10 @@
 
 Last updated: 2026-12-04
 
-MQTT waits for valid UTC. [Verification](docs/audits/REMEDIATION_PLAN_2026-11-25.md#mqtt-clock-prerequisite). Audit item 2 moves to GUI development.
-[Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md) covers the deployed diagnostics, command and Settings slices.
+[Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md) tracks deployed slices and measurements.
 Deployment permissions are local to each device. This record grants no authorization to flash hardware.
 
-See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
+Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapshots live in `docs/archive/`.
 
 ## Phase plan
 
@@ -29,6 +28,19 @@ See `docs/SRS.md` for requirements and `docs/archive/` for completed work.
 | AUDIT-RELIABILITY-02 | P1 | `target smoke passed` | [Reliability verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md) |
 | WEB-API-FINAL-01 | P1 Web API | `target verified` | [Receipts and contention](docs/audits/WEB_API_AUDIT_2026-11-25.md#settings-receipts-and-target-contention) |
 | WEB-DIAGNOSTICS-LIVE-01 | P1 Web | `target verified` | [Live overview and detail reload](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) |
+| WEB-STATUS-FRESHNESS-01 | P1 Web API/UI | `browser and build verified` | [Startup, retained Status and boot ETags](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#web-status-freshness). |
+| WEB-RESPONSE-BATCH-01 | P1 Web API | `LAN verified` | [Target send counts](docs/audits/WEB_API_AUDIT_2026-11-25.md#lan-measurement-after-ordinary-app-deployment). |
+| WEB-HISTORY-DISCLOSURE-01 | P1 Web | `LAN verified` | On-demand history (`DEC-208`). |
+| TREND-INSPECTION-01 | P1 UI | `target smoke passed` | [Compact tiles and point inspection](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-tiles-and-history-point-inspection). |
+| WEB-SECTION-NAV-01 | P1 Web | `target smoke passed` | [Navigation, tab return and chart scale](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#web-navigation-tab-return-and-chart-scale). |
+| WEB-LAYOUT-STABILITY-01 | P1 Web | `target smoke passed` | [Stable history frame and page width](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#history-frame-and-shared-page-width). |
+| WEB-TREND-QUALITY-01 | P1 Web | `target smoke passed` | [Shared 24-hour styling and fixture](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#shared-24-hour-trend-styling). |
+| WEB-STATUS-ALIGN-01 | P1 Web | `LAN verified` | [Reading alignment](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#summary-alignment-and-anchored-tooltips). |
+| WEB-STATUS-SCOPE-01 | P1 Web | `LAN verified` | [Microclimate and history](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-microclimate-and-plain-history-rows). |
+| WEB-GROUP-ICONS-01 | P1 Web | `LAN verified` | [Group icons](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#icon-placement-in-the-web-status-summary). |
+| WEB-STATUS-HINT-DISMISS-01 | P1 Web | `LAN verified` | [Touch dismissal](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#reading-tooltip-touch-dismissal). |
+| WEB-WIFI-HANDOVER-01 | P1 Web API/UI | `browser verified` | Setup and continuation addresses. |
+| WEB-SETTINGS-READS-02 | P1 Web | `LAN verified` | Settings read budget and draft feedback. |
 | BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `target smoke passed` | Owner verified the active Devices rows and disabled Previous on the panel. |
 | DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
@@ -52,24 +64,10 @@ Check relevant SRS IDs and open `Q-*` items before selecting work. Historical ta
 The [audit disposition](docs/audits/AUDIT_TRIAGE_2026-09-05.md) owns prior finding-to-task mapping.
 Release protections remain required under `SEC-003`/`Q-SEC-003`; review does not authorize blanket upgrades.
 
-At task selection, consult the [dependency checkpoint](docs/audits/README.md); `DEC-180` schedules routine review
-and small update batches without network-dependent normal builds. The completed
-[25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence, not a fault-bound proof.
-
-The [UI review follow-up](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md) owns the Impeccable and Unslop
-findings, acceptance checks, and completed prototype measurements.
+At task selection, check the [dependency checkpoint](docs/audits/README.md) (`DEC-180`).
+The [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence.
 
 ## Current task transition
-
-### Combined display acceptance
-
-The [target record](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#first-panel-run) tracks verified
-Devices row affordance (`UI-023`, `UI-026`) and remaining `TEST-026` panel checks.
-
-Local recovery adapts `NetworkRuntime`, ESP-IDF v6.0.3 `softap_sta` and LVGL 9.5.0 controls. The Espressif
-`network_provisioning` v1.4.0 component would add a second credential protocol; retain the shared Web
-transactions. Configure the WPA2 AP with the radio stopped, then resume the saved STA profile.
-The display uses one byte-sized action and result mailbox over the existing GUI and station cadences.
 
 ## Blocked task summary: `REQ-I2C-01`
 

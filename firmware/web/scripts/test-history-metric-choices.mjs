@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { historyFixtureSourceChange, historyResponseFixture, stationResponseFixture } from './fixtures/station-history.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'enenra-history-choices-'));
 let choices;
@@ -35,30 +36,27 @@ const current = (id, quality = 'valid', value = 1) => ({ id, quality, value });
 assert.deepEqual(choices.historyMetricChoices(history(), []), []);
 
 const currentOnly = choices.historyMetricChoices(history(), [current('voc_index')]);
-assert.deepEqual(currentOnly, [{ id: 'voc_index', hasCurrentReading: true, hasHistory: false }]);
+assert.deepEqual(currentOnly, [{ id: 'voc_index', unit: 'index_points', hasCurrentReading: true }]);
 
 const historicalOnly = choices.historyMetricChoices(
   history(['total_volatile_organic_compounds']), []);
 assert.deepEqual(historicalOnly, [{
-  id: 'total_volatile_organic_compounds', hasCurrentReading: false, hasHistory: true,
+  id: 'total_volatile_organic_compounds', unit: 'ppb', hasCurrentReading: false,
 }]);
 
 const mixed = choices.historyMetricChoices(history(['carbon_dioxide']), [
   current('voc_index', 'degraded'), current('total_volatile_organic_compounds', 'stale'),
 ]);
 assert.deepEqual(mixed, [
-  { id: 'carbon_dioxide', hasCurrentReading: false, hasHistory: true },
-  { id: 'voc_index', hasCurrentReading: true, hasHistory: false },
+  { id: 'carbon_dioxide', unit: 'ppm', hasCurrentReading: false },
+  { id: 'voc_index', unit: 'index_points', hasCurrentReading: true },
 ]);
 
 assert.deepEqual(choices.historyMetricChoices(history(), [
   current('total_volatile_organic_compounds', 'invalid'), current('voc_index', 'valid', null),
 ]), []);
 
-assert.equal(choices.selectedHistoryMetric(mixed, 'voc_index')?.id, 'voc_index');
-assert.equal(choices.selectedHistoryMetric(mixed, 'total_volatile_organic_compounds')?.id, 'carbon_dioxide');
-assert.equal(choices.selectedHistoryMetric([], 'voc_index'), undefined);
-console.log('Web history metric choices passed (empty, current, retained, quality, ID fallback).');
+console.log('Web history metric choices passed (empty, current, retained, quality).');
 
 const selection = [
   { metric: 'equivalent_carbon_dioxide', group: 'gases', proxy: true },
@@ -71,16 +69,44 @@ assert.deepEqual(summary.summaryTrendMetrics(null, history()), []);
 assert.deepEqual(summary.summaryTrendMetrics([
   { metric: 'future_gas', group: 'gases', proxy: false },
   { metric: 'temperature', group: 'microclimate', proxy: false },
-], { metrics: [{ id: 'future_gas' }, { id: 'temperature' }] }), ['future_gas']);
+  { metric: 'relative_humidity', group: 'microclimate', proxy: false },
+  { metric: 'atmospheric_pressure', group: 'microclimate', proxy: false },
+  { metric: 'auxiliary', group: 'auxiliary', proxy: false },
+], { metrics: [{ id: 'future_gas' }, { id: 'temperature' }, { id: 'atmospheric_pressure' }, { id: 'auxiliary' }] }),
+['future_gas', 'temperature', 'atmospheric_pressure']);
 const limited = { mean: 42, quality: 'degraded' };
 const valid = { mean: 12, quality: 'valid' };
-assert.deepEqual(summary.summaryTrendData({ series: { buckets: [
-  { start_ms: 1_000, value: valid }, { start_ms: 2_000, value: null }, { start_ms: 3_000, value: limited },
-] } }), [[1, 2, 3], [12, null, null], [null, null, 42]]);
+const sampleTrend = summary.summaryTrendData({ series: { buckets: [
+  { start_ms: 0, end_ms: 300_000, value: valid },
+  { start_ms: 300_000, end_ms: 600_000, value: null },
+  { start_ms: 600_000, end_ms: 900_000, value: limited },
+] } });
+assert.deepEqual(sampleTrend.points, [[150, 450, 750], [12, null, 42]]);
+assert.deepEqual(sampleTrend.buckets.map(bucket => bucket.value?.quality), ['valid', undefined, 'degraded']);
+assert.deepEqual(summary.summaryTrendData().points, [[], []]);
 assert.equal(summary.summaryTrendData({ series: { buckets: Array.from({ length: 50 }, (_, index) => ({
-  start_ms: index * 1_000, value: valid,
-})) } })[0][0], 14);
+  start_ms: index * 300_000, end_ms: (index + 1) * 300_000, value: valid,
+})) } }).points[0][0], 4_350);
+assert.deepEqual(summary.historyTrendRuns(sampleTrend.points[1]), []);
+assert.deepEqual(summary.historyTrendRuns([null, 8, 12, 14, null, 20, 34, null, 36]), [[1, 3], [5, 6]]);
 console.log('Web summary trends passed (selected supported series, gaps, quality and bounded suffix).');
+
+const fullCo2 = historyResponseFixture('carbon_dioxide').series.buckets;
+const shortCo2 = historyResponseFixture('carbon_dioxide', 36).series.buckets;
+assert.equal(fullCo2.length, 288);
+assert.deepEqual(shortCo2, fullCo2.slice(-36));
+assert(fullCo2.some(bucket => bucket.value === null));
+assert(fullCo2.some(bucket => bucket.value?.quality === 'degraded'));
+assert.equal(fullCo2[historyFixtureSourceChange].value.source_changed, true);
+assert.equal(new Set(historyResponseFixture('atmospheric_pressure').series.buckets
+  .flatMap(bucket => bucket.value ? [bucket.value.mean] : [])).size, 1);
+const fallback = stationResponseFixture({ fallback: true });
+assert.equal(fallback.devices.find(device => device.instance === fallback.metrics[0].source).model, 'SCD41');
+const preferred = stationResponseFixture();
+assert.equal(preferred.devices.find(device => device.instance === preferred.metrics[0].source).model, 'SCD30');
+assert.equal(fallback.metrics[0].quality, 'valid');
+assert.equal(fallback.summary[0].proxy, false);
+console.log('Web fixture passed (full ring, suffix, gaps, quality, flat pressure and SCD41 fallback).');
 
 const emptyVoc = { series: { buckets: [{ value: null }] } };
 const filledCo2 = { series: { buckets: [{ value: valid }] } };
@@ -91,10 +117,18 @@ assert.equal(choices.hasCurrentReading(current('voc_index', 'unavailable', null)
 assert.equal(choices.hasCurrentReading(current('voc_index', 'degraded', 100)), true);
 console.log('Web first-point readiness passed (empty warm-up, current value and populated series).');
 
-assert.deepEqual(timeRange.historyTimeRange([], 300), [null, null]);
-// Large Unix timestamps must not expand one five-minute bucket into a multi-year interval.
-const epoch = 1_800_000_000;
-assert.deepEqual(timeRange.historyTimeRange([epoch], 300), [epoch - 150, epoch + 150]);
-assert.deepEqual(timeRange.historyTimeRange([epoch, epoch + 300, epoch + 900], 300), [epoch - 150, epoch + 1050]);
-assert.deepEqual(timeRange.historyTimeRange([-1 / 12], 1 / 12), [-1 / 8, -1 / 24]);
-console.log('Web history time ranges passed (empty, epoch singleton, gaps and relative hours).');
+const { fullHistoryBuckets, historyTimeRange, historyValueRange } = timeRange;
+assert.deepEqual(historyTimeRange(0, 1 / 12, fullHistoryBuckets), [-24, 0]);
+assert.deepEqual(historyTimeRange(0, 300, summary.summaryTrendBuckets), [-10_800, 0]);
+const end = 1_800_000_300;
+assert.deepEqual(historyTimeRange(end, 300, fullHistoryBuckets), [end - 86_400, end]);
+const previous = historyTimeRange(end, 300, summary.summaryTrendBuckets);
+const next = historyTimeRange(end + 300, 300, summary.summaryTrendBuckets);
+assert.deepEqual(next, previous.map((position) => position + 300));
+console.log('Web history time ranges passed (fixed empty and epoch windows, one-bucket advance).');
+
+assert.deepEqual(historyValueRange(1002, 1002), [1001.499, 1002.501]);
+assert.deepEqual(historyValueRange(1001.75, 1002), [1001.725, 1002.025]);
+assert.deepEqual(historyValueRange(-3, -1), [-3.2, -0.8]);
+assert.deepEqual(historyValueRange(0, 0), [-0.1, 0.1]);
+console.log('Web history value ranges passed (constant, pressure variation, negative and zero).');

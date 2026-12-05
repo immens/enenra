@@ -18,10 +18,10 @@ interface NetworkSettingsFormProps {
   configuration: ConfigurationResponse;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
-  onConfigurationChanged: () => void;
+  onConfigurationChanged: (change: NetworkChange) => void;
 }
 
-type NetworkChange = 'credentials' | 'profile';
+export type NetworkChange = 'credentials' | 'profile';
 
 interface PendingNetworkOperationReceipt {
   change: NetworkChange;
@@ -35,6 +35,9 @@ const operationPollTimeoutMs = 2_000;
 const operationRegistrationTimeoutMs = 45_000;
 
 const safePositiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
+const usableIpv4 = (value: string | null | undefined): value is string => typeof value === 'string' &&
+  /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value) && value !== '0.0.0.0' &&
+  value.split('.').every((octet) => String(Number(octet)) === octet && Number(octet) <= 255);
 
 const readPendingOperationReceipt = (): PendingNetworkOperationReceipt | undefined => {
   try {
@@ -162,8 +165,11 @@ export function NetworkSettingsForm({
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const configurationChanged = useRef(onConfigurationChanged);
+  const pendingReceiptRef = useRef(pendingReceipt);
   const submissionRequest = useRef<{ clientRequestId: number; controller: AbortController }>();
   configurationChanged.current = onConfigurationChanged;
+  pendingReceiptRef.current = pendingReceipt;
+  const pendingClientRequestId = pendingReceipt?.clientRequestId;
 
   useEffect(() => {
     const activeProfile = profile(configuration);
@@ -183,7 +189,7 @@ export function NetworkSettingsForm({
   }, [configuration.revision]);
 
   useEffect(() => {
-    if (pendingReceipt === undefined) return;
+    if (pendingClientRequestId === undefined) return;
     let stopped = false;
     let timer = 0;
     let requestTimeout = 0;
@@ -193,15 +199,19 @@ export function NetworkSettingsForm({
       requestTimeout = window.setTimeout(() => request?.abort(), operationPollTimeoutMs);
       try {
         const update = await fetchNetworkConfigurationOperation(request.signal);
+        const pendingReceipt = pendingReceiptRef.current;
+        if (stopped || pendingReceipt?.clientRequestId !== pendingClientRequestId) return;
         const current = update.value;
         if (!current || current.client_request_id !== pendingReceipt.clientRequestId) {
           if (pendingReceipt.requestId !== undefined) {
+            stopped = true;
             clearPendingOperationReceipt();
             setPendingReceipt(undefined);
             setSubmittingChange(undefined);
             setMessage(undefined);
             setFailure('The accepted network operation was lost, likely because the device restarted. Review the active settings.');
           } else if (Date.now() - pendingReceipt.startedAtMs >= operationRegistrationTimeoutMs) {
+            stopped = true;
             clearPendingOperationReceipt();
             setPendingReceipt(undefined);
             setSubmittingChange(undefined);
@@ -211,6 +221,7 @@ export function NetworkSettingsForm({
           return;
         }
         if (pendingReceipt.requestId !== undefined && current.request_id !== pendingReceipt.requestId) {
+          stopped = true;
           clearPendingOperationReceipt();
           setPendingReceipt(undefined);
           setSubmittingChange(undefined);
@@ -234,18 +245,20 @@ export function NetworkSettingsForm({
           ? 'Accepted. Testing the new Wi-Fi credentials and requesting an IP address…'
           : 'Accepted. Applying the IP and time profile with the stored Wi-Fi credentials…');
         if (current.state === 'succeeded') {
+          stopped = true;
           setMessage(pendingReceipt.change === 'credentials'
-            ? `Wi-Fi credentials accepted and saved. Continue at http://${current.mdns_name}/.`
-            : `IP and time settings saved. Continue at http://${current.mdns_name}/ if the address changed.`);
+            ? 'Wi-Fi credentials accepted and saved.'
+            : 'IP and time settings saved.');
           setPassphrase('');
           setCredentialsOwnerPassword('');
           setProfileOwnerPassword('');
           clearPendingOperationReceipt();
           setPendingReceipt(undefined);
-          configurationChanged.current();
+          configurationChanged.current(pendingReceipt.change);
           return;
         }
         if (current.state === 'failed' || current.state === 'rejected') {
+          stopped = true;
           setMessage(undefined);
           setFailure(operationFailureText(current));
           setPassphrase('');
@@ -256,7 +269,7 @@ export function NetworkSettingsForm({
           return;
         }
       } catch {
-        if (!request.signal.aborted) {
+        if (!stopped && !request.signal.aborted) {
           setMessage('Contact with Enenra was interrupted during the network change. This page will keep checking…');
         }
       } finally {
@@ -272,7 +285,7 @@ export function NetworkSettingsForm({
       window.clearTimeout(requestTimeout);
       request?.abort();
     };
-  }, [pendingReceipt]);
+  }, [pendingClientRequestId]);
 
   const beginDraftEdit = () => {
     setMessage(undefined);
@@ -334,6 +347,7 @@ export function NetworkSettingsForm({
 
   const submitCredentials = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (changesDisabled) return;
     const payload = {
       expected_revision: configuration.revision,
       ...(authority === 'configured' ? { owner_password: credentialsOwnerPassword } : {}),
@@ -347,6 +361,7 @@ export function NetworkSettingsForm({
 
   const submitProfile = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (changesDisabled) return;
     const dns = endpointList(dnsServers);
     const sntp = endpointList(sntpServers);
     if (dns.length > 2) {
@@ -374,6 +389,13 @@ export function NetworkSettingsForm({
   };
 
   const busy = pendingReceipt !== undefined;
+  const changesDisabled = busy || (authority !== 'configured' && authority !== 'open');
+  const savedSsid = setting(configuration, 'network.station.ssid')?.active;
+  const hasSavedNetwork = typeof savedSsid === 'string' && savedSsid.length > 0;
+  const succeeded = operation?.state === 'succeeded';
+  const stationIpv4 = succeeded && usableIpv4(operation.station_ipv4) ? operation.station_ipv4 : undefined;
+  const mdnsName = succeeded && (stationIpv4 || hasSavedNetwork || activeChange === 'credentials') &&
+    /^enenra-[0-9a-f]{6}\.local$/i.test(operation.mdns_name) ? operation.mdns_name : undefined;
   const phase = failure
     ? undefined
     : operation?.state === 'trial'
@@ -382,15 +404,24 @@ export function NetworkSettingsForm({
         ? 'The network is usable. Saving this change…'
         : message;
   const result = (change: NetworkChange) => activeChange === change && <>
-    {phase && <div class="d-alert d-alert-soft d-alert-info" role="status">{phase}</div>}
+    {phase && <div class={succeeded ? 'd-alert d-alert-soft d-alert-success' : 'd-alert d-alert-soft d-alert-info'} role="status">
+      <div class="grid gap-2">
+        <p>{phase}</p>
+        {(stationIpv4 || mdnsName) && <>
+          <p>Once this device is on the station’s Wi-Fi network, open:</p>
+          <div class="flex flex-wrap gap-x-4 gap-y-2">
+            {stationIpv4 && <a class="underline" href={`http://${stationIpv4}/`}>{stationIpv4}</a>}
+            {mdnsName && <a class="underline" href={`http://${mdnsName}/`}>{mdnsName}</a>}
+          </div>
+        </>}
+      </div>
+    </div>}
     {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
   </>;
-  const changesDisabled = busy || authority === 'failed_closed' || authority === 'starting';
 
   return <div class="grid gap-4">
     <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-credentials-title">
       <div>
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Connectivity</p>
         <h3 id="network-credentials-title">Wi-Fi credentials</h3>
         <p>The saved passphrase is never returned. Enter a complete new passphrase only when replacing the Wi-Fi credentials.</p>
       </div>
@@ -424,7 +455,7 @@ export function NetworkSettingsForm({
             ? 'Submitting…'
             : pendingReceipt !== undefined && activeChange === 'credentials'
               ? 'Testing credentials…'
-              : 'Test and replace Wi-Fi'}
+              : hasSavedNetwork ? 'Test and replace Wi-Fi' : 'Connect to Wi-Fi'}
         </button>
       </form>
       {result('credentials')}
@@ -432,7 +463,6 @@ export function NetworkSettingsForm({
 
     <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-profile-title">
       <div>
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Network</p>
         <h3 id="network-profile-title">IP and time</h3>
         <p>This change reuses the saved Wi-Fi credentials inside the device. The Wi-Fi passphrase is neither requested nor transmitted.</p>
       </div>

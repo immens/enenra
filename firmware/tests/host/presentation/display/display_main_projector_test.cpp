@@ -390,7 +390,19 @@ TEST_CASE("display projection uses the bounded three-hour history suffix") {
   CHECK(first.canonical_metrics.push_back(float_metric(CapabilityId::carbon_dioxide, 600.0F)));
   first.canonical_metrics[0].timestamp_ms = first.created_at_ms;
   expect(first, CapabilityId::carbon_dioxide);
+
+  DisplayMainView view{};
+  const auto& trend = view.trends_for(MetricGroup::gases)[0];
+  constexpr auto gap = enenra::presentation::DisplayTrendSeries::kGap;
+  DisplayMainProjector::project(&first, first.created_at_ms, &history, view);
+  CHECK(trend.visible);
+  CHECK_EQ(trend.points.back(), gap);
+
   CHECK_EQ(history.ingest(first), enenra::history::TrendHistoryStatus::ok);
+  DisplayMainProjector::project(&first, first.created_at_ms, &history, view);
+  const auto first_point = trend.points.back();
+  CHECK_NE(first_point, gap);
+  CHECK_EQ(trend.points[trend.points.size() - 2U], gap);
 
   StationSnapshot second{};
   second.created_at_ms = enenra::history::kTrendBucketDurationMs + 1'000U;
@@ -399,15 +411,18 @@ TEST_CASE("display projection uses the bounded three-hour history suffix") {
   expect(second, CapabilityId::carbon_dioxide);
   CHECK_EQ(history.ingest(second), enenra::history::TrendHistoryStatus::ok);
 
-  DisplayMainView view{};
   DisplayMainProjector::project(&second, second.created_at_ms, &history, view);
-
-  const enenra::presentation::DisplayTrendSeries& trend =
-      view.trends_for(static_cast<MetricGroup>(0))[0];
   CHECK(trend.visible);
-  CHECK_EQ(trend.point_count, 2U);
-  CHECK_NE(trend.points[0], enenra::presentation::DisplayTrendSeries::kGap);
-  CHECK_GT(trend.points[1], trend.points[0]);
+  CHECK_EQ(trend.points.front(), gap);
+  CHECK_EQ(trend.points[trend.points.size() - 2U], first_point);
+  CHECK_GT(trend.points.back(), first_point);
+
+  second.created_at_ms += trend.points.size() * enenra::history::kTrendBucketDurationMs;
+  second.canonical_metrics[0].timestamp_ms = second.created_at_ms;
+  CHECK_EQ(history.ingest(second), enenra::history::TrendHistoryStatus::ok);
+  DisplayMainProjector::project(&second, second.created_at_ms, &history, view);
+  CHECK_EQ(trend.points[trend.points.size() - 2U], gap);
+  CHECK_GT(trend.points.back(), first_point);
 }
 
 TEST_CASE("display projects independent trend gaps and limited quality from common buckets") {
@@ -436,13 +451,12 @@ TEST_CASE("display projects independent trend gaps and limited quality from comm
   DisplayMainProjector::project(&model, model.created_at_ms, &history, view);
   const auto gases = view.trends_for(MetricGroup::gases);
   const auto particles = view.trends_for(MetricGroup::particles);
-  CHECK_EQ(gases[0].point_count, 3U);
   CHECK(gases[0].visible);
   CHECK_FALSE(gases[0].accuracy_limited);
   CHECK(gases[1].visible);
-  CHECK_EQ(gases[1].point_count, 3U);
   CHECK(particles[0].visible);
   CHECK(particles[0].accuracy_limited);
-  CHECK_EQ(particles[0].points[1], enenra::presentation::DisplayTrendSeries::kGap);
+  CHECK_EQ(particles[0].points[particles[0].points.size() - 2U],
+           enenra::presentation::DisplayTrendSeries::kGap);
   CHECK_EQ(particles[0].tone, DisplayTone::warning);
 }

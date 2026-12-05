@@ -218,7 +218,6 @@ struct TrendProjection {
   DisplayTrendSeries* output{};
   std::size_t metric_index{};
   TrendDomain domain{};
-  std::size_t sample_count{};
 };
 
 void project_trends(const history::TrendHistoryService& service,
@@ -240,6 +239,7 @@ void project_trends(const history::TrendHistoryService& service,
     auto& trend = output.trends_for(group)[line];
     trend.points.fill(DisplayTrendSeries::kGap);
     trend.tone = output.metrics_for(group)[line].tone;
+    trend.visible = true;
     projections[projection_count++] = {
         .output = &trend, .metric_index = metric_index, .domain = trend_domain(choice.capability)};
   }
@@ -249,6 +249,7 @@ void project_trends(const history::TrendHistoryService& service,
   }
   const auto count = std::min(snapshot.bucket_count, DisplayTrendSeries::kPointCapacity);
   const auto first = snapshot.bucket_count - count;
+  const auto left_gap = DisplayTrendSeries::kPointCapacity - count;
   history::TrendBucket bucket{};
   // Read/copy each PSRAM bucket once for all lines, not once per selected pollutant.
   for (std::size_t point = 0U; point < count; ++point) {
@@ -262,20 +263,12 @@ void project_trends(const history::TrendHistoryService& service,
         continue;
       }
       auto& trend = *projection.output;
-      trend.points[point] = normalize_trend_value(aggregate.mean, projection.domain);
-      trend.accuracy_limited =
-          trend.accuracy_limited || aggregate.worst_quality == core::MetricQuality::degraded;
-      ++projection.sample_count;
+      trend.points[left_gap + point] = normalize_trend_value(aggregate.mean, projection.domain);
+      if (aggregate.worst_quality == core::MetricQuality::degraded) {
+        trend.accuracy_limited = true;
+        trend.tone = DisplayTone::warning;
+      }
     }
-  }
-  for (std::size_t index = 0U; index < projection_count; ++index) {
-    auto& projection = projections[index];
-    auto& trend = *projection.output;
-    trend.point_count = count;
-    if (trend.accuracy_limited) {
-      trend.tone = DisplayTone::warning;
-    }
-    trend.visible = projection.sample_count >= 2U;
   }
 }
 

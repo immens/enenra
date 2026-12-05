@@ -83,7 +83,8 @@ constexpr std::uint16_t kRouteCount = 35U;
 constexpr TickType_t kStationLockWaitTicks = 1U;
 constexpr TickType_t kRequestLockWaitTicks = pdMS_TO_TICKS(10U);
 constexpr std::size_t kMaximumHistoryQueryBytes = 64U;
-constexpr std::size_t kHistoryResponseBufferBytes = 1'024U;
+constexpr std::size_t kResponseBatchBytes = 1'024U;
+static_assert(kResponseBatchBytes % kWebJsonChunkBytes == 0U);
 static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 constexpr std::size_t kMaximumMutationRequestBytes =
     std::max({kMaximumOwnerPasswordRequestBytes, kMaximumNetworkConfigurationRequestBytes,
@@ -119,7 +120,7 @@ struct WebSnapshotStorage {
 };
 
 EXT_RAM_BSS_ATTR WebSnapshotStorage web_snapshot_storage;
-EXT_RAM_BSS_ATTR std::array<char, kHistoryResponseBufferBytes> history_response_buffer;
+EXT_RAM_BSS_ATTR std::array<char, kResponseBatchBytes> response_buffer;
 std::array<std::uint8_t, kMaximumMutationRequestBytes> mutation_body;
 
 struct TargetState {
@@ -758,25 +759,25 @@ template <std::size_t Size>
                                static_cast<ssize_t>(chunk.size())) == ESP_OK;
 }
 
-// The HTTP server executes one handler at a time, so history sends share one PSRAM buffer.
-struct HistoryResponse {
+// The HTTP server executes one handler at a time, so streamed responses share one PSRAM buffer.
+struct BufferedResponse {
   httpd_req_t* request;
   std::size_t size{};
 
   [[nodiscard]] bool flush() noexcept {
     const std::size_t pending = std::exchange(size, 0U);
-    return pending == 0U || response_chunk(request, {history_response_buffer.data(), pending});
+    return pending == 0U || response_chunk(request, {response_buffer.data(), pending});
   }
 
   [[nodiscard]] static bool write(void* const context, const std::string_view chunk) noexcept {
-    auto& response = *static_cast<HistoryResponse*>(context);
-    if (chunk.size() > history_response_buffer.size() - response.size && !response.flush()) {
+    auto& response = *static_cast<BufferedResponse*>(context);
+    if (chunk.size() > response_buffer.size() - response.size && !response.flush()) {
       return false;
     }
-    if (chunk.size() > history_response_buffer.size()) {
+    if (chunk.size() > response_buffer.size()) {
       return response_chunk(response.request, chunk);
     }
-    response.size += chunk.copy(history_response_buffer.data() + response.size, chunk.size());
+    response.size += chunk.copy(response_buffer.data() + response.size, chunk.size());
     return true;
   }
 };
@@ -827,17 +828,18 @@ struct HistoryResponse {
   }
   const std::uint64_t generation =
       availability.station ? state.snapshots->request_station.generation : 0U;
-  const WebEntityTag entity = station_entity_tag(generation);
+  const WebEntityTag entity = station_entity_tag(state.boot_id, generation);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
   if (begin_json(request, entity) != ESP_OK) {
     return ESP_FAIL;
   }
+  BufferedResponse response{.request = request};
   const WebStatusApiStatus status =
       stream_station_json(availability.station ? &state.snapshots->request_station : nullptr,
-                          monotonic_ms(), {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
+                          monotonic_ms(), {.context = &response, .write = BufferedResponse::write});
+  if (status != WebStatusApiStatus::ok || !response.flush()) {
     return ESP_FAIL;
   }
   return httpd_resp_send_chunk(request, nullptr, 0U);
@@ -889,10 +891,10 @@ struct HistoryResponse {
   if (begin_json(request, entity) != ESP_OK) {
     return ESP_FAIL;
   }
-  HistoryResponse response{.request = request};
+  BufferedResponse response{.request = request};
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
-      &wall_time, {.context = &response, .write = HistoryResponse::write}, history_request);
+      &wall_time, {.context = &response, .write = BufferedResponse::write}, history_request);
   if (status != WebStatusApiStatus::ok || !response.flush()) {
     return ESP_FAIL;
   }
@@ -1260,11 +1262,19 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   const network::StationMdnsName mdns_name = state.network_names.mdns_name;
   give(state.network_configuration_mutex);
 
+  network::OptionalIpv4Address address{};
+  auto& network_snapshot = state.snapshots->request_network;
+  if (state.request_network_configuration.state == NetworkConfigurationSubmissionState::succeeded &&
+      copy_network(state, network_snapshot) &&
+      network_snapshot.runtime.station_state == network::NetworkStationState::connected &&
+      !network_snapshot.candidate_active) {
+    address = network_snapshot.station_ipv4;
+  }
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
   const WebStatusApiStatus status = stream_network_configuration_operation_json(
-      state.request_network_configuration, mdns_name.view(),
+      state.request_network_configuration, mdns_name.view(), address,
       {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
@@ -1620,9 +1630,13 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   if (!overview.station_copied_ms.has_value() && !overview.runtime_copied_ms.has_value()) {
     return send_temporarily_unavailable(request);
   }
-  if (begin_live_json(request) != ESP_OK ||
-      stream_diagnostics_overview_json(overview, {.context = request, .write = response_chunk}) !=
-          WebStatusApiStatus::ok) {
+  if (begin_live_json(request) != ESP_OK) {
+    return ESP_FAIL;
+  }
+  BufferedResponse response{.request = request};
+  const auto status = stream_diagnostics_overview_json(
+      overview, {.context = &response, .write = BufferedResponse::write});
+  if (status != WebStatusApiStatus::ok || !response.flush()) {
     return ESP_FAIL;
   }
   return httpd_resp_send_chunk(request, nullptr, 0U);

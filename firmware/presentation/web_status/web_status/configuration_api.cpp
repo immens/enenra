@@ -13,6 +13,7 @@
 #include "enenra/location/location_configuration.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_profile.h"
+#include "ipv4_json.h"
 
 namespace enenra::web {
 namespace {
@@ -356,16 +357,6 @@ enum class MutationField : std::uint8_t {
       return "expert";
   }
   return "invalid";
-}
-
-[[nodiscard]] bool append_ipv4(JsonWriter& writer, const network::Ipv4Address& address) noexcept {
-  std::array<char, 18> encoded{};
-  const int length = std::snprintf(
-      encoded.data(), encoded.size(), "%u.%u.%u.%u", static_cast<unsigned>(address.octets[0]),
-      static_cast<unsigned>(address.octets[1]), static_cast<unsigned>(address.octets[2]),
-      static_cast<unsigned>(address.octets[3]));
-  return length > 0 && static_cast<std::size_t>(length) < encoded.size() &&
-         writer.quoted({encoded.data(), static_cast<std::size_t>(length)});
 }
 
 [[nodiscard]] bool append_network_profile(JsonWriter& writer,

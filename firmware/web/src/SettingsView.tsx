@@ -9,7 +9,7 @@ import { DevicePreferencesForm } from './DevicePreferencesForm';
 import { EvaluatorProfileSettingsForm } from './EvaluatorProfileSettingsForm';
 import { MqttSettingsForm } from './MqttSettingsForm';
 import { ManualTimeSyncForm } from './ManualTimeSyncForm';
-import { NetworkSettingsForm } from './NetworkSettingsForm';
+import { NetworkSettingsForm, type NetworkChange } from './NetworkSettingsForm';
 import { PasswordInput } from './PasswordInput';
 import { WeatherSettingsForm } from './WeatherSettingsForm';
 import type {
@@ -33,6 +33,7 @@ interface SettingsViewProps {
   onExpertChange: (enabled: boolean) => void;
   onAuthorityChanged: () => void;
   onConfigurationChanged: () => void;
+  onNetworkConfigurationChanged: (change: NetworkChange) => void;
   onWeatherConfigurationChanged: () => void;
   onSystemTimeChanged: () => Promise<void>;
 }
@@ -61,7 +62,7 @@ export function SettingsView({
   configuration, timeZoneCatalog, timeZoneCatalogError, timeZoneCatalogLoading, onLoadTimeZones,
   systemTime, weatherProviders, error, timeError, onRetry, expert, authority,
   onExpertChange, onAuthorityChanged,
-  onConfigurationChanged, onWeatherConfigurationChanged, onSystemTimeChanged,
+  onConfigurationChanged, onNetworkConfigurationChanged, onWeatherConfigurationChanged, onSystemTimeChanged,
 }: SettingsViewProps) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string>();
@@ -106,11 +107,7 @@ export function SettingsView({
 
   return <section class="grid gap-4" aria-label="Device settings">
     <div class="flex items-start justify-between gap-5">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Configuration</p>
-        <h2>Settings</h2>
-        <p class="mt-2 leading-snug text-base-content/80">Connectivity, access protection, and device preferences.</p>
-      </div>
+      <p class="leading-snug text-base-content/80">Connectivity, access protection, and device preferences.</p>
       <button
         class={expert ? 'd-btn d-btn-primary d-btn-soft' : 'd-btn d-btn-soft'}
         type="button"
@@ -119,7 +116,13 @@ export function SettingsView({
       >Expert {expert ? 'on' : 'off'}</button>
     </div>
 
-    <p class="text-sm text-base-content/60">Secrets are write-only and are never returned by the device.</p>
+    <p class="text-sm text-base-content/70">Leaving Settings or saving another section discards unsaved edits.</p>
+    <nav class="section-nav" aria-label="Settings sections">
+      <a href="#settings-connectivity">Network and access</a>
+      <a href="#settings-device">Device and services</a>
+      {expert && configuration?.state === 'ready' &&
+        <a href="#settings-expert">Room-condition profile</a>}
+    </nav>
     {(error || timeError) && <div class="d-alert d-alert-soft d-alert-error d-alert-vertical sm:d-alert-horizontal">
       <div role="alert">{[error, timeError].filter(Boolean).join(' · ')}</div>
       <button class="d-btn d-btn-soft" type="button" onClick={onRetry}>Retry settings reads</button>
@@ -127,20 +130,19 @@ export function SettingsView({
     {!configuration && !error && <div class="d-alert d-alert-soft">Loading configuration…</div>}
     {configuration?.state === 'starting' && <div class="d-alert d-alert-soft">Configuration is not ready.</div>}
 
-    <div class="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <div class="grid content-start gap-4">
+    <div class="grid gap-8">
+      <section aria-labelledby="settings-connectivity" class="grid gap-4">
+        <h2 id="settings-connectivity" class="section-anchor" tabIndex={-1}>Network and access</h2>
         {configuration?.state === 'ready' && <NetworkSettingsForm
           configuration={configuration}
           expert={expert}
           authority={authority}
-          onConfigurationChanged={onConfigurationChanged}
+          onConfigurationChanged={onNetworkConfigurationChanged}
         />}
 
-        <section id="owner-password" class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="owner-password-title"
-          tabindex={-1}>
+        <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="owner-password">
           <div>
-            <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Authorization</p>
-            <h3 id="owner-password-title">Device password</h3>
+            <h3 id="owner-password" class="section-anchor" tabIndex={-1}>Device password</h3>
             <p>Used only to confirm state-changing requests. There is no login or browser session.</p>
           </div>
 
@@ -181,9 +183,10 @@ export function SettingsView({
           {passwordMessage && <div class="d-alert d-alert-soft d-alert-success" role="status">{passwordMessage}</div>}
           {passwordError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{passwordError}</div>}
         </section>
-      </div>
+      </section>
 
-      <div class="grid content-start gap-4">
+      <section aria-labelledby="settings-device" class="grid gap-4">
+        <h2 id="settings-device" class="section-anchor" tabIndex={-1}>Device and services</h2>
         {configuration?.state === 'ready' && <DevicePreferencesForm
           configuration={configuration}
           timeZoneCatalog={timeZoneCatalog}
@@ -212,15 +215,16 @@ export function SettingsView({
           authority={authority}
           onConfigurationChanged={onConfigurationChanged}
         />}
-      </div>
+      </section>
 
-      {configuration?.state === 'ready' && expert && <div class="lg:col-span-2">
+      {configuration?.state === 'ready' && expert && <section aria-labelledby="settings-expert" class="grid gap-4">
+        <h2 id="settings-expert" class="section-anchor" tabIndex={-1}>Room-condition profile</h2>
         <EvaluatorProfileSettingsForm
           configuration={configuration}
           authority={authority}
           onConfigurationChanged={onConfigurationChanged}
         />
-      </div>}
+      </section>}
     </div>
   </section>;
 }

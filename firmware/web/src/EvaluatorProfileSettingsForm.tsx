@@ -176,13 +176,11 @@ export function EvaluatorProfileSettingsForm({
   const disabled = busy || authority === 'failed_closed' || authority === 'starting';
 
   if (setting === undefined || active === undefined || factory === undefined || draft === undefined) {
-    return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="evaluator-settings-title">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Expert</p>
-        <h3 id="evaluator-settings-title">Room-condition profile</h3>
-      </div>
-      <div class="d-alert d-alert-soft d-alert-error">The evaluator profile is unavailable or malformed.</div>
-    </section>;
+    const loading = active !== undefined && factory !== undefined;
+    return <div class="d-card d-card-border bg-base-200 p-5">
+      {loading ? <p role="status" class="text-sm text-base-content/70">Loading room-condition profile…</p>
+        : <div class="d-alert d-alert-soft d-alert-error">The evaluator profile is unavailable or malformed.</div>}
+    </div>;
   }
 
   const clearResult = () => {
@@ -277,13 +275,9 @@ export function EvaluatorProfileSettingsForm({
     `${attentionFactorLabel('voc_index')} · points`, `${attentionFactorLabel('nox_index')} · points`,
   ];
 
-  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="evaluator-settings-title">
+  return <div class="d-card d-card-border grid gap-4 bg-base-200 p-5">
     <div class="flex items-start justify-between gap-4 max-sm:flex-col">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Expert</p>
-        <h3 id="evaluator-settings-title">Room-condition profile</h3>
-        <p>One atomic profile controls assessment only. Raw measurements and source selection are unchanged.</p>
-      </div>
+      <p>One atomic profile controls assessment only. Raw measurements and source selection are unchanged.</p>
       <button type="button" class="d-btn d-btn-soft shrink-0 max-sm:w-full" disabled={disabled || !dirty &&
         JSON.stringify(active) === JSON.stringify(factory)}
         onClick={() => {
@@ -415,5 +409,5 @@ export function EvaluatorProfileSettingsForm({
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
       {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
-  </section>;
+  </div>;
 }

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDiagnosticsOverview, fetchDriverInputDiagnostics,
-  fetchHistory, fetchInventoryDiagnostics, fetchMaintenanceDiagnostics,
+  fetchHistory, fetchInventoryDiagnostics, fetchMaintenanceDiagnostics, fetchNetworkDiagnostics,
   fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChartFrame } from './HistoryChart';
-import { historyMetricChoices, selectedHistoryMetric } from './historyMetricChoices';
+import { historyMetricChoices } from './historyMetricChoices';
+import { Icon } from './Icon';
 import {
   attentionFactorLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
 } from './presentation';
@@ -17,11 +18,18 @@ import { WeatherPanel } from './WeatherPanel';
 import { useWeatherClock, type ReceivedWeather } from './weatherClock';
 import { StatusSummary } from './StatusSummary';
 import type {
-  ConfigurationResponse, DiagnosticEventsResponse, DiagnosticsOverviewResponse,
+  ConditionLevel, ConfigurationResponse, DiagnosticEventsResponse, DiagnosticsOverviewResponse,
   DriverInputDiagnosticsResponse, HistoryResponse, InventoryDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
+
+const conditionHeadingClasses: Record<ConditionLevel, string> = {
+  good: 'text-success',
+  fair: 'text-warning',
+  poor: 'text-error',
+  very_poor: 'text-error',
+};
 
 const metricOrder = [
   'carbon_dioxide', 'pm_mass_concentration_2_5', 'pm_mass_concentration_10',
@@ -67,15 +75,19 @@ const systemIssueText = (health: SystemHealthResponse) => {
 
 export function App() {
   const [page, setPage] = useState<'status' | 'diagnostics' | 'settings'>('status');
-  const [station, setStation] = useState<StationResponse>();
+  const [stationSample, setStationSample] = useState<{ value: StationResponse; receivedAt: Date }>();
+  const station = stationSample?.value;
   const [historyCatalog, setHistoryCatalog] = useState<HistoryResponse>();
   const [historySeries, setHistorySeries] = useState<HistoryResponse>();
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyReadFailed, setHistoryReadFailed] = useState(false);
+  const [historyRetry, setHistoryRetry] = useState(0);
   const [weatherSample, setWeather] = useState<ReceivedWeather>();
   const [weatherReadFailed, setWeatherReadFailed] = useState(false);
   const weather = useWeatherClock(weatherSample);
   const [weatherRefresh, setWeatherRefresh] = useState(0);
   const [configuration, setConfiguration] = useState<ConfigurationResponse>();
+  const [wifiSetupNeeded, setWifiSetupNeeded] = useState<boolean>();
   const [systemHealth, setSystemHealth] = useState<SystemHealthResponse>();
   const [platformDiagnostics, setPlatformDiagnostics] = useState<PlatformDiagnosticsResponse>();
   const [overview, setOverview] = useState<DiagnosticsOverviewResponse>();
@@ -89,7 +101,7 @@ export function App() {
   const [inventoryDiagnostics, setInventoryDiagnostics] = useState<InventoryDiagnosticsResponse>();
   const [maintenanceDiagnostics, setMaintenanceDiagnostics] =
     useState<MaintenanceDiagnosticsResponse>();
-  const [error, setError] = useState<string>();
+  const [stationReadFailed, setStationReadFailed] = useState(false);
   const [configurationError, setConfigurationError] = useState<string>();
   const [settingsTimeError, setSettingsTimeError] = useState<string>();
   const [overviewError, setOverviewError] = useState<string>();
@@ -103,8 +115,13 @@ export function App() {
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
   const [selectedMetricId, setSelectedMetricId] = useState<string>();
+  const showsStation = page !== 'settings';
+  const stationVisible = useRef(showsStation);
+  const updateStationPolling = useRef<() => void>();
+  stationVisible.current = showsStation;
   const stationEtag = useRef<string>();
   const historyCatalogEtag = useRef<string>();
+  const historySeriesEtag = useRef<{ metric: string; tag?: string }>();
   const weatherEtag = useRef<string>();
   const configurationEtag = useRef<string>();
   const systemHealthEtag = useRef<string>();
@@ -116,29 +133,41 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void fetchNetworkDiagnostics(controller.signal).then(({ value }) => {
+      if (!controller.signal.aborted && value) {
+        setWifiSetupNeeded((known) => known ?? (value.captive.active && !value.station.configured));
+      }
+    }).catch(() => {
+      // Settings remains reachable if the optional setup hint is unavailable.
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     let stopped = false;
     let timer = 0;
     let failures = 0;
     let inFlight = false;
     const lifetime = new AbortController();
     const poll = async () => {
-      if (stopped || document.hidden || inFlight) return;
+      if (stopped || document.hidden || !stationVisible.current || inFlight) return;
       inFlight = true;
       try {
         const update = await fetchStation(stationEtag.current, lifetime.signal);
         if (stopped) return;
-        if (!update.unchanged && update.value) setStation(update.value);
+        if (update.value) setStationSample({ value: update.value, receivedAt: new Date() });
         stationEtag.current = update.etag;
         failures = 0;
-        setError(undefined);
-      } catch (reason) {
+        setStationReadFailed(false);
+      } catch {
         if (!stopped) {
           ++failures;
-          setError(reason instanceof Error ? reason.message : 'Status unavailable');
+          setStationReadFailed(true);
         }
       } finally {
         inFlight = false;
-        if (!stopped && !document.hidden) {
+        if (!stopped && !document.hidden && stationVisible.current) {
           const delay = failures === 0 ? 1_000 : Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
           timer = window.setTimeout(poll, delay);
         }
@@ -146,17 +175,21 @@ export function App() {
     };
     const visibility = () => {
       window.clearTimeout(timer);
-      if (!document.hidden && !inFlight) void poll();
+      void poll();
     };
+    updateStationPolling.current = visibility;
     document.addEventListener('visibilitychange', visibility);
     void poll();
     return () => {
       stopped = true;
+      updateStationPolling.current = undefined;
       lifetime.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
+
+  useEffect(() => updateStationPolling.current?.(), [showsStation]);
 
   useEffect(() => {
     let stopped = false;
@@ -402,7 +435,7 @@ export function App() {
     ? historyMetricChoices(historyCatalog, station?.metrics)
       .sort((left, right) => metricRank(left.id) - metricRank(right.id))
     : [], [historyCatalog, station]);
-  const selectedTrend = selectedHistoryMetric(historyChoices, selectedMetricId);
+  const selectedTrendId = historyChoices.find((choice) => choice.id === selectedMetricId)?.id;
 
   useEffect(() => {
     if (page !== 'status' || station?.state !== 'ready') return;
@@ -445,15 +478,12 @@ export function App() {
   }, [page, station?.state]);
 
   useEffect(() => {
-    if (selectedTrend?.id !== selectedMetricId) {
-      setHistoryLoading(selectedTrend !== undefined);
-      setSelectedMetricId(selectedTrend?.id);
-    }
-  }, [selectedMetricId, selectedTrend?.id]);
+    if (!selectedTrendId) setSelectedMetricId(undefined);
+  }, [selectedTrendId]);
 
   useEffect(() => {
-    if (page !== 'status' || station?.state !== 'ready' || !selectedMetricId) {
-      setHistorySeries(undefined);
+    setHistoryReadFailed(false);
+    if (page !== 'status' || station?.state !== 'ready' || !selectedTrendId) {
       setHistoryLoading(false);
       return;
     }
@@ -461,22 +491,24 @@ export function App() {
     let timer = 0;
     let inFlight = false;
     let firstLoad = true;
-    let etag: string | undefined;
+    let etag = historySeriesEtag.current?.metric === selectedTrendId ? historySeriesEtag.current.tag : undefined;
     const controller = new AbortController();
     const poll = async () => {
       if (stopped || document.hidden || inFlight) return;
       inFlight = true;
       if (firstLoad) setHistoryLoading(true);
       try {
-        const update = await fetchHistory(selectedMetricId, undefined, etag, controller.signal);
+        const update = await fetchHistory(selectedTrendId, undefined, etag, controller.signal);
         if (stopped) return;
+        setHistoryReadFailed(false);
         if (!update.unchanged && update.value) {
           setHistoryCatalog(update.value);
           setHistorySeries(update.value);
+          historySeriesEtag.current = { metric: selectedTrendId, tag: update.etag };
         }
         etag = update.etag;
       } catch {
-        // Current status remains useful when trend export is temporarily unavailable.
+        if (!stopped) setHistoryReadFailed(true);
       } finally {
         inFlight = false;
         if (!stopped) {
@@ -500,15 +532,29 @@ export function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [page, selectedMetricId, station?.state]);
-  const condition = station?.attention?.overall.level;
+  }, [page, selectedTrendId, station?.state, historyRetry]);
+  const readyStation = station?.state === 'ready';
+  const lastReceived = stationReadFailed && readyStation;
+  const attention = station?.attention;
+  const conditionAvailable = attention?.overall.available;
+  const conditionLevel = conditionAvailable ? attention?.overall.level : null;
+  const conditionHeadingClass = lastReceived ? 'text-base-content/70'
+    : conditionLevel ? conditionHeadingClasses[conditionLevel] : '';
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
-  const showOwnerPassword = () => {
-    setPage('settings');
+  const reloadConfiguration = () => {
+    configurationEtag.current = undefined;
+    setConfigurationRefresh((value) => value + 1);
+  };
+  const openPage = (destination: typeof page) => {
+    setPage(destination);
+    window.scrollTo(0, 0);
+  };
+  const openSection = (destination: 'diagnostics' | 'settings', id: string) => {
+    setPage(destination);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        const target = document.querySelector<HTMLElement>('#owner-password');
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const target = document.getElementById(id);
+        target?.scrollIntoView({ block: 'start' });
         target?.focus({ preventScroll: true });
       });
     });
@@ -533,32 +579,62 @@ export function App() {
     }
   }, [publishMaintenance]);
 
-  return <main class="mx-auto w-full max-w-[1152px] px-4 py-10 max-sm:px-2.5 max-sm:py-6">
-    <header class="flex items-center justify-between gap-5 max-sm:items-start">
-      <div><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Enenra · indoor environment</p><h1 class="mt-1 text-[clamp(2.5rem,9vw,5.5rem)] font-bold leading-[.92] tracking-[-.055em] uppercase">{conditionLevelLabel(condition)}</h1></div>
-      <div class={error
-        ? 'd-badge d-badge-soft d-badge-error gap-2'
-        : 'd-badge d-badge-soft d-badge-success gap-2'}>
-        <span class={error ? 'd-status d-status-error' : 'd-status d-status-success'} aria-hidden="true" />
-        {error ? 'Disconnected' : station ? 'Live' : 'Connecting'}
+  return <main class="mx-auto w-full max-w-[1152px] px-4 pb-10 max-sm:px-2.5 max-sm:pb-6">
+    <div class="sticky top-0 z-10 flex h-16 items-center bg-base-300">
+      <nav class="d-tabs d-tabs-box grid w-full max-w-xs grid-cols-3 [&>button]:min-h-11 [&>button]:px-2" aria-label="Primary">
+        <button class="d-tab" type="button" aria-current={page === 'status' ? 'page' : undefined} onClick={() => openPage('status')}>Status</button>
+        <button class="d-tab" type="button" aria-current={page === 'diagnostics' ? 'page' : undefined} onClick={() => openPage('diagnostics')}>Diagnostics</button>
+        <button class="d-tab" type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => openPage('settings')}>Settings</button>
+      </nav>
+    </div>
+    <header class="mt-4 mb-5 flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+      <div>
+        <h1 class={`text-[clamp(2rem,7vw,4rem)] font-semibold leading-tight tracking-tight ${
+          page === 'status' && readyStation ? conditionHeadingClass : ''}`}>
+          {page === 'status' ? (readyStation
+            ? conditionLevelLabel(conditionLevel, 'Unavailable')
+            : 'Room condition') : page === 'diagnostics' ? 'Diagnostics' : 'Settings'}
+        </h1>
+        {page === 'status' && readyStation && <p class="mt-1 text-sm text-base-content/70">
+          {lastReceived ? 'Last received room condition' : 'Room condition'}
+        </p>}
       </div>
+      {showsStation && <div role="status" class={stationReadFailed
+        ? 'd-badge d-badge-soft d-badge-warning gap-2'
+        : station ? 'd-badge d-badge-soft d-badge-success gap-2' : 'd-badge d-badge-soft gap-2'}>
+        {stationReadFailed ? 'Retrying connection' : station ? 'Connected' : 'Connecting'}
+      </div>}
     </header>
 
-    <nav class="d-tabs d-tabs-box my-5 w-fit" aria-label="Primary">
-      <button class={page === 'status' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'status' ? 'page' : undefined} onClick={() => setPage('status')}>Status</button>
-      <button class={page === 'diagnostics' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'diagnostics' ? 'page' : undefined} onClick={() => setPage('diagnostics')}>Diagnostics</button>
-      <button class={page === 'settings' ? 'd-tab d-tab-active' : 'd-tab'} type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>Settings</button>
-    </nav>
 
     {authorityOpen && <section class="d-alert d-alert-soft d-alert-warning mb-5" role="alert">
       <div>
         <strong>Device changes are not password-protected</strong>
-        <span>Set a device password before leaving Enenra on a shared local network.</span>
+        <p>Set a device password before leaving Enenra on a shared local network.</p>
       </div>
-      <button class="d-btn d-btn-soft" type="button" onClick={showOwnerPassword}>Set password</button>
+      <button class="d-btn d-btn-soft" type="button" onClick={() => openSection('settings', 'owner-password')}>Set password</button>
     </section>}
 
-    {page === 'status' ? <>{systemHealth && systemHealth.status !== 'healthy' &&
+    {page === 'status' ? <>
+    {wifiSetupNeeded && <section class="d-alert d-alert-soft d-alert-info mb-5">
+      <div><strong>Set up Wi-Fi</strong><p>Connect Enenra to the Wi-Fi network you want it to join.</p></div>
+      <button class="d-btn d-btn-soft" type="button"
+        onClick={() => openSection('settings', 'settings-connectivity')}>Open Wi-Fi settings</button>
+    </section>}
+    {stationReadFailed && <section class="d-alert d-alert-soft d-alert-warning mb-5">
+      <div>
+        <strong>Station updates unavailable</strong>
+        <p>{lastReceived && stationSample ? <>
+          Showing the last snapshot received at{' '}
+          <time dateTime={stationSample.receivedAt.toISOString()}>
+            {stationSample.receivedAt.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}
+          </time>.
+        </> : 'Waiting for the first complete station update.'} Retrying automatically.</p>
+      </div>
+    </section>}
+    {!readyStation && !stationReadFailed &&
+      <p class="my-5 text-base-content/70">Waiting for the first complete station update.</p>}
+    {systemHealth && systemHealth.status !== 'healthy' &&
     <section class={systemHealth.status === 'failed'
       ? 'd-alert d-alert-soft d-alert-error my-5'
       : systemHealth.status === 'degraded'
@@ -568,35 +644,44 @@ export function App() {
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
-    {(!station?.attention || !station.attention.overall.available || station.attention.action !== 'none') &&
-    <section class="d-alert d-alert-soft d-alert-warning my-6">
-      <span>{!station?.attention ? 'Waiting for the first complete station model.'
-        : station.attention.overall.available ? station.attention.action_text
-        : 'Room condition is unavailable for the participating factors.'}</span>
-      <small>{attentionFactorLabel(station?.attention?.factor)}</small>
+    {readyStation && (!conditionAvailable || attention?.action !== 'none') &&
+    <section class={lastReceived ? 'd-alert d-alert-soft my-6' : 'd-alert d-alert-soft d-alert-warning my-6'}>
+      <div>
+        {lastReceived && conditionAvailable && <strong>Last suggested action</strong>}
+        <p>{conditionAvailable ? attention?.action_text : lastReceived
+          ? 'Room condition was unavailable in the last update.'
+          : 'Room condition is unavailable for the participating factors.'}</p>
+      </div>
+      <small>{attentionFactorLabel(attention?.factor)}</small>
     </section>}
 
-    {station && <StatusSummary station={station} catalog={historyCatalog} />}
+    {readyStation && <StatusSummary station={station} catalog={historyCatalog} lastReceived={lastReceived}
+      onOpenSensorDiagnostics={() => openSection('diagnostics', 'sensor-acquisition')} />}
 
     {weather && <WeatherPanel weather={weather} refreshFailed={weatherReadFailed} />}
 
-    {historyCatalog && historyCatalog.bucket_count > 0 && <section class="d-card d-card-border mt-4 bg-base-200 p-5">
-      <div class="flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
-        <div class="shrink-0"><p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Volatile history</p><h2>Last 24 hours</h2></div>
-        {selectedTrend && <select class="d-select w-full sm:max-w-sm" aria-label="Trend metric" value={selectedTrend.id}
-          onChange={(event) => {
-            setHistoryLoading(true);
-            setSelectedMetricId(event.currentTarget.value);
-          }}>
-          {historyChoices.map((choice) => <option value={choice.id} key={choice.id}>{metricLabel(choice.id)}</option>)}
-        </select>}
-      </div>
-      {selectedTrend ? <>
-        {station?.state === 'ready' && !selectedTrend.hasCurrentReading &&
-          <p class="mt-3 text-sm text-base-content/60">No current reading; showing retained history.</p>}
-        <HistoryChartFrame history={historySeries} loading={historyLoading}
-          selectedMetricId={selectedTrend.id} selectedHasHistory={selectedTrend.hasHistory} />
-      </> : <p class="mt-3 text-sm text-base-content/60">No measurements in the current history window yet.</p>}
+    {readyStation && historyCatalog && <section class="mt-4" aria-labelledby="status-history-title">
+      <h2 id="status-history-title" class="mb-3">Last 24 hours</h2>
+      {historyChoices.length ? <div class="d-card d-card-border min-w-0 divide-y divide-base-300 bg-base-200">
+        {historyChoices.map((choice) => {
+          const open = choice.id === selectedTrendId;
+          return <details key={choice.id} class="min-w-0 px-4 sm:px-5" open={open}>
+            <summary class="cursor-pointer rounded-sm py-3 font-medium" onClick={(event) => {
+              event.preventDefault();
+              setHistoryReadFailed(false);
+              setHistoryLoading(!open);
+              setSelectedMetricId(open ? undefined : choice.id);
+            }}>{metricLabel(choice.id)}</summary>
+            {open && <div class="grid min-w-0 gap-3 pb-4">
+              {!lastReceived && !choice.hasCurrentReading &&
+                <p class="text-sm text-base-content/60">No current reading; showing retained history.</p>}
+              <HistoryChartFrame history={historySeries} loading={historyLoading}
+                selectedMetricId={choice.id} unit={choice.unit} readFailed={historyReadFailed}
+                onRetry={() => setHistoryRetry((value) => value + 1)} />
+            </div>}
+          </details>;
+        })}
+      </div> : <p class="text-sm text-base-content/60">No measurements in the current history window yet.</p>}
     </section>}
 
     </> : page === 'settings' ? <SettingsView
@@ -621,9 +706,10 @@ export function App() {
       authority={systemHealth?.subsystems.authentication.authority}
       onExpertChange={setExpert}
       onAuthorityChanged={() => setAuthorityRefresh((value) => value + 1)}
-      onConfigurationChanged={() => {
-        configurationEtag.current = undefined;
-        setConfigurationRefresh((value) => value + 1);
+      onConfigurationChanged={reloadConfiguration}
+      onNetworkConfigurationChanged={(change) => {
+        reloadConfiguration();
+        if (change === 'credentials') setWifiSetupNeeded(false);
       }}
       onWeatherConfigurationChanged={() => {
         configurationEtag.current = undefined;

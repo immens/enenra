@@ -406,10 +406,12 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
 
 }  // namespace
 
-WebEntityTag station_entity_tag(const std::uint64_t generation) noexcept {
+WebEntityTag station_entity_tag(const std::uint64_t boot_id,
+                                const std::uint64_t generation) noexcept {
   WebEntityTag result{};
-  const int length = std::snprintf(result.value.data(), result.value.size(), "\"station-%llu\"",
-                                   static_cast<unsigned long long>(generation));
+  const int length = std::snprintf(
+      result.value.data(), result.value.size(), "\"station-%016llx-%llu\"",
+      static_cast<unsigned long long>(boot_id), static_cast<unsigned long long>(generation));
   if (length > 0 && static_cast<std::size_t>(length) < result.value.size()) {
     result.length = static_cast<std::uint8_t>(length);
   }

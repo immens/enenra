@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.141 |
+| Version | 0.149 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -870,8 +870,8 @@ readings; microclimate includes eligible temperature/humidity. Empty groups shal
 unavailable readings shall retain their identity. Readings beyond the current physical display screen
 shall be reachable through Devices → Readings using the navigation in `UI-023`. Ordering shall follow the catalogue.
 Grouping shall preserve alternatives and assessment. Initial eligibility shall preserve the current
-CO2/eCO2, PM2.5/PM10, VOC Index/tVOC, NOx, formaldehyde, temperature and relative-humidity choices. Other capabilities remain
-ineligible for these summaries. Neither classification nor visibility shall change acquisition,
+CO2/eCO2, PM2.5/PM10, VOC Index/tVOC, NOx, formaldehyde, temperature and relative-humidity choices. Other
+capabilities remain ineligible for shared selection. Neither classification nor visibility shall change acquisition,
 canonical selection, assessment, diagnostics, history or MQTT. Metadata shall be held once per capability,
 not copied into every measurement/history point, and shall not create a runtime setting or NVS write.
 Unknown capability IDs shall be ineligible. Factual absence and expected-device failure remain separate
@@ -947,7 +947,21 @@ Whole-screen transitions use the direct switch in `UI-023`.
 | HIST-005 | Project-owned storage for the 288-bucket ten-metric connected profile shall not exceed 48 KiB by construction and shall use fixed storage with no project-owned dynamic allocation. On the maintained PSRAM-capable connected target, the bulk bucket backing store shall be statically placed in PSRAM while small hot synchronization/control metadata and caller-owned transfer copies remain in internal RAM. A profile that declares external history storage shall fail initialization explicitly if that storage is unavailable and shall not silently fall back to internal heap. A future no-PSRAM profile may select fixed internal placement only after separately proving `NFR-009`; host tests may use ordinary static storage without changing the public history contract. The connected target profile shall still satisfy `NFR-009` after Wi-Fi, HTTP, Web, history, MQTT, weather, and authentication concurrency are enabled. |
 | HIST-006 | Bucket ordering, rollover, duplicate-observation detection, retention, and gap decisions shall use monotonic time. Trusted wall time may annotate a response or chart axis, but an SNTP/RTC correction shall not reorder, merge, split, or invalidate already accumulated monotonic buckets. When wall time is unavailable, clients shall present a relative time axis or explicit unknown civil time. |
 | HIST-007 | Web and any later selected display adapter may read a bounded immutable snapshot or range from the history service and own their chart projection. A slow or disconnected client shall not block station publication or cause the service to retain per-client backlog; it may receive the current available range after reconnect. Long-term retention and external time-series storage remain responsibilities of an enabled external publisher/consumer. |
-| HIST-008 | The initial Web history route shall expose the fixed bucket cadence, monotonic range, optional trusted wall-time anchor, metric/unit identity, aggregates, quality summary, and gaps without exposing driver-private or raw-source state. Its encoded response shall use the bounded streaming/chunking rule in `WEB-009`; browser chart code shall not reinterpret metric quality or invent missing samples. A request without query parameters shall return the fixed metric catalogue and per-metric retained-sample availability without bucket values. A request with exactly one known `metric=<stable-id>` shall return only that metric's complete retained series; it may additionally use `buckets=1..288` to select the newest suffix. Unknown, duplicate, empty, or range-only parameters shall be rejected, and entity tags shall distinguish catalogue, metric, and range projections. The bundled Status page shall defer history until a complete current model exists, load the catalogue, choose the highest-ranked available capability, and request its complete 24-hour series. Changing the selector shall cancel superseded work and request only the new metric; leaving or hiding the page shall abort/suspend history work, and the active series shall refresh no more often than every five minutes. The selector shall offer a capability only when it has a usable current canonical value or at least one non-gap aggregate in the catalogue range. A historical-only series shall disclose the absent current reading when the current station model is ready; a current-only series shall disclose that its first history sample is pending. A wholly empty series shall not be offered. These presentation rules shall not change the fixed stored history schema. |
+| HIST-008 | The initial Web history route shall expose the fixed bucket cadence, monotonic range, optional trusted wall-time anchor, metric/unit identity, aggregates, quality summary, and gaps without exposing driver-private or raw-source state. Its encoded response shall use the bounded streaming/chunking rule in `WEB-009`; browser chart code shall not reinterpret metric quality or invent missing samples. A request without query parameters shall return the fixed metric catalogue and per-metric retained-sample availability without bucket values. A request with exactly one known `metric=<stable-id>` shall return only that metric's complete retained series; it may additionally use `buckets=1..288` to select the newest suffix. Unknown, duplicate, empty, or range-only parameters shall be rejected, and entity tags shall distinguish catalogue, metric, and range projections. The bundled Status page shall defer history until a complete current model exists, then load the catalogue. The initially collapsed 24-hour accordion shall offer one row per capability with a usable current canonical value or at least one non-gap aggregate. Opening a row shall close any other row, cancel superseded work and request only the opened metric. Closing the row or leaving or hiding the page shall abort or suspend full-series history work; the active series shall refresh no more often than every five minutes. A historical-only series shall disclose the absent current reading when the current station model is ready; a current-only series shall disclose that its first history sample is pending. These presentation rules shall not change the fixed stored history schema. |
+
+For `UI-038`, `WEB-012`, and `HIST-008`, trend plots shall show the full three- or 24-hour window
+even with partial or empty history. The newest bucket occupies the rightmost slot, older buckets
+shift left as five-minute slots advance, and missing buckets remain gaps. A line requires adjacent
+samples. Compact plots on Web and physical Status shall omit grid lines. The 24-hour Web chart shall
+expose the sampled interval, mean, unit, range, sample count and limited-quality information on
+hover, tap, or keyboard inspection. Missing buckets shall display no aggregate.
+The 24-hour tooltip shall identify a bucket that includes a canonical source change. Source changes
+shall not introduce a gap or change quality styling. Three- and 24-hour Web trends shall distinguish
+intervals with limited quality by color and a dashed stroke, using a continuous, monotone curve
+across adjacent samples when quality changes. The 24-hour selector shall show the metric name and
+disclosure marker. The tooltip shall reuse the shared quality artwork.
+The 24-hour chart shall fit its labelled value axis to observed means with padding, including when
+the available means are constant.
 
 Revision note (2026-08-20): `CFG-006` and `STORE-001` were refined and `CFG-009` through `CFG-011`
 plus `STORE-008` and `STORE-009` were added to define complete application-data factory reset,
@@ -1047,11 +1061,22 @@ The logical initialization order is:
 | WEB-010 | Private Web routes and payloads shall not carry a public API version, compatibility guarantee, or third-party integration commitment. The bundled client and firmware handlers shall be built, changed, and tested together. Documentation exists to make the implementation understandable and testable; unsupported external callers assume all breakage risk. |
 | WEB-011 | Web current-status polling and rendering cadence shall be browser-owned and independent of sensor acquisition, evaluator windows, trend buckets, and `StationModel` publication. While visible and healthy, the client shall start its next non-overlapping status poll one second after the preceding poll completes; it shall suspend polling while hidden and resume immediately when visible. Entity validation shall prevent unchanged generations from causing state replacement or repaint. This cadence is fixed product behavior, not a persisted or user-configurable setting, and the client shall not alter metric value, timestamp, quality, provenance, or evaluator result. |
 
-| WEB-012 | The Web Status summary shall reuse the primary display's semantic selection: CO2/eCO2 alternatives, paired PM2.5/PM10, VOC Index/tVOC alternatives with independent NOx and formaldehyde, and paired temperature/humidity. It shall expose each participating reading's existing evaluator result, including window/dwell and provisional semantics, separately from source quality, proxy identity and hardware fault. The client shall not calculate Room-condition thresholds or hide independent pollutants. Supported CO2/PM/gas readings shall show three-hour trends from at most 36 existing five-minute buckets, with gaps and limited-quality evidence retained; unsupported series and comfort require no sparkline. These compact suffixes may be fetched sequentially on visible Status, cancelled on page exit/hiding, and refreshed no more often than every five minutes. The selected 24-hour history chart and its lazy single-metric behavior remain available under `HIST-008`. |
+| WEB-012 | The Web Status summary shall reuse the primary display's semantic selection: CO2/eCO2 alternatives, paired PM2.5/PM10, VOC Index/tVOC alternatives with independent NOx and formaldehyde, and paired temperature/humidity. It shall expose each participating reading's existing evaluator result, including window/dwell and provisional semantics, separately from source quality, proxy identity and hardware fault. Physical source identity remains in diagnostics. The client shall not calculate Room-condition thresholds or hide independent pollutants. Supported readings shall show three-hour trends from at most 36 existing five-minute buckets, with gaps and limited-quality evidence retained. These compact suffixes may be fetched sequentially on visible Status, cancelled on page exit/hiding, and refreshed no more often than every five minutes. The selected 24-hour history chart and its lazy single-metric behavior remain available under `HIST-008`. |
 
 For `WEB-012`, an initially empty compact series shall receive its first-data read when its selected
 canonical input becomes usable. This initial-data acquisition shall not refresh already populated
-series or shorten their five-minute periodic refresh interval.
+series or shorten their five-minute periodic refresh interval. Returning to visible Status from a
+hidden browser tab shall conditionally refresh its compact series immediately. The ordinary refresh
+interval applies while the page remains visible.
+Gases, Particles and Microclimate group headings shall display one icon each. Reading headers shall
+display the applicable current measurement quality indicator and evaluator result. The quality
+explanation shall be available by hover, tap or keyboard focus.
+An unavailable current reading shall still identify its unit when the station provides it.
+
+Under `WEB-004`, primary Web navigation shall retain its position across Status, Diagnostics and
+Settings, independently of page title, connection state and document scroll. Diagnostics and Settings
+shall provide same-level links to their section headings in reading order. Settings groups shall use
+a single vertical sequence, and section jumps shall preserve visible keyboard focus at the heading.
 
 ### 11.3 MQTT and external weather
 
@@ -1650,6 +1675,29 @@ under `UI-040`.
 
 Revision note (2026-12-04): version 0.141 / `DEC-207` consolidates physical measurement details in
 Devices → Readings under `UI-021`, `UI-032`, and `UI-040`.
+
+Revision note (2026-12-04): version 0.142 / `DEC-208` revises `HIST-008` to defer the full 24-hour
+Web history series until the owner opens the section.
+
+Revision note (2026-12-04): version 0.143 / `DEC-209` specifies per-metric Web disclosure and fixed,
+right-aligned trend windows on Web and the primary display.
+
+Revision note (2026-12-04): version 0.144 / `DEC-210` simplifies compact trends, extends Web Microclimate
+and replaces the Web history table with point inspection.
+
+Revision note (2026-12-04): version 0.145 / `DEC-211` clarifies Web navigation, history refresh after
+tab return, and value scaling for 24-hour charts.
+
+Revision note (2026-12-04): version 0.146 / `DEC-212` adopts compact Web reading headers and
+quality styling by history interval.
+
+Revision note (2026-12-04): version 0.147 / `DEC-213` extends segmented trend quality and shared
+artwork to the 24-hour Web accordion.
+
+Revision note (2026-12-04): version 0.148 / `DEC-215` restores the shared Microclimate selection
+on Web and uses the metric name and disclosure marker for each 24-hour row.
+
+Revision note (2026-12-04): version 0.149 / `DEC-216` moves Web summary artwork to group headings.
 
 This draft cannot be baselined until all P0 questions applicable to the current connected standalone
 iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained

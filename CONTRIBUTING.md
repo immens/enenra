@@ -17,11 +17,9 @@ third-party material only if you copy or distribute their content.
 
 ## Before changing code
 
-Read `AGENTS.md` (unless the execution environment already supplied it), `STATUS.md`, and only the active
-packet in `PLAN.md`. Then follow the task-specific route in `AGENTS.md`: production changes normally need
-`docs/CODING_STANDARD.md` plus the relevant SRS, architecture, hardware, or driver sections; they do not
-require loading every project document. Use `MEMORY.md` only for a cold start or when the current task is
-ambiguous. Resolve or surface any applicable open `Q-*` item instead of inventing product behavior.
+Follow [request and context routing](AGENTS.md#request-and-context-routing) to locate the active work,
+durable memory, and applicable requirements. Use the [recording rules](docs/README.md#recording-rules)
+when recording a decision, verification result, or handoff.
 
 ### Assess existing components before implementing infrastructure
 

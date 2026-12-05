@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "enenra/json/json.h"
+#include "ipv4_json.h"
 
 namespace enenra::web {
 namespace {
@@ -460,9 +461,11 @@ void NetworkConfigurationMailbox::publish_operation(
 
 WebStatusApiStatus stream_network_configuration_operation_json(
     const NetworkConfigurationSubmissionSnapshot& snapshot, const std::string_view mdns_name,
-    const JsonChunkSink sink) noexcept {
+    const network::OptionalIpv4Address& station_ipv4, const JsonChunkSink sink) noexcept {
   json::Writer writer{sink};
   const auto& operation = snapshot.operation;
+  const bool include_address =
+      snapshot.state == NetworkConfigurationSubmissionState::succeeded && station_ipv4.present;
   bool ok = writer.append("{\"state\":") && writer.quoted(to_string(snapshot.state)) &&
             writer.append(",\"request_id\":") && writer.unsigned_value(snapshot.request_id) &&
             writer.append(",\"client_request_id\":") &&
@@ -482,7 +485,9 @@ WebStatusApiStatus stream_network_configuration_operation_json(
        writer.append(",\"resulting_revision\":") &&
        writer.unsigned_value(operation.resulting_generation) && writer.append(",\"detail\":") &&
        writer.unsigned_value(operation.detail) && writer.append(",\"mdns_name\":") &&
-       writer.quoted(mdns_name) && writer.append("}");
+       writer.quoted(mdns_name) && writer.append(",\"station_ipv4\":") &&
+       (include_address ? append_ipv4(writer, station_ipv4.value) : writer.append("null")) &&
+       writer.append("}");
   return ok && writer.finish() ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
 }
 

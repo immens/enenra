@@ -74,7 +74,8 @@ enum class WebStatusApiStatus : std::uint8_t {
   diagnostic_event_snapshot_expired,
 };
 
-[[nodiscard]] WebEntityTag station_entity_tag(std::uint64_t generation) noexcept;
+[[nodiscard]] WebEntityTag station_entity_tag(std::uint64_t boot_id,
+                                              std::uint64_t generation) noexcept;
 [[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t boot_id,
                                               const history::TrendHistorySnapshot& snapshot,
                                               const HistoryRequest& request,

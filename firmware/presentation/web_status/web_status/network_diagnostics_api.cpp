@@ -1,11 +1,10 @@
 #include "enenra/web/network_diagnostics_api.h"
 
-#include <array>
-#include <cstdio>
 #include <limits>
 #include <string_view>
 
 #include "enenra/json/json.h"
+#include "ipv4_json.h"
 
 namespace enenra::web {
 namespace {
@@ -59,21 +58,6 @@ using JsonWriter = json::Writer;
   return "invalid";
 }
 
-[[nodiscard]] bool append_ipv4(JsonWriter& writer,
-                               const network::OptionalIpv4Address& address) noexcept {
-  if (!address.present) {
-    return writer.append("null");
-  }
-  std::array<char, 16> encoded{};
-  const int length = std::snprintf(encoded.data(), encoded.size(), "%u.%u.%u.%u",
-                                   static_cast<unsigned>(address.value.octets[0]),
-                                   static_cast<unsigned>(address.value.octets[1]),
-                                   static_cast<unsigned>(address.value.octets[2]),
-                                   static_cast<unsigned>(address.value.octets[3]));
-  return length > 0 && static_cast<std::size_t>(length) < encoded.size() &&
-         writer.quoted({encoded.data(), static_cast<std::size_t>(length)});
-}
-
 [[nodiscard]] bool append_next_action(JsonWriter& writer,
                                       const core::MonotonicTimeMs next_action_ms,
                                       const core::MonotonicTimeMs now_ms) noexcept {
@@ -99,7 +83,9 @@ WebStatusApiStatus stream_network_diagnostics_json(
       writer.append(",\"state\":") && writer.quoted(station_state(runtime.station_state)) &&
       writer.append(",\"accepted_ssid\":") && writer.quoted(snapshot.accepted_ssid.view()) &&
       writer.append(",\"assignment\":") && writer.quoted(assignment(snapshot.assignment)) &&
-      writer.append(",\"ipv4\":") && append_ipv4(writer, snapshot.station_ipv4) &&
+      writer.append(",\"ipv4\":") &&
+      (snapshot.station_ipv4.present ? append_ipv4(writer, snapshot.station_ipv4.value)
+                                     : writer.append("null")) &&
       writer.append(",\"hostname\":") && writer.quoted(snapshot.device_names.hostname.view()) &&
       writer.append(",\"mdns_name\":") && writer.quoted(snapshot.device_names.mdns_name.view()) &&
       writer.append("},\"captive\":{\"active\":") &&

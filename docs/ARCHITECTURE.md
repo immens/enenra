@@ -1236,14 +1236,15 @@ second sensor pipeline or a new owner of station truth:
   The Web consumes a generated local sprite; the display and simulator consume generated const A8 masks.
   The build-only renderer and upstream source names remain outside domain/model contracts (`UI-039`);
 - the Web Status summary consumes `EnvironmentSummarySelector` choices through the existing station
-  route, including independent formaldehyde. `AttentionSnapshot` retains the already-computed PM and
+  route, including independent formaldehyde and paired temperature/humidity for Microclimate.
+  `AttentionSnapshot` retains the already-computed PM and
   comfort component results before domain combination; the Web streams these per-reading results
   without accessing the evaluator or rebuilding thresholds. Browser-owned sequential 36-bucket reads
   feed stock uPlot sparklines while the selected 24-hour detail chart remains lazy (`WEB-012`);
 - `environment_summary` owns the constexpr `metric_presentation.h` catalogue keyed by `CapabilityId`.
   Its broad group and `show_in_summary` flag are shared by Web and primary-display selection (`UI-040`).
   Eligibility precedes alternative/expected-state selection. One bounded catalogue-order collection
-  feeds both renderers; neither keeps a per-metric membership list. Display group spans refer to flat
+  feeds both renderers. Display group spans refer to flat
   owned arrays whose capacities derive from eligibility; queue copies contain no borrowed pointers.
   The current implementation uses LVGL overflow scrolling. The fixed-screen layout in `UI-040`/`DEC-202`
   will keep overflow readings reachable through pages or details.
@@ -1518,13 +1519,12 @@ not a final information-architecture contract. The client clears submitted secre
 Diagnostics owns inventory-control actions only when the complete snapshot exposes the corresponding idle
 or proposal-decision state.
 
-Current station data uses non-overlapping `fetch` polling at no more than 1 Hz while the page is visible,
-with exact generation entity validation. Hidden pages abort and suspend requests; failures use capped
-exponential backoff. After a complete current model exists, the visible Status page first requests the
-fixed history catalogue, then requests only the selected metric's 288-bucket/24-hour series. It refreshes
-the active series no more often than every five minutes, aborts superseded selection/page-exit/hidden work,
-and resumes on visibility. The same route retains an optional bounded newest-suffix projection for an
-explicitly selected metric.
+Status and Diagnostics use non-overlapping `fetch` polling at no more than 1 Hz with boot-scoped
+generation validation. Settings and hidden browser tabs suspend new station reads. An accepted read
+can finish. Failures use capped exponential backoff. After a complete model exists, Status loads the
+fixed history catalogue and bounded short trends. Opening a 24-hour accordion row requests one series.
+The active series refreshes at five-minute intervals, cancels superseded or closed requests,
+and resumes on visibility. The same route provides a bounded newest-suffix projection.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
 polling, with its own entity validation and backoff. The Diagnostics overview polls at a ten-second cadence
 while visible and retains the last read on transport failure. Its larger detail reads start on disclosure
@@ -1533,8 +1533,9 @@ station copy (`DIAG-021`).
 Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
-The history endpoint holds only a 256-byte JSON chunk plus one bucket copy rather than allocating the
-encoded body. The configuration endpoint uses the same chunk and iterates the immutable enabled
+The history endpoint holds a 256-byte JSON chunk plus one bucket copy and shares the HTTP task's
+1 KiB send buffer with station and overview responses. The configuration endpoint uses the 256-byte
+chunk and iterates the immutable enabled
 registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
 unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed

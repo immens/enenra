@@ -812,6 +812,78 @@ the separate physical domain pages from `DEC-092`; it preserves the standalone i
 in `PROD-012`. Canonical integer readings such as VOC Index and NOx Index use the same device detail
 path as floating-point readings.
 
+### Web 24-hour history on request (`DEC-208`)
+
+The owner selected the collapsed 24-hour chart from the designer's second Web concept. Status still
+loads the compact catalogue and its existing three-hour summaries. It loads a single full series
+when the owner opens 24-hour history, and stops its requests when closed. This bounds the initial
+load on the shared HTTP task while keeping the same selection, retained data and export contract
+under `HIST-008`.
+
+### Fixed trend windows and per-metric disclosure (`DEC-209`)
+
+The designer's 24-hour Web accordion presents one initially closed row per available measurement.
+Only the open row loads a full series. The Web and display plots use fixed windows of 36 and 288
+five-minute slots for three and 24 hours respectively. The newest slot is at the right. Empty time
+stays empty, and isolated samples do not form a line. Compact plots flag a range that includes
+limited-quality samples while keeping adjacent measurements connected (`UI-038`, `WEB-012`, `HIST-008`).
+
+### Compact tiles and history point inspection (`DEC-210`)
+
+The compact Web and display plots omit grid lines. Web adds the station's canonical pressure to
+Microclimate and shows its trend alongside temperature and humidity. The physical display keeps
+its shared selection. Keep source identity in Diagnostics. Replace the 24-hour Web table with a
+tooltip for observed intervals, using the existing aggregate (`UI-038`, `UI-040`, `WEB-012`, `HIST-008`).
+The compact pressure selection was later revised in `DEC-215`.
+
+### Stable primary navigation and section headings (`DEC-211`)
+
+Keep the primary tabs at the top of the Web client, above changing content. Diagnostics and Settings
+use same-level text links and focus their heading or disclosure label. Settings reads from top to
+bottom in one column, with Network and access, Device and services, then the optional Expert profile
+(`WEB-004`, `PROD-012`). When a hidden tab becomes visible, Status revalidates the visible compact
+series once and resumes the ordinary five-minute cadence under `WEB-012`.
+The 24-hour value axis fits observed means, with finite padding for a constant series, so narrow
+pressure changes remain visible (`HIST-008`).
+
+### Compact reading headers and segmented trend quality (`DEC-212`)
+
+Web Status groups the metric artwork, current reading quality cue and evaluator result in the header.
+An interactive hint replaces the persistent quality text. Compact trends use the retained quality
+of each bucket, with a dashed warning stroke for limited intervals. The same monotone curve spans
+adjacent buckets regardless of quality. Source selection stays with aggregation. The 24-hour tooltip
+discloses a recorded source change without assigning it a quality level (`WEB-012`, `HIST-008`).
+Web summary icon placement was later revised in `DEC-216`.
+
+### Shared three- and 24-hour chart styles (`DEC-213`)
+
+The Web accordion uses the same per-bucket strokes and monotone curve as the compact chart.
+Metric artwork identifies each row. The inspection cursor and tooltip reflect the selected
+historical bucket's quality. A deterministic synthetic fixture covers a full ring, gaps, quality
+changes and a source transition (`HIST-008`).
+Accordion row artwork was later revised in `DEC-215`.
+
+### Anchored reading and chart tooltips (`DEC-214`)
+
+Add the pinned DaisyUI `tooltip` family to the `DEC-164` allowlist for reading-quality hints and
+history point inspection. The application still owns pointer, touch, and keyboard behavior. uPlot
+1.6.32 supplies cursor geometry and marker rendering. Its demo plugins require separate placement
+and content handling and are unnecessary with the bundled component. Under `WEB-012`, align the
+reading rows within each summary card and choose the three-column layout from the card width.
+
+### Compact Microclimate and plain history rows (`DEC-215`)
+
+Use the shared temperature and humidity selection for compact Microclimate on Web. Pressure
+remains selectable in the 24-hour history when available. History row headers show the metric
+name and native disclosure marker. This revises the compact pressure addition in `DEC-210`
+and the accordion row artwork in `DEC-213` (`WEB-012`, `HIST-008`).
+
+### Group artwork in the Web Status summary (`DEC-216`)
+
+Place one catalogue icon in each Gases, Particles and Microclimate heading. Reading headers
+keep their existing quality hints and evaluator results. Weather artwork continues to identify
+weather conditions. This revises the Web summary artwork placement in `DEC-212` (`WEB-012`).
+
 ## Explicitly not resolved by the chats
 
 The discussions have not yet established:

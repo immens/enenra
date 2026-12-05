@@ -2,8 +2,8 @@ import type { HistoryResponse, StationMetric } from './types';
 
 export interface HistoryMetricChoice {
   id: string;
+  unit: string;
   hasCurrentReading: boolean;
-  hasHistory: boolean;
 }
 
 export function hasCurrentReading(metric: StationMetric): boolean {
@@ -16,12 +16,8 @@ export function historyMetricChoices(history: HistoryResponse, currentMetrics: r
   history.metrics.forEach((metric) => {
     const current = currentMetrics?.some((value) => value.id === metric.id && hasCurrentReading(value)) ?? false;
     if (current || metric.has_samples) {
-      choices.push({ id: metric.id, hasCurrentReading: current, hasHistory: metric.has_samples });
+      choices.push({ id: metric.id, unit: metric.unit, hasCurrentReading: current });
     }
   });
   return choices;
-}
-
-export function selectedHistoryMetric(choices: readonly HistoryMetricChoice[], selectedId: string | undefined): HistoryMetricChoice | undefined {
-  return choices.find((choice) => choice.id === selectedId) ?? choices[0];
 }

@@ -800,6 +800,7 @@ export interface NetworkConfigurationOperationResponse {
   resulting_revision: number;
   detail: number;
   mdns_name: string;
+  station_ipv4: string | null;
 }
 
 export interface NetworkDiagnosticsResponse {

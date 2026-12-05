@@ -5,24 +5,23 @@ only for its subtree.
 
 ## Mission
 
-Build Enenra, an indoor environment monitoring station, through small, reviewable, requirement-linked steps. Keep the
-workflow usable by people, cloud agents, and open local coding models without hidden chat context.
+Build Enenra through small, reviewable, requirement-linked steps using shared repository context.
 
-## Fast start and context routing
+## Request and context routing
 
-When this file is already supplied by the environment, do not read it again from disk.
-
-Always read:
-
-1. `STATUS.md` — current result, active task, blockers, validation, and exact next action.
-2. The active task packet in `PLAN.md`, if one exists.
-
-Then read only the context required by the task:
+1. Use the supplied instructions or read this file. Read `STATUS.md` and the active `PLAN.md` packet.
+   Identify the outcome, affected area, and scope changes.
+2. For cold starts, prior decisions, uncertainty, or a memory pointer, search `MEMORY.md` by ID,
+   component, or symptom. Open matching sections and follow source links. Apply the same lookup to
+   available assistant memory. Verify claims in current project sources or target evidence.
+3. Use the narrowest route below. Search by ID or section, then check actual behavior in source or
+   runtime. Flag unverified facts, material ambiguity, and conflicts with prior decisions before acting.
 
 | Task | Required context |
 |---|---|
 | Product behavior or clarification | Relevant `docs/SRS.md` sections/IDs, matching `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md` entries |
 | Architecture/data flow/public contract | Relevant SRS IDs, `docs/ARCHITECTURE.md` sections, then implementation |
+| Web or display design | `PRODUCT.md`, relevant UI/Web route, agreed mockup when applicable |
 | Production code or build change | `docs/CODING_STANDARD.md`, `CONTRIBUTING.md`, and affected component files |
 | Sensor driver change | Above plus `docs/DRIVER_INTEGRATION.md`, relevant driver/SRS sections, and hardware profile when target behavior matters |
 | Web/API/network-security change | Relevant `WEB-*`/`SEC-*`/`NET-*` SRS IDs, `docs/WEB_API.md`, matching architecture/baseline sections, then affected implementation |
@@ -30,11 +29,7 @@ Then read only the context required by the task:
 | Hardware/wiring/selected-target work | `docs/HARDWARE_POC.md` and relevant SRS/open-question entries |
 | Planning or task transition | `PLAN.md` phase/queue and packet template |
 | Deferred-scope evaluation | `docs/ROADMAP.md` only when explicitly evaluating or promoting deferred work |
-| Regression or historical evidence | Search `docs/archive/`; do not load archives during normal onboarding |
-
-Use `MEMORY.md` only for a cold start, ambiguous cross-cutting task, or when `STATUS.md` points to a
-durable constraint not obvious from the task packet. Use `docs/README.md` as the human documentation map.
-Do not read whole documents when a stable ID or named section bounds the required context.
+| Prior change or regression | Search `docs/WORK_HISTORY.md` by ID, symptom, or date, then linked evidence or archive |
 
 ## Authority
 
@@ -139,10 +134,13 @@ build output remains untracked/ignored.
 
 ## Document upkeep
 
+Follow the [recording rules](docs/README.md#recording-rules) for repository and assistant context.
+
 | Trigger | Update |
 |---|---|
 | Accepted product decision | SRS, decisions, questions, then memory if the fact is durable |
 | Task starts/completes/blocks | `PLAN.md`, `STATUS.md` |
+| Work milestone or scope change | `docs/WORK_HISTORY.md` |
 | Requirement implemented/verified | Traceability, plan, status |
 | Architecture/public contract changes | Normative decision/SRS first when needed, then architecture, code, memory |
 | Tooling/build command changes | Baseline/decision when applicable, contributor docs, status |

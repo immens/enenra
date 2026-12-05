@@ -16,16 +16,27 @@ export function summaryFirstPointIds(trends: Readonly<Record<string, HistoryResp
 export function summaryTrendMetrics(summary: StationSummary | null, catalog?: HistoryResponse): string[] {
   return [...new Set((summary ?? []).flatMap((choice) => {
     const id = choice.metric;
-    return (choice.group === 'gases' || choice.group === 'particles') &&
+    return choice.group !== 'auxiliary' &&
       catalog?.metrics.some((metric) => metric.id === id) ? [id] : [];
   }))];
 }
 
-export function summaryTrendData(history: HistoryResponse): [number[], (number | null)[], (number | null)[]] {
-  const buckets = history.series?.buckets.slice(-summaryTrendBuckets) ?? [];
-  return [
-    buckets.map((bucket) => bucket.start_ms / 1_000),
-    buckets.map((bucket) => bucket.value?.quality === 'valid' ? bucket.value.mean : null),
-    buckets.map((bucket) => bucket.value && bucket.value.quality !== 'valid' ? bucket.value.mean : null),
+export function summaryTrendData(history?: HistoryResponse) {
+  const buckets = history?.series?.buckets.slice(-summaryTrendBuckets) ?? [];
+  const points: [number[], (number | null)[]] = [
+    buckets.map((bucket) => (bucket.start_ms + bucket.end_ms) / 2_000),
+    buckets.map((bucket) => bucket.value?.mean ?? null),
   ];
+  return { buckets, points };
+}
+
+export function historyTrendRuns(values: readonly (number | null)[]): [number, number][] {
+  const runs: [number, number][] = [];
+  let start = 0;
+  for (let index = 0; index <= values.length; index++) {
+    if (index < values.length && values[index] !== null) continue;
+    if (index - start >= 2) runs.push([start, index - 1]);
+    start = index + 1;
+  }
+  return runs;
 }

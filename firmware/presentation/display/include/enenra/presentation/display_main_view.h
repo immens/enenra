@@ -37,13 +37,12 @@ struct DisplayMetricLine {
   [[nodiscard]] bool operator==(const DisplayMetricLine&) const noexcept = default;
 };
 
-/// One normalized sparkline. Values are in [0, 1000]; -1 is an explicit history gap.
+/// A three-hour window with the newest bucket at the right. Values in [0, 1000] are normalized.
 struct DisplayTrendSeries {
   static constexpr std::size_t kPointCapacity = 36U;
   static constexpr std::int16_t kGap = -1;
 
   std::array<std::int16_t, kPointCapacity> points{};
-  std::size_t point_count{};
   DisplayTone tone{DisplayTone::neutral};
   bool visible{};
   bool accuracy_limited{};

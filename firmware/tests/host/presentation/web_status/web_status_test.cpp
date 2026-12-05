@@ -663,17 +663,18 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
 }
 
 TEST_CASE("entity tags are fixed and compare without hidden compatibility parsing") {
-  const web::WebEntityTag station = web::station_entity_tag(42U);
+  const web::WebEntityTag station = web::station_entity_tag(17U, 42U);
   const web::WebEntityTag configuration = web::configuration_entity_tag(7U);
   const web::WebEntityTag system = web::system_health_entity_tag(17U, 3U);
   CHECK_FALSE(web::entity_tag_matches(system.view(), web::system_health_entity_tag(18U, 3U)));
-  CHECK_EQ(station.view(), "\"station-42\"");
+  CHECK_EQ(station.view(), "\"station-0000000000000011-42\"");
   CHECK_EQ(configuration.view(), "\"config-7\"");
   CHECK_EQ(system.view(), "\"s-0000000000000011-3\"");
-  CHECK(web::entity_tag_matches("\"station-42\"", station));
+  CHECK(web::entity_tag_matches("\"station-0000000000000011-42\"", station));
   CHECK(web::entity_tag_matches("\"config-7\"", configuration));
-  CHECK_FALSE(web::entity_tag_matches("W/\"station-42\"", station));
-  CHECK_FALSE(web::entity_tag_matches("\"station-41\"", station));
+  CHECK_FALSE(web::entity_tag_matches("W/\"station-0000000000000011-42\"", station));
+  CHECK_FALSE(web::entity_tag_matches(station.view(), web::station_entity_tag(17U, 41U)));
+  CHECK_FALSE(web::entity_tag_matches(station.view(), web::station_entity_tag(18U, 42U)));
 }
 
 TEST_CASE("history validates one boot, range, and stable wall time projection") {
@@ -2237,16 +2238,34 @@ TEST_CASE("network operation JSON is secret-free and bounded") {
       .client_request_id = 206U,
       .start_result_available = true,
   };
+  const network::OptionalIpv4Address handover_address{
+      .value = network::Ipv4Address::from_octets(192, 0, 2, 14), .present = true};
   Capture capture;
   CHECK_EQ(web::stream_network_configuration_operation_json(snapshot, "enenra-a1b2c3.local",
-                                                            sink(capture)),
+                                                            handover_address, sink(capture)),
            web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"state\":\"failed\"") != std::string::npos);
   CHECK(capture.body.find("\"client_request_id\":206") != std::string::npos);
   CHECK(capture.body.find("\"platform_failure\":\"authentication_rejected\"") != std::string::npos);
   CHECK(capture.body.find("\"mdns_name\":\"enenra-a1b2c3.local\"") != std::string::npos);
+  CHECK(capture.body.find("\"station_ipv4\":null") != std::string::npos);
   CHECK(capture.body.find("password") == std::string::npos);
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
+  snapshot.state = web::NetworkConfigurationSubmissionState::succeeded;
+  snapshot.operation = {.state = network::NetworkConfigurationOperationState::succeeded,
+                        .operation_id = 9U,
+                        .expected_generation = 7U,
+                        .resulting_generation = 8U};
+  capture = {};
+  CHECK_EQ(web::stream_network_configuration_operation_json(snapshot, "enenra-a1b2c3.local",
+                                                            handover_address, sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"station_ipv4\":\"192.0.2.14\"") != std::string::npos);
+  capture = {};
+  CHECK_EQ(web::stream_network_configuration_operation_json(snapshot, "enenra-a1b2c3.local", {},
+                                                            sink(capture)),
+           web::WebStatusApiStatus::ok);
+  CHECK(capture.body.find("\"station_ipv4\":null") != std::string::npos);
 }
 
 TEST_CASE("driver input diagnostics JSON is typed self-contained and bounded") {

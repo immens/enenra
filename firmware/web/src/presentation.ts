@@ -506,18 +506,6 @@ export const identifierLabel = (
   return words.join(' ');
 };
 
-const metricIcons: Partial<Record<string, IconName>> = {
-  temperature: 'metric.temperature', relative_humidity: 'metric.humidity',
-  atmospheric_pressure: 'metric.pressure', absolute_humidity: 'metric.humidity',
-  carbon_dioxide: 'metric.co2', equivalent_carbon_dioxide: 'metric.voc',
-  total_volatile_organic_compounds: 'metric.voc', voc_index: 'metric.voc',
-  nox_index: 'metric.nox', formaldehyde: 'metric.formaldehyde',
-};
-
-export const metricIconName = (id: string): IconName | undefined =>
-  id.startsWith('pm_mass_concentration_') || id.startsWith('pm_number_concentration_') ||
-    id === 'typical_particle_size' ? 'metric.particulate' : metricIcons[id];
-
 const weatherConditionIcons: Record<WeatherCondition, IconName> = weatherIcons;
 export const weatherIconName = (value: WeatherCondition | null): IconName =>
   value === null ? 'weather.unknown' : weatherConditionIcons[value] ?? 'weather.unknown';

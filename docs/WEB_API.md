@@ -52,7 +52,8 @@ plus `Retry-After: 1` when a bounded station/history/configuration/system-health
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
 that response; the client retries from a new snapshot and the server retains no per-client backlog.
 The single HTTP task groups encoded history fragments into a shared 1 KiB PSRAM send buffer before
-calling ESP-IDF. JSON content, validators, and client retry behavior are unchanged.
+calling ESP-IDF. The history, station, and diagnostics overview routes share this buffer. JSON content,
+validators, and client retry behavior are unchanged.
 Owner-password, ordinary-configuration, network, and inventory mutations use the bounded outcomes described below
 and expose no secret or verifier state.
 
@@ -193,6 +194,8 @@ under `UI-039`. It uses the same gzip asset handler and cache policy as the othe
 
 `GET /api/station` has this exact top-level shape. Monotonic values are milliseconds; age is computed at
 request time and becomes `null` when monotonic ordering cannot be established.
+Its entity tag is `"station-<16-hex-boot-id>-<generation>"`, including generation zero during startup.
+The boot identifier prevents a repeated generation on a later boot from validating an older snapshot.
 
 | Field | Type and meaning |
 |---|---|
@@ -224,16 +227,23 @@ are unchanged: a band is an evaluator result, not a new comparison of the curren
 Source `quality/reason`, proxy identity and accepted-device faults remain separate.
 
 The Status summary renders the catalogue groups (gases, particles, microclimate and auxiliary) and omits
-empty groups. It has no per-metric membership lists; gases include CO2 and independent NOx/formaldehyde.
+empty groups. Web Microclimate uses the shared temperature and humidity selection.
+Gases include CO2 and independent NOx/formaldehyde.
 Unsupported/unaccepted capabilities do not gain a tile just because
 a driver was compiled; accepted but unavailable readings retain an explicit empty state. The main
-summary suppresses stale/invalid numeric values. Larger groups wrap responsively instead of dropping
-readings. It uses the icon catalogue and stock daisyUI cards/badges.
-Recent pollutant sparklines request only selected supported IDs with `buckets=36`, sequentially, at entry
+summary suppresses stale/invalid numeric values. Gases, Particles and Microclimate headings show one
+catalogue icon each. Reading headers show applicable quality hints and evaluator results. Tapping outside
+a reading hint dismisses it, including when opening a different hint. Larger
+groups wrap responsively instead of dropping readings. Physical source identity is available through Diagnostics. The summary uses the icon catalogue
+and stock daisyUI cards/badges. Sparklines, including temperature and humidity, request
+only selected supported IDs with `buckets=36`, sequentially, at entry
 and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
-work; returning resumes it. Gaps are null, limited-quality aggregates use a separate labelled colour,
-and current readings/assessment continue independently if history fails. Temperature/humidity have no
-sparkline. The separate selected 24-hour chart and its stable loading geometry remain unchanged.
+work. Returning to the browser tab revalidates the rendered series immediately with their ETags.
+Gaps are null. Adjacent sampled intervals share one monotone curve, and limited-quality intervals use
+the warning color and a dashed stroke. Current readings and assessments continue independently if
+history fails. Compact plots omit grid lines.
+The separate 24-hour chart loads on disclosure. Loading, empty and retry feedback stays inside the
+reserved plot frame so the open accordion row keeps its height.
 
 An empty startup response is retried when the selected canonical metric first becomes current.
 Per-series ETags and browser-monotonic refresh deadlines survive readiness transitions, so this
@@ -535,12 +545,16 @@ the time view. Invalid input returns `400 invalid_request`; failed/missing autho
 
 ## Current-state polling
 
-The visible client polls `GET /api/station` no more often than once per second. It sends the previous
+The browser polls `GET /api/station` on visible Status and Diagnostics no more often than once per
+second. Opening Settings suspends this poll without aborting an accepted read. It sends the previous
 entity tag and accepts `304 Not Modified`; it never starts another poll while one is outstanding. A hidden
 page suspends scheduling new polls but lets an already accepted short read finish instead of resetting its
 TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
 Each API read has a ten-second total deadline through body consumption; a stalled read is aborted and the
 ordinary retry/refresh flow becomes usable again. Visibility changes do not cancel healthy in-flight reads.
+The browser displays connection and model readiness independently. When a status read fails, it labels
+the retained condition, measurements, and advice as belonging to the last received snapshot. Its receipt
+time comes from the browser and stays unchanged on a `304`, which confirms connectivity.
 SSE, WebSocket, and long-polling are outside this release because
 polling already matches the current-model publication contract and needs less server state.
 
@@ -783,11 +797,16 @@ secret-free, non-cacheable, and returns:
   "expected_revision": 1,
   "resulting_revision": 1,
   "detail": 0,
-  "mdns_name": "<device mDNS name>"
+  "mdns_name": "<device mDNS name>",
+  "station_ipv4": null
 }
 ```
 
 `state` is `idle`, `queued`, `rejected`, `trial`, `committing`, `succeeded`, or `failed`.
+`station_ipv4` is the currently connected IPv4 on success when available, or `null`. The UI links
+to that address and offers the device's stable mDNS name for LAN continuation where applicable.
+Status reads network diagnostics once on startup to show the setup entry for an active AP without
+a saved network. A successful credential save dismisses that entry using the operation result.
 `start_status` is `null` until the station task has consumed the request; the remaining typed status,
 runtime, platform-failure, and numeric detail fields explain rejection/rollback without credentials. One
 fixed depth-one mailbox permits only one queued/trial/committing transaction across both network routes.
@@ -942,6 +961,8 @@ quality/reason, and explicit gap state. Repeated publication of one canonical ob
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
 VOC and NOx indices retain `index_points`; tVOC remains `ppb`. The two index columns follow pressure,
 preserving the existing column order. A firmware without an index source leaves those columns as gaps.
+The client requests the catalogue after the current model exists. It requests a full series only
+while the owner has opened a metric in the 24-hour accordion and cancels that work when the row closes.
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
 `bucket_count`, `wall_time`, `series`, and `metrics`. `wall_time` is `null` while shared UTC is unavailable;
@@ -960,20 +981,24 @@ starts a new epoch. This is a fixed trend export, not a general query engine.
 
 The bundled Status page does not request history until `/api/station` has a complete current model. It
 then loads the catalogue, retrying an unavailable read while visible with delays from five to sixty
-seconds. It selects the highest-ranked available metric and requests that metric's complete
-24-hour series. A selector change cancels superseded work and requests only the newly selected series; page
+seconds. It lists available metrics, including pressure, as initially collapsed 24-hour rows with a
+metric name and native disclosure marker. Opening a row closes the previous
+row, cancels superseded work and requests the newly opened metric's complete series. Page
 exit or hiding aborts/suspends history work, and the active series refreshes no more often than every five
 minutes. The chart menu is intentionally narrower than the route schema: it offers a capability
 only when a usable current canonical value or at least one non-gap aggregate exists in the retained
 catalogue range. A series with past points but no current reading remains selectable and, once the station model
 is ready, is labelled as currently unavailable. A current-only series waits for its first aggregate.
-Empty supported capabilities remain catalogue entries but are not visible menu choices.
+Empty supported capabilities remain catalogue entries but are not visible accordion rows. The compact
+and full charts reserve three and 24 hours respectively with the latest five-minute bucket on the right.
+Missing history stays blank and the axis does not expand around sparse samples.
 
-Chart x bounds come from the plotted bucket timestamps with half a bucket of padding at each end.
-A single point therefore spans one bucket, rather than uPlot's numeric auto-padding around a Unix epoch.
-Trusted wall time uses the native time scale and configured-zone labels, including seconds for retained
-ranges shorter than one hour; unsynchronized history retains relative-hour coordinates. Gaps and
-measurements are unchanged. The same bounded range rule applies to the compact pollutant sparklines.
+The graph places each mean at its bucket midpoint. Trusted wall time uses the configured zone;
+unsynchronized history uses relative hours. The 24-hour tooltip shows the bucket interval, mean,
+range, sample count, limited-quality reason and any recorded source change on hover or tap.
+Arrow keys move between observed points. The 24-hour curve uses the same per-bucket strokes as
+the compact chart. Its cursor and tooltip show the selected bucket's quality.
+The 24-hour value axis fits the observed means with padding, including for a constant series.
 
 ## External-weather representation
 

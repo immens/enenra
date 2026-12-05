@@ -54,7 +54,6 @@ void metric(DisplayMetricLine& output, const char* const label, const char* cons
 void trend(DisplayTrendSeries& output, const std::array<std::int16_t, 12>& pattern,
            const DisplayTone tone) {
   output.visible = true;
-  output.point_count = output.points.size();
   output.tone = tone;
   for (std::size_t index = 0U; index < output.points.size(); ++index) {
     output.points[index] = pattern[index % pattern.size()];
