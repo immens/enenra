@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import {
-  fetchManualTimeOperation, ManualTimeMutationError, synchronizeManualTime,
+  fetchManualTimeOperation, MutationHttpError, synchronizeManualTime,
 } from './api';
 import { PasswordInput } from './PasswordInput';
 import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
@@ -20,7 +20,7 @@ const activeState = (state: ManualTimeOperationResponse['state']) =>
   state === 'queued' || state === 'running';
 
 const requestFailureText = (reason: unknown) => {
-  if (!(reason instanceof ManualTimeMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The synchronization response was interrupted. Review the current system time.';
   }
   switch (reason.statusCode) {
@@ -127,7 +127,7 @@ export function ManualTimeSyncForm({
       utc_unix_seconds: utcUnixSeconds,
       client_request_id: clientRequestId,
       ...(ownerPassword === '' ? {} : { owner_password: ownerPassword }),
-    }, signal), (reason) => reason instanceof ManualTimeMutationError);
+    }, signal), (reason) => reason instanceof MutationHttpError);
     setOwnerPassword('');
   };
 

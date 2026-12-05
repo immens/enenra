@@ -191,8 +191,9 @@ Configuration initialization applies the time zone before network startup. Durin
 configuration codec accepts only the current schema. Any other version is reported as incompatible and
 remains untouched until an explicit project-configuration erase/reinitialization; the firmware carries no
 development-data migration, fallback read, or obsolete setting alias. A live zone/location update remains
-part of one complete registry transaction and rolls back with that generation on application or persistence
-failure.
+part of one complete registry transaction. A confirmed application or persistence failure follows the
+transaction's rollback path. An unresolved write reports `persistence_outcome_unknown` and blocks further
+commits pending reload.
 
 The existing ESP-IDF network adapter remains the SNTP mechanism. Its synchronized/failure diagnostics feed
 the wall-clock service at the bounded network-service cadence; a later failure changes the last attempt
@@ -215,8 +216,9 @@ adapter extends the service-owned writeback step. If MCU time was updated but RT
 fails, current-boot time remains `valid/manual`, the operation reports `system_updated_rtc_failed`, and RTC health
 stays independently visible.
 
-Weather has two deliberately separate external-data flows. The diagram describes the implemented Open-Meteo
-path; the accepted multi-provider transition below is queued and is not yet a firmware capability.
+Weather has two separate external-data flows. The browser uses Open-Meteo Geocoding during location
+setup. The firmware runs Forecast requests against the selected Open-Meteo, WeatherAPI.com, or Yandex
+Weather Smart Home profile (`WTHR-001`, `DEC-195`).
 
 ```mermaid
 flowchart LR
@@ -227,9 +229,9 @@ flowchart LR
   Registry --> Weather[Weather service]
   Network[Shared network/IP state] --> Weather
   Clock[Shared valid UTC wall clock] --> Weather
-  Weather -->|runtime Forecast request| Forecast[Open-Meteo Forecast API]
+  Weather -->|runtime Forecast request| Forecast[Selected Forecast API]
   Forecast --> Cache[One bounded volatile WeatherSnapshot]
-  Cache --> Display[Local presentation]
+  Cache --> Display[Local Services diagnostics]
   Cache --> Web[LAN/captive Web presentation]
 ```
 
@@ -254,7 +256,8 @@ Weather is compiled into the connected product but starts disabled. Disabled ope
 provider DNS/HTTP/retry work and clears volatile weather data while retaining shared system-location settings.
 When enabled, it waits for shared station-network/IP and valid-wall-clock prerequisites. A provider DNS,
 TLS, HTTP, rate-limit, or payload failure remains a weather result rather than redefining the shared
-network state. Recovery of a prerequisite allows one immediate attempt; ordinary failures retain the
+network state. Recovery of a prerequisite allows an immediate attempt when the scheduled deadline and
+provider restrictions permit it. Ordinary failures retain the
 accepted bounded retry and freshness policy. The resulting snapshot is presentation-only in this
 iteration and never enters canonical aggregation or evaluation.
 
@@ -309,6 +312,9 @@ redefining the accepted hardware. Providers are registered statically, a probe i
 endpoints, and no runtime driver is admitted on address ACK alone. BMP58x and SHT4x can both probe
 `0x46`; the transport opens one handle. Discovery claims a provider on driver creation and skips
 already matched endpoints so later probes cannot overwrite an accepted driver in that batch.
+One compile-time provider table feeds registration, accepted-family availability, and full discovery.
+Its row order defines registration precedence at shared endpoints. Its discovery-order field preserves
+the order in which the full scan visits families.
 
 ```mermaid
 flowchart TD
@@ -388,10 +394,19 @@ to the station task; the existing station loop remains the sole executor:
 | Accept proposal | Recheck the authoritative generation, atomically write and verify the proposal, restart | Replace complete accepted inventory |
 | Reject proposal | Discard the RAM proposal and restart | None |
 
+A verified write failure with a valid previous record returns to the decision. If readback cannot establish
+an authoritative record, control reports the storage fault and restarts through ordinary inventory loading.
+Only normal boot selection or recovery can establish authority after that restart. There is no write replay.
+
 There is intentionally no generic command bus, dynamically allocated transaction, additional RTOS task,
 or live topology-reconfiguration framework. The small explicit state is needed only because a rescan may
 pause for a human accept/reject decision. Restart then reconstructs one coherent topology through the
 normal startup path.
+
+While acquisition is paused, the station retries both the Web acquisition withdrawal and the latest complete
+inventory diagnostics until the Web adapter has copied them. Status, driver-input and maintenance copies are
+withdrawn together under the same short lock. The complete proposal remains available for a decision even if
+the first publication attempt finds that lock busy.
 
 ```mermaid
 flowchart TD
@@ -405,7 +420,8 @@ flowchart TD
     decision -- reject --> restartOld
     decision -- accept --> guard[Verify authoritative generation still equals scan base]
     guard --> commit[InventoryRepository atomically writes and verifies complete proposal]
-    commit -- failure --> decision
+    commit -- verified old generation --> decision
+    commit -- authority unavailable --> restartVerify[Restart and load authoritative storage]
     commit -- success --> restartNew[Restart and construct topology from new authority]
 ```
 
@@ -583,12 +599,14 @@ The implemented feedback paths are:
 
 | Producer | Common metric | Consumer | Purpose |
 |---|---|---|---|
-| Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD4x | Ephemeral pressure compensation |
-| Canonical BME280/BMP280 pressure source | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
+| Canonical pressure source (BMP58x, BMP280 or BME280) | `atmospheric_pressure` | SCD4x | Ephemeral pressure compensation |
+| Canonical pressure source (BMP58x, BMP280 or BME280) | `atmospheric_pressure` | SCD30 | Ephemeral pressure compensation |
 | `evaluation::AbsoluteHumidityEvaluator` from canonical temperature and RH | `absolute_humidity` | SGP30 | Ephemeral humidity compensation |
 | Canonical temperature and RH sources | `temperature`, `relative_humidity` | SGP4x | Paired per-measurement compensation; both current or both defaults |
 
-SPS30, SHT4x, and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+SCD4x and SCD30 share pressure eligibility and encoded-value comparison. Each driver's descriptor
+defines its pressure bounds, and each driver owns its pressure command and completion deadline.
+SPS30, SHT4x, BMP58x, and the BME280/BMP280 driver declare no runtime inputs in the current profile.
 
 `AbsoluteHumidityEvaluator` is a concrete stateless leaf in `firmware/evaluators`, not a sensor driver and not a
 special core stage. Its `absolute_humidity_magnus_v1` producer ID names the coefficient set; the generic pipeline owns
@@ -714,7 +732,9 @@ design-token header, so it is the ordinary fast render/input fixture rather than
 `DisplayDiagnosticsUi` now shares live read-only System/Network/Devices and detail widgets with the
 simulator; synthetic values live only in `ui_simulator/diagnostics_fixture.*`. The implemented carousel
 uses native horizontal gesture events, nested Back and a 60-second native input-inactivity return to
-Status. A root swipe rebuilds the next page in the existing screen and suppresses input until
+Status. A held pointer, an open Wi-Fi confirmation, or a pending local operation refreshes inactivity
+until the interaction ends (`UI-023`). Passive diagnostics reads do not refresh it.
+A root swipe rebuilds the next page in the existing screen and suppresses input until
 release. One widget tree uses the fixed LVGL pool. Devices uses four-row fixed pages and separates
 Readings from Diagnostics (`UI-023`, `DEC-202`/`205`). Previous and Next page within a list or readings. The fault
 summary opens the first affected device, and Back restores the list page. Unchanged diagnostic
@@ -748,7 +768,8 @@ changing canonical-source selection: measured CO2 precedes eCO2, VOC Index prece
 temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
 containing overall condition, exceptional factor/action/device-health text, catalogue-derived cards, and at most 36
 existing five-minute trend points per supported series. Gas and particle traces are local to each reading
-cell. Status group cards are passive. The projection creates no history, threshold, or product
+cell. The GUI reuses the previous projection and rewrites chart series only when they change or become
+visible. Status group cards are passive. The projection creates no history, threshold, or product
 identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
@@ -873,8 +894,8 @@ must remain available when no `StationModel` can be published. The Web Diagnosti
 health snapshot with request-time platform evidence as presentation only. Recovery/reinitialization and
 rescan commands remain separately confirmed control operations; the physical boot-time factory reset remains a
 storage-owned recovery path that diagnostics can only explain. Diagnostics cannot become an alternate acquisition,
-evaluation, or mutation path. A future selected main display may consume the same bounded contracts, while the
-completed temporary SSD1306 summary remains unchanged.
+evaluation, or mutation path. The primary panel consumes its own bounded projection for System/Network/Devices,
+local recovery, and hardware guidance. The optional temporary SSD1306 consumes its summary projection.
 
 ## Data contracts and ownership
 
@@ -1143,7 +1164,7 @@ because the current product has no accepted runtime substitution need at those s
 | Controlled rescan/accept/reject command state | [`firmware/core/enenra_core/include/enenra/core/system_control.h`](../firmware/core/enenra_core/include/enenra/core/system_control.h) |
 | Startup and persistent-subsystem health distinct from environmental/sensor state | [`firmware/core/enenra_core/include/enenra/core/system_health.h`](../firmware/core/enenra_core/include/enenra/core/system_health.h) |
 | Current multi-device station view | [`firmware/core/enenra_core/include/enenra/core/station_model.h`](../firmware/core/enenra_core/include/enenra/core/station_model.h) |
-| Optional bounded volatile trend ring and revision-bound range reads | [`firmware/services/trend_history/include/enenra/history/trend_history.h`](../firmware/services/trend_history/include/enenra/history/trend_history.h) |
+| Mandatory bounded volatile trend ring and revision-bound range reads | [`firmware/services/trend_history/include/enenra/history/trend_history.h`](../firmware/services/trend_history/include/enenra/history/trend_history.h) |
 | Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/services/system_time`](../firmware/services/system_time) |
 | Shared WGS84 coordinates, editable device-location label, validation, and setting descriptors | [`firmware/services/system_location`](../firmware/services/system_location) |
 | Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and consumer settings | [`firmware/services/weather_service`](../firmware/services/weather_service) |
@@ -1162,18 +1183,18 @@ because the current product has no accepted runtime substitution need at those s
 | Maintained N16R8 flash ownership and OTA-slot reservation | [`firmware/partitions.csv`](../firmware/partitions.csv), [`firmware/sdkconfig.defaults`](../firmware/sdkconfig.defaults) |
 | Static composition, discovery, scheduler, and station diagnostics | [`firmware/main/station/sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 | Platform/resource diagnostics contract and ESP-IDF capture | [`firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h`](../firmware/core/enenra_core/include/enenra/core/platform_diagnostics.h), [`firmware/main/platform/diagnostics/platform_diagnostics.cpp`](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) |
-| Concrete sensor providers/drivers | [`firmware/drivers/scd4x`](../firmware/drivers/scd4x), [`firmware/drivers/sht4x`](../firmware/drivers/sht4x), [`firmware/drivers/scd30`](../firmware/drivers/scd30), [`firmware/drivers/bme280_bmp280`](../firmware/drivers/bme280_bmp280), [`firmware/drivers/sgp30`](../firmware/drivers/sgp30), [`firmware/drivers/sps30`](../firmware/drivers/sps30) |
+| Concrete environmental sensor providers and system peripheral drivers | [`firmware/drivers/`](../firmware/drivers), fixed composition in [`sensor_station.cpp`](../firmware/main/station/sensor_station.cpp) |
 
 ## Current endpoint and deferred boundaries
 
-The implemented target endpoint is a headless development composition. After every successful evaluator
-cycle it rebuilds a fixed-capacity `StationSnapshot` containing every accepted-device identity/health
+After every successful evaluator cycle the station rebuilds a fixed-capacity `StationSnapshot`
+containing every accepted-device identity/health
 record, one canonical metric slot for every capability expected by that accepted inventory, and the
 evaluator-owned `AttentionSnapshot`. A missing/replaced device or omitted driver remains an explicit
 device fault; independently, an expected canonical metric can contain current fallback data or an
 unavailable value when no eligible source exists. Capability units remain catalog metadata; metric
 timestamp, quality, reason, and provenance are copied unchanged. The same current object supplies the
-periodic structured snapshot log, current presentation adapters, and the optional trend-history input
+periodic structured snapshot log, current presentation adapters, and the mandatory trend-history input
 boundary.
 
 Normal environmental presentation does not independently join driver, raw, aggregator, or evaluator
@@ -1190,11 +1211,11 @@ identity, including missing/replaced/unsupported health, without owning enrollme
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
 owning contracts. The mandatory RGB subscriber and build-selected temporary SSD1306 subscriber are
 projection/output pairs serviced after complete-model publication without taking ownership of that model.
-Station composition calls the mandatory fixed trend service at the same post-publication boundary. No
-input runtime, external publisher, generic subscriber registry, or concurrent publication
-mechanism is implemented. A future output's notification path cannot perform unbounded output I/O inline or
-transfer model ownership; a latest-state subscriber may coalesce superseded generations. Display pages
-normally remain projections owned inside one UI subscriber rather than becoming core-visible subscribers.
+Station composition calls the mandatory fixed trend service at the same post-publication boundary. The
+primary panel consumes a bounded view on the CPU1 LVGL task, Web copies bounded snapshots for the HTTP
+task, and runtime-optional MQTT uses its CPU0 worker. Output-specific work stays with each adapter.
+Display pages are projections owned inside one UI subscriber. A subscriber may coalesce superseded
+generations when its contract requires only the latest state.
 The accepted presentation contract requires every enabled local presentation subscriber to observe a
 complete generation within one second of publication; its synchronization mechanism must preserve this
 ownership boundary.
@@ -1206,7 +1227,7 @@ and system/diagnostics for identity, provenance, inventory, configuration, maint
 Progressive disclosure is therefore a projection/layout responsibility over the same complete
 `StationModel` plus the bounded startup/system fault state; it does not authorize another acquisition or
 evaluation path. Shared presentation metadata preserves environmental level, device/data-health, urgency,
-factor, and action meaning across display, RGB, and future human-facing clients. Each adapter may omit
+factor, and action meaning across display, RGB, and Web. Each adapter may omit
 unsupported detail or choose a modality-specific rendering, but cannot reinterpret those semantics.
 
 ### Connected service and UI boundaries
@@ -1221,15 +1242,15 @@ second sensor pipeline or a new owner of station truth:
 - one owner-authorization service owns the versioned verifier record, fixed password verification, and
   single volatile global throttle. Web handlers call it before an owning service may mutate state; it
   does not own configuration validation, operation confirmation, or product data;
-- the local display, LAN Web UI, and captive-access Web UI are clients of that registry and the existing
-  diagnostics, inventory, maintenance, and control services;
+- LAN and captive Web access the registry and the guarded inventory and maintenance transactions. The
+  local display consumes diagnostic projections and submits the approved Wi-Fi and storage recovery actions;
 - LAN and captive access serve one reproducibly built local Preact/TypeScript/Vite application through the
-  same private unversioned routes, handlers, per-transaction authorization, confirmation rules, and plain
-  CSS/design tokens. Captive portal behavior changes reachability and discovery only; it is not a reduced
+  same private unversioned routes, handlers, per-transaction authorization, confirmation rules, and build-time
+  Tailwind/daisyUI styles. Captive portal behavior changes reachability and discovery only; it is not a reduced
   setup wizard or a duplicate configuration implementation. Firmware handlers and the bundled client are
   one release unit; no external API compatibility boundary is created;
 - `firmware/presentation/design_tokens/tokens.json` owns the shared screen palette. Build-time generation
-  supplies Web CSS, the future Daisy theme and portable display RGB888 constants. Current Web radii and
+  supplies Web CSS and theme values and portable display RGB888 constants. Current Web radii and
   alpha overlays remain output-specific; the RGB light driver does not consume screen palette values.
   This is data translation, not another widget, domain-state or runtime-theme layer;
 - `firmware/presentation/icons/catalog.json` owns semantic artwork names and pinned selected SVGs.
@@ -1246,8 +1267,8 @@ second sensor pipeline or a new owner of station truth:
   Eligibility precedes alternative/expected-state selection. One bounded catalogue-order collection
   feeds both renderers. Display group spans refer to flat
   owned arrays whose capacities derive from eligibility; queue copies contain no borrowed pointers.
-  The current implementation uses LVGL overflow scrolling. The fixed-screen layout in `UI-040`/`DEC-202`
-  will keep overflow readings reachable through pages or details.
+  The local display uses fixed screens (`UI-023`, `UI-040`, `DEC-202`). Devices pages and nested Readings
+  keep overflow readings reachable.
   The same derived group offsets partition GUI handles without reserving the largest group in every
   card. Display trends read each recent history bucket once for all selected series; temporary mapping
   pointers stay inside that projection call and never cross the queue. Web-only artwork may declare
@@ -1283,12 +1304,14 @@ second sensor pipeline or a new owner of station truth:
   publish operations, Last Will, and conversion of target events/errors. Two statically owned 12 KiB
   buffers (station encoding scratch and one immutable worker handoff) live in external BSS; current control state, credentials,
   target event queue, and HTTP secret scratch remain internal. Disconnect destroys the component client and
-  its outbox, so reconnect projects only the latest complete generation rather than replaying offline state;
+  its outbox. The CPU0 owner worker sends retained QoS-0 state directly through ESP-MQTT and reports
+  completion after the SDK send returns. It sends `online` before state on a new session. The SDK outbox
+  holds QoS-1 availability, while the application holds at most one state payload in flight;
 - a mandatory trend-history service consumes complete station generations after publication and owns
   one fixed 24-hour/five-minute ring for ten canonical metrics. Its compact column storage uses 160 bytes
   per bucket (46,080 bytes for the ring), keeps duplicate-observation and source-transition metadata in
-  the same statically owned service, and remains below the 48 KiB construction guard (`DEC-172`). Web and a later
-  display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
+  the same statically owned service, and remains below the 48 KiB construction guard (`DEC-172`). Web and the
+  primary display consume revision-bound bounded ranges; the service does not enter core/evaluator state or
   persist measurements;
 - a mandatory significant-event service owns one 32-record volatile ring. Station orchestration appends
   typed lifecycle/recovery, inventory, canonical source-selection, and accepted maintenance transitions at their
@@ -1310,12 +1333,19 @@ second sensor pipeline or a new owner of station truth:
   `SystemControl` still owns the sole proposal and the station task still owns discovery, persistence, and restart.
   Because restart clears that observer, the bundled client reconciles an identified request only against the complete
   authoritative inventory snapshot instead of treating observer disappearance as operation failure;
+- station maintenance owns request admission, progress, and the capability snapshot. It uses the running
+  drivers for progress and the discovered set for capabilities. The station loop admits requests
+  before servicing drivers, then publishes resulting progress;
 - public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
   configured and calls the same owning service used by local controls; Web handlers do not reproduce
   validation or mutate storage directly.
 - The diagnostics overview combines existing alloc-free projections from bounded station and runtime
   copies. Both groups carry copy timestamps, and a lock failure can leave one group unavailable.
   The maintenance observer keeps its own ownership. The browser requests larger detail reads on demand.
+- The target Web adapter keeps server setup and the route table in `web_status_http.cpp`, read projections
+  in `web_status_http_reads.cpp`, guarded submissions in `web_status_http_mutations.cpp`, and the station
+  task's updates in `web_status_publication.cpp`. One private state contains the existing fixed storage
+  and synchronization. A successful receipt send releases a reserved command; a send failure cancels it.
 
 Captive access uses one small activation state rather than a general provisioning orchestrator. Missing
 station configuration or explicit local recovery starts AP; ordinary station loss does not. When a
@@ -1519,17 +1549,22 @@ not a final information-architecture contract. The client clears submitted secre
 Diagnostics owns inventory-control actions only when the complete snapshot exposes the corresponding idle
 or proposal-decision state.
 
-Status and Diagnostics use non-overlapping `fetch` polling at no more than 1 Hz with boot-scoped
-generation validation. Settings and hidden browser tabs suspend new station reads. An accepted read
+Status uses non-overlapping `fetch` polling at no more than 1 Hz with boot-scoped generation
+validation. Leaving Status or hiding the browser tab suspends new station reads. An accepted read
 can finish. Failures use capped exponential backoff. After a complete model exists, Status loads the
 fixed history catalogue and bounded short trends. Opening a 24-hour accordion row requests one series.
 The active series refreshes at five-minute intervals, cancels superseded or closed requests,
 and resumes on visibility. The same route provides a bounded newest-suffix projection.
 System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
 polling, with its own entity validation and backoff. The Diagnostics overview polls at a ten-second cadence
-while visible and retains the last read on transport failure. Its larger detail reads start on disclosure
+while visible, includes live sensor device rows, and retains the last read on transport failure.
+Its larger detail reads start on disclosure
 or local reload. Assessment diagnostics streams the six evaluator domains from the existing stable Web
 station copy (`DIAG-021`).
+Visible resource reads share `visiblePoll.ts` for scheduling, visibility, and cancellation. The
+resources own their cadences and retained values. Command results use `observeOperation.ts` for
+receipt correlation and bounded monotonic observation. A browser timeout leaves the station in charge
+of an admitted command.
 Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
@@ -1539,8 +1574,9 @@ chunk and iterates the immutable enabled
 registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
 unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
-station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Target locks cover fixed
-copies only, use bounded waits, and are never held across socket I/O. Preact tiles, the one uPlot chart,
+station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Snapshot
+locks cover fixed copies and are released before socket I/O. Command reservations retain their mailbox
+lock through bounded receipt delivery. Preact tiles, the one uPlot chart,
 the separate system-fault/open-authority banners, the ordinary/expert configuration projection and
 eligible preferences editor, the owner-password controls, and the dedicated Diagnostics view render in
 the browser; firmware retains
@@ -1578,42 +1614,29 @@ The implemented registry owns variable-length setting values in one fixed byte a
 contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums the product
 profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length. RGB and
 networking are mandatory product services in the maintained composition, while disabling a driver or the
-temporary OLED removes only that optional source graph. Registry capacity still derives from owner
-metadata rather than a hand-maintained product-wide maximum. Schema 5 persists one complete generation
-with explicit record/value lengths and CRC and accepts no prior schema. An incompatible active-development
-record remains untouched and activates reported safe defaults until the owner explicitly reinitializes
-project configuration.
+temporary OLED removes only that optional source graph. The
+[current configuration schema](../firmware/core/enenra_core/include/enenra/core/configuration.h)
+persists one complete generation with explicit record/value lengths and CRC. Incompatible records remain
+untouched. The owner may explicitly reinitialize project configuration.
 
-RGB contributes the live `indicator.brightness_level` enum. System time contributes the live validated
-`system.time_zone` IANA identifier. System location contributes WGS84 latitude/longitude and one bounded
-human label. Weather contributes only runtime enablement and refresh cadence and cross-validates that an
-enabled instance has a complete shared location. Network support contributes exactly one
-coherent station profile through four settings: non-secret SSID, write-only Personal passphrase, hidden
-SSID flag, and an expert structured DHCP/static-IPv4/SNTP value. Component validation enforces the exact
-UTF-8 and cross-field credential rules before application or persistence. Internal station code can
-decode the secret-bearing snapshot into fixed caller-owned storage; presentation/client projection of a
-secret returns only configured/unconfigured state. No credential byte is returned through that boundary.
+Each setting owner validates its complete input, including cross-field rules. Weather uses the shared
+location and validates the selected provider and its credential. Network settings form one coherent
+station profile. The [Web API contract](WEB_API.md#implemented-configuration-representation) owns the
+exact exposed fields and redaction rules. Internal station code can decode secrets into fixed owned storage.
 
 Startup loads and validates one complete generation before enabled output initialization, or applies the
 validated product defaults. An absent record persists defaults as generation one; corrupt, incompatible,
 or unreadable configuration remains a reported storage fault and is not silently overwritten. That
 condition is retained in the independent `SystemHealthSnapshot` even though a usable safe-default
 configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
-update rebuilds and validates the complete snapshot, applies it, persists it, and reapplies the prior
-generation if persistence fails. The ordinary development profile now composes the private ESP-IDF
-station/AP/IP adapter, host-tested coordinator, Web client/HTTP adapter, and volatile history
-with explicitly plaintext project storage. Network defaults remain unconfigured/DHCP and therefore start
-captive access on a clean generation. Owner-password, generic eligible live-configuration, and split
-credential/profile network mutations are enabled; HMAC/eFuse provisioning remains absent.
+update rebuilds, validates and applies a complete snapshot before persistence. The transaction distinguishes
+confirmed rollback, unresolved persistence and failed rollback. The ordinary development profile uses plaintext
+project storage. The clean unconfigured/DHCP default enters captive access.
 
-The generic configuration-mutation adapter accepts only enabled live, non-secret, non-structured settings
-without a separately owned workflow. Its strict parser copies decoded values into one fixed request-owned
-arena and rejects unknown, duplicate, ineligible, malformed, or descriptor-invalid inputs. The HTTP task
-authorizes and reserves one depth-one request, sends the correlated acceptance receipt, and only then
-releases it. The station task converts that fixed batch into borrowed `SettingUpdate` views and invokes
-`ConfigurationService`; the resulting status preserves revision conflict, validation, apply, persistence-
-rollback, and rollback-failure distinctions. A secret-free latest-operation projection lets the bundled
-client correlate a lost acceptance response without retaining the owner password or submitted values.
+The guarded [configuration transaction](WEB_API.md#implemented-configuration-transaction) accepts eligible
+live scalars, the owner-decoded evaluator profile and write-only MQTT password. The HTTP task releases the
+complete typed request after sending its receipt. The station task applies the request and owns its observable
+result.
 
 The display subscriber derives its expected-domain layout when the accepted inventory is first enrolled
 or atomically replaced. Ordinary reboot, driver initialization, recovery, and same-identity re-probe keep
@@ -1621,14 +1644,11 @@ that set stable. Compile-time driver flags bound what the firmware can support; 
 the visible product composition. A newly discovered but unaccepted identity therefore cannot reflow the
 layout, while a missing accepted device remains represented through its model health slot.
 
-The local display remains deliberately narrower than Web. System/diagnostics or a bounded quick panel
-invokes presentation-independent configuration transactions for minimal controls such as brightness/night
-mode and selected local recovery actions. Web exposes the complete enabled registry, including the same
-settings while no external network exists through captive access. Inventory acceptance, maintenance, and
-factory-reset guidance retain their dedicated service ownership; a UI may invoke inventory/maintenance services
-and explain the physical boot-reset procedure but cannot redefine them as ordinary settings or complete factory
-reset remotely. The RGB subscriber uses slow dim-blue breathing only while no complete current model exists and
-does not indicate ordinary publication activity.
+The local display exposes approved Wi-Fi recovery, non-destructive storage retry, and physical factory-reset
+guidance. Web owns configuration editing, inventory decisions and maintenance transactions, including over
+captive access. Display brightness and scheduled night-mode settings remain Web-owned under `UI-024`/`041`, with
+their pending product choices in `Q-UI-006` and `Q-CFG-002`. The RGB subscriber uses the startup sequence in
+`UI-025` and does not indicate ordinary publication activity.
 
 Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded
 diagnostic event ring remain volatile. The project does not periodically checkpoint them to non-volatile
@@ -1653,18 +1673,16 @@ setting owner expands the required fixed storage without editing a common numeri
 unconditional supported-instance
 contribution bounds accepted-inventory and station-device storage even when a formerly accepted driver is
 disabled in the current build; this is what permits a stable unsupported-device placeholder. Initial
-enrollment and future controlled rescan expose all compiled providers. A normal startup with valid
+enrollment and controlled rescan expose all compiled providers. A normal startup with valid
 accepted inventory registers only inventory-relevant compiled provider families.
 
 The following accepted or deferred paths remain outside the currently implemented flow:
 
 - the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
   while explaining the separate physical boot-time factory-reset procedure;
-- the system/diagnostics rendering and control adapter for blocking persistent-storage startup faults;
-- the remaining setting families, restart-required generations, and configuration presentation clients;
+- the remaining setting families and restart-required generations;
 - the final common populated-bus discovery/recovery service;
-- display, touch/input, screen navigation, and rendering;
-- full-scale physical-panel acceptance of the primary local user journeys after display/input selection;
+- full physical-panel acceptance of the implemented local user journeys;
 - RTC propagation from synchronized MCU wall time and future configuration families still blocked by
   their open contracts;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent

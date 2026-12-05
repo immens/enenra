@@ -1,7 +1,6 @@
 #include "enenra/web/inventory_control_api.h"
 
 #include <array>
-#include <limits>
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
@@ -123,25 +122,22 @@ InventoryControlParseStatus parse_inventory_control_request(
 InventoryControlSubmitResult InventoryControlMailbox::submit(
     const InventoryControlCommand command, const std::uint64_t expected_generation,
     const std::uint64_t client_request_id) noexcept {
-  if (client_request_id == 0U || pending_reserved_ || pending_available_ ||
+  if (client_request_id == 0U || pending_.occupied() ||
       snapshot_.state == InventoryControlSubmissionState::queued) {
     return {.status = InventoryControlSubmitStatus::busy, .request_id = snapshot_.request_id};
   }
-  const std::uint64_t request_id =
-      last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
-  last_request_id_ = request_id;
-  pending_ = {.command = command,
-              .request_id = request_id,
-              .expected_generation = expected_generation,
-              .client_request_id = client_request_id};
+  auto& pending = pending_.reserve();
+  const std::uint64_t request_id = pending.request_id;
+  pending = {.command = command,
+             .request_id = request_id,
+             .expected_generation = expected_generation,
+             .client_request_id = client_request_id};
   snapshot_ = {.command = command,
                .state = InventoryControlSubmissionState::queued,
                .status = InventoryControlExecutionStatus::none,
                .request_id = request_id,
                .client_request_id = client_request_id,
                .expected_generation = expected_generation};
-  pending_reserved_ = true;
-  pending_available_ = false;
   return {.status = InventoryControlSubmitStatus::accepted, .request_id = request_id};
 }
 
@@ -175,35 +171,19 @@ InventoryControlExecutionStatus execute_inventory_control_request(
 }
 
 bool InventoryControlMailbox::release_to_station(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != InventoryControlSubmissionState::queued) {
-    return false;
-  }
-  pending_reserved_ = false;
-  pending_available_ = true;
-  return true;
+  return snapshot_.state == InventoryControlSubmissionState::queued && pending_.release(request_id);
 }
 
 bool InventoryControlMailbox::cancel_submission(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != InventoryControlSubmissionState::queued) {
+  if (snapshot_.state != InventoryControlSubmissionState::queued || !pending_.cancel(request_id)) {
     return false;
   }
-  pending_ = {};
   snapshot_ = {};
-  pending_reserved_ = false;
-  pending_available_ = false;
   return true;
 }
 
 bool InventoryControlMailbox::take(InventoryControlSubmissionRequest& output) noexcept {
-  if (!pending_available_) {
-    return false;
-  }
-  output = pending_;
-  pending_ = {};
-  pending_available_ = false;
-  return true;
+  return pending_.take(output);
 }
 
 void InventoryControlMailbox::publish_result(

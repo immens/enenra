@@ -27,6 +27,7 @@ export interface DiagnosticsOverviewResponse {
   station_copied_ms: number | null;
   runtime_copied_ms: number | null;
   assessment: AssessmentDiagnosticsResponse | null;
+  devices: StationDevice[] | null;
   maintenance: MaintenanceDiagnosticsResponse | null;
   network: NetworkDiagnosticsResponse | null;
   mqtt: MqttDiagnosticsResponse | null;
@@ -750,7 +751,7 @@ export interface ConfigurationMutationAcceptedResponse {
 export interface ConfigurationMutationOperationResponse {
   state: 'idle' | 'queued' | 'succeeded' | 'failed';
   status: 'none' | 'applied' | 'revision_conflict' | 'invalid_update' | 'apply_failed' |
-    'persistence_failed_rolled_back' | 'rollback_failed';
+    'persistence_failed_rolled_back' | 'persistence_outcome_unknown' | 'rollback_failed';
   request_id: number;
   client_request_id: number;
   expected_revision: number;

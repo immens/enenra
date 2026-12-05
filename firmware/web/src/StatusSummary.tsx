@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import type { IconName } from 'enenra-icons';
 import { fetchHistory } from './api';
+import { startVisiblePoll } from './visiblePoll';
 import { Icon } from './Icon';
 import { SummarySparkline } from './HistoryChart';
 import { conditionLevelLabel, driverStateLabel, metricLabel, metricStatusLabel,
@@ -84,57 +85,36 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
     metric.id === id && hasCurrentReading(metric))).join(',');
 
   useEffect(() => {
-    let stopped = false;
-    let timer = 0;
-    let controller: AbortController | undefined;
     const firstPoints = new Set(summaryFirstPointIds(trends, readyKey ? readyKey.split(',') : []));
     for (const id of cache.current.keys()) if (!trendIds.includes(id)) cache.current.delete(id);
     setTrends((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => trendIds.includes(id))));
     setFailed((previous) => previous.filter((id) => trendIds.includes(id)));
-    const poll = async () => {
-      if (stopped || document.hidden) return;
-      controller?.abort();
-      const run = new AbortController();
-      controller = run;
+    return startVisiblePoll(async (signal) => {
       for (const id of trendIds) {
-        if (run.signal.aborted || stopped) return;
+        if (signal.aborted) return;
         const previous = cache.current.get(id);
         if (previous && previous.refreshAt > performance.now() && !firstPoints.has(id)) continue;
         try {
-          const update = await fetchHistory(id, summaryTrendBuckets, previous?.etag, run.signal);
-          if (run.signal.aborted || stopped) return;
+          const update = await fetchHistory(id, summaryTrendBuckets, previous?.etag, signal);
+          if (signal.aborted) return;
           if (update.value) setTrends((previous) => ({ ...previous, [id]: update.value! }));
           cache.current.set(id, { etag: update.etag, refreshAt: performance.now() + summaryTrendRefreshMs });
           setFailed((previous) => previous.filter((value) => value !== id));
         } catch {
-          if (run.signal.aborted || stopped) return;
+          if (signal.aborted) return;
           cache.current.set(id, { etag: previous?.etag, refreshAt: performance.now() + summaryTrendRefreshMs });
           setFailed((previous) => [...new Set([...previous, id])]);
         }
         firstPoints.delete(id);
       }
-      if (!stopped && !run.signal.aborted && trendIds.length > 0) {
+      if (trendIds.length > 0) {
         const next = Math.min(...trendIds.map((id) => cache.current.get(id)!.refreshAt));
-        timer = window.setTimeout(poll, Math.max(1, next - performance.now()));
+        return Math.max(1, next - performance.now());
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      if (document.hidden) {
-        controller?.abort();
-        return;
-      }
-      for (const entry of cache.current.values()) entry.refreshAt = 0;
-      void poll();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
-    return () => {
-      stopped = true;
-      controller?.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
+    }, {
+      abortWhenHidden: true,
+      onVisible: () => { for (const entry of cache.current.values()) entry.refreshAt = 0; },
+    }).stop;
   }, [trendIds, readyKey]);
 
   const faults = station.devices.filter((device) => device.state === 'failed' || device.state === 'unavailable' ||

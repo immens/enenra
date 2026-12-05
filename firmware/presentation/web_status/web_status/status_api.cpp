@@ -167,6 +167,20 @@ using JsonWriter = json::Writer;
          append_device_status(writer, health.device_status, now_ms) && writer.append("}");
 }
 
+[[nodiscard]] bool append_devices(JsonWriter& writer, const core::StationSnapshot& snapshot,
+                                  const core::MonotonicTimeMs now_ms) noexcept {
+  if (!writer.append("[")) {
+    return false;
+  }
+  for (std::size_t index = 0U; index < snapshot.devices.size(); ++index) {
+    if ((index != 0U && !writer.append(",")) ||
+        !append_device(writer, snapshot.devices[index], now_ms)) {
+      return false;
+    }
+  }
+  return writer.append("]");
+}
+
 [[nodiscard]] bool append_summary_choice(JsonWriter& writer,
                                          const presentation::SummaryMetricChoice& choice) noexcept {
   return writer.append("{\"metric\":") &&
@@ -388,12 +402,13 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
     if (status != WebStatusApiStatus::ok) {
       return status;
     }
-    for (std::size_t metric_index = 0U; metric_index < bucket.metrics.size(); ++metric_index) {
-      has_samples[metric_index] =
-          has_samples[metric_index] || bucket.metrics[metric_index].has_samples;
+    if (request.maximum_bucket_count != 0U) {
+      for (std::size_t metric_index = 0U; metric_index < bucket.metrics.size(); ++metric_index) {
+        has_samples[metric_index] =
+            has_samples[metric_index] || bucket.metrics[metric_index].has_samples;
+      }
     }
-    if (request.includes_series() &&
-        !((bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
+    if (!((bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
           writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
           writer.unsigned_value(bucket.end_ms) && writer.append(",\"value\":") &&
           append_history_metric(writer, bucket.metrics[request.metric_index]) &&
@@ -469,6 +484,15 @@ bool entity_tag_matches(const std::string_view request_value,
   return !current.view().empty() && request_value == current.view();
 }
 
+WebStatusApiStatus stream_station_devices_json(const core::StationSnapshot& snapshot,
+                                               const core::MonotonicTimeMs now_ms,
+                                               const JsonChunkSink sink) noexcept {
+  JsonWriter writer{sink};
+  return append_devices(writer, snapshot, now_ms) && writer.finish()
+             ? WebStatusApiStatus::ok
+             : WebStatusApiStatus::write_failed;
+}
+
 WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapshot,
                                        const core::MonotonicTimeMs now_ms,
                                        const JsonChunkSink sink) noexcept {
@@ -506,12 +530,8 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.append(",\"action_text\":") &&
                  writer.quoted(core::action_text(snapshot->attention.primary_action)) &&
                  writer.append("},\"summary\":") && append_summary(writer, *snapshot) &&
-                 writer.append(",\"devices\":[");
-  for (std::size_t index = 0U; encoded && index < snapshot->devices.size(); ++index) {
-    encoded = (index == 0U || writer.append(",")) &&
-              append_device(writer, snapshot->devices[index], now_ms);
-  }
-  encoded = encoded && writer.append("],\"metrics\":[");
+                 writer.append(",\"devices\":") && append_devices(writer, *snapshot, now_ms) &&
+                 writer.append(",\"metrics\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {
     encoded =
         (index == 0U || writer.append(",")) &&
@@ -574,14 +594,19 @@ WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
     return WebStatusApiStatus::write_failed;
   }
 
-  std::array<bool, history::kTrendMetricCount> has_samples{};
-  const WebStatusApiStatus bucket_status =
-      stream_history_buckets(writer, reader, snapshot, request, has_samples);
-  if (bucket_status != WebStatusApiStatus::ok) {
-    return bucket_status;
-  }
-  if (request.includes_series() && !writer.append("]}")) {
-    return WebStatusApiStatus::write_failed;
+  auto has_samples = snapshot.has_samples;
+  if (request.includes_series()) {
+    if (request.maximum_bucket_count != 0U) {
+      has_samples = {};
+    }
+    const WebStatusApiStatus bucket_status =
+        stream_history_buckets(writer, reader, snapshot, request, has_samples);
+    if (bucket_status != WebStatusApiStatus::ok) {
+      return bucket_status;
+    }
+    if (!writer.append("]}")) {
+      return WebStatusApiStatus::write_failed;
+    }
   }
   const bool encoded = writer.append(",\"metrics\":[") &&
                        append_history_metric_descriptors(writer, has_samples) &&

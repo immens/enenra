@@ -148,7 +148,6 @@ class MqttTelemetry final {
                                          core::MonotonicTimeMs now_ms) noexcept;
   void service(const core::StationSnapshot* snapshot, bool network_available,
                core::MonotonicTimeMs now_ms, WallTime wall_time) noexcept;
-  [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept;
   [[nodiscard]] const PublisherDiagnostics& diagnostics() const noexcept { return diagnostics_; }
 
  private:

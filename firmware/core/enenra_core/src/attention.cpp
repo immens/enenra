@@ -106,20 +106,6 @@ struct ObservedCondition {
   FactorId factor;
 };
 
-[[nodiscard]] ObservedCondition classify_co2(const float value,
-                                             const IncreasingAttentionBands& bands) noexcept {
-  if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::carbon_dioxide};
-  }
-  if (value <= bands.fair_upper) {
-    return {ConditionLevel::fair, FactorId::carbon_dioxide};
-  }
-  if (value <= bands.poor_upper) {
-    return {ConditionLevel::poor, FactorId::carbon_dioxide};
-  }
-  return {ConditionLevel::very_poor, FactorId::carbon_dioxide};
-}
-
 [[nodiscard]] ObservedCondition classify_increasing(const float value,
                                                     const IncreasingAttentionBands& bands,
                                                     const FactorId factor) noexcept {
@@ -148,34 +134,6 @@ struct ObservedCondition {
     return {ConditionLevel::poor, factor};
   }
   return {ConditionLevel::very_poor, factor};
-}
-
-[[nodiscard]] ObservedCondition classify_pm2_5(const float value,
-                                               const IncreasingAttentionBands& bands) noexcept {
-  if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::pm2_5};
-  }
-  if (value <= bands.fair_upper) {
-    return {ConditionLevel::fair, FactorId::pm2_5};
-  }
-  if (value <= bands.poor_upper) {
-    return {ConditionLevel::poor, FactorId::pm2_5};
-  }
-  return {ConditionLevel::very_poor, FactorId::pm2_5};
-}
-
-[[nodiscard]] ObservedCondition classify_pm10(const float value,
-                                              const IncreasingAttentionBands& bands) noexcept {
-  if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::pm10};
-  }
-  if (value <= bands.fair_upper) {
-    return {ConditionLevel::fair, FactorId::pm10};
-  }
-  if (value <= bands.poor_upper) {
-    return {ConditionLevel::poor, FactorId::pm10};
-  }
-  return {ConditionLevel::very_poor, FactorId::pm10};
 }
 
 [[nodiscard]] ObservedCondition classify_temperature(
@@ -929,21 +887,14 @@ ConditionResult AttentionEvaluator::evaluate_particulate_metric(
 
   const ParticulateWindow::Result window_result =
       window.update(metric, profile_.particulate_window_seconds);
-  const ObservedCondition classified = factor == FactorId::pm2_5
-                                           ? classify_pm2_5(window_result.mean, profile_.pm2_5)
-                                           : classify_pm10(window_result.mean, profile_.pm10);
+  const auto& bands = factor == FactorId::pm2_5 ? profile_.pm2_5 : profile_.pm10;
+  const ObservedCondition classified = classify_increasing(window_result.mean, bands, factor);
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
   if (tracker.has_committed() && is_worse(tracker.committed().level, observed.level)) {
-    recovery_ready = factor == FactorId::pm2_5
-                         ? high_recovery_ready(window_result.mean, observed.level, recovery_margin,
-                                               {.good = profile_.pm2_5.good_upper,
-                                                .fair = profile_.pm2_5.fair_upper,
-                                                .poor = profile_.pm2_5.poor_upper})
-                         : high_recovery_ready(window_result.mean, observed.level, recovery_margin,
-                                               {.good = profile_.pm10.good_upper,
-                                                .fair = profile_.pm10.fair_upper,
-                                                .poor = profile_.pm10.poor_upper});
+    recovery_ready = high_recovery_ready(
+        window_result.mean, observed.level, recovery_margin,
+        {.good = bands.good_upper, .fair = bands.fair_upper, .poor = bands.poor_upper});
   }
   const ClassifiedValue committed = tracker.update(
       observed, recovery_ready, now_ms,
@@ -1038,8 +989,8 @@ ConditionResult AttentionEvaluator::evaluate_co2(const Metric& metric,
     };
   }
 
-  const ObservedCondition classified =
-      classify_co2(metric.value.float32_value, profile_.carbon_dioxide);
+  const ObservedCondition classified = classify_increasing(
+      metric.value.float32_value, profile_.carbon_dioxide, FactorId::carbon_dioxide);
   const ClassifiedValue observed{classified.level, classified.factor};
   const ClassifiedValue committed = co2_tracker_.update(
       observed,

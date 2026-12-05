@@ -200,6 +200,31 @@ without environmental capacity metadata, inventory slots, or registration functi
 - Treat the saturated maximum deadline as far-future and bound any conversion to a narrower scheduler or
   peripheral timeout type before conversion. Do not rely on unsigned wrap as a timer technique.
 
+## Web observation and HTTP ownership
+
+- Reuse `observeOperation` for any browser mutation with a receipt and result route. Submit once,
+  correlate the client ID and the positive station request ID, and define a hard browser-monotonic deadline
+  that covers failures, missing results, and repeated active results. Size it for the station's documented
+  maximum execution time. A timeout is an unconfirmed outcome. Cancel the observer on teardown.
+- Treat a receipt as admission. For commands that persist data or restart the station, establish the
+  outcome from the owning resource after verification or recovery. Keep persistence recovery read-only
+  while the result of a write remains unknown.
+- Reuse `startVisiblePoll` for periodic visible-page reads. Define cadence, backoff, visibility and
+  navigation behavior per resource. Keep the last usable snapshot and accepted cadence on HTTP 304.
+  Leave polling timers and visibility listeners to the scheduler. Guard against overlapping reads and
+  stale completions. Bulk reads and operation observers that share a displayed resource must share
+  its publication order. A superseded response must not be used by the observer for recovery decisions.
+- Keep target HTTP read routes, mutation routes and station publication in their owning units. Read routes
+  take bounded copies and release snapshot locks before sending. Mutations validate and authorize
+  before reserving a command, then use the shared receipt delivery to release or cancel the reservation.
+  Reuse the common bounded intake and typed mutation slot. Keep command execution and domain-specific
+  validation with the station or service owner. Use private adapter interfaces for shared state.
+- Coalesce superseded periodic snapshots. Retain one-shot control states and explicit withdrawals
+  until the adapter acknowledges the bounded copy. Retry while the producer is paused as well as running.
+- For changes to these boundaries, cover busy and terminal results, missing or interrupted responses,
+  repeated active results, and teardown as applicable. Cover hidden/visible transitions and HTTP 304
+  when changing periodic reads. Use Chromium fixtures for browser behavior and host tests for mailbox state.
+
 ## Mechanical checks
 
 | Check | Enforced property |

@@ -5,7 +5,6 @@
 #include <array>
 #include <cstdint>
 #include <deque>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -380,7 +379,6 @@ TEST_CASE("MQTT-001 TIME-002 wait for valid UTC and publish only the latest loca
   CHECK_EQ(platform.start_count, 0U);
   CHECK(platform.publications.empty());
   CHECK_EQ(telemetry.diagnostics().state, mqtt::PublisherState::waiting_for_time);
-  CHECK_EQ(telemetry.next_action_ms(), std::numeric_limits<core::MonotonicTimeMs>::max());
 
   telemetry.service(&snapshot, true, 180'001U, kValidUtc);
   CHECK_EQ(platform.start_count, 1U);

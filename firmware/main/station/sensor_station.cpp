@@ -19,7 +19,6 @@
 #include "enenra/core/evaluator.h"
 #include "enenra/core/inventory.h"
 #include "enenra/core/inventory_diagnostics.h"
-#include "enenra/core/maintenance.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra/core/sensor_driver.h"
 #include "enenra/core/sensor_registry.h"
@@ -59,6 +58,8 @@
 #include "platform/ssd1306_u8g2.h"
 #endif
 #include "station/source_preferences.h"
+#include "station/station_events.h"
+#include "station/station_maintenance.h"
 #include "station/station_profile.h"
 #if CONFIG_ENENRA_DRIVER_BME280_BMP280
 #include "enenra/sensors/bme280_bmp280_registration.h"
@@ -242,20 +243,6 @@ void configure_driver_diagnostic_log_level(const char* const driver_type) noexce
 
 [[nodiscard]] std::uint64_t monotonic_us() noexcept {
   return static_cast<std::uint64_t>(esp_timer_get_time());
-}
-
-// ESP-IDF logging macros expand to nested control flow that inflates this metric.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void record_significant_event(core::SignificantEventRing& ring,
-                              const core::SignificantEvent& event) noexcept {
-  const bool recorded = web::status_server_running()
-                            ? web::append_significant_event(event)
-                            : ring.append(event) == core::SignificantEventRingStatus::ok;
-  if (!recorded) {
-    ESP_LOGE(kStationLogTag, "event=diagnostics.significant_event_append_failed kind=%.*s",
-             static_cast<int>(core::to_string(event.kind).size()),
-             core::to_string(event.kind).data());
-  }
 }
 
 void wait_until(const core::MonotonicTimeMs deadline_ms) noexcept {
@@ -797,121 +784,76 @@ constexpr auto kEvaluatorExternalInputs = std::to_array<core::CapabilityId>({
       [family](const core::InventoryDevice& item) { return item.driver_type.view() == family; });
 }
 
+struct ConfiguredSensorProvider {
+  std::string_view family;
+  core::ProviderRegistryStatus (*register_provider)(core::SensorProviderRegistry&) noexcept;
+  std::span<const core::ProbeEndpoint> endpoints;
+  std::uint8_t discovery_order;
+};
+
+// Registration order is provider precedence at shared physical endpoints, including address 0x46.
+constexpr std::array<ConfiguredSensorProvider, core::kSensorProviderCapacity> kConfiguredProviders{{
+#if CONFIG_ENENRA_DRIVER_SCD4X
+    {"scd4x", sensors::register_scd4x_provider, profile::kScd4xProbeEndpoints, 0U},
+#endif
+#if CONFIG_ENENRA_DRIVER_BMP58X
+    {"bmp58x", sensors::register_bmp58x_provider, profile::kBmp58xProbeEndpoints, 3U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SHT4X
+    {"sht4x", sensors::register_sht4x_provider, profile::kSht4xProbeEndpoints, 2U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SCD30
+    {"scd30", sensors::register_scd30_provider, profile::kScd30ProbeEndpoints, 1U},
+#endif
+#if CONFIG_ENENRA_DRIVER_BME280_BMP280
+    {"bme280_bmp280", sensors::register_bme280_bmp280_provider,
+     profile::kBme280Bmp280ProbeEndpoints, 4U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SGP30
+    {"sgp30", sensors::register_sgp30_provider, profile::kSgp30ProbeEndpoints, 5U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SGP4X
+    {"sgp4x", sensors::register_sgp4x_provider, profile::kSgp4xProbeEndpoints, 6U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SFA4X
+    {"sfa4x", sensors::register_sfa4x_provider, profile::kSfa4xProbeEndpoints, 7U},
+#endif
+#if CONFIG_ENENRA_DRIVER_SPS30
+    {"sps30", sensors::register_sps30_provider, profile::kSps30ProbeEndpoints, 8U},
+#endif
+}};
+static_assert(std::ranges::all_of(kConfiguredProviders, [](const auto& provider) {
+  return provider.register_provider != nullptr;
+}));
+
+constexpr auto kDiscoveryOrder = [] {
+  std::array<const ConfiguredSensorProvider*, kConfiguredProviders.size()> order{};
+  std::ranges::transform(kConfiguredProviders, order.begin(),
+                         [](const auto& provider) { return &provider; });
+  std::ranges::sort(order, {}, [](const auto* provider) { return provider->discovery_order; });
+  return order;
+}();
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool configure_sensor_providers(core::SensorProviderRegistry& registry,
                                               const core::AcceptedInventory* const accepted,
                                               const bool expose_all_compiled) noexcept {
   std::size_t expected_provider_count = 0U;
-#if CONFIG_ENENRA_DRIVER_SCD4X
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "scd4x"))) {
-    const core::ProviderRegistryStatus status = sensors::register_scd4x_provider(registry);
+  for (const auto& provider : kConfiguredProviders) {
+    if (!expose_all_compiled &&
+        (accepted == nullptr || !inventory_contains_family(*accepted, provider.family))) {
+      continue;
+    }
+    const auto status = provider.register_provider(registry);
     if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd4x status=%u",
+      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=%.*s status=%u",
+               static_cast<int>(provider.family.size()), provider.family.data(),
                static_cast<unsigned>(status));
       return false;
     }
     ++expected_provider_count;
   }
-#endif
-#if CONFIG_ENENRA_DRIVER_BMP58X
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "bmp58x"))) {
-    const core::ProviderRegistryStatus status = sensors::register_bmp58x_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=bmp58x status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SHT4X
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "sht4x"))) {
-    const core::ProviderRegistryStatus status = sensors::register_sht4x_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sht4x status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SCD30
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "scd30"))) {
-    const core::ProviderRegistryStatus status = sensors::register_scd30_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=scd30 status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_BME280_BMP280
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "bme280_bmp280"))) {
-    const core::ProviderRegistryStatus status = sensors::register_bme280_bmp280_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag,
-               "event=sensor.registry_registration_failed family=bme280_bmp280 status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP30
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "sgp30"))) {
-    const core::ProviderRegistryStatus status = sensors::register_sgp30_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp30 status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP4X
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "sgp4x"))) {
-    const core::ProviderRegistryStatus status = sensors::register_sgp4x_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sgp4x status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SFA4X
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "sfa4x"))) {
-    const core::ProviderRegistryStatus status = sensors::register_sfa4x_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sfa4x status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SPS30
-  if (expose_all_compiled ||
-      (accepted != nullptr && inventory_contains_family(*accepted, "sps30"))) {
-    const core::ProviderRegistryStatus status = sensors::register_sps30_provider(registry);
-    if (status != core::ProviderRegistryStatus::ok) {
-      ESP_LOGE(kStationLogTag, "event=sensor.registry_registration_failed family=sps30 status=%u",
-               static_cast<unsigned>(status));
-      return false;
-    }
-    ++expected_provider_count;
-  }
-#endif
   if (registry.providers().size() != expected_provider_count) {
     ESP_LOGE(kStationLogTag, "event=sensor.registry_profile_mismatch registered=%u configured=%u",
              static_cast<unsigned>(registry.providers().size()),
@@ -1031,9 +973,9 @@ struct StationRuntime {
   network::StationNetworkConfiguration network_configuration{};
   web::NetworkConfigurationSubmissionRequest network_configuration_request{};
   web::InventoryControlSubmissionRequest inventory_control_request{};
-  web::MaintenanceSubmissionRequest maintenance_request{};
   network::DeviceNetworkNames network_names{};
   weather::WeatherSnapshot weather_snapshot{};
+  std::uint64_t last_published_weather_revision{};
   time::WallClockSnapshot web_time_snapshot{};
   core::MonotonicTimeMs network_next_service_ms{std::numeric_limits<core::MonotonicTimeMs>::max()};
   std::uint32_t last_sntp_event_revision{};
@@ -1043,10 +985,9 @@ struct StationRuntime {
   core::StationLoopDiagnostics station_loop_diagnostics{};
   bool inventory_reconciliation_attempted{};
   bool inventory_diagnostics_available{};
-  core::MaintenanceDiagnosticsSnapshot maintenance_diagnostics{};
-  core::MaintenanceDiagnostic active_maintenance_diagnostic{};
-  bool maintenance_diagnostics_dirty{true};
-  bool maintenance_active{};
+  bool inventory_diagnostics_pending{};
+  bool acquisition_withdrawal_pending{};
+  StationMaintenance maintenance{};
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Waveshare29318Display display{};
 #if CONFIG_ENENRA_DRIVER_VEML7700
@@ -1094,6 +1035,12 @@ void log_inventory_diagnostics_failure(
            static_cast<int>(status_name.size()), status_name.data());
 }
 
+void publish_inventory_snapshot(StationRuntime& runtime) noexcept {
+  const auto* snapshot =
+      runtime.inventory_diagnostics_available ? &runtime.inventory_diagnostics : nullptr;
+  runtime.inventory_diagnostics_pending = !web::publish_inventory_diagnostics(snapshot);
+}
+
 void publish_inventory_diagnostics_current(StationRuntime& runtime,
                                            const core::MonotonicTimeMs now_ms) noexcept {
   const core::SystemControlSnapshot control = runtime.system_control.snapshot();
@@ -1116,11 +1063,9 @@ void publish_inventory_diagnostics_current(StationRuntime& runtime,
       runtime.inventory_diagnostics);
   runtime.inventory_diagnostics_available = status == core::InventoryDiagnosticsBuildStatus::ok;
   if (!runtime.inventory_diagnostics_available) {
-    web::publish_inventory_diagnostics(nullptr);
     log_inventory_diagnostics_failure(status);
-    return;
   }
-  web::publish_inventory_diagnostics(&runtime.inventory_diagnostics);
+  publish_inventory_snapshot(runtime);
 }
 
 void publish_inventory_control_state(StationRuntime& runtime,
@@ -1131,58 +1076,7 @@ void publish_inventory_control_state(StationRuntime& runtime,
   }
   runtime.inventory_diagnostics.captured_ms = now_ms;
   runtime.inventory_diagnostics.control = runtime.system_control.snapshot();
-  web::publish_inventory_diagnostics(&runtime.inventory_diagnostics);
-}
-
-[[nodiscard]] bool same_maintenance_diagnostic(const core::MaintenanceDiagnostic& left,
-                                               const core::MaintenanceDiagnostic& right) noexcept {
-  return left.operation == right.operation && left.state == right.state &&
-         left.last_result.status == right.last_result.status &&
-         left.last_result.context == right.last_result.context &&
-         left.last_result.operation == right.last_result.operation &&
-         left.last_result.detail == right.last_result.detail &&
-         left.requested_ms == right.requested_ms && left.started_ms == right.started_ms &&
-         left.completed_ms == right.completed_ms && left.deadline_ms == right.deadline_ms &&
-         left.available == right.available && left.outcome_uncertain == right.outcome_uncertain;
-}
-
-void publish_maintenance_diagnostics_current(StationRuntime& runtime,
-                                             const core::MonotonicTimeMs now_ms) noexcept {
-  const core::MaintenanceDiagnosticsStatus status = core::build_maintenance_diagnostics(
-      runtime.discovered_drivers.values(), now_ms, runtime.maintenance_diagnostics);
-  runtime.maintenance_diagnostics_dirty = false;
-  if (status != core::MaintenanceDiagnosticsStatus::ok) {
-    web::publish_maintenance_diagnostics(nullptr);
-    const std::string_view status_name = core::to_string(status);
-    ESP_LOGE(kStationLogTag, "event=maintenance.diagnostics_failed status=%.*s",
-             static_cast<int>(status_name.size()), status_name.data());
-    return;
-  }
-  web::publish_maintenance_diagnostics(&runtime.maintenance_diagnostics);
-}
-
-void record_maintenance_event(StationRuntime& runtime, const core::SignificantEventKind kind,
-                              const core::OperationError error,
-                              const core::MonotonicTimeMs now_ms) noexcept {
-  record_significant_event(runtime.significant_events,
-                           {.timestamp_ms = now_ms,
-                            .subject_instance_id = runtime.maintenance_request.instance_id,
-                            .error = error,
-                            .kind = kind,
-                            .maintenance_operation = runtime.maintenance_request.operation});
-}
-
-[[nodiscard]] bool read_active_maintenance_diagnostic(
-    const StationRuntime& runtime, core::MaintenanceDiagnostic& output) noexcept {
-  for (std::size_t index = 0U; index < runtime.driver_count; ++index) {
-    const DriverSlot& slot = runtime.drivers[index];
-    if (slot.driver != nullptr &&
-        slot.driver->identity().instance_id == runtime.maintenance_request.instance_id) {
-      output = slot.driver->diagnostics().maintenance;
-      return true;
-    }
-  }
-  return false;
+  publish_inventory_snapshot(runtime);
 }
 
 void update_configuration_health_after_mutation(
@@ -1197,7 +1091,8 @@ void update_configuration_health_after_mutation(
   } else if (status == web::ConfigurationMutationStatus::rollback_failed) {
     health.status = core::SystemSubsystemStatus::failed;
   } else if (status == web::ConfigurationMutationStatus::apply_failed ||
-             status == web::ConfigurationMutationStatus::persistence_failed_rolled_back) {
+             status == web::ConfigurationMutationStatus::persistence_failed_rolled_back ||
+             status == web::ConfigurationMutationStatus::persistence_outcome_unknown) {
     health.status = core::SystemSubsystemStatus::degraded;
   } else {
     return;
@@ -1208,8 +1103,14 @@ void update_configuration_health_after_mutation(
 // Keep the snapshot return frame separate from the committed configuration decode.
 [[gnu::noinline]] void publish_weather_snapshot(StationRuntime& runtime,
                                                 const core::MonotonicTimeMs now_ms) noexcept {
+  if (!runtime.weather_service.enabled() &&
+      runtime.last_published_weather_revision == runtime.weather_service.revision()) {
+    return;
+  }
   runtime.weather_snapshot = runtime.weather_service.snapshot(now_ms);
-  web::publish_weather(runtime.weather_snapshot);
+  if (web::publish_weather(runtime.weather_snapshot)) {
+    runtime.last_published_weather_revision = runtime.weather_snapshot.revision;
+  }
 }
 
 // Apply weather only after commit so a failed write leaves the active acquisition and cache intact.
@@ -1303,151 +1204,6 @@ void service_inventory_control_request(StationRuntime& runtime,
                 request.expected_generation, static_cast<int>(result.size()), result.data());
   if (status == web::InventoryControlExecutionStatus::accepted) {
     publish_inventory_control_state(runtime, now_ms);
-  }
-}
-
-void log_maintenance_transition(const web::MaintenanceSubmissionRequest& request,
-                                const core::MaintenanceDiagnostic& diagnostic) noexcept {
-  const std::string_view operation = core::to_string(request.operation);
-  const std::string_view state = core::to_string(diagnostic.state);
-  const std::string_view status = core::to_string(diagnostic.last_result.status);
-  const std::string_view context = core::to_string(diagnostic.last_result.context);
-  const std::string_view io_operation = core::to_string(diagnostic.last_result.operation);
-  const esp_log_level_t level =
-      diagnostic.state == core::MaintenanceState::failed ? ESP_LOG_ERROR : ESP_LOG_INFO;
-  ESP_LOG_LEVEL(level, kStationLogTag,
-                "event=maintenance.state_changed request_id=%" PRIu64 " instance=0x%016" PRIX64
-                " operation=%.*s state=%.*s status=%.*s"
-                " context=%.*s io_operation=%.*s detail=0x%08" PRIX32 " requested_ms=%" PRIu64
-                " started_ms=%" PRIu64 " completed_ms=%" PRIu64 " deadline_ms=%" PRIu64
-                " outcome_uncertain=%d",
-                request.request_id, request.instance_id, static_cast<int>(operation.size()),
-                operation.data(), static_cast<int>(state.size()), state.data(),
-                static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
-                context.data(), static_cast<int>(io_operation.size()), io_operation.data(),
-                diagnostic.last_result.detail, diagnostic.requested_ms, diagnostic.started_ms,
-                diagnostic.completed_ms, diagnostic.deadline_ms,
-                diagnostic.outcome_uncertain ? 1 : 0);
-}
-
-[[nodiscard]] core::OperationStatus maintenance_admission_status(
-    StationRuntime& runtime, const web::MaintenanceSubmissionRequest& request,
-    const core::MonotonicTimeMs now_ms) noexcept {
-  if (runtime.maintenance_active) {
-    return core::OperationStatus::busy;
-  }
-  if (runtime.system_control.action() != core::SystemControlAction::none) {
-    return core::OperationStatus::invalid_state;
-  }
-  return core::request_maintenance(runtime.discovered_drivers.values(), request.instance_id,
-                                   request.operation, now_ms, request.parameters);
-}
-
-void publish_maintenance_unavailable(StationRuntime& runtime,
-                                     const web::MaintenanceSubmissionRequest& request,
-                                     const core::OperationStatus status,
-                                     const core::MonotonicTimeMs now_ms) noexcept {
-  web::publish_maintenance_admission(request.request_id, status, now_ms);
-  const core::OperationError error =
-      core::operation_error(status, core::OperationContext::maintenance);
-  record_maintenance_event(runtime, core::SignificantEventKind::maintenance_unavailable, error,
-                           now_ms);
-  const std::string_view operation = core::to_string(request.operation);
-  const std::string_view status_name = core::to_string(status);
-  ESP_LOGW(kStationLogTag,
-           "event=maintenance.request_unavailable request_id=%" PRIu64 " instance=0x%016" PRIX64
-           " operation=%.*s status=%.*s",
-           request.request_id, request.instance_id, static_cast<int>(operation.size()),
-           operation.data(), static_cast<int>(status_name.size()), status_name.data());
-}
-
-void publish_maintenance_accepted(StationRuntime& runtime,
-                                  const web::MaintenanceSubmissionRequest& request,
-                                  const core::MaintenanceDiagnostic& diagnostic,
-                                  const core::MonotonicTimeMs now_ms) noexcept {
-  web::publish_maintenance_admission(request.request_id, core::OperationStatus::pending, now_ms);
-  runtime.maintenance_active = true;
-  runtime.active_maintenance_diagnostic = diagnostic;
-  web::publish_maintenance_progress(request.request_id, diagnostic);
-  record_maintenance_event(runtime, core::SignificantEventKind::maintenance_accepted,
-                           diagnostic.last_result, now_ms);
-  log_maintenance_transition(request, diagnostic);
-}
-
-void service_maintenance_request(StationRuntime& runtime,
-                                 const core::MonotonicTimeMs now_ms) noexcept {
-  web::MaintenanceSubmissionRequest request{};
-  if (!web::take_maintenance_request(request)) {
-    return;
-  }
-  runtime.maintenance_request = request;
-  runtime.maintenance_diagnostics_dirty = true;
-  const core::OperationStatus status = maintenance_admission_status(runtime, request, now_ms);
-  if (status != core::OperationStatus::pending) {
-    publish_maintenance_unavailable(runtime, request, status, now_ms);
-    return;
-  }
-
-  core::MaintenanceDiagnostic diagnostic{};
-  if (!read_active_maintenance_diagnostic(runtime, diagnostic)) {
-    publish_maintenance_unavailable(runtime, request, core::OperationStatus::no_match, now_ms);
-    return;
-  }
-  publish_maintenance_accepted(runtime, request, diagnostic, now_ms);
-}
-
-void service_active_maintenance(StationRuntime& runtime,
-                                const core::MonotonicTimeMs now_ms) noexcept {
-  if (!runtime.maintenance_active) {
-    return;
-  }
-  core::MaintenanceDiagnostic current{};
-  if (!read_active_maintenance_diagnostic(runtime, current)) {
-    current = {
-        .operation = runtime.maintenance_request.operation,
-        .state = core::MaintenanceState::failed,
-        .last_result = core::operation_error(core::OperationStatus::no_match,
-                                             core::OperationContext::maintenance),
-        .requested_ms = runtime.active_maintenance_diagnostic.requested_ms,
-        .completed_ms = now_ms,
-    };
-  }
-  if (same_maintenance_diagnostic(current, runtime.active_maintenance_diagnostic)) {
-    return;
-  }
-  web::publish_maintenance_progress(runtime.maintenance_request.request_id, current);
-  runtime.maintenance_diagnostics_dirty = true;
-
-  core::SignificantEventKind kind = core::SignificantEventKind::none;
-  switch (current.state) {
-    case core::MaintenanceState::accepted:
-      kind = core::SignificantEventKind::maintenance_accepted;
-      break;
-    case core::MaintenanceState::running:
-      kind = core::SignificantEventKind::maintenance_running;
-      break;
-    case core::MaintenanceState::succeeded:
-      kind = core::SignificantEventKind::maintenance_succeeded;
-      break;
-    case core::MaintenanceState::failed:
-      kind = core::SignificantEventKind::maintenance_failed;
-      break;
-    case core::MaintenanceState::unavailable:
-    case core::MaintenanceState::idle:
-      kind = core::SignificantEventKind::maintenance_unavailable;
-      break;
-  }
-  if (current.state != runtime.active_maintenance_diagnostic.state &&
-      kind != core::SignificantEventKind::none) {
-    record_maintenance_event(runtime, kind, current.last_result, now_ms);
-    log_maintenance_transition(runtime.maintenance_request, current);
-  }
-  runtime.active_maintenance_diagnostic = current;
-  if (current.state == core::MaintenanceState::succeeded ||
-      current.state == core::MaintenanceState::failed ||
-      current.state == core::MaintenanceState::unavailable ||
-      current.state == core::MaintenanceState::idle) {
-    runtime.maintenance_active = false;
   }
 }
 
@@ -1552,6 +1308,14 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
                " resulting_revision=%" PRIu64,
                operation.operation_id, operation.resulting_generation);
     } else {
+      if (operation.status ==
+          network::NetworkConfigurationOperationStatus::persistence_outcome_unknown) {
+        update_configuration_health_after_mutation(
+            runtime, web::ConfigurationMutationStatus::persistence_outcome_unknown);
+        if (!web::publish_system_health(runtime.system_health)) {
+          return;
+        }
+      }
       const std::string_view platform_failure = network::to_string(operation.platform_failure);
       ESP_LOGW(kStationLogTag,
                "event=network.configuration_failed operation_id=%" PRIu64
@@ -1848,52 +1612,8 @@ void log_optional_not_identified(const std::string_view family,
 void log_identified(const core::ISensorDriver& driver) noexcept;
 
 [[nodiscard]] bool compiled_family_available(const std::string_view family) noexcept {
-#if CONFIG_ENENRA_DRIVER_BMP58X
-  if (family == "bmp58x") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SCD4X
-  if (family == "scd4x") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SCD30
-  if (family == "scd30") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SHT4X
-  if (family == "sht4x") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_BME280_BMP280
-  if (family == "bme280_bmp280") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP30
-  if (family == "sgp30") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP4X
-  if (family == "sgp4x") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SFA4X
-  if (family == "sfa4x") {
-    return true;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SPS30
-  if (family == "sps30") {
-    return true;
-  }
-#endif
-  return false;
+  return std::ranges::any_of(kConfiguredProviders,
+                             [family](const auto& provider) { return provider.family == family; });
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -1949,52 +1669,11 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 [[nodiscard]] bool discover_compiled_profile(StationRuntime& runtime,
                                              core::SensorProviderRegistry& registry) noexcept {
   registry.clear_claims();
-#if CONFIG_ENENRA_DRIVER_SCD4X
-  if (!discover_optional_family(runtime, registry, "scd4x", profile::kScd4xProbeEndpoints)) {
-    return false;
+  for (const auto* provider : kDiscoveryOrder) {
+    if (!discover_optional_family(runtime, registry, provider->family, provider->endpoints)) {
+      return false;
+    }
   }
-#endif
-#if CONFIG_ENENRA_DRIVER_SCD30
-  if (!discover_optional_family(runtime, registry, "scd30", profile::kScd30ProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SHT4X
-  if (!discover_optional_family(runtime, registry, "sht4x", profile::kSht4xProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_BMP58X
-  if (!discover_optional_family(runtime, registry, "bmp58x", profile::kBmp58xProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_BME280_BMP280
-  if (!discover_optional_family(runtime, registry, "bme280_bmp280",
-                                profile::kBme280Bmp280ProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP30
-  if (!discover_optional_family(runtime, registry, "sgp30", profile::kSgp30ProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SGP4X
-  if (!discover_optional_family(runtime, registry, "sgp4x", profile::kSgp4xProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SFA4X
-  if (!discover_optional_family(runtime, registry, "sfa4x", profile::kSfa4xProbeEndpoints)) {
-    return false;
-  }
-#endif
-#if CONFIG_ENENRA_DRIVER_SPS30
-  if (!discover_optional_family(runtime, registry, "sps30", profile::kSps30ProbeEndpoints)) {
-    return false;
-  }
-#endif
   return true;
 }
 
@@ -2067,9 +1746,7 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.driver_count = 0U;
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
-  web::publish_status(nullptr);
-  web::publish_driver_input_diagnostics(nullptr);
-  web::publish_maintenance_diagnostics(nullptr);
+  runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
   runtime.rgb_output.publish(nullptr, now_ms);
   runtime.display.publish(nullptr, now_ms, nullptr);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -2188,7 +1865,13 @@ void initialize_owner_authorization(StationRuntime& runtime) noexcept {
 
 [[nodiscard]] bool service_system_control(StationRuntime& runtime,
                                           const core::MonotonicTimeMs now_ms) noexcept {
-  if (runtime.maintenance_active &&
+  if (runtime.acquisition_withdrawal_pending) {
+    runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
+  }
+  if (runtime.inventory_diagnostics_pending) {
+    publish_inventory_snapshot(runtime);
+  }
+  if (runtime.maintenance.active() &&
       runtime.system_control.action() != core::SystemControlAction::none) {
     return true;
   }
@@ -2437,9 +2120,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     const core::MaintenanceDiagnostic maintenance_before = slot.driver->diagnostics().maintenance;
     slot.operation = slot.driver->service(now_ms);
     const core::MaintenanceDiagnostic maintenance_after = slot.driver->diagnostics().maintenance;
-    if (!same_maintenance_diagnostic(maintenance_before, maintenance_after)) {
-      runtime.maintenance_diagnostics_dirty = true;
-    }
+    runtime.maintenance.observe_driver_change(maintenance_before, maintenance_after);
     runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
     log_driver_state(runtime.significant_events, slot, now_ms, cycle_id);
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
@@ -3142,7 +2823,7 @@ void run_sensor_station() noexcept {
   finalize_system_health(runtime, station_ready);
   if (station_ready) {
     web::enable_inventory_control();
-    publish_maintenance_diagnostics_current(runtime, monotonic_ms());
+    runtime.maintenance.publish_diagnostics(runtime.discovered_drivers.values(), monotonic_ms());
   }
   if (!station_ready) {
     runtime.bus.shutdown();
@@ -3170,6 +2851,9 @@ void run_sensor_station() noexcept {
       }
       service_configuration_mutation(runtime);
       service_network(runtime, service_ms);
+      if (runtime.inventory_diagnostics_pending) {
+        publish_inventory_snapshot(runtime);
+      }
       publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
       runtime.rgb_output.service(service_ms);
@@ -3189,7 +2873,10 @@ void run_sensor_station() noexcept {
     service_network(runtime, now_ms);
     publish_display_diagnostics(runtime, now_ms);
     service_inventory_control_request(runtime, now_ms);
-    service_maintenance_request(runtime, now_ms);
+    const auto running_drivers = runtime.input_graph.ordered_drivers().first(runtime.driver_count);
+    runtime.maintenance.take_request(runtime.discovered_drivers.values(),
+                                     runtime.system_control.action(), running_drivers,
+                                     runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
 #if CONFIG_ENENRA_OUTPUT_SSD1306
@@ -3200,10 +2887,8 @@ void run_sensor_station() noexcept {
     }
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
-    service_active_maintenance(runtime, now_ms);
-    if (runtime.maintenance_diagnostics_dirty) {
-      publish_maintenance_diagnostics_current(runtime, now_ms);
-    }
+    runtime.maintenance.publish_progress(running_drivers, runtime.significant_events, now_ms);
+    runtime.maintenance.publish_diagnostics(runtime.discovered_drivers.values(), now_ms);
     update_canonical(runtime, now_ms, runtime.cycle_id);
 
     const core::PipelineStatus pipeline_status = evaluate_current_metrics(runtime, now_ms);

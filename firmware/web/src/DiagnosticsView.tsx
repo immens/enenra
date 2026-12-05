@@ -47,7 +47,7 @@ interface DiagnosticsViewProps {
   detailsError?: string;
   onDetailsChange: (open: boolean) => void;
   onDetailsRefresh: () => void;
-  onInventoryRefresh: () => Promise<InventoryDiagnosticsResponse | undefined>;
+  onInventoryRefresh: (signal?: AbortSignal) => Promise<InventoryDiagnosticsResponse | undefined>;
   onMaintenanceRefresh: (signal: AbortSignal) => Promise<MaintenanceDiagnosticsResponse | undefined>;
 }
 
@@ -103,7 +103,6 @@ const uptime = (milliseconds: number) => {
   return `${days}d ${hours}h ${minutes}m`;
 };
 
-const hex = (value: number, width: number) => `0x${value.toString(16).toUpperCase().padStart(width, '0')}`;
 
 const weatherResult = (weather?: WeatherResponse) => {
   if (!weather) return 'unavailable';

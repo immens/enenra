@@ -30,6 +30,7 @@ enum class OwnerCredentialStorageStatus : std::uint8_t {
   not_found,
   capacity_exceeded,
   io_error,
+  write_uncertain,
 };
 
 struct OwnerCredentialStorageReadResult {

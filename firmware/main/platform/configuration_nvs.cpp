@@ -69,6 +69,9 @@ core::ConfigurationStorageResult NvsConfigurationStorage::write(
             .detail = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE)};
   }
   esp_err_t status = nvs_set_blob(handle_, kActiveKey, bytes.data(), bytes.size());
+  if (status == ESP_ERR_NVS_REMOVE_FAILED) {
+    return {.status = core::ConfigurationStorageStatus::write_uncertain, .detail = detail(status)};
+  }
   if (status == ESP_OK) {
     status = nvs_commit(handle_);
   }

@@ -53,6 +53,9 @@ selecting another ordinary feature slice.
 
 ## Source changes
 
+For browser observers and target HTTP routes, follow the
+[observation and ownership checklist](docs/CODING_STANDARD.md#web-observation-and-http-ownership).
+
 Do not copy owner-specific deployment or host-environment values into documentation, fixtures, status, or
 handoffs. Replace real SSIDs, credentials, IP/MAC identities, serial-port paths, host paths, and live
 configuration with typed placeholders or secret-free outcome summaries. Product constants and explicitly

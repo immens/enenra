@@ -1,19 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 
-import { createClientRequestId } from './clientRequestId';
-import { matchesOperation, receiveOperationReceipt, type OperationIdentity } from './operationReceipt';
+import type { OperationIdentity } from './operationReceipt';
+import { useRetainedOperation } from './useRetainedOperation';
 
 export type OperationProgress<T> =
   | { kind: 'idle' | 'submitting' | 'waiting' | 'checking' | 'retrying' | 'unconfirmed' }
   | { kind: 'active' | 'complete'; observation: T }
   | { kind: 'rejected'; reason: unknown };
-
-interface PendingOperation {
-  clientRequestId: number;
-  requestId?: number;
-}
-
-const observationTimeoutMs = 15_000;
 
 export function operationObservationMessage(kind: 'idle' | 'waiting' | 'checking' | 'retrying') {
   switch (kind) {
@@ -24,95 +17,57 @@ export function operationObservationMessage(kind: 'idle' | 'waiting' | 'checking
   }
 }
 
+const idleTimeoutMs = 15_000;
+
 export function useObservedOperation<T extends OperationIdentity>(
   read: (signal: AbortSignal) => Promise<T | undefined>,
   isActive: (observation: T) => boolean,
-  pollIntervalMs: number,
+  intervalMs: number,
+  timeoutMs = idleTimeoutMs,
 ) {
   const [progress, setProgress] = useState<OperationProgress<T>>({ kind: 'idle' });
-  const [pending, setPending] = useState<PendingOperation>();
-  const inFlight = useRef(false);
-  const submitController = useRef<AbortController>();
-  const observer = useRef({ read, isActive });
-  observer.current = { read, isActive };
-
-  useEffect(() => () => {
-    submitController.current?.abort();
-    submitController.current = undefined;
-  }, []);
-
-  useEffect(() => {
-    if (!pending) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer = 0;
-    let lastMatch = performance.now();
-    let requestId = pending.requestId;
-    const poll = async () => {
-      const current = await observer.current.read(signal).catch(() => undefined);
-      if (signal.aborted) return;
-      if (current && matchesOperation(current, pending.clientRequestId, requestId)) {
-        requestId = current.request_id;
-        if (!observer.current.isActive(current)) {
-          setProgress({ kind: 'complete', observation: current });
-          setPending(undefined);
-          inFlight.current = false;
-          return;
-        }
-        lastMatch = performance.now();
-        setProgress({ kind: 'active', observation: current });
-      } else {
-        if (performance.now() - lastMatch >= observationTimeoutMs) {
+  const operation = useRetainedOperation<undefined, T>({
+    read,
+    intervalMs,
+    retryIntervalMs: Math.max(1_000, intervalMs),
+    timeoutMs,
+    idleTimeoutMs,
+    observe: (event) => {
+      switch (event.kind) {
+        case 'matching':
+          if (isActive(event.value)) {
+            setProgress({ kind: 'active', observation: event.value });
+            return;
+          }
+          setProgress({ kind: 'complete', observation: event.value });
+          return 'done';
+        case 'timeout':
           setProgress({ kind: 'unconfirmed' });
-          setPending(undefined);
-          inFlight.current = false;
+          return 'done';
+        case 'interrupted':
+          setProgress((current) => current.kind === 'submitting' ? current : { kind: 'retrying' });
           return;
-        }
-        setProgress({ kind: current ? 'waiting' : 'retrying' });
+        default:
+          setProgress((current) => current.kind === 'submitting' || current.kind === 'checking'
+            ? current : { kind: 'waiting' });
       }
-      timer = window.setTimeout(poll, current ? pollIntervalMs : Math.max(1_000, pollIntervalMs));
-    };
-    void poll();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [pending, pollIntervalMs]);
-
-  const start = async (
-    send: (clientRequestId: number, signal: AbortSignal) => Promise<OperationIdentity>,
-    wasRejected: (reason: unknown) => boolean,
-  ) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    const clientRequestId = createClientRequestId();
-    const controller = new AbortController();
-    submitController.current = controller;
-    setProgress({ kind: 'submitting' });
-    try {
-      const requestId = await receiveOperationReceipt(clientRequestId,
-        (signal) => send(clientRequestId, signal), controller);
-      if (submitController.current !== controller) return;
-      setPending({ clientRequestId, requestId });
-      setProgress({ kind: 'waiting' });
-    } catch (reason) {
-      if (submitController.current !== controller) return;
-      if (wasRejected(reason)) {
-        setProgress({ kind: 'rejected', reason });
-        inFlight.current = false;
-      } else {
-        setPending({ clientRequestId });
-        setProgress({ kind: 'checking' });
-      }
-    } finally {
-      if (submitController.current === controller) submitController.current = undefined;
-    }
-  };
-
+    },
+    submitted: (event) => {
+      if (event.kind === 'rejected') setProgress({ kind: 'rejected', reason: event.reason });
+      else setProgress({ kind: event.kind === 'accepted' ? 'waiting' : 'checking' });
+    },
+  });
   return {
     progress,
-    busy: pending !== undefined || progress.kind === 'submitting',
-    start,
-    reset: () => { if (!inFlight.current) setProgress({ kind: 'idle' }); },
+    busy: operation.busy,
+    start: (
+      send: (clientRequestId: number, signal: AbortSignal) => Promise<OperationIdentity>,
+      wasRejected: (reason: unknown) => boolean,
+    ) => {
+      if (operation.busy) return;
+      setProgress({ kind: 'submitting' });
+      return operation.start(undefined, send, wasRejected);
+    },
+    reset: () => { if (!operation.busy) setProgress({ kind: 'idle' }); },
   };
 }

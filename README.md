@@ -74,7 +74,8 @@ Its host tests live under `firmware/tests/host/drivers/bmp58x/`.
 
 The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
 `firmware/tests/host/drivers/sgp4x/` and included in the target catalogue, with index-based Room-condition
-assessment and tVOC fallback. Physical acceptance remains pending; compilation is not hardware verification.
+assessment and tVOC fallback. SGP41 startup and compensation were verified on the bench. SGP40 hardware
+and sustained SGP41 learning and stability remain unverified.
 
 The [SFA4x driver](firmware/drivers/sfa4x/README.md) is tested under
 `firmware/tests/host/drivers/sfa4x/` and exposes SFA40 formaldehyde as its own measurement. The independent
@@ -186,7 +187,7 @@ firmware/             self-contained ESP-IDF project and its host tests
   core/               mandatory hardware-independent domain contracts and processing
   shared/             narrow reusable infrastructure such as the complementary JSON codec
   services/           mandatory network, time, location, history, authentication, and weather policy
-  presentation/       RGB, temporary OLED, and Web/API projections
+  presentation/       local display, RGB, temporary OLED, MQTT, and Web/API projections
   drivers/            optional sensor families plus driver-only common protocol support
   web/                human-readable Preact/uPlot client and deterministic asset generator
   profiles/           additive Kconfig defaults for maintained variants
@@ -208,19 +209,15 @@ checklist and the deliberately non-combinatorial profile-test strategy.
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the implemented startup/runtime data flow,
 driver-input feedback path, class hierarchy, and static/non-owning ownership map.
 
-The SCD41, SCD30, SHT4x, BME280, SGP30, and SPS30 slices are verified on the AI-S3 sensor bus using SDA GPIO5
-and SCL GPIO6. Product composition in `firmware/main/station` positively identifies all six through static registration seams,
-schedules them with the bounded dependency graph, selects canonical sources by one ordered per-capability product profile, applies
-paced canonical pressure to SCD41 and SCD30, derives absolute humidity from canonical SHT4x temperature/RH
-and applies it to SGP30, evaluates CO2/PM/HCHO/VOC/NOx/comfort, and emits bounded presentation-neutral metrics,
-attention, and device health through one complete current `StationSnapshot`; periodic USB/UART snapshot
-diagnostics consume that same object. Hardware runs confirmed all six devices, their expected warm-up
-paths, and expected SCD30 CO2 selection after its 120-second gate. The station-view composition is host-tested,
-target-built, and observed on the reference hardware. The ordinary profile now retains only WARN/ERROR;
-deliberately selected project tags provide INFO/DEBUG diagnostics in isolated build trees.
-See [`STATUS.md`](STATUS.md) for exact evidence and limits. Accepted-inventory persistence, boot-time
-reconciliation, and the first fixed-capacity persisted runtime setting (`indicator.brightness_level`) are
-implemented; the Web client also exposes the complete currently enabled registry through a secret-redacted
-ordinary/expert Settings view. The separately explained station-network mutation is implemented; atomic
-mutation of the remaining non-disruptive enabled settings, the
-final common I2C contract, and final display/input remain later work.
+The reference sensor bus uses SDA GPIO5 and SCL GPIO6. Product composition positively identifies enabled
+providers and schedules the accepted devices. It selects canonical sources, supplies eligible derived
+and canonical inputs to drivers, and publishes one complete `StationSnapshot` for presentation and
+diagnostics. See [project status](STATUS.md) and [bench evidence](docs/HARDWARE_POC.md) for the actual
+hardware populations and acceptance limits. The ordinary profile compiles WARN/ERROR. Selected project
+tags provide INFO/DEBUG diagnostics in isolated build trees.
+
+Accepted inventory is persisted and reconciled at boot. Web Diagnostics supports explicit rescan and
+proposal decisions. The secret-redacted Web Settings view supports atomic eligible live settings and
+separate station-network credential and IP/time transactions. The primary panel provides a fixed
+Status/System/Network/Devices carousel, local Wi-Fi recovery, and a storage-retry action. The final
+populated-bus contract and complete physical-panel acceptance remain in the delivery plan.

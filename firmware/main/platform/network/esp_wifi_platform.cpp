@@ -21,6 +21,7 @@ namespace enenra::station {
 namespace {
 
 constexpr char kLogTag[] = "network";
+constexpr core::MonotonicTimeMs kSntpFirstReplyTimeoutMs = 60'000U;
 
 [[nodiscard]] network::NetworkPlatformResult failure(const network::NetworkPlatformStatus status,
                                                      const esp_err_t detail) noexcept {
@@ -386,8 +387,15 @@ network::NetworkPlatformResult EspWifiPlatform::connect_station() noexcept {
 
 bool EspWifiPlatform::poll_event(network::NetworkPlatformEvent& event) noexcept {
   captive_dns_responder_.service();
+  const auto now_ms = static_cast<core::MonotonicTimeMs>(esp_timer_get_time()) / 1'000U;
   taskENTER_CRITICAL(&event_lock_);
   if (event_size_ == 0U) {
+    if (sntp_first_reply_deadline_ms_ != 0U && now_ms >= sntp_first_reply_deadline_ms_) {
+      sntp_first_reply_deadline_ms_ = 0U;
+      sntp_state_ = network::SntpSynchronizationState::failed;
+      last_sntp_failure_detail_ = static_cast<std::uint32_t>(ESP_ERR_TIMEOUT);
+      ++sntp_event_revision_;
+    }
     taskEXIT_CRITICAL(&event_lock_);
     return false;
   }
@@ -542,6 +550,7 @@ void EspWifiPlatform::stop_sntp() noexcept {
   taskENTER_CRITICAL(&event_lock_);
   sntp_initialized_ = false;
   sntp_state_ = network::SntpSynchronizationState::inactive;
+  sntp_first_reply_deadline_ms_ = 0U;
   taskEXIT_CRITICAL(&event_lock_);
 }
 
@@ -576,6 +585,15 @@ void EspWifiPlatform::enqueue(network::NetworkPlatformEvent event) noexcept {
   event.station_attempt = station_attempt_.load();
   event.observed_ms = static_cast<core::MonotonicTimeMs>(esp_timer_get_time()) / 1'000U;
   taskENTER_CRITICAL(&event_lock_);
+  if (event.id == network::NetworkPlatformEventId::station_usable_ip &&
+      sntp_state_ == network::SntpSynchronizationState::synchronizing &&
+      sntp_first_reply_deadline_ms_ == 0U) {
+    sntp_first_reply_deadline_ms_ =
+        core::monotonic_deadline_after(event.observed_ms, kSntpFirstReplyTimeoutMs);
+  } else if (event.id == network::NetworkPlatformEventId::station_ip_lost ||
+             event.id == network::NetworkPlatformEventId::station_disconnected) {
+    sntp_first_reply_deadline_ms_ = 0U;
+  }
   if (event_size_ == events_.size()) {
     if (dropped_event_count_ != std::numeric_limits<std::uint32_t>::max()) {
       ++dropped_event_count_;
@@ -694,6 +712,7 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
   } else if (event_base == NETIF_SNTP_EVENT && event_id == NETIF_SNTP_TIME_SYNC) {
     const auto& synchronized = *static_cast<esp_netif_sntp_time_sync_t*>(event_data);
     taskENTER_CRITICAL(&self.event_lock_);
+    self.sntp_first_reply_deadline_ms_ = 0U;
     self.sntp_state_ = network::SntpSynchronizationState::synchronized;
     self.last_sntp_success_unix_seconds_ = synchronized.tv.tv_sec;
     self.last_sntp_failure_detail_ = 0U;

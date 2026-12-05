@@ -134,23 +134,6 @@ void MqttTelemetry::wait_for_prerequisite(const bool network_available,
       network_available ? PublisherState::waiting_for_time : PublisherState::waiting_for_network;
 }
 
-core::MonotonicTimeMs MqttTelemetry::next_action_ms() const noexcept {
-  if (!configuration_applied_ || !configuration_.enabled ||
-      diagnostics_.state == PublisherState::waiting_for_time) {
-    return kNoDeadline;
-  }
-  if (!started_) {
-    return retry_ms_;
-  }
-  if (publication_pending_) {
-    return kNoDeadline;
-  }
-  if (diagnostics_.session_usable && (online_pending_ || immediate_publish_)) {
-    return 0U;
-  }
-  return std::min(next_publish_ms_, transition_publish_ms_);
-}
-
 MqttTelemetry::MaterialState MqttTelemetry::material_state(
     const core::StationSnapshot& snapshot) noexcept {
   MaterialState result{};

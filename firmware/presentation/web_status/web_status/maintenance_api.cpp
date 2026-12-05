@@ -1,7 +1,6 @@
 #include "enenra/web/maintenance_api.h"
 
 #include <array>
-#include <limits>
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
@@ -323,17 +322,16 @@ MaintenanceSubmitResult MaintenanceMailbox::submit(
                       snapshot_.state == MaintenanceSubmissionState::running;
   if (instance_id == 0U || operation == core::MaintenanceOperation::none ||
       operation == core::MaintenanceOperation::count || client_request_id == 0U ||
-      pending_reserved_ || pending_available_ || active) {
+      pending_.occupied() || active) {
     return {.status = MaintenanceSubmitStatus::busy, .request_id = snapshot_.request_id};
   }
-  const std::uint64_t request_id =
-      last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
-  last_request_id_ = request_id;
-  pending_ = {.request_id = request_id,
-              .client_request_id = client_request_id,
-              .instance_id = instance_id,
-              .operation = operation,
-              .parameters = parameters};
+  auto& pending = pending_.reserve();
+  const std::uint64_t request_id = pending.request_id;
+  pending = {.request_id = request_id,
+             .client_request_id = client_request_id,
+             .instance_id = instance_id,
+             .operation = operation,
+             .parameters = parameters};
   snapshot_ = {.state = MaintenanceSubmissionState::queued,
                .result = core::operation_error(core::OperationStatus::pending,
                                                core::OperationContext::maintenance),
@@ -341,40 +339,23 @@ MaintenanceSubmitResult MaintenanceMailbox::submit(
                .client_request_id = client_request_id,
                .instance_id = instance_id,
                .operation = operation};
-  pending_reserved_ = true;
-  pending_available_ = false;
   return {.status = MaintenanceSubmitStatus::accepted, .request_id = request_id};
 }
 
 bool MaintenanceMailbox::release_to_station(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || pending_available_ || request_id != pending_.request_id ||
-      snapshot_.state != MaintenanceSubmissionState::queued) {
-    return false;
-  }
-  pending_reserved_ = false;
-  pending_available_ = true;
-  return true;
+  return snapshot_.state == MaintenanceSubmissionState::queued && pending_.release(request_id);
 }
 
 bool MaintenanceMailbox::cancel_submission(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || pending_available_ || request_id != pending_.request_id ||
-      snapshot_.state != MaintenanceSubmissionState::queued) {
+  if (snapshot_.state != MaintenanceSubmissionState::queued || !pending_.cancel(request_id)) {
     return false;
   }
-  pending_ = {};
   snapshot_ = {};
-  pending_reserved_ = false;
   return true;
 }
 
 bool MaintenanceMailbox::take(MaintenanceSubmissionRequest& output) noexcept {
-  if (!pending_available_) {
-    return false;
-  }
-  output = pending_;
-  pending_ = {};
-  pending_available_ = false;
-  return true;
+  return pending_.take(output);
 }
 
 void MaintenanceMailbox::publish_admission(const std::uint64_t request_id,

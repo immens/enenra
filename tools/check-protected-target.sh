@@ -45,53 +45,6 @@ case "${mode}" in
         ;;
 esac
 
-compute_profile_fingerprint() {
-    local file
-    local idf_version
-    local -a inputs=(
-        "${firmware_root}/CMakeLists.txt"
-        "${firmware_root}/dependencies.lock"
-        "${firmware_root}/partitions.csv"
-        "${firmware_root}/sdkconfig.defaults"
-        "${firmware_root}/sdkconfig.ordinary.defaults"
-        "${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
-        "${firmware_root}/main/platform/project_nvs_partition.cpp"
-        "${firmware_root}/main/platform/diagnostics/platform_diagnostics.cpp"
-        "${project_root}/tools/check-protected-target.sh"
-        "${project_root}/tools/idf.sh"
-    )
-
-    while IFS= read -r file; do
-        inputs+=("${file}")
-    done < <(
-        find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
-            "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
-            "${firmware_root}/profiles" -type f \
-            \( -name 'CMakeLists.txt' -o -name 'Kconfig*' -o -name '*.cmake' \
-            -o -name '*.sdkconfig.defaults' \) -print | sort
-    )
-
-    idf_version="$("${project_root}/tools/idf.sh" --version)"
-    python3 - "${project_root}" "${idf_version}" "${inputs[@]}" <<'PY'
-import hashlib
-from pathlib import Path
-import sys
-
-project_root = Path(sys.argv[1])
-idf_version = sys.argv[2]
-inputs = (Path(value) for value in sys.argv[3:])
-manifest = hashlib.sha256()
-manifest.update(b"idf-version\n")
-manifest.update(idf_version.encode("utf-8"))
-manifest.update(b"\nprotected-profile-inputs\n")
-for path in inputs:
-    relative = path.relative_to(project_root).as_posix()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    manifest.update(f"{relative} {digest}\n".encode("utf-8"))
-print(manifest.hexdigest())
-PY
-}
-
 profile_cache_valid() {
     local recorded_fingerprint
     local required
@@ -110,7 +63,11 @@ profile_cache_valid() {
     done
 }
 
-readonly profile_fingerprint="$(compute_profile_fingerprint)"
+profile_fingerprint="$(python3 "${project_root}/tools/profile-fingerprint.py" \
+    firmware/main/platform/project_nvs_partition.cpp \
+    firmware/main/platform/diagnostics/platform_diagnostics.cpp \
+    tools/check-protected-target.sh)"
+readonly profile_fingerprint
 refresh_profile=true
 if [[ "${mode}" == auto ]] && profile_cache_valid; then
     refresh_profile=false

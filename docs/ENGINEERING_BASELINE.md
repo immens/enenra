@@ -111,6 +111,7 @@ materially easier to review.
   set of tags, or all project-owned tags; unselected owners and ESP-IDF subsystems retain WARN, and
   INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints
   Kconfig, CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
+  The driver/OLED and protected-storage checks share dependency lock and component manifest inputs.
   An unchanged fingerprint reuses the validated inverse driver/OLED evidence without invoking either extra build; a
   changed fingerprint incrementally rebuilds both profiles and refreshes attribution. Ordinary `check.sh full` keeps
   its primary target incremental. Explicit `check.sh full --clean` exercises every maintained build from a clean state,
@@ -505,9 +506,9 @@ measured decision, hash/license review, and the full repository gate.
   client are one compatibility unit and unsupported external clients create no maintenance obligation.
 - Shared presentation tokens now live in `firmware/presentation/design_tokens/tokens.json`; its adjacent guide
   documents the flat format, generation and consumer boundaries. A Python-standard-library build-time emitter
-  produces current Web CSS, a future Daisy theme and standalone RGB888 C++ constants. Vite and target CMake
-  include generation/dependencies; the Web chart resolves the same generated CSS colors. No theme runtime,
-  library dependency, RGB drive change or final display layout is introduced.
+  produces Web CSS, the local DaisyUI theme values, and standalone RGB888 C++ constants. Vite and
+  target CMake include generation dependencies. The Web chart resolves the generated CSS colors and
+  the display projection consumes RGB888 constants. RGB drive policy is independent of panel tokens.
 - The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. Exact build-time
   Tailwind CSS/`@tailwindcss/vite` 4.3.3 and DaisyUI 5.7.28 pins add no browser runtime. Tailwind scans only
   `firmware/web/src`; DaisyUI disables built-in themes, uses the visible `d-` prefix, and emits only the families
@@ -519,6 +520,8 @@ measured decision, hash/license review, and the full repository gate.
   validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
   of resetting their TCP sockets on visibility changes; a ten-second complete-read deadline aborts a hung
   header/body receive and allows recovery (`DEC-182`).
+  Changes to the browser or target HTTP lifecycle follow the
+  [shared observation and ownership checklist](CODING_STANDARD.md#web-observation-and-http-ownership).
   On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
   task. The visible Status page waits for a current model and loads the compact history catalogue.
   The 24-hour disclosure loads one selected series, refreshes it at five-minute intervals, and cancels
@@ -530,9 +533,9 @@ measured decision, hash/license review, and the full repository gate.
   one bucket copy and configuration holds one fixed snapshot copy, releasing their mutexes before
   HTTP sends. ESP-IDF's synchronous server is bounded to 35 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
-  remains below a 32 KiB compile-time bound including the 896-byte password and 6,400-byte station-network
-  zeroized body scratches. Current
-  image and generated-asset evidence is recorded in `STATUS.md` rather than duplicated here;
+  fits a 28 KiB compile-time bound for `TargetState` and the single scrubbed mutation body. Endpoint
+  limits remain independent and size that buffer through their maximum. Current image and generated-asset
+  evidence is recorded in `STATUS.md`;
   final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
 - The first network implementation slices are project-owned, host-testable value/policy and
   configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
@@ -553,8 +556,9 @@ measured decision, hash/license review, and the full repository gate.
   The target adapter now also owns fixed captive-URI and SNTP-name storage, advertises its AP address as
   DNS, and services bounded wildcard IPv4 DNS plus an unknown-HTTP redirect while captive access is
   active. It deliberately does not advertise the HTTP root through DHCP option 114 because that option
-  identifies an authenticated HTTPS CAPPORT API, which Enenra does not provide. The adapter pins official
-  `espressif/mdns` 1.11.3. The managed mDNS responder retains its default 4,096-byte
+  identifies an authenticated HTTPS CAPPORT API, which Enenra does not provide. The official
+  `espressif/mdns` pin is recorded in [the component lock](../firmware/dependencies.lock). The managed
+  mDNS responder retains its default 4,096-byte
   internal task stack and SDK-owned heap; ESP-IDF SNTP owns its small service allocation without a project
   wait semaphore. These costs are part of the mandatory product graph. Ordinary
   development composition requires local captive-passphrase presentation but is independent from the
@@ -567,7 +571,7 @@ measured decision, hash/license review, and the full repository gate.
   replacing the existing captive/LAN and persistence graph. The maintained implementation therefore reuses
   pinned ESP-IDF `esp_wifi`/`esp_netif` below `INetworkPlatform` and owns only the fixed-state operation that
   joins usable-IP trial completion to one atomic project configuration commit.
-- The station-network HTTP assessment reuses pinned ESP-IDF v6.0.2 `esp_http_server`, the existing
+- The station-network HTTP implementation reuses the pinned SDK's `esp_http_server`, the existing
   mutation guards/owner authorization, and a target-private static mutex around one depth-one mailbox.
   `xQueueCreateStatic()` was reviewed but would add a second queue object without improving the required
   latest-state handoff; no FreeRTOS type enters the public contract. Official `espressif/json_parser`

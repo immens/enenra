@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, submitConfiguration } from './configurationTransaction';
+import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -52,6 +52,7 @@ export function MqttSettingsForm({
   const [clearPassword, setClearPassword] = useState(false);
   const [ownerPassword, setOwnerPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitConfiguration = useConfigurationTransaction();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
 
@@ -97,11 +98,13 @@ export function MqttSettingsForm({
     setBusy(true);
     setMessage('Submitting one atomic MQTT settings change…');
     setFailure(undefined);
-    const { operation, failure: submissionFailure } = await submitConfiguration({
+    const result = await submitConfiguration({
       expected_revision: configuration.revision,
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
     }, 'Accepted. Applying and saving MQTT settings…', setMessage);
+    if (!result) return;
+    const { operation, failure: submissionFailure } = result;
     setOwnerPassword('');
     setNewPassword('');
     setBusy(false);

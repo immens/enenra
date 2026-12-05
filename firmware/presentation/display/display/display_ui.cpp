@@ -256,7 +256,23 @@ void DisplayUi::update_bootstrap(const DisplayBootstrapView& view) noexcept {
 }
 
 void DisplayUi::service() noexcept {
-  if (diagnostics_active() && lv_display_get_inactive_time(display_) >= 60'000U) {
+  if (!diagnostics_active()) {
+    return;
+  }
+  if (diagnostics_.idle_return_blocked()) {
+    lv_display_trigger_activity(display_);
+    return;
+  }
+  for (auto* input = lv_indev_get_next(nullptr); input != nullptr;
+       input = lv_indev_get_next(input)) {
+    if (lv_indev_get_display(input) == display_ &&
+        lv_indev_get_type(input) == LV_INDEV_TYPE_POINTER &&
+        lv_indev_get_state(input) == LV_INDEV_STATE_PRESSED) {
+      lv_display_trigger_activity(display_);
+      return;
+    }
+  }
+  if (lv_display_get_inactive_time(display_) >= 60'000U) {
     show_page(DisplayPage::status);
   }
 }
@@ -320,6 +336,7 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
       }
       lines[line].chart = chart;
       make_plain(chart);
+      set_hidden(chart, true);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
       lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -361,10 +378,24 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
   if (screen_ == nullptr) {
     return;
   }
-  view_ = view;
   if (diagnostics_active()) {
+    view_ = view;
     return;
   }
+  for (std::size_t index = 0U; index < metric_objects_.size(); ++index) {
+    auto& objects = metric_objects_[index];
+    if (objects.chart == nullptr) {
+      continue;
+    }
+    const auto& trend = view.trend_series[index];
+    if (!view.metric_lines[index].visible || !trend.visible) {
+      set_hidden(objects.chart, true);
+    } else if (lv_obj_has_flag(objects.chart, LV_OBJ_FLAG_HIDDEN) ||
+               trend != view_.trend_series[index]) {
+      update_trend(objects, trend);
+    }
+  }
+  view_ = view;
   lv_label_set_text_static(overall_, view_.overall.data());
   lv_label_set_text_static(factor_, view_.factor.data());
   lv_label_set_text_static(action_, view_.action.data());
@@ -415,19 +446,13 @@ void DisplayUi::update_card(const std::size_t index) noexcept {
   lv_obj_set_style_border_color(objects.panel, card_color, LV_PART_MAIN);
   lv_obj_set_style_border_width(objects.panel, card.attention ? 2 : 1, LV_PART_MAIN);
   const auto trends = view_.trends_for(card.group);
-  update_card_metrics(metric_objects(card.group), view_.metrics_for(card.group), trends);
+  update_card_metrics(metric_objects(card.group), view_.metrics_for(card.group));
   set_hidden(objects.trend_period, std::none_of(trends.begin(), trends.end(),
                                                 [](const auto& trend) { return trend.visible; }));
 }
 
 void DisplayUi::update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept {
-  if (objects.chart == nullptr) {
-    return;
-  }
-  set_hidden(objects.chart, !trend.visible);
-  if (!trend.visible) {
-    return;
-  }
+  set_hidden(objects.chart, false);
   lv_chart_set_series_color(objects.chart, objects.series, tone_color(trend.tone));
   lv_obj_set_style_line_dash_width(objects.chart, trend.accuracy_limited ? 3 : 0, LV_PART_ITEMS);
   lv_obj_set_style_line_dash_gap(objects.chart, trend.accuracy_limited ? 3 : 0, LV_PART_ITEMS);
@@ -439,8 +464,7 @@ void DisplayUi::update_trend(MetricObjects& objects, const DisplayTrendSeries& t
 }
 
 void DisplayUi::update_card_metrics(const std::span<MetricObjects> metric_objects,
-                                    const std::span<const DisplayMetricLine> metrics,
-                                    const std::span<const DisplayTrendSeries> trends) noexcept {
+                                    const std::span<const DisplayMetricLine> metrics) noexcept {
   std::size_t visible_metric_count{};
   for (const DisplayMetricLine& metric : metrics) {
     visible_metric_count += metric.visible ? 1U : 0U;
@@ -452,7 +476,6 @@ void DisplayUi::update_card_metrics(const std::span<MetricObjects> metric_object
         metric_objects[line], metric,
         {.visible_count = visible_metric_count, .visible_index = visible_metric_index});
     if (metric.visible) {
-      update_trend(metric_objects[line], trends[line]);
       ++visible_metric_index;
     }
   }
@@ -466,7 +489,6 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
     set_hidden(object, !metric.visible);
   }
   if (!metric.visible) {
-    set_hidden(objects.chart, true);
     return;
   }
   lv_label_set_text_static(objects.label, metric.label.data());

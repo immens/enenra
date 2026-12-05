@@ -1,7 +1,6 @@
 #include "enenra/web/manual_time_api.h"
 
 #include <array>
-#include <limits>
 #include <string_view>
 
 #include "enenra/auth/owner_auth.h"
@@ -122,54 +121,38 @@ ManualTimeSubmitResult ManualTimeMailbox::submit(const std::int64_t utc_unix_sec
   const bool active = snapshot_.state == ManualTimeSubmissionState::queued ||
                       snapshot_.state == ManualTimeSubmissionState::running;
   if (client_request_id == 0U || utc_unix_seconds < time::kMinimumManualUtcUnixSeconds ||
-      utc_unix_seconds > time::kMaximumManualUtcUnixSeconds || pending_reserved_ ||
-      pending_available_ || active) {
+      utc_unix_seconds > time::kMaximumManualUtcUnixSeconds || pending_.occupied() || active) {
     return {.status = ManualTimeSubmitStatus::busy, .request_id = snapshot_.request_id};
   }
-  const std::uint64_t request_id =
-      last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
-  last_request_id_ = request_id;
-  pending_ = {.request_id = request_id,
-              .client_request_id = client_request_id,
-              .utc_unix_seconds = utc_unix_seconds};
+  auto& pending = pending_.reserve();
+  const std::uint64_t request_id = pending.request_id;
+  pending = {.request_id = request_id,
+             .client_request_id = client_request_id,
+             .utc_unix_seconds = utc_unix_seconds};
   snapshot_ = {.state = ManualTimeSubmissionState::queued,
                .request_id = request_id,
                .client_request_id = client_request_id,
                .requested_utc_unix_seconds = utc_unix_seconds};
-  pending_reserved_ = true;
-  pending_available_ = false;
   return {.status = ManualTimeSubmitStatus::accepted, .request_id = request_id};
 }
 
 bool ManualTimeMailbox::release_to_station(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || pending_available_ || request_id != pending_.request_id ||
-      snapshot_.state != ManualTimeSubmissionState::queued) {
-    return false;
-  }
-  pending_reserved_ = false;
-  pending_available_ = true;
-  return true;
+  return snapshot_.state == ManualTimeSubmissionState::queued && pending_.release(request_id);
 }
 
 bool ManualTimeMailbox::cancel_submission(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || pending_available_ || request_id != pending_.request_id ||
-      snapshot_.state != ManualTimeSubmissionState::queued) {
+  if (snapshot_.state != ManualTimeSubmissionState::queued || !pending_.cancel(request_id)) {
     return false;
   }
-  pending_ = {};
   snapshot_ = {};
-  pending_reserved_ = false;
   return true;
 }
 
 bool ManualTimeMailbox::take(ManualTimeSubmissionRequest& output,
                              const core::MonotonicTimeMs now_ms) noexcept {
-  if (!pending_available_) {
+  if (!pending_.take(output)) {
     return false;
   }
-  output = pending_;
-  pending_ = {};
-  pending_available_ = false;
   snapshot_.state = ManualTimeSubmissionState::running;
   snapshot_.started_ms = now_ms;
   return true;

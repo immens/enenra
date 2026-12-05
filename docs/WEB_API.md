@@ -63,18 +63,21 @@ station request identifier. A missing or invalid receipt is reconciled with the 
 client identifier and by station identifier when known. This path submits each command only once. The
 ordinary configuration observer uses a 12-second monotonic window, so a change to the browser's system
 clock cannot extend or shorten it. Network and inventory retain their reconnect and restart recovery.
+The Web client shares observation and correlation across these routes. Route-specific recovery
+determines what an observer that disappears after acceptance means.
+Leaving a command's view cancels browser observation. An admitted command remains owned by the station.
 
 ## Read routes
 
 | Route | State | Source and purpose |
 |---|---|---|
-| `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Its entity tag is exactly `"station-<generation>"`. |
+| `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Echo its opaque boot-scoped entity tag in `If-None-Match`. |
 | `GET /api/diagnostics/assessment` | Implemented | Public secret-free Room-condition domain results from the latest complete `StationModel` (`DIAG-021`). Uses `Cache-Control: no-store` and no entity tag. |
 | `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Echo the opaque quoted entity tag in `If-None-Match`. It validates the boot, history revision, projection and clock anchor, including the zone. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
-| `GET /api/diagnostics/overview` | Implemented | Public secret-free composite of assessment, maintenance, network, MQTT, light and time. Independently unavailable sections are JSON `null`. It uses `Cache-Control: no-store`. |
+| `GET /api/diagnostics/overview` | Implemented | Public secret-free composite of assessment, sensor devices, maintenance, network, MQTT, light and time. Independently unavailable sections are JSON `null`. It uses `Cache-Control: no-store`. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
 | `GET /api/diagnostics/light` | Implemented | Public bounded VEML7700 local-system state, identity, retained raw/lux sample and age, saturation, current error, and boot-lifetime failure evidence. It uses `Cache-Control: no-store`, has no entity tag, and is separate from environmental inventory and metrics. |
 | `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
@@ -96,9 +99,9 @@ because the owning service contracts, not the Web client, define their operation
 
 ### Diagnostics overview
 
-The overview embeds the existing read-only JSON shapes as `assessment`, `maintenance`, `network`,
+The overview embeds the existing read-only JSON shapes as `assessment`, `devices`, `maintenance`, `network`,
 `mqtt`, `light`, and `time`. `station_copied_ms` and `runtime_copied_ms` identify when the two source
-groups were copied on the current boot. A missing group stamp is `null`. Assessment and maintenance
+groups were copied on the current boot. A missing group stamp is `null`. Assessment, device rows and maintenance
 share the station copy, and maintenance also reads its separate submission observer. Network, MQTT,
 light and time share one runtime copy. The stamps describe the Web copy boundaries. The timestamps
 inside each section still describe its own measurements and operations. Startup states are preserved.
@@ -186,6 +189,9 @@ After discovery completes, a changed complete set is labelled `rescan_proposal` 
 until the owning inventory service accepts it. The HTTP task copies the self-contained profile-sized value under
 the existing short station mutex and neither re-runs reconciliation nor calls discovery, storage, or
 `SystemControl`. This read route cannot start, accept, reject, or persist a rescan.
+The station retries the latest inventory snapshot if the bounded copy misses its lock deadline, including
+while acquisition waits for the owner's decision. A late bulk read cannot overwrite a more recent inventory
+read published by the browser's rescan observer.
 
 ## Implemented current-station representation
 
@@ -424,7 +430,7 @@ The browser reads this route when Detailed diagnostics opens and when the user s
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
 
-## Implemented MQTT diagnostics representation
+## Implemented ambient-light diagnostics representation
 
 `GET /api/diagnostics/light` is a public, no-store, bounded local-system observation (`LIGHT-004`/`005`).
 It returns `model`, `state` (`disabled|initializing|operational|unavailable`), `identified`, numeric
@@ -437,6 +443,8 @@ reboot. The disabled build returns disabled/no sample, not a missing-inventory a
 does not trigger I2C. The live Diagnostics overview includes this snapshot. No credentials,
 history, control, or persistence is exposed.
 
+## Implemented MQTT diagnostics representation
+
 `GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
 `last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and
 publication-failure counters. A disconnection is counted once when an established usable session becomes
@@ -446,7 +454,8 @@ unusable, whether ESP-IDF reports `ERROR`, `DISCONNECTED`, or both for the same 
 An asynchronous retry handoff does not clear an observed failure. An unexpected disconnection is
 `fault` with `unavailable` unless a more specific error was already recorded. Error evidence remains
 through the retry delay and connection attempt, and clears on a confirmed connected session or successful
-publication. The Web page explicitly identifies an unusable failed session as a broker-connection outage
+local send. On the target, `last_publication` advances after the worker's direct QoS-0 send succeeds.
+QoS 0 has no broker acknowledgment. The Web page identifies an unusable failed session as a broker-connection outage
 with automatic retry; zero publication failures does not mean that the broker is connected.
 
 The response deliberately omits broker host/port, username, password, device identity, and topics. It is
@@ -489,6 +498,10 @@ current zone and fetches the catalogue when the user selects Load time zones. It
 for the lifetime of the app. A failed read leaves the current zone visible and offers another load.
 Settings also offers an explicit retry for configuration and wall-clock read failures. Leaving Settings
 aborts an in-flight page read, including the catalogue.
+
+If SNTP has no initial synchronization after 60 seconds with usable station IP, the network and
+time projections report a timeout. The SDK keeps retrying, and a later synchronization clears the
+failure. The shared clock retains any already-valid UTC source.
 
 ### Manual wall-clock synchronization
 
@@ -535,9 +548,9 @@ already-consumed network snapshot cannot replay over a manual success.
 Settings displays the shared time in the configured IANA zone and offers only “Synchronize from this browser”. It
 captures browser UTC at activation, contains no free-form calendar editor, clears the password draft after
 submission, and uses the same receipt and observer lifecycle as maintenance. It waits up to three
-seconds for the receipt before starting its observer polls at 2 Hz. It correlates the client identifier
-and the station identifier when known. A terminal observation ends polling. After 15 seconds without
-a matching record, the next completed read checks the bound, reports the result as unknown, and refreshes
+seconds for the receipt while observing the result at 2 Hz. It correlates the client identifier and the
+station identifier when known. A terminal observation ends polling. After 15 seconds of monotonic
+observation, including repeated active results, the browser reports an unknown outcome and refreshes
 the time view. Invalid input returns `400 invalid_request`; failed/missing authorization returns
 `401 authentication_failed`; throttling returns `429 too_many_requests`; an active operation returns
 `409 operation_in_progress`; bounded service failures return `503 temporarily_unavailable`; oversized input returns
@@ -545,8 +558,11 @@ the time view. Invalid input returns `400 invalid_request`; failed/missing autho
 
 ## Current-state polling
 
-The browser polls `GET /api/station` on visible Status and Diagnostics no more often than once per
-second. Opening Settings suspends this poll without aborting an accepted read. It sends the previous
+The shared visible polling scheduler owns timers, visibility wakeups and read cancellation. Each resource
+sets its own cadence and retry delay. A 304 preserves the last accepted snapshot and its scheduling state.
+
+The browser polls `GET /api/station` on visible Status no more often than once per second.
+Leaving Status suspends this poll and lets an accepted read finish. It sends the previous
 entity tag and accepts `304 Not Modified`; it never starts another poll while one is outstanding. A hidden
 page suspends scheduling new polls but lets an already accepted short read finish instead of resetting its
 TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
@@ -575,7 +591,8 @@ their own observers at 2 Hz until station-task admission or a terminal result. A
 refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or post-restart
 idle snapshot with the unchanged authoritative generation is observed; otherwise the UI reports the 30-second bound.
 Its non-secret session correlation survives station-task admission so a missed transient restart state or browser
-reload can still reconcile the authoritative result. Manual time uses its separate 15-second UI registration bound.
+reload can still reconcile the authoritative result. Manual time uses its separate 15-second observation bound.
+Inventory observation also has a 15-second monotonic bound, including failed reads and restart reconciliation.
 
 ## Implemented inventory-control transactions
 
@@ -634,7 +651,10 @@ resume observation. The admission observer is intentionally volatile and resets 
 decision or unchanged rescan. If a request already has its `202` receipt and the observer disappears, the client
 refreshes the authoritative inventory: an advanced generation confirms acceptance, the unchanged idle generation
 confirms Keep-current, and a complete proposal confirms rescan. Ambiguous combinations remain explicit failures rather
-than inferred success. Accept replaces the complete record atomically; Keep-current discards only the RAM proposal and
+than inferred success. The client observes acceptance through verification or restart. If a valid old generation
+survives a failed write, Diagnostics reports the failure and leaves the proposal available. If verification
+cannot establish authority, the station restarts without repeating the write. A completed restart is confirmed
+through the authoritative inventory read. Accept replaces the complete record atomically; Keep-current discards only the RAM proposal and
 preserves the former generation. Neither action is live hot-plug adoption.
 
 ## Implemented sensor-maintenance transaction
@@ -693,8 +713,9 @@ record is created. These operations are tested exclusively with synthetic sensor
 The bundled Diagnostics client hides expert controls initially and requires an explicit
 confirmation immediately before submission and clears its password draft after transmission. It bounds receipt
 waiting to three seconds, checks the observer by client and station request IDs when both are available, and
-reports an unknown outcome after 15 seconds without matching evidence (plus an in-progress read). A matching
-active record continues observation until completion. The bundled client never replays maintenance on receipt
+reports an unknown outcome after 15 seconds without matching evidence or 215 seconds of total monotonic
+observation, whichever expires first. The total bound includes repeated matching active results and permits
+the longest documented station operation. The bundled client never replays maintenance on receipt
 loss. Leaving the page stops the browser observer, and any admitted operation remains owned by the station.
 Accepted cleaning pauses SPS30 acquisition for the manufacturer
 ten-second interval and succeeds only after a fresh validated frame; ordinary metrics age naturally. The operation
@@ -829,14 +850,15 @@ retain their documented `403`/`405`/`415` mapping. Stable shared HTTP status lin
 are centralized in the target adapter; endpoint-specific typed domain status remains in its owning
 contract rather than a string-only global registry.
 
-The client stores the fresh correlation value, mutation kind, and local start time before POST, then polls
+The client stores the fresh correlation value and mutation kind before POST, then polls
 once per second without overlapping calls. A returned `202` adds the server request identifier to that
 receipt. If radio reconfiguration interrupts the POST response after the server has accepted it, the
 operation projection still carries the correlation value, so the original or reloaded page attaches to
-exactly its own trial and renders its terminal result. A bounded response wait and registration wait prevent
-an indeterminate submission from leaving the UI permanently busy. The receipt is non-secret browser session
+exactly its own trial and renders its terminal result. The active page bounds observation to 45 seconds
+of monotonic time, including failed reads and active results. Reload starts a new bounded observation.
+The receipt is non-secret browser session
 storage, not authentication or a server session, and is cleared on success, failure, rejection, observer
-mismatch, or registration timeout. Editing a new draft clears terminal feedback from the preceding attempt.
+mismatch, or observation timeout. Editing a new draft clears terminal feedback from the preceding attempt.
 Password inputs share the explicit local reveal behavior defined above so the user can verify the current
 draft before submission; revealing does not change write-only API/storage treatment. The client clears every
 submitted secret when the operation ends and refreshes the active configuration on success. The bounded
@@ -899,7 +921,8 @@ operation projection:
 ```
 
 `state` is `idle`, `queued`, `succeeded`, or `failed`. Terminal `status` is `applied`,
-`revision_conflict`, `invalid_update`, `apply_failed`, `persistence_failed_rolled_back`, or
+`revision_conflict`, `invalid_update`, `apply_failed`, `persistence_failed_rolled_back`,
+`persistence_outcome_unknown`, or
 `rollback_failed`; `none` is used before execution. The observer never contains the owner password or any
 setting value. Invalid input returns `400 invalid_request`; failed/missing authorization returns `401
 authentication_failed`; throttling returns `429 too_many_requests`; a queued operation returns `409
@@ -912,6 +935,10 @@ once, and displays submission, accepted, applied, or typed failure state. A thre
 prevents a lost HTTP response from leaving the form indefinitely busy; the client then correlates the
 public observer by both IDs for up to twelve seconds. It clears the owner-password field after completion
 and refreshes the active configuration after success or a revision conflict.
+
+An unconfirmed NVS write reports `persistence_outcome_unknown` for both ordinary and network
+settings. Further configuration writes are refused until restart, when storage is reconciled and the
+stored revision is loaded.
 
 The client shall not split one coherent settings page into one mutation per field. Network changes that
 may remove the access path, owner-password replacement, firmware update, maintenance/destructive
@@ -937,8 +964,9 @@ failure resets this one volatile global state. Missing and wrong passwords share
 counter is persisted and no client/IP map exists.
 
 Initial password creation requires only the new password. Replacement requires the current password and is
-a separate atomic route/transaction from ordinary configuration. A malformed verifier
-fails closed. Local diagnostics may clear only the verifier after a continuous three-second local
+a separate atomic transaction from ordinary configuration. A malformed verifier or an unconfirmed verifier
+write fails closed. Restart reloads the verifier after an unconfirmed write. Local diagnostics may
+clear only the verifier after a continuous three-second local
 confirmation and a second explicit confirmation; all other project state remains. Factory reset also
 clears it. There is no remote recovery or old-password-disclosure route. The temporary captive WPA2
 passphrase authorizes AP association only and is never accepted as an owner-password substitute.
@@ -951,8 +979,8 @@ password-only recovery remains a separate later slice.
 ## Trend-history representation
 
 The stored history covers exactly 288 five-minute monotonic buckets and the ten capabilities in
-`HIST-003`. A query-free route call scans the captured range and returns its compact catalogue without
-series values. Exactly one known `metric=<stable-id>` selects that metric's complete retained series; an
+`HIST-003`. A query-free route call returns its compact catalogue from captured per-metric occupancy.
+Exactly one known `metric=<stable-id>` selects that metric's complete retained series; an
 optional `buckets=N`, where `N` is an integer from 1 through 288, may accompany it to return at most the
 newest `N` buckets and adjust `oldest_start_ms`/`bucket_count`. A range without a metric, unknown/duplicate
 keys, empty values, malformed integers, and out-of-range values return `400` `invalid_request`. Each
@@ -961,7 +989,8 @@ quality/reason, and explicit gap state. Repeated publication of one canonical ob
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
 VOC and NOx indices retain `index_points`; tVOC remains `ppb`. The two index columns follow pressure,
 preserving the existing column order. A firmware without an index source leaves those columns as gaps.
-The client requests the catalogue after the current model exists. It requests a full series only
+The client requests the catalogue after the current model exists and revalidates it as current readings
+become available or disappear. It requests a full series only
 while the owner has opened a metric in the 24-hour accordion and cancels that work when the row closes.
 
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
@@ -1028,6 +1057,10 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 `internal_error`, or `provider_error` (an explicit error envelope on a successful HTTP transport).
 Interpret nonzero detail only with its status and build. Remaining retry time is
 `max(0, result.next_action_ms - captured_ms)` when a next action exists.
+Network or clock recovery preserves the pending refresh deadline. A location-label or time-zone edit
+updates presentation and retains weather data, requests in progress, and the refresh deadline. A cadence
+edit retains the data and in-flight request. It recomputes a successful refresh deadline from the last
+acquisition and the provider restriction, while an active failure backoff keeps its deadline.
 For `response_too_large`, `detail` reports the declared body size or a lower bound from the
 received body bytes when the size is unknown. The value saturates at the unsigned 32-bit maximum.
 For a complete WeatherAPI.com HTTP error, `detail` carries the documented numeric code.

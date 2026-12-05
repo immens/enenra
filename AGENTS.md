@@ -121,6 +121,7 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   bounded-memory, error, streaming, testability, dependency, license, or exclusion fit. Project-owned
   code requires a concrete recorded mismatch, not an unsearched assumption.
 - Use established UI facilities behind project boundaries; do not create a custom widget/event framework.
+- For Web changes, follow [shared observation and HTTP ownership](docs/CODING_STANDARD.md#web-observation-and-http-ownership) before adding polls, command observers, or routes.
   Do not add runtime plugins, downloaded executable modules, non-I2C environmental buses, or unbounded
   local history to the current iteration.
 - Code, identifiers, schemas, logs, and commit-ready documentation are English. Owner clarification may be Russian.

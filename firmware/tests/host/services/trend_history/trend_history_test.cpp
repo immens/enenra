@@ -198,18 +198,21 @@ TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
   history::TrendHistoryService service{storage};
   CHECK_EQ(service.ingest(model(0U, metric(core::CapabilityId::temperature, 20.0F, 0U))),
            history::TrendHistoryStatus::ok);
+  const auto temperature = metric_index(core::CapabilityId::temperature);
+  CHECK(service.snapshot().has_samples[temperature]);
 
   for (std::size_t number = 1U; number <= history::kTrendBucketCapacity; ++number) {
     const core::MonotonicTimeMs timestamp = number * history::kTrendBucketDurationMs;
-    CHECK_EQ(
-        service.ingest(model(timestamp, metric(core::CapabilityId::temperature,
-                                               20.0F + static_cast<float>(number), timestamp))),
-        history::TrendHistoryStatus::ok);
+    CHECK_EQ(service.ingest(
+                 model(timestamp, metric(core::CapabilityId::relative_humidity, 20.0F, timestamp))),
+             history::TrendHistoryStatus::ok);
   }
 
   const history::TrendHistorySnapshot snapshot = service.snapshot();
   CHECK_EQ(snapshot.bucket_count, history::kTrendBucketCapacity);
   CHECK_EQ(snapshot.oldest_bucket_number, 1U);
+  CHECK_FALSE(snapshot.has_samples[temperature]);
+  CHECK(snapshot.has_samples[metric_index(core::CapabilityId::relative_humidity)]);
   const history::TrendBucket oldest = read_bucket(service, 0U);
   const history::TrendBucket newest = read_bucket(service, history::kTrendBucketCapacity - 1U);
   CHECK_EQ(oldest.start_ms, history::kTrendBucketDurationMs);
@@ -234,14 +237,15 @@ TEST_CASE("history creates bounded gaps and overwrites the oldest bucket") {
            history::TrendHistoryStatus::ok);
   constexpr std::uint64_t target_bucket = 1'000U;
   const core::MonotonicTimeMs target_time = target_bucket * history::kTrendBucketDurationMs;
-  CHECK_EQ(long_jump.ingest(
-               model(target_time, metric(core::CapabilityId::temperature, 21.0F, target_time))),
+  CHECK_EQ(long_jump.ingest(model(
+               target_time, metric(core::CapabilityId::relative_humidity, 21.0F, target_time))),
            history::TrendHistoryStatus::ok);
   CHECK_EQ(long_jump.snapshot().bucket_count, history::kTrendBucketCapacity);
   CHECK_EQ(long_jump.snapshot().oldest_bucket_number,
            target_bucket - history::kTrendBucketCapacity + 1U);
+  CHECK_FALSE(long_jump.snapshot().has_samples[temperature]);
   CHECK(read_bucket(long_jump, history::kTrendBucketCapacity - 1U)
-            .metrics[metric_index(core::CapabilityId::temperature)]
+            .metrics[metric_index(core::CapabilityId::relative_humidity)]
             .has_samples);
 }
 

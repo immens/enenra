@@ -358,24 +358,20 @@ NetworkConfigurationSubmitResult NetworkConfigurationMailbox::submit(
     const network::StationNetworkConfiguration& candidate,
     const network::NetworkConfigurationChange change, const std::uint64_t expected_revision,
     const std::uint64_t client_request_id) noexcept {
-  if (pending_reserved_ || pending_available_ ||
-      snapshot_.state == NetworkConfigurationSubmissionState::queued ||
+  if (pending_.occupied() || snapshot_.state == NetworkConfigurationSubmissionState::queued ||
       snapshot_.state == NetworkConfigurationSubmissionState::trial ||
       snapshot_.state == NetworkConfigurationSubmissionState::committing) {
     return {.status = NetworkConfigurationSubmitStatus::busy, .request_id = snapshot_.request_id};
   }
-  const std::uint64_t request_id =
-      last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
-  last_request_id_ = request_id;
-  pending_ = {
+  auto& pending = pending_.reserve();
+  const std::uint64_t request_id = pending.request_id;
+  pending = {
       .candidate = candidate,
       .change = change,
       .request_id = request_id,
       .expected_revision = expected_revision,
       .client_request_id = client_request_id,
   };
-  pending_reserved_ = true;
-  pending_available_ = false;
   snapshot_ = {.state = NetworkConfigurationSubmissionState::queued,
                .operation = {.expected_generation = expected_revision,
                              .resulting_generation = expected_revision},
@@ -385,35 +381,21 @@ NetworkConfigurationSubmitResult NetworkConfigurationMailbox::submit(
 }
 
 bool NetworkConfigurationMailbox::release_to_station(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != NetworkConfigurationSubmissionState::queued) {
-    return false;
-  }
-  pending_reserved_ = false;
-  pending_available_ = true;
-  return true;
+  return snapshot_.state == NetworkConfigurationSubmissionState::queued &&
+         pending_.release(request_id);
 }
 
 bool NetworkConfigurationMailbox::cancel_submission(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != NetworkConfigurationSubmissionState::queued) {
+  if (snapshot_.state != NetworkConfigurationSubmissionState::queued ||
+      !pending_.cancel(request_id)) {
     return false;
   }
-  pending_ = {};
   snapshot_ = {};
-  pending_reserved_ = false;
-  pending_available_ = false;
   return true;
 }
 
 bool NetworkConfigurationMailbox::take(NetworkConfigurationSubmissionRequest& output) noexcept {
-  if (!pending_available_) {
-    return false;
-  }
-  output = pending_;
-  pending_ = {};
-  pending_available_ = false;
-  return true;
+  return pending_.take(output);
 }
 
 void NetworkConfigurationMailbox::publish_start(

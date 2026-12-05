@@ -10,6 +10,7 @@
 
 #include "enenra/auth/owner_auth.h"
 #include "enenra/network/network_configuration_transaction.h"
+#include "enenra/web/detail/mutation_slot.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/status_api.h"
 
@@ -114,11 +115,8 @@ class NetworkConfigurationMailbox final {
   }
 
  private:
-  NetworkConfigurationSubmissionRequest pending_{};
+  detail::MutationSlot<NetworkConfigurationSubmissionRequest> pending_{};
   NetworkConfigurationSubmissionSnapshot snapshot_{};
-  std::uint64_t last_request_id_{};
-  bool pending_reserved_{};
-  bool pending_available_{};
 };
 
 [[nodiscard]] WebStatusApiStatus stream_network_configuration_operation_json(

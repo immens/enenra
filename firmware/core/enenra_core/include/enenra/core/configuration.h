@@ -204,6 +204,7 @@ enum class ConfigurationStorageStatus : std::uint8_t {
   not_found,
   capacity_exceeded,
   io_error,
+  write_uncertain,
 };
 
 struct ConfigurationStorageReadResult {
@@ -241,6 +242,7 @@ enum class ConfigurationCommitStatus : std::uint8_t {
   invalid_candidate,
   generation_exhausted,
   storage_error,
+  write_uncertain,
 };
 
 class ConfigurationRepository final {
@@ -254,6 +256,7 @@ class ConfigurationRepository final {
   [[nodiscard]] const ConfigurationSnapshot* current() const noexcept;
   [[nodiscard]] ConfigurationLoadStatus load_status() const noexcept { return load_status_; }
   [[nodiscard]] std::uint32_t last_storage_detail() const noexcept { return last_storage_detail_; }
+  [[nodiscard]] bool write_uncertain() const noexcept { return write_uncertain_; }
 
  private:
   const ConfigurationRegistry* registry_{};
@@ -263,6 +266,7 @@ class ConfigurationRepository final {
   ConfigurationBlob scratch_{};
   ConfigurationLoadStatus load_status_{ConfigurationLoadStatus::not_loaded};
   std::uint32_t last_storage_detail_{};
+  bool write_uncertain_{};
 };
 
 class IConfigurationApplier {
@@ -288,6 +292,7 @@ enum class ConfigurationTransactionStatus : std::uint8_t {
   invalid_update,
   apply_failed,
   persistence_failed_rolled_back,
+  persistence_outcome_unknown,
   rollback_failed,
 };
 

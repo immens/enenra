@@ -47,6 +47,11 @@ WebStatusApiStatus stream_diagnostics_overview_json(const DiagnosticsOverview& o
                          overview.station == nullptr ? nullptr : &overview.station->attention,
                          sink);
                    }) &&
+      send_section(sink, ",\"devices\":", overview.station != nullptr,
+                   [&] {
+                     return stream_station_devices_json(
+                         *overview.station, overview.station_copied_ms.value_or(0U), sink);
+                   }) &&
       send_section(sink, ",\"maintenance\":", overview.maintenance_submission != nullptr,
                    [&] {
                      return stream_maintenance_diagnostics_json(

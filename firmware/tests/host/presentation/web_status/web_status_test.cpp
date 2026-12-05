@@ -110,6 +110,7 @@ TEST_CASE("diagnostics overview preserves independently available sections") {
       "{\"station_copied_ms\":35,\"runtime_copied_ms\":41,\"assessment\":{\"state\":\"ready\","
       "\"evaluated_ms\":31"));
   CHECK(partial.body.find("\"maintenance\":null,\"network\":null") != std::string::npos);
+  CHECK(partial.body.find("\"devices\":[]") != std::string::npos);
   CHECK(partial.body.find("\"timestamp_ms\":20,\"age_ms\":21") != std::string::npos);
   CHECK(partial.body.ends_with(",\"light\":null,\"time\":null}"));
   CHECK_LE(partial.maximum_chunk, web::kWebJsonChunkBytes);
@@ -121,6 +122,7 @@ TEST_CASE("diagnostics overview preserves independently available sections") {
   CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(starting)),
            web::WebStatusApiStatus::ok);
   CHECK(starting.body.find("\"assessment\":{\"state\":\"starting\"") != std::string::npos);
+  CHECK(starting.body.find("\"devices\":null") != std::string::npos);
   CHECK(starting.body.find("\"maintenance\":{\"state\":\"startup\",\"captured_ms\":0") !=
         std::string::npos);
   Capture rejecting{.accepted_chunks = 2U};
@@ -1718,10 +1720,14 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
     }
     return state.service.read_bucket(snapshot_value, offset, output);
   };
+  const web::TrendHistoryReader reader{
+      .context = &expiring, .snapshot = expiring_snapshot, .read_bucket = expiring_read};
+  Capture catalogue;
+  CHECK_EQ(web::stream_history_json(reader, nullptr, sink(catalogue), {}),
+           web::WebStatusApiStatus::ok);
+  CHECK_EQ(expiring.reads, 0U);
   Capture capture;
-  CHECK_EQ(web::stream_history_json(
-               {.context = &expiring, .snapshot = expiring_snapshot, .read_bucket = expiring_read},
-               nullptr, sink(capture), {}),
+  CHECK_EQ(web::stream_history_json(reader, nullptr, sink(capture), {.metric_index = 4U}),
            web::WebStatusApiStatus::history_snapshot_expired);
 
   Capture rejecting;

@@ -20,69 +20,13 @@ interface OwnerPasswordResponse {
   status: string;
 }
 
-export class OwnerPasswordMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Device password request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-export class NetworkConfigurationMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Network configuration request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-export class ConfigurationMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Configuration request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-export class InventoryControlMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Inventory control request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-export class MaintenanceMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Maintenance request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-export class ManualTimeMutationError extends Error {
-  readonly statusCode: number;
-  readonly retryAfterSeconds?: number;
-
-  constructor(statusCode: number, retryAfterSeconds?: number) {
-    super(`Manual time request failed: HTTP ${statusCode}`);
-    this.statusCode = statusCode;
-    this.retryAfterSeconds = retryAfterSeconds;
+export class MutationHttpError extends Error {
+  constructor(
+    operation: string,
+    readonly statusCode: number,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(`${operation} request failed: HTTP ${statusCode}`);
   }
 }
 
@@ -121,8 +65,8 @@ export const fetchHistory = (metricId?: string, bucketCount?: number, etag?: str
   return fetchEntity<HistoryResponse>(`/api/history${query}`, etag, signal);
 };
 
-export const fetchWeather = (etag?: string, signal?: AbortSignal) =>
-  fetchEntity<WeatherResponse>('/api/weather', etag, signal);
+export const fetchWeather = (signal?: AbortSignal) =>
+  fetchEntity<WeatherResponse>('/api/weather', undefined, signal);
 
 export const fetchConfiguration = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<ConfigurationResponse>('/api/config', etag, signal);
@@ -180,7 +124,7 @@ export const fetchConfigurationMutationOperation = (signal?: AbortSignal) =>
 async function sendMutation<T>(
   path: string,
   payload: object,
-  MutationError: new (statusCode: number, retryAfterSeconds?: number) => Error,
+  operation: string,
   signal?: AbortSignal,
   method: 'POST' | 'PATCH' = 'POST',
 ): Promise<T> {
@@ -200,8 +144,8 @@ async function sendMutation<T>(
   if (!response.ok) {
     const retryHeader = response.headers.get('Retry-After');
     const retryAfterSeconds = retryHeader === null ? undefined : Number.parseInt(retryHeader, 10);
-    throw new MutationError(
-      response.status,
+    throw new MutationHttpError(
+      operation, response.status,
       Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
     );
   }
@@ -213,7 +157,7 @@ export async function mutateConfiguration(
   signal?: AbortSignal,
 ): Promise<ConfigurationMutationAcceptedResponse> {
   return sendMutation<ConfigurationMutationAcceptedResponse>(
-    '/api/config', payload, ConfigurationMutationError, signal, 'PATCH',
+    '/api/config', payload, 'Configuration', signal, 'PATCH',
   );
 }
 
@@ -223,7 +167,7 @@ async function mutateNetworkConfiguration(
   signal?: AbortSignal,
 ): Promise<NetworkConfigurationAcceptedResponse> {
   return sendMutation<NetworkConfigurationAcceptedResponse>(
-    path, payload, NetworkConfigurationMutationError, signal,
+    path, payload, 'Network configuration', signal,
   );
 }
 
@@ -239,7 +183,7 @@ export async function mutateInventoryControl(
   signal?: AbortSignal,
 ): Promise<InventoryControlAcceptedResponse> {
   return sendMutation<InventoryControlAcceptedResponse>(
-    `/api/inventory/${command}`, payload, InventoryControlMutationError, signal,
+    `/api/inventory/${command}`, payload, 'Inventory control', signal,
   );
 }
 
@@ -248,7 +192,7 @@ export async function mutateMaintenance(
   signal?: AbortSignal,
 ): Promise<MaintenanceAcceptedResponse> {
   return sendMutation<MaintenanceAcceptedResponse>(
-    '/api/maintenance/execute', payload, MaintenanceMutationError, signal,
+    '/api/maintenance/execute', payload, 'Maintenance', signal,
   );
 }
 
@@ -257,7 +201,7 @@ export async function synchronizeManualTime(
   signal?: AbortSignal,
 ): Promise<ManualTimeAcceptedResponse> {
   return sendMutation<ManualTimeAcceptedResponse>(
-    '/api/time/synchronize', payload, ManualTimeMutationError, signal,
+    '/api/time/synchronize', payload, 'Manual time', signal,
   );
 }
 
@@ -267,6 +211,6 @@ export async function mutateOwnerPassword(
   signal?: AbortSignal,
 ): Promise<OwnerPasswordResponse> {
   return sendMutation<OwnerPasswordResponse>(
-    `/api/owner-password/${transaction}`, payload, OwnerPasswordMutationError, signal,
+    `/api/owner-password/${transaction}`, payload, 'Device password', signal,
   );
 }

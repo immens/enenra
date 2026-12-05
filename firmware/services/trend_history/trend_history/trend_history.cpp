@@ -152,6 +152,7 @@ void TrendHistoryService::reset() noexcept {
   }
   last_observations_ = {};
   last_sources_ = {};
+  populated_bucket_counts_ = {};
   oldest_bucket_number_ = 0U;
   last_publication_ms_ = 0U;
   oldest_index_ = 0U;
@@ -170,6 +171,9 @@ TrendHistorySnapshot TrendHistoryService::snapshot() const noexcept {
       .bucket_count = bucket_count_,
       .bucket_duration_ms = kTrendBucketDurationMs,
   };
+  for (std::size_t index = 0U; index < kTrendMetricCount; ++index) {
+    result.has_samples[index] = populated_bucket_counts_[index] != 0U;
+  }
   if (bucket_count_ != 0U) {
     const std::size_t active_offset = bucket_count_ - 1U;
     copy_stored_bucket(oldest_bucket_number_ + active_offset,
@@ -251,6 +255,7 @@ void TrendHistoryService::advance_to(const std::uint64_t bucket_number_value) no
     for (StoredBucket& bucket : storage_.buckets_) {
       bucket = {};
     }
+    populated_bucket_counts_ = {};
     oldest_index_ = 0U;
     oldest_bucket_number_ = bucket_number_value - kTrendBucketCapacity + 1U;
     bucket_count_ = kTrendBucketCapacity;
@@ -263,7 +268,13 @@ void TrendHistoryService::advance_to(const std::uint64_t bucket_number_value) no
       storage_.buckets_[physical_index(bucket_count_)] = {};
       ++bucket_count_;
     } else {
-      storage_.buckets_[oldest_index_] = {};
+      StoredBucket& oldest = storage_.buckets_[oldest_index_];
+      for (std::size_t index = 0U; index < kTrendMetricCount; ++index) {
+        if ((oldest.counts_and_flags[index] & kSampleCountMask) != 0U) {
+          --populated_bucket_counts_[index];
+        }
+      }
+      oldest = {};
       oldest_index_ = (oldest_index_ + 1U) % kTrendBucketCapacity;
       ++oldest_bucket_number_;
     }
@@ -288,6 +299,7 @@ bool TrendHistoryService::add_metric(const std::size_t metric_index,
 
   const float value = numeric_value(metric);
   if (count == 0U) {
+    ++populated_bucket_counts_[metric_index];
     bucket.means[metric_index] = value;
     bucket.minimums[metric_index] = value;
     bucket.maximums[metric_index] = value;

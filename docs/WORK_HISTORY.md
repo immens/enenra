@@ -2,6 +2,154 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-06
+
+### Follow-up audit of untouched subsystems
+
+- **Weather cadence (`WTHR-008`).** A host fixture ran the current `WeatherService` with a successful
+  three-hour profile. Changing only the display label cleared current data and moved the next request
+  from 10,802,000 ms to 902,000 ms. Keep cached data and pacing for presentation-only edits. A refresh
+  preference edit should recompute the deadline from the last successful acquisition and the provider
+  restrictions. Provider, coordinates and selected key own the request identity.
+- **Local inactivity (`UI-023`).** The SDL fixture advanced the clock by 60,001 ms with a pending
+  Wi-Fi setup command. The primary panel returned to Status before receiving the result. The target
+  touch path also uses event-driven reads, so a held pointer can outlast the same timer without
+  another activity sample. Gate the timeout on touch state and open confirmations or pending actions.
+  Retain the normal idle return for read-only pages. Held touch on the panel remains unverified.
+- **MQTT latest-only handoff (`ARCH-028`, `MQTT-006`/`008`).** The pinned SDK stores QoS-0 messages when
+  `store` is set. A harness using the production `publish_pending()` body and a stalled mock SDK queued
+  two generations and emitted two `state_published` events before sending either. The current diagnostic
+  timestamp reflects SDK acceptance. Assess direct QoS-0 publication on the existing CPU0 owner worker
+  to remove the second state queue. Preserve separate availability and Last Will handling. Broker-side
+  delivery under backpressure remains unverified.
+- **Small removals.** SCD30 and SCD4x duplicate pressure-input validation, freshness and encoded-value
+  comparison. Share the common checks and retain each device's bounds and command schedule. The primary
+  Status GUI writes 36 points per visible chart on each changed view, even when only a numeric reading
+  changed. Diff trend content at the existing update boundary and measure panel invalidation before any
+  layout change. The optional SSD1306 remains in `ARCH-003` and `UI-036` and has its own build coverage.
+- **Documentation.** Updated the implemented architecture, read-only panel configuration boundary,
+  supported weather flows, split network and SNTP diagnostics, MQTT queue semantics, source map, and
+  reference evidence. Nine focused CTest tests and the active documentation link and budget checks passed.
+
+### Follow-up audit remediation
+
+- **Weather (`WTHR-008`).** Label and zone edits preserve cached and in-flight data. Interval edits
+  recompute the successful deadline from the last acquisition, with the existing provider floor.
+  Host fixtures covered relabeling, reconnect, interval changes during a request, and retry backoff.
+- **Panel (`UI-023`, `ARCH-017`).** LVGL pointer state and open confirmations or pending actions
+  postpone the idle return. The GUI reuses the previous projection to skip unchanged chart series.
+  Ten SDL smokes passed, including held touch, confirmation, pending Wi-Fi, untouched chart points
+  during numeric updates, changed points, reappearance and page rebuild.
+- **MQTT (`MQTT-006`).** The existing CPU0 owner worker sends state directly with pinned ESP-MQTT
+  1.1.0, retained at QoS 0. The SDK outbox retains the QoS 1 availability path. The native telemetry
+  suite and a transport stub exercised local handoff, send order, failure and stale-generation handling.
+- **Pressure (`DRV-037`).** SCD30 and SCD4x share descriptor-based eligibility and unchanged-value
+  handling. The pinned manufacturer command and completion delay remain driver-owned. Both driver
+  suites and the common Sensirion suite passed. SCD30 accepted 1300 hPa and SCD4x rejected it.
+- **Gate and deployment.** `./tools/check.sh full --metrics` passed 14 stages, including 39 CTest
+  tests in both host modes, Clang-Tidy, reproducible Web assets and the target profile gate. USB
+  `app-flash` wrote and verified the 1,888,656-byte application at `0x40000`. LAN reads verified identical
+  settings revision 26 and six accepted identities at inventory generation 2. All six sensors became
+  operational with current readings after warm-up. SCD30 applied canonical BMP58x pressure, SNTP set UTC,
+  and MQTT sent new generations. The CPU0 priority-4 MQTT worker retained at least 2996 of 6144 stack bytes.
+  After two boot-time timeouts, the scheduled third WeatherAPI request produced fresh data at 426 seconds
+  and set the next deadline 900,000 ms later. The installed Status HTML, JavaScript and CSS returned HTTP 200.
+  Touch and chart behavior were exercised in SDL. On-device MQTT evidence covers successful QoS 0 sends.
+
+### Architecture and simplification batch
+
+- **Architecture audit and snapshot delivery.** The controlled-rescan contract and maintenance diagnostics could
+  lose a publication when the station lock was busy. The station now retries the latest inventory and maintenance
+  snapshots and withdraws paused acquisition as a group. The browser shares publication ordering across bulk and
+  operation reads. With forced lock contention in a host harness, production publication bodies retained their
+  pending state and delivered it after release. Chromium at 1280×900 and 390×844 kept the proposal visible after
+  a delayed older bulk response and submitted one intercepted POST. All 14 repository stages passed. Compressed
+  Web assets are 100,238 bytes. Forced contention and changed topology were fixture checks.
+- **Profile evidence inputs.** The previous driver/OLED fingerprint ignored changes to `dependencies.lock` in
+  a fixture with the exact script logic. Both target profile gates now hash shared component inputs through
+  one tool. A host test verifies invalidation on either lockfile or component manifest changes. Both gates
+  rebuilt their profiles and a subsequent full run reused the verified exclusion evidence.
+- **Configured sensor composition.** A compile-time provider table now owns registration, available families,
+  and full discovery. A host probe compiled the production table and confirmed the previous registration and
+  discovery orders with all families, the shared-address subset, and an empty profile. The integration guide
+  now reflects the implemented Web rescan controls and the station's responsibility for topology changes.
+- **Mutation handoff.** Five command types share reservation, request IDs, receipt release, cancellation and
+  consumption. Six HTTP handler families share request validation and the plaintext receive scope. Existing
+  host checks passed for typed admission, execution and observer results.
+- **Core binary and evaluator reuse.** Configuration and inventory share bounded little-endian cursors. A host
+  comparison against the previous source produced identical fixture bytes, including cleared storage tails.
+  CO₂, particulate and formaldehyde reuse the same increasing-band classification. Averaging spans and recovery
+  thresholds retain their per-factor policy.
+- **Web transport and contributor guidance.** Six browser mutation methods share one HTTP-error type with
+  endpoint wording and retry metadata. The regression distinguishes a refusal from a lost connection. The
+  bounded HTTP intake passed method, header length, body length, partial receive and cleanup fixtures. The
+  Web QA skill now requires releasing an older response after the newer state becomes visible.
+- **Inventory verification recovery.** An unreadable post-write verification previously left acquisition
+  paused with a proposal whose authoritative generation was unavailable. The control now restarts without
+  replay and the browser observes the resulting authority. A host test injected the read failure after a
+  successful write and recovered the new generation. Chromium verified an unchanged generation after a
+  known write failure, a newly confirmed generation after restart, and storage unavailable after restart.
+  Each flow issued one intercepted acceptance request.
+- **Combined verification and deployment.** The final 14-stage gate passed, including 39 CTest tests,
+  sanitizers, Clang-Tidy, reproducible Web assets and the target profiles. Implementation and tooling are
+  401 lines shorter, excluding tests and documentation. Ordinary USB `app-flash` installed the 1,888,080-byte
+  image. LAN verified the ELF digest, identical
+  settings and accepted identities (revision 26, inventory generation 2), and the tested Web bundle. All six
+  sensors were operational after warm-up, the station model advanced, maintenance diagnostics were ready,
+  SNTP acquired UTC, MQTT published, and WeatherAPI returned HTTP 200. Live mutation guard responses were
+  403, 400, 413 and 400 for an invalid request marker, malformed time body, oversized time body and malformed
+  settings body. No live rescan, NVS fault injection or configuration write was needed for that smoke.
+
+- **Bounded Web observation and route ownership.** The active plan covers one command observer,
+  shared visibility scheduling, and target HTTP read, mutation and publication units. The coding
+  standard now gives the rules for adding future commands and polls. The Web build checks repeated
+  active results, correlation, teardown and visibility with a deterministic clock.
+  Chromium verified bounded manual time and maintenance, cancelled configuration observation on
+  navigation, Wi-Fi and inventory receipt recovery, and startup HTTP 304 polling. All 14 repository
+  stages passed. Compressed Web assets are 100,237 bytes and the ordinary app is 1,891,056 bytes.
+  USB deployment verified the ELF digest.
+  The served JavaScript matched the tested build. All 21 JSON reads matched the baseline response
+  field sets and cache headers, including configuration HTTP 304. All four compressed assets loaded.
+  Settings revision 26 and inventory generation 2 survived startup. All six sensors were operational,
+  maintenance capabilities matched, SNTP acquired UTC, MQTT published fresh data, and WeatherAPI
+  returned HTTP 200 during the smoke. Browser mutation scenarios used intercepted API responses.
+
+- **Operation ownership refactor.** Browser network and inventory operations share receipt handling,
+  monotonic deadlines, and single submission. The ESP-IDF Web adapter shares receipt delivery and
+  mailbox settlement across five mutation routes. Station maintenance owns admission, progress,
+  its capability snapshot, and events. Chromium fixtures covered Wi-Fi acceptance, failed and lost
+  responses, bounded observation, captive setup, inventory rescan proposal retention, and recovery
+  via the authoritative generation. All 14 repository stages passed. Compressed Web assets are
+  100,103 bytes (119 bytes above the deployed baseline), and the ordinary app is 1,890,624 bytes
+  (272 bytes above the baseline).
+- **Refactor deployment.** USB `app-flash` verified the running ELF digest on LAN and mDNS. The served
+  JavaScript matched the browser-tested build. The station kept settings revision 26 and inventory
+  generation 2. All six sensors became operational, history populated, SNTP acquired UTC, and MQTT
+  published fresh data. The live maintenance capability list matched the baseline. The live test
+  read maintenance diagnostics; mutation coverage came from the host tests and Chromium fixtures.
+  WeatherAPI reported `tls_failed` before an HTTP response.
+
+- **Audit remediation.** The scope covers all unresolved findings from both audits. The plan
+  records the execution order, combined owner review of any unresolved questions and app-flash gate.
+- **Implementation and regression checks.** Late NVS writes now expose uncertain persistence and
+  deny credential authority until reload. Manual time and maintenance keep their result until
+  published. The browser bounds network and inventory observation with monotonic time and keeps
+  the health startup cadence across HTTP 304. Trend history tracks per-metric occupancy through
+  rollover and refreshes the catalogue when a reading appears or disappears. Weather preserves
+  refresh pacing across dependency loss and keeps its cache through zone edits. Initial SNTP
+  diagnostics time out after 60 seconds with usable station IP, while the SDK continues retrying.
+  Diagnostics reads acquisition rows through its overview. All 14 repository stages passed.
+  Chromium fixtures passed for HTTP 503 and active-operation deadlines, backward wall-clock changes,
+  startup HTTP 304 and retained pressure. Host tests modeled the documented late NVS write outcome.
+- **USB deployment.** `app-flash` verified the application at offset `0x40000`. The running ELF matched the local build over LAN and mDNS.
+  Settings revision 26 and inventory generation 2 were preserved. All six accepted sensors became
+  operational after startup. The station returned fresh readings and populated history, acquired UTC
+  from SNTP and published an MQTT generation. In a 13-second dual-page Chromium run, Diagnostics made
+  zero station reads and one 9,757-byte overview read. Status made 11 station reads.
+  WeatherAPI reported `timeout` without an HTTP status before and after the flash. The weather
+  scheduling regression passed with a host provider fixture. Flash fault injection and a forced SNTP
+  outage were outside this target smoke.
+
 ## 2026-12-05
 
 - **Mobile Status.** On phones, reading tooltips accumulated after taps. `WEB-STATUS-HINT-DISMISS-01` added outside-tap dismissal to the application handler.

@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, submitConfiguration } from './configurationTransaction';
+import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
 import { attentionActionLabel, attentionFactorLabel } from './presentation';
 import { PasswordInput } from './PasswordInput';
 import type {
@@ -155,6 +155,7 @@ export function EvaluatorProfileSettingsForm({
   const [draft, setDraft] = useState<EvaluatorAttentionProfile>();
   const [ownerPassword, setOwnerPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitConfiguration = useConfigurationTransaction();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const acknowledgedRevision = useRef<number>();
@@ -240,11 +241,13 @@ export function EvaluatorProfileSettingsForm({
     setBusy(true);
     setMessage('Submitting one complete evaluator profile…');
     setFailure(undefined);
-    const { operation, failure: submissionFailure } = await submitConfiguration({
+    const result = await submitConfiguration({
       expected_revision: configuration.revision,
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates: { 'evaluator.attention_profile': draft },
     }, 'Accepted. Validating, applying, and saving the profile…', setMessage, 'The device did not publish a result in time. Refresh to verify the active profile.');
+    if (!result) return;
+    const { operation, failure: submissionFailure } = result;
     setOwnerPassword('');
     setBusy(false);
     if (operation === undefined) {

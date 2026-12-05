@@ -44,7 +44,8 @@ class FakeStorage final : public auth::IOwnerCredentialStorage {
   [[nodiscard]] auth::OwnerCredentialStorageResult write(
       const std::span<const std::uint8_t> value) noexcept override {
     ++write_count;
-    if (write_status != auth::OwnerCredentialStorageStatus::ok) {
+    if (write_status != auth::OwnerCredentialStorageStatus::ok &&
+        write_status != auth::OwnerCredentialStorageStatus::write_uncertain) {
       return {.status = write_status, .detail = detail};
     }
     if (value.size() != record.size()) {
@@ -53,7 +54,7 @@ class FakeStorage final : public auth::IOwnerCredentialStorage {
     std::copy(value.begin(), value.end(), record.begin());
     reported_size = value.size();
     present = true;
-    return {.status = auth::OwnerCredentialStorageStatus::ok};
+    return {.status = write_status, .detail = detail};
   }
 
   [[nodiscard]] auth::OwnerCredentialStorageResult erase() noexcept override {
@@ -281,6 +282,31 @@ TEST_CASE("replacement preserves the previous authority on storage failure") {
            auth::OwnerCredentialOperationStatus::storage_error);
   storage.write_status = auth::OwnerCredentialStorageStatus::ok;
   CHECK_EQ(service.authorize(bytes("password-one"), 2U).status,
+           auth::OwnerCredentialOperationStatus::authorized);
+}
+
+TEST_CASE("uncertain replacement denies both passwords until storage is reloaded") {
+  FakeStorage storage;
+  FakeCrypto crypto;
+  auth::OwnerCredentialService service{storage, crypto};
+  CHECK_EQ(service.initialize().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(service.create(bytes("password-one")).status, auth::OwnerCredentialOperationStatus::ok);
+
+  storage.write_status = auth::OwnerCredentialStorageStatus::write_uncertain;
+  CHECK_EQ(service
+               .replace({.current_password = bytes("password-one"),
+                         .new_password = bytes("password-two")},
+                        1U)
+               .status,
+           auth::OwnerCredentialOperationStatus::storage_error);
+  CHECK_EQ(service.authorize(bytes("password-one"), 2U).status,
+           auth::OwnerCredentialOperationStatus::failed_closed);
+  CHECK_EQ(service.authorize(bytes("password-two"), 3U).status,
+           auth::OwnerCredentialOperationStatus::failed_closed);
+
+  auth::OwnerCredentialService reloaded{storage, crypto};
+  CHECK_EQ(reloaded.initialize().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(reloaded.authorize(bytes("password-two"), 4U).status,
            auth::OwnerCredentialOperationStatus::authorized);
 }
 

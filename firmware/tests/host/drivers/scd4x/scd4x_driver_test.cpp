@@ -429,6 +429,10 @@ TEST_CASE("SCD4x applies optional canonical pressure without coupling it to acqu
   CHECK_EQ(unchanged.application, enenra::core::DriverInputApplication::unchanged);
   CHECK_EQ(driver->input_diagnostics()[0].last_applied_ms, 10);
 
+  retry.metric.value = enenra::core::MetricValue::from_float(1'300.0F);
+  CHECK_EQ(driver->update_input(retry, 60'010).status,
+           enenra::core::OperationStatus::invalid_argument);
+
   constexpr std::uint32_t kInputTimeoutDetail = 0xA401U;
   std::array<std::uint8_t, 5> changed_command{0xE0, 0x00, 0x03, 0xF6, 0};
   changed_command[4] = enenra::sensors::sensirion::crc8({changed_command.data() + 2, 2});

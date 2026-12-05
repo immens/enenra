@@ -59,21 +59,33 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
   if (configuration == configuration_) {
     return true;
   }
+  const bool same_acquisition = configuration.enabled == configuration_.enabled &&
+                                configuration.provider == configuration_.provider &&
+                                configuration.latitude_e6 == configuration_.latitude_e6 &&
+                                configuration.longitude_e6 == configuration_.longitude_e6 &&
+                                configuration.api_key == configuration_.api_key;
+  const bool interval_changed = configuration.refresh_interval != configuration_.refresh_interval;
+  configuration_ = configuration;
+  profile_ = profile;
+  ++revision_;
+  if (same_acquisition) {
+    if (interval_changed && last_result_ == ProviderResultStatus::success) {
+      schedule_success();
+    }
+    return true;
+  }
   if (request_pending_) {
     provider_->cancel();
     request_pending_ = false;
   }
-  configuration_ = configuration;
-  profile_ = profile;
   clear_data();
-  ++revision_;
   consecutive_failures_ = 0U;
   last_result_ = ProviderResultStatus::none;
   last_detail_ = 0U;
   transport_error_ = {};
   last_http_status_ = 0U;
   retry_after_seconds_ = 0U;
-  dependencies_were_available_ = false;
+  dependencies_available_ = false;
   if (!configuration_.enabled) {
     state_ = WeatherServiceState::disabled;
     next_action_ms_ = kNoDeadline;
@@ -105,21 +117,16 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
     wait_for_dependencies();
     return;
   }
+  if (!dependencies_available_) {
+    dependencies_available_ = true;
+    ++revision_;
+  }
   if (request_pending_ &&
       provider_->poll(storage_->provider_scratch) == ProviderPollStatus::complete &&
       storage_->provider_scratch.generation == generation_) {
     request_pending_ = false;
     process_result(storage_->provider_scratch, now_ms, wall_clock);
     expire_data(now_ms, wall_clock);
-  }
-  if (!dependencies_were_available_) {
-    dependencies_were_available_ = true;
-    const auto next_action_ms =
-        std::max(now_ms, provider_not_before_[static_cast<std::size_t>(configuration_.provider)]);
-    if (next_action_ms_ != next_action_ms) {
-      next_action_ms_ = next_action_ms;
-      ++revision_;
-    }
   }
   if (request_pending_) {
     state_ = WeatherServiceState::fetching;
@@ -171,7 +178,7 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
   }
   request_pending_ = true;
   state_ = WeatherServiceState::fetching;
-  next_action_ms_ = kNoDeadline;
+  next_action_ms_ = provider_not_before_[static_cast<std::size_t>(configuration_.provider)];
   ++revision_;
 }
 
@@ -180,12 +187,11 @@ void WeatherService::wait_for_dependencies() noexcept {
     provider_->cancel();
     request_pending_ = false;
   }
-  if (state_ != WeatherServiceState::waiting_for_dependencies || next_action_ms_ != kNoDeadline) {
+  if (state_ != WeatherServiceState::waiting_for_dependencies) {
     ++revision_;
   }
   state_ = WeatherServiceState::waiting_for_dependencies;
-  dependencies_were_available_ = false;
-  next_action_ms_ = kNoDeadline;
+  dependencies_available_ = false;
 }
 
 core::MonotonicTimeMs WeatherService::effective_refresh_ms() const noexcept {
@@ -209,7 +215,8 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.acquired_utc_seconds = acquired_utc_seconds_;
   result.captured_ms = now_ms;
   result.acquired_ms = acquired_ms_;
-  result.next_action_ms = next_action_ms_;
+  result.next_action_ms =
+      dependencies_available_ && !request_pending_ ? next_action_ms_ : kNoDeadline;
   result.latitude_e6 = configuration_.latitude_e6;
   result.longitude_e6 = configuration_.longitude_e6;
   result.last_detail = last_detail_;
@@ -332,9 +339,14 @@ void WeatherService::process_result(const ProviderResult& result,
   not_before =
       std::max(not_before, core::monotonic_deadline_after(
                                now_ms, std::max(profile_->minimum_refresh_ms, provider_delay)));
-  next_action_ms_ =
-      std::max(not_before, core::monotonic_deadline_after(now_ms, effective_refresh_ms()));
+  schedule_success();
   ++revision_;
+}
+
+void WeatherService::schedule_success() noexcept {
+  const auto not_before = provider_not_before_[static_cast<std::size_t>(configuration_.provider)];
+  next_action_ms_ =
+      std::max(not_before, core::monotonic_deadline_after(acquired_ms_, effective_refresh_ms()));
 }
 
 void WeatherService::schedule_failure(const core::MonotonicTimeMs now_ms) noexcept {

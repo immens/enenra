@@ -9,6 +9,7 @@
 
 #include "enenra/core/metric.h"
 #include "enenra/time/system_time.h"
+#include "enenra/web/detail/mutation_slot.h"
 #include "enenra/web/status_api.h"
 
 namespace enenra::web {
@@ -83,11 +84,8 @@ class ManualTimeMailbox final {
   [[nodiscard]] const ManualTimeSubmissionSnapshot& snapshot() const noexcept { return snapshot_; }
 
  private:
-  ManualTimeSubmissionRequest pending_{};
+  detail::MutationSlot<ManualTimeSubmissionRequest> pending_{};
   ManualTimeSubmissionSnapshot snapshot_{};
-  std::uint64_t last_request_id_{};
-  bool pending_reserved_{};
-  bool pending_available_{};
 };
 
 static_assert(sizeof(ManualTimeMailbox) <= 128U);

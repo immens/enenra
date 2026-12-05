@@ -286,6 +286,8 @@ class WeatherService final {
   void service(core::MonotonicTimeMs now_ms, bool network_available,
                const time::WallClockSnapshot& wall_clock) noexcept;
   [[nodiscard]] WeatherSnapshot snapshot(core::MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] bool enabled() const noexcept { return configuration_.enabled; }
+  [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept { return next_action_ms_; }
 
  private:
@@ -298,6 +300,7 @@ class WeatherService final {
   [[nodiscard]] WeatherFreshness forecast_freshness(core::MonotonicTimeMs now_ms) const noexcept;
   void process_result(const ProviderResult& result, core::MonotonicTimeMs now_ms,
                       const time::WallClockSnapshot& wall_clock) noexcept;
+  void schedule_success() noexcept;
   void schedule_failure(core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] static core::MonotonicTimeMs retry_delay_ms(std::uint8_t failure_count) noexcept;
 
@@ -322,7 +325,7 @@ class WeatherService final {
   std::uint8_t consecutive_failures_{};
   bool has_data_{};
   bool request_pending_{};
-  bool dependencies_were_available_{};
+  bool dependencies_available_{};
 };
 
 [[nodiscard]] std::string_view to_string(WeatherServiceState value) noexcept;

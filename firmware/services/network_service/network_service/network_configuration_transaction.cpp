@@ -25,6 +25,8 @@ namespace {
       return NetworkConfigurationOperationStatus::configuration_apply_failed;
     case core::ConfigurationTransactionStatus::persistence_failed_rolled_back:
       return NetworkConfigurationOperationStatus::persistence_failed_rolled_back;
+    case core::ConfigurationTransactionStatus::persistence_outcome_unknown:
+      return NetworkConfigurationOperationStatus::persistence_outcome_unknown;
     case core::ConfigurationTransactionStatus::rollback_failed:
       return NetworkConfigurationOperationStatus::rollback_failed;
   }
@@ -286,6 +288,8 @@ std::string_view to_string(const NetworkConfigurationOperationStatus status) noe
       return "configuration_apply_failed";
     case NetworkConfigurationOperationStatus::persistence_failed_rolled_back:
       return "persistence_failed_rolled_back";
+    case NetworkConfigurationOperationStatus::persistence_outcome_unknown:
+      return "persistence_outcome_unknown";
     case NetworkConfigurationOperationStatus::rollback_failed:
       return "rollback_failed";
     case NetworkConfigurationOperationStatus::runtime_restore_failed:

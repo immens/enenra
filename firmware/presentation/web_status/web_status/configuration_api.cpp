@@ -688,17 +688,15 @@ ConfigurationMutationParseStatus parse_configuration_mutation_request(
 ConfigurationMutationSubmitResult ConfigurationMutationMailbox::submit(
     const ConfigurationMutationUpdates& updates, const std::uint64_t expected_revision,
     const std::uint64_t client_request_id) noexcept {
-  if (updates.entries.empty() || pending_reserved_ || pending_available_ ||
+  if (updates.entries.empty() || pending_.occupied() ||
       snapshot_.state == ConfigurationMutationSubmissionState::queued) {
     return {.status = ConfigurationMutationSubmitStatus::busy, .request_id = snapshot_.request_id};
   }
-  const std::uint64_t request_id =
-      last_request_id_ == std::numeric_limits<std::uint64_t>::max() ? 1U : last_request_id_ + 1U;
-  last_request_id_ = request_id;
-  pending_.updates = updates;
-  pending_.request_id = request_id;
-  pending_.expected_revision = expected_revision;
-  pending_.client_request_id = client_request_id;
+  auto& pending = pending_.reserve();
+  const std::uint64_t request_id = pending.request_id;
+  pending.updates = updates;
+  pending.expected_revision = expected_revision;
+  pending.client_request_id = client_request_id;
   snapshot_ = {
       .state = ConfigurationMutationSubmissionState::queued,
       .status = ConfigurationMutationStatus::none,
@@ -707,41 +705,25 @@ ConfigurationMutationSubmitResult ConfigurationMutationMailbox::submit(
       .expected_revision = expected_revision,
       .resulting_revision = expected_revision,
   };
-  pending_reserved_ = true;
-  pending_available_ = false;
   return {.status = ConfigurationMutationSubmitStatus::accepted, .request_id = request_id};
 }
 
 bool ConfigurationMutationMailbox::release_to_station(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != ConfigurationMutationSubmissionState::queued) {
-    return false;
-  }
-  pending_reserved_ = false;
-  pending_available_ = true;
-  return true;
+  return snapshot_.state == ConfigurationMutationSubmissionState::queued &&
+         pending_.release(request_id);
 }
 
 bool ConfigurationMutationMailbox::cancel_submission(const std::uint64_t request_id) noexcept {
-  if (!pending_reserved_ || snapshot_.request_id != request_id ||
-      snapshot_.state != ConfigurationMutationSubmissionState::queued) {
+  if (snapshot_.state != ConfigurationMutationSubmissionState::queued ||
+      !pending_.cancel(request_id)) {
     return false;
   }
-  pending_ = {};
   snapshot_ = {};
-  pending_reserved_ = false;
-  pending_available_ = false;
   return true;
 }
 
 bool ConfigurationMutationMailbox::take(ConfigurationMutationSubmissionRequest& output) noexcept {
-  if (!pending_available_) {
-    return false;
-  }
-  output = pending_;
-  pending_ = {};
-  pending_available_ = false;
-  return true;
+  return pending_.take(output);
 }
 
 ConfigurationMutationExecutionResult execute_configuration_mutation(
@@ -780,6 +762,9 @@ ConfigurationMutationExecutionResult execute_configuration_mutation(
       break;
     case core::ConfigurationTransactionStatus::persistence_failed_rolled_back:
       status = ConfigurationMutationStatus::persistence_failed_rolled_back;
+      break;
+    case core::ConfigurationTransactionStatus::persistence_outcome_unknown:
+      status = ConfigurationMutationStatus::persistence_outcome_unknown;
       break;
     case core::ConfigurationTransactionStatus::rollback_failed:
       status = ConfigurationMutationStatus::rollback_failed;
@@ -869,6 +854,8 @@ const char* to_string(const ConfigurationMutationStatus status) noexcept {
       return "apply_failed";
     case ConfigurationMutationStatus::persistence_failed_rolled_back:
       return "persistence_failed_rolled_back";
+    case ConfigurationMutationStatus::persistence_outcome_unknown:
+      return "persistence_outcome_unknown";
     case ConfigurationMutationStatus::rollback_failed:
       return "rollback_failed";
   }

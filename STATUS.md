@@ -1,11 +1,13 @@
 # Project status
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 Stage: phase 7 implementation
 
-Active: owner review of deployed Web styling.
-See [work history](docs/WORK_HISTORY.md).
+Latest delivery: all five [follow-up audit fixes](docs/WORK_HISTORY.md#follow-up-audit-remediation) passed
+the 14-stage gate and USB deployment. The running image preserved settings revision 26 and inventory
+generation 2. LAN verified six operational sensors, BMP58x pressure compensation, SNTP, MQTT sends,
+and fresh WeatherAPI data after the scheduled retry.
 
 ## Current result
 
@@ -61,7 +63,6 @@ See [work history](docs/WORK_HISTORY.md).
 
 ## Exact next action
 
-Continue owner review of live Status after the tooltip fix.
 Display `TEST-026` stays deferred.
 Sustained sensor and bus verification remains part of final assembly acceptance.
 Ordinary CPU promotion requires credential timing evidence. Dependency review due December 10.

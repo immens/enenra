@@ -79,6 +79,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   network::SntpServerList active_sntp_servers_{};
   network::SntpSourceTier sntp_source_{network::SntpSourceTier::firmware_default};
   network::SntpSynchronizationState sntp_state_{network::SntpSynchronizationState::inactive};
+  core::MonotonicTimeMs sntp_first_reply_deadline_ms_{};
   std::int64_t last_sntp_success_unix_seconds_{};
   std::uint32_t last_sntp_failure_detail_{};
   std::uint32_t sntp_event_revision_{};

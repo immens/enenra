@@ -11,6 +11,7 @@
 
 #include "enenra/core/crc32.h"
 #include "enenra/core/inventory_diagnostics.h"
+#include "enenra/core/system_control.h"
 
 namespace {
 
@@ -71,12 +72,16 @@ enum class WriteBehavior : std::uint8_t {
   success,
   fail_before_atomic_write,
   commit_then_report_error,
+  commit_then_fail_readback,
 };
 
 class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
  public:
   [[nodiscard]] InventoryStorageReadResult read_slot(
       const std::size_t slot, const std::span<std::uint8_t> output) noexcept override {
+    if (fail_readback_) {
+      return {.status = InventoryStorageStatus::io_error, .detail = 0x1003U};
+    }
     if (slot >= slots_.size()) {
       return {.status = InventoryStorageStatus::io_error, .detail = 0xBAD0U};
     }
@@ -102,6 +107,7 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
     std::copy(bytes.begin(), bytes.end(), slots_[slot].bytes.begin());
     slots_[slot].size = bytes.size();
     present_[slot] = true;
+    fail_readback_ = write_behavior_ == WriteBehavior::commit_then_fail_readback;
     if (write_behavior_ == WriteBehavior::commit_then_report_error) {
       return {.status = InventoryStorageStatus::io_error, .detail = 0x1002U};
     }
@@ -109,6 +115,7 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
   }
 
   void set_write_behavior(const WriteBehavior behavior) noexcept { write_behavior_ = behavior; }
+  void restore_reads() noexcept { fail_readback_ = false; }
   [[nodiscard]] InventoryBlob& slot(const std::size_t index) noexcept { return slots_[index]; }
   void set_present(const std::size_t index, const bool present) noexcept {
     present_[index] = present;
@@ -118,6 +125,7 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
   std::array<InventoryBlob, enenra::core::kInventorySlotCount> slots_{};
   std::array<bool, enenra::core::kInventorySlotCount> present_{};
   WriteBehavior write_behavior_{WriteBehavior::success};
+  bool fail_readback_{};
 };
 
 void rewrite_crc(InventoryBlob& blob) noexcept {
@@ -238,6 +246,48 @@ TEST_CASE("replacement interruption preserves the old or complete new generation
   }
   CHECK(enenra::core::equivalent_inventory(*rebooted_new.current(), new_inventory, false));
   CHECK_EQ(rebooted_new.current()->generation, 2);
+}
+
+TEST_CASE("REC-001: unreadable acceptance verification restarts without repeating the write") {
+  using enenra::core::SystemControl;
+  using enenra::core::SystemControlAction;
+  using enenra::core::SystemControlStatus;
+  constexpr std::array old_identities{identity("fake_a", 1, 0x40)};
+  constexpr std::array new_identities{identity("fake_a", 2, 0x40)};
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(inventory_with(old_identities)), InventoryCommitStatus::committed);
+
+  SystemControl control;
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(inventory_with(new_identities), repository.current()),
+           SystemControlStatus::ok);
+  CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
+  const auto* proposal = control.proposal_for_commit(repository.current());
+  CHECK(proposal != nullptr);
+  if (proposal == nullptr) {
+    return;
+  }
+  storage.set_write_behavior(WriteBehavior::commit_then_fail_readback);
+  const auto result = repository.commit(*proposal);
+  CHECK_EQ(result, InventoryCommitStatus::verification_unavailable);
+  CHECK_EQ(repository.last_storage_detail(), 0x1003U);
+  CHECK(repository.current() == nullptr);
+  CHECK_EQ(control.complete_accept(result), SystemControlStatus::storage_error);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK(control.proposal() == nullptr);
+
+  storage.restore_reads();
+  InventoryRepository rebooted(storage);
+  CHECK_EQ(rebooted.load(), InventoryLoadStatus::valid);
+  CHECK(rebooted.current() != nullptr);
+  if (rebooted.current() == nullptr) {
+    return;
+  }
+  CHECK_EQ(rebooted.current()->generation, 2U);
+  CHECK(equivalent_inventory(*rebooted.current(), inventory_with(new_identities), false));
 }
 
 TEST_CASE("a corrupt newest slot falls back to the previous complete generation") {

@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, submitConfiguration } from './configurationTransaction';
+import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -103,6 +103,7 @@ export function DevicePreferencesForm({
   const [searchError, setSearchError] = useState<string>();
   const [ownerPassword, setOwnerPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitConfiguration = useConfigurationTransaction();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
 
@@ -202,11 +203,13 @@ export function DevicePreferencesForm({
     setBusy(true);
     setMessage('Submitting one atomic settings change…');
     setFailure(undefined);
-    const { operation, failure: submissionFailure } = await submitConfiguration({
+    const result = await submitConfiguration({
       expected_revision: configuration.revision,
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
     }, 'Accepted. Applying and saving the complete settings generation…', setMessage);
+    if (!result) return;
+    const { operation, failure: submissionFailure } = result;
     setOwnerPassword('');
     setBusy(false);
     if (operation === undefined) {

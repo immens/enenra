@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import {
-  fetchInventoryControlOperation, InventoryControlMutationError, mutateInventoryControl,
+  fetchInventoryControlOperation, MutationHttpError, mutateInventoryControl,
 } from './api';
-import { createClientRequestId } from './clientRequestId';
-import { receiveOperationReceipt } from './operationReceipt';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
+import { type RetainedReceipt, useRetainedOperation } from './useRetainedOperation';
 import type {
   InventoryControlCommand, InventoryControlOperationResponse, InventoryDiagnosticsResponse,
   SystemHealthResponse,
@@ -15,67 +14,59 @@ import type {
 interface InventoryControlPanelProps {
   inventory: InventoryDiagnosticsResponse;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
-  onInventoryRefresh: () => Promise<InventoryDiagnosticsResponse | undefined>;
+  onInventoryRefresh: (signal?: AbortSignal) => Promise<InventoryDiagnosticsResponse | undefined>;
 }
 
-interface PendingInventoryOperation {
+interface InventoryOperation {
   command: InventoryControlCommand;
-  clientRequestId: number;
-  requestId?: number;
   expectedGeneration: number;
-  startedAtMs: number;
+  previousCaptureMs?: number;
 }
 
 const pendingOperationKey = 'enenra.inventory.pending-operation';
-const operationPollTimeoutMs = 2_000;
-const operationRegistrationTimeoutMs = 15_000;
+const rescanPollTimeoutMs = 2_000;
 
 const safePositiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
 
-const readPendingOperation = (): PendingInventoryOperation | undefined => {
+const readPendingOperation = (): RetainedReceipt<InventoryOperation> | undefined => {
   try {
     const value = window.sessionStorage.getItem(pendingOperationKey);
     if (value === null) return undefined;
-    const [command, clientText, requestText, generationText, startedText, ...extra] = value.split(':');
+    const [command, clientText, requestText, generationText, captureText] = value.split(':');
     const clientRequestId = Number(clientText);
     const requestId = requestText === '' ? undefined : Number(requestText);
     const expectedGeneration = Number(generationText);
-    const startedAtMs = Number(startedText);
+    const previousCaptureMs = captureText ? Number(captureText) : undefined;
     if ((command !== 'rescan' && command !== 'accept' && command !== 'reject') ||
-        extra.length !== 0 || !safePositiveInteger(clientRequestId) ||
+        !safePositiveInteger(clientRequestId) ||
         (requestId !== undefined && !safePositiveInteger(requestId)) ||
-        !safePositiveInteger(expectedGeneration) || !safePositiveInteger(startedAtMs)) {
-      window.sessionStorage.removeItem(pendingOperationKey);
+        !safePositiveInteger(expectedGeneration) ||
+        (previousCaptureMs !== undefined && !safePositiveInteger(previousCaptureMs))) {
+      savePendingOperation();
       return undefined;
     }
-    return { command, clientRequestId, requestId, expectedGeneration, startedAtMs };
+    return { context: { command, expectedGeneration, previousCaptureMs }, clientRequestId, requestId };
   } catch {
     return undefined;
   }
 };
 
-const writePendingOperation = (operation: PendingInventoryOperation) => {
+const savePendingOperation = (receipt?: RetainedReceipt<InventoryOperation>) => {
   try {
-    window.sessionStorage.setItem(
-      pendingOperationKey,
-      `${operation.command}:${operation.clientRequestId}:${operation.requestId ?? ''}:` +
-      `${operation.expectedGeneration}:${operation.startedAtMs}`,
-    );
-  } catch {
-    // Correlation survives in the live page when browser storage is unavailable.
-  }
-};
-
-const clearPendingOperation = () => {
-  try {
-    window.sessionStorage.removeItem(pendingOperationKey);
+    if (receipt) {
+      const { context, clientRequestId, requestId } = receipt;
+      window.sessionStorage.setItem(pendingOperationKey,
+        `${context.command}:${clientRequestId}:${requestId ?? ''}:${context.expectedGeneration}:${context.previousCaptureMs ?? ''}`);
+    } else {
+      window.sessionStorage.removeItem(pendingOperationKey);
+    }
   } catch {
     // Browser storage is only a restart/reload recovery aid.
   }
 };
 
 const requestFailureText = (reason: unknown) => {
-  if (!(reason instanceof InventoryControlMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The inventory request could not be submitted.';
   }
   switch (reason.statusCode) {
@@ -104,7 +95,7 @@ const operationFailureText = (operation: InventoryControlOperationResponse) => {
 const acceptedText = (command: InventoryControlCommand) => {
   switch (command) {
     case 'rescan': return 'Rescan started. Measurements pause while the complete hardware set is rebuilt.';
-    case 'accept': return 'Proposal accepted. The complete inventory will be saved, then Enenra will restart.';
+    case 'accept': return 'Saving the proposal. Waiting for Enenra to confirm the inventory.';
     case 'reject': return 'Current inventory kept. Enenra will restart and restore the accepted topology.';
   }
 };
@@ -116,16 +107,24 @@ interface ObserverResetRecovery {
 }
 
 const recoverAfterObserverReset = (
-  operation: PendingInventoryOperation, current: InventoryDiagnosticsResponse,
+  operation: InventoryOperation, current: InventoryDiagnosticsResponse,
 ): ObserverResetRecovery => {
   const currentGeneration = current.repository?.generation;
   const control = current.control;
+  const load = current.repository?.load;
+  if (load === 'storage_error' || load === 'corrupt' || load === 'incompatible') {
+    return {
+      complete: true,
+      failure: 'Enenra restarted, but the accepted inventory could not be read. Review storage diagnostics.',
+      message: '',
+    };
+  }
   if (currentGeneration === undefined || currentGeneration === null || control === null) {
     return { complete: false, message: 'Enenra restarted. Waiting for authoritative inventory…' };
   }
   if (operation.command === 'accept') {
     if (currentGeneration > operation.expectedGeneration) {
-      return { complete: true, message: acceptedText('accept') };
+      return { complete: true, message: 'The complete inventory was saved and Enenra restarted.' };
     }
     return {
       complete: true,
@@ -135,7 +134,7 @@ const recoverAfterObserverReset = (
   }
   if (operation.command === 'reject') {
     if (currentGeneration === operation.expectedGeneration && control.state === 'idle' && !control.has_proposal) {
-      return { complete: true, message: acceptedText('reject') };
+      return { complete: true, message: 'Enenra restarted with the accepted inventory unchanged.' };
     }
     return {
       complete: true,
@@ -167,129 +166,112 @@ export function InventoryControlPanel({
   inventory, authority, onInventoryRefresh,
 }: InventoryControlPanelProps) {
   const [password, setPassword] = useState('');
-  const [pending, setPending] = useState<PendingInventoryOperation | undefined>(readPendingOperation);
-  const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [watchingRescan, setWatchingRescan] = useState(false);
   const refresh = useRef(onInventoryRefresh);
   const rescanWatchStarted = useRef(0);
   const rescanWatchCapturedMs = useRef(0);
-  const submissionRequest = useRef<{ clientRequestId: number; controller: AbortController }>();
   refresh.current = onInventoryRefresh;
 
+  const pending = useRetainedOperation({
+    load: readPendingOperation,
+    save: savePendingOperation,
+    intervalMs: 500,
+    timeoutMs: 15_000,
+    read: async (signal) => (await fetchInventoryControlOperation(signal)).value,
+    submitted: (event) => {
+      setPassword('');
+      if (event.kind === 'rejected') {
+        setMessage(undefined);
+        setFailure(requestFailureText(event.reason));
+      } else {
+        setMessage(event.kind === 'accepted'
+          ? 'Accepted by Web. Waiting for the station task…'
+          : 'The submission response was interrupted. Checking the device for this operation…');
+      }
+    },
+    observe: async (event, { context }, signal) => {
+      switch (event.kind) {
+        case 'waiting':
+          return;
+        case 'missing': {
+          const authoritative = await refresh.current(signal);
+          if (signal.aborted) return;
+          if (!authoritative) {
+            setMessage('Enenra restarted. Waiting for authoritative inventory…');
+            return;
+          }
+          const recovered = recoverAfterObserverReset(context, authoritative);
+          setMessage(recovered.message || undefined);
+          setFailure(recovered.failure);
+          return recovered.complete ? 'done' : undefined;
+        }
+        case 'interrupted':
+          setMessage('Contact with Enenra was interrupted. This panel will keep checking…');
+          return;
+        case 'replaced':
+          setFailure('The submitted inventory operation was replaced by another request.');
+          return 'done';
+        case 'timeout':
+          setMessage(undefined);
+          setFailure('The inventory operation could not be confirmed. Refresh and review the current inventory.');
+          return 'done';
+        case 'matching': {
+          setPassword('');
+          setFailure(undefined);
+          const current = event.value;
+          if (current.state === 'queued') {
+            setMessage('Request accepted by Web and queued for the station task…');
+            return;
+          }
+          if (current.state === 'accepted') {
+            setMessage(acceptedText(current.command));
+            if (current.command === 'rescan') {
+              rescanWatchStarted.current = performance.now();
+              rescanWatchCapturedMs.current = inventory.captured_ms ?? 0;
+              setWatchingRescan(true);
+              return 'retain';
+            }
+            if (current.command === 'accept') {
+              const latest = await refresh.current(signal);
+              if (signal.aborted) return;
+              if (latest?.control?.state === 'awaiting_rescan_decision' &&
+                  latest.control.last_status !== 'ok' &&
+                  (latest.captured_ms ?? 0) > (context.previousCaptureMs ?? 0)) {
+                setMessage(undefined);
+                setFailure('Enenra could not save the proposal. The accepted inventory is unchanged.');
+                return 'done';
+              }
+            }
+            return;
+          }
+          setMessage(undefined);
+          setFailure(operationFailureText(current));
+          void refresh.current();
+          return 'done';
+        }
+      }
+    },
+  });
   const generation = inventory.repository?.generation ?? undefined;
   const controlState = inventory.control?.state;
   const proposalReady = inventory.control?.has_proposal === true &&
     controlState === 'awaiting_rescan_decision';
-  const busy = submitting || pending !== undefined || watchingRescan;
+  const busy = pending.busy || watchingRescan;
   const authorizationReady = authority === 'open' || (authority === 'configured' && password !== '');
   const canRescan = generation !== undefined && controlState === 'idle' && !busy && authorizationReady;
 
   useEffect(() => {
-    if (pending === undefined) return;
-    let stopped = false;
-    let timer = 0;
-    let requestTimeout = 0;
-    let request: AbortController | undefined;
-    const poll = async () => {
-      request = new AbortController();
-      requestTimeout = window.setTimeout(() => request?.abort(), operationPollTimeoutMs);
-      try {
-        const update = await fetchInventoryControlOperation(request.signal);
-        const current = update.value;
-        if (!current || current.client_request_id !== pending.clientRequestId) {
-          if (pending.requestId !== undefined) {
-            const authoritative = await refresh.current();
-            if (authoritative === undefined) {
-              setMessage('Enenra restarted. Waiting for authoritative inventory…');
-              return;
-            }
-            const recovered = recoverAfterObserverReset(pending, authoritative);
-            setMessage(recovered.message || undefined);
-            setFailure(recovered.failure);
-            if (!recovered.complete) return;
-            clearPendingOperation();
-            setPending(undefined);
-            setSubmitting(false);
-            return;
-          }
-          if (Date.now() - pending.startedAtMs >= operationRegistrationTimeoutMs) {
-            clearPendingOperation();
-            setPending(undefined);
-            setSubmitting(false);
-            setFailure('The submitted inventory operation was not observed. Refresh and review the current inventory.');
-          }
-          return;
-        }
-        if (pending.requestId !== undefined && current.request_id !== pending.requestId) {
-          clearPendingOperation();
-          setPending(undefined);
-          setSubmitting(false);
-          setFailure('The submitted inventory operation was replaced by another request.');
-          return;
-        }
-        if (submissionRequest.current?.clientRequestId === pending.clientRequestId) {
-          submissionRequest.current.controller.abort();
-          submissionRequest.current = undefined;
-        }
-        if (pending.requestId === undefined) {
-          const identified = { ...pending, requestId: current.request_id };
-          writePendingOperation(identified);
-          setPending(identified);
-        }
-        setSubmitting(false);
-        setFailure(undefined);
-        if (current.state === 'queued') {
-          setMessage('Request accepted by Web and queued for the station task…');
-          return;
-        }
-        setPending(undefined);
-        if (current.state === 'accepted') {
-          setMessage(acceptedText(current.command));
-          if (current.command === 'rescan') {
-            rescanWatchStarted.current = Date.now();
-            rescanWatchCapturedMs.current = inventory.captured_ms ?? 0;
-            setWatchingRescan(true);
-          } else {
-            clearPendingOperation();
-          }
-          void refresh.current();
-        } else {
-          clearPendingOperation();
-          setMessage(undefined);
-          setFailure(operationFailureText(current));
-          void refresh.current();
-        }
-      } catch {
-        if (!request.signal.aborted) {
-          setMessage('Contact with Enenra was interrupted. This panel will keep checking…');
-        }
-      } finally {
-        window.clearTimeout(requestTimeout);
-        request = undefined;
-        if (!stopped && pending !== undefined) timer = window.setTimeout(poll, 500);
-      }
-    };
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.clearTimeout(requestTimeout);
-      request?.abort();
-    };
-  }, [pending]);
-
-  useEffect(() => {
     if (!watchingRescan) return;
     if (proposalReady) {
-      clearPendingOperation();
+      savePendingOperation();
       setWatchingRescan(false);
       setMessage('Rescan complete. Review the full proposal, then accept it or keep the current inventory.');
       return;
     }
     if (controlState === 'restart_required') {
-      clearPendingOperation();
+      savePendingOperation();
       setWatchingRescan(false);
       setMessage('Rescan found no inventory change. Enenra is restarting the sensor topology.');
       return;
@@ -298,17 +280,24 @@ export function InventoryControlPanel({
         inventory.captured_ms !== null &&
         inventory.captured_ms < rescanWatchCapturedMs.current &&
         controlState === 'idle' && inventory.control?.has_proposal === false) {
-      clearPendingOperation();
+      savePendingOperation();
       setWatchingRescan(false);
       setMessage('Rescan found no inventory change. The accepted inventory remains unchanged.');
       return;
     }
     let stopped = false;
     let timer = 0;
+    let request: AbortController | undefined;
+    let requestTimeout = 0;
     const poll = async () => {
-      await refresh.current();
+      request = new AbortController();
+      requestTimeout = window.setTimeout(() => request?.abort(), rescanPollTimeoutMs);
+      await refresh.current(request.signal);
+      window.clearTimeout(requestTimeout);
+      request = undefined;
       if (stopped) return;
-      if (Date.now() - rescanWatchStarted.current >= 30_000) {
+      if (performance.now() - rescanWatchStarted.current >= 30_000) {
+        savePendingOperation();
         setWatchingRescan(false);
         setMessage(undefined);
         setFailure('The rescan did not reach a visible terminal state. Refresh and review diagnostics.');
@@ -320,54 +309,22 @@ export function InventoryControlPanel({
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      window.clearTimeout(requestTimeout);
+      request?.abort();
     };
   }, [controlState, inventory.captured_ms, proposalReady, watchingRescan]);
 
-  const submit = async (command: InventoryControlCommand) => {
+  const submit = (command: InventoryControlCommand) => {
     if (generation === undefined || busy) return;
-    const operation: PendingInventoryOperation = {
-      command,
-      clientRequestId: createClientRequestId(),
-      expectedGeneration: generation,
-      startedAtMs: Date.now(),
-    };
-    writePendingOperation(operation);
-    setPending(operation);
-    setSubmitting(true);
-    setWatchingRescan(false);
     setMessage('Submitting inventory operation…');
     setFailure(undefined);
-    const controller = new AbortController();
-    submissionRequest.current = { clientRequestId: operation.clientRequestId, controller };
-    try {
-      const requestId = await receiveOperationReceipt(operation.clientRequestId,
-        (signal) => mutateInventoryControl(command, {
-          expected_generation: operation.expectedGeneration,
-          client_request_id: operation.clientRequestId,
-          ...(password === '' ? {} : { owner_password: password }),
-        }, signal), controller);
-      if (submissionRequest.current?.clientRequestId !== operation.clientRequestId) return;
-      const identified = { ...operation, requestId };
-      writePendingOperation(identified);
-      setPending(identified);
-      setMessage('Accepted by Web. Waiting for the station task…');
-    } catch (reason) {
-      if (submissionRequest.current?.clientRequestId !== operation.clientRequestId) return;
-      setSubmitting(false);
-      if (reason instanceof InventoryControlMutationError) {
-        clearPendingOperation();
-        setPending(undefined);
-        setMessage(undefined);
-        setFailure(requestFailureText(reason));
-      } else {
-        setMessage('The submission response was interrupted. Checking the device for this operation…');
-      }
-    } finally {
-      if (submissionRequest.current?.clientRequestId === operation.clientRequestId) {
-        submissionRequest.current = undefined;
-      }
-      setPassword('');
-    }
+    return pending.start({ command, expectedGeneration: generation,
+      previousCaptureMs: inventory.captured_ms || undefined }, (clientRequestId, signal) =>
+      mutateInventoryControl(command, {
+        expected_generation: generation,
+        client_request_id: clientRequestId,
+        ...(password === '' ? {} : { owner_password: password }),
+      }, signal), (reason) => reason instanceof MutationHttpError);
   };
 
   return <section class="grid gap-4 border-t border-base-300 bg-base-300 p-5" aria-label="Inventory controls">

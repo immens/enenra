@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 
-import { MaintenanceMutationError, mutateMaintenance } from './api';
+import { MutationHttpError, mutateMaintenance } from './api';
 import { PasswordInput } from './PasswordInput';
 import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
 import {
@@ -35,7 +35,7 @@ const operationDescription = (operation: MaintenanceOperation) => {
 };
 
 const requestFailureText = (reason: unknown) => {
-  if (!(reason instanceof MaintenanceMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The submission response was interrupted. This panel will check the device.';
   }
   switch (reason.statusCode) {
@@ -93,6 +93,7 @@ export function MaintenancePanel({
     async (signal) => (await onMaintenanceRefresh(signal))?.control,
     (control) => activeState(control.state),
     750,
+    215_000,
   );
   const feedback = operationFeedback(command.progress);
   const message = feedback?.message;
@@ -138,7 +139,7 @@ export function MaintenancePanel({
       client_request_id: clientRequestId,
       ...(isExpert ? { value, confirmed: true } : {}),
       ...(password === '' ? {} : { owner_password: password }),
-    }, signal), (reason) => reason instanceof MaintenanceMutationError);
+    }, signal), (reason) => reason instanceof MutationHttpError);
     setPassword('');
   };
 

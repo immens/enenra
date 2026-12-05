@@ -8,6 +8,7 @@
 #include <span>
 
 #include "enenra/core/maintenance.h"
+#include "enenra/web/detail/mutation_slot.h"
 #include "enenra/web/status_api.h"
 
 namespace enenra::web {
@@ -93,11 +94,8 @@ class MaintenanceMailbox final {
   [[nodiscard]] const MaintenanceSubmissionSnapshot& snapshot() const noexcept { return snapshot_; }
 
  private:
-  MaintenanceSubmissionRequest pending_{};
+  detail::MutationSlot<MaintenanceSubmissionRequest> pending_{};
   MaintenanceSubmissionSnapshot snapshot_{};
-  std::uint64_t last_request_id_{};
-  bool pending_reserved_{};
-  bool pending_available_{};
 };
 
 static_assert(sizeof(MaintenanceMailbox) <= 192U);

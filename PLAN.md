@@ -1,8 +1,32 @@
 # Delivery plan
 
-Last updated: 2026-12-04
+Last updated: 2026-12-06
 
-[Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md) tracks deployed slices and measurements.
+## Follow-up audit `AUDIT-DOC-DRIFT-01`
+
+`complete` Corrected current documentation and recorded [reproductions](docs/WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems).
+1. `verified` `WTHR-008` Preserve weather data and pacing for presentation and interval edits.
+2. `simulator_verified` `UI-023` Protect active input and confirmations from the idle timeout.
+3. `verified` `MQTT-006` Keep a single latest state handoff through transport.
+4. `verified` `DRV-037` Share SCD30/SCD4x pressure-input validation and comparison.
+5. `simulator_verified` `ARCH-017` Skip unchanged display chart updates.
+
+All five fixes passed their checks. Full repository checks, USB app-flash and the
+[target smoke](docs/WORK_HISTORY.md#follow-up-audit-remediation) passed.
+
+## Architecture and simplification audit
+
+1. `verified` `AUDIT-SNAPSHOT-01` — retry inventory and maintenance publication, withdraw acquisition snapshots together, and order browser reads (`ARCH-021`, `WEB-001`, `MAINT-011`).
+2. `verified` `AUDIT-PROFILE-EVIDENCE-01` — shared dependency-aware profile fingerprints (`DEC-187`).
+3. `verified` `AUDIT-SENSOR-PROFILE-01` — one provider table with both established orders (`ARCH-019`).
+4. `verified` `AUDIT-MUTATION-01` — shared command reservation and bounded HTTP intake (`WEB-002`, `WEB-007`, `WEB-009`).
+5. `verified` `AUDIT-CORE-LEAN-01` — shared binary cursors and float classification (`ARCH-017`, `CFG-010`, `REC-006`).
+6. `verified` `AUDIT-WEB-LEAN-01` — shared mutation HTTP error and unused-code removal (`WEB-004`).
+7. `verified` `AUDIT-INVENTORY-VERIFY-01` — recover from unreadable post-write verification without replay (`REC-001`, `REC-004`, `REC-006`).
+
+The [combined audit evidence](docs/WORK_HISTORY.md#2026-12-06) records fault fixtures, the 14-stage gate and USB deployment.
+
+See [previous Web and station refactor](docs/WORK_HISTORY.md#2026-12-06) and [Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md).
 Deployment permissions are local to each device. This record grants no authorization to flash hardware.
 
 Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapshots live in `docs/archive/`.
@@ -25,22 +49,6 @@ Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapsh
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| AUDIT-RELIABILITY-02 | P1 | `target smoke passed` | [Reliability verification](docs/audits/RELIABILITY_FOLLOWUP_2026-11-25.md) |
-| WEB-API-FINAL-01 | P1 Web API | `target verified` | [Receipts and contention](docs/audits/WEB_API_AUDIT_2026-11-25.md#settings-receipts-and-target-contention) |
-| WEB-DIAGNOSTICS-LIVE-01 | P1 Web | `target verified` | [Live overview and detail reload](docs/audits/WEB_API_AUDIT_2026-11-25.md#live-diagnostics-overview) |
-| WEB-STATUS-FRESHNESS-01 | P1 Web API/UI | `browser and build verified` | [Startup, retained Status and boot ETags](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#web-status-freshness). |
-| WEB-RESPONSE-BATCH-01 | P1 Web API | `LAN verified` | [Target send counts](docs/audits/WEB_API_AUDIT_2026-11-25.md#lan-measurement-after-ordinary-app-deployment). |
-| WEB-HISTORY-DISCLOSURE-01 | P1 Web | `LAN verified` | On-demand history (`DEC-208`). |
-| TREND-INSPECTION-01 | P1 UI | `target smoke passed` | [Compact tiles and point inspection](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-tiles-and-history-point-inspection). |
-| WEB-SECTION-NAV-01 | P1 Web | `target smoke passed` | [Navigation, tab return and chart scale](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#web-navigation-tab-return-and-chart-scale). |
-| WEB-LAYOUT-STABILITY-01 | P1 Web | `target smoke passed` | [Stable history frame and page width](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#history-frame-and-shared-page-width). |
-| WEB-TREND-QUALITY-01 | P1 Web | `target smoke passed` | [Shared 24-hour styling and fixture](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#shared-24-hour-trend-styling). |
-| WEB-STATUS-ALIGN-01 | P1 Web | `LAN verified` | [Reading alignment](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#summary-alignment-and-anchored-tooltips). |
-| WEB-STATUS-SCOPE-01 | P1 Web | `LAN verified` | [Microclimate and history](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-microclimate-and-plain-history-rows). |
-| WEB-GROUP-ICONS-01 | P1 Web | `LAN verified` | [Group icons](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#icon-placement-in-the-web-status-summary). |
-| WEB-STATUS-HINT-DISMISS-01 | P1 Web | `LAN verified` | [Touch dismissal](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#reading-tooltip-touch-dismissal). |
-| WEB-WIFI-HANDOVER-01 | P1 Web API/UI | `browser verified` | Setup and continuation addresses. |
-| WEB-SETTINGS-READS-02 | P1 Web | `LAN verified` | Settings read budget and draft feedback. |
 | BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `target smoke passed` | Owner verified the active Devices rows and disabled Previous on the panel. |
 | DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
@@ -66,8 +74,6 @@ Release protections remain required under `SEC-003`/`Q-SEC-003`; review does not
 
 At task selection, check the [dependency checkpoint](docs/audits/README.md) (`DEC-180`).
 The [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence.
-
-## Current task transition
 
 ## Blocked task summary: `REQ-I2C-01`
 

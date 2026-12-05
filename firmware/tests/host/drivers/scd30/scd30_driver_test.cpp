@@ -475,6 +475,11 @@ TEST_CASE("SCD30 applies rounded canonical pressure only at a compatible boundar
   CHECK_EQ(driver->input_diagnostics()[0].last_result.context, OperationContext::runtime_input);
   CHECK_EQ(driver->input_diagnostics()[0].last_result.detail, kInputTimeoutDetail);
   CHECK_EQ(driver->input_diagnostics()[0].last_application, DriverInputApplication::none);
+
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 1'300})));
+  changed.metric = canonical_pressure(1'300.0F, 2'002);
+  CHECK_EQ(driver->update_input(changed, 2'002).application, DriverInputApplication::applied);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

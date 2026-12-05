@@ -80,6 +80,7 @@ struct TrendHistorySnapshot {
   std::size_t bucket_count{};
   core::MonotonicTimeMs bucket_duration_ms{kTrendBucketDurationMs};
   TrendBucket active_bucket{};
+  std::array<bool, kTrendMetricCount> has_samples{};
   bool has_active_bucket{};
 };
 
@@ -166,6 +167,7 @@ class TrendHistoryService final {
   TrendHistoryStorage& storage_;
   std::array<ObservationKey, core::kSensorSourceCapacity> last_observations_{};
   std::array<std::uint64_t, kTrendMetricCount> last_sources_{};
+  std::array<std::uint16_t, kTrendMetricCount> populated_bucket_counts_{};
   std::uint64_t oldest_bucket_number_{};
   std::uint64_t revision_{};
   std::uint64_t epoch_{};

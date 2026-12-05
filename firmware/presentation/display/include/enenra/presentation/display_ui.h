@@ -70,8 +70,7 @@ class DisplayUi final {
   void update_card(std::size_t index) noexcept;
   static void update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept;
   static void update_card_metrics(std::span<MetricObjects> metric_objects,
-                                  std::span<const DisplayMetricLine> metrics,
-                                  std::span<const DisplayTrendSeries> trends) noexcept;
+                                  std::span<const DisplayMetricLine> metrics) noexcept;
   static void update_metric_line(MetricObjects& objects, const DisplayMetricLine& metric,
                                  MetricLayout layout) noexcept;
 

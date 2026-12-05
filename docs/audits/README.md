@@ -16,6 +16,10 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 - [Web API audit](WEB_API_AUDIT_2026-11-25.md) — browser latency baseline, contract gaps, and migration options.
 - [UI review follow-up](UI_REVIEW_FOLLOWUP_2026-12-04.md) — Impeccable and Unslop findings, Devices verification,
   and display prototype measurements.
+- [December architecture audit](../WORK_HISTORY.md#2026-12-06) — publication and inventory recovery, shared
+  mutation intake, profile evidence, code removal and ordinary target smoke.
+- [Follow-up audit](../WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems) — weather cadence, local
+  inactivity, MQTT handoff, and current documentation corrections.
 - Execution order and the next bounded packet: [PLAN.md](../../PLAN.md).
 - [Correction batch evidence](AUDIT_CORRECTIONS_2026-09-05.md) — implementation boundaries, focused regressions
   and combined target acceptance, separate from the imported findings.

@@ -233,6 +233,11 @@ OwnerCredentialOperationResult OwnerCredentialService::persist(
   static_cast<void>(detail::encode_owner_credential(scratch.material, scratch.bytes));
   const OwnerCredentialStorageResult written = storage_->write(scratch.bytes);
   storage_detail_ = written.detail;
+  if (written.status == OwnerCredentialStorageStatus::write_uncertain) {
+    clear_record();
+    state_ = OwnerCredentialState::failed_closed;
+    load_ = OwnerCredentialLoadStatus::storage_error;
+  }
   if (written.status != OwnerCredentialStorageStatus::ok) {
     return {.status = OwnerCredentialOperationStatus::storage_error, .detail = written.detail};
   }

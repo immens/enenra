@@ -48,58 +48,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-compute_profile_fingerprint() {
-    local file
-    local idf_version
-    local -a inputs=()
-
-    for file in \
-        "${firmware_root}/CMakeLists.txt" \
-        "${firmware_root}/sdkconfig.defaults" \
-        "${firmware_root}/sdkconfig.ordinary.defaults" \
-        "${firmware_root}/sdkconfig.debug.defaults" \
-        "${firmware_root}/partitions.csv" \
-        "${firmware_root}/main/station/sensor_station.cpp" \
-        "${firmware_root}/main/station/station_profile.h" \
-        "${project_root}/tools/check-build-profiles.sh" \
-        "${project_root}/tools/check-driver-integration.py" \
-        "${project_root}/tools/idf.sh"; do
-        if [[ -f "${file}" ]]; then
-            inputs+=("${file}")
-        fi
-    done
-
-    while IFS= read -r file; do
-        inputs+=("${file}")
-    done < <(
-        find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
-            "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
-            "${firmware_root}/profiles" -type f \
-            \( -name 'CMakeLists.txt' -o -name 'Kconfig*' -o -name '*.cmake' \
-            -o -name '*.sdkconfig.defaults' \) -print | sort
-    )
-
-    idf_version="$("${project_root}/tools/idf.sh" --version)"
-    python3 - "${project_root}" "${idf_version}" "${inputs[@]}" <<'PY'
-import hashlib
-from pathlib import Path
-import sys
-
-project_root = Path(sys.argv[1])
-idf_version = sys.argv[2]
-inputs = (Path(value) for value in sys.argv[3:])
-manifest = hashlib.sha256()
-manifest.update(b"idf-version\n")
-manifest.update(idf_version.encode("utf-8"))
-manifest.update(b"\nprofile-inputs\n")
-for path in inputs:
-    relative = path.relative_to(project_root).as_posix()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    manifest.update(f"{relative} {digest}\n".encode("utf-8"))
-print(manifest.hexdigest())
-PY
-}
-
 profile_cache_valid() {
     local build_directory
     local recorded_fingerprint
@@ -309,7 +257,13 @@ report_profile_size() {
         --files "${files_report}"
 }
 
-readonly profile_fingerprint="$(compute_profile_fingerprint)"
+profile_fingerprint="$(python3 "${project_root}/tools/profile-fingerprint.py" \
+    firmware/sdkconfig.debug.defaults \
+    firmware/main/station/sensor_station.cpp \
+    firmware/main/station/station_profile.h \
+    tools/check-build-profiles.sh \
+    tools/check-driver-integration.py)"
+readonly profile_fingerprint
 fresh_profiles=false
 
 if [[ "${mode}" == "measure" ]] || ! profile_cache_valid; then

@@ -95,6 +95,10 @@ enum class WebStatusApiStatus : std::uint8_t {
 /// The caller shall copy the current model under its publication lock before this call. The
 /// serializer performs no locking, allocation, logging, or I/O other than invoking the synchronous
 /// chunk sink.
+[[nodiscard]] WebStatusApiStatus stream_station_devices_json(const core::StationSnapshot& snapshot,
+                                                             core::MonotonicTimeMs now_ms,
+                                                             JsonChunkSink sink) noexcept;
+
 [[nodiscard]] WebStatusApiStatus stream_station_json(const core::StationSnapshot* snapshot,
                                                      core::MonotonicTimeMs now_ms,
                                                      JsonChunkSink sink) noexcept;

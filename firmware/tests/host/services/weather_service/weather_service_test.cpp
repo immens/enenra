@@ -863,11 +863,51 @@ TEST_CASE("Weather service waits for shared prerequisites and owns fetch pacing"
         weather::WeatherFreshness::expired);
 }
 
+TEST_CASE("WTHR-008 reconnect and presentation edits preserve the acquisition and deadline") {
+  FakeProvider provider;
+  weather::WeatherStorage storage;
+  weather::WeatherService service{provider, storage};
+  auto configuration = enabled_configuration();
+  configuration.refresh_interval = weather::RefreshInterval::hours_3;
+  CHECK(service.apply_configuration(configuration, 1'000U));
+  service.service(1'000U, true, valid_clock(1'000U));
+  provider.result = successful_result();
+  provider.complete = true;
+  service.service(2'000U, true, valid_clock(2'000U));
+  const auto due = service.next_action_ms();
+  CHECK_EQ(due, 2'000U + weather::refresh_interval_ms(configuration.refresh_interval));
+
+  service.service(3'000U, false, {});
+  CHECK(configuration.time_zone.assign("UTC"));
+  CHECK(configuration.location_label.assign("Office"));
+  CHECK(service.apply_configuration(configuration, 4'000U));
+  constexpr auto reconnected = 20U * 60U * 1'000U;
+  service.service(reconnected, true, valid_clock(reconnected));
+  const auto retained = service.snapshot(reconnected);
+  CHECK_FALSE(provider.pending);
+  CHECK_EQ(retained.acquired_ms, 2'000U);
+  CHECK_EQ(retained.time_zone.view(), "UTC");
+  CHECK_EQ(retained.location_label.view(), "Office");
+  CHECK_EQ(retained.next_action_ms, due);
+  configuration.refresh_interval = weather::RefreshInterval::hour_1;
+  CHECK(service.apply_configuration(configuration, reconnected));
+  const auto new_due = 2'000U + weather::refresh_interval_ms(configuration.refresh_interval);
+  CHECK_EQ(service.next_action_ms(), new_due);
+  CHECK_EQ(service.snapshot(reconnected).acquired_ms, 2'000U);
+  service.service(new_due, true, valid_clock(new_due));
+  CHECK(provider.pending);
+  CHECK(configuration.time_zone.assign("Europe/Moscow"));
+  CHECK(service.apply_configuration(configuration, new_due + 1U));
+  CHECK(provider.pending);
+  CHECK_EQ(provider.cancel_count, 0U);
+}
+
 TEST_CASE("Weather service applies bounded failure backoff and provider retry hint") {
   FakeProvider provider;
   weather::WeatherStorage storage;
   weather::WeatherService service{provider, storage};
-  CHECK(service.apply_configuration(enabled_configuration(), 1'000U));
+  auto configuration = enabled_configuration();
+  CHECK(service.apply_configuration(configuration, 1'000U));
   service.service(1'000U, true, valid_clock(1'000U));
 
   const std::array<core::MonotonicTimeMs, 4> expected_delays{
@@ -881,6 +921,9 @@ TEST_CASE("Weather service applies bounded failure backoff and provider retry hi
     CHECK(failed.state == weather::WeatherServiceState::provider_failed);
     CHECK(failed.consecutive_failures == index + 1U);
     CHECK(failed.next_action_ms == completion_ms + expected_delays[index]);
+    configuration.refresh_interval = weather::RefreshInterval::minutes_15;
+    CHECK(service.apply_configuration(configuration, completion_ms + 1U));
+    CHECK_EQ(service.next_action_ms(), failed.next_action_ms);
     service.service(failed.next_action_ms, true, valid_clock(failed.next_action_ms));
     CHECK(provider.pending);
     completion_ms = failed.next_action_ms + 100U;

@@ -10,6 +10,7 @@
 
 #include "enenra/core/configuration.h"
 #include "enenra/network/network_configuration.h"
+#include "enenra/web/detail/mutation_slot.h"
 #include "enenra/web/owner_password_api.h"
 #include "enenra/web/status_api.h"
 
@@ -106,6 +107,7 @@ enum class ConfigurationMutationStatus : std::uint8_t {
   invalid_update,
   apply_failed,
   persistence_failed_rolled_back,
+  persistence_outcome_unknown,
   rollback_failed,
 };
 
@@ -155,11 +157,8 @@ class ConfigurationMutationMailbox final {
   }
 
  private:
-  ConfigurationMutationSubmissionRequest pending_{};
+  detail::MutationSlot<ConfigurationMutationSubmissionRequest> pending_{};
   ConfigurationMutationSubmissionSnapshot snapshot_{};
-  std::uint64_t last_request_id_{};
-  bool pending_reserved_{};
-  bool pending_available_{};
 };
 
 [[nodiscard]] WebStatusApiStatus stream_configuration_mutation_operation_json(

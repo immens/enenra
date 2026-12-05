@@ -1,13 +1,16 @@
+import { useEffect, useRef } from 'preact/hooks';
+
 import {
-  ConfigurationMutationError, fetchConfigurationMutationOperation, mutateConfiguration,
+  MutationHttpError, fetchConfigurationMutationOperation, mutateConfiguration,
 } from './api';
 import { identifierLabel } from './presentation';
 import { createClientRequestId } from './clientRequestId';
-import { matchesOperation, receiveOperationReceipt } from './operationReceipt';
+import { observeOperation } from './observeOperation';
+import { receiveOperationReceipt } from './operationReceipt';
 import type { ConfigurationMutationOperationResponse, ConfigurationMutationRequest } from './types';
 
 const configurationSubmissionFailureText = (reason: unknown) => {
-  if (!(reason instanceof ConfigurationMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The submission response was interrupted. Checking whether the device accepted it…';
   }
   switch (reason.statusCode) {
@@ -38,6 +41,8 @@ export const configurationOperationFailureText = (
       return 'The device could not apply this settings generation. The previous generation remains active.';
     case 'persistence_failed_rolled_back':
       return 'The device could not save this change and restored the previous settings.';
+    case 'persistence_outcome_unknown':
+      return 'The device could not confirm what was saved. Restart the station and review the active settings.';
     case 'rollback_failed':
       return 'The device could not restore the previous settings. Review diagnostics.';
     case 'none':
@@ -46,55 +51,68 @@ export const configurationOperationFailureText = (
   }
 };
 
-const delay = (milliseconds: number) =>
-  new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
-
-const fetchOperation = async () => {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 2_000);
-  try {
-    return (await fetchConfigurationMutationOperation(controller.signal)).value;
-  } finally {
-    window.clearTimeout(timeout);
-  }
-};
-
-const observeConfigurationOperation = async (
-  clientRequestId: number,
-  requestId?: number,
-) => {
-  const deadline = performance.now() + 12_000;
-  while (performance.now() < deadline) {
-    try {
-      const operation = await fetchOperation();
-      if (operation && matchesOperation(operation, clientRequestId, requestId)) {
-        if (operation.state === 'succeeded' || operation.state === 'failed') return operation;
-      }
-    } catch {
-      // A short observer failure does not imply that the station-owned transaction failed.
-    }
-    await delay(300);
-  }
-  return undefined;
-};
-
-export async function submitConfiguration(
+async function submitConfiguration(
+  signal: AbortSignal,
   payload: Omit<ConfigurationMutationRequest, 'client_request_id'>,
   acceptedMessage: string,
   setMessage: (message: string) => void,
   unknownOutcome = 'The device did not publish a result in time. Refresh to verify the active settings.',
-): Promise<{ operation?: ConfigurationMutationOperationResponse; failure?: string }> {
+): Promise<{ operation?: ConfigurationMutationOperationResponse; failure?: string } | undefined> {
   const clientRequestId = createClientRequestId();
+  const submission = new AbortController();
+  const abortSubmission = () => submission.abort();
+  signal.addEventListener('abort', abortSubmission, { once: true });
   let requestId: number | undefined;
   try {
-    requestId = await receiveOperationReceipt(clientRequestId, (signal) =>
-      mutateConfiguration({ ...payload, client_request_id: clientRequestId }, signal));
+    requestId = await receiveOperationReceipt(clientRequestId, (requestSignal) =>
+      mutateConfiguration({ ...payload, client_request_id: clientRequestId }, requestSignal), submission);
+    if (signal.aborted) return;
     setMessage(acceptedMessage);
   } catch (reason) {
+    if (signal.aborted) return;
     const message = configurationSubmissionFailureText(reason);
-    if (reason instanceof ConfigurationMutationError) return { failure: message };
+    if (reason instanceof MutationHttpError) return { failure: message };
     setMessage(message);
+  } finally {
+    signal.removeEventListener('abort', abortSubmission);
   }
-  const operation = await observeConfigurationOperation(clientRequestId, requestId);
+  let operation: ConfigurationMutationOperationResponse | undefined;
+  const deadline = performance.now() + 12_000;
+  await observeOperation({
+    receipt: () => ({ clientRequestId, requestId }),
+    read: async (signal) => (await fetchConfigurationMutationOperation(signal)).value,
+    signal,
+    deadline: () => deadline,
+    intervalMs: 300,
+    observe: (event) => {
+      if (event.kind === 'matching' &&
+          (event.value.state === 'succeeded' || event.value.state === 'failed')) {
+        operation = event.value;
+        return true;
+      }
+    },
+  });
+  if (signal.aborted) return;
   return operation ? { operation } : { failure: unknownOutcome };
+}
+
+export function useConfigurationTransaction() {
+  const active = useRef<AbortController>();
+  useEffect(() => () => active.current?.abort(), []);
+
+  return async (
+    payload: Omit<ConfigurationMutationRequest, 'client_request_id'>,
+    acceptedMessage: string,
+    setMessage: (message: string) => void,
+    unknownOutcome?: string,
+  ) => {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    try {
+      return await submitConfiguration(controller.signal, payload, acceptedMessage, setMessage, unknownOutcome);
+    } finally {
+      active.current = undefined;
+    }
+  };
 }

@@ -93,8 +93,9 @@ and transaction contracts expose no FreeRTOS type.
 Each activation derives `Enenra-XXXXXX` from the low 24 base-MAC bits and uses rejection sampling to
 produce a uniformly distributed, zero-padded eight-digit WPA2 passphrase. Entropy work is bounded to eight
 32-bit attempts; the activation fails explicitly on entropy failure rather than use a biased, repeated, or
-persisted fallback. The configuration permits exactly two associated clients. The passphrase remains in
-the runtime object's fixed RAM only until captive access closes.
+persisted fallback. The configuration permits exactly two associated clients. The passphrase exists only
+in the active runtime, Wi-Fi configuration and dedicated local presentation path. Confirmed AP closure
+withdraws the local presentation copies.
 
 ## ESP-IDF translation
 
@@ -123,10 +124,11 @@ The target adapter:
 - preserves the captive AP and its passphrase while a station candidate changes the shared radio channel.
 
 ESP-IDF's SNTP service updates MCU wall time directly after a successful response. Applying that accepted
-time to the external RTC remains the wall-clock service's responsibility. A transport that has not yet
-synchronized remains `synchronizing`; this adapter does not invent a competing retry timer around lwIP's
-standard bounded polling. HTTP connection limits and configuration commit wiring remain with their own
-service/adapters. DHCP option 114 is deliberately absent because the accepted HTTP-only root is not an
+time to the external RTC remains the wall-clock service's responsibility. With usable station IP, the
+adapter reports an initial synchronization timeout after 60 seconds without a first reply. lwIP continues
+its own retries, and a later successful reply updates the shared time diagnostics. HTTP connection limits
+and configuration commits remain the responsibility of their owning adapters and services. DHCP option 114
+is deliberately absent because the accepted HTTP-only root is not an
 HTTPS RFC 8908 CAPPORT API.
 
 ## Legacy captive discovery
@@ -169,20 +171,21 @@ not network policy, persistence, or state transitions.
 
 ## Web transaction flow
 
-The shared Settings page submits one complete station profile to the bounded HTTP adapter; it does not
-write individual network setting records. The target parses and validates the full 6,400-byte maximum
-request in place, authorizes the owner password when configured, scrubs the complete body, and publishes
-the fixed candidate plus expected configuration revision into the depth-one mailbox. Invalid, stale,
-unauthorized, or busy requests start no radio work.
+The shared Settings page offers separate Wi-Fi credentials and IP/time transactions. The guarded HTTP
+adapter accepts either documented request up to 6,400 bytes, merges it with the authoritative other half
+inside the device, and hands one complete fixed candidate to the depth-one mailbox after receipt
+delivery. The IP/time form never receives a stored passphrase. The adapter scrubs its request body.
+Invalid, stale, unauthorized, or busy requests start no radio work. See the
+[Web API contract](WEB_API.md#implemented-station-network-transactions).
 
 The station task consumes the mailbox during its existing service pass and calls
 `NetworkConfigurationTransaction::start()`. Subsequent station passes advance trial, atomic configuration
 commit, restoration, and handover. They also publish a secret-free state (`queued`, `rejected`, `trial`,
 `committing`, `succeeded`, or `failed`) with typed start/runtime/platform status and bounded detail. The
-browser polls that latest snapshot at one-second intervals without overlap, clears submitted station and
-owner credentials after completion, refreshes the active configuration on success, and presents the
-stable mDNS address. A successful receipt becomes visible after the Web configuration and system-health
-generation reflect the commit. A lost browser connection does not own or cancel the transaction.
+browser correlates the admission receipt with that latest snapshot at one-second intervals without
+overlap, with a 45-second monotonic limit. A successful terminal result becomes visible after the Web
+configuration and system-health generation reflect the commit. The browser refreshes active settings and
+shows the stable mDNS address. A lost browser connection does not own or cancel the transaction.
 
 An IP observed by the adapter before the 30-second deadline counts even if the next service pass
 drains it later. At the deadline or later an inconclusive trial expires. Events from earlier profile
@@ -205,7 +208,7 @@ network/bootstrap output during discovery waits, ordinary acquisition, and a sen
 fault. A complete published `StationModel` is ingested into the same fixed trend service whether or not
 the HTTP adapter is currently available.
 
-The target graph pins `espressif/mdns` 1.11.3. Its managed runtime owns the standard responder
+The target graph pins [`espressif/mdns` through the component lock](../firmware/dependencies.lock). Its managed runtime owns the standard responder
 task and heap; project-owned network policy, URI/server strings, events, and snapshots remain fixed
 capacity. This mandatory cost must be included in final connected-hardware heap/stack evidence. The
 default and no-sensors profiles compile the same network/history/Web dependency graph; no early Kconfig

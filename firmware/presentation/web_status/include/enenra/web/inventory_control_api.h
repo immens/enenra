@@ -8,6 +8,7 @@
 #include <span>
 
 #include "enenra/core/system_control.h"
+#include "enenra/web/detail/mutation_slot.h"
 #include "enenra/web/status_api.h"
 
 namespace enenra::web {
@@ -100,11 +101,8 @@ class InventoryControlMailbox final {
   }
 
  private:
-  InventoryControlSubmissionRequest pending_{};
+  detail::MutationSlot<InventoryControlSubmissionRequest> pending_{};
   InventoryControlSubmissionSnapshot snapshot_{};
-  std::uint64_t last_request_id_{};
-  bool pending_reserved_{};
-  bool pending_available_{};
 };
 
 static_assert(sizeof(InventoryControlMailbox) <= 128U);

@@ -65,7 +65,8 @@ class FakeConfigurationStorage final : public IConfigurationStorage {
     std::copy(input.begin(), input.end(), bytes.begin());
     size = input.size();
     present = true;
-    return {.status = ConfigurationStorageStatus::ok};
+    return {.status = write_uncertain ? ConfigurationStorageStatus::write_uncertain
+                                      : ConfigurationStorageStatus::ok};
   }
 
   std::array<std::uint8_t, kConfigurationBlobCapacity> bytes{};
@@ -74,6 +75,7 @@ class FakeConfigurationStorage final : public IConfigurationStorage {
   bool present{};
   bool fail_reads{};
   bool fail_writes{};
+  bool write_uncertain{};
 };
 
 class FakeApplier final : public IConfigurationApplier {
@@ -424,6 +426,34 @@ TEST_CASE("configuration persistence failure reapplies the previous authoritativ
   CHECK_EQ(applier.value, 3U);
   CHECK(service.current() != nullptr);
   CHECK_EQ(service.current()->generation, 1U);
+}
+
+TEST_CASE("a late write failure retains runtime settings until a fresh repository loads storage") {
+  ConfigurationRegistry settings = registry();
+  FakeConfigurationStorage storage;
+  ConfigurationRepository repository(settings, storage);
+  FakeApplier applier;
+  ConfigurationService service(settings, repository, applier);
+  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+
+  storage.write_uncertain = true;
+  const SettingUpdate update{.id = SettingId::indicator_brightness_level, .value = kNormal};
+  CHECK_EQ(service.update({&update, 1U}),
+           ConfigurationTransactionStatus::persistence_outcome_unknown);
+  CHECK_EQ(applier.value, 3U);
+  CHECK_EQ(service.current()->generation, 1U);
+  const auto apply_count = applier.apply_count;
+  CHECK_EQ(service.update({&update, 1U}),
+           ConfigurationTransactionStatus::persistence_outcome_unknown);
+  CHECK_EQ(applier.apply_count, apply_count);
+  CHECK_EQ(storage.write_count, 2U);
+
+  ConfigurationRepository reloaded_repository(settings, storage);
+  FakeApplier reloaded_applier;
+  ConfigurationService reloaded(settings, reloaded_repository, reloaded_applier);
+  CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
+  CHECK_EQ(reloaded.current()->generation, 2U);
+  CHECK_EQ(reloaded_applier.value, 2U);
 }
 
 TEST_CASE("unreadable configuration uses validated safe defaults without claiming persistence") {

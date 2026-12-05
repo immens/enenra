@@ -8,12 +8,13 @@ import {
 } from './api';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChartFrame } from './HistoryChart';
-import { historyMetricChoices } from './historyMetricChoices';
-import { Icon } from './Icon';
+import { hasCurrentReading, historyMetricChoices } from './historyMetricChoices';
+import { createOrderedPublication } from './orderedPublication';
 import {
   attentionFactorLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
 } from './presentation';
 import { SettingsView } from './SettingsView';
+import { startVisiblePoll } from './visiblePoll';
 import { WeatherPanel } from './WeatherPanel';
 import { useWeatherClock, type ReceivedWeather } from './weatherClock';
 import { StatusSummary } from './StatusSummary';
@@ -115,22 +116,18 @@ export function App() {
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
   const [selectedMetricId, setSelectedMetricId] = useState<string>();
-  const showsStation = page !== 'settings';
+  const showsStation = page === 'status';
   const stationVisible = useRef(showsStation);
   const updateStationPolling = useRef<() => void>();
   stationVisible.current = showsStation;
   const stationEtag = useRef<string>();
   const historyCatalogEtag = useRef<string>();
   const historySeriesEtag = useRef<{ metric: string; tag?: string }>();
-  const weatherEtag = useRef<string>();
   const configurationEtag = useRef<string>();
   const systemHealthEtag = useRef<string>();
-  const maintenanceRead = useRef({ started: 0, published: 0 });
-  const publishMaintenance = useCallback((read: number, snapshot?: MaintenanceDiagnosticsResponse) => {
-    if (read < maintenanceRead.current.published) return;
-    maintenanceRead.current.published = read;
-    setMaintenanceDiagnostics(snapshot);
-  }, []);
+  const systemHealthPollDelay = useRef(30_000);
+  const beginInventoryRead = useMemo(() => createOrderedPublication(setInventoryDiagnostics), []);
+  const beginMaintenanceRead = useMemo(() => createOrderedPublication(setMaintenanceDiagnostics), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,86 +142,43 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    let stopped = false;
-    let timer = 0;
     let failures = 0;
-    let inFlight = false;
-    const lifetime = new AbortController();
-    const poll = async () => {
-      if (stopped || document.hidden || !stationVisible.current || inFlight) return;
-      inFlight = true;
+    const poll = startVisiblePoll(async (signal) => {
       try {
-        const update = await fetchStation(stationEtag.current, lifetime.signal);
-        if (stopped) return;
+        const update = await fetchStation(stationEtag.current, signal);
+        if (signal.aborted) return;
         if (update.value) setStationSample({ value: update.value, receivedAt: new Date() });
         stationEtag.current = update.etag;
         failures = 0;
         setStationReadFailed(false);
       } catch {
-        if (!stopped) {
-          ++failures;
-          setStationReadFailed(true);
-        }
-      } finally {
-        inFlight = false;
-        if (!stopped && !document.hidden && stationVisible.current) {
-          const delay = failures === 0 ? 1_000 : Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
-          timer = window.setTimeout(poll, delay);
-        }
+        if (signal.aborted) return;
+        ++failures;
+        setStationReadFailed(true);
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      void poll();
-    };
-    updateStationPolling.current = visibility;
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
+      return Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
+    }, { enabled: () => stationVisible.current });
+    updateStationPolling.current = poll.refresh;
     return () => {
-      stopped = true;
       updateStationPolling.current = undefined;
-      lifetime.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
+      poll.stop();
     };
   }, []);
 
   useEffect(() => updateStationPolling.current?.(), [showsStation]);
 
-  useEffect(() => {
-    let stopped = false;
-    let timer = 0;
-    let inFlight = false;
-    const lifetime = new AbortController();
-    const poll = async () => {
-      if (stopped || document.hidden || inFlight) return;
-      inFlight = true;
-      try {
-        const update = await fetchWeather(weatherEtag.current, lifetime.signal);
-        if (stopped) return;
-        setWeatherReadFailed(false);
-        if (!update.unchanged && update.value) setWeather({ value: update.value, receivedAt: performance.now() });
-        weatherEtag.current = update.etag;
-      } catch {
-        if (!stopped) setWeatherReadFailed(true);
-      } finally {
-        inFlight = false;
-        if (!stopped && !document.hidden) timer = window.setTimeout(poll, 60_000);
-      }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden && !inFlight) void poll();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
-    return () => {
-      stopped = true;
-      lifetime.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [weatherRefresh]);
+  useEffect(() => startVisiblePoll(async (signal) => {
+    try {
+      const update = await fetchWeather(signal);
+      if (signal.aborted) return;
+      setWeatherReadFailed(false);
+      if (update.value) setWeather({ value: update.value, receivedAt: performance.now() });
+    } catch {
+      if (signal.aborted) return;
+      setWeatherReadFailed(true);
+    }
+    return 60_000;
+  }).stop, [weatherRefresh]);
 
   useEffect(() => {
     if (page !== 'diagnostics') {
@@ -233,22 +187,16 @@ export function App() {
       setOverviewError(undefined);
       return;
     }
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer = 0;
     let failures = 0;
-    let inFlight = false;
-    const poll = async () => {
-      if (signal.aborted || document.hidden || inFlight) return;
-      inFlight = true;
-      const read = ++maintenanceRead.current.started;
+    return startVisiblePoll(async (signal) => {
+      const publishMaintenance = beginMaintenanceRead();
       try {
         const { value } = await fetchDiagnosticsOverview(signal);
         if (signal.aborted) return;
         if (value === undefined) throw new Error('Empty diagnostics overview');
         setOverview(value);
         setOverviewReadAt(new Date());
-        publishMaintenance(read, value.maintenance ?? undefined);
+        publishMaintenance(value.maintenance ?? undefined);
         failures = 0;
         const missing = [
           ['room condition', value.assessment], ['maintenance', value.maintenance],
@@ -261,28 +209,11 @@ export function App() {
         failures = Math.min(3, failures + 1);
         setOverviewError('Could not read the diagnostics overview. Retrying automatically.');
       } finally {
-        inFlight = false;
-        if (!signal.aborted) {
-          setOverviewLoading(false);
-          if (!document.hidden) {
-            const delay = 10_000 * (failures || 1);
-            timer = window.setTimeout(poll, delay);
-          }
-        }
+        if (!signal.aborted) setOverviewLoading(false);
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      void poll();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [page, publishMaintenance]);
+      return 10_000 * (failures || 1);
+    }).stop;
+  }, [page, beginMaintenanceRead]);
 
   useEffect(() => {
     if (page !== 'diagnostics' || !detailsOpen || overviewLoading) {
@@ -311,7 +242,7 @@ export function App() {
       setDetailsError(undefined);
       try {
         await read(fetchPlatformDiagnostics, setPlatformDiagnostics);
-        await read(fetchInventoryDiagnostics, setInventoryDiagnostics);
+        await read(fetchInventoryDiagnostics, beginInventoryRead());
         await read(fetchDriverInputDiagnostics, setDriverInputDiagnostics);
         await read(fetchDiagnosticEvents, setDiagnosticEvents);
       } finally {
@@ -320,45 +251,27 @@ export function App() {
     };
     void load();
     return () => controller.abort();
-  }, [page, detailsRefresh, overviewLoading, detailsOpen]);
+  }, [page, detailsRefresh, overviewLoading, detailsOpen, beginInventoryRead]);
 
   useEffect(() => {
-    let stopped = false;
-    let timer = 0;
     let failures = 0;
-    let inFlight = false;
-    const poll = async () => {
-      if (stopped || document.hidden || inFlight) return;
-      inFlight = true;
-      let nextDelay = 30_000;
+    return startVisiblePoll(async (signal) => {
       try {
-        const update = await fetchSystemHealth(systemHealthEtag.current);
-        if (stopped) return;
+        const update = await fetchSystemHealth(systemHealthEtag.current, signal);
+        if (signal.aborted) return;
         if (!update.unchanged && update.value) {
           setSystemHealth(update.value);
-          nextDelay = update.value.status === 'starting' ? 1_000 : 30_000;
+          systemHealthPollDelay.current = update.value.status === 'starting' ? 1_000 : 30_000;
         }
         systemHealthEtag.current = update.etag;
         failures = 0;
+        return systemHealthPollDelay.current;
       } catch {
-        if (!stopped) ++failures;
-        nextDelay = Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
-      } finally {
-        inFlight = false;
-        if (!stopped && !document.hidden) timer = window.setTimeout(poll, nextDelay);
+        if (signal.aborted) return;
+        ++failures;
+        return Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden && !inFlight) void poll();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
+    }).stop;
   }, [authorityRefresh]);
 
   useEffect(() => {
@@ -436,50 +349,26 @@ export function App() {
       .sort((left, right) => metricRank(left.id) - metricRank(right.id))
     : [], [historyCatalog, station]);
   const selectedTrendId = historyChoices.find((choice) => choice.id === selectedMetricId)?.id;
+  const currentHistoryReadings = station?.metrics?.filter(hasCurrentReading)
+    .map((metric) => metric.id).join(',');
 
   useEffect(() => {
     if (page !== 'status' || station?.state !== 'ready') return;
-    let stopped = false;
-    let timer = 0;
-    let inFlight = false;
     let retryDelayMs = 5_000;
-    const controller = new AbortController();
-    const load = async () => {
-      if (stopped || document.hidden || inFlight) return;
-      inFlight = true;
+    return startVisiblePoll(async (signal) => {
       try {
-        const update = await fetchHistory(undefined, undefined, historyCatalogEtag.current,
-          controller.signal);
-        if (stopped) return;
+        const update = await fetchHistory(undefined, undefined, historyCatalogEtag.current, signal);
+        if (signal.aborted) return;
         if (!update.unchanged && update.value) setHistoryCatalog(update.value);
         historyCatalogEtag.current = update.etag;
-        document.removeEventListener('visibilitychange', visibility);
       } catch {
-        if (!stopped && !document.hidden) {
-          timer = window.setTimeout(load, retryDelayMs);
-          retryDelayMs = Math.min(60_000, retryDelayMs * 2);
-        }
-      } finally {
-        inFlight = false;
+        if (signal.aborted) return;
+        const delay = retryDelayMs;
+        retryDelayMs = Math.min(60_000, retryDelayMs * 2);
+        return delay;
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      void load();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void load();
-    return () => {
-      stopped = true;
-      controller.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [page, station?.state]);
-
-  useEffect(() => {
-    if (!selectedTrendId) setSelectedMetricId(undefined);
-  }, [selectedTrendId]);
+    }).stop;
+  }, [page, station?.state, currentHistoryReadings]);
 
   useEffect(() => {
     setHistoryReadFailed(false);
@@ -487,19 +376,13 @@ export function App() {
       setHistoryLoading(false);
       return;
     }
-    let stopped = false;
-    let timer = 0;
-    let inFlight = false;
     let firstLoad = true;
     let etag = historySeriesEtag.current?.metric === selectedTrendId ? historySeriesEtag.current.tag : undefined;
-    const controller = new AbortController();
-    const poll = async () => {
-      if (stopped || document.hidden || inFlight) return;
-      inFlight = true;
+    return startVisiblePoll(async (signal) => {
       if (firstLoad) setHistoryLoading(true);
       try {
-        const update = await fetchHistory(selectedTrendId, undefined, etag, controller.signal);
-        if (stopped) return;
+        const update = await fetchHistory(selectedTrendId, undefined, etag, signal);
+        if (signal.aborted) return;
         setHistoryReadFailed(false);
         if (!update.unchanged && update.value) {
           setHistoryCatalog(update.value);
@@ -508,31 +391,18 @@ export function App() {
         }
         etag = update.etag;
       } catch {
-        if (!stopped) setHistoryReadFailed(true);
+        if (signal.aborted) return;
+        setHistoryReadFailed(true);
       } finally {
-        inFlight = false;
-        if (!stopped) {
-          if (firstLoad) {
-            firstLoad = false;
-            setHistoryLoading(false);
-          }
-          if (!document.hidden) timer = window.setTimeout(poll, 300_000);
+        if (!signal.aborted && firstLoad) {
+          firstLoad = false;
+          setHistoryLoading(false);
         }
       }
-    };
-    const visibility = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden && !inFlight) void poll();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    void poll();
-    return () => {
-      stopped = true;
-      controller.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visibility);
-    };
+      return 300_000;
+    }).stop;
   }, [page, selectedTrendId, station?.state, historyRetry]);
+
   const readyStation = station?.state === 'ready';
   const lastReceived = stationReadFailed && readyStation;
   const attention = station?.attention;
@@ -559,25 +429,24 @@ export function App() {
       });
     });
   };
-  const refreshInventoryDiagnostics = useCallback(async () => {
+  const refreshInventoryDiagnostics = useCallback(async (signal?: AbortSignal) => {
+    const publish = beginInventoryRead();
     try {
-      const update = await fetchInventoryDiagnostics();
-      if (update.value) setInventoryDiagnostics(update.value);
-      return update.value;
+      const update = await fetchInventoryDiagnostics(signal);
+      if (update.value && !signal?.aborted && publish(update.value)) return update.value;
     } catch {
       return undefined;
     }
-  }, []);
+  }, [beginInventoryRead]);
   const refreshMaintenanceDiagnostics = useCallback(async (signal: AbortSignal) => {
-    const read = ++maintenanceRead.current.started;
+    const publish = beginMaintenanceRead();
     try {
       const update = await fetchMaintenanceDiagnostics(signal);
-      if (!signal.aborted && update.value) publishMaintenance(read, update.value);
-      return update.value;
+      if (update.value && !signal.aborted && publish(update.value)) return update.value;
     } catch {
       return undefined;
     }
-  }, [publishMaintenance]);
+  }, [beginMaintenanceRead]);
 
   return <main class="mx-auto w-full max-w-[1152px] px-4 pb-10 max-sm:px-2.5 max-sm:pb-6">
     <div class="sticky top-0 z-10 flex h-16 items-center bg-base-300">
@@ -713,7 +582,6 @@ export function App() {
       }}
       onWeatherConfigurationChanged={() => {
         configurationEtag.current = undefined;
-        weatherEtag.current = undefined;
         setWeather(undefined);
         setWeatherRefresh((value) => value + 1);
         setConfigurationRefresh((value) => value + 1);
@@ -736,7 +604,7 @@ export function App() {
       driverInputs={driverInputDiagnostics}
       inventory={inventoryDiagnostics}
       maintenance={maintenanceDiagnostics}
-      devices={station?.devices}
+      devices={overview?.devices ?? undefined}
       system={systemHealth}
       time={overview?.time ?? undefined}
       error={[overviewError, weatherReadFailed ? 'Weather status unavailable' : undefined]

@@ -45,6 +45,7 @@ enum class NetworkConfigurationOperationStatus : std::uint8_t {
   configuration_invalid,
   configuration_apply_failed,
   persistence_failed_rolled_back,
+  persistence_outcome_unknown,
   rollback_failed,
   runtime_restore_failed,
   runtime_finalize_failed,

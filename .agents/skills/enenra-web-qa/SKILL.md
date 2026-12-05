@@ -19,6 +19,7 @@ Verify what a person can see and do, independently of the available browser-auto
 - Check an ordinary desktop viewport, a realistic narrow phone viewport, and the captive-browser surface when the change can affect it. Recheck after every navigation or material state change.
 - Inspect the initial viewport, the densest realistic state, loading/success/failure feedback, responsive reflow, clipping, overflow, contrast, focus, labels, and disabled or pending controls.
 - Confirm visible results, not only HTTP status or DOM presence. A control that technically exists but gives no perceptible feedback fails the check.
+- When a bulk diagnostics read and an operation observer update the same panel, hold the older response until the newer state is visible. Release the old response and verify the current state and its controls stay visible. Exercise the normal controls with intercepted API responses so the test does not change station state.
 - Use only a target URL and credentials explicitly supplied or already authorized for the task. Never discover, change, store, print, or document private network configuration; never manage the host's network connection.
 - Keep screenshots and traces in a temporary or ignored artifact directory. Redact secrets and private deployment identity before retaining or sharing evidence.
 

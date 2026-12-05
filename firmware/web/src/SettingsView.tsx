@@ -3,7 +3,7 @@ import { submissionResponseTimeoutMs } from './operationReceipt';
 import { useState } from 'preact/hooks';
 
 import {
-  mutateOwnerPassword, OwnerPasswordMutationError,
+  mutateOwnerPassword, MutationHttpError,
 } from './api';
 import { DevicePreferencesForm } from './DevicePreferencesForm';
 import { EvaluatorProfileSettingsForm } from './EvaluatorProfileSettingsForm';
@@ -39,7 +39,7 @@ interface SettingsViewProps {
 }
 
 const passwordFailureText = (reason: unknown) => {
-  if (!(reason instanceof OwnerPasswordMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The device did not confirm the password change. Its outcome is unknown. Verify access before submitting again.';
   }
   switch (reason.statusCode) {
@@ -52,7 +52,7 @@ const passwordFailureText = (reason: unknown) => {
     case 429:
       return `Too many attempts. Try again in ${reason.retryAfterSeconds ?? 1} seconds.`;
     case 503:
-      return 'Device password verification is temporarily unavailable. Review diagnostics.';
+      return 'The device could not confirm the password change. Review diagnostics before trying again.';
     default:
       return `The device password request failed (HTTP ${reason.statusCode}).`;
   }
@@ -95,10 +95,10 @@ export function SettingsView({
         new_password: newPassword,
       }, controller.signal);
       setPasswordMessage('Device password updated.');
-      onAuthorityChanged();
     } catch (reason) {
       setPasswordError(passwordFailureText(reason));
     } finally {
+      onAuthorityChanged();
       window.clearTimeout(timeout);
       form.reset();
       setPasswordBusy(false);

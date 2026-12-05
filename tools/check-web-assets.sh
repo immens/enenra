@@ -23,6 +23,7 @@ cd "${web_root}"
 npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
 npm run check
 node scripts/test-api-read.mjs
+node scripts/test-web-observation.mjs
 node scripts/test-history-metric-choices.mjs
 build_assets "${first_root}"
 build_assets "${second_root}"

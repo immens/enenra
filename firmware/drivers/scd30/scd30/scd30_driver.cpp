@@ -12,6 +12,7 @@
 #include <limits>
 #include <string_view>
 
+#include "enenra/sensors/scd_pressure.h"
 #include "enenra/sensors/sensirion_i2c.h"
 #include "scd30_protocol.h"
 
@@ -160,42 +161,9 @@ std::span<const core::DriverInputDescriptor> Scd30Driver::input_descriptors() co
 
 core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate& update,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
-  pressure_input_.last_observed_ms = update.metric.has_value ? update.metric.timestamp_ms : now_ms;
-  pressure_input_.last_application = core::DriverInputApplication::none;
-  if (update.contract_version != core::kDriverInputContractVersion ||
-      update.capability != core::CapabilityId::atmospheric_pressure) {
-    pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_result = core::operation_error(core::OperationStatus::unsupported,
-                                                        core::OperationContext::runtime_input);
-    return {.status = core::OperationStatus::unsupported,
-            .state = core::DriverInputState::rejected};
-  }
-  if (update.state != core::DriverInputState::pending) {
-    pressure_input_.state = update.state;
-    pressure_input_.last_result =
-        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
-    return {.status = core::OperationStatus::ok, .state = update.state};
-  }
-
-  const bool valid_metric =
-      update.metric.has_value &&
-      update.metric.capability == core::CapabilityId::atmospheric_pressure &&
-      update.metric.value.type == core::ValueType::float32 &&
-      update.metric.quality == core::MetricQuality::valid &&
-      (update.metric.kind == core::MetricKind::canonical ||
-       update.metric.kind == core::MetricKind::derived) &&
-      update.metric.timestamp_ms <= now_ms &&
-      core::monotonic_elapsed(now_ms, update.metric.timestamp_ms) <= kPressureMaximumAgeMs &&
-      std::isfinite(update.metric.value.float32_value) &&
-      update.metric.value.float32_value >= 700.0F && update.metric.value.float32_value <= 1'400.0F;
-  if (!valid_metric) {
-    pressure_input_.state = core::DriverInputState::rejected;
-    pressure_input_.last_result = core::operation_error(core::OperationStatus::invalid_argument,
-                                                        core::OperationContext::runtime_input);
-    return {
-        .status = core::OperationStatus::invalid_argument,
-        .state = core::DriverInputState::rejected,
-        .next_action_ms = core::monotonic_deadline_after(now_ms, kPressureApplicationIntervalMs)};
+  if (const auto result =
+          check_scd_pressure_input(update, kInputDescriptors.front(), now_ms, pressure_input_)) {
+    return *result;
   }
   if (bus_ == nullptr || phase_ == Phase::inactive) {
     pressure_input_.state = core::DriverInputState::rejected;
@@ -215,14 +183,9 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
 
   const auto pressure_hpa =
       static_cast<std::uint16_t>(std::lround(update.metric.value.float32_value));
-  if (has_applied_pressure_ && pressure_hpa == applied_pressure_hpa_) {
-    pressure_input_.state = core::DriverInputState::active;
-    pressure_input_.last_result =
-        core::operation_error(core::OperationStatus::ok, core::OperationContext::runtime_input);
-    pressure_input_.last_application = core::DriverInputApplication::unchanged;
-    return {.status = core::OperationStatus::ok,
-            .state = core::DriverInputState::active,
-            .application = core::DriverInputApplication::unchanged};
+  if (const auto result = unchanged_scd_pressure_input(pressure_hpa, applied_pressure_hpa_,
+                                                       has_applied_pressure_, pressure_input_)) {
+    return *result;
   }
   const core::IoResult io_result = write_start_measurement(pressure_hpa);
   pressure_input_.last_result =

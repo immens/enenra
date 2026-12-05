@@ -51,18 +51,24 @@ void stop_status_server() noexcept;
 /// bounded snapshot before returning and never retains StationModel-owned storage.
 void publish_status(const core::StationSnapshot* snapshot) noexcept;
 
+/// Withdraws the station and acquisition diagnostics together. False leaves the previous copy
+/// intact and requires retry while acquisition remains paused.
+[[nodiscard]] bool withdraw_station_acquisition() noexcept;
+
 /// Replaces the latest self-contained driver-input diagnostics copy.
 /// A null snapshot explicitly publishes startup/unavailable state.
 void publish_driver_input_diagnostics(
     const core::DriverInputDiagnosticsSnapshot* snapshot) noexcept;
 
 /// Replaces the latest self-contained accepted-versus-observed inventory diagnostics copy.
-/// A null snapshot explicitly publishes startup/unavailable state.
-void publish_inventory_diagnostics(const core::InventoryDiagnosticsSnapshot* snapshot) noexcept;
+/// A null snapshot publishes startup/unavailable state. False requires retry with the latest state.
+[[nodiscard]] bool publish_inventory_diagnostics(
+    const core::InventoryDiagnosticsSnapshot* snapshot) noexcept;
 
 /// Replaces the latest self-contained maintenance capability/state diagnostics copy.
-/// A null snapshot explicitly publishes startup/unavailable state.
-void publish_maintenance_diagnostics(const core::MaintenanceDiagnosticsSnapshot* snapshot) noexcept;
+/// A null snapshot publishes startup/unavailable state. False requires retry with the latest state.
+[[nodiscard]] bool publish_maintenance_diagnostics(
+    const core::MaintenanceDiagnosticsSnapshot* snapshot) noexcept;
 
 /// Replaces the latest complete active configuration copied by the Web adapter.
 ///
@@ -87,7 +93,7 @@ void publish_manual_time_result(std::uint64_t request_id,
                                 core::MonotonicTimeMs now_ms) noexcept;
 
 /// Replaces the latest coherent weather snapshot copied by the Web adapter.
-void publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
+[[nodiscard]] bool publish_weather(const weather::WeatherSnapshot& snapshot) noexcept;
 
 /// Replaces the latest secret-free bounded MQTT publisher diagnostics copy.
 void publish_mqtt_diagnostics(const mqtt::PublisherDiagnostics& snapshot) noexcept;

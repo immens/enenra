@@ -137,6 +137,7 @@ enum class InventoryCommitStatus : std::uint8_t {
   no_authoritative_base,
   generation_exhausted,
   storage_error,
+  verification_unavailable,
 };
 
 /// Owns A/B generation selection and verified atomic inventory replacement.

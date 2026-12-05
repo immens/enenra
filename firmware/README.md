@@ -71,11 +71,11 @@ Wi-Fi. Project settings stay in a separate partition.
 `protected-storage` verifies the security path. `no-sensors` verifies only sensor-driver/OLED exclusion
 and derived sensor capacity; neither is a user-facing product variant.
 
-## Read-only Web status service
+## Local Web application and API
 
-The mandatory Web service uses the network and volatile-history components and the private ESP-IDF HTTP
-adapter under `main/platform/web/`. The checked-in client sources live under `web/`; Vite
-distribution files, npm packages, and generated C++ byte arrays are ignored outputs. Use the root command
+The Web service uses networking, in-memory history and the ESP-IDF HTTP adapter in
+`main/platform/web/`. Reads and protected changes share a [private API](../docs/WEB_API.md).
+Client sources are in `web/`. Git ignores Vite output, npm packages and generated C++ arrays. Use the root command
 to validate the lock file, types, and byte-identical double build:
 
 When captive access is active, the network adapter advertises the AP as DNS and services a bounded
@@ -97,8 +97,8 @@ The connected build always includes `presentation/mqtt_telemetry` and the ESP-MQ
 consumes only complete `StationModel`
 generations and owns exact JSON projection, monotonic cadence, five-second material-transition coalescing,
 and reconnect-latest-only behavior. The target adapter owns the pinned official component and MQTT
-session/QoS/Last-Will operations. One bounded 12 KiB replaceable JSON payload is statically placed in
-PSRAM; control state, credentials, and event handling remain internal.
+session/QoS/Last-Will operations. The 12 KiB encoding scratch and the 12 KiB worker handoff buffer are
+statically placed in PSRAM. Control state, credentials, and event handling remain internal.
 
 The local Web Settings page owns the write-only broker-password interaction, while
 `/api/diagnostics/mqtt` exposes only secret-free runtime state and counters. MQTT publishes no commands,

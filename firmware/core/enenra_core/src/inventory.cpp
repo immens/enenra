@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <limits>
 
+#include "blob_cursor.h"
 #include "enenra/core/crc32.h"
 
 namespace enenra::core {
 namespace {
+
+using detail::BlobReader;
+using detail::BlobWriter;
 
 constexpr std::array<std::uint8_t, 4> kInventoryMagic{'A', 'Q', 'I', 'I'};
 
@@ -43,103 +47,6 @@ constexpr std::array<std::uint8_t, 4> kInventoryMagic{'A', 'Q', 'I', 'I'};
   return left.driver_type == right.driver_type && left.bus_id == right.bus_id &&
          left.address == right.address;
 }
-
-class BlobWriter final {
- public:
-  explicit BlobWriter(InventoryBlob& blob) noexcept : blob_(&blob) { blob_->size = 0U; }
-
-  [[nodiscard]] bool write_u8(const std::uint8_t value) noexcept {
-    return write_bytes({&value, 1U});
-  }
-  [[nodiscard]] bool write_u16(const std::uint16_t value) noexcept {
-    const std::array<std::uint8_t, 2> bytes{static_cast<std::uint8_t>(value),
-                                            static_cast<std::uint8_t>(value >> 8U)};
-    return write_bytes(bytes);
-  }
-  [[nodiscard]] bool write_u32(const std::uint32_t value) noexcept {
-    const std::array<std::uint8_t, 4> bytes{
-        static_cast<std::uint8_t>(value), static_cast<std::uint8_t>(value >> 8U),
-        static_cast<std::uint8_t>(value >> 16U), static_cast<std::uint8_t>(value >> 24U)};
-    return write_bytes(bytes);
-  }
-  [[nodiscard]] bool write_u64(const std::uint64_t value) noexcept {
-    for (std::uint8_t shift = 0U; shift < 64U; shift += 8U) {
-      if (!write_u8(static_cast<std::uint8_t>(value >> shift))) {
-        return false;
-      }
-    }
-    return true;
-  }
-  [[nodiscard]] bool write_bytes(const std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() > blob_->bytes.size() - blob_->size) {
-      return false;
-    }
-    std::copy(bytes.begin(), bytes.end(), blob_->bytes.begin() + blob_->size);
-    blob_->size += bytes.size();
-    return true;
-  }
-
- private:
-  InventoryBlob* blob_{};
-};
-
-class BlobReader final {
- public:
-  explicit BlobReader(const std::span<const std::uint8_t> bytes) noexcept : bytes_(bytes) {}
-
-  [[nodiscard]] bool read_u8(std::uint8_t& value) noexcept {
-    if (position_ >= bytes_.size()) {
-      return false;
-    }
-    value = bytes_[position_++];
-    return true;
-  }
-  [[nodiscard]] bool read_u16(std::uint16_t& value) noexcept {
-    std::uint8_t low{};
-    std::uint8_t high{};
-    if (!read_u8(low) || !read_u8(high)) {
-      return false;
-    }
-    value = static_cast<std::uint16_t>(low) | static_cast<std::uint16_t>(high) << 8U;
-    return true;
-  }
-  [[nodiscard]] bool read_u32(std::uint32_t& value) noexcept {
-    value = 0U;
-    for (std::uint8_t shift = 0U; shift < 32U; shift += 8U) {
-      std::uint8_t byte{};
-      if (!read_u8(byte)) {
-        return false;
-      }
-      value |= static_cast<std::uint32_t>(byte) << shift;
-    }
-    return true;
-  }
-  [[nodiscard]] bool read_u64(std::uint64_t& value) noexcept {
-    value = 0U;
-    for (std::uint8_t shift = 0U; shift < 64U; shift += 8U) {
-      std::uint8_t byte{};
-      if (!read_u8(byte)) {
-        return false;
-      }
-      value |= static_cast<std::uint64_t>(byte) << shift;
-    }
-    return true;
-  }
-  [[nodiscard]] bool read_bytes(const std::span<std::uint8_t> output) noexcept {
-    if (output.size() > bytes_.size() - position_) {
-      return false;
-    }
-    const std::span<const std::uint8_t> source = bytes_.subspan(position_, output.size());
-    std::copy(source.begin(), source.end(), output.begin());
-    position_ += output.size();
-    return true;
-  }
-  [[nodiscard]] std::size_t position() const noexcept { return position_; }
-
- private:
-  std::span<const std::uint8_t> bytes_;
-  std::size_t position_{};
-};
 
 [[nodiscard]] bool write_text(BlobWriter& writer, const InventoryIdentityText& text) noexcept {
   const auto storage = text.storage();
@@ -217,14 +124,6 @@ class BlobReader final {
   }
   device.firmware_version.available = firmware_available != 0U;
   return valid_device(device);
-}
-
-[[nodiscard]] std::uint32_t stored_crc(const std::span<const std::uint8_t> bytes) noexcept {
-  const std::size_t offset = bytes.size() - kInventoryChecksumEncodedSize;
-  return static_cast<std::uint32_t>(bytes[offset]) |
-         static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U |
-         static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U |
-         static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U;
 }
 
 }  // namespace
@@ -340,7 +239,7 @@ InventoryCodecStatus encode_inventory(const AcceptedInventory& inventory,
   if (inventory.generation == 0U || validate_inventory(inventory) != InventoryBuildStatus::ok) {
     return InventoryCodecStatus::invalid_record;
   }
-  BlobWriter writer(output);
+  BlobWriter writer(output.bytes, output.size);
   if (!writer.write_bytes(kInventoryMagic) || !writer.write_u16(kAcceptedInventorySchemaVersion) ||
       !writer.write_u16(kInventoryEntryEncodedSize) ||
       !writer.write_u16(static_cast<std::uint16_t>(inventory.devices.size())) ||
@@ -370,7 +269,8 @@ InventoryCodecStatus decode_inventory(const std::span<const std::uint8_t> bytes,
   if (!std::equal(kInventoryMagic.begin(), kInventoryMagic.end(), bytes.begin())) {
     return InventoryCodecStatus::corrupt;
   }
-  if (crc32_ieee(bytes.first(bytes.size() - kInventoryChecksumEncodedSize)) != stored_crc(bytes)) {
+  if (crc32_ieee(bytes.first(bytes.size() - kInventoryChecksumEncodedSize)) !=
+      detail::read_trailing_crc32(bytes)) {
     return InventoryCodecStatus::corrupt;
   }
 
@@ -516,7 +416,13 @@ InventoryCommitStatus InventoryRepository::commit(const AcceptedInventory& candi
       equivalent_inventory(current_, candidate, false)) {
     return InventoryCommitStatus::committed;
   }
-  last_storage_detail_ = write_detail;
+  if (last_storage_detail_ == 0U) {
+    last_storage_detail_ = write_detail;
+  }
+  if (verified != InventoryLoadStatus::valid &&
+      (verified != InventoryLoadStatus::absent || expected_generation > 1U)) {
+    return InventoryCommitStatus::verification_unavailable;
+  }
   return InventoryCommitStatus::storage_error;
 }
 
@@ -660,6 +566,8 @@ std::string_view to_string(const InventoryCommitStatus status) noexcept {
       return "generation_exhausted";
     case InventoryCommitStatus::storage_error:
       return "storage_error";
+    case InventoryCommitStatus::verification_unavailable:
+      return "verification_unavailable";
   }
   return "unknown";
 }

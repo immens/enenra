@@ -26,6 +26,10 @@ class DisplayDiagnosticsUi final {
   void open_storage_recovery() noexcept;
   [[nodiscard]] bool take_storage_retry() noexcept;
   [[nodiscard]] bool details_open() const noexcept { return detail_ != Detail::none; }
+  [[nodiscard]] bool idle_return_blocked() const noexcept {
+    return wifi_pending_ || storage_retry_ || detail_ == Detail::wifi_start ||
+           detail_ == Detail::wifi_stop;
+  }
 
  private:
   enum class Detail : std::uint8_t {

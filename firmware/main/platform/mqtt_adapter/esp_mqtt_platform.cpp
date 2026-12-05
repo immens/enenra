@@ -373,20 +373,23 @@ void EspMqttPlatform::apply_control(Control next) noexcept {
 
 void EspMqttPlatform::publish_pending() noexcept {
   const auto online = online_generation_.exchange(0U);
+  bool online_ok = true;
   if (online != 0U && online == control_.generation && online == generation_.load() &&
       client_ != nullptr && session_usable_) {
-    if (esp_mqtt_client_enqueue(client_, control_.availability_topic.c_str(), "online", 6, 1, 1,
-                                false) < 0) {
+    online_ok = esp_mqtt_client_publish(client_, control_.availability_topic.c_str(), "online", 6,
+                                        1, 1) >= 0;
+    if (!online_ok) {
       enqueue_event({.id = mqtt::PlatformEventId::error});
     }
   }
   const auto payload = payload_generation_.exchange(0U);
   if (payload != 0U) {
-    if (payload == control_.generation && payload == generation_.load() && client_ != nullptr &&
-        session_usable_) {
-      const int result = esp_mqtt_client_enqueue(
-          client_, control_.state_topic.c_str(), transport_payload_->bytes.data(),
-          static_cast<int>(transport_payload_->size), 0, 1, true);
+    if (online_ok && payload == control_.generation && payload == generation_.load() &&
+        client_ != nullptr && session_usable_) {
+      // Direct QoS 0 send keeps the SDK outbox reserved for availability acknowledgements.
+      const int result = esp_mqtt_client_publish(client_, control_.state_topic.c_str(),
+                                                 transport_payload_->bytes.data(),
+                                                 static_cast<int>(transport_payload_->size), 0, 1);
       enqueue_event(
           {.id = result < 0 ? mqtt::PlatformEventId::error : mqtt::PlatformEventId::state_published,
            .detail = result < 0 ? static_cast<std::uint32_t>(-result) : 0U});

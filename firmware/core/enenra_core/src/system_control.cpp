@@ -72,6 +72,9 @@ SystemControlStatus SystemControl::complete_accept(const InventoryCommitStatus s
     state_ = SystemControlState::restart_required;
     return last_status_ = SystemControlStatus::ok;
   }
+  if (status == InventoryCommitStatus::verification_unavailable) {
+    return finish_with_restart(SystemControlStatus::storage_error);
+  }
   state_ = SystemControlState::awaiting_rescan_decision;
   if (status == InventoryCommitStatus::invalid_record) {
     return last_status_ = SystemControlStatus::invalid_proposal;

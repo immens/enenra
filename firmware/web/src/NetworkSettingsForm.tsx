@@ -1,14 +1,14 @@
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 import {
   fetchNetworkConfigurationOperation, mutateNetworkCredentials, mutateNetworkProfile,
-  NetworkConfigurationMutationError,
+  MutationHttpError,
 } from './api';
-import { createClientRequestId } from './clientRequestId';
-import { receiveOperationReceipt, type OperationIdentity } from './operationReceipt';
+import type { OperationIdentity } from './operationReceipt';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
+import { type RetainedReceipt, useRetainedOperation } from './useRetainedOperation';
 import type {
   ConfigurationResponse, ConfigurationSetting, NetworkConfigurationOperationResponse,
   NetworkIpTimeProfile, SystemHealthResponse,
@@ -23,59 +23,42 @@ interface NetworkSettingsFormProps {
 
 export type NetworkChange = 'credentials' | 'profile';
 
-interface PendingNetworkOperationReceipt {
-  change: NetworkChange;
-  clientRequestId: number;
-  requestId?: number;
-  startedAtMs: number;
-}
-
 const pendingOperationReceiptKey = 'enenra.network.pending-operation';
-const operationPollTimeoutMs = 2_000;
-const operationRegistrationTimeoutMs = 45_000;
 
 const safePositiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
 const usableIpv4 = (value: string | null | undefined): value is string => typeof value === 'string' &&
   /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value) && value !== '0.0.0.0' &&
   value.split('.').every((octet) => String(Number(octet)) === octet && Number(octet) <= 255);
 
-const readPendingOperationReceipt = (): PendingNetworkOperationReceipt | undefined => {
+const readPendingOperationReceipt = (): RetainedReceipt<NetworkChange> | undefined => {
   try {
     const value = window.sessionStorage.getItem(pendingOperationReceiptKey);
     if (value === null) return undefined;
-    const [change, clientRequestText, requestText, startedAtText, ...extra] = value.split(':');
+    const [context, clientRequestText, requestText] = value.split(':');
     const clientRequestId = Number(clientRequestText);
     const requestId = requestText === '' ? undefined : Number(requestText);
-    const startedAtMs = Number(startedAtText);
-    if ((change !== 'credentials' && change !== 'profile') ||
-        extra.length !== 0 || !safePositiveInteger(clientRequestId) ||
-        (requestId !== undefined && !safePositiveInteger(requestId)) ||
-        !safePositiveInteger(startedAtMs)) {
-      window.sessionStorage.removeItem(pendingOperationReceiptKey);
+    if ((context !== 'credentials' && context !== 'profile') ||
+        !safePositiveInteger(clientRequestId) ||
+        (requestId !== undefined && !safePositiveInteger(requestId))) {
+      savePendingOperationReceipt();
       return undefined;
     }
-    return { change, clientRequestId, requestId, startedAtMs };
+    return { context, clientRequestId, requestId };
   } catch {
     return undefined;
   }
 };
 
-const writePendingOperationReceipt = (receipt: PendingNetworkOperationReceipt) => {
+const savePendingOperationReceipt = (receipt?: RetainedReceipt<NetworkChange>) => {
   try {
-    window.sessionStorage.setItem(
-      pendingOperationReceiptKey,
-      `${receipt.change}:${receipt.clientRequestId}:${receipt.requestId ?? ''}:${receipt.startedAtMs}`,
-    );
+    if (receipt) {
+      window.sessionStorage.setItem(pendingOperationReceiptKey,
+        `${receipt.context}:${receipt.clientRequestId}:${receipt.requestId ?? ''}`);
+    } else {
+      window.sessionStorage.removeItem(pendingOperationReceiptKey);
+    }
   } catch {
-    // The live page still observes the operation when browser storage is unavailable.
-  }
-};
-
-const clearPendingOperationReceipt = () => {
-  try {
-    window.sessionStorage.removeItem(pendingOperationReceiptKey);
-  } catch {
-    // Browser storage is an optional recovery aid, not an operation dependency.
+    // Browser storage is an optional recovery aid.
   }
 };
 
@@ -98,7 +81,7 @@ const endpointList = (value: string) => value
   .filter(Boolean);
 
 const mutationFailureText = (reason: unknown) => {
-  if (!(reason instanceof NetworkConfigurationMutationError)) {
+  if (!(reason instanceof MutationHttpError)) {
     return 'The network request could not be submitted.';
   }
   switch (reason.statusCode) {
@@ -140,13 +123,15 @@ const operationFailureText = (operation: NetworkConfigurationOperationResponse) 
       default: return `The network change could not start (${identifierLabel(operation.start_status, 'Unknown')}).`;
     }
   }
+  if (operation.status === 'persistence_outcome_unknown') {
+    return 'The device could not confirm which network settings were saved. Restart the station and review the active settings.';
+  }
   return `The previous network was restored (${identifierLabel(operation.status)}).`;
 };
 
 export function NetworkSettingsForm({
   configuration, expert, authority, onConfigurationChanged,
 }: NetworkSettingsFormProps) {
-  const [initialReceipt] = useState(readPendingOperationReceipt);
   const [ssid, setSsid] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [hidden, setHidden] = useState(false);
@@ -158,18 +143,72 @@ export function NetworkSettingsForm({
   const [sntpServers, setSntpServers] = useState('');
   const [credentialsOwnerPassword, setCredentialsOwnerPassword] = useState('');
   const [profileOwnerPassword, setProfileOwnerPassword] = useState('');
-  const [activeChange, setActiveChange] = useState<NetworkChange | undefined>(initialReceipt?.change);
-  const [submittingChange, setSubmittingChange] = useState<NetworkChange>();
-  const [pendingReceipt, setPendingReceipt] = useState(initialReceipt);
   const [operation, setOperation] = useState<NetworkConfigurationOperationResponse>();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
-  const configurationChanged = useRef(onConfigurationChanged);
-  const pendingReceiptRef = useRef(pendingReceipt);
-  const submissionRequest = useRef<{ clientRequestId: number; controller: AbortController }>();
-  configurationChanged.current = onConfigurationChanged;
-  pendingReceiptRef.current = pendingReceipt;
-  const pendingClientRequestId = pendingReceipt?.clientRequestId;
+  const clearPasswords = () => {
+    setPassphrase('');
+    setCredentialsOwnerPassword('');
+    setProfileOwnerPassword('');
+  };
+  const acceptedMessage = (change: NetworkChange) => change === 'credentials'
+    ? 'Accepted. Testing the new Wi-Fi credentials and requesting an IP address…'
+    : 'Accepted. Applying the IP and time profile with the stored Wi-Fi credentials…';
+  const pending = useRetainedOperation({
+    load: readPendingOperationReceipt,
+    save: savePendingOperationReceipt,
+    intervalMs: 1_000,
+    timeoutMs: 45_000,
+    read: async (signal) => (await fetchNetworkConfigurationOperation(signal)).value,
+    submitted: (event, change) => {
+      if (event.kind === 'accepted') {
+        setMessage(acceptedMessage(change));
+      } else {
+        clearPasswords();
+        if (event.kind === 'rejected') {
+          setMessage(undefined);
+          setFailure(mutationFailureText(event.reason));
+        } else {
+          setMessage('The submission response was interrupted. Checking the device for this operation…');
+        }
+      }
+    },
+    observe: (event, { context: change }) => {
+      if (event.kind === 'waiting') return;
+      if (event.kind === 'interrupted') {
+        setMessage('Contact with Enenra was interrupted during the network change. This page will keep checking…');
+        return;
+      }
+      if (event.kind === 'matching') {
+        const current = event.value;
+        setOperation(current);
+        setFailure(undefined);
+        if (current.state === 'succeeded') {
+          clearPasswords();
+          setMessage(change === 'credentials' ? 'Wi-Fi credentials accepted and saved.' : 'IP and time settings saved.');
+          onConfigurationChanged(change);
+          return 'done';
+        }
+        if (current.state === 'failed' || current.state === 'rejected') {
+          clearPasswords();
+          setMessage(undefined);
+          setFailure(operationFailureText(current));
+          return 'done';
+        }
+        setMessage(acceptedMessage(change));
+        return;
+      }
+      clearPasswords();
+      setMessage(undefined);
+      setFailure(event.kind === 'missing'
+        ? 'The accepted network operation was lost, likely because the device restarted. Review the active settings.'
+        : event.kind === 'replaced'
+          ? 'The accepted network operation is no longer available.'
+          : 'The network change could not be confirmed. Review the active settings before trying again.');
+      return 'done';
+    },
+  });
+  const [activeChange, setActiveChange] = useState<NetworkChange | undefined>(pending.context);
 
   useEffect(() => {
     const activeProfile = profile(configuration);
@@ -188,104 +227,7 @@ export function NetworkSettingsForm({
     setProfileOwnerPassword('');
   }, [configuration.revision]);
 
-  useEffect(() => {
-    if (pendingClientRequestId === undefined) return;
-    let stopped = false;
-    let timer = 0;
-    let requestTimeout = 0;
-    let request: AbortController | undefined;
-    const poll = async () => {
-      request = new AbortController();
-      requestTimeout = window.setTimeout(() => request?.abort(), operationPollTimeoutMs);
-      try {
-        const update = await fetchNetworkConfigurationOperation(request.signal);
-        const pendingReceipt = pendingReceiptRef.current;
-        if (stopped || pendingReceipt?.clientRequestId !== pendingClientRequestId) return;
-        const current = update.value;
-        if (!current || current.client_request_id !== pendingReceipt.clientRequestId) {
-          if (pendingReceipt.requestId !== undefined) {
-            stopped = true;
-            clearPendingOperationReceipt();
-            setPendingReceipt(undefined);
-            setSubmittingChange(undefined);
-            setMessage(undefined);
-            setFailure('The accepted network operation was lost, likely because the device restarted. Review the active settings.');
-          } else if (Date.now() - pendingReceipt.startedAtMs >= operationRegistrationTimeoutMs) {
-            stopped = true;
-            clearPendingOperationReceipt();
-            setPendingReceipt(undefined);
-            setSubmittingChange(undefined);
-            setMessage(undefined);
-            setFailure('The device did not register this network change. Review the active settings and try again.');
-          }
-          return;
-        }
-        if (pendingReceipt.requestId !== undefined && current.request_id !== pendingReceipt.requestId) {
-          stopped = true;
-          clearPendingOperationReceipt();
-          setPendingReceipt(undefined);
-          setSubmittingChange(undefined);
-          setMessage(undefined);
-          setFailure('The accepted network operation is no longer available.');
-          return;
-        }
-        if (submissionRequest.current?.clientRequestId === pendingReceipt.clientRequestId) {
-          submissionRequest.current.controller.abort();
-          submissionRequest.current = undefined;
-        }
-        setSubmittingChange(undefined);
-        if (pendingReceipt.requestId === undefined) {
-          const identified = { ...pendingReceipt, requestId: current.request_id };
-          writePendingOperationReceipt(identified);
-          setPendingReceipt(identified);
-        }
-        setOperation(current);
-        setFailure(undefined);
-        setMessage(pendingReceipt.change === 'credentials'
-          ? 'Accepted. Testing the new Wi-Fi credentials and requesting an IP address…'
-          : 'Accepted. Applying the IP and time profile with the stored Wi-Fi credentials…');
-        if (current.state === 'succeeded') {
-          stopped = true;
-          setMessage(pendingReceipt.change === 'credentials'
-            ? 'Wi-Fi credentials accepted and saved.'
-            : 'IP and time settings saved.');
-          setPassphrase('');
-          setCredentialsOwnerPassword('');
-          setProfileOwnerPassword('');
-          clearPendingOperationReceipt();
-          setPendingReceipt(undefined);
-          configurationChanged.current(pendingReceipt.change);
-          return;
-        }
-        if (current.state === 'failed' || current.state === 'rejected') {
-          stopped = true;
-          setMessage(undefined);
-          setFailure(operationFailureText(current));
-          setPassphrase('');
-          setCredentialsOwnerPassword('');
-          setProfileOwnerPassword('');
-          clearPendingOperationReceipt();
-          setPendingReceipt(undefined);
-          return;
-        }
-      } catch {
-        if (!stopped && !request.signal.aborted) {
-          setMessage('Contact with Enenra was interrupted during the network change. This page will keep checking…');
-        }
-      } finally {
-        window.clearTimeout(requestTimeout);
-        request = undefined;
-        if (!stopped) timer = window.setTimeout(poll, 1_000);
-      }
-    };
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.clearTimeout(requestTimeout);
-      request?.abort();
-    };
-  }, [pendingClientRequestId]);
+
 
   const beginDraftEdit = () => {
     setMessage(undefined);
@@ -293,56 +235,17 @@ export function NetworkSettingsForm({
     setOperation(undefined);
   };
 
-  const beginOperation = async (
+  const beginOperation = (
     change: NetworkChange,
-    submit: (
-      clientRequestId: number,
-      signal: AbortSignal,
-    ) => Promise<OperationIdentity>,
+    send: (clientRequestId: number, signal: AbortSignal) => Promise<OperationIdentity>,
   ) => {
-    const clientRequestId = createClientRequestId();
-    const receipt = { change, clientRequestId, startedAtMs: Date.now() };
-    writePendingOperationReceipt(receipt);
-    setPendingReceipt(receipt);
     setActiveChange(change);
-    setSubmittingChange(change);
     setMessage(change === 'credentials'
       ? 'Submitting the Wi-Fi credential change…'
       : 'Submitting the IP and time change…');
     setFailure(undefined);
     setOperation(undefined);
-    const controller = new AbortController();
-    submissionRequest.current = { clientRequestId, controller };
-    try {
-      const requestId = await receiveOperationReceipt(clientRequestId,
-        (signal) => submit(clientRequestId, signal), controller);
-      if (submissionRequest.current?.clientRequestId !== clientRequestId) return;
-      const identified = { ...receipt, requestId };
-      writePendingOperationReceipt(identified);
-      setPendingReceipt(identified);
-      setSubmittingChange(undefined);
-      setMessage(change === 'credentials'
-        ? 'Accepted. Testing the new Wi-Fi credentials and requesting an IP address…'
-        : 'Accepted. Applying the IP and time profile with the stored Wi-Fi credentials…');
-    } catch (reason) {
-      if (submissionRequest.current?.clientRequestId !== clientRequestId) return;
-      setSubmittingChange(undefined);
-      setPassphrase('');
-      setCredentialsOwnerPassword('');
-      setProfileOwnerPassword('');
-      if (reason instanceof NetworkConfigurationMutationError) {
-        clearPendingOperationReceipt();
-        setPendingReceipt(undefined);
-        setMessage(undefined);
-        setFailure(mutationFailureText(reason));
-      } else {
-        setMessage('The submission response was interrupted. Checking the device for this operation…');
-      }
-    } finally {
-      if (submissionRequest.current?.clientRequestId === clientRequestId) {
-        submissionRequest.current = undefined;
-      }
-    }
+    return pending.start(change, send, (reason) => reason instanceof MutationHttpError);
   };
 
   const submitCredentials = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
@@ -388,7 +291,7 @@ export function NetworkSettingsForm({
       mutateNetworkProfile({ ...payload, client_request_id: clientRequestId }, signal));
   };
 
-  const busy = pendingReceipt !== undefined;
+  const busy = pending.busy;
   const changesDisabled = busy || (authority !== 'configured' && authority !== 'open');
   const savedSsid = setting(configuration, 'network.station.ssid')?.active;
   const hasSavedNetwork = typeof savedSsid === 'string' && savedSsid.length > 0;
@@ -451,9 +354,9 @@ export function NetworkSettingsForm({
             required disabled={busy} />
         </label>}
         <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled}>
-          {submittingChange === 'credentials'
+          {pending.submitting && activeChange === 'credentials'
             ? 'Submitting…'
-            : pendingReceipt !== undefined && activeChange === 'credentials'
+            : busy && activeChange === 'credentials'
               ? 'Testing credentials…'
               : hasSavedNetwork ? 'Test and replace Wi-Fi' : 'Connect to Wi-Fi'}
         </button>
@@ -526,9 +429,9 @@ export function NetworkSettingsForm({
           Device password verification failed closed. Network changes are unavailable.
         </div>}
         <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled}>
-          {submittingChange === 'profile'
+          {pending.submitting && activeChange === 'profile'
             ? 'Submitting…'
-            : pendingReceipt !== undefined && activeChange === 'profile'
+            : busy && activeChange === 'profile'
               ? 'Testing profile…'
               : 'Test and save IP & time'}
         </button>

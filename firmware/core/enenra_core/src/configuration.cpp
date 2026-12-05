@@ -4,10 +4,14 @@
 #include <array>
 #include <limits>
 
+#include "blob_cursor.h"
 #include "enenra/core/crc32.h"
 
 namespace enenra::core {
 namespace {
+
+using detail::BlobReader;
+using detail::BlobWriter;
 
 constexpr std::array<std::uint8_t, 4> kConfigurationMagic{'E', 'N', 'C', 'F'};
 
@@ -16,122 +20,6 @@ void secure_zero(const std::span<std::uint8_t> bytes) noexcept {
   for (std::size_t index = 0U; index < bytes.size(); ++index) {
     current[index] = 0U;
   }
-}
-
-class BlobWriter final {
- public:
-  explicit BlobWriter(ConfigurationBlob& blob) noexcept : blob_(&blob) {
-    secure_zero(blob_->bytes);
-    blob_->size = 0U;
-  }
-
-  [[nodiscard]] bool write_u8(const std::uint8_t value) noexcept {
-    return write_bytes({&value, 1U});
-  }
-  [[nodiscard]] bool write_u16(const std::uint16_t value) noexcept {
-    const std::array<std::uint8_t, 2> bytes{static_cast<std::uint8_t>(value),
-                                            static_cast<std::uint8_t>(value >> 8U)};
-    return write_bytes(bytes);
-  }
-  [[nodiscard]] bool write_u32(const std::uint32_t value) noexcept {
-    const std::array<std::uint8_t, 4> bytes{
-        static_cast<std::uint8_t>(value), static_cast<std::uint8_t>(value >> 8U),
-        static_cast<std::uint8_t>(value >> 16U), static_cast<std::uint8_t>(value >> 24U)};
-    return write_bytes(bytes);
-  }
-  [[nodiscard]] bool write_u64(const std::uint64_t value) noexcept {
-    for (std::uint8_t shift = 0U; shift < 64U; shift += 8U) {
-      if (!write_u8(static_cast<std::uint8_t>(value >> shift))) {
-        return false;
-      }
-    }
-    return true;
-  }
-  [[nodiscard]] bool write_bytes(const std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() > blob_->bytes.size() - blob_->size) {
-      return false;
-    }
-    std::copy(bytes.begin(), bytes.end(), blob_->bytes.begin() + blob_->size);
-    blob_->size += bytes.size();
-    return true;
-  }
-
- private:
-  ConfigurationBlob* blob_{};
-};
-
-class BlobReader final {
- public:
-  explicit BlobReader(const std::span<const std::uint8_t> bytes) noexcept : bytes_(bytes) {}
-
-  [[nodiscard]] bool read_u8(std::uint8_t& value) noexcept {
-    if (position_ >= bytes_.size()) {
-      return false;
-    }
-    value = bytes_[position_++];
-    return true;
-  }
-  [[nodiscard]] bool read_u16(std::uint16_t& value) noexcept {
-    std::uint8_t low{};
-    std::uint8_t high{};
-    if (!read_u8(low) || !read_u8(high)) {
-      return false;
-    }
-    value = static_cast<std::uint16_t>(low) | static_cast<std::uint16_t>(high) << 8U;
-    return true;
-  }
-  [[nodiscard]] bool read_u32(std::uint32_t& value) noexcept {
-    value = 0U;
-    for (std::uint8_t shift = 0U; shift < 32U; shift += 8U) {
-      std::uint8_t byte{};
-      if (!read_u8(byte)) {
-        return false;
-      }
-      value |= static_cast<std::uint32_t>(byte) << shift;
-    }
-    return true;
-  }
-  [[nodiscard]] bool read_u64(std::uint64_t& value) noexcept {
-    value = 0U;
-    for (std::uint8_t shift = 0U; shift < 64U; shift += 8U) {
-      std::uint8_t byte{};
-      if (!read_u8(byte)) {
-        return false;
-      }
-      value |= static_cast<std::uint64_t>(byte) << shift;
-    }
-    return true;
-  }
-  [[nodiscard]] bool read_bytes(const std::span<std::uint8_t> output) noexcept {
-    if (output.size() > bytes_.size() - position_) {
-      return false;
-    }
-    const std::span<const std::uint8_t> source = bytes_.subspan(position_, output.size());
-    std::copy(source.begin(), source.end(), output.begin());
-    position_ += output.size();
-    return true;
-  }
-  [[nodiscard]] std::span<const std::uint8_t> read_view(const std::size_t size) noexcept {
-    if (size > bytes_.size() - position_) {
-      return {};
-    }
-    const std::span<const std::uint8_t> result = bytes_.subspan(position_, size);
-    position_ += size;
-    return result;
-  }
-  [[nodiscard]] std::size_t position() const noexcept { return position_; }
-
- private:
-  std::span<const std::uint8_t> bytes_;
-  std::size_t position_{};
-};
-
-[[nodiscard]] std::uint32_t stored_crc(const std::span<const std::uint8_t> bytes) noexcept {
-  const std::size_t offset = bytes.size() - kConfigurationChecksumEncodedSize;
-  return static_cast<std::uint32_t>(bytes[offset]) |
-         static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U |
-         static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U |
-         static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U;
 }
 
 [[nodiscard]] bool valid_enumerated_descriptor(const SettingDescriptor& descriptor) noexcept {
@@ -369,7 +257,8 @@ ConfigurationCodecStatus encode_configuration(const ConfigurationSnapshot& snaps
       snapshot.value_size > kConfigurationValueCapacity) {
     return ConfigurationCodecStatus::capacity_exceeded;
   }
-  BlobWriter writer(output);
+  secure_zero(output.bytes);
+  BlobWriter writer(output.bytes, output.size);
   if (!writer.write_bytes(kConfigurationMagic) || !writer.write_u16(kConfigurationSchemaVersion) ||
       !writer.write_u16(0U) || !writer.write_u64(snapshot.generation) ||
       !writer.write_u16(static_cast<std::uint16_t>(snapshot.entries.size())) ||
@@ -400,7 +289,7 @@ ConfigurationCodecStatus decode_configuration(const std::span<const std::uint8_t
     return ConfigurationCodecStatus::corrupt;
   }
   if (crc32_ieee(bytes.first(bytes.size() - kConfigurationChecksumEncodedSize)) !=
-      stored_crc(bytes)) {
+      detail::read_trailing_crc32(bytes)) {
     return ConfigurationCodecStatus::corrupt;
   }
   BlobReader reader(bytes.first(bytes.size() - kConfigurationChecksumEncodedSize));
@@ -488,6 +377,9 @@ ConfigurationLoadStatus ConfigurationRepository::load() noexcept {
 
 ConfigurationCommitStatus ConfigurationRepository::commit(
     const ConfigurationSnapshot& candidate) noexcept {
+  if (write_uncertain_) {
+    return ConfigurationCommitStatus::write_uncertain;
+  }
   if (registry_->validate(candidate) != ConfigurationValidationStatus::ok) {
     return ConfigurationCommitStatus::invalid_candidate;
   }
@@ -503,6 +395,10 @@ ConfigurationCommitStatus ConfigurationRepository::commit(
   }
   const ConfigurationStorageResult write = storage_->write({scratch_.bytes.data(), scratch_.size});
   last_storage_detail_ = write.detail;
+  if (write.status == ConfigurationStorageStatus::write_uncertain) {
+    write_uncertain_ = true;
+    return ConfigurationCommitStatus::write_uncertain;
+  }
   if (write.status != ConfigurationStorageStatus::ok) {
     return ConfigurationCommitStatus::storage_error;
   }
@@ -557,6 +453,9 @@ ConfigurationTransactionStatus ConfigurationService::update(
   if (!initialized_ || updates.empty()) {
     return ConfigurationTransactionStatus::invalid_update;
   }
+  if (repository_->write_uncertain()) {
+    return ConfigurationTransactionStatus::persistence_outcome_unknown;
+  }
   candidate_.clear();
   candidate_.generation = active_.generation;
   for (std::size_t index = 0U; index < updates.size(); ++index) {
@@ -570,13 +469,8 @@ ConfigurationTransactionStatus ConfigurationService::update(
     }
   }
   for (const ConfigurationEntry& entry : active_.entries.values()) {
-    std::span<const std::uint8_t> value = active_.value(entry);
-    for (const SettingUpdate& update : updates) {
-      if (update.id == entry.id) {
-        value = update.value;
-        break;
-      }
-    }
+    const auto update = std::ranges::find(updates, entry.id, &SettingUpdate::id);
+    const auto value = update == updates.end() ? active_.value(entry) : update->value;
     if (!candidate_.append(entry.id, entry.type, value)) {
       return ConfigurationTransactionStatus::invalid_update;
     }
@@ -590,9 +484,14 @@ ConfigurationTransactionStatus ConfigurationService::update(
   if (!applier_->apply(candidate_)) {
     return ConfigurationTransactionStatus::apply_failed;
   }
-  if (repository_->commit(candidate_) != ConfigurationCommitStatus::committed) {
-    return applier_->apply(active_) ? ConfigurationTransactionStatus::persistence_failed_rolled_back
-                                    : ConfigurationTransactionStatus::rollback_failed;
+  const ConfigurationCommitStatus commit = repository_->commit(candidate_);
+  if (commit != ConfigurationCommitStatus::committed) {
+    if (!applier_->apply(active_)) {
+      return ConfigurationTransactionStatus::rollback_failed;
+    }
+    return commit == ConfigurationCommitStatus::write_uncertain
+               ? ConfigurationTransactionStatus::persistence_outcome_unknown
+               : ConfigurationTransactionStatus::persistence_failed_rolled_back;
   }
   active_ = *repository_->current();
   return ConfigurationTransactionStatus::applied;

@@ -282,6 +282,8 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
                            const presentation::DisplayDiagnosticsView& original) {
   using presentation::WifiSetupAction;
   using presentation::WifiSetupResult;
+  auto* display = lv_display_get_default();
+  const TestClock clock{display};
   presentation::DisplayDiagnosticsView captive{};
   diagnostics_fixture("captive", captive);
   auto bootstrap = example_bootstrap();
@@ -293,10 +295,21 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
       !click(LV_SYMBOL_LEFT) || !click("Wi-Fi recovery")) {
     return false;
   }
+  lv_display_trigger_activity(display);
+  test_tick += 60'001U;
+  ui.service();
+  if (ui.page() != presentation::DisplayPage::network || !displays(root, "Start Wi-Fi setup")) {
+    return false;
+  }
   lv_obj_update_layout(root);
   if (!fits(root) || displays(root, "01234567") || !click("Start Wi-Fi setup") ||
       ui.take_wifi_setup_action() != WifiSetupAction::start || click("Start Wi-Fi setup") ||
       ui.take_wifi_setup_action() != WifiSetupAction::none) {
+    return false;
+  }
+  test_tick += 60'001U;
+  ui.service();
+  if (ui.page() != presentation::DisplayPage::network || !displays(root, "Please wait...")) {
     return false;
   }
   ui.finish_wifi_setup(WifiSetupResult::failed);
@@ -494,6 +507,7 @@ bool verify_navigation(presentation::DisplayUi& ui,
   state.point = {160, 120};
   state.pressed = true;
   lv_indev_read(input);
+  test_tick += 60'001U;
   ui.service();
   if (ui.page() != presentation::DisplayPage::network) {
     lv_indev_delete(input);

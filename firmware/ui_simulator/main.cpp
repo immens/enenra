@@ -107,6 +107,54 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   return view;
 }
 
+[[nodiscard]] lv_obj_t* first_gas_chart() {
+  const auto* content = lv_obj_get_child_by_type(lv_screen_active(), 0, &lv_obj_class);
+  const auto* gases = lv_obj_get_child_by_type(content, 0, &lv_obj_class);
+  return lv_obj_get_child_by_type(gases, 0, &lv_chart_class);
+}
+
+[[nodiscard]] bool verify_trend_updates(enenra::presentation::DisplayUi& ui, DisplayMainView view) {
+  const auto* chart = first_gas_chart();
+  auto* points = lv_chart_get_series_y_array(chart, lv_chart_get_series_next(chart, nullptr));
+  auto& metric = view.metrics_for(MetricGroup::gases).front();
+  auto& trend = view.trends_for(MetricGroup::gases).front();
+  constexpr auto last_point = DisplayTrendSeries::kPointCapacity - 1U;
+  if (points[last_point] != trend.points.back()) {
+    return false;
+  }
+  // A probe in the LVGL buffer detects point writes even when their values would be identical.
+  points[last_point] = 123;
+  text(metric.value, "643");
+  ui.update(view);
+  if (points[last_point] != 123) {
+    return false;
+  }
+  trend.points.back() = 610;
+  ui.update(view);
+  if (points[last_point] != 610) {
+    return false;
+  }
+  metric.visible = false;
+  ui.update(view);
+  if (!lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN)) {
+    return false;
+  }
+  trend.points.back() = 615;
+  ui.update(view);
+  metric.visible = true;
+  ui.update(view);
+  if (lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN) || points[last_point] != 615) {
+    return false;
+  }
+  ui.show_page(enenra::presentation::DisplayPage::system);
+  trend.points.back() = 620;
+  ui.update(view);
+  ui.show_page(enenra::presentation::DisplayPage::status);
+  chart = first_gas_chart();
+  points = lv_chart_get_series_y_array(chart, lv_chart_get_series_next(chart, nullptr));
+  return !lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN) && points[last_point] == 620;
+}
+
 void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   if (scenario == "valid") {
     return;
@@ -243,6 +291,13 @@ int main(const int argument_count, char** const arguments) {
   }
   if (options.prototype) {
     lv_sdl_window_set_title(display, "Enenra read-only prototype | SYNTHETIC DATA | 320 x 480");
+    if (options.smoke && options.scenario == "valid") {
+      if (!verify_trend_updates(ui, view)) {
+        std::fputs("Status chart update smoke failed.\n", stderr);
+        return 1;
+      }
+      ui.update(view);
+    }
     enenra::simulator::diagnostics_fixture(options.scenario, diagnostics);
     if (options.smoke && !enenra::simulator::verify_navigation(ui, diagnostics, display)) {
       return 1;
