@@ -271,18 +271,6 @@ core::DriverDiagnosticSnapshot Sgp30Driver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
 }
 
-std::span<const core::MaintenanceOperation> Sgp30Driver::maintenance_operations() const noexcept {
-  return {};
-}
-
-core::OperationStatus Sgp30Driver::maintain(
-    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
-    const core::MaintenanceParameters /*parameters*/) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
-}
-
 core::DriverOperationResult Sgp30Driver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr) {
     return {.status = core::OperationStatus::invalid_state};
@@ -561,12 +549,11 @@ core::ProbeResult Sgp30Provider::begin_probe(const core::ProbeEndpoint endpoint,
                                              const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if (endpoint.address != kSensorAddress) {
-    return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
   }
   endpoint_ = endpoint;
   phase_ = Phase::serial_command;
-  result_ = pending(now_ms);
-  return result_;
+  return result_.wait_until(now_ms);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -578,25 +565,25 @@ core::ProbeResult Sgp30Provider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::serial_command) {
     const core::OperationStatus status = write_command(bus, kGetSerialNumberCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kSerialDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kSerialDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 9> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::array<std::uint16_t, 3> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
+      return result_.finish(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     const std::uint64_t serial = serial_number(words);
     if (serial == 0U) {
-      return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+      return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
     }
     result_.identity = {
         .driver_type = "sgp30",
@@ -608,33 +595,33 @@ core::ProbeResult Sgp30Provider::step_probe(core::II2cBus& bus,
         .instance_id = serial,
     };
     phase_ = Phase::feature_command;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::feature_command) {
     const core::OperationStatus status = write_command(bus, kGetFeatureSetCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::feature_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kFeatureDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kFeatureDelayMs));
   }
   if (phase_ == Phase::feature_response) {
     std::array<std::uint8_t, 3> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::array<std::uint16_t, 1> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
+      return result_.finish(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     if (!feature_set_matches(words[0])) {
-      return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+      return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
     }
-    return terminal(core::ProbeState::matched, core::OperationStatus::ok);
+    return result_.finish(core::ProbeState::matched, core::OperationStatus::ok);
   }
-  return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
+  return result_.finish(core::ProbeState::failed, core::OperationStatus::invalid_state);
 }
 
 core::ISensorDriver* Sgp30Provider::create(core::II2cBus& bus) noexcept {
@@ -650,24 +637,6 @@ void Sgp30Provider::reset() noexcept {
   result_ = {};
   phase_ = Phase::idle;
   driver_.reset_instance();
-}
-
-core::ProbeResult Sgp30Provider::pending(
-    const core::MonotonicTimeMs next_action_ms) const noexcept {
-  core::ProbeResult result = result_;
-  result.state = core::ProbeState::pending;
-  result.status = core::OperationStatus::pending;
-  result.next_action_ms = next_action_ms;
-  return result;
-}
-
-core::ProbeResult Sgp30Provider::terminal(const core::ProbeState state,
-                                          const core::OperationStatus status) noexcept {
-  phase_ = Phase::terminal;
-  result_.state = state;
-  result_.status = status;
-  result_.next_action_ms = std::numeric_limits<core::MonotonicTimeMs>::max();
-  return result_;
 }
 
 core::OperationStatus Sgp30Provider::write_command(core::II2cBus& bus,

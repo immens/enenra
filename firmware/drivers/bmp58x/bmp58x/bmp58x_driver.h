@@ -20,16 +20,6 @@ class Bmp58xDriver final : public core::ISensorDriver {
       const noexcept override {
     return {};
   }
-  [[nodiscard]] core::DriverInputResult update_input(
-      const core::DriverInputUpdate& /*update*/,
-      core::MonotonicTimeMs /*now_ms*/) noexcept override {
-    return {.status = core::OperationStatus::unsupported,
-            .state = core::DriverInputState::rejected};
-  }
-  [[nodiscard]] std::span<const core::DriverInputDiagnostic> input_diagnostics()
-      const noexcept override {
-    return {};
-  }
   [[nodiscard]] core::DriverState state() const noexcept override { return lifecycle_.state(); }
   [[nodiscard]] core::DriverOperationResult start(core::MonotonicTimeMs now_ms) noexcept override;
   [[nodiscard]] core::DriverOperationResult service(core::MonotonicTimeMs now_ms) noexcept override;
@@ -37,11 +27,6 @@ class Bmp58xDriver final : public core::ISensorDriver {
   [[nodiscard]] std::span<const core::MaintenanceOperation> maintenance_operations()
       const noexcept override {
     return {};
-  }
-  [[nodiscard]] core::OperationStatus maintain(
-      core::MaintenanceOperation /*operation*/, core::MonotonicTimeMs /*now_ms*/,
-      core::MaintenanceParameters /*parameters*/) noexcept override {
-    return core::OperationStatus::unsupported;
   }
   [[nodiscard]] core::DriverOperationResult shutdown(
       core::MonotonicTimeMs now_ms) noexcept override;

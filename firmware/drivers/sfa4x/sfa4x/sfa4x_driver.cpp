@@ -68,29 +68,10 @@ std::span<const core::SourceCapabilityDescriptor> Sfa4xDriver::capabilities() co
 const core::DriverTimingProfile& Sfa4xDriver::timing_profile() const noexcept {
   return kTimingProfile;
 }
-std::span<const core::DriverInputDescriptor> Sfa4xDriver::input_descriptors() const noexcept {
-  return {};
-}
-core::DriverInputResult Sfa4xDriver::update_input(const core::DriverInputUpdate& /*update*/,
-                                                  const core::MonotonicTimeMs /*now_ms*/) noexcept {
-  return {.status = core::OperationStatus::unsupported, .state = core::DriverInputState::rejected};
-}
-std::span<const core::DriverInputDiagnostic> Sfa4xDriver::input_diagnostics() const noexcept {
-  return {};
-}
 core::DriverState Sfa4xDriver::state() const noexcept { return lifecycle_.state(); }
 core::DriverDiagnosticSnapshot Sfa4xDriver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
 }
-std::span<const core::MaintenanceOperation> Sfa4xDriver::maintenance_operations() const noexcept {
-  return {};
-}
-core::OperationStatus Sfa4xDriver::maintain(
-    const core::MaintenanceOperation /*operation*/, const core::MonotonicTimeMs /*now_ms*/,
-    const core::MaintenanceParameters /*parameters*/) noexcept {
-  return core::OperationStatus::unsupported;
-}
-
 core::DriverOperationResult Sfa4xDriver::start(const core::MonotonicTimeMs now_ms) noexcept {
   if (bus_ == nullptr || lifecycle_.state() != core::DriverState::detected) {
     return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};

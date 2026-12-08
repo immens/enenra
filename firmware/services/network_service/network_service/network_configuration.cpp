@@ -1,12 +1,12 @@
 #include "enenra/network/network_configuration.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
 
+#include "enenra/binary/blob_cursor.h"
 #include "enenra/core/utf8.h"
 
 namespace enenra::network {
@@ -19,87 +19,6 @@ constexpr std::array<std::uint8_t, 1> kVisibleNetwork{0U};
 constexpr std::array<std::uint8_t, kMinimumEncodedStationProfileSize> kDefaultStationProfile{
     kStationProfileEncodingVersion,
     static_cast<std::uint8_t>(IpAssignmentMode::dhcp),
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-    0U,
-};
-
-class ProfileWriter final {
- public:
-  explicit ProfileWriter(const std::span<std::uint8_t> output) noexcept : output_(output) {}
-
-  [[nodiscard]] bool write_u8(const std::uint8_t value) noexcept {
-    if (position_ >= output_.size()) {
-      return false;
-    }
-    output_[position_++] = value;
-    return true;
-  }
-
-  [[nodiscard]] bool write_address(const Ipv4Address& address) noexcept {
-    return write_bytes(address.octets);
-  }
-
-  [[nodiscard]] bool write_bytes(const std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() > output_.size() - position_) {
-      return false;
-    }
-    std::copy(bytes.begin(), bytes.end(), output_.data() + position_);
-    position_ += bytes.size();
-    return true;
-  }
-
-  [[nodiscard]] std::size_t position() const noexcept { return position_; }
-
- private:
-  std::span<std::uint8_t> output_;
-  std::size_t position_{};
-};
-
-class ProfileReader final {
- public:
-  explicit ProfileReader(const std::span<const std::uint8_t> input) noexcept : input_(input) {}
-
-  [[nodiscard]] bool read_u8(std::uint8_t& value) noexcept {
-    if (position_ >= input_.size()) {
-      return false;
-    }
-    value = input_[position_++];
-    return true;
-  }
-
-  [[nodiscard]] bool read_address(Ipv4Address& address) noexcept {
-    if (address.octets.size() > input_.size() - position_) {
-      return false;
-    }
-    std::copy_n(input_.data() + position_, address.octets.size(), address.octets.begin());
-    position_ += address.octets.size();
-    return true;
-  }
-
-  [[nodiscard]] std::span<const std::uint8_t> read_view(const std::size_t size) noexcept {
-    if (size > input_.size() - position_) {
-      return {};
-    }
-    const std::span<const std::uint8_t> result = input_.subspan(position_, size);
-    position_ += size;
-    return result;
-  }
-
-  [[nodiscard]] bool complete() const noexcept { return position_ == input_.size(); }
-
- private:
-  std::span<const std::uint8_t> input_;
-  std::size_t position_{};
 };
 
 [[nodiscard]] bool valid_ssid(const std::span<const std::uint8_t> value) noexcept {
@@ -123,7 +42,7 @@ class ProfileReader final {
     return false;
   }
 
-  ProfileReader reader(encoded);
+  binary::BlobReader reader(encoded);
   std::uint8_t version{};
   std::uint8_t assignment{};
   StaticIpv4Profile static_profile{};
@@ -132,16 +51,16 @@ class ProfileReader final {
   if (!reader.read_u8(version) || version != kStationProfileEncodingVersion ||
       !reader.read_u8(assignment) ||
       assignment > static_cast<std::uint8_t>(IpAssignmentMode::static_ipv4) ||
-      !reader.read_address(static_profile.address) ||
+      !reader.read_bytes(static_profile.address.octets) ||
       !reader.read_u8(static_profile.prefix_length) || !reader.read_u8(gateway_present) ||
-      gateway_present > 1U || !reader.read_address(static_profile.gateway.value) ||
+      gateway_present > 1U || !reader.read_bytes(static_profile.gateway.value.octets) ||
       !reader.read_u8(dns_count) || dns_count > kMaximumDnsServerCount) {
     return false;
   }
   static_profile.gateway.present = gateway_present != 0U;
   for (std::uint8_t index = 0U; index < dns_count; ++index) {
     Ipv4Address address{};
-    if (!reader.read_address(address) || !static_profile.dns_servers.push_back(address)) {
+    if (!reader.read_bytes(address.octets) || !static_profile.dns_servers.push_back(address)) {
       return false;
     }
   }
@@ -176,7 +95,7 @@ class ProfileReader final {
       }
     }
   }
-  return reader.complete();
+  return reader.position() == encoded.size();
 }
 
 [[nodiscard]] bool valid_encoded_profile(const std::span<const std::uint8_t> value) noexcept {
@@ -308,19 +227,20 @@ NetworkConfigurationStatus encode_station_network_profile(const StationNetworkPr
   if (validate_network_profile(profile) != NetworkProfileStatus::ok) {
     return NetworkConfigurationStatus::invalid_profile;
   }
-  ProfileWriter writer(output);
+  std::size_t written{};
+  binary::BlobWriter writer(output, written);
   const StaticIpv4Profile& static_profile = profile.static_ipv4;
   if (!writer.write_u8(kStationProfileEncodingVersion) ||
       !writer.write_u8(static_cast<std::uint8_t>(profile.assignment)) ||
-      !writer.write_address(static_profile.address) ||
+      !writer.write_bytes(static_profile.address.octets) ||
       !writer.write_u8(static_profile.prefix_length) ||
       !writer.write_u8(static_profile.gateway.present ? 1U : 0U) ||
-      !writer.write_address(static_profile.gateway.value) ||
+      !writer.write_bytes(static_profile.gateway.value.octets) ||
       !writer.write_u8(static_cast<std::uint8_t>(static_profile.dns_servers.size()))) {
     return NetworkConfigurationStatus::capacity_exceeded;
   }
   for (const Ipv4Address& address : static_profile.dns_servers.values()) {
-    if (!writer.write_address(address)) {
+    if (!writer.write_bytes(address.octets)) {
       return NetworkConfigurationStatus::capacity_exceeded;
     }
   }
@@ -334,7 +254,7 @@ NetworkConfigurationStatus encode_station_network_profile(const StationNetworkPr
       return NetworkConfigurationStatus::capacity_exceeded;
     }
   }
-  encoded_size = writer.position();
+  encoded_size = written;
   return NetworkConfigurationStatus::ok;
 }
 

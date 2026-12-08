@@ -83,6 +83,9 @@ by concrete instance and must not contain a sensor-family branch or expose an un
 Instead, validation remains linear:
 
 1. Every driver has deterministic host protocol/provider/driver tests through the common contracts.
+   Declare input and maintenance lists even when empty. Use the stateless unsupported defaults
+   for empty lists. Exercise each advertised operation and the diagnostic for each declared input
+   through `ISensorDriver`. See [shared code ownership](CODING_STANDARD.md#sharing-code).
 2. The default target profile builds all currently maintained drivers together, catching integration,
    source-preference mapping, registration, symbol, and resource interactions.
 3. The no-sensors target profile disables all optional drivers and proves source/image exclusion.

@@ -38,7 +38,6 @@ ProviderProbeResult SensorProviderRegistry::begin_probe(const ProbeEndpoint endp
   endpoint_ = endpoint;
   next_provider_index_ = 0;
   active_provider_ = nullptr;
-  matched_provider_ = nullptr;
   result_ = {};
   last_failure_ = OperationStatus::invalid_state;
   return begin_next_provider(now_ms);
@@ -64,14 +63,14 @@ ProviderProbeResult SensorProviderRegistry::step_probe(II2cBus& bus,
 }
 
 ISensorDriver* SensorProviderRegistry::create(II2cBus& bus) noexcept {
-  if (matched_provider_ == nullptr || result_.probe.state != ProbeState::matched) {
+  if (result_.matched_provider == nullptr || result_.probe.state != ProbeState::matched) {
     return nullptr;
   }
   bool& claimed = claimed_[next_provider_index_ - 1U];
   if (claimed) {
     return nullptr;
   }
-  ISensorDriver* const driver = matched_provider_->create(bus);
+  ISensorDriver* const driver = result_.matched_provider->create(bus);
   claimed = driver != nullptr;
   return driver;
 }
@@ -95,7 +94,6 @@ ProviderProbeResult SensorProviderRegistry::begin_next_provider(
   }
 
   active_provider_ = nullptr;
-  matched_provider_ = nullptr;
   result_.matched_provider = nullptr;
   result_.probe = {};
   if (result_.failed_provider_count == 0) {
@@ -124,7 +122,6 @@ void SensorProviderRegistry::accept_provider_result(ISensorDriverProvider& provi
       return;
     case ProbeState::matched:
       active_provider_ = nullptr;
-      matched_provider_ = &provider;
       result_.matched_provider = &provider;
       return;
     case ProbeState::failed:

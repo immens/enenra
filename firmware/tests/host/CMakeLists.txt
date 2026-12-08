@@ -62,6 +62,7 @@ file(GLOB enenra_core_sources CONFIGURE_DEPENDS
 add_library(enenra_core_host STATIC ${enenra_core_sources})
 target_include_directories(enenra_core_host PUBLIC
     ../../core/enenra_core/include
+    PRIVATE ../../shared/binary_codec/include
 )
 include("${CMAKE_CURRENT_LIST_DIR}/profile.cmake")
 enenra_set_host_profile(enenra_core_host 8)
@@ -154,6 +155,7 @@ file(GLOB network_service_sources CONFIGURE_DEPENDS
 add_library(network_service_host STATIC ${network_service_sources})
 target_include_directories(network_service_host PUBLIC
     ../../services/network_service/include
+    PRIVATE ../../shared/binary_codec/include
 )
 target_link_libraries(network_service_host PUBLIC enenra_core_host)
 enenra_configure_host_target(network_service_host)

@@ -1,6 +1,7 @@
 idf_component_register(
     SRC_DIRS "src"
     INCLUDE_DIRS "include"
+    PRIV_REQUIRES binary_codec
 )
 
 function(enenra_sum_driver_capacity suffix output_variable)

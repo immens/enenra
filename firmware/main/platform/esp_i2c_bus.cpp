@@ -103,13 +103,6 @@ bool EspI2cMasterBus::initialize() noexcept {
   return true;
 }
 
-core::IoResult EspI2cMasterBus::probe(const std::uint8_t address, const int timeout_ms) noexcept {
-  if (bus_ == nullptr) {
-    return {core::IoStatus::bus_error, 0, core::IoOperation::probe};
-  }
-  return map_esp_result(i2c_master_probe(bus_, address, timeout_ms), core::IoOperation::probe);
-}
-
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool EspI2cMasterBus::add_endpoint(const I2cEndpointProfile& profile,

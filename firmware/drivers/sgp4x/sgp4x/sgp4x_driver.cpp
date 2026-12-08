@@ -126,17 +126,6 @@ core::DriverState Sgp4xDriver::state() const noexcept { return lifecycle_.state(
 core::DriverDiagnosticSnapshot Sgp4xDriver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
 }
-std::span<const core::MaintenanceOperation> Sgp4xDriver::maintenance_operations() const noexcept {
-  return {};
-}
-core::OperationStatus Sgp4xDriver::maintain(
-    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
-    const core::MaintenanceParameters /*parameters*/) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
-}
-
 void Sgp4xDriver::configure(core::II2cBus& bus, const core::DriverIdentity identity,
                             const sgp4x::Model model) noexcept {
   bus_ = &bus;

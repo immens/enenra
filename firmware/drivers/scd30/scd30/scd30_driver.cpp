@@ -659,12 +659,11 @@ core::ProbeResult Scd30Provider::begin_probe(const core::ProbeEndpoint endpoint,
                                              const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if (endpoint.address != kSensorAddress) {
-    return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
   }
   endpoint_ = endpoint;
   phase_ = Phase::firmware_command;
-  result_ = pending(now_ms);
-  return result_;
+  return result_.wait_until(now_ms);
 }
 
 core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
@@ -675,21 +674,21 @@ core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::firmware_command) {
     const core::OperationStatus status = write_command(bus, kReadFirmwareVersionCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::firmware_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::firmware_response) {
     std::array<std::uint8_t, 3> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     scd30::FirmwareVersion firmware{};
     const scd30::DecodeStatus decode = scd30::decode_firmware(frame, firmware);
     if (decode != scd30::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, decode_status(decode));
+      return result_.finish(core::ProbeState::failed, decode_status(decode));
     }
     result_.identity.firmware_version = {
         .major = firmware.major,
@@ -697,26 +696,26 @@ core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
         .available = true,
     };
     phase_ = Phase::serial_command;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::serial_command) {
     const core::OperationStatus status = write_command(bus, kReadSerialNumberCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 48> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     scd30::SerialNumber serial{};
     const scd30::DecodeStatus decode = scd30::decode_serial(frame, serial);
     if (decode != scd30::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, decode_status(decode));
+      return result_.finish(core::ProbeState::failed, decode_status(decode));
     }
     result_.identity.driver_type = "scd30";
     result_.identity.manufacturer = "Sensirion";
@@ -725,9 +724,9 @@ core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
     result_.identity.bus_id = endpoint_.bus_id;
     result_.identity.address = endpoint_.address;
     result_.identity.instance_id = instance_id_for(endpoint_, serial.view());
-    return terminal(core::ProbeState::matched, core::OperationStatus::ok);
+    return result_.finish(core::ProbeState::matched, core::OperationStatus::ok);
   }
-  return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
+  return result_.finish(core::ProbeState::failed, core::OperationStatus::invalid_state);
 }
 
 core::ISensorDriver* Scd30Provider::create(core::II2cBus& bus) noexcept {
@@ -743,24 +742,6 @@ void Scd30Provider::reset() noexcept {
   result_ = {};
   phase_ = Phase::idle;
   driver_.reset_instance();
-}
-
-core::ProbeResult Scd30Provider::pending(
-    const core::MonotonicTimeMs next_action_ms) const noexcept {
-  core::ProbeResult result = result_;
-  result.state = core::ProbeState::pending;
-  result.status = core::OperationStatus::pending;
-  result.next_action_ms = next_action_ms;
-  return result;
-}
-
-core::ProbeResult Scd30Provider::terminal(const core::ProbeState state,
-                                          const core::OperationStatus status) noexcept {
-  phase_ = Phase::terminal;
-  result_.state = state;
-  result_.status = status;
-  result_.next_action_ms = std::numeric_limits<core::MonotonicTimeMs>::max();
-  return result_;
 }
 
 core::OperationStatus Scd30Provider::write_command(core::II2cBus& bus,

@@ -136,52 +136,6 @@ struct ObservedCondition {
   return {ConditionLevel::very_poor, factor};
 }
 
-[[nodiscard]] ObservedCondition classify_temperature(
-    const float value, const BidirectionalAttentionBands& bands) noexcept {
-  if (value < bands.low_very_poor_upper) {
-    return {ConditionLevel::very_poor, FactorId::temperature_low};
-  }
-  if (value < bands.low_poor_upper) {
-    return {ConditionLevel::poor, FactorId::temperature_low};
-  }
-  if (value < bands.low_fair_upper) {
-    return {ConditionLevel::fair, FactorId::temperature_low};
-  }
-  if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::none};
-  }
-  if (value <= bands.high_fair_upper) {
-    return {ConditionLevel::fair, FactorId::temperature_high};
-  }
-  if (value <= bands.high_poor_upper) {
-    return {ConditionLevel::poor, FactorId::temperature_high};
-  }
-  return {ConditionLevel::very_poor, FactorId::temperature_high};
-}
-
-[[nodiscard]] ObservedCondition classify_humidity(
-    const float value, const BidirectionalAttentionBands& bands) noexcept {
-  if (value < bands.low_very_poor_upper) {
-    return {ConditionLevel::very_poor, FactorId::humidity_low};
-  }
-  if (value < bands.low_poor_upper) {
-    return {ConditionLevel::poor, FactorId::humidity_low};
-  }
-  if (value < bands.low_fair_upper) {
-    return {ConditionLevel::fair, FactorId::humidity_low};
-  }
-  if (value <= bands.good_upper) {
-    return {ConditionLevel::good, FactorId::none};
-  }
-  if (value <= bands.high_fair_upper) {
-    return {ConditionLevel::fair, FactorId::humidity_high};
-  }
-  if (value <= bands.high_poor_upper) {
-    return {ConditionLevel::poor, FactorId::humidity_high};
-  }
-  return {ConditionLevel::very_poor, FactorId::humidity_high};
-}
-
 [[nodiscard]] bool co2_recovery_ready(const float value, const ConditionLevel candidate,
                                       const IncreasingAttentionBands& bands,
                                       const float margin) noexcept {
@@ -561,6 +515,11 @@ void AttentionEvaluator::FormaldehydeWindow::reset() noexcept {
   has_sample_ = false;
 }
 
+AttentionEvaluator::TransitionDwell AttentionEvaluator::transition_dwell() const noexcept {
+  return {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
+          .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U};
+}
+
 AttentionSnapshot AttentionEvaluator::evaluate(const AttentionInputs& inputs,
                                                const MonotonicTimeMs now_ms) noexcept {
   evaluate_in_place(inputs, now_ms);
@@ -845,8 +804,7 @@ ConditionResult AttentionEvaluator::evaluate_unsigned_gas(
   const ClassifiedValue observed{classified.level, classified.factor};
   const ClassifiedValue committed = tracker.update(
       observed, unsigned_gas_recovery_ready(value, observed.level, bands, recovery_margin), now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
+      transition_dwell());
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -894,10 +852,8 @@ ConditionResult AttentionEvaluator::evaluate_particulate_metric(
         window_result.mean, observed.level, recovery_margin,
         {.good = bands.good_upper, .fair = bands.fair_upper, .poor = bands.poor_upper});
   }
-  const ClassifiedValue committed = tracker.update(
-      observed, recovery_ready, now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
+  const ClassifiedValue committed =
+      tracker.update(observed, recovery_ready, now_ms, transition_dwell());
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -994,9 +950,7 @@ ConditionResult AttentionEvaluator::evaluate_co2(const Metric& metric,
       observed,
       co2_recovery_ready(metric.value.float32_value, observed.level, profile_.carbon_dioxide,
                          profile_.recovery_margin.carbon_dioxide),
-      now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
+      now_ms, transition_dwell());
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -1044,10 +998,8 @@ ConditionResult AttentionEvaluator::evaluate_formaldehyde(const Metric& metric,
                                           .fair = profile_.formaldehyde.fair_upper,
                                           .poor = profile_.formaldehyde.poor_upper});
   }
-  const ClassifiedValue committed = formaldehyde_tracker_.update(
-      observed, recovery_ready, now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
+  const ClassifiedValue committed =
+      formaldehyde_tracker_.update(observed, recovery_ready, now_ms, transition_dwell());
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
@@ -1058,114 +1010,84 @@ ConditionResult AttentionEvaluator::evaluate_formaldehyde(const Metric& metric,
   };
 }
 
-ConditionResult AttentionEvaluator::evaluate_temperature(const Metric& metric,
-                                                         const MonotonicTimeMs now_ms) noexcept {
-  if (metric.capability != CapabilityId::temperature) {
-    temperature_tracker_.suspend();
+struct AttentionEvaluator::ComfortRange {
+  CapabilityId capability;
+  FactorId low;
+  FactorId high;
+  const BidirectionalAttentionBands& bands;
+  float margin;
+
+  [[nodiscard]] ObservedCondition classify(float value) const noexcept {
+    if (value < bands.low_very_poor_upper) {
+      return {ConditionLevel::very_poor, low};
+    }
+    if (value < bands.low_poor_upper) {
+      return {ConditionLevel::poor, low};
+    }
+    if (value < bands.low_fair_upper) {
+      return {ConditionLevel::fair, low};
+    }
+    if (value <= bands.good_upper) {
+      return {ConditionLevel::good, FactorId::none};
+    }
+    if (value <= bands.high_fair_upper) {
+      return {ConditionLevel::fair, high};
+    }
+    if (value <= bands.high_poor_upper) {
+      return {ConditionLevel::poor, high};
+    }
+    return {ConditionLevel::very_poor, high};
+  }
+};
+
+ConditionResult AttentionEvaluator::evaluate_range(const Metric& metric, const ComfortRange& range,
+                                                   HysteresisTracker& tracker,
+                                                   const MonotonicTimeMs now_ms) noexcept {
+  if (metric.capability != range.capability) {
+    tracker.suspend();
     return ConditionResult{
         .quality = MetricQuality::invalid,
         .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(CapabilityId::temperature),
+        .contributor_mask = capability_bit(range.capability),
         .has_level = false,
     };
   }
   if (!is_current(metric.quality)) {
-    return non_current_result(temperature_tracker_, metric, CapabilityId::temperature);
+    return non_current_result(tracker, metric, range.capability);
   }
   if (!metric.has_value || metric.value.type != ValueType::float32) {
-    temperature_tracker_.suspend();
+    tracker.suspend();
     return ConditionResult{
         .quality = MetricQuality::invalid,
         .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(CapabilityId::temperature),
+        .contributor_mask = capability_bit(range.capability),
         .has_level = false,
     };
   }
 
   const float value = metric.value.float32_value;
-  const ObservedCondition classified =
-      participating_condition(profile_, classify_temperature(value, profile_.temperature));
+  const ObservedCondition classified = participating_condition(profile_, range.classify(value));
   const ClassifiedValue observed{classified.level, classified.factor};
   bool recovery_ready = true;
-  if (temperature_tracker_.has_committed() &&
-      is_worse(temperature_tracker_.committed().level, observed.level)) {
-    recovery_ready =
-        temperature_tracker_.committed().factor == FactorId::temperature_low
-            ? low_recovery_ready(value, observed.level, profile_.recovery_margin.temperature,
-                                 {.poor = profile_.temperature.low_very_poor_upper,
-                                  .fair = profile_.temperature.low_poor_upper,
-                                  .good = profile_.temperature.low_fair_upper})
-            : high_recovery_ready(value, observed.level, profile_.recovery_margin.temperature,
-                                  {.good = profile_.temperature.good_upper,
-                                   .fair = profile_.temperature.high_fair_upper,
-                                   .poor = profile_.temperature.high_poor_upper});
+  if (tracker.has_committed() && is_worse(tracker.committed().level, observed.level)) {
+    recovery_ready = tracker.committed().factor == range.low
+                         ? low_recovery_ready(value, observed.level, range.margin,
+                                              {.poor = range.bands.low_very_poor_upper,
+                                               .fair = range.bands.low_poor_upper,
+                                               .good = range.bands.low_fair_upper})
+                         : high_recovery_ready(value, observed.level, range.margin,
+                                               {.good = range.bands.good_upper,
+                                                .fair = range.bands.high_fair_upper,
+                                                .poor = range.bands.high_poor_upper});
   }
-  const ClassifiedValue committed = temperature_tracker_.update(
-      observed, recovery_ready, now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
+  const ClassifiedValue committed =
+      tracker.update(observed, recovery_ready, now_ms, transition_dwell());
   return ConditionResult{
       .level = committed.level,
       .factor = committed.factor,
       .quality = metric.quality,
       .reason = normalized_reason(metric),
-      .contributor_mask = capability_bit(CapabilityId::temperature),
-      .has_level = true,
-  };
-}
-
-ConditionResult AttentionEvaluator::evaluate_humidity(const Metric& metric,
-                                                      const MonotonicTimeMs now_ms) noexcept {
-  if (metric.capability != CapabilityId::relative_humidity) {
-    humidity_tracker_.suspend();
-    return ConditionResult{
-        .quality = MetricQuality::invalid,
-        .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(CapabilityId::relative_humidity),
-        .has_level = false,
-    };
-  }
-  if (!is_current(metric.quality)) {
-    return non_current_result(humidity_tracker_, metric, CapabilityId::relative_humidity);
-  }
-  if (!metric.has_value || metric.value.type != ValueType::float32) {
-    humidity_tracker_.suspend();
-    return ConditionResult{
-        .quality = MetricQuality::invalid,
-        .reason = QualityReason::input_invalid,
-        .contributor_mask = capability_bit(CapabilityId::relative_humidity),
-        .has_level = false,
-    };
-  }
-
-  const float value = metric.value.float32_value;
-  const ObservedCondition classified =
-      participating_condition(profile_, classify_humidity(value, profile_.relative_humidity));
-  const ClassifiedValue observed{classified.level, classified.factor};
-  bool recovery_ready = true;
-  if (humidity_tracker_.has_committed() &&
-      is_worse(humidity_tracker_.committed().level, observed.level)) {
-    recovery_ready =
-        humidity_tracker_.committed().factor == FactorId::humidity_low
-            ? low_recovery_ready(value, observed.level, profile_.recovery_margin.relative_humidity,
-                                 {.poor = profile_.relative_humidity.low_very_poor_upper,
-                                  .fair = profile_.relative_humidity.low_poor_upper,
-                                  .good = profile_.relative_humidity.low_fair_upper})
-            : high_recovery_ready(value, observed.level, profile_.recovery_margin.relative_humidity,
-                                  {.good = profile_.relative_humidity.good_upper,
-                                   .fair = profile_.relative_humidity.high_fair_upper,
-                                   .poor = profile_.relative_humidity.high_poor_upper});
-  }
-  const ClassifiedValue committed = humidity_tracker_.update(
-      observed, recovery_ready, now_ms,
-      {.worsening_ms = static_cast<MonotonicTimeMs>(profile_.worsening_dwell_seconds) * 1'000U,
-       .recovery_ms = static_cast<MonotonicTimeMs>(profile_.recovery_dwell_seconds) * 1'000U});
-  return ConditionResult{
-      .level = committed.level,
-      .factor = committed.factor,
-      .quality = metric.quality,
-      .reason = normalized_reason(metric),
-      .contributor_mask = capability_bit(CapabilityId::relative_humidity),
+      .contributor_mask = capability_bit(range.capability),
       .has_level = true,
   };
 }
@@ -1177,9 +1099,23 @@ ConditionResult AttentionEvaluator::evaluate_comfort(const AttentionInputs& inpu
   const bool humidity_enabled = factor_enabled(profile_, FactorId::humidity_low) ||
                                 factor_enabled(profile_, FactorId::humidity_high);
   const ConditionResult temperature_result =
-      temperature_enabled ? evaluate_temperature(inputs.temperature, now_ms) : ConditionResult{};
+      temperature_enabled ? evaluate_range(inputs.temperature,
+                                           {.capability = CapabilityId::temperature,
+                                            .low = FactorId::temperature_low,
+                                            .high = FactorId::temperature_high,
+                                            .bands = profile_.temperature,
+                                            .margin = profile_.recovery_margin.temperature},
+                                           temperature_tracker_, now_ms)
+                          : ConditionResult{};
   const ConditionResult humidity_result =
-      humidity_enabled ? evaluate_humidity(inputs.relative_humidity, now_ms) : ConditionResult{};
+      humidity_enabled ? evaluate_range(inputs.relative_humidity,
+                                        {.capability = CapabilityId::relative_humidity,
+                                         .low = FactorId::humidity_low,
+                                         .high = FactorId::humidity_high,
+                                         .bands = profile_.relative_humidity,
+                                         .margin = profile_.recovery_margin.relative_humidity},
+                                        humidity_tracker_, now_ms)
+                       : ConditionResult{};
   last_snapshot_.temperature = temperature_result;
   last_snapshot_.relative_humidity = humidity_result;
   const bool temperature_current =

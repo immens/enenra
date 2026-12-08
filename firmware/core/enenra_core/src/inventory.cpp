@@ -3,14 +3,14 @@
 #include <algorithm>
 #include <limits>
 
-#include "blob_cursor.h"
+#include "enenra/binary/blob_cursor.h"
 #include "enenra/core/crc32.h"
 
 namespace enenra::core {
 namespace {
 
-using detail::BlobReader;
-using detail::BlobWriter;
+using binary::BlobReader;
+using binary::BlobWriter;
 
 constexpr std::array<std::uint8_t, 4> kInventoryMagic{'A', 'Q', 'I', 'I'};
 
@@ -269,8 +269,7 @@ InventoryCodecStatus decode_inventory(const std::span<const std::uint8_t> bytes,
   if (!std::equal(kInventoryMagic.begin(), kInventoryMagic.end(), bytes.begin())) {
     return InventoryCodecStatus::corrupt;
   }
-  if (crc32_ieee(bytes.first(bytes.size() - kInventoryChecksumEncodedSize)) !=
-      detail::read_trailing_crc32(bytes)) {
+  if (!has_valid_trailing_crc32(bytes)) {
     return InventoryCodecStatus::corrupt;
   }
 

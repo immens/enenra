@@ -1,5 +1,7 @@
 #include "enenra/core/crc32.h"
 
+#include "enenra/binary/blob_cursor.h"
+
 namespace enenra::core {
 
 std::uint32_t crc32_ieee(const std::span<const std::uint8_t> bytes) noexcept {
@@ -12,6 +14,16 @@ std::uint32_t crc32_ieee(const std::span<const std::uint8_t> bytes) noexcept {
     }
   }
   return ~crc;
+}
+
+bool has_valid_trailing_crc32(const std::span<const std::uint8_t> bytes) noexcept {
+  std::uint32_t expected{};
+  if (bytes.size() < sizeof(expected)) {
+    return false;
+  }
+  binary::BlobReader trailer(bytes.last(sizeof(expected)));
+  return trailer.read_u32(expected) &&
+         expected == crc32_ieee(bytes.first(bytes.size() - sizeof(expected)));
 }
 
 }  // namespace enenra::core

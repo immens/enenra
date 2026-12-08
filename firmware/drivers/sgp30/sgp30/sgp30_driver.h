@@ -32,10 +32,9 @@ class Sgp30Driver final : public core::ISensorDriver {
   [[nodiscard]] core::DriverOperationResult service(core::MonotonicTimeMs now_ms) noexcept override;
   [[nodiscard]] core::DriverDiagnosticSnapshot diagnostics() const noexcept override;
   [[nodiscard]] std::span<const core::MaintenanceOperation> maintenance_operations()
-      const noexcept override;
-  [[nodiscard]] core::OperationStatus maintain(
-      core::MaintenanceOperation operation, core::MonotonicTimeMs now_ms,
-      core::MaintenanceParameters parameters = {}) noexcept override;
+      const noexcept override {
+    return {};
+  }
   [[nodiscard]] core::DriverOperationResult shutdown(
       core::MonotonicTimeMs now_ms) noexcept override;
 
@@ -101,12 +100,8 @@ class Sgp30Provider final : public core::ISensorDriverProvider {
     serial_response,
     feature_command,
     feature_response,
-    terminal,
   };
 
-  [[nodiscard]] core::ProbeResult pending(core::MonotonicTimeMs next_action_ms) const noexcept;
-  [[nodiscard]] core::ProbeResult terminal(core::ProbeState state,
-                                           core::OperationStatus status) noexcept;
   [[nodiscard]] core::OperationStatus write_command(core::II2cBus& bus,
                                                     std::uint16_t command) const noexcept;
 

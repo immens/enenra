@@ -648,12 +648,11 @@ core::ProbeResult Scd4xProvider::begin_probe(const core::ProbeEndpoint endpoint,
                                              const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if (endpoint.address != kSensorAddress) {
-    return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
   }
   endpoint_ = endpoint;
   phase_ = Phase::wake;
-  result_ = pending(now_ms);
-  return result_;
+  return result_.wait_until(now_ms);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -665,65 +664,65 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::wake) {
     static_cast<void>(write_command(bus, kWakeUpCommand));
     phase_ = Phase::stop;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kWakeUpDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kWakeUpDelayMs));
   }
   if (phase_ == Phase::stop) {
     static_cast<void>(write_command(bus, kStopPeriodicMeasurementCommand));
     phase_ = Phase::reinit;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kStopDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kStopDelayMs));
   }
   if (phase_ == Phase::reinit) {
     const core::OperationStatus status = write_command(bus, kReinitCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_command;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kReinitDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kReinitDelayMs));
   }
   if (phase_ == Phase::variant_command) {
     const core::OperationStatus status = write_command(bus, kGetSensorVariantCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::variant_response) {
     std::array<std::uint8_t, 3> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::array<std::uint16_t, 1> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
+      return result_.finish(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     variant_ = scd4x::variant_from_raw(words[0]);
     if (variant_ == scd4x::Variant::unknown) {
-      return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+      return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
     }
     phase_ = Phase::serial_command;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::serial_command) {
     const core::OperationStatus status = write_command(bus, kGetSerialNumberCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 9> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::array<std::uint16_t, 3> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
+      return result_.finish(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     const std::uint64_t serial = static_cast<std::uint64_t>(words[0]) << 32U |
                                  static_cast<std::uint64_t>(words[1]) << 16U | words[2];
@@ -737,38 +736,38 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
         .instance_id = serial,
     };
     phase_ = Phase::asc_command;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::asc_command) {
     const core::OperationStatus status = write_command(bus, kGetAutomaticSelfCalibrationCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::asc_response;
-    return result_ = pending(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
   }
   if (phase_ == Phase::asc_response) {
     std::array<std::uint8_t, 3> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::array<std::uint16_t, 1> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
+      return result_.finish(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     if (words[0] > 1U) {
-      return terminal(core::ProbeState::failed, core::OperationStatus::malformed_response);
+      return result_.finish(core::ProbeState::failed, core::OperationStatus::malformed_response);
     }
     result_.automatic_calibration = {.checked_ms = now_ms,
                                      .last_read_error = {},
                                      .supported = true,
                                      .available = true,
                                      .enabled = words[0] != 0U};
-    return terminal(core::ProbeState::matched, core::OperationStatus::ok);
+    return result_.finish(core::ProbeState::matched, core::OperationStatus::ok);
   }
-  return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
+  return result_.finish(core::ProbeState::failed, core::OperationStatus::invalid_state);
 }
 
 core::ISensorDriver* Scd4xProvider::create(core::II2cBus& bus) noexcept {
@@ -785,24 +784,6 @@ void Scd4xProvider::reset() noexcept {
   phase_ = Phase::idle;
   variant_ = scd4x::Variant::unknown;
   driver_.reset_instance();
-}
-
-core::ProbeResult Scd4xProvider::pending(
-    const core::MonotonicTimeMs next_action_ms) const noexcept {
-  core::ProbeResult result = result_;
-  result.state = core::ProbeState::pending;
-  result.status = core::OperationStatus::pending;
-  result.next_action_ms = next_action_ms;
-  return result;
-}
-
-core::ProbeResult Scd4xProvider::terminal(const core::ProbeState state,
-                                          const core::OperationStatus status) noexcept {
-  phase_ = Phase::terminal;
-  result_.state = state;
-  result_.status = status;
-  result_.next_action_ms = std::numeric_limits<core::MonotonicTimeMs>::max();
-  return result_;
 }
 
 core::OperationStatus Scd4xProvider::write_command(core::II2cBus& bus,

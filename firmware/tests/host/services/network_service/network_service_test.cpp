@@ -929,6 +929,24 @@ TEST_CASE("a concurrent committed generation aborts a ready network candidate") 
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::captive_available);
 }
 
+TEST_CASE("station profile preserves version 1 bytes and never publishes a partial length") {
+  constexpr std::array<std::uint8_t, 18> saved{1,   1,  192, 168, 10,  42,  24, 1, 192,
+                                               168, 10, 1,   1,   192, 168, 10, 1, 0};
+  StationNetworkProfile profile{};
+  CHECK_EQ(enenra::network::decode_station_network_profile(saved, profile),
+           NetworkConfigurationStatus::ok);
+  std::array<std::uint8_t, saved.size()> bytes{};
+  std::size_t size{};
+  CHECK_EQ(enenra::network::encode_station_network_profile(valid_static_profile(), bytes, size),
+           NetworkConfigurationStatus::ok);
+  CHECK_EQ(size, saved.size());
+  CHECK(bytes == saved);
+  CHECK_EQ(enenra::network::encode_station_network_profile(
+               profile, std::span{bytes}.first(bytes.size() - 1U), size),
+           NetworkConfigurationStatus::capacity_exceeded);
+  CHECK_EQ(size, 0U);
+}
+
 TEST_CASE("maximum accepted station profile has an exact build-derived bound") {
   StationNetworkProfile profile = valid_static_profile();
   static_cast<void>(

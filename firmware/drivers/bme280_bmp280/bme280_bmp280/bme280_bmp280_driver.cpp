@@ -126,23 +126,6 @@ const core::DriverTimingProfile& Bme280Bmp280Driver::timing_profile() const noex
   return kTimingProfile;
 }
 
-std::span<const core::DriverInputDescriptor> Bme280Bmp280Driver::input_descriptors()
-    const noexcept {
-  return {};
-}
-
-core::DriverInputResult Bme280Bmp280Driver::update_input(
-    const core::DriverInputUpdate& update, const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(update);
-  static_cast<void>(now_ms);
-  return {.status = core::OperationStatus::unsupported, .state = core::DriverInputState::rejected};
-}
-
-std::span<const core::DriverInputDiagnostic> Bme280Bmp280Driver::input_diagnostics()
-    const noexcept {
-  return {};
-}
-
 core::DriverState Bme280Bmp280Driver::state() const noexcept { return lifecycle_.state(); }
 
 core::DriverOperationResult Bme280Bmp280Driver::start(const core::MonotonicTimeMs now_ms) noexcept {
@@ -188,19 +171,6 @@ core::DriverOperationResult Bme280Bmp280Driver::service(
 
 core::DriverDiagnosticSnapshot Bme280Bmp280Driver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
-}
-
-std::span<const core::MaintenanceOperation> Bme280Bmp280Driver::maintenance_operations()
-    const noexcept {
-  return {};
-}
-
-core::OperationStatus Bme280Bmp280Driver::maintain(
-    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
-    const core::MaintenanceParameters /*parameters*/) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
 }
 
 core::DriverOperationResult Bme280Bmp280Driver::shutdown(

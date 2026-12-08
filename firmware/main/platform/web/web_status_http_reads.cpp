@@ -63,6 +63,11 @@ struct StationCopyAvailability {
   bool station{};
 };
 
+// Only a complete document may receive the terminating chunk.
+[[nodiscard]] esp_err_t finish_json(httpd_req_t* request, bool complete) noexcept {
+  return complete ? httpd_resp_send_chunk(request, nullptr, 0U) : ESP_FAIL;
+}
+
 [[nodiscard]] bool request_matches(httpd_req_t* const request,
                                    const WebEntityTag& current) noexcept {
   const std::size_t length = httpd_req_get_hdr_value_len(request, "If-None-Match");
@@ -346,10 +351,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status =
       stream_station_json(availability.station ? &state.snapshots->request_station : nullptr,
                           monotonic_ms(), {.context = &response, .write = BufferedResponse::write});
-  if (status != WebStatusApiStatus::ok || !response.flush()) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t history_handler(httpd_req_t* const request) noexcept {
@@ -384,10 +386,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status = stream_history_json(
       {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
       &wall_time, {.context = &response, .write = BufferedResponse::write}, history_request);
-  if (status != WebStatusApiStatus::ok || !response.flush()) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t configuration_handler(httpd_req_t* const request) noexcept {
@@ -408,10 +407,7 @@ struct BufferedResponse {
   const WebConfigurationApiStatus status = stream_configuration_json(
       *state.configuration_registry, available ? &state.request_configuration : nullptr,
       {.context = request, .write = response_chunk});
-  if (status != WebConfigurationApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebConfigurationApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t configuration_mutation_operation_handler(
@@ -427,10 +423,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status = stream_configuration_mutation_operation_json(
       state.request_configuration_mutation, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t network_configuration_operation_handler(
@@ -457,10 +450,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status = stream_network_configuration_operation_json(
       state.request_network_configuration, mdns_name.view(), address,
       {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t system_health_handler(httpd_req_t* const request) noexcept {
@@ -479,10 +469,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status =
       stream_system_health_json(state.snapshots->request_system_health, monotonic_ms(),
                                 {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t platform_diagnostics_handler(httpd_req_t* const request) noexcept {
@@ -500,10 +487,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status =
       stream_platform_diagnostics_json(snapshot, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t system_time_handler(httpd_req_t* const request) noexcept {
@@ -516,10 +500,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status = stream_system_time_json(
       state.snapshots->request_system_time, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t weather_handler(httpd_req_t* const request) noexcept {
@@ -532,10 +513,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status = stream_weather_json(
       state.snapshots->request_weather, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t network_diagnostics_handler(httpd_req_t* const request) noexcept {
@@ -549,10 +527,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status =
       stream_network_diagnostics_json(state.snapshots->request_network, monotonic_ms(),
                                       {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* const request) noexcept {
@@ -561,10 +536,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status =
       stream_time_zone_catalog_json({.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t driver_input_diagnostics_handler(httpd_req_t* const request) noexcept {
@@ -580,10 +552,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status = stream_driver_input_diagnostics_json(
       available ? &state.snapshots->request_driver_input_diagnostics : nullptr,
       {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t inventory_diagnostics_handler(httpd_req_t* const request) noexcept {
@@ -599,10 +568,7 @@ struct BufferedResponse {
   const WebStatusApiStatus status = stream_inventory_diagnostics_json(
       available ? &state.snapshots->request_inventory_diagnostics : nullptr,
       {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t inventory_control_operation_handler(httpd_req_t* const request) noexcept {
@@ -617,10 +583,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status = stream_inventory_control_operation_json(
       state.request_inventory_control, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t maintenance_diagnostics_handler(httpd_req_t* const request) noexcept {
@@ -638,10 +601,7 @@ struct BufferedResponse {
       available.diagnostics ? &state.snapshots->request_maintenance_diagnostics : nullptr,
       available.station ? &state.snapshots->request_station : nullptr, state.request_maintenance,
       {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t diagnostics_overview_handler(httpd_req_t* const request) noexcept {
@@ -680,10 +640,7 @@ struct BufferedResponse {
   BufferedResponse response{.request = request};
   const auto status = stream_diagnostics_overview_json(
       overview, {.context = &response, .write = BufferedResponse::write});
-  if (status != WebStatusApiStatus::ok || !response.flush()) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t manual_time_operation_handler(httpd_req_t* const request) noexcept {
@@ -698,10 +655,7 @@ struct BufferedResponse {
   }
   const WebStatusApiStatus status = stream_manual_time_operation_json(
       state.request_manual_time, {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 [[nodiscard]] esp_err_t significant_events_handler(httpd_req_t* const request) noexcept {
@@ -718,10 +672,7 @@ struct BufferedResponse {
                                       .snapshot = significant_events_snapshot_callback,
                                       .read = significant_events_read_callback},
                                      {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
+  return finish_json(request, status == WebStatusApiStatus::ok);
 }
 
 }  // namespace enenra::web::http_detail

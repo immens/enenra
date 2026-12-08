@@ -32,9 +32,9 @@ the SRS, decisions and open-question record.
 
 ## Execution workflow
 
-1. Keep enough written context to resume in a new chat. For multi-step work, record the goal, steps
-   and acceptance in Plan. Mark progress there and link from Status. For a local fix, update only
-   the affected source or contract. Before stopping unfinished work, record the blocker and next step.
+1. Before substantive implementation, open one bounded task in Plan and link it from Status.
+   Record the goal, requirements, steps, blockers and acceptance. Mark progress as steps finish.
+   Small local fixes can use the existing task. Read-only discussions need no task.
    Follow the [periodic dependency schedule](docs/audits/README.md) under `DEC-180`.
 2. Before implementing reusable infrastructure, inspect the pinned ESP-IDF sources/examples and relevant
    official Component Registry entries. Follow the [adoption criteria](CONTRIBUTING.md#assess-existing-components-before-implementing-infrastructure)
@@ -42,7 +42,7 @@ the SRS, decisions and open-question record.
    transformations with no plausible established facility are exempt.
 3. Implement the smallest coherent slice. Update traceability and stale documents. Choose the smallest
    [check covering the change](CONTRIBUTING.md#required-checks). Reuse passing results while inputs hold.
-   Retry the failing case first. Update Status when the project outcome or next action changes.
+   Retry the failing case first.
 4. Keep tool output bounded. Use native scheduling for independent work and preserve full failure logs.
    Follow the [portability and context checks](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow)
    under `DEC-131`/`DEC-132`. Use the narrowest search that resolves the question.
@@ -52,6 +52,9 @@ assumptions, risks and handoff. Review the result against the SRS.
 
 ## Engineering guardrails
 
+- Before merging similar code, trace its callers and dependencies. Follow the
+  [shared code rules](docs/CODING_STANDARD.md#sharing-code). Keep local copies when sharing would
+  couple independent modules, change ownership or weaken build-time exclusion.
 - Drivers acquire and validate, the aggregator selects canonical sources, evaluators derive results,
   and presentation consumes complete contracts. Cross-sensor compensation uses declared canonical or
   derived inputs. Drivers neither call other drivers nor choose provenance.
@@ -79,7 +82,9 @@ For substantive changes, give the net line change and comparable image size when
 Explain material growth or removed behavior. Break down by area on request or for significant growth.
 Use existing measurements. Do not build solely to fill the report.
 
-Use the [recording rules](docs/README.md#recording-rules). Keep Status current, Plan focused on pending
-work, and Memory a short index. Move obsolete narratives and evidence into the documented historical
-route. For macOS sandbox restrictions on the ESP-IDF configure and loopback host test, use the narrow
+Before finishing or pausing project work, update **both PLAN.md and STATUS.md**. Leave a short
+checkpoint in Plan with the last completed step and what remains. In Status, record the verified
+result, limits, blockers and next action. Keep enough context to resume in a new chat. Link to
+evidence using the [recording rules](docs/README.md#recording-rules). Keep Memory a short index.
+For macOS sandbox restrictions on the ESP-IDF configure and loopback host test, use the narrow
 host approvals described in [Required checks](CONTRIBUTING.md#required-checks).

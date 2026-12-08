@@ -91,6 +91,25 @@ Runtime polymorphism remains non-owning and statically composed. Production code
 ordinary value types, free functions, templates, or `constexpr` data when runtime substitution is not
 needed; review template/static-polymorphism use for duplicated code size.
 
+## Sharing code
+
+Share a rule when its callers need the same behavior and should change together. Check the
+dependency direction in the [architecture](ARCHITECTURE.md#component-and-dependency-direction)
+before moving it. A small repeat is preferable when callers own different policies.
+
+| Scope | Owner and boundary |
+|---|---|
+| One subsystem | Keep the function private beside its callers. |
+| Several sensor families | Use `drivers/common/` for shared protocol operations. Each family owns its state, timing and registration. It must build independently of its peers. |
+| Hardware-independent station behavior | Use the relevant domain contract in `core/`. Keep device models and transport details outside it. |
+| Several independent subsystems | Use `shared/` for bounded operations on caller data. The binary codec moves bytes. Record owners choose fields, versions and validation. |
+| ESP-IDF adapters | Keep SDK types and I/O in `main/platform/`. Repositories retain their own keys, write guarantees and recovery rules. |
+
+Prefer a function with explicit inputs, results and buffer lifetimes. Keep mutable state with
+its owner. Preserve error distinctions and deadlines. Expose only what other components call.
+Check both callers when merging paths, including a failure or boundary where their behavior
+could diverge. For optional features, ensure shared code cannot pull in a disabled implementation.
+
 ## Source layout
 
 - Public cross-component headers live under `<component>/include/<project namespace>/`.

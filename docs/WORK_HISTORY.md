@@ -4,6 +4,31 @@
 
 ## 2026-12-09
 
+### Shared firmware code
+
+The [sharing rules](CODING_STANDARD.md#sharing-code) keep protocol state in each driver.
+Explicit capability lists remain mandatory. Seven families reuse stateless unsupported responses,
+removing duplicate handlers without another base class. Four providers share probe result updates.
+Temperature and humidity share range evaluation with independent trackers. HTTP completion and
+NVS reads stay local to their adapters. Record owners use the same bounded byte cursors.
+
+Both host suites passed (38 each), including version 1 network bytes and unsupported operations.
+The combined check resumed after focused Clang-Tidy fixes. Production C++ shrank by 413 lines
+against the preceding baseline, including new files. The ordinary image went from 1,861,776 to 1,860,240 bytes.
+
+The ordinary, protected-storage and no-sensor profiles passed, including driver exclusion.
+USB `app-flash` verified the ordinary image. The running ELF SHA-256 matched the local build.
+Public settings (revision 6) and inventory identities (generation 1) were unchanged.
+All six devices, MQTT and SNTP were operational after startup. Minimum free station task stack
+was 3,788 bytes (previous boot 3,980), Web 2,104 bytes on both boots. These are boot observations
+with different uptimes, not worst-case bounds.
+
+On the repeat USB check, esptool found no changed sectors, verified the image and rebooted without
+writing flash. The running hash and stored revisions matched. All six sensors reported zero
+acquisition errors after warm-up. Temperature and humidity assessments were valid, history had
+started, MQTT published and SNTP synchronized. A read-only Chromium check opened Settings,
+Expert fields and Diagnostics. Physical panel acceptance remains open.
+
 ### Second simplification pass
 
 `SIMPLIFY-02` / `DEC-221` keeps a written resume point for multi-step work. Seven drivers now

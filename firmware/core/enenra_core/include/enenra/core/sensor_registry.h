@@ -70,7 +70,6 @@ class SensorProviderRegistry {
   ProbeEndpoint endpoint_{};
   std::size_t next_provider_index_{};
   ISensorDriverProvider* active_provider_{};
-  ISensorDriverProvider* matched_provider_{};
   ProviderProbeResult result_{};
   OperationStatus last_failure_{OperationStatus::invalid_state};
   bool sealed_{};

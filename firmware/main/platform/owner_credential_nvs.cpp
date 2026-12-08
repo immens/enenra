@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "esp_err.h"
+#include "platform/nvs_blob.h"
 
 namespace enenra::station {
 namespace {
@@ -41,27 +42,8 @@ void NvsOwnerCredentialStorage::close() noexcept {
 
 auth::OwnerCredentialStorageReadResult NvsOwnerCredentialStorage::read(
     const std::span<std::uint8_t> output) noexcept {
-  if (handle_ == 0U) {
-    return {.status = auth::OwnerCredentialStorageStatus::io_error,
-            .detail = static_cast<std::uint32_t>(ESP_ERR_INVALID_STATE)};
-  }
-  std::size_t required_size{};
-  esp_err_t status = nvs_get_blob(handle_, kOwnerCredentialKey, nullptr, &required_size);
-  if (status == ESP_ERR_NVS_NOT_FOUND) {
-    return {.status = auth::OwnerCredentialStorageStatus::not_found};
-  }
-  if (status != ESP_OK) {
-    return {.status = auth::OwnerCredentialStorageStatus::io_error, .detail = detail(status)};
-  }
-  if (required_size > output.size()) {
-    return {.status = auth::OwnerCredentialStorageStatus::capacity_exceeded, .size = required_size};
-  }
-  std::size_t read_size = output.size();
-  status = nvs_get_blob(handle_, kOwnerCredentialKey, output.data(), &read_size);
-  return {.status = status == ESP_OK ? auth::OwnerCredentialStorageStatus::ok
-                                     : auth::OwnerCredentialStorageStatus::io_error,
-          .size = status == ESP_OK ? read_size : 0U,
-          .detail = detail(status)};
+  return read_nvs_blob<auth::OwnerCredentialStorageReadResult>(handle_, kOwnerCredentialKey,
+                                                               output);
 }
 
 auth::OwnerCredentialStorageResult NvsOwnerCredentialStorage::write(

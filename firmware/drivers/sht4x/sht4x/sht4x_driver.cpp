@@ -96,21 +96,6 @@ const core::DriverTimingProfile& Sht4xDriver::timing_profile() const noexcept {
   return kTimingProfile;
 }
 
-std::span<const core::DriverInputDescriptor> Sht4xDriver::input_descriptors() const noexcept {
-  return {};
-}
-
-core::DriverInputResult Sht4xDriver::update_input(const core::DriverInputUpdate& update,
-                                                  const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(update);
-  static_cast<void>(now_ms);
-  return {.status = core::OperationStatus::unsupported, .state = core::DriverInputState::rejected};
-}
-
-std::span<const core::DriverInputDiagnostic> Sht4xDriver::input_diagnostics() const noexcept {
-  return {};
-}
-
 core::DriverState Sht4xDriver::state() const noexcept { return lifecycle_.state(); }
 
 core::DriverOperationResult Sht4xDriver::start(const core::MonotonicTimeMs now_ms) noexcept {
@@ -139,18 +124,6 @@ core::DriverOperationResult Sht4xDriver::service(const core::MonotonicTimeMs now
 
 core::DriverDiagnosticSnapshot Sht4xDriver::diagnostics() const noexcept {
   return lifecycle_.diagnostics();
-}
-
-std::span<const core::MaintenanceOperation> Sht4xDriver::maintenance_operations() const noexcept {
-  return {};
-}
-
-core::OperationStatus Sht4xDriver::maintain(
-    const core::MaintenanceOperation operation, const core::MonotonicTimeMs now_ms,
-    const core::MaintenanceParameters /*parameters*/) noexcept {
-  static_cast<void>(operation);
-  static_cast<void>(now_ms);
-  return core::OperationStatus::unsupported;
 }
 
 core::DriverOperationResult Sht4xDriver::shutdown(const core::MonotonicTimeMs now_ms) noexcept {

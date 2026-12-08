@@ -275,7 +275,7 @@ TEST_CASE("SHT4x driver retains typed read failure and recovers through reset an
   CHECK(bus.matched());
 }
 
-TEST_CASE("SHT4x driver rejects unsupported maintenance and shuts down without a bus command") {
+TEST_CASE("SHT4x rejects unsupported inputs and maintenance without bus commands") {
   enenra::sensors::Sht4xProvider provider;
   ScriptedBus bus;
   enenra::core::ISensorDriver* const driver = identify(provider, bus);
@@ -283,6 +283,9 @@ TEST_CASE("SHT4x driver rejects unsupported maintenance and shuts down without a
   if (driver == nullptr) {
     return;
   }
+  const auto input = driver->update_input({}, 0);
+  CHECK_EQ(input.status, enenra::core::OperationStatus::unsupported);
+  CHECK_EQ(input.state, enenra::core::DriverInputState::rejected);
   CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::fan_cleaning, 0),
            enenra::core::OperationStatus::unsupported);
   const auto result = driver->shutdown(10);

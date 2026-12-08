@@ -1,6 +1,38 @@
 #include "enenra/core/sensor_driver.h"
 
+#include <limits>
+
 namespace enenra::core {
+
+ProbeResult ProbeResult::wait_until(const MonotonicTimeMs deadline) noexcept {
+  state = ProbeState::pending;
+  status = OperationStatus::pending;
+  next_action_ms = deadline;
+  return *this;
+}
+
+ProbeResult ProbeResult::finish(const ProbeState outcome,
+                                const OperationStatus operation) noexcept {
+  state = outcome;
+  status = operation;
+  next_action_ms = std::numeric_limits<MonotonicTimeMs>::max();
+  return *this;
+}
+
+DriverInputResult ISensorDriver::update_input(const DriverInputUpdate& /*update*/,
+                                              MonotonicTimeMs /*now_ms*/) noexcept {
+  return {.status = OperationStatus::unsupported, .state = DriverInputState::rejected};
+}
+
+std::span<const DriverInputDiagnostic> ISensorDriver::input_diagnostics() const noexcept {
+  return {};
+}
+
+OperationStatus ISensorDriver::maintain(MaintenanceOperation /*operation*/,
+                                        MonotonicTimeMs /*now_ms*/,
+                                        MaintenanceParameters /*parameters*/) noexcept {
+  return OperationStatus::unsupported;
+}
 
 std::string_view to_string(const AutomaticCalibrationSchedule schedule) noexcept {
   switch (schedule) {

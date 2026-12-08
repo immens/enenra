@@ -17,6 +17,7 @@ core/
 evaluators/
     absolute_humidity/       stateless vendor-neutral derived-metric leaf, consumer-gated in target graph
 shared/
+    binary_codec/            bounded little-endian byte cursors for persisted records
     json_codec/              allocation-free complementary JSON reader/writer
 services/
     network_service/         mandatory host-testable network configuration/runtime policy

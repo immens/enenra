@@ -129,12 +129,8 @@ class Scd4xProvider final : public core::ISensorDriverProvider {
     serial_response,
     asc_command,
     asc_response,
-    terminal,
   };
 
-  [[nodiscard]] core::ProbeResult pending(core::MonotonicTimeMs next_action_ms) const noexcept;
-  [[nodiscard]] core::ProbeResult terminal(core::ProbeState state,
-                                           core::OperationStatus status) noexcept;
   [[nodiscard]] core::OperationStatus write_command(core::II2cBus& bus,
                                                     std::uint16_t command) const noexcept;
 

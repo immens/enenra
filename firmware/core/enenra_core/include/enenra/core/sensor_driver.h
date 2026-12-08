@@ -334,6 +334,10 @@ enum class ProbeState : std::uint8_t {
 };
 
 struct ProbeResult {
+  // Scheduling changes preserve the identity and calibration evidence collected so far.
+  [[nodiscard]] ProbeResult wait_until(MonotonicTimeMs deadline) noexcept;
+  [[nodiscard]] ProbeResult finish(ProbeState outcome, OperationStatus operation) noexcept;
+
   ProbeState state{ProbeState::idle};
   OperationStatus status{OperationStatus::pending};
   MonotonicTimeMs next_action_ms{};
@@ -351,10 +355,11 @@ class ISensorDriver {
   [[nodiscard]] virtual const DriverTimingProfile& timing_profile() const noexcept = 0;
   [[nodiscard]] virtual std::span<const DriverInputDescriptor> input_descriptors()
       const noexcept = 0;
+  // Each driver declares its inputs and maintenance operations explicitly. Empty lists
+  // share the unsupported responses below, with no I/O or state changes.
   [[nodiscard]] virtual DriverInputResult update_input(const DriverInputUpdate& update,
-                                                       MonotonicTimeMs now_ms) noexcept = 0;
-  [[nodiscard]] virtual std::span<const DriverInputDiagnostic> input_diagnostics()
-      const noexcept = 0;
+                                                       MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] virtual std::span<const DriverInputDiagnostic> input_diagnostics() const noexcept;
   [[nodiscard]] virtual DriverState state() const noexcept = 0;
   [[nodiscard]] virtual DriverOperationResult start(MonotonicTimeMs now_ms) noexcept = 0;
   [[nodiscard]] virtual DriverOperationResult service(MonotonicTimeMs now_ms) noexcept = 0;
@@ -364,9 +369,9 @@ class ISensorDriver {
   /// Called on the serialized station task. Validate arguments/eligibility before I/O; pending
   /// acknowledges admission, not success. Reference-sensitive operations require confirmed=true.
   /// Ordinary service owns bounded preparation, acquisition exclusion, result, and resume handling.
-  [[nodiscard]] virtual OperationStatus maintain(
-      MaintenanceOperation operation, MonotonicTimeMs now_ms,
-      MaintenanceParameters parameters = {}) noexcept = 0;
+  [[nodiscard]] virtual OperationStatus maintain(MaintenanceOperation operation,
+                                                 MonotonicTimeMs now_ms,
+                                                 MaintenanceParameters parameters = {}) noexcept;
   [[nodiscard]] virtual DriverOperationResult shutdown(MonotonicTimeMs now_ms) noexcept = 0;
 };
 

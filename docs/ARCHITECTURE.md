@@ -88,6 +88,7 @@ flowchart LR
 
     subgraph shared[shared infrastructure]
         json[json_codec<br/>reader and writer]
+        binary[binary_codec<br/>bounded byte cursors]
     end
 
     subgraph driver_common[driver-common protocol helpers]
@@ -102,6 +103,8 @@ flowchart LR
     main --> core
     main --> optional
     main --> product
+    core --> binary
+    network --> binary
     rgb --> idf
     rgb --> model
     history --> model
@@ -902,6 +905,12 @@ improves producer quality; it checks the common type/semantic domain and selects
 Only stable substitution points use virtual dispatch. Concrete implementations are final and statically
 owned; RTTI, heap-owned polymorphism, and concrete implementation inheritance are absent.
 
+Each driver explicitly declares inputs and maintenance operations. An empty declaration always
+means no corresponding I/O, no input diagnostics for absent inputs, and an unsupported response.
+`ISensorDriver` supplies these stateless defaults. A driver advertising a capability implements
+its handlers. Probe results carry identity and the next deadline. Providers own protocol phases.
+See [sharing code](CODING_STANDARD.md#sharing-code).
+
 ```mermaid
 classDiagram
     class II2cBus {
@@ -1138,6 +1147,7 @@ because the current product has no accepted runtime substitution need at those s
 | Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/services/system_time`](../firmware/services/system_time) |
 | Shared WGS84 coordinates, editable device-location label, validation, and setting descriptors | [`firmware/services/system_location`](../firmware/services/system_location) |
 | Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and consumer settings | [`firmware/services/weather_service`](../firmware/services/weather_service) |
+| Shared bounded byte cursors | [`firmware/shared/binary_codec`](../firmware/shared/binary_codec) |
 | Shared allocation-free JSON reader/writer | [`firmware/shared/json_codec`](../firmware/shared/json_codec) |
 | Strict owner-password request policy and target-neutral Web runtime seam | [`firmware/presentation/web_status`](../firmware/presentation/web_status) |
 | Sensirion-family I2C word/CRC protocol helper | [`firmware/drivers/common/sensirion_i2c`](../firmware/drivers/common/sensirion_i2c) |

@@ -22,11 +22,9 @@ class Sps30Driver final : public core::ISensorDriver {
       const noexcept override;
   [[nodiscard]] const core::DriverTimingProfile& timing_profile() const noexcept override;
   [[nodiscard]] std::span<const core::DriverInputDescriptor> input_descriptors()
-      const noexcept override;
-  [[nodiscard]] core::DriverInputResult update_input(
-      const core::DriverInputUpdate& update, core::MonotonicTimeMs now_ms) noexcept override;
-  [[nodiscard]] std::span<const core::DriverInputDiagnostic> input_diagnostics()
-      const noexcept override;
+      const noexcept override {
+    return {};
+  }
   [[nodiscard]] core::DriverState state() const noexcept override;
   [[nodiscard]] core::DriverOperationResult start(core::MonotonicTimeMs now_ms) noexcept override;
   [[nodiscard]] core::DriverOperationResult service(core::MonotonicTimeMs now_ms) noexcept override;
@@ -122,12 +120,8 @@ class Sps30Provider final : public core::ISensorDriverProvider {
     product_response,
     serial_command,
     serial_response,
-    terminal,
   };
 
-  [[nodiscard]] core::ProbeResult pending(core::MonotonicTimeMs next_action_ms) const noexcept;
-  [[nodiscard]] core::ProbeResult terminal(core::ProbeState state,
-                                           core::OperationStatus status) noexcept;
   [[nodiscard]] core::OperationStatus write_command(core::II2cBus& bus,
                                                     std::uint16_t command) const noexcept;
 

@@ -931,8 +931,9 @@ This revises the timing of `DEC-133` checks. Release coverage under `TEST-008` s
 
 ### Keep a resumable record and reuse ordinary builds (`DEC-221`)
 
-For work spanning steps, write enough in Plan to resume from the last result. Status points there.
-Local fixes need no separate planning or history entry. Report net size by default and expand on
+Open substantive work in Plan and Status. Update both before handoff or pause, retaining a short
+resume point when closing a task. Local fixes can use the existing task without a separate history
+entry. Report net size by default and expand on
 significant growth. This updates the handoff in `DEC-219`. Consult the `DEC-180` checkpoint when
 due or triggered. Keep the existing review cadence.
 

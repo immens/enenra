@@ -66,7 +66,6 @@ class EspI2cMasterBus final {
   explicit EspI2cMasterBus(I2cBusHardwareProfile hardware) noexcept : hardware_(hardware) {}
 
   [[nodiscard]] bool initialize() noexcept;
-  [[nodiscard]] core::IoResult probe(std::uint8_t address, int timeout_ms) noexcept;
   [[nodiscard]] bool add_endpoint(const I2cEndpointProfile& profile,
                                   EspI2cEndpoint& endpoint) noexcept;
   static void remove_endpoint(EspI2cEndpoint& endpoint) noexcept;

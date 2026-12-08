@@ -156,21 +156,6 @@ const core::DriverTimingProfile& Sps30Driver::timing_profile() const noexcept {
   return kTimingProfile;
 }
 
-std::span<const core::DriverInputDescriptor> Sps30Driver::input_descriptors() const noexcept {
-  return {};
-}
-
-core::DriverInputResult Sps30Driver::update_input(const core::DriverInputUpdate& update,
-                                                  const core::MonotonicTimeMs now_ms) noexcept {
-  static_cast<void>(update);
-  static_cast<void>(now_ms);
-  return {.status = core::OperationStatus::unsupported, .state = core::DriverInputState::rejected};
-}
-
-std::span<const core::DriverInputDiagnostic> Sps30Driver::input_diagnostics() const noexcept {
-  return {};
-}
-
 core::DriverState Sps30Driver::state() const noexcept { return lifecycle_.state(); }
 
 core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_ms) noexcept {
@@ -771,12 +756,11 @@ core::ProbeResult Sps30Provider::begin_probe(const core::ProbeEndpoint endpoint,
                                              const core::MonotonicTimeMs now_ms) noexcept {
   reset();
   if (endpoint.address != kSensorAddress) {
-    return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);
+    return result_.finish(core::ProbeState::no_match, core::OperationStatus::no_match);
   }
   endpoint_ = endpoint;
   phase_ = Phase::product_command;
-  result_ = pending(now_ms);
-  return result_;
+  return result_.wait_until(now_ms);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -788,45 +772,45 @@ core::ProbeResult Sps30Provider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::product_command) {
     const core::OperationStatus status = write_command(bus, kReadProductTypeCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::product_response;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::product_response) {
     std::array<std::uint8_t, 12> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     const sps30::IdentityDecodeStatus decode = sps30::decode_product_type(frame);
     if (decode != sps30::IdentityDecodeStatus::ok) {
       const core::OperationStatus status = identity_status(decode);
-      return terminal(status == core::OperationStatus::no_match ? core::ProbeState::no_match
-                                                                : core::ProbeState::failed,
-                      status);
+      return result_.finish(status == core::OperationStatus::no_match ? core::ProbeState::no_match
+                                                                      : core::ProbeState::failed,
+                            status);
     }
     phase_ = Phase::serial_command;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::serial_command) {
     const core::OperationStatus status = write_command(bus, kReadSerialNumberCommand);
     if (status != core::OperationStatus::ok) {
-      return terminal(core::ProbeState::failed, status);
+      return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_ = pending(now_ms);
+    return result_.wait_until(now_ms);
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 48> frame{};
     const core::IoResult io_result = bus.read(endpoint_.address, frame);
     if (io_result.status != core::IoStatus::ok) {
-      return terminal(core::ProbeState::failed, core::map_io_status(io_result.status));
+      return result_.finish(core::ProbeState::failed, core::map_io_status(io_result.status));
     }
     std::uint64_t serial{};
     const sps30::IdentityDecodeStatus decode = sps30::decode_serial_number(frame, serial);
     if (decode != sps30::IdentityDecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, identity_status(decode));
+      return result_.finish(core::ProbeState::failed, identity_status(decode));
     }
     result_.identity = {
         .driver_type = "sps30",
@@ -837,9 +821,9 @@ core::ProbeResult Sps30Provider::step_probe(core::II2cBus& bus,
         .address = endpoint_.address,
         .instance_id = serial,
     };
-    return terminal(core::ProbeState::matched, core::OperationStatus::ok);
+    return result_.finish(core::ProbeState::matched, core::OperationStatus::ok);
   }
-  return terminal(core::ProbeState::failed, core::OperationStatus::invalid_state);
+  return result_.finish(core::ProbeState::failed, core::OperationStatus::invalid_state);
 }
 
 core::ISensorDriver* Sps30Provider::create(core::II2cBus& bus) noexcept {
@@ -855,24 +839,6 @@ void Sps30Provider::reset() noexcept {
   result_ = {};
   phase_ = Phase::idle;
   driver_.reset_instance();
-}
-
-core::ProbeResult Sps30Provider::pending(
-    const core::MonotonicTimeMs next_action_ms) const noexcept {
-  core::ProbeResult result = result_;
-  result.state = core::ProbeState::pending;
-  result.status = core::OperationStatus::pending;
-  result.next_action_ms = next_action_ms;
-  return result;
-}
-
-core::ProbeResult Sps30Provider::terminal(const core::ProbeState state,
-                                          const core::OperationStatus status) noexcept {
-  phase_ = Phase::terminal;
-  result_.state = state;
-  result_.status = status;
-  result_.next_action_ms = std::numeric_limits<core::MonotonicTimeMs>::max();
-  return result_;
 }
 
 core::OperationStatus Sps30Provider::write_command(core::II2cBus& bus,

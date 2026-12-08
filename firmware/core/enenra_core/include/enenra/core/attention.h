@@ -202,10 +202,11 @@ class AttentionEvaluator final : public IEvaluator {
       ParticulateWindow& window, HysteresisTracker& tracker, MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_particulate(const AttentionInputs& inputs,
                                                      MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] ConditionResult evaluate_temperature(const Metric& metric,
-                                                     MonotonicTimeMs now_ms) noexcept;
-  [[nodiscard]] ConditionResult evaluate_humidity(const Metric& metric,
-                                                  MonotonicTimeMs now_ms) noexcept;
+  struct ComfortRange;
+  [[nodiscard]] TransitionDwell transition_dwell() const noexcept;
+  [[nodiscard]] ConditionResult evaluate_range(const Metric& metric, const ComfortRange& range,
+                                               HysteresisTracker& tracker,
+                                               MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] ConditionResult evaluate_comfort(const AttentionInputs& inputs,
                                                  MonotonicTimeMs now_ms) noexcept;
 
