@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
@@ -17,14 +18,6 @@ MAX_RESULTS = 10
 LONG_LINE_COLUMNS = 300
 MIN_DUPLICATE_CHARS = 160
 LIVE_CONTEXT = ("AGENTS.md", "STATUS.md", "PLAN.md")
-SKIPPED_DIRECTORIES = {
-    ".git",
-    ".idea",
-    ".vscode",
-    "managed_components",
-    "node_modules",
-    "dist",
-}
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 
 
@@ -42,22 +35,12 @@ def relative(path: Path, root: Path) -> str:
 
 
 def active_markdown_files(root: Path) -> list[Path]:
-    files: list[Path] = []
+    paths = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md"], cwd=root
+    )
     archive = root / "docs" / "archive"
-    for directory, directory_names, file_names in os.walk(root):
-        current = Path(directory)
-        directory_names[:] = sorted(
-            name
-            for name in directory_names
-            if name not in SKIPPED_DIRECTORIES and not name.startswith("build")
-        )
-        if current == archive or archive in current.parents:
-            directory_names.clear()
-            continue
-        for name in sorted(file_names):
-            if name.endswith(".md"):
-                files.append(current / name)
-    return sorted(files)
+    files = {root / os.fsdecode(path) for path in paths.split(b"\0") if path}
+    return sorted(path for path in files if archive not in path.parents and path.is_file())
 
 
 def markdown_lines_without_fences(text: str) -> list[tuple[int, str]]:
@@ -179,7 +162,7 @@ def audit(root: Path, files: list[Path]) -> int:
     total_bytes = sum(metric.byte_count for metric in metrics)
     total_words = sum(metric.word_count for metric in metrics)
     live_metrics = [document_metric(root / path) for path in LIVE_CONTEXT]
-    print("Context audit (active Markdown; archives and generated trees excluded)")
+    print("Context audit (repository Markdown; archives and ignored local files excluded)")
     print(f"documents={len(metrics)} words={total_words} bytes={total_bytes}")
     print(
         "always_read="

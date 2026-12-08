@@ -1,13 +1,12 @@
 # Sensor station architecture
 
-Last updated: 2026-08-23
+Last updated: 2026-12-08
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
 
-The primary requirement anchors are `ARCH-001` through `ARCH-025`, `DISC-001` through `DISC-019`,
-`DRV-001` through `DRV-037`, `DATA-001` through `DATA-026`, `AGG-001` through `AGG-012`, and
-`EVAL-001` through `EVAL-013`.
+Find the affected implementation via the [source map](#concrete-source-map). For private HTTP payloads
+use [Web API](WEB_API.md). For Wi-Fi/captive transitions use [Network Runtime](NETWORK_RUNTIME.md).
 
 ## Architectural boundary
 

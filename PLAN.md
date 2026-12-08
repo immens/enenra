@@ -1,53 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-12-08
-
-## Clean project build artifacts
-
-`verified` `TOOL-CLEAN-01` (`DEC-131`): [project cleanup](docs/WORK_HISTORY.md#project-build-cleanup)
-covers complete build trees and local dependency installs. Fixture and quick checks passed.
-
-## SDK and remaining dependency updates
-
-`verified` `HW-002`/`DEC-217`: [SDK and remaining pins](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md#sdk-and-remaining-pins-follow-up)
-passed the full gate and ten SDL scenarios. [Application-only deployment](docs/WORK_HISTORY.md#esp-idf-611-migration)
-preserved settings and inventory. LAN, sensors, SNTP and MQTT passed target checks.
-
-## History, dependencies and clean commissioning
-
-`verified` [History and Web publication](docs/WORK_HISTORY.md#history-under-read-contention),
-[dependency maintenance](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md),
-[clean commissioning](docs/WORK_HISTORY.md#clean-commissioning),
-[graceful MQTT](docs/WORK_HISTORY.md#mqtt-commissioning), and
-[MQTT broker power interruption](docs/WORK_HISTORY.md#mqtt-broker-power-interruption).
-
-`queued` Keep the MQTT settings success message visible across the form's own revision refresh.
-
-The [station loop](docs/WORK_HISTORY.md#station-loop-efficiency) and [panel](docs/WORK_HISTORY.md#panel-efficiency)
-optimizations passed target verification.
-
-## Follow-up audit `AUDIT-DOC-DRIFT-01`
-
-`complete` Corrected current documentation and recorded [reproductions](docs/WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems).
-1. `verified` `WTHR-008` Preserve weather data and pacing for presentation and interval edits.
-2. `simulator_verified` `UI-023` Protect active input and confirmations from the idle timeout.
-3. `verified` `MQTT-006` Keep a single latest state handoff through transport.
-4. `verified` `DRV-037` Share SCD30/SCD4x pressure-input validation and comparison.
-5. `simulator_verified` `ARCH-017` Skip unchanged display chart updates.
-
-All five fixes passed their checks. Full repository checks, USB app-flash and the
-[target smoke](docs/WORK_HISTORY.md#follow-up-audit-remediation) passed.
-
-## Architecture and simplification audit
-
-`verified` [Seven architecture audit fixes](docs/WORK_HISTORY.md#architecture-and-simplification-batch)
-cover publication, profile evidence, sensor composition, mutation admission, core and Web reuse,
-and recovery after unreadable inventory verification.
-
-See [previous Web and station refactor](docs/WORK_HISTORY.md#2026-12-06) and [Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md).
-Deployment permissions are local to each device. This record grants no authorization to flash hardware.
-
-Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapshots live in `docs/archive/`.
+Last updated: 2026-12-09
 
 ## Phase plan
 
@@ -67,38 +20,18 @@ Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapsh
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| BMP58X-01 | P1 sensors | `target smoke passed` | BMP58x enrolled at 0x47, canonical pressure active, SCD30 compensation applied |
-| DISPLAY-FIXED-PAGES-01 | P1 local UI | `target smoke passed` | Owner verified the active Devices rows and disabled Previous on the panel. |
-| DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
-| DISPLAY-LIVE-PAGES-01 | P1 local UI | `deployed; owner verified` | Real data/transitions work; seven devices operational, zero errors, weather HTTP 200 |
-| SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `MQTT recovery verified` | Live broker power loss and recovery passed; weather recovery remains in its provider acceptance item |
-| WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
-| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `verified` | Multicast A verified on LAN after reconnect and [directly on the captive AP](docs/WORK_HISTORY.md#captive-ap-mdns) |
-| DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `migration verified` | ESP-IDF 6.1.1 deployed; follow future Wi-Fi and crypto fixes in scheduled dependency reviews |
-| RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
-| FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
-| FINAL-DISPLAY-UI-01 | P1 local UI | `Status summary deployed` | Passive Status cards and one device-reading path (`DEC-207`). |
-| DISPLAY-LOCAL-RECOVERY-01 | P1 local UI | `target verified` | [Phone portal and password withdrawal](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery). |
-| AUDIT-EVIDENCE-HYGIENE-01 | P3 publication gate | `queued: before sharing` | Sanitize imported environment identifiers/local paths in publication copies |
-| RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Bring up DS3231-family RTC without making monitoring depend on it |
-| REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Final electrical, timing and recovery contract for both buses |
-| FINAL-ASSEMBLY-72H-01 | Acceptance gate | `blocked: final assembly` | Mandatory uninterrupted run on the exact completed hardware profile |
+| MQTT-SETTINGS-RECEIPT-01 | P1 Web | `queued` | Keep success feedback visible after the form reloads the applied revision. [Reproduction](docs/WORK_HISTORY.md#mqtt-commissioning) |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Run `TEST-026` on the selected panel, including touch, readability, overflow, and effects after the SDK update. |
+| WEATHER-CONFORMANCE-01 | P1 weather | `target partial` | Verify Open-Meteo against a reachable endpoint and same-provider outage recovery. [Evidence](docs/WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems) |
+| RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Verify the accepted DS3231-family contract under `Q-HW-014` and `TEST-027`. |
+| REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Resolve `Q-HW-005` and `Q-HW-008` and record the `TEST-004` electrical, timing and recovery evidence. |
+| FINAL-ASSEMBLY-72H-01 | Sustained operation | `duration under review` | Use bench observations to resolve `Q-NFR-011`. Record the tested assembly, workload and duration under `TEST-020`. |
+| AUDIT-EVIDENCE-HYGIENE-01 | Publication gate | `queued: before sharing` | Sanitize publication copies of imported evidence. |
 
-Check relevant SRS IDs and open `Q-*` items before selecting work. Historical task scopes remain in the
-[`completed queue`](docs/archive/DELIVERY_COMPLETED_QUEUE_2026-08-25.md).
-
-The [audit disposition](docs/audits/AUDIT_TRIAGE_2026-09-05.md) owns prior finding-to-task mapping.
-Release protections remain required under `SEC-003`/`Q-SEC-003`; review does not authorize blanket upgrades.
-
-At task selection, check the [dependency checkpoint](docs/audits/README.md) (`DEC-180`).
-The [25-hour soak](docs/archive/CURRENT_HARDWARE_SOAK_25H_2026-09-04.md) remains baseline evidence.
-
-## Blocked task summary: `REQ-I2C-01`
-
-Requirements: HW-010 through HW-015; REC-001, REC-002; DIAG-002, DIAG-004; TEST-004
-
-Blocked by `Q-HW-005` and `Q-HW-008`; the eventual task owns the final timing, pull-up, recovery, and
-populated-bus evidence contract.
+Find completed slices in [Work History](docs/WORK_HISTORY.md) and the [archive](docs/archive/README.md).
+Release also requires resolving the applicable [open questions](docs/OPEN_QUESTIONS.md), including
+`Q-HW-015` and `Q-SEC-003`. Review the [dependency checkpoint](docs/audits/README.md)
+at task selection.
 
 ## Task packet template
 

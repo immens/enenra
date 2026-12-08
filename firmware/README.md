@@ -75,13 +75,14 @@ and derived sensor capacity; neither is a user-facing product variant.
 
 The Web service uses networking, in-memory history and the ESP-IDF HTTP adapter in
 `main/platform/web/`. Reads and protected changes share a [private API](../docs/WEB_API.md).
-Client sources are in `web/`. Git ignores Vite output, npm packages and generated C++ arrays. Use the root command
-to validate the lock file, types, and byte-identical double build:
+Client sources are in `web/`. Git ignores Vite output, npm packages and generated C++ arrays.
 
 When captive access is active, the network adapter advertises the AP as DNS and services a bounded
 wildcard IPv4 responder from the shared network loop. The Web adapter redirects otherwise unknown HTTP
 paths to `/`; it does not intercept HTTPS or add a second provisioning server. Client auto-opening is
 best effort, while the AP address remains the supported fallback.
+
+Run the focused Web gate from the repository root to verify types and reproducible assets:
 
 ```sh
 ./tools/check-web-assets.sh
@@ -94,9 +95,10 @@ The last build also checks that they link with HMAC-backed storage.
 
 The connected build always includes `presentation/mqtt_telemetry` and the ESP-MQTT adapter in
 `main/platform/mqtt_adapter`. MQTT is off by default. Enable it in settings. The state machine
-consumes only complete `StationModel`
-generations and owns exact JSON projection, monotonic cadence, five-second material-transition coalescing,
-and reconnect-latest-only behavior. The target adapter owns the pinned official component and MQTT
+encodes only complete `StationModel` snapshots as JSON. It uses a monotonic
+clock, groups significant changes over five seconds and sends only the latest snapshot on
+reconnect. Broker activity waits for usable station IP and valid shared UTC.
+The target adapter owns the pinned official component and MQTT
 session/QoS/Last-Will operations. The 12 KiB encoding scratch and the 12 KiB worker handoff buffer are
 statically placed in PSRAM. Control state, credentials, and event handling remain internal.
 

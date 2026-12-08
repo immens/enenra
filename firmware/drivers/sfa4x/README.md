@@ -10,8 +10,9 @@ Requirements: `SFA4X-001`–`SFA4X-005`, `ARCH-007`, `DATA-018`, `DATA-022`, `AG
 - **Official implementation:** Sensirion `embedded-i2c-sfa4x`.
 - **Reviewed revision:** `1d7da43d9bd88ad5d9636d18807f52dbb6b86b4a` (2026-09-16).
 - [SFA40 datasheet v1.0, April 2026](https://sensirion.com/media/documents/BEDBAF63/69E6445F/Datasheet_SFA40.pdf)
-- [Sensirion embedded-i2c-sfa4x](https://github.com/Sensirion/embedded-i2c-sfa4x/tree/1d7da43d9bd88ad5d9636d18807f52dbb6b86b4a), reviewed commit `1d7da43d9bd88ad5d9636d18807f52dbb6b86b4a` (2026-09-16); generated SFA4x model 2.1.0.
-- Exact pinned ESP-IDF 6.0.3 `esp_driver_i2c` via the existing `II2cBus` adapter and project Sensirion CRC-word helper. No official Espressif Registry SFA40 component was found on 2026-09-16. Reuse these existing seams, rather than incorporating the official driver's global buffer, blocking sleeps and HAL.
+- [Reviewed Sensirion source](https://github.com/Sensirion/embedded-i2c-sfa4x/tree/1d7da43d9bd88ad5d9636d18807f52dbb6b86b4a) generated SFA4x model 2.1.0.
+- The 2026-09-16 assessment used ESP-IDF 6.0.3 and found no official Espressif Registry SFA40 component.
+  The driver uses the maintained `II2cBus` adapter and shared Sensirion CRC-word helper to fit the station scheduler.
 
 The datasheet and official implementation agree on address `0x5D`, start `0x00AC`, read `0xC0EB`,
 stop `0x50D2`, serial `0x02CE`, CRC-checked word framing, the 0.1 ppb/tick conversion, and

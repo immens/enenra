@@ -109,7 +109,8 @@ The target adapter:
   with captive access;
 - sets one WPA2/WPA3-capable Personal station configuration without driver-owned retries;
 - applies DHCP or the already validated static address, prefix, gateway, and two DNS slots;
-- initializes the pinned official Espressif mDNS responder as `enenra-XXXXXX.local`;
+- initializes the pinned Espressif mDNS responder as `enenra-XXXXXX.local`, available on STA and on the
+  active captive AP independently of the captive wildcard DNS responder;
 - configures ESP-IDF SNTP from the complete explicit list, or from `pool.ntp.org` only when that list is
   empty; DHCP option 42 is disabled and never participates in time-source selection;
 - owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
@@ -214,11 +215,9 @@ capacity. This mandatory cost must be included in final connected-hardware heap/
 default and no-sensors profiles compile the same network/history/Web dependency graph; no early Kconfig
 bridge or service-selection profile exists.
 
-The reference target run on 2026-08-24 started the device-specific `Enenra-XXXXXX` captive AP, DHCP,
-mDNS, the eight-route Web
-server, OLED bootstrap projection, and all five accepted sensor paths without reset or stack overflow.
-On-demand diagnostics after complete initialization reported 4,976 of 8,192 station/main-task stack bytes
-free (39.26% peak use), 2,896 of 6,144 Web-task bytes free (52.86% peak use), and 166,515 of 303,771 internal
-heap bytes free. These bounded observations satisfy the current 25% reserve requirement; the 72-hour run
-and final connected-release profile remain separate acceptance evidence. That run predates the bounded
-legacy DNS/redirect compatibility path, which requires a new owner captive-popup smoke test.
+On the current bench, a phone opened the portal automatically during
+[clean commissioning](WORK_HISTORY.md#clean-commissioning). LAN mDNS worked after handover. A separate
+[captive AP check](WORK_HISTORY.md#captive-ap-mdns) confirmed the AP address in a direct multicast reply.
+The final profile still requires the resource and sustained-run evidence in `TEST-004` and `NFR-011`.
+The [early bring-up measurement](archive/DOC_CONTEXT_REVIEW_2026-12-08.md#retained-bring-up-evidence)
+remains a historical reference for resource comparisons.

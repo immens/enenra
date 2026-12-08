@@ -2,30 +2,12 @@
 
 Status: non-normative candidate scope
 
-Last updated: 2026-08-23
+Last updated: 2026-12-08
 
 These proposals are deferred. To adopt one, select a release and define its requirements
 and acceptance criteria in `SRS.md`.
 
 The reserved IDs link these proposals to SRS versions 0.3 through 0.6.
-
-## Promoted connected behavior
-
-Wi-Fi, full LAN/captive Web configuration, MQTT telemetry, Open-Meteo, freshness/failure isolation,
-connected diagnostics/security, and shared configuration ownership were promoted into SRS v0.61 by
-`DEC-109` through `DEC-111`. Their unresolved implementation choices now live in
-`OPEN_QUESTIONS.md`, not in this roadmap.
-
-`DEC-195` promotes selectable Open-Meteo, WeatherAPI.com and Yandex Weather adapters into the current
-iteration. Other providers are contract-extension reference cases, not additional committed adapters;
-see [the provider contract note](research/WEATHER_PROVIDER_CONTRACT.md) and the implementation queue.
-
-`DEC-146` later fixed the base always-powered MQTT state/availability publication model. Home Assistant
-Discovery remains deferred here; it is not implied by the accepted raw MQTT topics or by future compatibility.
-
-One deliberately small local trend view was promoted into SRS v0.66 by `DEC-117`: a build-selected,
-RAM-only, 24-hour ring with 288 five-minute buckets for nine canonical metrics. It is not long-term
-storage and never writes measurement samples to NVS.
 
 ## Deferred external reference projections
 
@@ -36,17 +18,7 @@ terms. Natural compatibility is useful, but neither reference is a hardware targ
 relabel an approximate/partial result. The research basis is recorded in
 [`research/INDOOR_ENVIRONMENT_ASSESSMENT.md`](research/INDOOR_ENVIRONMENT_ASSESSMENT.md).
 
-## Deferred display and input selection
-
-The current reference profile is intentionally headless. Before local UI implementation resumes, promote a bounded hardware-selection milestone into the SRS that:
-
-- selects the actual display and input hardware, supply arrangement, bus, board-profile GPIO map, orientation, and brightness control;
-- selects an established GUI/runtime stack and reproducibly pins its dependencies;
-- defines measurable bring-up evidence for initialization, rendering, input coordinates/events, update latency, and recovery;
-- compares only the buffer strategies applicable to the selected resolution, interface, internal-RAM/PSRAM budgets, and required interaction model;
-- preserves presentation-neutral sensor, metric, evaluator, settings, and screen-model contracts.
-
-Open questions for that milestone include resolution and viewing distance, touch versus physical controls, accessibility/contrast, screen-off and night behavior, buffer/resource budgets, and replaceability expectations.
+## Deferred enclosure lighting
 
 Enclosure lighting may later extend the RGB current-state output from the reference board's single
 on-board pixel to a bounded serial pixel chain, underbody lighting, or multiple independently mapped
@@ -107,7 +79,7 @@ default sensor; replacement does not imply deleting compatibility support.
 Other calibration/offset/wizard commands remain excluded until separately accepted. Outdoor placement is not
 a known reference, and neither the accepted operations nor their software tests establish metrological traceability.
 
-## Promoted bounded trends and deferred long-term history
+## Deferred long-term history
 
 Long-term environmental history remains an external-system responsibility by default. MQTT or another
 selected external schema may expose current canonical/derived values and provenance to a time-series
@@ -171,10 +143,6 @@ shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
 - Re-evaluate optional analysis, security, and test tools only when they add useful non-duplicate findings
   at low setup, runtime, suppression, ownership, and local-model workflow cost. A tool is not adopted only
   to replace a small transparent project check with a larger opaque dependency.
-
-The task-packet, repository-memory, staged validation, and local/open-model workflow are current
-engineering infrastructure rather than deferred product features; they remain maintained as the project
-evolves.
 
 ## Promotion rule
 

@@ -23,16 +23,10 @@ when recording a decision, verification result, or handoff.
 
 ### Assess existing components before implementing infrastructure
 
-For ESP32 platform, protocol, driver, UI-runtime, storage, security, and build-infrastructure work, the
-minimum mandatory first check is the relevant official Espressif Component Registry entries plus the
-exact pinned ESP-IDF source and examples. Record the result in the active task packet before writing
-production code. An empty or post-hoc assessment means the task is not ready for implementation.
-
-Before writing reusable infrastructure or a protocol that is likely to have an established implementation,
-complete the existing-component assessment defined in `docs/ENGINEERING_BASELINE.md`. Check the pinned
-standard-library/ESP-IDF graph first, then official Espressif or manufacturer repositories/components,
-then mature maintained third-party alternatives. Do this before substantive implementation, not as a
-post-hoc justification for code that already exists.
+Complete the [existing-component assessment](docs/ENGINEERING_BASELINE.md#dependencies-and-reproducibility)
+before implementing reusable platform, protocol, driver, UI-runtime, storage, security or build infrastructure.
+Check the pinned ESP-IDF sources/examples and relevant official Component Registry entries first, then
+manufacturer and mature third-party alternatives where relevant.
 
 The active task packet must name the strongest relevant candidates and exact reviewed versions/sources,
 then record `use`, `adapt`, or `reject` with the material reason. Check behavior and edge cases, allocation
@@ -112,10 +106,12 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 
 ## Required checks
 
-ESP-IDF retains values in existing local `sdkconfig` files. When moving a configured build to the
-current network defaults, set `CONFIG_LWIP_MAX_SOCKETS=12`, `CONFIG_MQTT_USE_CUSTOM_CONFIG=y`
-and `CONFIG_MQTT_EVENT_QUEUE_SIZE=2` in the local configuration before building. Fresh configurations
-inherit these values. The checks reject insufficient capacity.
+ESP-IDF retains values in existing local `sdkconfig` files. If a stale configuration fails a capacity
+check, save local overrides and regenerate it using the checked-in defaults through the cleanup flow below.
+
+A fresh ESP-IDF Component Manager configure on macOS can fail under the sandbox when `psutil`
+calls process-discovery `sysctl()`. Use narrow host approval for the checked-in configure/build command.
+Keep Component Manager enabled and the installed SDK environment intact.
 
 The HTTP transport host regression binds an ephemeral loopback port to exercise the SDK-style dual-stack
 address contract. A sandbox that denies local socket binding needs a narrowly approved host-test invocation;
@@ -331,8 +327,8 @@ runs; point this out if the report's privacy context makes those identities sens
 
 `./tools/check-context.sh`, included in the quick gate, enforces cheap objective invariants: live-context
 word budgets, valid local links in active Markdown, no completed task in the live queue, at most one active
-task, and no fast-changing implementation snapshot in `MEMORY.md`. Run its bounded read-only audit report
-without loading archive/generated trees:
+task, and no fast-changing implementation snapshot in `MEMORY.md`. It checks tracked and non-ignored
+working-tree Markdown outside `docs/archive/`. Run the bounded read-only report when reviewing context:
 
 ```sh
 ./tools/check-context.sh audit
@@ -342,20 +338,9 @@ The report lists word and byte counts, the size of the default reading list, the
 documents, lines over 300 columns and repeated paragraphs after whitespace normalization.
 Review long rows and duplicates by hand. Tables and safety warnings may need them.
 
-A human owner or context-aware agent must still review semantic ownership and contradictions, whether task
-routing opens the minimum useful pack, whether long tables remain the right representation, and whether
-content should remain live, be split, or move to the archive. Perform that review:
-
-- at each phase boundary;
-- after five to ten completed substantive tasks since the previous review;
-- whenever an authority/routing document is added or removed;
-- when the task-closed live set reaches 85% of a checked context budget;
-- after repeated need to load documents outside the routed pack, context compaction, or oversized tool output;
-- before a release/sign-off audit.
-
-Record a material review and its baseline/results under `docs/archive/`; never raise a budget or delete/
-split content merely to make a metric pass. Exact token counts are model-dependent, so repository gates use
-reproducible word and UTF-8 byte counts instead.
+Use the [DEC-132 workflow](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow) to review authority,
+contradictions, routing and archiving decisions. Record material reviews with their baseline and results
+in `docs/archive/`.
 
 For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
 all project-owned call sites through DEBUG. The isolated diagnostic image enables per-tag control only to
@@ -382,6 +367,5 @@ UTF-8/LF, final-newline, trailing-whitespace, 160-column editor, and indentation
 remains authoritative for C/C++ and keeps its stricter 100-column limit. Do not commit IDE metadata,
 generated build trees, logs, caches, temporary files, or local secrets covered by `.gitignore`.
 
-Hardware-dependent work additionally records the exact board/profile, firmware build, observed identity,
-test duration, and acceptance boundary in `STATUS.md`. Do not commit, push, rewrite history, or discard
-unrelated changes unless the project owner explicitly asks.
+For hardware work, record the board/profile, image, observed identity, duration and acceptance boundary
+in the test evidence. Link the current result from Status.

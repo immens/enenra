@@ -25,7 +25,7 @@ Pressure follows SensorAPI's unsigned integer/64 Pa decode. The datasheet regist
 pressure code signed, but every code in the admitted 300–1250 hPa range has its sign bit clear, so
 the decodes agree on all admitted frames. Neither model supplies an I2C frame checksum.
 
-Use the pinned ESP-IDF 6.0.3 I2C combined write/read facility via Enenra's bus adapter.
+The driver uses Enenra's bus adapter for the manifest-pinned ESP-IDF combined I2C write/read facility.
 The Registry BMP585 package targets a different chip ID and uses GPL licensing. Bosch's SensorAPI
 is a reference here. Its synchronous callbacks and common NVM/FIFO features are outside the scheduled
 fixed-profile path. Project code uses the documented register surface without copying or linking it.

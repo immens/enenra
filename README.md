@@ -2,10 +2,9 @@
 
 **Indoor environment monitoring station.**
 
-Enenra is native ESP-IDF firmware for the standalone indoor-environment station specified in
-[`docs/SRS.md`](docs/SRS.md). Maintained sensor families include SCD4x, SCD30, SHT4x, BME280/BMP280,
-BMP58x, SGP30, SGP4x, and SPS30. The station selects canonical measurements, applies cross-sensor
-compensation, evaluates room conditions, and can retain 24 hours of volatile trends.
+Enenra runs on ESP-IDF. It selects a source for each reading, uses readings from other sensors
+for compensation, rates room conditions and keeps 24 hours of history in RAM.
+See [supported sensors](docs/SRS.md#61-driver-support-matrix).
 
 The prototype has a touchscreen. Open the web app over LAN or the setup network
 for status, history, diagnostics and settings. MQTT and weather are optional.
@@ -66,21 +65,6 @@ environment are managed independently from this project.
 
 ## Host tests
 
-The [VEML7700 driver](firmware/drivers/veml7700/README.md) lives outside environmental inventory and
-publishes local-system light diagnostics. Its host tests live under `firmware/tests/host/drivers/veml7700/`.
-
-The [BMP58x driver](firmware/drivers/bmp58x/README.md) covers BMP580/BMP581 pressure and temperature.
-Its host tests live under `firmware/tests/host/drivers/bmp58x/`.
-
-The [SGP4x driver](firmware/drivers/sgp4x/README.md) is tested under
-`firmware/tests/host/drivers/sgp4x/` and included in the target catalogue, with index-based Room-condition
-assessment and tVOC fallback. SGP41 startup and compensation were verified on the bench. SGP40 hardware
-and sustained SGP41 learning and stability remain unverified.
-
-The [SFA4x driver](firmware/drivers/sfa4x/README.md) is tested under
-`firmware/tests/host/drivers/sfa4x/` and exposes SFA40 formaldehyde as its own measurement. The independent
-HCHO Room-condition domain uses the bounded profile in `AQI-021`; formaldehyde is never classified as VOC.
-
 The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
 aggregator, and evaluator sources used by the target application:
 
@@ -105,24 +89,12 @@ the maintained pre-handoff check:
 ./tools/check.sh full
 ```
 
-The quick gate composes normal host tests, formatting, embedded/context policy, shell syntax, and patch-whitespace
-checks. The full gate adds ASan/UBSan, project-owned Clang-Tidy analysis, and clean default and no-sensors
-target profiles with resource attribution. A static driver-integration contract checks every optional
-component and its capacity metadata without building all flag combinations. Focused `tools/check-*.sh` scripts remain
-available for diagnosis; the staged entry point keeps people and coding agents on the same command graph.
-
-The root [`.editorconfig`](.editorconfig) supplies UTF-8/LF, final-newline, trailing-whitespace,
-160-column editor, and language-specific indentation defaults to EditorConfig-aware IDEs such as CLion
-and VS Code. C/C++ auto-formatting still follows the stricter 100-column [`.clang-format`](.clang-format).
-Generated builds, local IDE state, logs, caches, and temporary files are covered by the root
-[`.gitignore`](.gitignore); do not force-add them as project inputs.
-
-See [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md) for resource, stack, documentation, source-layout,
-and build-option rules, and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the complete local gate.
+The full gate is incremental. Use `./tools/check.sh full --clean` for fresh builds and profile evidence.
+See [Required checks](CONTRIBUTING.md#required-checks) for the gate contents and cleanup commands.
 
 ## Focused target diagnostics
 
-The ordinary firmware is an INFO profile: ESP-IDF runtime per-tag mutation is disabled and raw DEBUG
+The ordinary firmware uses WARN. ESP-IDF runtime per-tag mutation is disabled and raw DEBUG
 call sites are omitted. To investigate one driver/subsystem or a related set, build in an isolated
 directory with one stable tag or a comma-separated tag set:
 

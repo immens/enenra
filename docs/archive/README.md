@@ -11,6 +11,11 @@ These records describe earlier builds and decisions. For current work, see
 - [WEB_INVENTORY_CONTROL_01.md](WEB_INVENTORY_CONTROL_01.md) — authorized controlled-rescan Web adapter,
   restart/reconnect behavior, target evidence, and measured cost.
 - [SRS_AUDIT.md](SRS_AUDIT.md) — audit of the original fragmented requirements and consolidation method.
+- [SRS revision notes through 0.150](SRS_REVISION_NOTES_2026-12-08.md) — dated requirement changes;
+  the live SRS owns the current wording.
+- [Resolved questions](RESOLVED_QUESTIONS_2026-12-08.md) — earlier answers and their decision IDs.
+- [December documentation review](DOC_CONTEXT_REVIEW_2026-12-08.md) — context audit, corrections and
+  the task IDs removed from the live queue.
 - [ENG_CONTEXT_EFFICIENCY_02.md](ENG_CONTEXT_EFFICIENCY_02.md) and
   [ENG_CONTEXT_AUDIT_01.md](ENG_CONTEXT_AUDIT_01.md) — context-graph reduction baseline and recurring
   mechanical/manual audit contract.

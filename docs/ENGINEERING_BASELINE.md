@@ -1,19 +1,16 @@
-# PoC engineering baseline
+# Engineering baseline
 
 Status: accepted implementation baseline
 
-Last updated: 2026-09-05
+Last updated: 2026-12-09
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
 ## Delivery strategy
 
-- Keep the normative SRS limited to PoC iteration 1. Post-PoC candidates and questions live in `ROADMAP.md`.
-- Build the product through walking skeletons rather than completing every horizontal framework layer before hardware feedback.
-- The first implementation slice after the repository scaffold is an SCD41 hardware-confidence probe covering safe positive identification, CRC-checked acquisition, bounded diagnostics, and real-bus evidence.
-- Once the applicable measurement contracts are accepted, extend that probe into an SCD41 end-to-end slice covering raw/canonical metric flow, a minimal evaluator result, diagnostics, and a presentation-neutral screen model.
-- Select and prove display/input hardware only after the sensor pipeline provides real data worth presenting.
-- Extract or generalize abstractions only when the current slice demonstrates the need; preserve the SRS architecture boundaries throughout.
+Test each small change with the component that implements it and the callers that use it.
+Verify behavior on hardware when a fixture cannot reproduce it. Add abstractions only for
+current needs. See the SRS for this release and the roadmap for deferred features.
 
 ## Language and runtime policy
 
@@ -149,10 +146,8 @@ materially easier to review.
   static PSRAM, and later weather forecast/hourly and selected-display framebuffer/cache storage follow the same
   policy. Pinned ESP-IDF objects explicitly annotated by their owning components as external-BSS-safe may share that
   region. Missing required external storage fails initialization rather than silently consuming internal heap.
-- The final actual hardware composition must complete a 72-hour run without an automatic MCU reboot,
-  watchdog, deadlock, or progressive resource exhaustion. Repeated component recovery remains bounded;
-  a peripheral fault is not a whole-device reboot policy. A seven-day run is useful additional evidence,
-  not a PoC gate.
+- Use the [SRS](SRS.md) (`NFR-011`, `NFR-014`, `TEST-020`) for sustained operation and
+  recovery evidence. The observation window is under review in `Q-NFR-011`.
 
 ### Task placement and evidence
 
@@ -704,10 +699,9 @@ measured decision, hash/license review, and the full repository gate.
   `npm ci` is the only maintained installation path; ignored `node_modules` and generated assets are not
   edited or committed. Runtime Preact/uPlot license texts are retained beside the Web sources and every
   direct dependency is registered in `THIRD_PARTY_NOTICES.md`.
-- When the accepted Tailwind/DaisyUI migration starts, their exact direct pins, lock graph, distributed generated
-  CSS license obligations, and retained upstream license texts enter the same dependency/notice gate. Optional
-  upstream agent skills are local authoring aids only: they are not checked-in build inputs, requirements,
-  or authority over the SRS and project component boundary.
+- Tailwind and DaisyUI follow the same pin and attribution policy, including distributed generated CSS and
+  retained upstream notices. Optional upstream skills are local authoring aids. The project build and product
+  contracts remain repository-owned.
 - Project workflows shared across tools use the open Agent Skills `SKILL.md` format under `.agents/skills/` without
   host-specific metadata. They provide progressive task routing and cannot override `AGENTS.md`, the SRS, or accepted
   decisions. Copied third-party skill material follows the normal source-pin, license, and notice policy.
@@ -868,12 +862,6 @@ wrapper selects Ninja by default so target compilation uses its native parallel 
 `-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
 from the first scaffold. Static analysis uses the pinned toolchain's `run-clang-tidy` with automatic logical-
 CPU parallelism; `ENENRA_CLANG_TIDY_JOBS` is the local positive worker-limit override for constrained hosts.
-
-The decision used evidence checked on 2026-08-18:
-
-- native `idf.py` directly supports the pinned ESP-IDF v6.0.2 toolchain and component manager;
-- PlatformIO is a viable ESP-IDF frontend, but the current stable `platform-espressif32` v7.0.0 release declares ESP-IDF v6.0.0 rather than v6.0.2;
-- overriding PlatformIO framework/tool packages would add a second compatibility surface that must demonstrate identical configuration, component resolution, host tests, target builds, flashing, monitoring, and CI results.
 
 A later proposal to add PlatformIO must be a separate decision and demonstrate that it consumes the same pinned project without introducing a second configuration or dependency graph.
 

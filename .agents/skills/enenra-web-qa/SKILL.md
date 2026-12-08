@@ -11,7 +11,8 @@ Verify what a person can see and do, independently of the available browser-auto
 
 1. Read the relevant `WEB-*`, `NET-*`, and `SEC-*` requirements, affected routes in `docs/WEB_API.md`, and the implementation claim being tested.
 2. Build a compact QA inventory from the request, changed controls, reachable states, and claims intended for handoff. Include the happy path and proportionate rejected, unavailable, stale, or reconnecting states.
-3. Run the focused deterministic Web checks first. Browser QA complements them; it does not replace them.
+3. For a changed implementation, run the focused deterministic Web checks. Report browser fixtures,
+   ordinary LAN and a physical captive client as distinct evidence when the task covers them.
 
 ## Exercise the UI
 

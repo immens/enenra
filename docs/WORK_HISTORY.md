@@ -2,7 +2,24 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-09
+
+### Reliability requirements
+
+`REL-REVIEW-01` (`DEC-218`) revised the draft recovery and sustained operation criteria.
+The [touch adapter](../firmware/main/platform/display/waveshare_29318_display.cpp) leaves the
+I2C transfer timeout at its SDK default. The [station loop](../firmware/main/station/sensor_station.cpp)
+has no explicit progress subscription to the task watchdog. Check delayed touch reads and a
+stalled station task with HTTP still responding when evaluating `Q-NFR-006`. Neither fault
+was injected in this review. `Q-NFR-011` tracks the observation window. No firmware changed.
+
 ## 2026-12-08
+
+### Documentation and context review
+
+- `DOC-CONTEXT-01` (`DEC-132`): reconciled live guides and project skills with implementation and
+  target evidence. Archived historical SRS notes and resolved questions. Reduced always-read context
+  and scoped the Markdown checker to repository documents. [Findings and validation](archive/DOC_CONTEXT_REVIEW_2026-12-08.md).
 
 ### Project build cleanup
 

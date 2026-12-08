@@ -1,14 +1,7 @@
 # Private Web API
 
-Status: station/history/weather/configuration/system-health/inventory/significant-event/MQTT/time reads,
-owner-password create/replace, separate station credential and IP/time-profile transactions, generic
-non-network live-configuration mutation, manual wall-clock synchronization, MQTT settings, and inventory
-rescan/proposal decisions are
-implemented, including maintenance and manual-time operation observers.
-
-Normative requirements: `ARCH-021`, `ARCH-023`, `ARCH-025` through `ARCH-027`, `WEB-001` through
-`WEB-010`, `HIST-001` through `HIST-008`, `WTHR-001` through `WTHR-013`, `MQTT-001` through
-`MQTT-008`, `TIME-001` through `TIME-004`, and `SEC-001` through `SEC-009` in [SRS.md](SRS.md).
+Start with [HTTP rules](#common-http-rules), then the affected route or transaction. The matching
+`WEB-*`, `NET-*`, `SEC-*`, `HIST-*`, `MQTT-*`, `WTHR-*`, and `TIME-*` requirements live in the [SRS](SRS.md).
 
 ## Boundary
 

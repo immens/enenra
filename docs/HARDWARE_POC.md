@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-09-05
+Last updated: 2026-12-09
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -478,7 +478,7 @@ stack bytes free (39.26% peak use), and 2,896 of 6,144 Web-task stack bytes free
 use remained 0.06%; enabled-feature facts reported the complete five-driver station, network, history,
 read-only Web, RGB, and SSD1306 graph with protected storage disabled. This passes the current 25% target
 reserve check and verifies captive HTTP reachability, not Web mutations, HMAC provisioning, concurrent
-six-client limits, final release composition, or the required 72-hour run.
+six-client limits, final release composition, or sustained operation under `NFR-011`.
 
 On 2026-08-25 the ordinary 1,000,336-byte image with bounded legacy captive discovery was flashed on the
 same target. UART-observed cold initialization started SoftAP and DHCP, advertised the AP as DNS, logged
@@ -539,9 +539,9 @@ The [Waveshare product 29318](https://www.waveshare.com/product/displays/lcd-ole
 (3.5-inch ST7796S with FT6336U touch) is the selected final display/input module after positive
 LCD, touch, and read-only microSD bring-up. It is a standalone peripheral and does not contain an integrated MCU;
 the ESP32-S3 remains the controller. The maintained product orientation is portrait 320 by 480. LVGL 9, official
-`esp_lvgl_port`, and an exact-resolution SDL simulator are selected under `DEC-184`; the bounded primary summary is
-implemented under `DEC-185`, while later pages, interaction, and full physical acceptance remain open. The connected
-128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
+`esp_lvgl_port`, and an exact-resolution SDL simulator are selected under `DEC-184`. The current fixed-screen
+Status, System, Network and Devices UI is implemented. Full physical `TEST-026` acceptance remains pending.
+The connected 128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
 official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
 place touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
@@ -579,7 +579,7 @@ Arrival acceptance records and verifies:
 4. address `0x68`, coherent read, UTC write/readback, invalid-calendar rejection, and `OSF` behavior;
 5. retained elapsed time after main power removal and restoration;
 6. independent sensor acquisition while RTC is absent or invalid;
-7. continuity and observed drift during the eventual 72-hour run, without making a certified accuracy claim;
+7. continuity and observed drift during the `NFR-011` run, without making a certified accuracy claim;
 8. fastest-endpoint populated-bus operation after a concrete touch/display assembly is accepted.
 
 The primary RTC reference is the [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf).
