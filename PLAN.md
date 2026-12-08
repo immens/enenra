@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-06
 
+## Station loop
+
+`verified` `ARCH-017`, `AGG-003`/006: combine source selection scans and reuse the factory profile
+flag. [Target comparison, full gate, and ordinary USB deployment](docs/WORK_HISTORY.md#station-loop-efficiency) passed.
+
+[Panel efficiency](docs/WORK_HISTORY.md#panel-efficiency) verified offline digits, selective Status updates,
+physical panel measurements and ordinary USB deployment.
+
 ## Follow-up audit `AUDIT-DOC-DRIFT-01`
 
 `complete` Corrected current documentation and recorded [reproductions](docs/WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems).

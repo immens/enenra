@@ -577,8 +577,6 @@ void AttentionEvaluator::evaluate_in_place(const AttentionInputs& inputs,
   snapshot.relative_humidity = {};
   snapshot.evaluated_at_ms = now_ms;
   snapshot.profile_generation = profile_generation_;
-  snapshot.base_factory_version = kAttentionFactoryProfileVersion;
-  snapshot.profile_modified = !attention_profile_is_factory(profile_);
   const EnabledAttentionDomains enabled = enabled_attention_domains(domains_, profile_);
   snapshot.co2 = enabled.co2 ? evaluate_co2(inputs.carbon_dioxide, now_ms)
                              : ConditionResult{.quality = MetricQuality::unavailable,

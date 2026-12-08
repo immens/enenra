@@ -4,10 +4,10 @@ Last updated: 2026-12-06
 
 Stage: phase 7 implementation
 
-Latest delivery: all five [follow-up audit fixes](docs/WORK_HISTORY.md#follow-up-audit-remediation) passed
-the 14-stage gate and USB deployment. The running image preserved settings revision 26 and inventory
-generation 2. LAN verified six operational sensors, BMP58x pressure compensation, SNTP, MQTT sends,
-and fresh WeatherAPI data after the scheduled retry.
+Latest delivery: [station loop efficiency](docs/WORK_HISTORY.md#station-loop-efficiency) reduced
+mean pass wall time from 2.92 to 2.83 ms. The full gate and USB deployment passed. LAN verified
+identical settings revision 26 and inventory generation 2, six operational sensors, BMP58x pressure
+compensation, history, SNTP, MQTT sends, and WeatherAPI HTTP 200.
 
 ## Current result
 

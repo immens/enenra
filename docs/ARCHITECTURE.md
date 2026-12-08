@@ -541,6 +541,8 @@ One scheduler pass is not one measurement. A driver emits a metric only when its
 observation; readiness polls and more frequent service calls do not re-emit or statistically duplicate the prior
 sample. The validated value enters `Aggregator::ingest` unchanged. Holding the last accepted observation preserves
 its original evidence time and lets freshness age normally.
+For each capability, one scan of registered sources determines both the configured preference
+and the best currently eligible source.
 
 The current iteration intentionally has no common source-conditioning stage. Manufacturer-configured device filters
 remain driver/profile behavior; the PM assessment window and category hysteresis remain evaluator state; the trend
@@ -562,6 +564,7 @@ applies it to `AttentionEvaluator`. A changed generation clears only the evaluat
 enablement, source preference, or driver state. An unrelated configuration commit advances the diagnostic
 configuration generation without clearing evaluator state. The immutable `indoor_attention_v1` value remains the
 byte-exact default and restore source.
+The evaluator records the factory profile marker when it resets profile state and reuses it on subsequent passes.
 Under `DEC-176`, `none` in the existing factor-action table excludes assessment as well as advice; otherwise
 the fixed factory-compatible action accompanies assessment. No duplicate participation storage or migration
 is needed. This masks assessed factors, not topology or canonical data. Deliberately excluded PM/comfort
@@ -768,9 +771,9 @@ changing canonical-source selection: measured CO2 precedes eCO2, VOC Index prece
 temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
 containing overall condition, exceptional factor/action/device-health text, catalogue-derived cards, and at most 36
 existing five-minute trend points per supported series. Gas and particle traces are local to each reading
-cell. The GUI reuses the previous projection and rewrites chart series only when they change or become
-visible. Status group cards are passive. The projection creates no history, threshold, or product
-identity field.
+cell. The GUI reuses the previous projection to update only changed labels and styles. It rewrites
+chart series when they change or become visible. Status group cards are passive. The projection
+creates no history, threshold, or product identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,

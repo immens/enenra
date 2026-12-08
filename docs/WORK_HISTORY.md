@@ -4,6 +4,47 @@
 
 ## 2026-12-06
 
+### Station loop efficiency
+
+- **Baseline (`ARCH-017`).** A temporary ESP timer probe measured stages in two 30-second
+  windows after sensor warm-up. Across 2,167 passes, 293 accepted a new reading. Mean pass wall
+  time was 2,920 µs, including 723 µs for evaluation, 634 µs for due drivers, 247 µs for canonical
+  selection, and 185 µs for history. The samples describe one station task.
+- **Rejected evaluator index.** Replacing linear metric lookup with a position table increased
+  mean evaluation from 723 to 754 µs on this target. The experiment was reverted.
+- **Source selection and profile metadata (`AGG-003`/006).** The aggregator finds the configured
+  preference and the best eligible source in one scan. Evaluation reuses the factory-profile marker
+  that is already set on reset. A host comparison matched 90,000 canonical results against the
+  pre-change implementation. The focused pipeline, station model, and history suites passed.
+  The repeated target run covered 2,176 passes, of which 297 accepted a new reading. Mean canonical
+  selection fell from 247 to 197 µs, evaluation from 723 to 672 µs, and full pass wall time from
+  2,920 to 2,831 µs. The implementation is 37 lines shorter and adds no runtime storage.
+- **Ordinary image.** All 14 full-gate stages passed after removal of the measurement code.
+  USB `app-flash` verified the 1,822,336-byte app at `0x40000`, down 80 bytes from the preceding
+  panel build. LAN confirmed the ELF digest,
+  identical settings and inventory, fresh readings from six sensors, SCD30 pressure compensation,
+  history, SNTP, fresh MQTT sends, and WeatherAPI HTTP 200.
+
+### Panel efficiency
+
+- **Wi-Fi code font (`NET-007`).** The 40 px font now contains the ten decimal digits. The offline
+  LVGL converter and the pinned LVGL source preserve all 3,148 bitmap bytes, glyph metrics, 100
+  digit-pair kerning values, baseline and line height. The SDL captive setup screenshot matched the
+  original byte for byte.
+- **Selective Status updates (`UI-023`, `ARCH-017`).** The GUI reuses its existing label buffers and
+  applies text, color and visibility changes only when needed. SDL verified zero invalidations on
+  an identical view, an updated reading and the latest label after page reconstruction.
+- **Physical panel comparison.** The paired USB measurements used the same eight-reading Status fixture on
+  the Waveshare 29318, alternating one reading over 24 updates at the same SPI clock and buffer size.
+  Submitted pixels fell from 126,776 to 5,928 per update and flush calls from 23 to 1. Median UI update
+  time fell from 22.276 to 1.016 ms. Median update plus `lv_refr_now` fell from 198.849 to 11.680 ms.
+  The timings end at flush submission and apply to this one-reading workload.
+- **Ordinary image.** Flash attribution for the large font fell from 70,177 to 3,421 bytes. The
+  application is 1,822,416 bytes, down 66,240 bytes from the previous 1,888,656. All ten SDL scenarios
+  and all 14 full-gate stages passed. USB `app-flash` restored the ordinary image at `0x40000` after
+  removing the measurement code. LAN verified the ELF digest, identical settings and inventory,
+  fresh readings from all six sensors, BMP58x pressure compensation, SNTP, MQTT sends, and WeatherAPI HTTP 200.
+
 ### Follow-up audit of untouched subsystems
 
 - **Weather cadence (`WTHR-008`).** A host fixture ran the current `WeatherService` with a successful

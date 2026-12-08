@@ -143,6 +143,16 @@ masks are generated from these originals. Library sources and licence texts are 
 - **License:** both components use MIT terms; their resolved source distributions retain the required
   license texts and copyright notices.
 
+## Montserrat Wi-Fi code font
+
+- **Use:** decimal digits at 40 px for the local Wi-Fi setup code. The source is the Montserrat Medium
+  font shipped with [LVGL 9.5.0](https://github.com/lvgl/lvgl/tree/v9.5.0/scripts/built_in_font).
+- **Build input:** `firmware/presentation/display/display/wifi_passphrase_font.c`. The subset uses
+  [lv_font_conv 1.5.3](https://github.com/lvgl/lv_font_conv) with size 40, 4 bits per pixel, range
+  `0x30-0x39`, no compression or prefilter, and fast kerning classes. It retains the exact digit
+  bitmaps, baseline and line height of LVGL's built-in Montserrat 40.
+- **License:** [SIL Open Font License 1.1](firmware/presentation/display/fonts/Montserrat-OFL.txt).
+
 ## Preact 10.29.8
 
 - **Use:** runtime component/rendering library incorporated into the optional locally served Web client.

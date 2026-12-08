@@ -17,4 +17,6 @@ void diagnostics_fixture(std::string_view scenario, presentation::DisplayDiagnos
 [[nodiscard]] bool verify_navigation(presentation::DisplayUi& ui,
                                      const presentation::DisplayDiagnosticsView& view,
                                      lv_display_t* display);
+[[nodiscard]] bool verify_status_labels(presentation::DisplayUi& ui,
+                                        presentation::DisplayMainView view, lv_display_t* display);
 }  // namespace enenra::simulator

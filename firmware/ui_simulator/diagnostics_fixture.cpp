@@ -126,6 +126,35 @@ presentation::DisplayBootstrapView example_bootstrap() {
 }
 }  // namespace
 
+bool verify_status_labels(presentation::DisplayUi& ui, presentation::DisplayMainView view,
+                          lv_display_t* display) {
+  ui.update(view);
+  lv_refr_now(display);
+  unsigned invalidations = 0;
+  lv_display_add_event_cb(display, count_invalidation, LV_EVENT_INVALIDATE_AREA, &invalidations);
+  ui.update(view);
+  const unsigned unchanged_invalidations = invalidations;
+  const auto readings = view.metrics_for(presentation::MetricGroup::gases);
+  auto& value = readings.front().value;
+  text(value, "643");
+  ui.update(view);
+  lv_display_remove_event_cb_with_user_data(display, count_invalidation, &invalidations);
+  const bool changed_was_rendered =
+      invalidations > unchanged_invalidations && displays(lv_screen_active(), "643");
+  ui.show_page(presentation::DisplayPage::system);
+  text(value, "648");
+  ui.update(view);
+  ui.show_page(presentation::DisplayPage::status);
+  const bool rebuilt = displays(lv_screen_active(), "648");
+  if (unchanged_invalidations != 0 || !changed_was_rendered || !rebuilt) {
+    std::fprintf(stderr, "Status labels: unchanged invalidations=%u, changed=%d, rebuilt=%d\n",
+                 unchanged_invalidations, static_cast<int>(changed_was_rendered),
+                 static_cast<int>(rebuilt));
+    return false;
+  }
+  return true;
+}
+
 void diagnostics_fixture(const std::string_view scenario,
                          presentation::DisplayDiagnosticsView& out) {
   text(out.status, "Running");

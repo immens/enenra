@@ -58,6 +58,22 @@ void configure_label(lv_obj_t* const label, const lv_color_t text_color,
   lv_obj_set_style_text_opa(label, LV_OPA_COVER, LV_PART_MAIN);
 }
 
+template <std::size_t Capacity>
+void update_label(lv_obj_t* const label, DisplayText<Capacity>& current,
+                  const DisplayText<Capacity>& next) noexcept {
+  // LVGL borrows the GUI-owned buffer and must be notified when its bytes change in place.
+  if (current != next || lv_label_get_text(label) != current.data()) {
+    current = next;
+    lv_label_set_text_static(label, current.data());
+  }
+}
+
+void update_text_color(lv_obj_t* const label, const lv_color_t text_color) noexcept {
+  if (!lv_color_eq(lv_obj_get_style_text_color(label, LV_PART_MAIN), text_color)) {
+    lv_obj_set_style_text_color(label, text_color, LV_PART_MAIN);
+  }
+}
+
 void set_hidden(lv_obj_t* const object, const bool hidden) noexcept {
   if (object == nullptr) {
     return;
@@ -365,6 +381,11 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
     configure_label(lines[line].value, color(ui::tokens::kText), &lv_font_montserrat_24);
     configure_label(lines[line].unit, color(ui::tokens::kMuted), &lv_font_montserrat_14);
     configure_label(lines[line].state, color(ui::tokens::kMuted), &lv_font_montserrat_14);
+    lv_label_set_long_mode(lines[line].label, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(lines[line].value, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(lines[line].unit, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(lines[line].state, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_align(lines[line].unit, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
   }
   return true;
 }
@@ -384,69 +405,89 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
   }
   for (std::size_t index = 0U; index < metric_objects_.size(); ++index) {
     auto& objects = metric_objects_[index];
+    if (objects.label == nullptr) {
+      continue;
+    }
+    const auto& metric = view.metric_lines[index];
+    auto& previous = view_.metric_lines[index];
+    update_label(objects.label, previous.label, metric.label);
+    update_label(objects.value, previous.value, metric.value);
+    update_label(objects.unit, previous.unit, metric.unit);
+    update_label(objects.state, previous.state, metric.state);
     if (objects.chart == nullptr) {
       continue;
     }
     const auto& trend = view.trend_series[index];
-    if (!view.metric_lines[index].visible || !trend.visible) {
+    if (!metric.visible || !trend.visible) {
       set_hidden(objects.chart, true);
     } else if (lv_obj_has_flag(objects.chart, LV_OBJ_FLAG_HIDDEN) ||
                trend != view_.trend_series[index]) {
       update_trend(objects, trend);
     }
   }
-  view_ = view;
-  lv_label_set_text_static(overall_, view_.overall.data());
-  lv_label_set_text_static(factor_, view_.factor.data());
-  lv_label_set_text_static(action_, view_.action.data());
-  lv_label_set_text_static(hardware_, view_.hardware.data());
-  lv_obj_set_style_text_color(overall_, tone_color(view_.overall_tone), LV_PART_MAIN);
-  const bool storage_blocked = !view_.has_model && diagnostics_view_ != nullptr &&
+  const bool storage_blocked = !view.has_model && diagnostics_view_ != nullptr &&
                                diagnostics_view_->storage_blocker[0] != '\0';
   set_hidden(recovery_, !storage_blocked);
   if (storage_blocked) {
-    lv_label_set_text_static(overall_, "Storage unavailable");
-    lv_obj_set_style_text_color(overall_, color(ui::tokens::kWarning), LV_PART_MAIN);
-    lv_label_set_text_static(factor_, "MEASUREMENTS UNAVAILABLE");
-    lv_label_set_text(action_, diagnostics_view_->storage_blocker.data());
-  }
-  if (view_.has_hardware_alert) {
-    lv_obj_remove_flag(hardware_, LV_OBJ_FLAG_HIDDEN);
+    static constexpr char kStorageUnavailable[] = "Storage unavailable";
+    static constexpr char kMeasurementsUnavailable[] = "MEASUREMENTS UNAVAILABLE";
+    if (lv_label_get_text(overall_) != kStorageUnavailable) {
+      lv_label_set_text_static(overall_, kStorageUnavailable);
+    }
+    if (lv_label_get_text(factor_) != kMeasurementsUnavailable) {
+      lv_label_set_text_static(factor_, kMeasurementsUnavailable);
+    }
+    update_text_color(overall_, color(ui::tokens::kWarning));
+    if (std::string_view{lv_label_get_text(action_)} != diagnostics_view_->storage_blocker.data()) {
+      lv_label_set_text(action_, diagnostics_view_->storage_blocker.data());
+    }
   } else {
-    lv_obj_add_flag(hardware_, LV_OBJ_FLAG_HIDDEN);
+    update_label(overall_, view_.overall, view.overall);
+    update_label(factor_, view_.factor, view.factor);
+    update_label(action_, view_.action, view.action);
+    update_text_color(overall_, tone_color(view.overall_tone));
   }
+  update_label(hardware_, view_.hardware, view.hardware);
+  set_hidden(hardware_, !view.has_hardware_alert);
   for (std::size_t index = 0U; index < cards_.size(); ++index) {
-    update_card(index);
+    update_card(index, view);
   }
+  view_ = view;
 }
 
-void DisplayUi::update_card(const std::size_t index) noexcept {
+void DisplayUi::update_card(const std::size_t index, const DisplayMainView& view) noexcept {
   CardObjects& objects = cards_[index];
-  const DisplaySummaryCard& card = view_.cards[index];
   if (objects.panel == nullptr) {
     return;
   }
+  const auto& card = view.cards[index];
+  auto& previous = view_.cards[index];
+  update_label(objects.title, previous.title, card.title);
+  update_label(objects.condition, previous.condition, card.condition);
   if (!card.visible) {
     set_hidden(objects.panel, true);
     return;
   }
   set_hidden(objects.panel, false);
   std::int32_t count{};
-  for (const auto& metric : view_.metrics_for(card.group)) {
+  for (const auto& metric : view.metrics_for(card.group)) {
     count += metric.visible ? 1 : 0;
   }
   const auto height = kCardHeaderHeight + (((count + 1) / 2) * kMetricRowHeight);
   lv_obj_set_height(objects.panel, height);
-  lv_label_set_text_static(objects.title, card.title.data());
-  lv_label_set_text_static(objects.condition, card.condition.data());
   const lv_color_t card_color = tone_color(card.tone);
-  lv_obj_set_style_text_color(objects.condition, card_color, LV_PART_MAIN);
+  update_text_color(objects.condition, card_color);
   set_hidden(objects.condition,
              std::string_view{card.condition.data()} == "GOOD" || card.condition[0] == '\0');
-  lv_obj_set_style_border_color(objects.panel, card_color, LV_PART_MAIN);
-  lv_obj_set_style_border_width(objects.panel, card.attention ? 2 : 1, LV_PART_MAIN);
-  const auto trends = view_.trends_for(card.group);
-  update_card_metrics(metric_objects(card.group), view_.metrics_for(card.group));
+  if (!lv_color_eq(lv_obj_get_style_border_color(objects.panel, LV_PART_MAIN), card_color)) {
+    lv_obj_set_style_border_color(objects.panel, card_color, LV_PART_MAIN);
+  }
+  const std::int32_t border_width = card.attention ? 2 : 1;
+  if (lv_obj_get_style_border_width(objects.panel, LV_PART_MAIN) != border_width) {
+    lv_obj_set_style_border_width(objects.panel, border_width, LV_PART_MAIN);
+  }
+  const auto trends = view.trends_for(card.group);
+  update_card_metrics(metric_objects(card.group), view.metrics_for(card.group));
   set_hidden(objects.trend_period, std::none_of(trends.begin(), trends.end(),
                                                 [](const auto& trend) { return trend.visible; }));
 }
@@ -483,19 +524,15 @@ void DisplayUi::update_card_metrics(const std::span<MetricObjects> metric_object
 
 void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLine& metric,
                                    const MetricLayout layout) noexcept {
-  const std::array<lv_obj_t*, 4> line_objects{objects.label, objects.value, objects.unit,
-                                              objects.state};
+  const std::array<lv_obj_t*, 3> line_objects{objects.label, objects.value, objects.unit};
   for (lv_obj_t* const object : line_objects) {
     set_hidden(object, !metric.visible);
   }
+  set_hidden(objects.state, !metric.visible || std::string_view{metric.state.data()} == "LIVE");
   if (!metric.visible) {
     return;
   }
-  lv_label_set_text_static(objects.label, metric.label.data());
-  lv_label_set_text_static(objects.value, metric.value.data());
-  lv_label_set_text_static(objects.unit, metric.unit.data());
-  lv_label_set_text_static(objects.state, metric.state.data());
-  lv_obj_set_style_text_color(objects.state, tone_color(metric.tone), LV_PART_MAIN);
+  update_text_color(objects.state, tone_color(metric.tone));
 
   const auto column_width = layout.visible_count == 1U ? 284 : 140;
   const auto column_x = layout.visible_count == 1U
@@ -508,18 +545,12 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   }
   lv_obj_set_pos(objects.label, column_x, 28 + row_y);
   lv_obj_set_width(objects.label, column_width - 50);
-  lv_label_set_long_mode(objects.label, LV_LABEL_LONG_CLIP);
   lv_obj_set_pos(objects.value, column_x, 44 + row_y);
   lv_obj_set_width(objects.value, column_width);
-  lv_label_set_long_mode(objects.value, LV_LABEL_LONG_CLIP);
   lv_obj_set_pos(objects.unit, column_x + column_width - 50, 28 + row_y);
   lv_obj_set_width(objects.unit, 50);
-  lv_label_set_long_mode(objects.unit, LV_LABEL_LONG_CLIP);
-  lv_obj_set_style_text_align(objects.unit, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
   lv_obj_set_pos(objects.state, column_x, 69 + row_y);
   lv_obj_set_width(objects.state, column_width);
-  lv_label_set_long_mode(objects.state, LV_LABEL_LONG_CLIP);
-  set_hidden(objects.state, std::string_view{metric.state.data()} == "LIVE");
 }
 
 }  // namespace enenra::presentation

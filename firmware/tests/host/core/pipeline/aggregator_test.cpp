@@ -103,6 +103,10 @@ TEST_CASE("aggregator selects first preference and falls back on failure") {
   CHECK_EQ(selected.preferred_source_instance_id, 2U);
   CHECK_FALSE(selected.using_fallback);
 
+  selected = aggregator.canonical(CapabilityId::carbon_dioxide, 17'000);
+  CHECK_EQ(selected.selected_source_instance_id, 2U);
+  CHECK_FALSE(selected.source_changed);
+
   selected = aggregator.canonical(CapabilityId::carbon_dioxide, 17'001);
   CHECK(selected.metric.has_value);
   CHECK_EQ(selected.metric.quality, MetricQuality::stale);

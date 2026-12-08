@@ -60,11 +60,6 @@ class Aggregator {
 
   [[nodiscard]] SourceSlot* find_source(CapabilityId capability,
                                         std::uint64_t source_instance_id) noexcept;
-  [[nodiscard]] const SourceSlot* find_source(CapabilityId capability,
-                                              std::uint64_t source_instance_id) const noexcept;
-  [[nodiscard]] const SourceSlot* select(CapabilityId capability,
-                                         MonotonicTimeMs now_ms) const noexcept;
-  [[nodiscard]] const SourceSlot* preferred(CapabilityId capability) const noexcept;
 
   std::array<SourceSlot, kSensorSourceCapacity> sources_{};
   std::array<std::uint64_t, static_cast<std::size_t>(CapabilityId::count)> selected_sources_{};

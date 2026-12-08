@@ -99,8 +99,25 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
   if (!is_known_capability(capability)) {
     return CanonicalResult{.metric = unavailable_metric(capability, now_ms)};
   }
-  const SourceSlot* const selected = select(capability, now_ms);
-  const SourceSlot* const preferred_source = preferred(capability);
+  const SourceSlot* selected = nullptr;
+  const SourceSlot* preferred_source = nullptr;
+  for (std::size_t index = 0; index < source_count_; ++index) {
+    const SourceSlot& source = sources_[index];
+    if (source.descriptor.capability != capability) {
+      continue;
+    }
+    // The preference remains visible even when the source has no eligible reading.
+    if (preferred_source == nullptr || source.preference_rank < preferred_source->preference_rank) {
+      preferred_source = &source;
+    }
+    if ((selected == nullptr || source.preference_rank < selected->preference_rank) &&
+        source.has_metric && is_driver_eligible(source.driver_state) &&
+        is_current(source.last_metric.quality) &&
+        monotonic_elapsed(now_ms, source.last_metric.timestamp_ms) <=
+            source.descriptor.freshness_ms) {
+      selected = &source;
+    }
+  }
   const auto capability_index = static_cast<std::size_t>(capability);
   const std::uint64_t previous_source = selected_sources_[capability_index];
   const std::uint64_t selected_source = selected == nullptr ? 0U : selected->source_instance_id;
@@ -150,18 +167,6 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
   };
 }
 
-const Aggregator::SourceSlot* Aggregator::find_source(
-    const CapabilityId capability, const std::uint64_t source_instance_id) const noexcept {
-  for (std::size_t index = 0; index < source_count_; ++index) {
-    const SourceSlot& source = sources_[index];
-    if (source.descriptor.capability == capability &&
-        source.source_instance_id == source_instance_id) {
-      return &source;
-    }
-  }
-  return nullptr;
-}
-
 Aggregator::SourceSlot* Aggregator::find_source(const CapabilityId capability,
                                                 const std::uint64_t source_instance_id) noexcept {
   for (std::size_t index = 0; index < source_count_; ++index) {
@@ -172,41 +177,6 @@ Aggregator::SourceSlot* Aggregator::find_source(const CapabilityId capability,
     }
   }
   return nullptr;
-}
-
-const Aggregator::SourceSlot* Aggregator::select(const CapabilityId capability,
-                                                 const MonotonicTimeMs now_ms) const noexcept {
-  const SourceSlot* selected = nullptr;
-  for (std::size_t index = 0; index < source_count_; ++index) {
-    const SourceSlot& source = sources_[index];
-    if (source.descriptor.capability != capability || !source.has_metric ||
-        !is_driver_eligible(source.driver_state) || !is_current(source.last_metric.quality)) {
-      continue;
-    }
-
-    const MonotonicTimeMs age = monotonic_elapsed(now_ms, source.last_metric.timestamp_ms);
-    if (age > source.descriptor.freshness_ms) {
-      continue;
-    }
-    if (selected == nullptr || source.preference_rank < selected->preference_rank) {
-      selected = &source;
-    }
-  }
-  return selected;
-}
-
-const Aggregator::SourceSlot* Aggregator::preferred(const CapabilityId capability) const noexcept {
-  const SourceSlot* preferred_source = nullptr;
-  for (std::size_t index = 0; index < source_count_; ++index) {
-    const SourceSlot& source = sources_[index];
-    if (source.descriptor.capability != capability) {
-      continue;
-    }
-    if (preferred_source == nullptr || source.preference_rank < preferred_source->preference_rank) {
-      preferred_source = &source;
-    }
-  }
-  return preferred_source;
 }
 
 }  // namespace enenra::core

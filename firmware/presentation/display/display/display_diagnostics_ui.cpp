@@ -7,6 +7,8 @@
 
 #include "enenra/ui/design_tokens.h"
 
+LV_FONT_DECLARE(enenra_wifi_passphrase_font);
+
 namespace enenra::presentation {
 namespace {
 
@@ -285,7 +287,7 @@ void DisplayDiagnosticsUi::build_bootstrap() noexcept {
   auto* box = panel(body_);
   field(box, "1. Join this Wi-Fi");
   field(box, "2. Enter this password");
-  lv_obj_set_style_text_font(values_[1], &lv_font_montserrat_40, LV_PART_MAIN);
+  lv_obj_set_style_text_font(values_[1], &enenra_wifi_passphrase_font, LV_PART_MAIN);
   field(box, "3. Open setup after connecting");
   render_bootstrap();
   static_cast<void>(control(body_, "End Wi-Fi setup", 300, open_wifi_stop, this));

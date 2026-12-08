@@ -296,6 +296,10 @@ int main(const int argument_count, char** const arguments) {
         std::fputs("Status chart update smoke failed.\n", stderr);
         return 1;
       }
+      if (!enenra::simulator::verify_status_labels(ui, view, display)) {
+        std::fputs("Status label update smoke failed.\n", stderr);
+        return 1;
+      }
       ui.update(view);
     }
     enenra::simulator::diagnostics_fixture(options.scenario, diagnostics);

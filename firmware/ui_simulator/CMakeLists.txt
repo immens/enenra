@@ -42,6 +42,7 @@ add_executable(enenra-display-simulator
     "diagnostics_fixture.cpp"
     "${project_root}/firmware/presentation/display/display/display_ui.cpp"
     "${project_root}/firmware/presentation/display/display/display_diagnostics_ui.cpp"
+    "${project_root}/firmware/presentation/display/display/wifi_passphrase_font.c"
     "${token_header}"
 )
 target_include_directories(enenra-display-simulator PRIVATE
@@ -60,6 +61,6 @@ target_compile_options(enenra-display-simulator PRIVATE
     -Wextra
     -Werror
     -Wvla
-    -fno-exceptions
-    -fno-rtti
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )
