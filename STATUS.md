@@ -10,6 +10,8 @@ Six sensors, history, LAN mDNS, SNTP and broker-observed MQTT publication passed
 
 ## Current result
 
+- [Project cleanup](docs/WORK_HISTORY.md#project-build-cleanup) lists about 3.34 GiB of generated
+  output and dependencies in the working checkout. Deletion passed on a disposable fixture.
 - [Display software verification](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification):
   fixed Status, System, Network and Devices, per-reading trends, detail views, AP setup and storage
   retry. Ten SDL scenario smokes and all 14 repository stages passed. Physical acceptance is pending.

@@ -2,71 +2,84 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 readonly firmware_root="${project_root}/firmware"
+readonly managed_components="${firmware_root}/managed_components"
 
-if [[ $# -ne 0 ]]; then
-    echo "Usage: ./tools/clean.sh" >&2
-    exit 2
+dry_run=false
+case "$#:${1:-}" in
+    0:) ;;
+    1:--dry-run) dry_run=true ;;
+    1:--help | 1:-h) echo "Usage: ./tools/clean.sh [--dry-run]"; exit 0 ;;
+    *) echo "Usage: ./tools/clean.sh [--dry-run]" >&2; exit 2 ;;
+esac
+
+remove_generated() {
+    local target="$1"
+    local parent="${target%/*}"
+
+    if [[ ! -e "${target}" && ! -L "${target}" ]]; then
+        return
+    fi
+    if [[ "$(cd -- "${parent}" && pwd -P)" != "${parent}" ]]; then
+        printf 'Refusing to clean through a symlink: %s\n' "${target}" >&2
+        return 1
+    fi
+    if [[ ! -L "${target}" && ( -e "${target}/CMakeLists.txt" || -e "${target}/.git" || -e "${target}/.svn" ) ]]; then
+        printf 'Refusing to clean a source directory: %s\n' "${target}" >&2
+        return 1
+    fi
+
+    if [[ "${dry_run}" == true ]]; then
+        printf '%s\n' "${target}"
+    elif [[ "${target}" == "${managed_components}" && -d "${target}" && ! -L "${target}" ]]; then
+        # Reuse the fullclean hook's hash checks for downloaded components.
+        "${project_root}/tools/idf.sh" remove_managed_components
+    else
+        rm -rf -- "${target}"
+    fi
+}
+
+is_project_build() {
+    local build_directory="$1"
+    local cache="${build_directory}/CMakeCache.txt"
+
+    [[ ! -L "${build_directory}" && -f "${cache}" && ! -L "${cache}" ]] &&
+        grep -Fqx -e "CMAKE_HOME_DIRECTORY:INTERNAL=${firmware_root}" \
+            -e "CMAKE_HOME_DIRECTORY:INTERNAL=${firmware_root}/tests/host" \
+            -e "CMAKE_HOME_DIRECTORY:INTERNAL=${firmware_root}/ui_simulator" "${cache}"
+}
+
+shopt -s nullglob
+for target in "${project_root}"/{build,build-*,cmake-build-*,out} "${firmware_root}"/{build,build-*,cmake-build-*,out}; do
+    case "${target}" in
+        "${firmware_root}"/build | "${firmware_root}"/build-clang | \
+        "${project_root}"/build-host | "${project_root}"/build-host-sanitized | \
+        "${project_root}"/build-profile-default | "${project_root}"/build-profile-no-sensors | \
+        "${project_root}"/build-profile-protected-storage | "${project_root}"/build-profile-all-optional | \
+        "${project_root}"/build-web-assets | "${project_root}"/build-design-tokens | \
+        "${project_root}"/build-icons | "${project_root}"/build-display-simulator) ;;
+        "${project_root}"/build-sdk-*)
+            [[ "${target##*/}" =~ ^build-sdk-[0-9]+\.[0-9]+\.[0-9]+\.[[:alnum:]]{6}$ && ! -L "${target}" ]] &&
+                is_project_build "${target}/build" || continue
+            ;;
+        *) is_project_build "${target}" || continue ;;
+    esac
+    remove_generated "${target}"
+done
+
+for target in "${firmware_root}"/web/{build-design-tokens,build-icons,dist,node_modules} \
+    "${firmware_root}/presentation/icons/node_modules" "${project_root}"/tools/{__pycache__,tests/__pycache__} \
+    "${managed_components}"; do
+    remove_generated "${target}"
+done
+
+for target in "${firmware_root}"/sdkconfig{,.old}; do
+    if [[ -f "${target}" || -L "${target}" ]]; then
+        remove_generated "${target}"
+    fi
+done
+
+if [[ "${dry_run}" == false ]]; then
+    echo "Project build outputs and local dependencies cleaned."
 fi
-
-clean_idf_tree() {
-    local build_directory="$1"
-    local allow_partial="${2:-false}"
-
-    if [[ ! -d "${build_directory}" ]]; then
-        return
-    fi
-    if [[ -z "$(find "${build_directory}" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-        return
-    fi
-    if [[ ! -f "${build_directory}/CMakeCache.txt" ]]; then
-        if [[ "${allow_partial}" == true ]]; then
-            # A failed configure cannot be handled by idf.py fullclean. This fallback is used only for
-            # explicitly enumerated repository build roots, never for a discovered/wildcard path.
-            cmake -E remove_directory "${build_directory}"
-            return
-        fi
-        echo "Refusing to clean non-empty unrecognized ESP-IDF tree: ${build_directory}" >&2
-        exit 1
-    fi
-    "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
-}
-
-clean_cmake_objects() {
-    local build_directory="$1"
-
-    if [[ -f "${build_directory}/CMakeCache.txt" ]]; then
-        cmake --build "${build_directory}" --target clean --parallel
-    elif [[ -d "${build_directory}" ]] &&
-        [[ -n "$(find "${build_directory}" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-        echo "Refusing to clean non-empty unrecognized CMake tree: ${build_directory}" >&2
-        exit 1
-    fi
-}
-
-clean_idf_tree "${firmware_root}/build" true
-rm -f -- "${firmware_root}/sdkconfig" "${firmware_root}/sdkconfig.old"
-clean_idf_tree "${firmware_root}/build-clang" true
-clean_idf_tree "${project_root}/build-profile-default" true
-clean_idf_tree "${project_root}/build-profile-no-sensors" true
-clean_idf_tree "${project_root}/build-profile-protected-storage" true
-clean_idf_tree "${project_root}/build-profile-all-optional" true
-
-while IFS= read -r build_directory; do
-    clean_idf_tree "${build_directory}"
-done < <(find "${project_root}" -mindepth 1 -maxdepth 1 -type d -name 'build-debug-*' -print | sort)
-
-clean_cmake_objects "${project_root}/build-host"
-clean_cmake_objects "${project_root}/build-host-sanitized"
-
-# This directory contains only reproducibly generated Web distribution and embedded C++ output.
-cmake -E remove_directory "${project_root}/build-web-assets"
-cmake -E remove_directory "${firmware_root}/web/build-design-tokens"
-cmake -E remove_directory "${firmware_root}/web/build-icons"
-# Standalone export documented for future display consumers; contains only generator output.
-cmake -E remove_directory "${project_root}/build-design-tokens"
-cmake -E remove_directory "${project_root}/build-icons"
-cmake -E remove_directory "${project_root}/build-display-simulator"
-
-echo "Maintained build outputs cleaned."

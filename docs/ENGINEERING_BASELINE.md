@@ -798,14 +798,14 @@ A new quality tool is accepted only when it adds distinct actionable signal or m
 at low setup, execution, suppression, and maintenance cost. CI shall invoke the same checked-in gate used
 locally.
 
-`./tools/clean.sh` is the sole repository cleanup entry point. It delegates ESP-IDF trees to pinned
-`idf.py fullclean`, cleans configured host CMake objects through their generated clean targets, and removes
-only reproducibly generated Web output. ESP-IDF `fullclean` also removes managed-component material, so a
-subsequent target configure verifies restoration from the committed lock; source, SDK configuration, lock
-files, npm packages, and unrecognized directories remain preserved. `./tools/check.sh full` invokes it
-only when called with `--clean`; ordinary `full` is the incremental development gate. A failed configure that never produced a CMake cache
-uses a deletion fallback only for the command's explicit repository build-root allowlist; discovered DEBUG
-paths still fail closed. Focused commands remain available for iterative diagnosis.
+`./tools/clean.sh` is the sole repository cleanup entry point. `--dry-run` lists its targets. Cleanup
+removes the maintained build trees, SDK migration backups identified by their name and nested project cache,
+generated Web assets, local npm installs, tool bytecode and generated `sdkconfig` and `sdkconfig.old`.
+Other `build`, `build-*`, `cmake-build-*` and `out` directories immediately under the repository root or
+`firmware/` require a CMake cache for a maintained project. The explicit build-root list also covers
+interrupted configurations. The pinned ESP-IDF Component Manager removes managed components using its
+hash checks. Checked-in defaults, lock files and shared toolchains and caches are preserved.
+`./tools/check.sh full --clean` invokes cleanup before the fresh gate. Ordinary `full` is incremental.
 
 Routine successful automation shall emit only a bounded stage/result/resource summary. Compiler, test,
 static-analysis, search, package-manager, and monitor progress is diagnostic data, not acceptance evidence;

@@ -2,14 +2,16 @@
 
 Last updated: 2026-12-08
 
+## Clean project build artifacts
+
+`verified` `TOOL-CLEAN-01` (`DEC-131`): [project cleanup](docs/WORK_HISTORY.md#project-build-cleanup)
+covers complete build trees and local dependency installs. Fixture and quick checks passed.
+
 ## SDK and remaining dependency updates
 
-1. `verified` `HW-002`/`DEC-217`: native ESP-IDF 6.1.1 and its EIM tools. The wrapper resolves
-   the manifest pin. The fresh ordinary build and partition-table comparison passed.
-2. `verified` Updated Sensirion and compatible Web transitive pins. Full checks and ten SDL scenarios
-   passed. [Upstream and build evidence](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md#sdk-and-remaining-pins-follow-up).
-3. `verified` [Application-only deployment](docs/WORK_HISTORY.md#esp-idf-611-migration) preserved
-   settings and inventory. LAN, sensors, SNTP and MQTT verified on the running image.
+`verified` `HW-002`/`DEC-217`: [SDK and remaining pins](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md#sdk-and-remaining-pins-follow-up)
+passed the full gate and ten SDL scenarios. [Application-only deployment](docs/WORK_HISTORY.md#esp-idf-611-migration)
+preserved settings and inventory. LAN, sensors, SNTP and MQTT passed target checks.
 
 ## History, dependencies and clean commissioning
 

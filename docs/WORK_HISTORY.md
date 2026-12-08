@@ -4,6 +4,16 @@
 
 ## 2026-12-08
 
+### Project build cleanup
+
+- `TOOL-CLEAN-01` (`DEC-131`): the repository cleanup now removes complete maintained build trees,
+  recognized SDK migration backups, local npm installs and generated assets. ESP-IDF's pinned
+  Component Manager continues to handle managed dependencies and preserve locally modified components.
+- The quick gate and disposable-directory tests verified the preview, deletion and path safeguards.
+  The pinned Component Manager removed an untouched copy and refused a locally modified copy.
+  The working checkout preview listed 20 targets totaling 3.34 GiB, including about 1.21 GiB of
+  migration backup data. No deletion was run in that checkout.
+
 ### ESP-IDF 6.1.1 migration
 
 - `HW-002`/`DEC-217`: the firmware manifest owns the exact SDK pin. The native wrapper and quality

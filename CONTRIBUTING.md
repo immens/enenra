@@ -245,12 +245,11 @@ fingerprint is unchanged and otherwise rebuilds incrementally. Use `incremental`
 `clean` only for release/sign-off or stale-profile diagnosis. It is not required after documentation, host-only, or
 unrelated code changes.
 
-Use `./tools/clean.sh` when build outputs alone must be discarded. It delegates recognized ESP-IDF trees
-to `idf.py fullclean`, invokes generated host CMake clean targets, and removes reproducible Web output.
-ESP-IDF `fullclean` also removes managed-component material so the next target configure verifies locked
-dependency restoration. The command does not remove source, SDK configuration, lock files, npm packages,
-or unrecognized directories. If a configure was interrupted before creating `CMakeCache.txt`, cleanup may
-remove only an explicitly enumerated repository build root; wildcard diagnostic paths still fail closed.
+Run `./tools/clean.sh --dry-run` to list the cleanup targets and `./tools/clean.sh` to free the space.
+This removes complete target, host, and simulator build trees, recognized SDK migration backups, Web output,
+local npm installs, managed components, and tool bytecode. The next configure regenerates `firmware/sdkconfig`
+from the checked-in defaults. Save any local configuration edits before cleaning. The build restores local
+dependencies from the lock files. The shared SDK and package caches remain available.
 
 After changing `firmware/web/` sources, dependencies, or build configuration, run the focused check while
 iterating. It installs exactly from the lock file, type-checks, performs two independent production
