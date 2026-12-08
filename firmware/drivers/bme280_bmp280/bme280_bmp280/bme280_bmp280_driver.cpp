@@ -65,23 +65,6 @@ static_assert(kBmpCapabilities.size() <= CONFIG_ENENRA_CAPACITY_BME280_BMP280_SO
 static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INPUTS == 0);
 #endif
 
-[[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
-                                          const core::DiagnosticEventId id,
-                                          const core::OperationStatus status,
-                                          const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
-}
-
-[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
-                                                const core::DiagnosticEventId id,
-                                                const core::OperationError error,
-                                                const std::uint32_t event_detail = 0) noexcept {
-  return {
-      now_ms, id,
-      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
-      event_detail};
-}
-
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::DriverIdentity& identity) noexcept {
@@ -226,8 +209,8 @@ core::DriverOperationResult Bme280Bmp280Driver::shutdown(
   next_action_ms_ = 0;
   lifecycle_.unavailable();
   core::DriverOperationResult result{};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::shutdown, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::shutdown, core::OperationStatus::ok)));
   return result;
 }
 
@@ -315,8 +298,8 @@ core::DriverOperationResult Bme280Bmp280Driver::initialize_step(
     lifecycle_.recovery_succeeded();
     core::DriverOperationResult result{.status = core::OperationStatus::pending,
                                        .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
+        now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
     return result;
   }
   return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
@@ -384,8 +367,8 @@ core::DriverOperationResult Bme280Bmp280Driver::acquire_step(
   static_cast<void>(metrics_.push_back(
       raw_metric(core::CapabilityId::atmospheric_pressure, pressure, now_ms, identity_)));
   result.metrics = metrics_.values();
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;
 }
 
@@ -393,9 +376,9 @@ core::DriverOperationResult Bme280Bmp280Driver::handle_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error, now_ms);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(
-      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::acquisition_error, error,
-                                          lifecycle_.diagnostics().consecutive_errors)));
+  static_cast<void>(result.events.push_back(
+      core::diagnostic_event(now_ms, core::DiagnosticEventId::acquisition_error, error,
+                             lifecycle_.diagnostics().consecutive_errors)));
   if (directive.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::trigger_measurement;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCadenceMs);
@@ -405,7 +388,7 @@ core::DriverOperationResult Bme280Bmp280Driver::handle_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
   result.next_action_ms = next_action_ms_;
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_started, error, directive.recovery_cycle)));
   return result;
 }
@@ -416,7 +399,7 @@ core::DriverOperationResult Bme280Bmp280Driver::initialization_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
   core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_started, error, directive.recovery_cycle)));
   return result;
 }
@@ -426,14 +409,14 @@ core::DriverOperationResult Bme280Bmp280Driver::fail_recovery(
   const bool reprobe = phase_ == Phase::reprobe;
   const core::RecoveryDirective directive = lifecycle_.recovery_failed(error, reprobe);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_failed, error, directive.recovery_cycle)));
   if (directive.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
     result.next_action_ms = next_action_ms_;
     static_cast<void>(result.events.push_back(
-        error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
     return result;
   }
   phase_ = Phase::recovery_wait;

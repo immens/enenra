@@ -7,10 +7,26 @@ import unittest
 
 
 TOOLS = Path(__file__).resolve().parents[1]
-profile_fingerprint = runpy.run_path(str(TOOLS / "profile-fingerprint.py"))["profile_fingerprint"]
+profiles = runpy.run_path(str(TOOLS / "profile-fingerprint.py"))
+profile_fingerprint = profiles["profile_fingerprint"]
+matching_builds = profiles["matching_builds"]
 
 
 class ProfileFingerprintTest(unittest.TestCase):
+    def test_reuse_requires_matching_resolved_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            a, b = Path(directory) / "ordinary", Path(directory) / "reference"
+            for name in ("config/sdkconfig.json", "compile_commands.json", "toolchain/cflags",
+                         "toolchain/cxxflags", "toolchain/ldflags"):
+                for root in (a, b):
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(str(root / "output"))
+            self.assertTrue(matching_builds(a, b))
+            (a / "toolchain/cxxflags").write_text("-DDEBUG")
+            self.assertFalse(matching_builds(a, b))
+            (a / "toolchain/cxxflags").unlink()
+            self.assertFalse(matching_builds(a, b))
+
     def test_dependency_changes_invalidate_both_profile_fingerprints(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)

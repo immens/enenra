@@ -116,35 +116,6 @@ static_assert(CONFIG_ENENRA_CAPACITY_SGP30_INPUTS == kInputDescriptors.size());
   };
 }
 
-[[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
-                                          const core::DiagnosticEventId id,
-                                          const core::OperationStatus status,
-                                          const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
-}
-
-[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
-                                                const core::DiagnosticEventId id,
-                                                const core::OperationError error,
-                                                const std::uint32_t event_detail = 0) noexcept {
-  return {
-      now_ms, id,
-      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
-      event_detail};
-}
-
-[[nodiscard]] core::OperationStatus decode_status(const sensirion::DecodeStatus status) noexcept {
-  switch (status) {
-    case sensirion::DecodeStatus::ok:
-      return core::OperationStatus::ok;
-    case sensirion::DecodeStatus::size_mismatch:
-      return core::OperationStatus::response_size_mismatch;
-    case sensirion::DecodeStatus::crc_mismatch:
-      return core::OperationStatus::checksum_mismatch;
-  }
-  return core::OperationStatus::malformed_response;
-}
-
 }  // namespace
 
 const core::DriverIdentity& Sgp30Driver::identity() const noexcept { return identity_; }
@@ -274,7 +245,7 @@ core::DriverOperationResult Sgp30Driver::start(const core::MonotonicTimeMs now_m
     phase_ = Phase::recovery_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(error_event(
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
         now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
     return result;
   }
@@ -321,8 +292,8 @@ core::DriverOperationResult Sgp30Driver::shutdown(const core::MonotonicTimeMs no
   next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::shutdown, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::shutdown, core::OperationStatus::ok)));
   return result;
 }
 
@@ -397,8 +368,9 @@ core::DriverOperationResult Sgp30Driver::service_recovery(
     std::array<std::uint16_t, 3> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return fail_recovery(
-          core::operation_error(decode_status(decode), core::OperationContext::recovery), now_ms);
+      return fail_recovery(core::operation_error(sensirion::operation_status(decode),
+                                                 core::OperationContext::recovery),
+                           now_ms);
     }
     if (core::ManufacturerSerial::from_numeric(serial_number(words)) !=
         identity_.manufacturer_serial) {
@@ -429,8 +401,9 @@ core::DriverOperationResult Sgp30Driver::service_recovery(
     std::array<std::uint16_t, 1> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return fail_recovery(
-          core::operation_error(decode_status(decode), core::OperationContext::recovery), now_ms);
+      return fail_recovery(core::operation_error(sensirion::operation_status(decode),
+                                                 core::OperationContext::recovery),
+                           now_ms);
     }
     if (!feature_set_matches(words[0])) {
       return fail_recovery(
@@ -457,8 +430,8 @@ core::DriverOperationResult Sgp30Driver::service_recovery(
     restart_initialization(now_ms);
     core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                        .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
+        now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
     return result;
   }
   return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
@@ -472,7 +445,7 @@ core::DriverOperationResult Sgp30Driver::accepted_measurement(
       measurement.equivalent_co2_ppm > 60'000U || measurement.total_voc_ppb > 60'000U) {
     return acquisition_error(core::operation_error(decode == sensirion::DecodeStatus::ok
                                                        ? core::OperationStatus::invalid_measurement
-                                                       : decode_status(decode),
+                                                       : sensirion::operation_status(decode),
                                                    core::OperationContext::measurement),
                              now_ms);
   }
@@ -500,8 +473,8 @@ core::DriverOperationResult Sgp30Driver::accepted_measurement(
                                                   measurement.equivalent_co2_ppm, now_ms, quality,
                                                   identity_.instance_id)));
   result.metrics = metrics_.values();
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   return result;
 }
 
@@ -510,8 +483,8 @@ core::DriverOperationResult Sgp30Driver::acquisition_error(
   const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   const std::uint32_t error_count = lifecycle_.diagnostics().consecutive_errors;
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(
-      error_event(now_ms, core::DiagnosticEventId::acquisition_error, error, error_count)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::acquisition_error, error, error_count)));
   if (recovery.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::normal_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -523,7 +496,7 @@ core::DriverOperationResult Sgp30Driver::acquisition_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   result.next_action_ms = next_action_ms_;
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
   return result;
 }
@@ -532,7 +505,7 @@ core::DriverOperationResult Sgp30Driver::fail_recovery(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective recovery = lifecycle_.recovery_failed(error, reprobe_mode_);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_failed, error, recovery.recovery_cycle)));
   if (recovery.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
@@ -540,7 +513,7 @@ core::DriverOperationResult Sgp30Driver::fail_recovery(
     result.next_action_ms = next_action_ms_;
     if (!reprobe_mode_) {
       static_cast<void>(result.events.push_back(
-          error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
+          core::diagnostic_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
     }
     return result;
   }
@@ -619,7 +592,7 @@ core::ProbeResult Sgp30Provider::step_probe(core::II2cBus& bus,
     std::array<std::uint16_t, 3> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, decode_status(decode));
+      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     const std::uint64_t serial = serial_number(words);
     if (serial == 0U) {
@@ -654,7 +627,7 @@ core::ProbeResult Sgp30Provider::step_probe(core::II2cBus& bus,
     std::array<std::uint16_t, 1> words{};
     const sensirion::DecodeStatus decode = sensirion::decode_words(frame, words);
     if (decode != sensirion::DecodeStatus::ok) {
-      return terminal(core::ProbeState::failed, decode_status(decode));
+      return terminal(core::ProbeState::failed, sensirion::operation_status(decode));
     }
     if (!feature_set_matches(words[0])) {
       return terminal(core::ProbeState::no_match, core::OperationStatus::no_match);

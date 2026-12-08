@@ -48,14 +48,6 @@ inline constexpr I2cEndpointProfile kVeml7700Endpoint{
 };
 #endif
 
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-inline constexpr I2cEndpointProfile kSsd1306Endpoint{
-    .address = 0x3C,
-    .scl_speed_hz = CONFIG_ENENRA_SYSTEM_I2C_CLOCK_HZ,
-    .transaction_timeout_ms = kDefaultTransactionTimeoutMs,
-};
-#endif
-
 #if CONFIG_ENENRA_DRIVER_SCD4X
 inline constexpr auto kScd4xProbeEndpoints =
     std::to_array<core::ProbeEndpoint>({{kSensorLogicalBusId, 0x62}});

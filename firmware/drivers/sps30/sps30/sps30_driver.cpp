@@ -98,30 +98,6 @@ static_assert(CONFIG_ENENRA_CAPACITY_SPS30_INPUTS == 0);
   };
 }
 
-[[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
-                                          const core::DiagnosticEventId id,
-                                          const core::OperationStatus status,
-                                          const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
-}
-
-[[nodiscard]] core::DiagnosticEvent diagnostic_event(const core::MonotonicTimeMs now_ms,
-                                                     const core::DiagnosticEventId id,
-                                                     const core::OperationStatus status,
-                                                     const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(status, core::event_context(id), detail), 0};
-}
-
-[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
-                                                const core::DiagnosticEventId id,
-                                                const core::OperationError error,
-                                                const std::uint32_t event_detail = 0) noexcept {
-  return {
-      now_ms, id,
-      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
-      event_detail};
-}
-
 [[nodiscard]] core::OperationStatus validation_status(
     const sps30::MeasurementValidationStatus status) noexcept {
   switch (status) {
@@ -208,7 +184,7 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
     phase_ = Phase::recovery_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(error_event(
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
         now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
     return result;
   }
@@ -336,8 +312,8 @@ core::DriverOperationResult Sps30Driver::shutdown(const core::MonotonicTimeMs no
   phase_ = Phase::inactive;
   next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
   core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
-  static_cast<void>(
-      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::shutdown, error)));
+  static_cast<void>(result.events.push_back(
+      core::diagnostic_event(now_ms, core::DiagnosticEventId::shutdown, error)));
   return result;
 }
 
@@ -411,7 +387,7 @@ core::DriverOperationResult Sps30Driver::fail_maintenance_and_recover(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
   return result;
 }
@@ -500,7 +476,7 @@ core::DriverOperationResult Sps30Driver::begin_device_status_read(
                                      .next_action_ms = next_action_ms_};
   if (recovery || !device_status_read_failed_) {
     static_cast<void>(result.events.push_back(
-        error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
   }
   device_status_read_failed_ = true;
   return result;
@@ -533,8 +509,8 @@ core::DriverOperationResult Sps30Driver::complete_device_status_read(
                                      .next_action_ms = next_action_ms_};
   if (error.status != core::OperationStatus::ok) {
     if (recovery || !device_status_read_failed_) {
-      static_cast<void>(result.events.push_back(
-          error_event(now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
+      static_cast<void>(result.events.push_back(core::diagnostic_event(
+          now_ms, core::DiagnosticEventId::device_status_read_failed, error)));
     }
     device_status_read_failed_ = true;
     return result;
@@ -545,9 +521,10 @@ core::DriverOperationResult Sps30Driver::complete_device_status_read(
     reported_device_fault_mask_ = 0U;
   } else if (device_status_.fault_mask != reported_device_fault_mask_) {
     reported_device_fault_mask_ = device_status_.fault_mask;
-    static_cast<void>(
-        result.events.push_back(diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
-                                                 core::OperationStatus::device_fault, raw_status)));
+    static_cast<void>(result.events.push_back(
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
+                               core::OperationError{.status = core::OperationStatus::device_fault,
+                                                    .detail = raw_status})));
   }
   return result;
 }
@@ -653,8 +630,8 @@ core::DriverOperationResult Sps30Driver::service_recovery(
         core::monotonic_deadline_after(measurement_started_ms_, kMeasurementIntervalMs);
     core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                        .next_action_ms = next_action_ms_};
-    static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
+        now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
     return result;
   }
   return {.status = core::OperationStatus::invalid_state, .next_action_ms = next_action_ms_};
@@ -708,19 +685,19 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_,
                                      .metrics = metrics_.values()};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   if (accuracy_mask != 0U && accuracy_mask != accuracy_not_guaranteed_mask_) {
     std::size_t first_index{};
     while ((accuracy_mask & (1U << first_index)) == 0U) {
       ++first_index;
     }
     static_cast<void>(result.events.push_back(
-        error_event(now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
-                    core::operation_error(core::OperationStatus::accuracy_not_guaranteed,
-                                          core::OperationContext::measurement,
-                                          static_cast<std::uint32_t>(first_index)),
-                    std::bit_cast<std::uint32_t>(measurement.values[first_index]))));
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
+                               core::operation_error(core::OperationStatus::accuracy_not_guaranteed,
+                                                     core::OperationContext::measurement,
+                                                     static_cast<std::uint32_t>(first_index)),
+                               std::bit_cast<std::uint32_t>(measurement.values[first_index]))));
   }
   accuracy_not_guaranteed_mask_ = accuracy_mask;
   return result;
@@ -731,7 +708,8 @@ core::DriverOperationResult Sps30Driver::acquisition_error(
     const core::DiagnosticEventId event_id, const std::uint32_t event_detail) noexcept {
   const core::RecoveryDirective recovery = lifecycle_.acquisition_failed(error, now_ms);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(error_event(now_ms, event_id, error, event_detail)));
+  static_cast<void>(
+      result.events.push_back(core::diagnostic_event(now_ms, event_id, error, event_detail)));
   if (recovery.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::normal_poll;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -749,7 +727,7 @@ core::DriverOperationResult Sps30Driver::acquisition_error(
   phase_ = Phase::recovery_wait;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
   result.next_action_ms = next_action_ms_;
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_started, error, recovery.recovery_cycle)));
   return result;
 }
@@ -758,14 +736,14 @@ core::DriverOperationResult Sps30Driver::fail_recovery(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective recovery = lifecycle_.recovery_failed(error, reprobe_mode_);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_failed, error, recovery.recovery_cycle)));
   if (recovery.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, recovery.delay_ms);
     result.next_action_ms = next_action_ms_;
     static_cast<void>(result.events.push_back(
-        error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
     return result;
   }
   reprobe_mode_ = false;

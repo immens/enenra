@@ -12,6 +12,7 @@
 #include "enenra/core/sensor_registry.h"
 #include "enenra/sensors/scd4x_registration.h"
 #include "enenra/sensors/scd_calibration.h"
+#include "enenra/sensors/scd_pressure.h"
 #include "scd4x_protocol.h"
 
 namespace enenra::sensors {
@@ -75,7 +76,6 @@ class Scd4xDriver final : public core::ISensorDriver {
       std::span<const std::uint8_t> frame, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
   [[nodiscard]] core::IoResult write_ambient_pressure(std::uint16_t pressure_hpa) noexcept;
-  [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
   static constexpr ScdCalibrationProfile kCalibrationProfile{
       .get_asc = 0x2313,
@@ -103,9 +103,7 @@ class Scd4xDriver final : public core::ISensorDriver {
   core::MonotonicTimeMs warmup_started_ms_{};
   bool has_warmup_start_{};
   bool reprobe_mode_{};
-  std::uint16_t applied_pressure_hpa_{};
-  bool has_applied_pressure_{};
-  core::DriverInputDiagnostic pressure_input_{};
+  ScdPressureInput pressure_input_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };
 

@@ -65,15 +65,12 @@ Leaving a command's view cancels browser observation. An admitted command remain
 | Route | State | Source and purpose |
 |---|---|---|
 | `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Echo its opaque boot-scoped entity tag in `If-None-Match`. |
-| `GET /api/diagnostics/assessment` | Implemented | Public secret-free Room-condition domain results from the latest complete `StationModel` (`DIAG-021`). Uses `Cache-Control: no-store` and no entity tag. |
 | `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Echo the opaque quoted entity tag in `If-None-Match`. It validates the boot, history revision, projection and clock anchor, including the zone. The body is streamed and represents gaps as JSON `null`. |
 | `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
 | `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
 | `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
 | `GET /api/diagnostics/overview` | Implemented | Public secret-free composite of assessment, sensor devices, maintenance, network, MQTT, light and time. Independently unavailable sections are JSON `null`. It uses `Cache-Control: no-store`. |
 | `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
-| `GET /api/diagnostics/light` | Implemented | Public bounded VEML7700 local-system state, identity, retained raw/lux sample and age, saturation, current error, and boot-lifetime failure evidence. It uses `Cache-Control: no-store`, has no entity tag, and is separate from environmental inventory and metrics. |
-| `GET /api/diagnostics/mqtt` | Implemented | Public bounded MQTT publisher state, current session usability, last error/publication, and lifetime connection/failure counters. It uses `Cache-Control: no-store`, has no entity tag, and contains no broker address, username, password, or topic identity. |
 | `GET /api/diagnostics/network` | Implemented | Public bounded station/captive state, accepted non-secret network name, usable IPv4 context, public device naming, reconnect/failure evidence, and dropped platform-event count. It uses `Cache-Control: no-store`, has no entity tag, and contains no passphrase, verifier, BSSID, or raw driver structure. |
 | `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
 | `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
@@ -91,6 +88,10 @@ The exact inventory, diagnostic, and maintenance subroutes are fixed with their 
 because the owning service contracts, not the Web client, define their operations.
 
 ### Diagnostics overview
+
+Under `DEC-219`, replace standalone reads of `/api/diagnostics/assessment`, `/api/diagnostics/mqtt`
+and `/api/diagnostics/light` with the corresponding fields of `GET /api/diagnostics/overview`.
+Check each field for `null` before use.
 
 The overview embeds the existing read-only JSON shapes as `assessment`, `devices`, `maintenance`, `network`,
 `mqtt`, `light`, and `time`. `station_copied_ms` and `runtime_copied_ms` identify when the two source
@@ -251,7 +252,7 @@ first-data read does not refetch already populated series or postpone their exis
 
 ### Room-condition assessment diagnostics
 
-`GET /api/diagnostics/assessment` returns `state`, `evaluated_ms` and `domains`.
+The overview field `assessment` contains `state`, `evaluated_ms` and `domains`.
 Before station publication, `state` is `starting` and the other fields are `null`.
 When `ready`, `evaluated_ms` is the evaluator's monotonic timestamp and `domains` contains
 exactly `co2`, `particulate`, `voc`, `nox`, `formaldehyde` and `comfort`. Each domain has
@@ -344,8 +345,9 @@ compatible factory action to enable both. It is not a recommendation-only mute. 
 once and validates the complete object under `AQI-019`; persisted codec bytes are not a Web contract.
 
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
-an explicit local disclosure toggle. Eligible descriptors form one browser-side preferences draft;
-network credential, IP/time, and MQTT forms remain separately explained transactions over the same active
+an explicit local disclosure toggle. Within one revision, toggling Expert preserves unsaved preference
+values, including coordinates, and clears the password confirmation. Hidden preference fields stay
+out of the submission. A new revision replaces the draft. Network and MQTT use separate forms over the same active
 revision and do not turn the generic descriptor list into a second settings owner. MQTT settings are one
 atomic draft for enabled, broker host/port, optional username, write-only password, and expert cadence.
 An empty password draft preserves the stored secret; an explicit clear operation writes an empty secret.
@@ -418,7 +420,7 @@ The top-level members are:
 | `resources.mqtt_worker` | Same stack/placement contract for the static MQTT owner worker; distinct from the SDK MQTT protocol task. |
 | `resources.station_loop` | `available:false` until the first completed 30-second window; otherwise window duration, cycle count, total/maximum serialized pass wall time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water evidence captured when the window closed. It is explicitly not CPU utilization. |
 | `resources.station_loop.task_execution` | Same execution fields for the station task, captured only when the completed window closed; omitted before the first window. Effective priority can transiently include kernel priority inheritance, so it is not a declaration of configured base priority. The accepted base layout is `DEC-175`. |
-| `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, temporary SSD1306, and protected project storage. |
+| `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, and protected project storage. |
 
 The browser reads this route when Detailed diagnostics opens and when the user selects Reload details. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
@@ -426,7 +428,7 @@ Status and Diagnostics without forcing mutable resource data into the cacheable 
 
 ## Implemented ambient-light diagnostics representation
 
-`GET /api/diagnostics/light` is a public, no-store, bounded local-system observation (`LIGHT-004`/`005`).
+The overview field `light` is a public, no-store, bounded local-system observation (`LIGHT-004`/`005`).
 It returns `model`, `state` (`disabled|initializing|operational|unavailable`), `identified`, numeric
 `device_id`, and `current`. Nullable `sample` contains fractional `lux`, 16-bit `raw`, `saturated`, and
 monotonic `age_ms`. Saturation is a lower-bound caveat, not failed acquisition. A retained sample is not
@@ -439,7 +441,7 @@ history, control, or persistence is exposed.
 
 ## Implemented MQTT diagnostics representation
 
-`GET /api/diagnostics/mqtt` returns the runtime-enabled flag, publisher `state`, `session_usable`, typed
+The overview field `mqtt` contains the runtime-enabled flag, publisher `state`, `session_usable`, typed
 `last_error`, nullable last-publication generation/time/age, and lifetime connection, disconnection, and
 publication-failure counters. A disconnection is counted once when an established usable session becomes
 unusable, whether ESP-IDF reports `ERROR`, `DISCONNECTED`, or both for the same loss. Publisher state is
@@ -914,6 +916,10 @@ operation projection:
 }
 ```
 
+Device, MQTT, weather and evaluator forms keep the result across their own configuration refresh.
+Editing the form or loading an unrelated revision clears it. A revision conflict requests a fresh
+configuration and retains the conflict message for the reported revision.
+
 `state` is `idle`, `queued`, `succeeded`, or `failed`. Terminal `status` is `applied`,
 `revision_conflict`, `invalid_update`, `apply_failed`, `persistence_failed_rolled_back`,
 `persistence_outcome_unknown`, or
@@ -1165,9 +1171,6 @@ API value, measurement value, unit conversion, or assessment rule.
 
 `./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
 directories, and requires byte-identical distribution and embedded output. It is part of the full
-repository gate. The current generated payload is three gzip assets; its exact size is recorded by the
-current full gate. The enabled
-target keeps its adapter state below the compile-time 32 KiB bound plus the separately bounded history
-service; ESP-IDF owns the HTTP task/socket internals with a configured 6,144-byte stack, six sockets, and
-27 registered routes. Runtime HTTP heap and concurrent browser behavior still require final connected-hardware
-evidence; build-size numbers remain validation evidence rather than an API guarantee.
+repository gate. The check reports the combined embedded size of HTML, CSS, JavaScript and icons.
+The [engineering baseline](ENGINEERING_BASELINE.md) records server limits. Final hardware verification
+still needs concurrent browser and runtime heap evidence.

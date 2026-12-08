@@ -54,9 +54,6 @@
 #if CONFIG_ENENRA_DRIVER_VEML7700
 #include "enenra/peripherals/veml7700.h"
 #endif
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-#include "platform/ssd1306_u8g2.h"
-#endif
 #include "station/source_preferences.h"
 #include "station/station_events.h"
 #include "station/station_maintenance.h"
@@ -209,7 +206,7 @@ constexpr bool kStationDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags
 constexpr bool kDriverInputDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kDriverInputLogTag);
 constexpr bool kNetworkDebugEnabled = diagnostic_tag_selected(kDiagnosticLogTags, kNetworkLogTag);
-constexpr std::array<const char*, 10> kProjectDiagnosticTags{{
+constexpr std::array<const char*, 9> kProjectDiagnosticTags{{
     kStationLogTag,
     kAggregatorLogTag,
     kEvaluatorLogTag,
@@ -218,7 +215,6 @@ constexpr std::array<const char*, 10> kProjectDiagnosticTags{{
     kNetworkLogTag,
     "web_status",
     "rgb",
-    "ssd1306",
     "display",
 }};
 
@@ -564,53 +560,9 @@ void log_device_metric(const core::DriverIdentity& identity, const core::Metric&
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void log_debug_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
-                                const CycleId cycle_id) noexcept {
-#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
-  if constexpr (!kAggregatorDebugEnabled) {
-    static_cast<void>(metric);
-    static_cast<void>(now_ms);
-    static_cast<void>(cycle_id);
-    return;
-  }
-  const core::CapabilityDescriptor& descriptor = core::capability_descriptor(metric.capability);
-  const std::string_view capability = descriptor.stable_id;
-  const std::string_view unit = core::to_string(descriptor.unit);
-  const std::string_view quality = core::to_string(metric.quality);
-  const std::string_view reason = core::to_string(metric.reason);
-  if (!metric.has_value) {
-    ESP_LOGD(kAggregatorLogTag,
-             ENENRA_CYCLE_LOG_PREFIX
-             "event=aggregator.current.metric capability=%.*s value=none unit=%.*s quality=%.*s "
-             "reason=%.*s source=none",
-             cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()),
-             capability.data(), static_cast<int>(unit.size()), unit.data(),
-             static_cast<int>(quality.size()), quality.data(), static_cast<int>(reason.size()),
-             reason.data());
-    return;
-  }
-  ESP_LOGD(
-      kAggregatorLogTag,
-      ENENRA_CYCLE_LOG_PREFIX
-      "event=aggregator.current.metric capability=%.*s value=%.3f unit=%.*s quality=%.*s "
-      "reason=%.*s sample_ms=%" PRIu64 " age_ms=%" PRIu64 " source=0x%012" PRIX64 " producer=%.*s",
-      cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()), capability.data(),
-      numeric_metric_value(metric), static_cast<int>(unit.size()), unit.data(),
-      static_cast<int>(quality.size()), quality.data(), static_cast<int>(reason.size()),
-      reason.data(), metric.timestamp_ms, metric_age_ms(metric, now_ms),
-      metric.provenance.source_instance_id, static_cast<int>(metric.provenance.producer_id.size()),
-      metric.provenance.producer_id.data());
-#else
-  static_cast<void>(metric);
-  static_cast<void>(now_ms);
-  static_cast<void>(cycle_id);
-#endif
-}
-
-// ESP-IDF logging macros expand to nested control flow that inflates this metric.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
-                          const CycleId cycle_id) noexcept {
+                          const CycleId cycle_id,
+                          const char* event = "aggregator.current.metric") noexcept {
 #ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kAggregatorDebugEnabled) {
     static_cast<void>(metric);
@@ -626,9 +578,9 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
   if (!metric.has_value) {
     ESP_LOGD(kAggregatorLogTag,
              ENENRA_CYCLE_LOG_PREFIX
-             "event=aggregator.snapshot.metric capability=%.*s value=none unit=%.*s quality=%.*s "
+             "event=%s capability=%.*s value=none unit=%.*s quality=%.*s "
              "reason=%.*s source=none",
-             cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()),
+             cycle_id.value, kPhaseCanonical, event, static_cast<int>(capability.size()),
              capability.data(), static_cast<int>(unit.size()), unit.data(),
              static_cast<int>(quality.size()), quality.data(), static_cast<int>(reason.size()),
              reason.data());
@@ -637,15 +589,16 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
   ESP_LOGD(
       kAggregatorLogTag,
       ENENRA_CYCLE_LOG_PREFIX
-      "event=aggregator.snapshot.metric capability=%.*s value=%.3f unit=%.*s quality=%.*s "
+      "event=%s capability=%.*s value=%.3f unit=%.*s quality=%.*s "
       "reason=%.*s sample_ms=%" PRIu64 " age_ms=%" PRIu64 " source=0x%012" PRIX64 " producer=%.*s",
-      cycle_id.value, kPhaseCanonical, static_cast<int>(capability.size()), capability.data(),
-      numeric_metric_value(metric), static_cast<int>(unit.size()), unit.data(),
+      cycle_id.value, kPhaseCanonical, event, static_cast<int>(capability.size()),
+      capability.data(), numeric_metric_value(metric), static_cast<int>(unit.size()), unit.data(),
       static_cast<int>(quality.size()), quality.data(), static_cast<int>(reason.size()),
       reason.data(), metric.timestamp_ms, metric_age_ms(metric, now_ms),
       metric.provenance.source_instance_id, static_cast<int>(metric.provenance.producer_id.size()),
       metric.provenance.producer_id.data());
 #else
+  static_cast<void>(event);
   static_cast<void>(metric);
   static_cast<void>(now_ms);
   static_cast<void>(cycle_id);
@@ -995,9 +948,6 @@ struct StationRuntime {
   EspI2cEndpoint light_endpoint{};
   peripherals::Veml7700 light{};
 #endif
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  Ssd1306U8g2Output ssd1306_output{};
-#endif
   core::ProviderProbeResult probe{};
   std::array<DriverSlot, core::kSensorDriverCapacity> drivers{};
   core::BoundedVector<core::ISensorDriver*, core::kSensorDriverCapacity> discovered_drivers{};
@@ -1208,15 +1158,9 @@ void service_inventory_control_request(StationRuntime& runtime,
   }
 }
 
-void publish_network_bootstrap(StationRuntime& runtime,
-                               const core::MonotonicTimeMs now_ms) noexcept {
+void publish_network_bootstrap(StationRuntime& runtime) noexcept {
   const auto bootstrap = runtime.network_runtime.bootstrap_presentation();
   runtime.display.publish_bootstrap(bootstrap, runtime.network_platform.captive_address());
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  runtime.ssd1306_output.publish_bootstrap(&bootstrap, now_ms);
-#else
-  static_cast<void>(now_ms);
-#endif
 }
 
 // The two event inputs remain one ordered arbitration step; ESP-IDF logging macros inflate the
@@ -1416,7 +1360,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   runtime.network_next_service_ms =
       std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
                runtime.network_runtime.snapshot().next_action_ms);
-  publish_network_bootstrap(runtime, now_ms);
+  publish_network_bootstrap(runtime);
   if (setup != presentation::WifiSetupResult::none) {
     runtime.display.finish_wifi_setup(setup);
   }
@@ -1574,16 +1518,10 @@ void wait_until_startup_deadline(StationRuntime& runtime,
       next_action_ms = std::min(next_action_ms, runtime.network_next_service_ms);
     }
     next_action_ms = std::min(next_action_ms, runtime.rgb_output.next_action_ms());
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-    next_action_ms = std::min(next_action_ms, runtime.ssd1306_output.next_action_ms());
-#endif
     wait_until(next_action_ms);
     service_configuration_mutation(runtime);
     service_network(runtime, monotonic_ms());
     runtime.rgb_output.service(monotonic_ms());
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-    runtime.ssd1306_output.service(monotonic_ms());
-#endif
   }
 }
 
@@ -1750,9 +1688,6 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
   runtime.rgb_output.publish(nullptr, now_ms);
   runtime.display.publish(nullptr, now_ms, nullptr);
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  runtime.ssd1306_output.publish(nullptr, now_ms);
-#endif
 }
 
 void log_system_control_snapshot(const core::SystemControl& control) noexcept {
@@ -1941,10 +1876,6 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
     static_cast<void>(
         runtime.system_bus.add_endpoint(profile::kVeml7700Endpoint, runtime.light_endpoint));
 #endif
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-    static_cast<void>(runtime.ssd1306_output.initialize(runtime.system_bus,
-                                                        profile::kSsd1306Endpoint, monotonic_ms()));
-#endif
   } else {
     ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
              profile::kSystemI2cBusHardware.controller);
@@ -1995,9 +1926,6 @@ void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs 
   deadline = std::min(deadline, runtime.light.next_action_ms());
 #endif
   deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
-#endif
   if (runtime.network_started) {
     deadline = std::min(deadline, runtime.network_next_service_ms);
   }
@@ -2095,7 +2023,7 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
              health.device_status.raw_status, health.device_status.fault_mask);
   }
   for (const core::Metric& metric : snapshot.canonical_metrics.values()) {
-    log_canonical_metric(metric, snapshot.created_at_ms, cycle_id);
+    log_canonical_metric(metric, snapshot.created_at_ms, cycle_id, "aggregator.snapshot.metric");
   }
   log_attention_snapshot(snapshot.attention, cycle_id);
 #else
@@ -2803,14 +2731,6 @@ void run_sensor_station() noexcept {
            profile::kSensorI2cBusHardware.controller, profile::kSensorI2cBusHardware.sda_gpio,
            profile::kSensorI2cBusHardware.scl_gpio, CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
            profile::kSensorI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  ESP_LOGI(kStationLogTag,
-           "event=i2c.bus_profile role=local_system controller=%d SDA=GPIO%d SCL=GPIO%d "
-           "clock=%dHz internal_pullups=%s",
-           profile::kSystemI2cBusHardware.controller, profile::kSystemI2cBusHardware.sda_gpio,
-           profile::kSystemI2cBusHardware.scl_gpio, CONFIG_ENENRA_SYSTEM_I2C_CLOCK_HZ,
-           profile::kSystemI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
-#endif
 #if CONFIG_ENENRA_DRIVER_SCD30
   ESP_LOGI(kStationLogTag,
            "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32
@@ -2841,9 +2761,6 @@ void run_sensor_station() noexcept {
       deadline = std::min(deadline, runtime.light.next_action_ms());
 #endif
       deadline = std::min(deadline, runtime.rgb_output.next_action_ms());
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-      deadline = std::min(deadline, runtime.ssd1306_output.next_action_ms());
-#endif
       wait_until(deadline);
       const core::MonotonicTimeMs service_ms = monotonic_ms();
       if (runtime.display.take_storage_retry()) {
@@ -2858,9 +2775,6 @@ void run_sensor_station() noexcept {
       publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
       runtime.rgb_output.service(service_ms);
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-      runtime.ssd1306_output.service(service_ms);
-#endif
     }
     return;
   }
@@ -2880,9 +2794,6 @@ void run_sensor_station() noexcept {
                                      runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
     runtime.rgb_output.service(now_ms);
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-    runtime.ssd1306_output.service(now_ms);
-#endif
     if (!service_system_control(runtime, now_ms)) {
       continue;
     }
@@ -2898,9 +2809,6 @@ void run_sensor_station() noexcept {
       web::publish_status(nullptr);
       runtime.rgb_output.publish(nullptr, now_ms);
       runtime.display.publish(nullptr, now_ms, nullptr);
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-      runtime.ssd1306_output.publish(nullptr, now_ms);
-#endif
       ESP_LOGE(kEvaluatorLogTag,
                ENENRA_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
                runtime.cycle_id.value, kPhaseEvaluation, static_cast<unsigned>(pipeline_status));
@@ -2944,22 +2852,19 @@ void run_sensor_station() noexcept {
     web::publish_status(runtime.station_model.current());
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
     runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-    runtime.ssd1306_output.publish(runtime.station_model.current(), now_ms);
-#endif
 
     if (accepted_measurement) {
-      log_debug_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.tvoc.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.voc_index.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.nox_index.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.equivalent_co2.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.temperature.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.humidity.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.pressure.metric, now_ms, runtime.cycle_id);
-      log_debug_canonical_metric(runtime.formaldehyde.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.tvoc.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.voc_index.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.nox_index.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.equivalent_co2.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.temperature.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.humidity.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.pressure.metric, now_ms, runtime.cycle_id);
+      log_canonical_metric(runtime.formaldehyde.metric, now_ms, runtime.cycle_id);
       for (const core::CanonicalResult& particulate : runtime.particulate) {
-        log_debug_canonical_metric(particulate.metric, now_ms, runtime.cycle_id);
+        log_canonical_metric(particulate.metric, now_ms, runtime.cycle_id);
       }
     }
 

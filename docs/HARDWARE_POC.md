@@ -17,7 +17,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Framework | Native ESP-IDF pinned in the firmware manifest (`DEC-217`) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
-| Current presentation | On-board RGB and verified Waveshare 29318 LCD/touch/card hardware; portrait LVGL main summary implemented, later pages pending; the connected SSD1306-compatible OLED is an explicit default-disabled development adapter |
+| Current presentation | On-board RGB and Waveshare 29318 LCD with touch. Physical acceptance remains open under `TEST-026`. |
 
 The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
@@ -46,7 +46,7 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with display touch and positively identified VEML7700; the connected temporary SSD1306 is ordinary-profile-disabled, and RTC remains pending physical acceptance |
+| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with display touch and positively identified VEML7700. RTC remains pending physical acceptance |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
 local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
@@ -79,20 +79,16 @@ pull-up/capacitance profile support that rate.
 
 | Function | AI-S3 contact marking | Firmware GPIO / setting | Current use |
 |---|---|---|---|
-| I2C1 SDA | `15` | GPIO15 | Active temporary-OLED/local-system SDA |
-| I2C1 SCL | `7` | GPIO7 | Active temporary-OLED/local-system SCL |
+| I2C1 SDA | `15` | GPIO15 | Active local-system SDA |
+| I2C1 SCL | `7` | GPIO7 | Active local-system SCL |
 | Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
 | Ground | `G` / `GND` | Common ground | Required |
-| Temporary OLED endpoint | N/A | Address `0x3C`, 400 kHz | Default-disabled; active only with explicit `CONFIG_ENENRA_OUTPUT_SSD1306`; module marking `0x78` is the 8-bit write address |
 | VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback, and current ALS acquisition verified on 2026-09-03; no automatic-brightness policy |
 | DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
-GPIO15/GPIO7 are the accepted local-system pin assignment. The firmware instantiates I2C1 only when an
-enabled local-system peripheral uses it; the current temporary OLED owns that runtime use independently
-from the pending RTC. The delivered RTC must still pass the electrical, backup-cell, retention, and
-fault-isolation checks in `Q-HW-014`/`TEST-027` before its 100 kHz endpoint is added. A selected compatible
-touch controller may later share this physical bus with its own endpoint speed up to 400 kHz after the
-complete populated bus passes that rate. The Waveshare 29318 example's GPIO6 backlight mapping cannot be
+I2C1 serves touch and the enabled local-system light sensor. The delivered RTC must pass the electrical,
+backup-cell, retention and fault-isolation checks in `Q-HW-014`/`TEST-027` before its 100 kHz endpoint
+is added. Validate speeds on the populated bus. The Waveshare 29318 example's GPIO6 backlight mapping cannot be
 used because GPIO6 is already the environmental-sensor SCL.
 
 Any later ambient-light sensor also belongs on this local-system bus. It is a board/system peripheral for
@@ -170,8 +166,7 @@ the LCD transform and applying `screen_x=controller_y`, `screen_y=319-controller
 The controller/component can return two contact records, but this bring-up consumes a primary pointer only;
 two-finger gestures are neither implemented nor claimed by this evidence. A bounded read-only SDSPI attempt
 with no card installed timed out during card initialization, reported the explicit optional-card state, removed
-the temporary SD device from the shared bus, and left LCD and touch ready. Positive sector-read evidence remains
-pending a card; the probe never formats media or writes a sector.
+the temporary SD device from the shared bus, and left LCD and touch ready.
 
 The subsequent card check exposed two distinct outcomes on the same wiring. One legacy card never completed
 low-level `ACMD41`, heated, visibly disturbed the display supply, and was removed from service. A second known-good
@@ -181,6 +176,12 @@ than a software retry: the final carrier shall current-limit and isolate the sel
 this module does not expose the card rail separately, losing the whole display module during such a fault is the
 accepted containment boundary; exact protection sizing remains `Q-HW-015` and must use healthy-load measurements.
 
+Under `DEC-219`, cold-start the ordinary image once with the slot empty and once with a known-good
+card installed before power-up. Verify the panel, touch and commissioning view. The SDK requires
+SD SPI initialization before other bus traffic (ESP-IDF `docs/en/api-reference/peripherals/sdspi_share.rst`).
+For a separate read-only media check, build with `./tools/idf-debug.sh display build` and check
+`event=display.micro_sd_read stage=read status=ESP_OK` on a healthy card. Ordinary startup skips this sector read. Keep the
+power-isolation test separate and leave the failed card out of service.
 The first LVGL build rendered the shared test screen correctly and accepted touch input
 on the physical panel. A temporary direct-panel uniformity check showed one fixed lighter vertical band on the dark
 Enenra background and a middle gray fill, while saturated red, green, blue, and white fills did not visibly expose it.
@@ -541,8 +542,7 @@ LCD, touch, and read-only microSD bring-up. It is a standalone peripheral and do
 the ESP32-S3 remains the controller. The maintained product orientation is portrait 320 by 480. LVGL 9, official
 `esp_lvgl_port`, and an exact-resolution SDL simulator are selected under `DEC-184`. The current fixed-screen
 Status, System, Network and Devices UI is implemented. Full physical `TEST-026` acceptance remains pending.
-The connected 128x64 monochrome OLED stays a temporary fixed-summary development output. The module's
-official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
+The module's official [hardware wiki](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD) and ESP32-S3 example
 place touch SDA on GPIO15
 and SCL on GPIO7, which motivates the compatible local-system bus profile. The example's GPIO6 backlight
 assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the bench/selected display profile
@@ -553,9 +553,8 @@ current model remain independent of either display.
 
 The final local PoC targets the ordered DS3231-family mini-module at address `0x68` on I2C1 SDA GPIO15/SCL
 GPIO7. Power is 3.3 V, the RTC endpoint is 100 kHz, and GND/SDA/SCL/VCC are the only required module pins;
-the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output. I2C1 may already be
-instantiated by the temporary OLED, but the RTC endpoint is not added and the module is not accepted until
-the actual delivered board passes the checks below.
+the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output.
+Add the RTC endpoint and accept the module only after the delivered board passes the checks below.
 
 The RTC stores UTC. These hardware-specific rules belong to the concrete DS3231 system-peripheral driver,
 not the common wall-clock service. A coherent DS3231 calendar read is structurally valid only when every

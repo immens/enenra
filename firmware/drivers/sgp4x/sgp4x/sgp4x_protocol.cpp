@@ -5,22 +5,6 @@
 #include "enenra/sensors/sensirion_i2c.h"
 
 namespace enenra::sensors::sgp4x {
-namespace {
-
-core::OperationStatus decode_status(const sensirion::DecodeStatus status) noexcept {
-  switch (status) {
-    case sensirion::DecodeStatus::ok:
-      return core::OperationStatus::ok;
-    case sensirion::DecodeStatus::size_mismatch:
-      return core::OperationStatus::response_size_mismatch;
-    case sensirion::DecodeStatus::crc_mismatch:
-      return core::OperationStatus::checksum_mismatch;
-  }
-  return core::OperationStatus::malformed_response;
-}
-
-}  // namespace
-
 bool encode_compensation(const float temperature_celsius, const float relative_humidity_percent,
                          Compensation& output) noexcept {
   if (!std::isfinite(temperature_celsius) || !std::isfinite(relative_humidity_percent) ||
@@ -48,14 +32,15 @@ std::array<std::uint8_t, 8> measurement_command(const std::uint16_t command,
 
 core::OperationStatus validate_model_response(const std::span<const std::uint8_t> frame) noexcept {
   std::array<std::uint16_t, 1> words{};
-  return decode_status(sensirion::decode_words(frame, words));
+  return sensirion::operation_status(sensirion::decode_words(frame, words));
 }
 
 core::OperationStatus decode_signals(const std::span<const std::uint8_t> frame, const Model model,
                                      RawSignals& output) noexcept {
   std::array<std::uint16_t, 2> words{};
   const auto count = model == Model::sgp41 ? 2U : 1U;
-  const auto status = decode_status(sensirion::decode_words(frame, std::span(words).first(count)));
+  const auto status =
+      sensirion::operation_status(sensirion::decode_words(frame, std::span(words).first(count)));
   if (status != core::OperationStatus::ok) {
     return status;
   }
@@ -72,7 +57,7 @@ core::OperationStatus decode_signals(const std::span<const std::uint8_t> frame, 
 core::OperationStatus decode_serial(const std::span<const std::uint8_t> frame,
                                     std::uint64_t& serial) noexcept {
   std::array<std::uint16_t, 3> words{};
-  const auto status = decode_status(sensirion::decode_words(frame, words));
+  const auto status = sensirion::operation_status(sensirion::decode_words(frame, words));
   if (status != core::OperationStatus::ok) {
     return status;
   }

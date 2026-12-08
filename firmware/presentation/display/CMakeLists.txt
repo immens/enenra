@@ -23,17 +23,4 @@ target_include_directories(${COMPONENT_LIB} PRIVATE "${token_output}/include")
 include("${CMAKE_CURRENT_LIST_DIR}/../icons/icons.cmake")
 enenra_add_icons(${COMPONENT_LIB})
 
-set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
-set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
-set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)
-
-target_compile_options(${COMPONENT_LIB} PRIVATE
-    $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20>
-    -Wall
-    -Wextra
-    -Werror
-    -Wvla
-    -Wframe-larger-than=1024
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
-)
+enenra_configure_component(${COMPONENT_LIB})

@@ -37,9 +37,8 @@ and unsettled display preferences.
 mutability, sensitivity, restart requirement и ordinary/expert disclosure? Один presentation-independent
 registry редактируется через LAN/captive Web; локальный дисплей читает применимые значения, а inventory остаётся отдельным persistent
 system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT,
-timezone/time и display. Одна active evaluator-profile generation, её bounds, cross-field validation и
-live/reset semantics закрыты в `DEC-156`. Build-time source
-source preference, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
+timezone/time и display. Профиль оценки описан в `DEC-156` с изменениями по `DEC-219`.
+Build-time source preference, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
 настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
 `off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
 defaults. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation

@@ -38,22 +38,6 @@ menu "Indoor environment station"
             pull-up ownership is baselined. This does not replace validation of
             effective external pull-ups for the final populated bus.
 
-    config ENENRA_OUTPUT_SSD1306
-        bool "Enable the temporary SSD1306 128x64 summary output"
-        default n
-        help
-            Compile the fixed close-range StationModel summary and U8g2
-            renderer for the temporary four-pin SSD1306-compatible OLED.
-            This output is independent of the primary display selection.
-
-    config ENENRA_SSD1306_CONTRAST
-        int "SSD1306 contrast"
-        range 1 255
-        default 128
-        depends on ENENRA_OUTPUT_SSD1306
-        help
-            Fixed open-bench contrast for the temporary always-on OLED.
-
     config ENENRA_SYSTEM_I2C_SDA_GPIO
         int "Local-system I2C SDA GPIO"
         range 0 48
@@ -67,15 +51,6 @@ menu "Indoor environment station"
         default 7
         help
             AI-S3 contact marking reserved for controller-1 local-system SCL.
-
-    config ENENRA_SYSTEM_I2C_CLOCK_HZ
-        int "Temporary OLED I2C clock in Hz"
-        range 10000 400000
-        default 400000
-        depends on ENENRA_OUTPUT_SSD1306
-        help
-            Endpoint clock for the temporary SSD1306 output. Future local-system
-            endpoints retain their own device-specific clock profiles.
 
     config ENENRA_SYSTEM_I2C_INTERNAL_PULLUPS
         bool "Enable ESP32 internal local-system I2C pull-ups"

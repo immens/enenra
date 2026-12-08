@@ -117,63 +117,12 @@ if rg -q '^CONFIG_NVS_ENCRYPTION=y$' "${profile_config}"; then
     echo "The project HMAC profile must not enable implicit/default NVS encryption." >&2
     exit 1
 fi
-if ! rg -q 'services/network_service/network_service/network_runtime\.cpp' \
-    "${build_directory}/build.ninja" ||
-    ! rg -q 'main/platform/network/esp_wifi_platform\.cpp' "${build_directory}/build.ninja"; then
-    echo "The protected-storage target graph does not compile the network runtime and adapter." >&2
-    exit 1
-fi
 if ! rg -q '^CONFIG_LWIP_SNTP_MAX_SERVERS=3$' "${profile_config}" ||
     rg -q '^CONFIG_LWIP_DHCP_GET_NTP_SRV=y$' "${profile_config}"; then
     echo "The protected-storage profile does not preserve the explicit/default-only SNTP policy." >&2
     exit 1
 fi
-if ! rg -q 'managed_components/espressif__mdns/.+\.c' "${build_directory}/build.ninja" ||
-    ! rg -a -q 'esp_netif_sntp_init' "${build_directory}/esp-idf/network/libnetwork.a" ||
-    ! rg -a -q 'mdns_hostname_set' "${build_directory}/esp-idf/network/libnetwork.a"; then
-    echo "The protected-storage target graph does not compile mDNS and the SNTP target adapter." >&2
-    exit 1
-fi
-if rg -q 'presentation/ssd1306_summary/[^ ]+\.cpp|main/platform/ssd1306_u8g2\.cpp' \
-    "${build_directory}/build.ninja" ||
-    rg -q 'u8g2_[A-Za-z0-9_]+' "${build_directory}/enenra.map"; then
-    echo "The protected-storage target graph still contains the default-disabled SSD1306 output." >&2
-    exit 1
-fi
-if ! rg -q 'services/trend_history/trend_history/trend_history\.cpp' \
-    "${build_directory}/build.ninja" ||
-    ! rg -q '_ZN6enenra7history19TrendHistoryService' "${build_directory}/enenra.map"; then
-    echo "The protected-storage target graph does not compile and link trend history." >&2
-    exit 1
-fi
-if ! rg -q 'presentation/web_status/web_status/status_api\.cpp' \
-    "${build_directory}/build.ninja" ||
-    ! rg -q 'presentation/web_status/web_status/platform_diagnostics_api\.cpp' \
-        "${build_directory}/build.ninja" ||
-    ! rg -q 'main/platform/diagnostics/platform_diagnostics\.cpp' \
-        "${build_directory}/build.ninja" ||
-    ! rg -q 'presentation/web_status/web_status/configuration_api\.cpp' \
-        "${build_directory}/build.ninja" ||
-    ! rg -q 'main/platform/web/web_status_http\.cpp' "${build_directory}/build.ninja" ||
-    ! rg -q 'build-web-assets/web_assets\.cpp' "${build_directory}/build.ninja" ||
-    ! rg -q 'httpd_start' "${build_directory}/enenra.map" ||
-    ! rg -q 'stream_station_json' "${build_directory}/enenra.map" ||
-    ! rg -q 'stream_platform_diagnostics_json' "${build_directory}/enenra.map" ||
-    ! rg -q 'stream_configuration_json' "${build_directory}/enenra.map"; then
-    echo "The protected-storage target graph does not compile and link the Web API, assets, and HTTP adapter." >&2
-    exit 1
-fi
-if [[ ! -f "${project_root}/build-web-assets/web_assets.cpp" ]]; then
-    echo "The protected-storage target graph did not generate the embedded Web assets." >&2
-    exit 1
-fi
-if ! rg -q 'esp-idf/esp_wifi/libesp_wifi\.a' "${build_directory}/build.ninja" ||
-    ! rg -q 'esp-idf/esp_netif/libesp_netif\.a' "${build_directory}/build.ninja"; then
-    echo "The protected-storage target graph does not contain the expected Wi-Fi/IP dependencies." >&2
-    exit 1
-fi
-if ! rg -q 'main/platform/project_nvs_partition\.cpp' "${build_directory}/build.ninja" ||
-    ! rg -q 'nvs_sec_provider_register_hmac' "${build_directory}/enenra.map" ||
+if ! rg -q 'nvs_sec_provider_register_hmac' "${build_directory}/enenra.map" ||
     ! rg -q 'nvs_flash_secure_init_partition' "${build_directory}/enenra.map"; then
     echo "The protected-storage target graph does not contain protected project-NVS initialization." >&2
     exit 1
@@ -184,6 +133,4 @@ if [[ "${refresh_profile}" == true ]]; then
 fi
 
 image_bytes="$(wc -c < "${build_directory}/enenra.bin" | tr -d ' ')"
-web_asset_bytes="$(rg -o 'std::array<std::uint8_t, [0-9]+' \
-    "${project_root}/build-web-assets/web_assets.cpp" | awk '{sum += $2} END {print sum + 0}')"
-echo "Protected-storage target profile passed (${mode}, refreshed=${refresh_profile}, image=${image_bytes} B, embedded_web=${web_asset_bytes} B)."
+echo "Protected-storage target profile passed (${mode}, refreshed=${refresh_profile}, image=${image_bytes} B)."

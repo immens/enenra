@@ -5,26 +5,10 @@
 #include "enenra/sensors/sensirion_i2c.h"
 
 namespace enenra::sensors::sfa4x {
-namespace {
-
-[[nodiscard]] core::OperationStatus decode_status(const sensirion::DecodeStatus status) noexcept {
-  switch (status) {
-    case sensirion::DecodeStatus::ok:
-      return core::OperationStatus::ok;
-    case sensirion::DecodeStatus::size_mismatch:
-      return core::OperationStatus::response_size_mismatch;
-    case sensirion::DecodeStatus::crc_mismatch:
-      return core::OperationStatus::checksum_mismatch;
-  }
-  return core::OperationStatus::malformed_response;
-}
-
-}  // namespace
-
 core::OperationStatus decode_serial(const std::span<const std::uint8_t> frame,
                                     std::uint64_t& serial) noexcept {
   std::array<std::uint16_t, 3> words{};
-  const auto status = decode_status(sensirion::decode_words(frame, words));
+  const auto status = sensirion::operation_status(sensirion::decode_words(frame, words));
   if (status != core::OperationStatus::ok) {
     return status;
   }
@@ -40,7 +24,7 @@ core::OperationStatus decode_serial(const std::span<const std::uint8_t> frame,
 core::OperationStatus decode_measurement(const std::span<const std::uint8_t> frame,
                                          Measurement& output) noexcept {
   std::array<std::uint16_t, 4> words{};
-  const auto status = decode_status(sensirion::decode_words(frame, words));
+  const auto status = sensirion::operation_status(sensirion::decode_words(frame, words));
   if (status != core::OperationStatus::ok) {
     return status;
   }

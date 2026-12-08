@@ -42,7 +42,6 @@ class Waveshare29318Display final {
  private:
   [[nodiscard]] bool initialize_lcd() noexcept;
   [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus) noexcept;
-  [[nodiscard]] bool probe_micro_sd() noexcept;
   [[nodiscard]] bool initialize_lvgl(bool touch_ready) noexcept;
   static void handle_touch_interrupt(esp_lcd_touch_handle_t touch) noexcept;
   static void read_touch(lv_indev_t* input, lv_indev_data_t* data) noexcept;
@@ -71,7 +70,6 @@ class Waveshare29318Display final {
   alignas(alignof(presentation::DisplayMainView))
       std::array<std::uint8_t, sizeof(presentation::DisplayMainView)> update_queue_storage_{};
   presentation::DisplayUi ui_{};
-  alignas(4) std::array<std::uint8_t, 512> sd_sector_{};
   std::uint16_t last_touch_x_{};
   std::uint16_t last_touch_y_{};
   std::uint32_t touch_error_count_{};

@@ -341,7 +341,6 @@ export interface PlatformDiagnosticsResponse {
     web_status: boolean;
     mqtt_telemetry: boolean;
     rgb_output: boolean;
-    ssd1306_output: boolean;
     protected_storage: boolean;
   };
 }

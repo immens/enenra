@@ -157,9 +157,6 @@ bool capture_platform_diagnostics(const std::uint32_t current_task_stack_total_b
   output.features.web_status = true;
   output.features.mqtt_telemetry = true;
   output.features.rgb_output = true;
-#if CONFIG_ENENRA_OUTPUT_SSD1306
-  output.features.ssd1306_output = true;
-#endif
 #if CONFIG_ENENRA_STORAGE_HMAC_PROTECTION
   output.features.protected_storage = true;
 #endif

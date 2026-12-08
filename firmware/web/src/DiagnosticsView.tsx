@@ -159,7 +159,6 @@ const features = (platform: PlatformDiagnosticsResponse) => [
   ['Web status', platform.features.web_status],
   ['MQTT telemetry', platform.features.mqtt_telemetry],
   ['RGB output', platform.features.rgb_output],
-  ['SSD1306 output', platform.features.ssd1306_output],
   ['Protected storage', platform.features.protected_storage],
 ] as const;
 

@@ -81,16 +81,9 @@ Host compilation and CTest execution request native parallel scheduling by defau
 
 ## Quality checks
 
-Use one staged repository entry point. The quick gate is intended for normal iteration; the full gate is
-the maintained pre-handoff check:
-
-```sh
-./tools/check.sh quick
-./tools/check.sh full
-```
-
-The full gate is incremental. Use `./tools/check.sh full --clean` for fresh builds and profile evidence.
-See [Required checks](CONTRIBUTING.md#required-checks) for the gate contents and cleanup commands.
+Use the [smallest check that covers the change](CONTRIBUTING.md#required-checks).
+`./tools/check.sh quick` covers routine host work. Use `full` for broad changes and `full --clean`
+for release sign-off.
 
 ## Focused target diagnostics
 
@@ -117,7 +110,7 @@ the normal `./tools/idf.sh build` or maintained profile scripts for release/reso
 ## Dependencies
 
 ESP-IDF component requirements live in the owning component's `idf_component.yml`. The manifests pin
-the exact SDK release and the U8g2 revision for the temporary OLED. Resolved versions
+the exact SDK release. Resolved versions
 are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not commit
 `firmware/managed_components/`. The separate Web toolchain/runtime graph is pinned by
 `firmware/web/package.json` and `package-lock.json`; generated npm and Web output remains ignored.
@@ -159,7 +152,7 @@ firmware/             self-contained ESP-IDF project and its host tests
   core/               mandatory hardware-independent domain contracts and processing
   shared/             narrow reusable infrastructure such as the complementary JSON codec
   services/           mandatory network, time, location, history, authentication, and weather policy
-  presentation/       local display, RGB, temporary OLED, MQTT, and Web/API projections
+  presentation/       local display, RGB, MQTT, and Web/API projections
   drivers/            optional sensor families plus driver-only common protocol support
   web/                human-readable Preact/uPlot client and deterministic asset generator
   profiles/           additive Kconfig defaults for maintained variants

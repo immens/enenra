@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief Shared validation and unchanged-result handling for SCD pressure compensation.
+/// @brief Shared input and command handling for SCD pressure compensation.
 
 #include <cstdint>
 #include <optional>
@@ -10,15 +10,29 @@
 
 namespace enenra::sensors {
 
-/// Records the observation. A result means the driver need not prepare a pressure command.
-[[nodiscard]] std::optional<core::DriverInputResult> check_scd_pressure_input(
-    const core::DriverInputUpdate& update, const core::DriverInputDescriptor& descriptor,
-    core::MonotonicTimeMs now_ms, core::DriverInputDiagnostic& diagnostic) noexcept;
+struct ScdPressureInput {
+  core::DriverInputDiagnostic diagnostic{.capability = core::CapabilityId::atmospheric_pressure};
+  // A sensor restart invalidates the applied word but preserves diagnostic history.
+  std::optional<std::uint16_t> applied_hpa;
 
-/// Compares encoded words in the current initialization without changing physical-application
-/// evidence.
-[[nodiscard]] std::optional<core::DriverInputResult> unchanged_scd_pressure_input(
-    std::uint16_t pressure_hpa, std::uint16_t last_pressure_hpa, bool has_last_pressure,
-    core::DriverInputDiagnostic& diagnostic) noexcept;
+  struct Availability {
+    bool active;
+    bool polling;
+    core::DriverState state;
+    core::MonotonicTimeMs next_action_ms;
+  };
+
+  /// A result completes the update. Otherwise write pressure_hpa and pass the outcome to finish.
+  [[nodiscard]] std::optional<core::DriverInputResult> prepare(
+      const core::DriverInputUpdate& update, const core::DriverInputDescriptor& descriptor,
+      core::MonotonicTimeMs now_ms, Availability availability,
+      std::uint16_t& pressure_hpa) noexcept;
+
+  [[nodiscard]] core::DriverInputResult finish(core::IoResult io, std::uint16_t pressure_hpa,
+                                               const core::DriverInputUpdate& update,
+                                               core::MonotonicTimeMs now_ms,
+                                               const core::DriverInputDescriptor& descriptor,
+                                               core::MonotonicTimeMs next_action_ms) noexcept;
+};
 
 }  // namespace enenra::sensors

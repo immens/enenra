@@ -11,6 +11,18 @@ constexpr std::size_t kEncodedWordSize = 3;
 
 }  // namespace
 
+core::OperationStatus operation_status(const DecodeStatus status) noexcept {
+  switch (status) {
+    case DecodeStatus::ok:
+      return core::OperationStatus::ok;
+    case DecodeStatus::size_mismatch:
+      return core::OperationStatus::response_size_mismatch;
+    case DecodeStatus::crc_mismatch:
+      return core::OperationStatus::checksum_mismatch;
+  }
+  return core::OperationStatus::malformed_response;
+}
+
 std::uint8_t crc8(const std::span<const std::uint8_t> data) noexcept {
   std::uint8_t checksum = kInitialValue;
   for (const std::uint8_t value : data) {

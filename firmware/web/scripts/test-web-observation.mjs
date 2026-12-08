@@ -22,6 +22,13 @@ try {
   const { createOrderedPublication } = await import(pathToFileURL(join(directory, 'orderedPublication.js')));
   const { mutateInventoryControl, MutationHttpError } = await import(pathToFileURL(join(directory, 'api.js')));
 
+  const { configurationFeedbackForRevision } = await import(pathToFileURL(join(directory, 'operationReceipt.js')));
+  const saved = { submittedRevision: 7, resultingRevision: 8, message: 'Saved' };
+  assert.equal(configurationFeedbackForRevision(saved, 7), saved);
+  assert.equal(configurationFeedbackForRevision(saved, 8), saved);
+  assert.equal(configurationFeedbackForRevision(saved, 9), undefined);
+  assert.equal(configurationFeedbackForRevision(undefined, 8), undefined);
+
   const originalFetch = globalThis.fetch;
   const inventoryPayload = { expected_generation: 1, client_request_id: 2 };
   try {

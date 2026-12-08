@@ -10,9 +10,9 @@ run duration. Use observed recovery times and resource trends to resolve `Q-NFR-
 
 ## Latest target evidence
 
-- The [SDK migration](docs/WORK_HISTORY.md#esp-idf-611-migration) passed the full gate and app-only USB
-  deployment with settings and inventory preserved. The running image showed fresh data from six sensors,
-  history, LAN mDNS, SNTP and MQTT after reboot. Revisit the first-boot SNTP timeout if it recurs.
+- The [second simplification pass](docs/WORK_HISTORY.md#second-simplification-pass) is deployed.
+  Settings and inventory survived the ordinary app update. Revisit the earlier
+  [SDK migration](docs/WORK_HISTORY.md#esp-idf-611-migration) SNTP timeout if it recurs.
 - [Clean commissioning](docs/WORK_HISTORY.md#clean-commissioning), [captive AP mDNS](docs/WORK_HISTORY.md#captive-ap-mdns)
   and [broker power-loss recovery](docs/WORK_HISTORY.md#mqtt-broker-power-interruption) passed on the bench.
 - The [display](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification) passed
@@ -22,7 +22,10 @@ run duration. Use observed recovery times and resource trends to resolve `Q-NFR-
 
 ## Next action
 
-Retain the MQTT Settings success receipt across the form's own configuration reload.
-[Reproduction](docs/WORK_HISTORY.md#mqtt-commissioning)
+The owner confirmed LCD and touch after the [empty-slot cold start](docs/WORK_HISTORY.md#dec-219-simplification).
+Repeat with a healthy card when available. Continue physical commissioning and `TEST-026`
+in the [queue](PLAN.md#current-work-queue).
+
+Use [checks by scope](CONTRIBUTING.md#required-checks) under `DEC-220`.
 
 Check deployment permission for each device before flashing.

@@ -9,6 +9,14 @@ namespace {
 
 using enenra::sensors::sensirion::DecodeStatus;
 
+TEST_CASE("Sensirion frame errors retain their driver status") {
+  using enenra::core::OperationStatus;
+  using enenra::sensors::sensirion::operation_status;
+  CHECK_EQ(operation_status(DecodeStatus::ok), OperationStatus::ok);
+  CHECK_EQ(operation_status(DecodeStatus::size_mismatch), OperationStatus::response_size_mismatch);
+  CHECK_EQ(operation_status(DecodeStatus::crc_mismatch), OperationStatus::checksum_mismatch);
+}
+
 TEST_CASE("Sensirion CRC matches the documented vector") {
   constexpr std::array<std::uint8_t, 2> bytes{0xBE, 0xEF};
   CHECK_EQ(enenra::sensors::sensirion::crc8(bytes), 0x92);

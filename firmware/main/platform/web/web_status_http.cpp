@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <string_view>
 
 #include "enenra/web/http_authority.h"
@@ -72,7 +73,7 @@ namespace {
 
 constexpr char kHttpFound[] = "302 Found";
 constexpr std::size_t kMaximumExternalSnapshotBytes = 25U * 1'024U;
-constexpr std::uint16_t kRouteCount = 35U;
+constexpr std::uint16_t kRouteCount = 32U;
 static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
               "The Web status adapter exceeded its fixed PSRAM snapshot bound");
@@ -268,7 +269,7 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
 }
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
-  const std::array<httpd_uri_t, kRouteCount> routes{{
+  const httpd_uri_t routes[]{
       {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
       {.uri = "/assets/index.css",
        .method = HTTP_GET,
@@ -283,10 +284,6 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
       {.uri = "/api/diagnostics/overview",
        .method = HTTP_GET,
        .handler = diagnostics_overview_handler,
-       .user_ctx = &state},
-      {.uri = "/api/diagnostics/assessment",
-       .method = HTTP_GET,
-       .handler = assessment_diagnostics_handler,
        .user_ctx = &state},
       {.uri = "/api/history", .method = HTTP_GET, .handler = history_handler, .user_ctx = &state},
       {.uri = "/api/weather", .method = HTTP_GET, .handler = weather_handler, .user_ctx = &state},
@@ -329,14 +326,6 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
       {.uri = "/api/diagnostics/platform",
        .method = HTTP_GET,
        .handler = platform_diagnostics_handler,
-       .user_ctx = &state},
-      {.uri = "/api/diagnostics/mqtt",
-       .method = HTTP_GET,
-       .handler = mqtt_diagnostics_handler,
-       .user_ctx = &state},
-      {.uri = "/api/diagnostics/light",
-       .method = HTTP_GET,
-       .handler = ambient_light_handler,
        .user_ctx = &state},
       {.uri = "/api/diagnostics/network",
        .method = HTTP_GET,
@@ -394,7 +383,8 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
        .method = HTTP_GET,
        .handler = significant_events_handler,
        .user_ctx = &state},
-  }};
+  };
+  static_assert(std::size(routes) == kRouteCount);
   std::size_t index = 0U;
   for (httpd_uri_t route : routes) {
     route_bindings[index] = {.state = &state, .handler = route.handler};

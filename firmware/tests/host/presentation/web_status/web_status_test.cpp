@@ -118,11 +118,15 @@ TEST_CASE("diagnostics overview preserves independently available sections") {
   const web::MaintenanceSubmissionSnapshot submission{};
   overview.maintenance_submission = &submission;
   overview.station = nullptr;
+  const core::AmbientLightSnapshot light{};
+  overview.light = &light;
   Capture starting;
   CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(starting)),
            web::WebStatusApiStatus::ok);
   CHECK(starting.body.find("\"assessment\":{\"state\":\"starting\"") != std::string::npos);
   CHECK(starting.body.find("\"devices\":null") != std::string::npos);
+  CHECK(starting.body.find("\"light\":{\"model\":\"VEML7700\",\"state\":\"disabled\"") !=
+        std::string::npos);
   CHECK(starting.body.find("\"maintenance\":{\"state\":\"startup\",\"captured_ms\":0") !=
         std::string::npos);
   Capture rejecting{.accepted_chunks = 2U};
@@ -956,7 +960,6 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
       .web_status = true,
       .mqtt_telemetry = true,
       .rgb_output = true,
-      .ssd1306_output = false,
       .protected_storage = false,
   };
 

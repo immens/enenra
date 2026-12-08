@@ -39,7 +39,7 @@ future presentation policy. Automatic brightness is not implemented by this driv
   Current error clears on successful acquisition; last failure/time and saturating counter survive.
 - No safe internal fault register, ready flag, documented maintenance operation, or unique serial is
   exposed by this part. Constant readings alone are not proof of a stalled sensor.
-- No bus reset, environmental rescan, brightness change, or OLED-layout change occurs.
+- The driver does not reset the bus, rescan environmental sensors or change brightness.
 
 ## Verification
 

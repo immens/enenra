@@ -1,15 +1,14 @@
-# Display workbench and read-only prototype
+# Display workbench
 
-The workbench renders the production main and read-only diagnostic screen sources. `--prototype`
-selects synthetic diagnostic fixtures for layout/input work. Root navigation uses direct page changes
+The simulator opens the production Status page with synthetic readings and diagnostics. Root navigation uses direct page changes
 and Devices uses the fixed list and detail pages in `UI-023`/`DEC-202`/`205`.
 
 ```sh
-./tools/display-simulator.sh run --prototype
-./tools/display-simulator.sh capture --prototype --page network
-./tools/display-simulator.sh run --prototype --scenario device-fault
-./tools/display-simulator.sh capture --prototype --scenario captive --page setup
-./tools/display-simulator.sh capture --prototype --scenario storage-fault --page recovery
+./tools/display-simulator.sh run
+./tools/display-simulator.sh capture --page network
+./tools/display-simulator.sh run --scenario device-fault
+./tools/display-simulator.sh capture --scenario captive --page setup
+./tools/display-simulator.sh capture --scenario storage-fault --page recovery
 ```
 
 - Drag horizontally on a root screen to cycle Status, System, Network and Devices in either direction,
@@ -29,7 +28,8 @@ and Devices uses the fixed list and detail pages in `UI-023`/`DEC-202`/`205`.
 - `--page` accepts `status`, `system`, `network`, `devices`, `time`, `services`, `resources`, `about`,
   `device`, `wifi-recovery`, `setup` and `recovery`.
 - `--scenario` examples are `valid`, `reconnecting`, `unconfigured`, `captive`, `connecting`, `handover`,
-  `authentication-failed`, `device-fault`, `storage-fault` and `starting`. The default is `valid`.
+  `authentication-failed`, `device-fault`, `storage-fault`, `starting`, `sparse`, `warming`, `degraded`,
+  `stale`, `unavailable` and `fallback`. The default is `valid`.
 - `--smoke` feeds a synthetic pointer through native LVGL gesture processing and checks fixed viewport
   fit, circular swipes, paging, the fault shortcut, unchanged-snapshot redraw suppression, detail Back,
   idle return, local Wi-Fi recovery start/stop confirmation and retry, AP credential replacement and

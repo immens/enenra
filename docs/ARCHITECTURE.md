@@ -119,8 +119,7 @@ Dependency arrows point toward a dependency. `enenra_core` does not depend on ES
 Optional sensor drivers expose only registration functions and the project-owned interfaces to `main`.
 Kconfig removes a disabled driver's implementation and registration from the configured target source
 graph. RGB, history, network, Web, diagnostics, configuration, inventory, and the other current product
-services are mandatory; only sensor drivers and the temporary SSD1306 adapter retain functional inclusion
-settings.
+services are mandatory. Only sensor drivers retain functional inclusion settings.
 
 ### Physical I2C roles
 
@@ -134,15 +133,14 @@ inventory member, canonical source, or evaluator input. Station composition owns
 `EspI2cEndpoint`; the endpoint exposes the existing portable `II2cBus` transport with address checking.
 The driver owns ID/configuration checks, one-second acquisition, conversion, saturation, and recovery.
 Its fixed `AmbientLightSnapshot` is copied under the existing Web diagnostics lock and projected through
-`GET /api/diagnostics/light`; HTTP never initiates I2C operations. Future display policy can consume the
+the diagnostics overview. HTTP never initiates I2C operations. Future display policy can consume the
 same presentation-neutral value. There is no history, MQTT metric, persistence, or automatic brightness.
 The local-system driver role retains linear build exclusion without environmental capacity contributions.
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
 not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for
-SCD30. The accepted local-system profile uses SDA GPIO15/SCL GPIO7. Its temporary SSD1306-compatible
-development endpoint uses 400 kHz; the later DS3231 endpoint uses 100 kHz, and a later touch endpoint may
-use up to 400 kHz only after the populated bus passes its device and electrical limits. `EspI2cMasterBus`
+SCD30. The local-system profile uses SDA GPIO15/SCL GPIO7. The planned DS3231 endpoint uses
+100 kHz. Validate endpoint rates on the populated bus. `EspI2cMasterBus`
 owns one controller handle and creates fixed non-owning `EspI2cEndpoint` values with independent endpoint
 speeds/timeouts. I2C1 is instantiated only when a build-selected local-system peripheral uses it; the
 delivered RTC still requires its separate pull-up, backup, logic-level, and retention acceptance.
@@ -360,10 +358,9 @@ The resulting topology is immutable during ordinary operation. `SystemControl` i
 presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
 RAM-only complete rescan proposal and its reconciliation result; it does not own drivers, I2C, NVS, UI, or
 restart policy. A local adapter may request an operation, but only the serialized station task performs
-sensor shutdown, discovery, persistence, and restart. The current temporary OLED has no input path, so the
-Web Diagnostics adapter is the first control input: it submits through one bounded mailbox and reads only
-secret-free operation and inventory snapshots. Periodic hot-plug scanning and automatic adoption relative to
-an existing inventory remain outside the current product contract.
+sensor shutdown, discovery, persistence, and restart. Web Diagnostics submits through one bounded
+mailbox and reads secret-free operation and inventory snapshots. The product excludes periodic
+hot-plug scanning and automatic adoption relative to an existing inventory.
 
 Initial enrollment is a distinct case. When the inventory domain contains no record, startup exposes all
 compiled providers, positively discovers the complete bounded set, atomically stores that result as the
@@ -526,8 +523,8 @@ flowchart LR
     stationView --> diagnostics
     stationView --> publication[Bounded complete-generation publication]
     inputDiagnostics --> web
-    publication --> display[Optional temporary SSD1306 subscriber]
-    publication --> rgb[Optional on-board RGB LED subscriber]
+    publication --> display[Waveshare LVGL display]
+    publication --> rgb[On-board RGB LED subscriber]
     publication --> history[Fixed volatile trend history]
     publication --> web[Local Web current-status adapter]
     history --> web
@@ -694,38 +691,6 @@ steps more visible. The maintained AI-S3 profile maps one pixel to GPIO48. A con
 receives the same semantic state at every pixel; spatial zones/effects remain deferred until enclosure
 topology and power are selected.
 
-### Temporary SSD1306 current-state output
-
-The optional `ssd1306_summary` component is a deliberately temporary close-range presentation
-subscriber. Its host-tested `Ssd1306SummaryProjector` accepts a complete `StationSnapshot` pointer and
-produces fixed content for eight exact 25-character ASCII rows. The separate
-`Ssd1306BootstrapProjector` accepts only the network-owned local bootstrap snapshot and temporarily
-replaces that summary with the exact active captive SSID/passphrase plus bounded available, trial,
-commit, handover, or failure guidance. The pinned font advances five
-pixels, so these rows occupy 125 of 128 horizontal pixels. It ranks six bounded metric
-candidates by already-evaluated severity/factor plus one stable tie order and formats the first five; it
-does not own environmental thresholds. All resolution-specific abbreviations, rounding, fixed decimal
-and unit columns, independent attention/quality symbols, action aliases, PM2.5/PM10 selection,
-hardware-health reduction, and message priority remain inside this component. Nothing is added to
-`StationModel`, evaluator output, metric metadata, sensor contracts, generic diagnostics, or client
-configuration reads for the display. Bootstrap credentials exist only in the network runtime and the
-local adapter's replaceable frame while captive access remains applicable.
-
-The private `Ssd1306U8g2Output` target adapter owns the pinned U8g2 C API, one 128-byte page buffer, a
-bounded I2C transfer buffer, bounded projected content, and the latest rendered text frame. It probes
-7-bit endpoint `0x3C`, installs a 400 kHz endpoint on the shared local-system I2C1 bus, leaves the panel
-blank before the first complete model, coalesces superseded generations, gives local bootstrap content
-priority when supplied, and performs output I/O only from the existing station service loop. Adding or
-withdrawing a secret-bearing bootstrap frame bypasses the ordinary 500 ms animation-rate bound; clearing
-it restores the latest retained StationModel summary. Display-local monotonic phase selects the four-second
-overall/action header and the overflow-only 500 ms character marquee; 1.5-second endpoint dwell and
-unchanged-frame suppression bound both behavior and traffic, and value-only updates preserve the phase.
-It creates no task, queue, RTOS timer, navigation, input path, or project-owned dynamic allocation. A
-probe or render failure withdraws only the display endpoint and is not sensor discovery, accepted
-inventory, metric unavailability, or environmental attention. The positive Kconfig option removes both
-projector and adapter sources when disabled; the profile gate additionally proves that no U8g2 symbol is
-linked into the disabled image.
-
 ### Primary display runtime
 
 The mandatory `firmware/presentation/display` component owns the platform-neutral LVGL object tree under
@@ -776,10 +741,13 @@ creates no history, threshold, or product identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
-FT6336U system-I2C touch controller, shared microSD probe, backlight GPIO, LVGL port, and verified
+FT6336U system-I2C touch controller, shared SPI bus, backlight GPIO, LVGL port, and verified
 orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 6,144-byte internal
 stack. Two 320 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
 65,536-byte built-in allocator pool is linked into external BSS. No full framebuffer exists in this slice.
+Before the first panel command, the adapter attempts SDSPI card initialization so an inserted card
+can safely share the bus. It releases the temporary device and deselects the card. Only display
+debugging reads a test sector. See [hardware checks](HARDWARE_POC.md).
 The station task projects into external fixed storage after history ingestion at most four times per second, suppresses
 an unchanged result, and overwrites one depth-one static queue; the GUI task copies only the latest complete view.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
@@ -801,7 +769,7 @@ Wi-Fi, default events, esp_timer, and mDNS retain CPU0.
 The selected LVGL GUI is one separate instantiated CPU1/4 consumer. It receives a bounded latest-only display view
 projected from complete `StationModel` generations; subsequent pages return commands to the existing owning services,
 never performing display I/O or rendering inside station publication.
-RGB, temporary OLED, VEML7700, history, aggregation, and sensor service remain in the station task.
+RGB, VEML7700, history, aggregation, and sensor service remain in the station task.
 
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's
 DNS/socket/TLS/HTTP/parse path is one explicit exception: a static CPU0/priority-4 worker exclusively owns its
@@ -897,7 +865,7 @@ health snapshot with request-time platform evidence as presentation only. Recove
 rescan commands remain separately confirmed control operations; the physical boot-time factory reset remains a
 storage-owned recovery path that diagnostics can only explain. Diagnostics cannot become an alternate acquisition,
 evaluation, or mutation path. The primary panel consumes its own bounded projection for System/Network/Devices,
-local recovery, and hardware guidance. The optional temporary SSD1306 consumes its summary projection.
+local recovery, and hardware guidance.
 
 ## Data contracts and ownership
 
@@ -1123,7 +1091,7 @@ For SPS30 `fan_cleaning`, the driver issues command `0x5607` once in Measurement
 ordinary acquisition, and then resumes data-ready polling. Success requires a fresh validated frame; a 15-second
 deadline enters ordinary SPS30 recovery, while an immediate command transport failure resumes acquisition without
 blind retry. Existing canonical values only age and become stale. No maintenance progress or event is persisted,
-and neither environmental attention nor RGB/SSD1306 presentation interprets cleaning as a sensor fault.
+and neither environmental attention nor RGB presentation interprets cleaning as a sensor fault.
 
 Under `MAINT-012` the same route carries explicit bounded CO2 maintenance parameters. Each SCD driver
 owns a fixed `ScdCalibration` sequencer with its manufacturer's command/delay/reference policy; it is
@@ -1211,8 +1179,7 @@ device/metric-count mismatch leaves no current generation, and `finish()` publis
 replacement. The model receives the accepted expected-capability mask and represents every accepted
 identity, including missing/replaced/unsupported health, without owning enrollment or replacement.
 Competing raw samples, formatting/layout policy, and inventory transactions remain diagnostics or other
-owning contracts. The mandatory RGB subscriber and build-selected temporary SSD1306 subscriber are
-projection/output pairs serviced after complete-model publication without taking ownership of that model.
+owning contracts. The RGB subscriber projects each published model without taking ownership of it.
 Station composition calls the mandatory fixed trend service at the same post-publication boundary. The
 primary panel consumes a bounded view on the CPU1 LVGL task, Web copies bounded snapshots for the HTTP
 task, and runtime-optional MQTT uses its CPU0 worker. Output-specific work stays with each adapter.
@@ -1469,7 +1436,7 @@ RAM-only Wi-Fi credentials, DHCP/static IPv4, and classified link/IP events thro
 bounded wildcard IPv4 responder from the same scheduler using one non-blocking socket and one fixed
 528-byte packet buffer. The ordinary development profile composes the adapter before sensor discovery
 and starts the HTTP adapter after successful network initialization. A narrow network-owned
-local bootstrap snapshot drives the temporary SSD1306 projection during captive operation. The same
+local bootstrap snapshot feeds the panel during captive operation. The same
 default profile ingests complete station generations into volatile trend history and serves them over the
 private Web API while explicitly reporting plaintext project storage. HMAC provisioning remains an
 independent maintained-release concern. Detailed network integration flow, system-NVS ownership,
@@ -1530,7 +1497,7 @@ handling; endpoint code retains explicit schema ownership rather than building a
 Generic setting types are
 projected from registry descriptors, while the network owner decodes its structured IP/SNTP value; opaque
 persisted bytes are never a Web contract. The target-only `web` component owns ESP-IDF HTTP configuration,
-27 registered routes, one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
+the [registered routes](WEB_API.md), one 404-to-root captive fallback, fixed static mutexes/mailboxes, bounded latest/request
 copies, and one shared request scratch buffer sized to the largest enabled mutation schema within a 32 KiB
 compile-time adapter bound. It validates
 bounded headers before body parsing, calls `owner_auth` synchronously outside the station task, and
@@ -1540,13 +1507,8 @@ credential and IP/time-profile changes through one shared operation observer; th
 rescan/accept/reject through their own admission observer; no route performs remote recovery.
 System-health reads project current secret-free authority directly from `owner_auth` and add a local
 authorization revision so entity validation changes immediately after a successful transaction; no
-verifier bytes enter the health model. Human-readable Preact sources under `firmware/web` consume
-`/api/station`, `/api/history`, `/api/weather`, `/api/config`, `/api/diagnostics/system`,
-`/api/diagnostics/platform`, `/api/diagnostics/assessment`, `/api/diagnostics/network`,
-`/api/diagnostics/time`, `/api/time-zones`, `/api/configuration-operation`, `/api/network/credentials`,
-`/api/network/profile`, `/api/network/configuration-operation`, `/api/diagnostics/inventory`, and
-`/api/inventory/{rescan,accept,reject,control-operation}`; deterministic generated gzip arrays
-enter flash but not source control. Every page renders the open-authority prompt, while Settings owns
+verifier bytes enter the health model. The bundled Preact client under `firmware/web` consumes the private API.
+The build embeds deterministic gzip assets in flash. Every page renders the open-authority prompt, while Settings owns
 create/replace owner-password controls, one descriptor-driven device-preferences transaction, and separate
 credential and IP/time forms in one vertical reading order. The current provisional layout groups shared
 location search/manual editing and the explicit optional time-zone suggestion into Device preferences;
@@ -1619,8 +1581,7 @@ identifies itself as such, and may exercise persisted development credentials un
 The implemented registry owns variable-length setting values in one fixed byte arena. Every setting owner
 contributes both its descriptor count and worst-case value bytes through Kconfig; CMake sums the product
 profile into compile-time capacities. An entry stores only its stable ID, type, offset, and length. RGB and
-networking are mandatory product services in the maintained composition, while disabling a driver or the
-temporary OLED removes only that optional source graph. The
+networking are mandatory product services. Disabling a driver removes its optional source graph. The
 [current configuration schema](../firmware/core/enenra_core/include/enenra/core/configuration.h)
 persists one complete generation with explicit record/value lengths and CRC. Incompatible records remain
 untouched. The owner may explicitly reinitialize project configuration.

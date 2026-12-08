@@ -2,6 +2,8 @@
 
 Check the outcome of each finding before acting on it. The SRS and accepted decisions take precedence.
 
+The September device probe records the API at that date. For a current MQTT observation use
+`GET /api/diagnostics/overview` and inspect `mqtt` as described in the [API guide](../WEB_API.md#diagnostics-overview).
 - [September 2026 triage](AUDIT_TRIAGE_2026-09-05.md) — current-source verification, priorities, duplicates,
   acceptance boundaries and findings from both imported reports.
 - [SDK patch evidence](SDK_PATCH_2026-09-05.md) — exact installed fixes, configuration discrepancies, tool/data
@@ -22,6 +24,8 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
   mutation intake, profile evidence, code removal and ordinary target smoke.
 - [Follow-up audit](../WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems) — weather cadence, local
   inactivity, MQTT handoff, and current documentation corrections.
+- [Enenra simplification review](SIMPLIFICATION_2026-12-09.md) — numbered proposals for owner discussion
+  in Russian, code growth measurements, trade-offs and verification.
 - Execution order and the next bounded packet: [PLAN.md](../../PLAN.md).
 - [Correction batch evidence](AUDIT_CORRECTIONS_2026-09-05.md) — implementation boundaries, focused regressions
   and combined target acceptance, separate from the imported findings.
@@ -32,7 +36,7 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 | Field | Current value |
 |---|---|
 | Last review | 2026-12-08: SDK/bundled sources, managed components, vendor code, Web, host tools and IANA data |
-| Next routine review due | 2027-01-07 at the next active task transition, or earlier on policy triggers |
+| Next routine review due | 2027-01-07 during active work, or earlier on policy triggers |
 | Pending acceptance | Physical display/touch. Clean commissioning, LAN/captive mDNS, graceful MQTT transitions and broker power interruption passed. SDK/dependency follow-up has its own build and target evidence. |
 | Current pins | Manifests, locks, source pins, and tooling remain authoritative. |
 

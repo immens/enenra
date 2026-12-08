@@ -42,10 +42,9 @@ and include the generated header. Its `enenra::ui::tokens` constants are sRGB `0
 platform/UI-library types, runtime tables,
 allocation, or initialization. Include it through an ordinary dependency on the JSON and generator, not
 by copying the header or depending on Web services. Pixel format, alpha blending, fonts, dimensions and
-physical readability remain display-adapter work. RGB LED drive/gamma palettes and the temporary OLED
-are intentionally unchanged: screen colors are not calibrated light-channel intensities.
+physical readability remain display-adapter work. RGB LED drive and gamma palettes remain independent.
 
-`check.sh quick` runs generator/consumer/contrast tests and compiles the header independently.
+`check.sh full` runs generator/consumer/contrast tests and compiles the header independently.
 `check-web-assets.sh` compares two complete generated token trees and compressed Web outputs.
 Software contrast checks cover ordinary text and theme foreground/background pairs, not final-panel
 optics, all possible overlays, or physical touch/readability acceptance.

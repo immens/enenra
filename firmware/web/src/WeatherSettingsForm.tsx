@@ -1,7 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
+import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel, intervalLabel } from './presentation';
 import type {
@@ -52,10 +52,8 @@ export function WeatherSettingsForm({
   const [apiKey, setApiKey] = useState('');
   const [clearApiKey, setClearApiKey] = useState(false);
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submitConfiguration = useConfigurationTransaction();
-  const [message, setMessage] = useState<string>();
-  const [failure, setFailure] = useState<string>();
+  const { busy, submit: submitConfiguration, message, failure, clearResult } =
+    useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
   useEffect(() => {
     setEnabled(active.enabled);
@@ -64,8 +62,6 @@ export function WeatherSettingsForm({
     setApiKey('');
     setClearApiKey(false);
     setOwnerPassword('');
-    setMessage(undefined);
-    setFailure(undefined);
   }, [configuration.revision]);
 
   const updates: Record<string, ConfigurationMutationValue> = {};
@@ -84,40 +80,17 @@ export function WeatherSettingsForm({
   const canEnable = configuredLocation && selected?.available === true &&
     (!credential || (!clearApiKey && (keyConfigured || apiKey.length !== 0)));
 
-  const clearResult = () => {
-    setMessage(undefined);
-    setFailure(undefined);
-  };
-
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || disabled || !keyValid || (enabled && !canEnable)) return;
-    setBusy(true);
-    setMessage('Submitting one atomic weather settings change…');
-    setFailure(undefined);
-    const result = await submitConfiguration({
-      expected_revision: configuration.revision,
+    await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
-    }, 'Accepted. Applying and saving weather settings…', setMessage);
-    if (!result) return;
-    const { operation, failure: submissionFailure } = result;
-    setApiKey('');
-    setClearApiKey(false);
-    setOwnerPassword('');
-    setBusy(false);
-    if (!operation) {
-      setMessage(undefined);
-      setFailure(submissionFailure);
-    } else if (operation.state === 'succeeded') {
-      setFailure(undefined);
-      setMessage('Weather settings applied and saved.');
-      onConfigurationChanged();
-    } else {
-      setMessage(undefined);
-      setFailure(configurationOperationFailureText(operation));
-      if (operation.status === 'revision_conflict') onConfigurationChanged();
-    }
+    }, 'Weather settings applied and saved.', () => {
+      setApiKey('');
+      setClearApiKey(false);
+      setOwnerPassword('');
+    });
   };
 
   if (!available) {
@@ -188,7 +161,7 @@ export function WeatherSettingsForm({
         Refresh interval is fixed at {intervalLabel(fixedRefreshMs)}.
       </p>)}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
-        <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
+        <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
       <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !keyValid || (enabled && !canEnable)}>

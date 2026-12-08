@@ -1,7 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
+import { useConfigurationTransaction } from './configurationTransaction';
 import { attentionActionLabel, attentionFactorLabel } from './presentation';
 import { PasswordInput } from './PasswordInput';
 import type {
@@ -154,21 +154,12 @@ export function EvaluatorProfileSettingsForm({
   const factory = isProfile(setting?.default) ? setting.default : undefined;
   const [draft, setDraft] = useState<EvaluatorAttentionProfile>();
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submitConfiguration = useConfigurationTransaction();
-  const [message, setMessage] = useState<string>();
-  const [failure, setFailure] = useState<string>();
-  const acknowledgedRevision = useRef<number>(undefined);
+  const { busy, submit: submitConfiguration, message, failure, clearResult, setMessage } =
+    useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
   useEffect(() => {
-    const preserveAcknowledgement = acknowledgedRevision.current === configuration.revision;
-    acknowledgedRevision.current = undefined;
     setDraft(active === undefined ? undefined : cloneProfile(active));
     setOwnerPassword('');
-    if (!preserveAcknowledgement) {
-      setMessage(undefined);
-      setFailure(undefined);
-    }
   }, [configuration.revision]);
 
   const dirty = useMemo(() => active !== undefined && draft !== undefined &&
@@ -183,11 +174,6 @@ export function EvaluatorProfileSettingsForm({
         : <div class="d-alert d-alert-soft d-alert-error">The evaluator profile is unavailable or malformed.</div>}
     </div>;
   }
-
-  const clearResult = () => {
-    setMessage(undefined);
-    setFailure(undefined);
-  };
 
   const setThree = (
     key: 'carbon_dioxide' | 'tvoc' | 'voc_index' | 'nox_index' | 'pm2_5' | 'pm10' | 'formaldehyde',
@@ -238,33 +224,12 @@ export function EvaluatorProfileSettingsForm({
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || !valid || disabled) return;
-    setBusy(true);
-    setMessage('Submitting one complete evaluator profile…');
-    setFailure(undefined);
-    const result = await submitConfiguration({
-      expected_revision: configuration.revision,
+    await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates: { 'evaluator.attention_profile': draft },
-    }, 'Accepted. Validating, applying, and saving the profile…', setMessage, 'The device did not publish a result in time. Refresh to verify the active profile.');
-    if (!result) return;
-    const { operation, failure: submissionFailure } = result;
-    setOwnerPassword('');
-    setBusy(false);
-    if (operation === undefined) {
-      setMessage(undefined);
-      setFailure(submissionFailure);
-      return;
-    }
-    if (operation.state === 'succeeded') {
-      setFailure(undefined);
-      setMessage('Evaluator profile applied. Its windows and pending transitions restarted.');
-      acknowledgedRevision.current = operation.resulting_revision;
-      onConfigurationChanged();
-      return;
-    }
-    setMessage(undefined);
-    setFailure(configurationOperationFailureText(operation));
-    if (operation.status === 'revision_conflict') onConfigurationChanged();
+    }, 'Evaluator profile applied. Its windows and pending transitions restarted.', () => {
+      setOwnerPassword('');
+    });
   };
 
   const threeLabels = ['Good upper', 'Fair upper', 'Poor upper'];
@@ -286,7 +251,6 @@ export function EvaluatorProfileSettingsForm({
         onClick={() => {
           setDraft(cloneProfile(factory));
           setMessage('Factory values selected. Apply to commit the restore.');
-          setFailure(undefined);
         }}>Restore factory values</button>
     </div>
 
@@ -403,7 +367,7 @@ export function EvaluatorProfileSettingsForm({
         remain at least 1.
       </div>}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
-        <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
+        <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
       <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !valid}>

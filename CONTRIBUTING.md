@@ -73,13 +73,13 @@ synthetic test vectors are not owner-environment disclosures.
   expose only genuine cross-component contracts through `include/`.
 - Use fixed-capacity storage and explicit status handling. Production code may not introduce dynamic
   allocation or an unbounded task, queue, loop, retry, registry, or history.
-- Add a positive Kconfig option only for a sensor-driver family or the temporary OLED adapter and prove
+- Add a positive Kconfig option only for a sensor-driver family and prove
   that disabling it removes its code from the target graph. Do not add functional inclusion flags for
   mandatory product services.
 - Use concise sensor-family component names under `firmware/drivers/`. Use the `enenra` project prefix for global C++
   namespaces, public include paths, mandatory core names, and Kconfig symbols, but do not repeat it in
   sensor-component names or log tags.
-- Evaluate driver/OLED feature size through `./tools/check-build-profiles.sh`; do not call the complete
+- Evaluate driver feature size through `./tools/check-build-profiles.sh`; do not call the complete
   enabled-versus-disabled image delta the size of one driver.
 - Before creating target variants for a resource hypothesis, estimate its order of magnitude from static
   bytes, dependency closure, operations per update, update cadence, and ownership/stack changes. Measure
@@ -105,6 +105,24 @@ review the version, row/rule shape, retained upstream notice, generated host tes
 Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-table.py` without network I/O.
 
 ## Required checks
+
+Choose checks by what could break (`DEC-220`). A focused pass is enough for a local change. Reuse
+results for unchanged inputs. After a failure, retry the failing case, then any checks affected by
+the fix. Skip a separate `quick` when running `full`.
+
+| Change | Ordinary verification |
+|---|---|
+| Documentation only | `git diff --check` and `./tools/check-context.sh` for live links and budgets |
+| Local C++ behavior | Affected host tests and a target build for target-specific code. Use `./tools/check.sh quick` for broader host coverage. |
+| Web | Type-check and exercise the changed flow. Add viewports for layout changes and captive checks for affected setup flows. Use the double build when generation or dependencies change. |
+| Panel or hardware | Exercise the affected scenario. Check physical behavior on the device when simulation cannot establish it. |
+| Tooling | Run the changed command and relevant tool tests. Check portability for scripts and `bash -n` for changed shell files. |
+| Authorized bench deployment | Build the ordinary app once, verify the written image and check the affected behavior. Preserve settings. |
+| Shared build graph, SDK, dependency batch or broad changes across subsystems | Run `./tools/check.sh full` once on the combined change. Include relevant security, storage and recovery tests when these contracts change. |
+| Release sign-off | Run `./tools/check.sh full --clean` under `TEST-008`. It includes fresh profile measurements. |
+
+Use the simulator suite, extra profiles and diagnostic builds when the change affects those paths
+or requires their evidence. Record any unverified hardware or contract behavior.
 
 ESP-IDF retains values in existing local `sdkconfig` files. If a stale configuration fails a capacity
 check, save local overrides and regenerate it using the checked-in defaults through the cleanup flow below.
@@ -137,24 +155,14 @@ It requires CMake, `pkg-config`, and SDL2 (`brew install sdl2 pkgconf` on macOS 
 ./tools/display-simulator.sh clean
 ```
 
-The shared production display UI can use synthetic diagnostic data for navigation/layout checks:
+The simulator opens Status with synthetic data. Use `capture --page network` to inspect Network
+or `run --smoke` to check navigation and recovery.
 
-```sh
-./tools/display-simulator.sh run --prototype
-./tools/display-simulator.sh capture --prototype --page network
-```
-
-See the [prototype guide](firmware/ui_simulator/README.md) for pages, example failure states and limits.
+See the [simulator guide](firmware/ui_simulator/README.md) for pages, example failure states and limits.
 
 `capture` writes an inspection BMP below the ignored simulator build directory. Use the simulator
 to test layout and input. Verify color, clipping, touch mapping,
 flush behavior, resource placement and readability on the physical panel.
-
-Use the quick gate during normal iteration:
-
-```sh
-./tools/check.sh quick
-```
 
 Repository tooling follows `DEC-131`: independent work uses the pinned tool's native parallel scheduler
 when deterministic and safe, while dependency-bearing stages remain ordered. Successful automation returns
@@ -164,26 +172,12 @@ Constrained hosts use documented local worker overrides rather than a repository
 Repository-owned host tools support both macOS/BSD and Linux/GNU userlands and retain compatibility with
 the macOS system Bash 3.2 language level. Where common command-line utilities expose incompatible flags,
 use Python 3 standard-library facilities or one explicitly tested compatibility adapter rather than an
-OS-specific command. `mktemp` templates must honor `TMPDIR` and end in `XXXXXX`; the quick gate checks these
+OS-specific command. `mktemp` templates must honor `TMPDIR` and end in `XXXXXX`; the full gate checks these
 and other known portability hazards. A release still needs the complete gate exercised on both host families.
 
-Run the complete maintained handoff gate before declaring production-code, build/dependency, toolchain, or
-release/sign-off work complete:
-
-```sh
-./tools/check.sh full
-```
-
-`full` is the ordinary incremental handoff gate. For release/sign-off, a suspected stale build tree, or an explicit
-fresh-path audit, use the same entry point with cleanup:
-
-```sh
-./tools/check.sh full --clean
-```
-
-For documentation/plan/status-only changes, `quick` is sufficient unless the changed contract or task packet
-requires generated, target, dependency, or resource evidence. A focused check may accelerate iteration but
-does not replace the applicable final gate.
+The default `quick` runs normal host tests, formatting, embedded and context policy, and patch
+whitespace. `full` adds tool portability, Python regressions, shell syntax, sanitizers, Clang-Tidy,
+reproducible Web assets, the ordinary target and profile checks.
 
 Both commands print one line per successful stage. On failure, they print the last 120 lines
 and the path to the complete temporary log. To stream the full output, run
@@ -199,19 +193,12 @@ Measure gate cost without streaming child output:
 ./tools/check.sh full --metrics
 ```
 
-Metrics add elapsed time per stage and report how many child-output bytes the concise boundary captured
-instead of forwarding. They are workflow evidence, not a performance benchmark; compare similar hosts and
-profiles only.
+Metrics report elapsed time per stage and overall. Compare similar hosts and profiles.
 
-The full gate includes the normal and ASan/UBSan host profiles, formatting, embedded/context-policy checks,
-dependency-free Python tool regressions, Clang-Tidy, shell syntax, patch whitespace, byte-identical generated Web
-assets, the incremental ordinary target, and the static sensor-driver integration contract. Protected-storage and
-inverse no-sensors/OLED targets rebuild only when their profile-sensitive fingerprint changes; otherwise validated
-evidence is reused. `full --clean` runs `./tools/clean.sh` first and forces the complete fresh path.
-Run
-`./tools/check-build-profiles.sh measure` to force clean paired builds for release/sign-off or a
-size-sensitive acceptance decision. Run a focused `tools/check-*.sh` script directly when diagnosing its
-output; do not replace the complete handoff gate with an undocumented subset.
+Profile checks reuse matching evidence. On refresh, the driver check can use the ordinary image
+when its resolved configuration and compiler inputs match the reference. Local overrides that
+change those inputs select an isolated build. Use `./tools/check-build-profiles.sh measure` for
+a fresh isolated size comparison.
 
 Direct host and ESP-IDF batch commands follow the same concise-output contract:
 
@@ -235,11 +222,9 @@ persist credentials in explicitly reported plaintext project NVS in a local deve
 must not be described as providing at-rest protection or as a maintained release. `protected-storage` and
 `no-sensors` are verification profiles, not product variants.
 
-Run `./tools/check-protected-target.sh` after changing protected project-NVS code, its Kconfig/CMake or dependency
-boundary, and before release/sign-off. Its default `auto` mode reuses validated evidence when the protected-profile
-fingerprint is unchanged and otherwise rebuilds incrementally. Use `incremental` to force that profile alone or
-`clean` only for release/sign-off or stale-profile diagnosis. It is not required after documentation, host-only, or
-unrelated code changes.
+For protected-storage changes, use `./tools/check-protected-target.sh incremental` if the change
+falls outside the profile fingerprint. Reuse an up-to-date build from the full command. Reserve
+`clean` for fresh sign-off or stale-profile diagnosis.
 
 Run `./tools/clean.sh --dry-run` to list the cleanup targets and `./tools/clean.sh` to free the space.
 This removes complete target, host, and simulator build trees, recognized SDK migration backups, Web output,
@@ -247,13 +232,9 @@ local npm installs, managed components, and tool bytecode. The next configure re
 from the checked-in defaults. Save any local configuration edits before cleaning. The build restores local
 dependencies from the lock files. The shared SDK and package caches remain available.
 
-After changing `firmware/web/` sources, dependencies, or build configuration, run the focused check while
-iterating. It installs exactly from the lock file, type-checks, performs two independent production
-bundles, and requires byte-identical distribution and embedded output:
-
-```sh
-./tools/check-web-assets.sh
-```
+For Web iteration, run `npm run check` in `firmware/web` and exercise the affected path.
+`./tools/check-web-assets.sh` installs the locked dependencies, type-checks, runs Web regressions
+and compares two independent production bundles. The full command already includes this step.
 
 Node.js must satisfy the exact engine range in `firmware/web/package.json`. Do not edit or commit
 `node_modules`, `dist`, `build-web-assets`, or generated C++ arrays.
@@ -268,9 +249,10 @@ use the build tool's documented local override when a constrained machine needs 
 pinned `run-clang-tidy -j 0` runner, where zero selects all logical CPUs; a constrained machine may set
 `ENENRA_CLANG_TIDY_JOBS` to a positive limit.
 
-The focused static-analysis command is concise by default and follows the same bounded-tail/preserved-log
-failure contract as the aggregate gate. Use `./tools/check-static.sh --verbose` only when the native
-per-translation-unit runner output is useful.
+After a local fix, retry one source with the existing compilation database, for example
+`./tools/check-static.sh firmware/main/station/sensor_station.cpp` from the repository root.
+Use the no-argument command to prepare or refresh the database and analyze all sources when flags,
+generated inputs or shared headers change. A single-file retry covers only that translation unit.
 
 ## Reporting a hardware or firmware issue
 
@@ -352,7 +334,7 @@ raise that build-selected project set; unselected project owners and ESP-IDF sub
 ./tools/idf-debug.sh all -p <serial-port> flash monitor
 ```
 
-This isolated profile is diagnostic evidence, not a replacement for `./tools/check.sh full`. Keep raw or
+This isolated profile supplies diagnostic evidence. Verify deployment with the ordinary image. Keep raw or
 high-rate records at DEBUG so they remain absent from the ordinary WARN firmware; do not golden-test log
 prose when the underlying typed event/state contract is testable instead.
 

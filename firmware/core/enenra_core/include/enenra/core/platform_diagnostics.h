@@ -86,7 +86,6 @@ struct BuildFeatureSnapshot {
   bool web_status{};
   bool mqtt_telemetry{};
   bool rgb_output{};
-  bool ssd1306_output{};
   bool protected_storage{};
 };
 

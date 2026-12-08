@@ -400,4 +400,17 @@ class ISensorDriverProvider {
 [[nodiscard]] std::string_view to_string(DriverInputApplication application) noexcept;
 [[nodiscard]] OperationContext event_context(DiagnosticEventId id) noexcept;
 
+[[nodiscard]] inline DiagnosticEvent diagnostic_event(
+    const MonotonicTimeMs now_ms, const DiagnosticEventId id, OperationError error,
+    const std::uint32_t event_detail = 0) noexcept {
+  error.context = event_context(id);
+  return {now_ms, id, error, event_detail};
+}
+
+[[nodiscard]] inline DiagnosticEvent diagnostic_event(
+    const MonotonicTimeMs now_ms, const DiagnosticEventId id, const OperationStatus status,
+    const std::uint32_t event_detail = 0) noexcept {
+  return diagnostic_event(now_ms, id, OperationError{.status = status}, event_detail);
+}
+
 }  // namespace enenra::core

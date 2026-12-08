@@ -147,17 +147,6 @@ target_link_libraries(display_main_host PUBLIC
 )
 enenra_configure_host_target(display_main_host)
 
-file(GLOB ssd1306_summary_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_summary/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../presentation/ssd1306_summary/ssd1306_bootstrap/*.cpp"
-)
-add_library(ssd1306_summary_host STATIC ${ssd1306_summary_sources})
-target_include_directories(ssd1306_summary_host PUBLIC
-    ../../presentation/ssd1306_summary/include
-)
-target_link_libraries(ssd1306_summary_host PUBLIC enenra_core_host network_service_host)
-enenra_configure_host_target(ssd1306_summary_host)
-
 file(GLOB network_service_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../services/network_service/network_service/*.cpp"
 )
@@ -357,7 +346,6 @@ add_subdirectory(main/station)
 add_subdirectory(presentation/rgb_status)
 add_subdirectory(presentation/environment_summary)
 add_subdirectory(presentation/display)
-add_subdirectory(presentation/ssd1306_summary)
 add_subdirectory(presentation/mqtt_telemetry)
 add_subdirectory(services/network_service)
 add_subdirectory(services/owner_auth)

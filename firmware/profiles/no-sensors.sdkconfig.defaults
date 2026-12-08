@@ -1,6 +1,4 @@
-# Compile-only inverse profile: sensor drivers are excluded while the default-disabled
-# temporary OLED is enabled, covering both remaining functional flag boundaries in one build.
-CONFIG_ENENRA_OUTPUT_SSD1306=y
+# Compile-only profile with all sensor drivers excluded.
 # CONFIG_ENENRA_DRIVER_SCD4X is not set
 # CONFIG_ENENRA_DRIVER_SHT4X is not set
 # CONFIG_ENENRA_DRIVER_SCD30 is not set

@@ -110,7 +110,6 @@ const tokenLabels: Record<string, string> = {
   sht4x: 'SHT4x',
   sntp: 'SNTP',
   sps30: 'SPS30',
-  ssd1306: 'SSD1306',
   tcp: 'TCP',
   tls: 'TLS',
   utc: 'UTC',

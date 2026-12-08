@@ -32,15 +32,17 @@ the SRS, decisions and open-question record.
 
 ## Execution workflow
 
-1. For a substantive change, activate one bounded Plan packet and update Status before implementation.
-   Identify requirements, blockers and observable acceptance. Check the [dependency checkpoint](docs/audits/README.md)
-   under `DEC-180`. Read-only work and trivial non-contract edits need no packet.
+1. Keep enough written context to resume in a new chat. For multi-step work, record the goal, steps
+   and acceptance in Plan. Mark progress there and link from Status. For a local fix, update only
+   the affected source or contract. Before stopping unfinished work, record the blocker and next step.
+   Follow the [periodic dependency schedule](docs/audits/README.md) under `DEC-180`.
 2. Before implementing reusable infrastructure, inspect the pinned ESP-IDF sources/examples and relevant
    official Component Registry entries. Follow the [adoption criteria](CONTRIBUTING.md#assess-existing-components-before-implementing-infrastructure)
    and record `use`/`adapt`/`reject` with concrete fit or mismatch. Project-only orchestration and small local
    transformations with no plausible established facility are exempt.
-3. Implement the smallest coherent slice. Update traceability and stale documents. Run focused checks and
-   the applicable [handoff gate](CONTRIBUTING.md#required-checks). Record acceptance and next action in Status.
+3. Implement the smallest coherent slice. Update traceability and stale documents. Choose the smallest
+   [check covering the change](CONTRIBUTING.md#required-checks). Reuse passing results while inputs hold.
+   Retry the failing case first. Update Status when the project outcome or next action changes.
 4. Keep tool output bounded. Use native scheduling for independent work and preserve full failure logs.
    Follow the [portability and context checks](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow)
    under `DEC-131`/`DEC-132`. Use the narrowest search that resolves the question.
@@ -70,8 +72,12 @@ assumptions, risks and handoff. Review the result against the SRS.
 ## Repository and handoff
 
 Preserve user edits. Use `apply_patch` and non-destructive Git commands. Commit, push or history changes
-require owner instruction. Code, identifiers, schemas, logs and commit-ready documentation are English.
-Owner clarification may be Russian.
+require owner instruction. Follow the [documentation language rule](docs/CODING_STANDARD.md#code-and-api-documentation).
+Owner discussions and review notes may be in Russian.
+
+For substantive changes, give the net line change and comparable image size when available.
+Explain material growth or removed behavior. Break down by area on request or for significant growth.
+Use existing measurements. Do not build solely to fill the report.
 
 Use the [recording rules](docs/README.md#recording-rules). Keep Status current, Plan focused on pending
 work, and Memory a short index. Move obsolete narratives and evidence into the documented historical

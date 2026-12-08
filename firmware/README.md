@@ -31,7 +31,6 @@ presentation/
     display/                 shared LVGL portrait UI and display view projection
     rgb_status/              mandatory presentation projection and physical RGB adapter
     mqtt_telemetry/          mandatory runtime-optional complete-state MQTT projection and pacing
-    ssd1306_summary/         optional temporary 128x64 summary/bootstrap projection
     web_status/              mandatory host-tested JSON projection and target-neutral Web seam
 drivers/
     common/sensirion_i2c/    shared Sensirion word/CRC protocol support used only by drivers
@@ -68,7 +67,7 @@ Confirmed factory reset always erases `enenra_data` only; it cannot reset or rep
 Both builds include networking, history and the Web app. Development builds use plaintext
 project NVS. The release build uses HMAC protection. The network adapter manages ESP-IDF's default `nvs` partition for
 Wi-Fi. Project settings stay in a separate partition.
-`protected-storage` verifies the security path. `no-sensors` verifies only sensor-driver/OLED exclusion
+`protected-storage` verifies the security path. `no-sensors` verifies only sensor-driver exclusion
 and derived sensor capacity; neither is a user-facing product variant.
 
 ## Local Web application and API
@@ -102,6 +101,6 @@ The target adapter owns the pinned official component and MQTT
 session/QoS/Last-Will operations. The 12 KiB encoding scratch and the 12 KiB worker handoff buffer are
 statically placed in PSRAM. Control state, credentials, and event handling remain internal.
 
-The local Web Settings page owns the write-only broker-password interaction, while
-`/api/diagnostics/mqtt` exposes only secret-free runtime state and counters. MQTT publishes no commands,
+Web Settings owns the write-only broker password. The `mqtt` section of `/api/diagnostics/overview`
+exposes secret-free runtime state and counters. MQTT publishes no commands,
 per-metric topics, configuration, offline history, or Home Assistant Discovery in the current profile.

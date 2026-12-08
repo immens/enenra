@@ -26,9 +26,8 @@ constexpr std::uint32_t kMaximumDelayMs = 16;
 
 struct Arguments {
   std::string_view scenario{"valid"};
-  std::string_view page{"system"};
+  std::string_view page{"status"};
   const char* screenshot{};
-  bool prototype{};
   bool smoke{};
   bool valid{true};
 };
@@ -234,8 +233,6 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
       result.scenario = values[++index];
     } else if (argument == "--screenshot" && index + 1 < count) {
       result.screenshot = values[++index];
-    } else if (argument == "--prototype") {
-      result.prototype = true;
     } else if (argument == "--page" && index + 1 < count) {
       result.page = values[++index];
     } else if (argument == "--smoke") {
@@ -244,13 +241,24 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
       result.valid = false;
     }
   }
-  if (result.prototype) {
-    constexpr std::array<std::string_view, 10> scenarios{
-        "valid",    "reconnecting",          "unconfigured", "captive",       "connecting",
-        "handover", "authentication-failed", "device-fault", "storage-fault", "starting"};
-    result.valid = result.valid && std::find(scenarios.begin(), scenarios.end(), result.scenario) !=
-                                       scenarios.end();
-  }
+  constexpr std::array<std::string_view, 16> scenarios{"valid",
+                                                       "reconnecting",
+                                                       "unconfigured",
+                                                       "captive",
+                                                       "connecting",
+                                                       "handover",
+                                                       "authentication-failed",
+                                                       "device-fault",
+                                                       "storage-fault",
+                                                       "starting",
+                                                       "sparse",
+                                                       "warming",
+                                                       "degraded",
+                                                       "stale",
+                                                       "unavailable",
+                                                       "fallback"};
+  result.valid = result.valid &&
+                 std::find(scenarios.begin(), scenarios.end(), result.scenario) != scenarios.end();
   return result;
 }
 
@@ -260,7 +268,7 @@ int main(const int argument_count, char** const arguments) {
   const Arguments options = parse_arguments(argument_count, arguments);
   if (!options.valid) {
     std::fputs(
-        "Usage: enenra-display-simulator [--prototype] [--scenario NAME] [--page NAME] "
+        "Usage: enenra-display-simulator [--scenario NAME] [--page NAME] "
         "[--smoke] [--screenshot FILE.bmp]\n",
         stderr);
     return 2;
@@ -271,7 +279,7 @@ int main(const int argument_count, char** const arguments) {
   if (display == nullptr) {
     return 1;
   }
-  lv_sdl_window_set_title(display, "Enenra display workbench | 320 x 480 portrait");
+  lv_sdl_window_set_title(display, "Enenra | SYNTHETIC DATA | 320 x 480");
   lv_indev_t* const mouse = lv_sdl_mouse_create();
   if (mouse == nullptr) {
     return 1;
@@ -287,34 +295,31 @@ int main(const int argument_count, char** const arguments) {
   if (!ui.create(display, view)) {
     return 1;
   }
-  if (options.prototype) {
-    lv_sdl_window_set_title(display, "Enenra read-only prototype | SYNTHETIC DATA | 320 x 480");
-    if (options.smoke && options.scenario == "valid") {
-      if (!verify_trend_updates(ui, view)) {
-        std::fputs("Status chart update smoke failed.\n", stderr);
-        return 1;
-      }
-      if (!enenra::simulator::verify_status_labels(ui, view, display)) {
-        std::fputs("Status label update smoke failed.\n", stderr);
-        return 1;
-      }
-      ui.update(view);
-    }
-    enenra::simulator::diagnostics_fixture(options.scenario, diagnostics);
-    if (options.smoke && !enenra::simulator::verify_navigation(ui, diagnostics, display)) {
+  if (options.smoke && options.scenario == "valid") {
+    if (!verify_trend_updates(ui, view)) {
+      std::fputs("Status chart update smoke failed.\n", stderr);
       return 1;
     }
-    if (options.smoke && !enenra::simulator::verify_local_recovery(ui, diagnostics)) {
-      std::fputs("Local setup or storage recovery smoke failed.\n", stderr);
+    if (!enenra::simulator::verify_status_labels(ui, view, display)) {
+      std::fputs("Status label update smoke failed.\n", stderr);
       return 1;
     }
-    ui.show_page(enenra::presentation::DisplayPage::status);
     ui.update(view);
-    ui.update_diagnostics(diagnostics);
-    if (!enenra::simulator::show_fixture_page(ui, diagnostics, options.page)) {
-      std::fputs("Unknown prototype page.\n", stderr);
-      return 2;
-    }
+  }
+  enenra::simulator::diagnostics_fixture(options.scenario, diagnostics);
+  if (options.smoke && !enenra::simulator::verify_navigation(ui, diagnostics, display)) {
+    return 1;
+  }
+  if (options.smoke && !enenra::simulator::verify_local_recovery(ui, diagnostics)) {
+    std::fputs("Local setup or storage recovery smoke failed.\n", stderr);
+    return 1;
+  }
+  ui.show_page(enenra::presentation::DisplayPage::status);
+  ui.update(view);
+  ui.update_diagnostics(diagnostics);
+  if (!enenra::simulator::show_fixture_page(ui, diagnostics, options.page)) {
+    std::fputs("Unknown display page.\n", stderr);
+    return 2;
   }
 
   lv_mem_monitor_t after_ui{};
@@ -344,7 +349,7 @@ int main(const int argument_count, char** const arguments) {
     return 0;
   }
   if (options.smoke) {
-    return options.prototype ? 0 : 2;
+    return 0;
   }
 
   while (true) {

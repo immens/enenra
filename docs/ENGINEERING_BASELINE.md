@@ -67,6 +67,9 @@ materially easier to review.
 
 ## Source organization and build profiles
 
+Project components call `enenra_configure_component` from `firmware/CMakeLists.txt` for common
+warnings and C++ options. Keep language-specific exceptions with the affected sources.
+
 - `firmware/` is the single self-contained ESP-IDF project inside the product monorepository. Root-level
   `tools/` wrappers select it automatically; future maintained PCB, schematic, enclosure, or other
   product artifacts receive separate root subtrees instead of being mixed into the firmware build graph.
@@ -85,19 +88,18 @@ materially easier to review.
 - Project C++ headers use `.h` and implementations use `.cpp`.
 - ESP-IDF components use `SRC_DIRS` so production source additions do not require a per-file list. Host
   production libraries use CMake `CONFIGURE_DEPENDS`; test executable entry points remain explicit.
-- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family flags and the
-  temporary OLED adapter. HMAC-backed project-NVS protection is an independent security profile. RGB,
+- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family flags.
+  HMAC-backed project-NVS protection is an independent security profile. RGB,
   history, network, Web, diagnostics, configuration, inventory, and the other current product services
   are mandatory and expose no functional inclusion flag.
 - Disabling a retained feature removes its implementation directories, composition calls, and inactive
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
   excluded. Station composition remains present and derives its fixed capacities from enabled drivers,
-  while a project-owned analyzer verifies all driver integration points. The ordinary target enables drivers and
-  disables SSD1306; one inverse no-sensors target disables drivers and enables SSD1306. Together they cover both
-  remaining functional flag boundaries without an exponential matrix.
+  while a project-owned analyzer verifies all driver integration points. The ordinary and no-sensors
+  profiles exercise both inclusion boundaries for every driver.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
-  documentation, default target compilation, and driver/OLED exclusion. `CONTRIBUTING.md` owns the
+  documentation, default target compilation, and driver exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
 - Maintained target profiles compile for size (`-Os`) while retaining ELF debug information. The ordinary
   image compiles project logging at WARN and keeps ESP-IDF runtime per-tag mutation disabled, avoiding its
@@ -108,11 +110,11 @@ materially easier to review.
   set of tags, or all project-owned tags; unselected owners and ESP-IDF subsystems retain WARN, and
   INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints
   Kconfig, CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
-  The driver/OLED and protected-storage checks share dependency lock and component manifest inputs.
-  An unchanged fingerprint reuses the validated inverse driver/OLED evidence without invoking either extra build; a
-  changed fingerprint incrementally rebuilds both profiles and refreshes attribution. Ordinary `check.sh full` keeps
-  its primary target incremental. Explicit `check.sh full --clean` exercises every maintained build from a clean state,
-  while profile `measure` mode always performs paired clean builds and reports the complete image delta separately from
+  The driver and protected-storage checks share dependency lock and component manifest inputs.
+  Reuse validated exclusion evidence while its inputs match. On refresh, configure a separate reference
+  from checked-in defaults. Reuse the ordinary build when resolved configuration, compile commands and
+  toolchain flags match. Otherwise build the isolated reference. `check.sh full --clean` exercises every
+  maintained build from a clean state. Profile `measure` always uses isolated clean builds and separates image delta from
   component/object code, read-only data, and static RAM. Dependency-closure delta is never presented as
   the size of one driver, and cached evidence is never reported as a fresh exact delta.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
@@ -434,9 +436,8 @@ measured decision, hash/license review, and the full repository gate.
   hardware profiles, wiring, and evidence. The first render-path slice uses a CPU1/priority-4 GUI task with a
   6,144-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
   65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
-  renderer-state placement remain measured target work under `Q-HW-002`. The
-  temporary 128x64 SSD1306-compatible development output stays a separate fixed-summary adapter.
-- Product current-state output adapters are build-selected `StationModel` subscribers. A display/UI
+  renderer-state placement remain measured target work under `Q-HW-002`.
+- Product current-state output adapters are `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
   not perform output I/O inline. Subscribers that require only current state may coalesce older
@@ -460,13 +461,6 @@ measured decision, hash/license review, and the full repository gate.
   35% physical trial made 8-bit steps more visible. These choices avoid runtime floating point and private
   scheduling objects; ordinary same-state model publication does not restart an effect.
   Environmental/recovery/fault projection and the mapping are fixed by `DEC-092`/`DEC-096`/`DEC-097`.
-- The temporary SSD1306 output follows the same complete-generation boundary but owns a separate pure
-  `Ssd1306SummaryProjector` and private U8g2 target adapter. Every abbreviation, rounding rule, quality
-  token, hardware-health reduction, and row choice stays inside that module; no display-oriented field or
-  transformation is added to `StationModel`, evaluator, metrics, or drivers. The adapter uses a 128-byte
-  page buffer, bounded transfer/latest-frame storage, the existing scheduler, at-most-1-Hz changed-frame
-  service, and no project-owned allocation/task/queue/timer. Missing or failed output hardware remains
-  non-fatal and independent of sensor inventory and environmental state.
 - Materializing every base/overlay color-pair frame would duplicate the same progress curve into roughly
   7 KiB of tables, while the retained endpoint blend performs only three small integer operations on sparse
   100 Hz transition frames. This estimate rejects the larger representation without running a build
@@ -526,7 +520,7 @@ measured decision, hash/license review, and the full repository gate.
   trial/commit owner. The allocation-free encoder
   owns one 256-byte chunk. History, station and overview share a 1 KiB PSRAM send buffer. History holds
   one bucket copy and configuration holds one fixed snapshot copy, releasing their mutexes before
-  HTTP sends. ESP-IDF's synchronous server is bounded to 35 routes,
+  HTTP sends. ESP-IDF's synchronous server is bounded to 32 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   fits a 28 KiB compile-time bound for `TargetState` and the single scrubbed mutation body. Endpoint
   limits remain independent and size that buffer through their maximum. Current image and generated-asset
@@ -598,7 +592,7 @@ measured decision, hash/license review, and the full repository gate.
   analysis see code compiled out of ordinary WARN firmware. The focused GCC protected-storage check keeps
   ordinary logging and the same product graph. Run it after changes to the
   protected storage path, its Kconfig/CMake or dependency boundary, and before release/sign-off. Default
-  and no-sensors target checks vary only driver/OLED inclusion and derive every sensor capacity from those
+  and no-sensors target checks vary only driver inclusion and derive every sensor capacity from those
   settings; Web/network/history inclusion no longer creates another profile dimension.
 - Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
   session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
@@ -705,11 +699,6 @@ measured decision, hash/license review, and the full repository gate.
 - Project workflows shared across tools use the open Agent Skills `SKILL.md` format under `.agents/skills/` without
   host-specific metadata. They provide progressive task routing and cannot override `AGENTS.md`, the SRS, or accepted
   decisions. Copied third-party skill material follows the normal source-pin, license, and notice policy.
-- U8g2 is pinned to an exact upstream git revision for the temporary OLED adapter. ESP-IDF v6 project
-  configuration cannot reliably make first-time git dependency discovery conditional on a project Kconfig
-  symbol, so the managed component remains discoverable in both configured graphs. Conditional local
-  source registration and linker exclusion are the maintained firmware-cost contract: the disabled graph
-  compiles neither project OLED source and links no U8g2 symbol. The profile gate verifies both facts.
 - Before substantively implementing reusable infrastructure or a protocol for which an established
   implementation could reasonably exist, perform a bounded existing-component assessment. This includes
   serializers/parsers, cryptography, compression, protocol codecs, hardware drivers, UI/runtime
@@ -748,8 +737,8 @@ measured decision, hash/license review, and the full repository gate.
 
 ### Scheduled dependency maintenance (`DEC-180`)
 
-At task selection, consult the dated checkpoint in `docs/audits/README.md`. Review dependencies every 30 days
-at the next active task transition, and earlier on a phase/release boundary, a dependency or exposure-changing
+Use the dated checkpoint in `docs/audits/README.md` every 30 days during active work or when
+resuming after that date. Review earlier on a phase/release boundary, a dependency or exposure-changing
 configuration change, or a relevant upstream security advisory. No idle-project background job is implied.
 Routine checks/builds remain reproducible and do not query the network for latest versions.
 
@@ -781,6 +770,12 @@ The human owner only needs to initiate work after idle periods and approve mater
 choices; calendar passage neither applies updates nor waives unresolved questions.
 
 ## Developer and agent workflow
+
+Before expanding a change, check whether deleting or reusing existing code solves the problem.
+Keep related fixes together when they share a cause and a check. Decide on independent features
+separately. When an experiment ends, retain evidence and remove temporary production paths without
+a continuing use. Prefer checks driven by known risks and field use. Scheduled dependency reviews
+and required validation still apply.
 
 Ease of performing the correct operation is a P0 engineering concern for people, cloud agents, and open
 local models. Required workflows shall be discoverable in the repository and use one staged validation
@@ -819,8 +814,8 @@ Repository-owned host tooling shall support both macOS with its BSD userland and
 userland, using syntax accepted by the macOS system Bash 3.2. When a common CLI has incompatible or missing
 flags, prefer the already-required Python 3 standard library or one bounded compatibility adapter over
 platform branches spread through callers. Temporary-file templates honor `TMPDIR`, fall back to `/tmp`, and
-end in `XXXXXX`, which is accepted by both BSD and GNU `mktemp`. The quick gate rejects this and a bounded set
-of known command-level portability regressions. Static checks on one host do not replace running the full
+end in `XXXXXX`, which is accepted by both BSD and GNU `mktemp`. The full gate checks template syntax and known
+command-level portability regressions. Static checks on one host do not replace running the full
 gate on both host families before release.
 
 The ordinary context gate continuously checks fixed word budgets, local Markdown targets, live-plan queue
@@ -840,10 +835,11 @@ mechanical similarity score may silently resolve those questions.
 The aggregate `tools/check.sh` gate implements that policy by emitting one status line per successful stage.
 On failure it preserves the complete temporary log and prints its last 120 lines. Use `--verbose` to stream
 native output, or invoke a focused `tools/check-*.sh` command while diagnosing. `--metrics` adds per-stage
-elapsed time and, in concise mode, the number of child-output bytes captured instead of forwarded. Focused
+and total elapsed time. Focused
 Clang-Tidy is also concise by default because its runner otherwise emits one complete command per
 translation unit.
 
+Choose [verification by scope](../CONTRIBUTING.md#required-checks) under `DEC-220`.
 The direct `check-host.sh` and non-interactive `idf.sh` wrappers use the same bounded-success/full-failure
 contract. `--verbose` streams native output; `idf.sh` always streams monitor/menuconfig/debugger/help/version
 actions. Ordinary host checks and target builds are incremental. `check.sh full` is incremental as well and invokes

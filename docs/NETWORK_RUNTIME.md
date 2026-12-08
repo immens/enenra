@@ -163,12 +163,8 @@ A deliberately selected `network` DEBUG build may copy the current volatile pass
 UART record for local bring-up; ordinary builds and every API remain secret-free. Closing the AP clears the
 runtime-owned captive configuration and withdraws the view.
 
-The temporary SSD1306 adapter copies this view only into one replaceable 25-column local frame. It shows
-the exact SSID/eight digits during available, candidate trial, ready-to-commit, and 120-second handover
-states, with bounded actionable text for authentication, association, IP, disconnect, timeout, commit,
-and platform failures. Bootstrap content has display priority over the retained environmental summary;
-withdrawal immediately schedules replacement by that summary. The projector owns wording and geometry,
-not network policy, persistence, or state transitions.
+The Waveshare panel shows the local setup credentials during commissioning. The network runtime
+owns their availability and withdrawal. Layout belongs to the display adapter.
 
 ## Web transaction flow
 

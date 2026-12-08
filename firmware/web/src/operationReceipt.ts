@@ -3,6 +3,18 @@ export interface OperationIdentity {
   request_id: number;
 }
 
+export interface ConfigurationFeedback {
+  message?: string;
+  failure?: string;
+  submittedRevision: number;
+  resultingRevision?: number;
+}
+
+export function configurationFeedbackForRevision(feedback: ConfigurationFeedback | undefined, revision: number) {
+  return feedback?.submittedRevision === revision || feedback?.resultingRevision === revision
+    ? feedback : undefined;
+}
+
 export const submissionResponseTimeoutMs = 3_000;
 
 export const matchesOperation = (

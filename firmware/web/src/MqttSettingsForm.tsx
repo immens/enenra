@@ -1,7 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
+import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -51,10 +51,8 @@ export function MqttSettingsForm({
   const [newPassword, setNewPassword] = useState('');
   const [clearPassword, setClearPassword] = useState(false);
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submitConfiguration = useConfigurationTransaction();
-  const [message, setMessage] = useState<string>();
-  const [failure, setFailure] = useState<string>();
+  const { busy, submit: submitConfiguration, message, failure, clearResult } =
+    useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
   useEffect(() => {
     setEnabled(active.enabled);
@@ -65,8 +63,6 @@ export function MqttSettingsForm({
     setNewPassword('');
     setClearPassword(false);
     setOwnerPassword('');
-    setMessage(undefined);
-    setFailure(undefined);
   }, [configuration.revision]);
 
   const updates: Record<string, ConfigurationMutationValue> = {};
@@ -87,39 +83,16 @@ export function MqttSettingsForm({
   const credentialsValid = !passwordWillExist || username.length !== 0;
   const valid = portValid && brokerValid && credentialsValid;
 
-  const clearResult = () => {
-    setMessage(undefined);
-    setFailure(undefined);
-  };
-
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || disabled || !valid) return;
-    setBusy(true);
-    setMessage('Submitting one atomic MQTT settings change…');
-    setFailure(undefined);
-    const result = await submitConfiguration({
-      expected_revision: configuration.revision,
+    await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
-    }, 'Accepted. Applying and saving MQTT settings…', setMessage);
-    if (!result) return;
-    const { operation, failure: submissionFailure } = result;
-    setOwnerPassword('');
-    setNewPassword('');
-    setBusy(false);
-    if (!operation) {
-      setMessage(undefined);
-      setFailure(submissionFailure);
-    } else if (operation.state === 'succeeded') {
-      setFailure(undefined);
-      setMessage('MQTT settings applied and saved.');
-      onConfigurationChanged();
-    } else {
-      setMessage(undefined);
-      setFailure(configurationOperationFailureText(operation));
-      if (operation.status === 'revision_conflict') onConfigurationChanged();
-    }
+    }, 'MQTT settings applied and saved.', () => {
+      setOwnerPassword('');
+      setNewPassword('');
+    });
   };
 
   if (!available) {
@@ -180,7 +153,7 @@ export function MqttSettingsForm({
       {!portValid && <div class="d-alert d-alert-soft d-alert-error">Broker port must be between 1 and 65535.</div>}
       {!credentialsValid && <div class="d-alert d-alert-soft d-alert-error">A broker password requires a username.</div>}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
-        <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
+        <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
       <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !valid}>

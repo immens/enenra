@@ -123,8 +123,8 @@ Board-owned sensor drivers remain drivers for functional selection, but are not 
 The explicit `local_system` role in `DRIVER_INTEGRATION.md` retains source-exclusion/host/reference checks
 without environmental capacity metadata, inventory slots, or registration functions.
 
-- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family booleans and the
-  temporary `ENENRA_OUTPUT_SSD1306` adapter. HMAC project-NVS protection is a separate security profile,
+- Functional inclusion settings are limited to positive `ENENRA_DRIVER_*` sensor-family booleans.
+  HMAC project-NVS protection is a separate security profile,
   not a functional module selector. Do not add a switch for a mandatory product service.
 - Every `ENENRA_DRIVER_*` sensor component declares all five hidden
   `ENENRA_CAPACITY_<FAMILY>_*` contributions required by the configured sensor
@@ -146,7 +146,9 @@ without environmental capacity metadata, inventory slots, or registration functi
 
 ## Code and API documentation
 
-- Code, identifiers, diagnostics, schemas, and commit-ready documentation are English.
+- Write code, identifiers, diagnostics, logs, schemas and documentation in English. Questions and
+  working documents for owner review may be in Russian, including when committed. Record accepted
+  requirements and technical decisions in English in their authoritative documents.
 - Every production header contains `@file` and `@brief`. Public APIs document the facts that callers cannot
   infer from the type system: ownership and lifetime, units, valid ranges, capacity, timing, thread/task
   context, state preconditions, and failure/status semantics.
@@ -232,12 +234,12 @@ without environmental capacity metadata, inventory slots, or registration functi
 | `./tools/check-format.sh` | Repository C/C++ formatting |
 | `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, ownership, safe virtual destructors, and explicit override diagnostics |
 | `./tools/check-embedded.sh` | Header extension/docs and prohibited project-owned allocation facilities |
-| Python tool tests in `./tools/check.sh quick` | Dependency-free host-tool parsing, evidence, and failure contracts |
-| `./tools/check-build-profiles.sh` | Fingerprinted default/sensor-disabled graph exclusion; clean paired attribution in explicit `measure` mode or after profile-contract change |
+| Python tool tests in `./tools/check.sh full` | Dependency-free host-tool parsing, evidence, and failure contracts |
+| `./tools/check-build-profiles.sh` | Fingerprinted default/sensor-disabled graph exclusion; clean paired attribution in explicit `measure` mode |
 | host CMake/CTest commands | Deterministic hardware-independent behavior |
 | `./tools/idf.sh build` | Default ESP32-S3 profile, warnings and frame/VLA guards |
 | `git diff --check` | Patch whitespace integrity |
 
-The scripts are minimum gates, not proof of SOLID compliance. Review still checks responsibility and
+Select [checks by scope](../CONTRIBUTING.md#required-checks). Review still checks responsibility and
 dependency direction, substitutability, interface size, abstraction cost, bounds, object lifetimes,
 algorithmic cost, task stack placement, and whether comments describe the actual contract.

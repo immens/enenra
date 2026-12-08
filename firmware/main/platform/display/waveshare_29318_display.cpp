@@ -118,15 +118,52 @@ static_assert(sizeof(presentation::DisplayMainView) <= 2'048U,
   return gpio_config(&outputs) == ESP_OK;
 }
 
-void restore_sd_chip_select() noexcept {
-  gpio_config_t output{};
-  output.pin_bit_mask = 1ULL << kSdCs;
-  output.mode = GPIO_MODE_OUTPUT;
-  output.pull_up_en = GPIO_PULLUP_DISABLE;
-  output.pull_down_en = GPIO_PULLDOWN_DISABLE;
-  output.intr_type = GPIO_INTR_DISABLE;
-  static_cast<void>(gpio_config(&output));
-  static_cast<void>(gpio_set_level(kSdCs, 1));
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
+void check_card_read(sdmmc_card_t& card, esp_err_t status) noexcept {
+  if (esp_log_level_get(kLogTag) < ESP_LOG_DEBUG) {
+    return;
+  }
+  const char* stage = "initialize";
+  if (status == ESP_OK) {
+    stage = "read";
+    alignas(4) static std::array<std::uint8_t, 512> sector{};
+    status = card.csd.sector_size == sector.size() ? sdmmc_read_sectors(&card, sector.data(), 0, 1)
+                                                   : ESP_ERR_INVALID_SIZE;
+  }
+  ESP_LOGI(kLogTag, "event=display.micro_sd_read stage=%s status=%s", stage,
+           esp_err_to_name(status));
+}
+#endif
+
+// A card in native SD mode can respond to LCD traffic even with CS high.
+esp_err_t prepare_card_for_shared_spi() noexcept {
+  esp_err_t status = sdspi_host_init();
+  if (status != ESP_OK) {
+    return status;
+  }
+  sdspi_device_config_t config = SDSPI_DEVICE_CONFIG_DEFAULT();
+  config.host_id = kSpiHost;
+  config.gpio_cs = kSdCs;
+  sdspi_dev_handle_t handle{-1};
+  status = sdspi_host_init_device(&config, &handle);
+  if (status != ESP_OK) {
+    return status;
+  }
+  sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+  host.slot = handle;
+  sdmmc_card_t card{};
+  // The slot may be empty. Only bus setup and cleanup failures block the panel.
+  [[maybe_unused]] const esp_err_t card_status = sdmmc_card_init(&host, &card);
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
+  check_card_read(card, card_status);
+#endif
+  status = sdspi_host_remove_device(handle);
+  if (status != ESP_OK) {
+    return status;
+  }
+  // SDSPI releases CS as an input. Drive it high throughout LCD operation.
+  status = gpio_set_level(kSdCs, 1);
+  return status == ESP_OK ? gpio_set_direction(kSdCs, GPIO_MODE_OUTPUT) : status;
 }
 
 }  // namespace
@@ -161,7 +198,6 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
 
   const bool lcd_ready = initialize_lcd();
   const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus);
-  const bool micro_sd_ready = lcd_ready && probe_micro_sd();
   const bool lvgl_ready = lcd_ready && initialize_lvgl(touch_ready);
   if (!lvgl_ready) {
     bootstrap_queue_ = nullptr;
@@ -169,11 +205,11 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
   const std::size_t internal_after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const std::size_t psram_after = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   ESP_LOGI(kLogTag,
-           "event=display.initialized lcd=%s touch=%s lvgl=%s micro_sd=%s resolution=%ux%u "
+           "event=display.initialized lcd=%s touch=%s lvgl=%s resolution=%ux%u "
            "draw_buffers=2x%zu_pixels internal_delta_bytes=%zu psram_delta_bytes=%zu",
            lcd_ready ? "ready" : "failed", touch_input_ != nullptr ? "ready" : "failed",
-           lvgl_ready ? "ready" : "failed", micro_sd_ready ? "readable" : "unavailable", kWidth,
-           kHeight, kDrawBufferPixels, internal_before - std::min(internal_before, internal_after),
+           lvgl_ready ? "ready" : "failed", kWidth, kHeight, kDrawBufferPixels,
+           internal_before - std::min(internal_before, internal_after),
            psram_before - std::min(psram_before, psram_after));
   return lvgl_ready;
 }
@@ -285,6 +321,12 @@ bool Waveshare29318Display::initialize_lcd() noexcept {
     return false;
   }
 
+  status = prepare_card_for_shared_spi();
+  if (status != ESP_OK) {
+    ESP_LOGE(kLogTag, "event=display.shared_spi_failed status=%s", esp_err_to_name(status));
+    return false;
+  }
+
   esp_lcd_panel_io_spi_config_t io_config{};
   io_config.cs_gpio_num = kLcdCs;
   io_config.dc_gpio_num = kLcdDc;
@@ -370,67 +412,6 @@ bool Waveshare29318Display::initialize_touch(
              esp_err_to_name(status));
     return false;
   }
-  return true;
-}
-
-// ESP-IDF logging macros expand to nested control flow that inflates this metric.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool Waveshare29318Display::probe_micro_sd() noexcept {
-  esp_err_t status = sdspi_host_init();
-  if (status != ESP_OK) {
-    ESP_LOGE(kLogTag, "event=display.micro_sd_probe_failed stage=host status=%s",
-             esp_err_to_name(status));
-    return false;
-  }
-
-  sdspi_device_config_t device_config = SDSPI_DEVICE_CONFIG_DEFAULT();
-  device_config.host_id = kSpiHost;
-  device_config.gpio_cs = kSdCs;
-  sdspi_dev_handle_t device_handle{-1};
-  status = sdspi_host_init_device(&device_config, &device_handle);
-  if (status != ESP_OK) {
-    restore_sd_chip_select();
-    ESP_LOGI(kLogTag, "event=display.micro_sd_unavailable stage=attach status=%s",
-             esp_err_to_name(status));
-    return false;
-  }
-
-  sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-  host.slot = device_handle;
-  sdmmc_card_t card{};
-  const char* failure_stage = "initialize";
-  status = sdmmc_card_init(&host, &card);
-  if (status == ESP_OK && (card.csd.sector_size <= 0 ||
-                           static_cast<std::size_t>(card.csd.sector_size) > sd_sector_.size())) {
-    failure_stage = "geometry";
-    status = ESP_ERR_INVALID_SIZE;
-  }
-  if (status == ESP_OK) {
-    failure_stage = "read";
-    status = sdmmc_read_sectors(&card, sd_sector_.data(), 0, 1);
-  }
-
-  const esp_err_t remove_status = sdspi_host_remove_device(device_handle);
-  restore_sd_chip_select();
-  if (remove_status != ESP_OK) {
-    ESP_LOGE(kLogTag, "event=display.micro_sd_remove_failed status=%s",
-             esp_err_to_name(remove_status));
-  }
-  if (status != ESP_OK) {
-    ESP_LOGI(kLogTag, "event=display.micro_sd_unavailable stage=%s status=%s", failure_stage,
-             esp_err_to_name(status));
-    return false;
-  }
-  if (remove_status != ESP_OK) {
-    return false;
-  }
-
-  const std::uint64_t capacity_bytes = static_cast<std::uint64_t>(card.csd.capacity) *
-                                       static_cast<std::uint64_t>(card.csd.sector_size);
-  ESP_LOGI(kLogTag,
-           "event=display.micro_sd_read_succeeded product=%.8s capacity_bytes=%" PRIu64
-           " sector_bytes=%d",
-           card.cid.name, capacity_bytes, card.csd.sector_size);
   return true;
 }
 

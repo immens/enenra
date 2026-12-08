@@ -123,14 +123,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 9.6.0~1
-  u8g2:
-    component_hash: 15eedc37ed90154cf2f3bafdf3992abdc58d6f6ed28b832374b1b979f571ca9e
-    dependencies: []
-    source:
-      git: https://github.com/olikraus/u8g2.git
-      path: .
-      type: git
-    version: 414efcdb7a908667ea461c9e3a3a31da14fc4ea5
 direct_dependencies:
 - esp_lcd_touch_ft6336u
 - espressif/esp_lcd_st7796
@@ -139,7 +131,6 @@ direct_dependencies:
 - espressif/mqtt
 - idf
 - lvgl/lvgl
-- u8g2
-manifest_hash: 2281289c63331096918a302b40ce16b3495661444078f149c020b82a53a3137d
+manifest_hash: 5a362b88a8799a7544f4f7d56e1783cd3786372c61ae40322c2ac6ca76e86f4a
 target: esp32s3
 version: 3.0.0

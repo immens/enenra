@@ -23,7 +23,6 @@ Keep the bundled Web client small and consistent with the physical display. Prod
 
 ## Verify and hand off
 
-1. Run `./tools/check-web-assets.sh` while iterating and the gate required by `AGENTS.md` before handoff.
-2. Check the complete compressed asset size rather than extrapolating from one component or source-file size.
-3. Use `$enenra-web-qa` for browser-visible behavior or layout changes.
-4. Report the changed files, checks, compressed-size effect when applicable, unresolved visual/browser risks, and exact next action.
+Follow `CONTRIBUTING.md` for checks by scope. Type-check and exercise the affected behavior.
+Use `$enenra-web-qa` for visible changes. Check compressed size when relevant. Reserve the double
+build for generation, dependency and full checks. Report results and remaining risks.

@@ -10,31 +10,28 @@ preserve_analysis_log=false
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/check-static.sh [--verbose]
+Usage: ./tools/check-static.sh [--verbose] [firmware/path/to/file.cpp]
+
+  A single project source reuses the existing analysis build for a local retry.
+  Omit the path to refresh the build and analyze all project sources.
 
   --verbose  Stream ESP-IDF configure and run-clang-tidy output. By default, success is one line; failure
              prints a bounded tail and preserves the complete temporary log.
 EOF
 }
 
+if [[ "${1:-}" == --verbose ]]; then
+    verbose=true
+    shift
+fi
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+    usage
+    exit 0
+fi
 if [[ $# -gt 1 ]]; then
     usage >&2
     exit 2
 fi
-case "${1:-}" in
-    "") ;;
-    --verbose)
-        verbose=true
-        ;;
-    -h | --help)
-        usage
-        exit 0
-        ;;
-    *)
-        usage >&2
-        exit 2
-        ;;
-esac
 
 cleanup() {
     if [[ -n "${analysis_log}" && "${preserve_analysis_log}" == false ]]; then
@@ -87,17 +84,35 @@ if ! [[ "${clang_tidy_jobs}" =~ ^[0-9]+$ ]]; then
     exit 2
 fi
 
-readonly source_count="$(find "${firmware_root}/core" "${firmware_root}/shared" \
-    "${firmware_root}/services" "${firmware_root}/presentation" \
-    "${firmware_root}/drivers" "${firmware_root}/main" \
-    -type f \( -name '*.cc' -o -name '*.cpp' \) -print | wc -l | tr -d ' ')"
-if [[ "${source_count}" == 0 ]]; then
-    echo "No project C++ source files found."
-    exit 0
-fi
-
 if [[ "${verbose}" == false ]]; then
     analysis_log="$(mktemp "${TMPDIR:-/tmp}/enenra-clang-tidy.XXXXXX")"
+fi
+
+readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'
+readonly clang_tidy_checks_cppcore=',cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor'
+readonly clang_tidy_checks_quality=',misc-no-recursion,modernize-use-override,performance-*,readability-*'
+readonly clang_tidy_checks_exclusions=',-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers'
+
+analyze() {
+    run_analysis_command "$@" -p "${build_directory}" -quiet -warnings-as-errors='*' \
+        -header-filter="${project_header_filter}" \
+        -checks="${clang_tidy_checks_analyzers}${clang_tidy_checks_cppcore}${clang_tidy_checks_quality}${clang_tidy_checks_exclusions}" || {
+        local status=$?
+        report_failure "analysis" "${status}"
+        return "${status}"
+    }
+    echo "Clang-Tidy passed."
+}
+
+if [[ $# == 1 ]]; then
+    source_path="${project_root}/${1}"
+    if ! [[ -f "${source_path}" && "${source_path}" =~ ${project_source_filter} ]] ||
+        ! rg -Fq "\"${source_path}\"" "${build_directory}/compile_commands.json"; then
+        echo "Expected a compiled project source. Run check-static.sh without a path to refresh the database." >&2
+        exit 2
+    fi
+    analyze clang-tidy "${source_path}"
+    exit 0
 fi
 
 if run_analysis_command "${project_root}/tools/idf.sh" -B "${build_directory}" \
@@ -133,30 +148,4 @@ else
     exit "${status}"
 fi
 
-readonly clang_tidy_checks_analyzers='-*,clang-analyzer-*,bugprone-*'
-readonly clang_tidy_checks_cppcore=',cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,cppcoreguidelines-virtual-class-destructor'
-readonly clang_tidy_checks_quality=',misc-no-recursion,modernize-use-override,performance-*,readability-*'
-readonly clang_tidy_checks_exclusions=',-bugprone-branch-clone,-bugprone-macro-parentheses,-readability-identifier-length,-readability-magic-numbers'
-
-if run_analysis_command run-clang-tidy \
-    -p "${build_directory}" \
-    -j "${clang_tidy_jobs}" \
-    -quiet \
-    -warnings-as-errors='*' \
-    -header-filter="${project_header_filter}" \
-    -source-filter="${project_source_filter}" \
-    -checks="${clang_tidy_checks_analyzers}${clang_tidy_checks_cppcore}${clang_tidy_checks_quality}${clang_tidy_checks_exclusions}"; then
-    :
-else
-    status=$?
-    report_failure "analysis" "${status}"
-    exit "${status}"
-fi
-
-if [[ "${verbose}" == false ]]; then
-    jobs_label="${clang_tidy_jobs}"
-    if [[ "${clang_tidy_jobs}" == 0 ]]; then
-        jobs_label="auto"
-    fi
-    echo "Clang-Tidy passed (${source_count} files, jobs=${jobs_label})."
-fi
+analyze run-clang-tidy -j "${clang_tidy_jobs}" -source-filter="${project_source_filter}"

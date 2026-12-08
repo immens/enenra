@@ -1,7 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
-import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
+import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
@@ -76,10 +76,8 @@ export function DevicePreferencesForm({
   configuration, timeZoneCatalog, timeZoneCatalogError, timeZoneCatalogLoading,
   onLoadTimeZones, expert, authority, onConfigurationChanged,
 }: DevicePreferencesFormProps) {
-  const settings = useMemo(() => configuration.settings
-    .filter(editable)
-    .filter((candidate) => expert || candidate.disclosure === 'ordinary'),
-  [configuration, expert]);
+  const editableSettings = useMemo(() => configuration.settings.filter(editable), [configuration]);
+  const settings = editableSettings.filter((candidate) => expert || candidate.disclosure === 'ordinary');
   const latitudeSetting = setting(configuration, 'system.location.latitude');
   const longitudeSetting = setting(configuration, 'system.location.longitude');
   const labelSetting = setting(configuration, 'system.location.label');
@@ -102,14 +100,12 @@ export function DevicePreferencesForm({
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState<string>();
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submitConfiguration = useConfigurationTransaction();
-  const [message, setMessage] = useState<string>();
-  const [failure, setFailure] = useState<string>();
+  const { busy, submit: submitConfiguration, message, failure, clearResult } =
+    useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const next: Record<string, ConfigurationMutationValue> = {};
-    for (const candidate of settings) {
+    for (const candidate of editableSettings) {
       const value = currentValue(candidate);
       if (value !== undefined) next[candidate.key] = value;
     }
@@ -118,10 +114,9 @@ export function DevicePreferencesForm({
     setLongitude(String(activeLocation.longitude));
     setLocationName(activeLocation.label);
     setSuggestedTimeZone(undefined);
-    setOwnerPassword('');
-    setMessage(undefined);
-    setFailure(undefined);
-  }, [configuration.revision, expert]);
+  }, [configuration.revision]);
+
+  useLayoutEffect(() => setOwnerPassword(''), [configuration.revision, expert]);
 
   const numericLatitude = latitude.trim() ? Number(latitude) : NaN;
   const numericLongitude = longitude.trim() ? Number(longitude) : NaN;
@@ -145,11 +140,6 @@ export function DevicePreferencesForm({
   }
   const dirty = Object.keys(updates).length !== 0;
   const disabled = busy || authority === 'failed_closed' || authority === 'starting';
-
-  const clearResult = () => {
-    setMessage(undefined);
-    setFailure(undefined);
-  };
 
   const update = (key: string, value: ConfigurationMutationValue) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -200,32 +190,12 @@ export function DevicePreferencesForm({
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || disabled || !locationValid) return;
-    setBusy(true);
-    setMessage('Submitting one atomic settings change…');
-    setFailure(undefined);
-    const result = await submitConfiguration({
-      expected_revision: configuration.revision,
+    await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
-    }, 'Accepted. Applying and saving the complete settings generation…', setMessage);
-    if (!result) return;
-    const { operation, failure: submissionFailure } = result;
-    setOwnerPassword('');
-    setBusy(false);
-    if (operation === undefined) {
-      setMessage(undefined);
-      setFailure(submissionFailure);
-      return;
-    }
-    if (operation.state === 'succeeded') {
-      setFailure(undefined);
-      setMessage('Settings applied and saved.');
-      onConfigurationChanged();
-      return;
-    }
-    setMessage(undefined);
-    setFailure(configurationOperationFailureText(operation));
-    if (operation.status === 'revision_conflict') onConfigurationChanged();
+    }, 'Settings applied and saved.', () => {
+      setOwnerPassword('');
+    });
   };
 
   return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="device-settings-title">
@@ -350,7 +320,7 @@ export function DevicePreferencesForm({
         </label>)}
       </div>
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
-        <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
+        <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
       <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !locationValid}>

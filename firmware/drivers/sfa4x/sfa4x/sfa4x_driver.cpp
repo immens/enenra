@@ -41,23 +41,6 @@ static_assert(CONFIG_ENENRA_CAPACITY_SFA4X_SOURCES == kCapabilities.size());
 static_assert(CONFIG_ENENRA_CAPACITY_SFA4X_INPUTS == 0);
 #endif
 
-[[nodiscard]] core::DiagnosticEvent event(const core::MonotonicTimeMs now_ms,
-                                          const core::DiagnosticEventId id,
-                                          const core::OperationStatus status,
-                                          const std::uint32_t detail = 0) noexcept {
-  return {now_ms, id, core::operation_error(status, core::event_context(id)), detail};
-}
-
-[[nodiscard]] core::DiagnosticEvent error_event(const core::MonotonicTimeMs now_ms,
-                                                const core::DiagnosticEventId id,
-                                                const core::OperationError error,
-                                                const std::uint32_t detail = 0) noexcept {
-  return {
-      now_ms, id,
-      core::operation_error(error.status, core::event_context(id), error.detail, error.operation),
-      detail};
-}
-
 [[nodiscard]] core::Metric formaldehyde_metric(const float value, const bool caveat,
                                                const core::MonotonicTimeMs now_ms,
                                                const core::DriverIdentity& identity) noexcept {
@@ -134,7 +117,7 @@ core::DriverOperationResult Sfa4xDriver::service(const core::MonotonicTimeMs now
       next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
       core::DriverOperationResult result{.status = error.status, .next_action_ms = next_action_ms_};
       static_cast<void>(result.events.push_back(
-          error_event(now_ms, core::DiagnosticEventId::recovery_started, error)));
+          core::diagnostic_event(now_ms, core::DiagnosticEventId::recovery_started, error)));
       return result;
     }
     continuous_started_ms_ = now_ms;
@@ -193,12 +176,12 @@ core::DriverOperationResult Sfa4xDriver::service(const core::MonotonicTimeMs now
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_,
                                      .metrics = metrics_.values()};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::measurement_accepted, core::OperationStatus::ok)));
   if (caveat && !previous_accuracy_caveat_) {
-    static_cast<void>(result.events.push_back(
-        event(now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
-              core::OperationStatus::accuracy_not_guaranteed, measurement.status)));
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
+        now_ms, core::DiagnosticEventId::measurement_accuracy_not_guaranteed,
+        core::OperationStatus::accuracy_not_guaranteed, measurement.status)));
   }
   previous_accuracy_caveat_ = caveat;
   return result;
@@ -208,16 +191,16 @@ core::DriverOperationResult Sfa4xDriver::acquisition_error(
     const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   const core::RecoveryDirective directive = lifecycle_.acquisition_failed(error, now_ms);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(
-      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::acquisition_error, error,
-                                          lifecycle_.diagnostics().consecutive_errors)));
+  static_cast<void>(result.events.push_back(
+      core::diagnostic_event(now_ms, core::DiagnosticEventId::acquisition_error, error,
+                             lifecycle_.diagnostics().consecutive_errors)));
   if (directive.action == core::RecoveryAction::continue_acquisition) {
     phase_ = Phase::measure_command;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCadenceMs);
   } else {
     phase_ = Phase::recovery_stop;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, directive.delay_ms);
-    static_cast<void>(result.events.push_back(error_event(
+    static_cast<void>(result.events.push_back(core::diagnostic_event(
         now_ms, core::DiagnosticEventId::recovery_started, error, directive.recovery_cycle)));
   }
   result.next_action_ms = next_action_ms_;
@@ -229,12 +212,12 @@ core::DriverOperationResult Sfa4xDriver::recovery_error(
   const bool reprobe = lifecycle_.state() == core::DriverState::failed;
   const core::RecoveryDirective directive = lifecycle_.recovery_failed(error, reprobe);
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(result.events.push_back(error_event(
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
       now_ms, core::DiagnosticEventId::recovery_failed, error, directive.recovery_cycle)));
   if (directive.action == core::RecoveryAction::wait_for_reprobe) {
     phase_ = Phase::failed_wait;
     static_cast<void>(result.events.push_back(
-        error_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
+        core::diagnostic_event(now_ms, core::DiagnosticEventId::driver_failed, error)));
   } else {
     phase_ = Phase::recovery_stop;
   }
@@ -286,8 +269,8 @@ core::DriverOperationResult Sfa4xDriver::service_recovery(
   next_action_ms_ = now_ms;
   core::DriverOperationResult result{.status = core::OperationStatus::pending,
                                      .next_action_ms = next_action_ms_};
-  static_cast<void>(result.events.push_back(
-      event(now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
+  static_cast<void>(result.events.push_back(core::diagnostic_event(
+      now_ms, core::DiagnosticEventId::recovery_succeeded, core::OperationStatus::ok)));
   return result;
 }
 
@@ -301,8 +284,8 @@ core::DriverOperationResult Sfa4xDriver::shutdown(const core::MonotonicTimeMs no
   next_action_ms_ = 0;
   lifecycle_.unavailable();
   core::DriverOperationResult result{.status = error.status};
-  static_cast<void>(
-      result.events.push_back(error_event(now_ms, core::DiagnosticEventId::shutdown, error)));
+  static_cast<void>(result.events.push_back(
+      core::diagnostic_event(now_ms, core::DiagnosticEventId::shutdown, error)));
   return result;
 }
 

@@ -20,8 +20,8 @@ Last updated: 2026-12-09
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| MQTT-SETTINGS-RECEIPT-01 | P1 Web | `queued` | Keep success feedback visible after the form reloads the applied revision. [Reproduction](docs/WORK_HISTORY.md#mqtt-commissioning) |
-| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Run `TEST-026` on the selected panel, including touch, readability, overflow, and effects after the SDK update. |
+| SD-STARTUP-01 | Hardware | `physical verification` | Repeat the [empty-slot cold start](docs/WORK_HISTORY.md#dec-219-simplification) with a healthy card. Check LCD and touch. Keep [media and power checks](docs/HARDWARE_POC.md) separate. |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Run `TEST-026` on the selected panel, including commissioning, touch, readability, overflow and effects after the SDK update. |
 | WEATHER-CONFORMANCE-01 | P1 weather | `target partial` | Verify Open-Meteo against a reachable endpoint and same-provider outage recovery. [Evidence](docs/WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems) |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Verify the accepted DS3231-family contract under `Q-HW-014` and `TEST-027`. |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Resolve `Q-HW-005` and `Q-HW-008` and record the `TEST-004` electrical, timing and recovery evidence. |
@@ -30,15 +30,11 @@ Last updated: 2026-12-09
 
 Find completed slices in [Work History](docs/WORK_HISTORY.md) and the [archive](docs/archive/README.md).
 Release also requires resolving the applicable [open questions](docs/OPEN_QUESTIONS.md), including
-`Q-HW-015` and `Q-SEC-003`. Review the [dependency checkpoint](docs/audits/README.md)
-at task selection.
+`Q-HW-015` and `Q-SEC-003`. The [dependency checkpoint](docs/audits/README.md)
+tracks the next scheduled review.
 
 ## Task packet template
 
-When activating a slice, replace its queue state and add one bounded packet with:
-
-- ID, scope/non-goals, SRS IDs, dependencies and blocking questions.
-- Exact source/component assessment with `use`/`adapt`/`reject` before infrastructure code.
-- MCU cost estimate, ownership and affected contracts/files.
-- Observable acceptance, focused checks and required handoff gate.
-- Outcome, unresolved risks, evidence and exact next action; archive on completion.
+For multi-step work, record the goal, applicable requirements, blockers and how to verify the result.
+Note resource bounds and component choices when relevant. Keep the last confirmed step and the next
+action current. On completion, move useful evidence to its owner and remove the packet.

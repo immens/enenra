@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import {
   MutationHttpError, fetchConfigurationMutationOperation, mutateConfiguration,
@@ -6,7 +6,7 @@ import {
 import { identifierLabel } from './presentation';
 import { createClientRequestId } from './clientRequestId';
 import { observeOperation } from './observeOperation';
-import { receiveOperationReceipt } from './operationReceipt';
+import { configurationFeedbackForRevision, receiveOperationReceipt, type ConfigurationFeedback } from './operationReceipt';
 import type { ConfigurationMutationOperationResponse, ConfigurationMutationRequest } from './types';
 
 const configurationSubmissionFailureText = (reason: unknown) => {
@@ -29,12 +29,12 @@ const configurationSubmissionFailureText = (reason: unknown) => {
   }
 };
 
-export const configurationOperationFailureText = (
+const configurationOperationFailureText = (
   operation: ConfigurationMutationOperationResponse,
 ) => {
   switch (operation.status) {
     case 'revision_conflict':
-      return 'Settings changed since this page was loaded. Refresh and review the draft.';
+      return 'Settings changed before this update could be saved. Check the current values and try again.';
     case 'invalid_update':
       return 'The device rejected one or more setting values.';
     case 'apply_failed':
@@ -54,9 +54,7 @@ export const configurationOperationFailureText = (
 async function submitConfiguration(
   signal: AbortSignal,
   payload: Omit<ConfigurationMutationRequest, 'client_request_id'>,
-  acceptedMessage: string,
   setMessage: (message: string) => void,
-  unknownOutcome = 'The device did not publish a result in time. Refresh to verify the active settings.',
 ): Promise<{ operation?: ConfigurationMutationOperationResponse; failure?: string } | undefined> {
   const clientRequestId = createClientRequestId();
   const submission = new AbortController();
@@ -67,7 +65,7 @@ async function submitConfiguration(
     requestId = await receiveOperationReceipt(clientRequestId, (requestSignal) =>
       mutateConfiguration({ ...payload, client_request_id: clientRequestId }, requestSignal), submission);
     if (signal.aborted) return;
-    setMessage(acceptedMessage);
+    setMessage('Accepted. Applying and saving settings…');
   } catch (reason) {
     if (signal.aborted) return;
     const message = configurationSubmissionFailureText(reason);
@@ -93,26 +91,47 @@ async function submitConfiguration(
     },
   });
   if (signal.aborted) return;
-  return operation ? { operation } : { failure: unknownOutcome };
+  return operation ? { operation } : { failure: 'The device did not publish a result in time. Refresh to verify the active settings.' };
 }
 
-export function useConfigurationTransaction() {
+export function useConfigurationTransaction(revision: number, onConfigurationChanged: () => void) {
   const active = useRef<AbortController>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<ConfigurationFeedback>();
   useEffect(() => () => active.current?.abort(), []);
 
-  return async (
-    payload: Omit<ConfigurationMutationRequest, 'client_request_id'>,
-    acceptedMessage: string,
-    setMessage: (message: string) => void,
-    unknownOutcome?: string,
+  const setMessage = (message: string) => setFeedback({ message, submittedRevision: revision });
+  const submit = async (
+    payload: Omit<ConfigurationMutationRequest, 'client_request_id' | 'expected_revision'>,
+    success: string,
+    clearSecrets: () => void,
   ) => {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
+    setBusy(true);
+    setMessage('Submitting settings…');
     try {
-      return await submitConfiguration(controller.signal, payload, acceptedMessage, setMessage, unknownOutcome);
+      const result = await submitConfiguration(controller.signal, { ...payload, expected_revision: revision },
+        setMessage);
+      if (!result) return;
+      clearSecrets();
+      const { operation } = result;
+      const revisions = { submittedRevision: revision, resultingRevision: operation?.resulting_revision };
+      if (operation?.state === 'succeeded') {
+        setFeedback({ ...revisions, message: success });
+        onConfigurationChanged();
+      } else {
+        setFeedback({ ...revisions, failure: operation ? configurationOperationFailureText(operation) : result.failure });
+        if (operation?.status === 'revision_conflict') onConfigurationChanged();
+      }
     } finally {
       active.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
+
+  const current = configurationFeedbackForRevision(feedback, revision);
+  return { busy, submit, message: current?.message, failure: current?.failure, setMessage,
+    clearResult: () => setFeedback(undefined) };
 }

@@ -11,14 +11,15 @@ readonly no_sensors_build_directory="${project_root}/build-profile-no-sensors"
 readonly no_sensors_config="${no_sensors_build_directory}/sdkconfig"
 readonly default_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.ordinary.defaults"
 readonly no_sensors_defaults="${default_defaults};${firmware_root}/profiles/no-sensors.sdkconfig.defaults"
-readonly profile_stamp_name=".enenra-profile-contract.sha256"
+readonly ordinary="${firmware_root}/build"
+readonly stamp="${no_sensors_build_directory}/.enenra-profile-contract.sha256"
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/check-build-profiles.sh [auto|measure]
+Usage: ./tools/check-build-profiles.sh [auto|built|measure]
 
-  auto     Reconfigure and incrementally rebuild both profiles only when profile-sensitive inputs changed.
-           Otherwise reuse validated exclusion evidence without building another target.
+  auto     Refresh changed profile evidence, reusing a matching ordinary build.
+  built    Same as auto after check.sh has already built the ordinary image.
   measure  Force clean paired profile builds and exact component/file resource attribution.
 EOF
 }
@@ -29,7 +30,7 @@ if [[ $# -gt 1 ]]; then
 fi
 
 case "${mode}" in
-    auto | measure) ;;
+    auto | built | measure) ;;
     -h | --help)
         usage
         exit 0
@@ -40,32 +41,16 @@ case "${mode}" in
         ;;
 esac
 
-readonly components_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-components.XXXXXX")"
-readonly files_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-files.XXXXXX")"
-
-cleanup() {
-    rm -f -- "${components_report}" "${files_report}"
+ordinary_matches() {
+    python3 "${project_root}/tools/profile-fingerprint.py" --match "${ordinary}" "${default_build_directory}"
 }
-trap cleanup EXIT
 
 profile_cache_valid() {
-    local build_directory
-    local recorded_fingerprint
-    local required
-
-    for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
-        if [[ ! -f "${build_directory}/${profile_stamp_name}" ]]; then
-            return 1
-        fi
-        IFS= read -r recorded_fingerprint < "${build_directory}/${profile_stamp_name}"
-        if [[ "${recorded_fingerprint}" != "${profile_fingerprint}" ]]; then
-            return 1
-        fi
-        for required in sdkconfig build.ninja enenra.map enenra.bin; do
-            if [[ ! -f "${build_directory}/${required}" ]]; then
-                return 1
-            fi
-        done
+    [[ -f "${stamp}" && -f "${default_config}" && -f "${no_sensors_config}" ]] || return 1
+    [[ "$(<"${stamp}")" == "${profile_fingerprint} ${enabled_build}" ]] || return 1
+    local dir
+    for dir in "${enabled_build}" "${no_sensors_build_directory}"; do
+        [[ -f "${dir}/build.ninja" && -f "${dir}/enenra.map" && -f "${dir}/enenra.bin" ]] || return 1
     done
 }
 
@@ -165,79 +150,39 @@ assert_ordinary_log_profile() {
 }
 
 assert_profile_contract() {
-    if rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${default_config}"; then
-        echo "The default profile unexpectedly enables the temporary SSD1306 output." >&2
-        exit 1
-    fi
     if ! rg -q '^CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3$' "${default_config}"; then
         echo "The default profile did not retain the accepted bright RGB bench level." >&2
-        exit 1
-    fi
-    if ! rg -q '^CONFIG_ENENRA_OUTPUT_SSD1306=y$' "${no_sensors_config}"; then
-        echo "The inverse no-sensors profile did not enable the default-disabled SSD1306 output." >&2
         exit 1
     fi
     if rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${default_config}"; then
         echo "The ordinary development profile unexpectedly enables HMAC protection." >&2
         exit 1
     fi
-    assert_diagnostic_baud "${default_config}"
-    assert_diagnostic_baud "${no_sensors_config}"
-    assert_main_task_stack "${default_config}"
-    assert_main_task_stack "${no_sensors_config}"
-    assert_task_placement "${default_config}"
-    assert_task_placement "${no_sensors_config}"
-    assert_partition_profile "${default_config}"
-    assert_partition_profile "${no_sensors_config}"
-    assert_factory_reset_profile "${default_config}"
-    assert_factory_reset_profile "${no_sensors_config}"
-    assert_ordinary_log_profile "${default_config}"
-    assert_ordinary_log_profile "${no_sensors_config}"
-
-    if rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp|platform/ssd1306_u8g2\.cpp' \
-        "${default_build_directory}/build.ninja" ||
-        rg -q 'u8g2_[A-Za-z0-9_]+' "${default_build_directory}/enenra.map"; then
-        echo "The ordinary target still contains the default-disabled SSD1306 output." >&2
-        exit 1
-    fi
-    if ! rg -q 'presentation/ssd1306_summary/ssd1306_summary/ssd1306_summary\.cpp' \
-        "${no_sensors_build_directory}/build.ninja" ||
-        ! rg -q 'platform/ssd1306_u8g2\.cpp' "${no_sensors_build_directory}/build.ninja" ||
-        ! rg -q 'u8g2_[A-Za-z0-9_]+' "${no_sensors_build_directory}/enenra.map"; then
-        echo "The inverse no-sensors target does not compile and link the enabled SSD1306 output." >&2
-        exit 1
-    fi
+    local config
+    for config in "${default_config}" "${no_sensors_config}"; do
+        assert_diagnostic_baud "${config}"
+        assert_main_task_stack "${config}"
+        assert_task_placement "${config}"
+        assert_partition_profile "${config}"
+        assert_factory_reset_profile "${config}"
+        assert_ordinary_log_profile "${config}"
+    done
 
     python3 "${project_root}/tools/check-driver-integration.py" \
         --default-config "${default_config}" \
         --no-sensors-config "${no_sensors_config}" \
-        --default-build-ninja "${default_build_directory}/build.ninja" \
+        --default-build-ninja "${enabled_build}/build.ninja" \
         --no-sensors-build-ninja "${no_sensors_build_directory}/build.ninja"
 }
 
-build_profiles() {
-    local clean_first="$1"
-    local build_directory
-
-    for build_directory in "${default_build_directory}" "${no_sensors_build_directory}"; do
-        if [[ "${clean_first}" == true && -f "${build_directory}/CMakeCache.txt" ]]; then
-            "${project_root}/tools/idf.sh" -B "${build_directory}" fullclean
-        fi
-        rm -f -- "${build_directory}/sdkconfig" "${build_directory}/sdkconfig.old" \
-            "${build_directory}/${profile_stamp_name}"
-    done
-
-    "${project_root}/tools/idf.sh" -B "${default_build_directory}" \
-        -D "SDKCONFIG=${default_config}" \
-        -D "SDKCONFIG_DEFAULTS=${default_defaults}" \
-        reconfigure
-    "${project_root}/tools/idf.sh" -B "${default_build_directory}" build
-
-    "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" \
-        -D "SDKCONFIG=${no_sensors_config}" \
-        -D "SDKCONFIG_DEFAULTS=${no_sensors_defaults}" \
-        reconfigure
-    "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
+configure_profile() {
+    local dir="$1" defaults="$2"
+    if [[ "${mode}" == measure && -f "${dir}/CMakeCache.txt" ]]; then
+        "${project_root}/tools/idf.sh" -B "${dir}" fullclean
+    fi
+    rm -f -- "${dir}/sdkconfig" "${dir}/sdkconfig.old"
+    "${project_root}/tools/idf.sh" -B "${dir}" -D "SDKCONFIG=${dir}/sdkconfig" \
+        -D "SDKCONFIG_DEFAULTS=${defaults}" reconfigure
 }
 
 report_profile_size() {
@@ -264,29 +209,41 @@ profile_fingerprint="$(python3 "${project_root}/tools/profile-fingerprint.py" \
     tools/check-build-profiles.sh \
     tools/check-driver-integration.py)"
 readonly profile_fingerprint
-fresh_profiles=false
-
-if [[ "${mode}" == "measure" ]] || ! profile_cache_valid; then
-    fresh_profiles=true
-    if [[ "${mode}" == "measure" ]]; then
-        echo "Exact measurement requested; clean-building both profiles."
-        build_profiles true
-    else
-        echo "Profile-sensitive inputs changed; rebuilding both profiles incrementally."
-        build_profiles false
-    fi
-else
-    echo "Profile contract unchanged; reusing validated target-profile evidence."
+enabled_build="${default_build_directory}"
+if [[ "${mode}" != measure ]] && ordinary_matches; then
+    enabled_build="${ordinary}"
+fi
+if [[ "${mode}" != measure ]] && profile_cache_valid; then
+    assert_profile_contract
+    echo "Reused validated driver exclusion evidence."
+    exit 0
 fi
 
+rm -f -- "${stamp}"
+configure_profile "${default_build_directory}" "${default_defaults}"
+if [[ "${mode}" == auto ]] && ordinary_matches; then
+    "${project_root}/tools/idf.sh" build
+fi
+if [[ "${mode}" != measure ]] && ordinary_matches && [[ -f "${ordinary}/enenra.bin" ]]; then
+    enabled_build="${ordinary}"
+    echo "Using the matching ordinary image for driver inclusion."
+else
+    enabled_build="${default_build_directory}"
+    "${project_root}/tools/idf.sh" -B "${enabled_build}" build
+fi
+configure_profile "${no_sensors_build_directory}" "${no_sensors_defaults}"
+"${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
 assert_profile_contract
+if [[ "${mode}" == measure ]]; then
+    readonly components_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-components.XXXXXX")"
+    readonly files_report="$(mktemp "${TMPDIR:-/tmp}/enenra-size-files.XXXXXX")"
 
-if [[ "${fresh_profiles}" == true ]]; then
+    cleanup() {
+        rm -f -- "${components_report}" "${files_report}"
+    }
+    trap cleanup EXIT
+
     report_profile_size
-    printf '%s\n' "${profile_fingerprint}" > "${default_build_directory}/${profile_stamp_name}"
-    printf '%s\n' "${profile_fingerprint}" > "${no_sensors_build_directory}/${profile_stamp_name}"
-else
-    echo "Paired resource attribution reused; run './tools/check-build-profiles.sh measure' to refresh it."
 fi
-
-echo "Driver/OLED build-profile checks passed (${mode})."
+printf '%s\n' "${profile_fingerprint} ${enabled_build}" > "${stamp}"
+echo "Driver build-profile checks passed (${mode})."

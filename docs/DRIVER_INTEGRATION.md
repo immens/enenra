@@ -189,7 +189,7 @@ second manual list.
    exact bounded cadence, acquisition/lifecycle isolation, and suppression of identical contiguous reports.
 6. Add any required explicit Web presentation label for the family/model token and verify its rendered spelling/case;
    do not alter the stable API, log, MQTT, inventory, or driver identity to fix presentation.
-7. Run `./tools/check.sh quick` during iteration and `./tools/check.sh full` before handoff.
+7. Check the affected driver. New families change the build graph and need the [full check](../CONTRIBUTING.md#required-checks).
 8. Flash only a profile/hardware assembly that the task explicitly selects, then record identity,
    duration, observed states, data flow, failures and what remains untested.
 

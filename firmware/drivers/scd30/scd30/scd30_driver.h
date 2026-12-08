@@ -11,6 +11,7 @@
 #include "enenra/core/sensor_registry.h"
 #include "enenra/sensors/scd30_registration.h"
 #include "enenra/sensors/scd_calibration.h"
+#include "enenra/sensors/scd_pressure.h"
 
 namespace enenra::sensors {
 
@@ -77,7 +78,6 @@ class Scd30Driver final : public core::ISensorDriver {
                                                           core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::IoResult write_command(std::uint16_t command) noexcept;
   [[nodiscard]] core::IoResult write_start_measurement(std::uint16_t pressure_hpa) noexcept;
-  [[nodiscard]] bool accepts_runtime_input() const noexcept;
 
   static constexpr ScdCalibrationProfile kCalibrationProfile{
       .get_asc = 0x5306,
@@ -102,10 +102,8 @@ class Scd30Driver final : public core::ISensorDriver {
   core::MonotonicTimeMs measurement_started_ms_{};
   core::MonotonicTimeMs measurement_progress_ms_{};
   bool reprobe_mode_{};
-  std::uint16_t applied_pressure_hpa_{};
-  bool has_applied_pressure_{};
   bool co2_accuracy_caveat_{};
-  core::DriverInputDiagnostic pressure_input_{};
+  ScdPressureInput pressure_input_{};
   core::BoundedVector<core::Metric, 3> metrics_{};
 };
 

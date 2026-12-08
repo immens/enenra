@@ -7,11 +7,9 @@
 #include <utility>
 
 #include "enenra/platform/platform_diagnostics.h"
-#include "enenra/web/ambient_light_api.h"
 #include "enenra/web/diagnostics_overview_api.h"
 #include "enenra/web/driver_input_diagnostics_api.h"
 #include "enenra/web/inventory_diagnostics_api.h"
-#include "enenra/web/mqtt_diagnostics_api.h"
 #include "enenra/web/network_diagnostics_api.h"
 #include "enenra/web/platform_diagnostics_api.h"
 #include "enenra/web/significant_events_api.h"
@@ -221,15 +219,6 @@ struct StationCopyAvailability {
   return true;
 }
 
-[[nodiscard]] bool copy_mqtt(TargetState& state, mqtt::PublisherDiagnostics& output) noexcept {
-  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
-    return false;
-  }
-  output = state.snapshots->latest_mqtt;
-  give(state.system_health_mutex);
-  return true;
-}
-
 [[nodiscard]] bool copy_network(TargetState& state,
                                 network::NetworkDiagnosticsSnapshot& output) noexcept {
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
@@ -358,24 +347,6 @@ struct BufferedResponse {
       stream_station_json(availability.station ? &state.snapshots->request_station : nullptr,
                           monotonic_ms(), {.context = &response, .write = BufferedResponse::write});
   if (status != WebStatusApiStatus::ok || !response.flush()) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
-}
-
-[[nodiscard]] esp_err_t assessment_diagnostics_handler(httpd_req_t* const request) noexcept {
-  auto& state = *static_cast<TargetState*>(request->user_ctx);
-  StationCopyAvailability availability{};
-  if (!copy_station(state, state.snapshots->request_station, availability)) {
-    return send_temporarily_unavailable(request);
-  }
-  if (begin_live_json(request) != ESP_OK) {
-    return ESP_FAIL;
-  }
-  const WebStatusApiStatus status = stream_assessment_diagnostics_json(
-      availability.station ? &state.snapshots->request_station.attention : nullptr,
-      {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
   return httpd_resp_send_chunk(request, nullptr, 0U);
@@ -562,41 +533,6 @@ struct BufferedResponse {
   const WebStatusApiStatus status = stream_weather_json(
       state.snapshots->request_weather, {.context = request, .write = response_chunk});
   if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
-}
-
-[[nodiscard]] esp_err_t mqtt_diagnostics_handler(httpd_req_t* const request) noexcept {
-  auto& state = *static_cast<TargetState*>(request->user_ctx);
-  if (!copy_mqtt(state, state.snapshots->request_mqtt)) {
-    return send_temporarily_unavailable(request);
-  }
-  if (begin_live_json(request) != ESP_OK) {
-    return ESP_FAIL;
-  }
-  const WebStatusApiStatus status = stream_mqtt_diagnostics_json(
-      state.snapshots->request_mqtt, monotonic_ms(), {.context = request, .write = response_chunk});
-  if (status != WebStatusApiStatus::ok) {
-    return ESP_FAIL;
-  }
-  return httpd_resp_send_chunk(request, nullptr, 0U);
-}
-
-[[nodiscard]] esp_err_t ambient_light_handler(httpd_req_t* const request) noexcept {
-  auto& state = *static_cast<TargetState*>(request->user_ctx);
-  core::AmbientLightSnapshot snapshot{};
-  if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
-    return send_temporarily_unavailable(request);
-  }
-  snapshot = state.snapshots->latest_light;
-  give(state.system_health_mutex);
-  if (begin_live_json(request) != ESP_OK) {
-    return ESP_FAIL;
-  }
-  if (stream_ambient_light_json(snapshot, monotonic_ms(),
-                                {.context = request, .write = response_chunk}) !=
-      WebStatusApiStatus::ok) {
     return ESP_FAIL;
   }
   return httpd_resp_send_chunk(request, nullptr, 0U);

@@ -30,6 +30,16 @@ if(ENENRA_DIAGNOSTIC_LOG_TAGS)
     endif()
 endif()
 
+function(enenra_configure_component target)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+    target_compile_options(${target} PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20>
+        -Wall -Wextra -Werror -Wvla -Wframe-larger-than=1024
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
+    )
+endfunction()
+
 function(enenra_enable_diagnostic_logging component_target)
     if(ENENRA_DIAGNOSTIC_LOG_TAGS)
         # Only project components containing ESP_LOG call sites compile diagnostic levels. Applying
@@ -89,12 +99,6 @@ foreach(enenra_optional_source_mapping
             ".*/${enenra_optional_source_root}/.*\\.(c|cpp|h)$")
     endif()
 endforeach()
-if(NOT CONFIG_ENENRA_OUTPUT_SSD1306)
-    list(FILTER enenra_image_build_inputs EXCLUDE REGEX
-        ".*/presentation/ssd1306_summary/.*\\.(c|cpp|h)$")
-    list(FILTER enenra_image_build_inputs EXCLUDE REGEX
-        ".*/main/platform/ssd1306_u8g2\\.(cpp|h)$")
-endif()
 idf_build_get_property(enenra_sdkconfig SDKCONFIG)
 idf_build_get_property(enenra_sdkconfig_defaults SDKCONFIG_DEFAULTS)
 list(APPEND enenra_image_build_inputs

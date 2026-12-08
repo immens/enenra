@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <span>
 
+#include "enenra/core/sensor_driver.h"
+
 namespace enenra::sensors::sensirion {
 
 enum class DecodeStatus : std::uint8_t {
@@ -14,6 +16,8 @@ enum class DecodeStatus : std::uint8_t {
   size_mismatch,
   crc_mismatch,
 };
+
+[[nodiscard]] core::OperationStatus operation_status(DecodeStatus status) noexcept;
 
 struct CommandWithArgument {
   std::uint16_t command;

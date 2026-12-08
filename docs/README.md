@@ -35,14 +35,15 @@ from summaries, preserving the tested environment and acceptance boundary.
 | What changed | Where to record it |
 |---|---|
 | Accepted product behavior | SRS for the requirement, Decisions for the rationale, Open Questions for remaining scope |
-| New work or scope change | Plan packet with observable acceptance and blockers |
+| Multi-step or interrupted work | Plan holds the steps, progress, acceptance and blockers. Link from Status. |
 | Current result, blocker or next action | Status, with links to the current packet and evidence |
-| Completed milestone | Work History and the affected requirement/test traceability |
+| Completed milestone or important evidence | Work History and the affected requirement/test traceability |
 | Test or deployment | Evidence with the command, environment/image, result and limits |
 | Public or implementation contract | Affected Architecture, Web API, Network Runtime or driver integration sections |
 | Engineering, tooling or dependency policy | Engineering baseline, affected contributor commands, attribution and pin sources |
 | Durable fact useful across tasks | Memory entry with its authoritative source |
 
+Local fixes need no separate history entry. Keep decisions and results in one place and link to them.
 Use repository evidence to distinguish implemented, fixture-verified, target-verified and deployed.
 Keep historical measurements out of Status after they stop affecting the next action. Read archived
 documents and dated audits only for the selected finding or evidence.

@@ -4,6 +4,119 @@
 
 ## 2026-12-09
 
+### Second simplification pass
+
+`SIMPLIFY-02` / `DEC-221` keeps a written resume point for multi-step work. Seven drivers now
+share diagnostic event construction. SCD30 and SCD4x share pressure validation and tracking
+while retaining their command timing. All 16 SDL smoke scenarios passed in one simulator mode.
+
+Chromium on synthetic data caught a late password reset after toggling Expert. Repeating the
+same sequence after the fix preserved location and expert drafts, cleared the old password,
+accepted immediate re-entry, sent only visible changes and reloaded the new revision. Switching
+between revisions still replaces drafts. No live settings were submitted.
+
+All 14 stages of `./tools/check.sh full --metrics` passed. The driver check reused the ordinary
+build. After the Web timing fix, TypeScript, the browser scenario and the ordinary rebuild passed.
+The bundled files matched the browser fixture byte for byte. The clean release check was not part of this test.
+
+The ordinary image shrank from 1,864,720 to 1,861,776 bytes. USB `app-flash`
+verified the write. The running ELF SHA-256 matched the local build.
+Public settings (revision 6) and inventory identities (generation 1) matched the previous boot.
+All six devices reached operational state. MQTT connected and SNTP supplied valid time.
+
+### Checks by scope
+
+`CHECK-SCOPE-01` / `DEC-220` removes the automatic full run for local handoffs. The
+[scope table](../CONTRIBUTING.md#required-checks) covers docs, firmware, Web, tooling and release.
+The preceding full firmware run took 271 seconds, including 192 seconds rebuilding extra profiles
+after build graph changes. Unchanged profile inputs normally reuse earlier evidence.
+
+The revised `quick --metrics` passed five stages in 4.43 seconds on a warm macOS tree. Tool
+portability, Python regressions and shell syntax moved to `full`. A dispatch comparison retained
+all 14 full commands and the extra cleanup for sign-off. The full builds were not repeated after
+this tooling change. A focused Clang-Tidy retry passed on the display adapter using the existing
+database. An unknown source was rejected. Tool checks passed.
+
+Combined working-tree change for both tasks, counting each file once.
+
+| Area | Added | Removed | Net |
+|---|---:|---:|---:|
+| Firmware | 127 | 1471 | −1344 |
+| Web | 82 | 173 | −91 |
+| Tests | 19 | 385 | −366 |
+| Tools and build | 108 | 584 | −476 |
+| Documentation and project instructions | 237 | 261 | −24 |
+| Generated dependency lock | 1 | 10 | −9 |
+| Retired third-party license copy | 0 | 25 | −25 |
+| Total | 574 | 2909 | −2335 |
+
+### DEC-219 simplification
+
+The [owner review](audits/SIMPLIFICATION_2026-12-09.md) led to these changes.
+Sensor coverage, evaluator options, stored formats and the recovery paths stay intact.
+
+- `MQTT-SETTINGS-RECEIPT-01` fixes the [lost confirmation](#mqtt-commissioning). Four forms share
+  submission, receipt matching and feedback by revision. Chromium against the bundled UI and
+  synthetic responses at 320, 390 and 1280 px covered all four saves, edits, a different revision,
+  conflict reload, rejected authorization and clearing password and weather key fields. Wait for
+  the new values before editing again. Loading a new revision still replaces form drafts.
+- `OLED-RETIRE-01` removes the temporary adapter, its projections, flag, U8g2 pin and dedicated
+  tests. Waveshare remains the panel. All ten SDL prototype smoke scenarios passed, including setup
+  and recovery. Physical checks remain in the [queue](../PLAN.md#current-work-queue).
+- `SD-STARTUP-01` keeps the SDK card initialization ahead of LCD traffic on shared SPI. A missing
+  card is optional. Failure to attach or release the shared device stops panel setup. Only display
+  debugging reads sector zero. See the [hardware procedure](HARDWARE_POC.md) and `HW-029`.
+- `DIAGNOSTICS-READS-01` removes three standalone handlers. The [overview](WEB_API.md#diagnostics-overview)
+  keeps the same serializers, independent missing sections and secret exclusion. The September
+  security probe is historical. External scripts that still use these paths need the overview.
+- `CANONICAL-LOG-01` shares current and snapshot formatting. Both event templates matched the
+  previous fields for present and missing values after event substitution. The diagnostic build
+  (`./tools/idf-debug.sh aggregator,display build`) contains both names and the card read event.
+- `SENSIRION-STATUS-01` shares the decode mapping across SCD4x, SGP30, SGP4x and SFA4x. Host tests
+  cover success, length and checksum errors. Device-specific handling remains local.
+- `COMPONENT-FLAGS-01` shares the project compiler policy. The final explicit C++20 option matters
+  because SDK options can override the standard selected by CMake alone.
+
+The ordinary image went from 1,866,976 to 1,864,720 bytes (−2,256). Embedded Web assets went
+from 99,195 to 99,046 bytes. The ordinary linker map shows internal BSS falling from 120,152 to
+119,624 bytes (−528). Internal initialized data, IRAM text and external BSS sizes were unchanged.
+This comparison does not measure runtime heap, stack peaks, startup latency or loop time. Removing
+the OLED mainly affects source maintenance and the no-sensors image because ordinary builds already
+excluded it.
+
+All 14 stages of `./tools/check.sh full --metrics` passed, including sanitized host tests,
+Clang-Tidy, reproducible assets and all three profiles. Protected storage went from 1,876,240
+to 1,873,968 bytes. No-sensors went from 1,788,464 to 1,773,232 bytes. No profile map includes
+U8g2. Comparing retained project sources in the three compilation databases found matching
+warning and optimization flag sets. VEML7700 now ends in GNU C++20 instead of the SDK's GNU C++26.
+The two diagnostic event names and sector-read event were absent from the ordinary ELF.
+
+USB `app-flash` verified the ordinary application at `0x40000`. The running ELF SHA-256 matched the local build.
+Read-only Web checks matched the pre-flash settings (revision 6), configured authority and six
+device identities (inventory generation 1). On the preceding image, the three individual response
+shapes matched their overview sections. The new image returned all overview sections and omitted
+the retired platform feature flag. SNTP and MQTT connected after the update.
+
+The owner cold-started with the slot empty and confirmed readings and swipe navigation. The
+platform reported power-on and the same running ELF. The three retired paths returned HTTP 403
+on the tested LAN requests. A healthy-card cold start, the diagnostic read on this build and
+physical commissioning remain unverified. After cold start all six devices reached operational
+state, SNTP was valid and MQTT connected without publication failures. A read-only Chromium check
+at 390 px opened settings, expert inputs and live diagnostics. No live settings were submitted.
+
+### Simplification review
+
+`SIMPLIFICATION-REVIEW-01` recorded the [review outcomes](audits/SIMPLIFICATION_2026-12-09.md).
+`SIMPLIFICATION-ANSWERS-01` closed the review. `DEC-219` and SRS 0.153 retain all nine editable
+threshold groups. `CFG-005` already covers development schema changes. Sensor additions
+generally aim to improve accuracy at low cost. No freeze was adopted. `DEC-218`
+already covers recovery. The handoff rule now reports task deltas. No firmware or saved data changed.
+
+`SIMPLIFICATION-PLAN-01` recorded the approved queue and reopened review items 3.1.2 and 3.1.3
+under `Q-AQI-009`. SRS 0.154 retains the configurable evaluator and clarifies that PM warm-up follows
+the selected window, as implemented. Both restrictions were rejected and `Q-AQI-009` was closed
+under `DEC-219`. The profile and its storage format remain unchanged.
+
 ### Reliability requirements
 
 `REL-REVIEW-01` (`DEC-218`) revised the draft recovery and sustained operation criteria.
@@ -105,7 +218,7 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   zero publication failures. This verifies graceful transitions. Unexpected-loss recovery and the
   broker-managed Will remain open.
 - The MQTT form briefly displayed success, then cleared it when its own accepted configuration
-  revision loaded. Keep the receipt across that refresh in a follow-up.
+  revision loaded. See the [subsequent fix](#dec-219-simplification).
 
 ### MQTT broker power interruption
 

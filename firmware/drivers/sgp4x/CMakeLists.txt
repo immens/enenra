@@ -13,15 +13,9 @@ idf_component_register(
 )
 
 if(CONFIG_ENENRA_DRIVER_SGP4X)
-    set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 20)
-    set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD_REQUIRED ON)
-    set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_EXTENSIONS ON)
+    enenra_configure_component(${COMPONENT_LIB})
     set_property(TARGET ${COMPONENT_LIB} PROPERTY C_STANDARD 99)
     target_include_directories(${COMPONENT_LIB} SYSTEM PRIVATE "vendor")
-    target_compile_options(${COMPONENT_LIB} PRIVATE
-        -Wall -Wextra -Werror -Wvla -Wframe-larger-than=1024
-        $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20;-fno-exceptions;-fno-rtti>
-    )
     if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         target_compile_options(${COMPONENT_LIB} PRIVATE
             $<$<COMPILE_LANGUAGE:C>:-Wno-parentheses-equality>)

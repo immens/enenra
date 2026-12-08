@@ -234,29 +234,30 @@ void diagnostics_fixture(const std::string_view scenario,
     out.device_count = 0;
     text(out.status, "Starting");
     text(out.description, "Waiting for the first complete model.");
-  } else if (scenario != "valid") {
+  } else if (scenario == "reconnecting") {
     text(out.address, "Not available");
-    if (scenario == "reconnecting") {
-      text(out.network_status, "Reconnecting");
-      text(out.network_description, "Wi-Fi connection was lost.");
-    } else if (scenario == "unconfigured") {
-      text(out.network_status, "Not configured");
-      text(out.network_description, "No accepted station Wi-Fi profile.");
-      text(out.ssid, "Not configured");
-    } else if (scenario == "captive") {
-      text(out.network_status, "Local access");
-      text(out.network_description, "Captive portal is active.");
-    } else if (scenario == "connecting") {
-      text(out.network_status, "Testing connection");
-      text(out.network_description, "Requesting an IP address.");
-    } else if (scenario == "handover") {
-      text(out.network_status, "AP + Wi-Fi");
-      text(out.network_description, "Local and LAN access are available.");
-      text(out.address, "192.0.2.24");
-    } else {
-      text(out.network_status, "Connection failed");
-      text(out.network_description, "Wi-Fi authentication failed.");
-    }
+    text(out.network_status, "Reconnecting");
+    text(out.network_description, "Wi-Fi connection was lost.");
+  } else if (scenario == "unconfigured") {
+    text(out.address, "Not available");
+    text(out.network_status, "Not configured");
+    text(out.network_description, "No accepted station Wi-Fi profile.");
+    text(out.ssid, "Not configured");
+  } else if (scenario == "captive") {
+    text(out.address, "Not available");
+    text(out.network_status, "Local access");
+    text(out.network_description, "Captive portal is active.");
+  } else if (scenario == "connecting") {
+    text(out.address, "Not available");
+    text(out.network_status, "Testing connection");
+    text(out.network_description, "Requesting an IP address.");
+  } else if (scenario == "handover") {
+    text(out.network_status, "AP + Wi-Fi");
+    text(out.network_description, "Local and LAN access are available.");
+  } else if (scenario == "authentication-failed") {
+    text(out.address, "Not available");
+    text(out.network_status, "Connection failed");
+    text(out.network_description, "Wi-Fi authentication failed.");
   }
 }
 

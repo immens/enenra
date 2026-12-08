@@ -189,7 +189,6 @@ template <std::size_t Size>
 
 [[nodiscard]] esp_err_t station_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t diagnostics_overview_handler(httpd_req_t* request) noexcept;
-[[nodiscard]] esp_err_t assessment_diagnostics_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t history_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t weather_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t configuration_handler(httpd_req_t* request) noexcept;
@@ -197,8 +196,6 @@ template <std::size_t Size>
 [[nodiscard]] esp_err_t network_configuration_operation_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t system_health_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t platform_diagnostics_handler(httpd_req_t* request) noexcept;
-[[nodiscard]] esp_err_t mqtt_diagnostics_handler(httpd_req_t* request) noexcept;
-[[nodiscard]] esp_err_t ambient_light_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t network_diagnostics_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t system_time_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t time_zone_catalog_handler(httpd_req_t* request) noexcept;
