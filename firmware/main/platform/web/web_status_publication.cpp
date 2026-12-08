@@ -6,6 +6,7 @@ namespace enenra::web {
 namespace {
 
 constexpr TickType_t kStationLockWaitTicks = 1U;
+constexpr core::MonotonicTimeMs kStationPublicationIntervalMs = 100U;
 
 using http_detail::give;
 using http_detail::kRequestLockWaitTicks;
@@ -18,6 +19,17 @@ using http_detail::target_state;
 }  // namespace
 
 void publish_status(const core::StationSnapshot* const snapshot) noexcept {
+  // Only the station task writes availability and the latest snapshot. HTTP readers take the lock.
+  if (snapshot == nullptr && !target_state.has_station) {
+    return;
+  }
+  if (snapshot != nullptr && target_state.has_station &&
+      core::monotonic_elapsed(snapshot->created_at_ms,
+                              target_state.snapshots->latest_station.created_at_ms) <
+          kStationPublicationIntervalMs) {
+    return;
+  }
+
   // Publication may wait for at most one scheduler tick while a handler copies the previous model;
   // it never waits for socket I/O and keeps no per-client backlog.
   if (!take(target_state.station_mutex, kStationLockWaitTicks)) {
@@ -300,15 +312,19 @@ void publish_maintenance_progress(const std::uint64_t request_id,
   target_state.pending_maintenance_progress = MaintenanceProgress{request_id, diagnostic};
 }
 
-history::TrendHistoryStatus ingest_status_history(const core::StationSnapshot& snapshot) noexcept {
-  if (!take(target_state.history_mutex, kStationLockWaitTicks)) {
+history::TrendHistoryStatus ingest_status_history(history::TrendHistoryWriter& writer,
+                                                  const core::StationSnapshot& snapshot) noexcept {
+  const auto publication = history::TrendPublication::prepare(snapshot);
+  if (!publication) {
     return history::TrendHistoryStatus::invalid_model;
   }
-  if (target_state.history == nullptr) {
-    give(target_state.history_mutex);
-    return history::TrendHistoryStatus::invalid_model;
+  if (!status_server_running()) {
+    return writer.submit(*publication, true);
   }
-  const history::TrendHistoryStatus status = target_state.history->ingest(snapshot);
+  if (!take(target_state.history_mutex, 0U)) {
+    return writer.submit(*publication, false);
+  }
+  const auto status = writer.submit(*publication, true);
   give(target_state.history_mutex);
   return status;
 }

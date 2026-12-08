@@ -2,7 +2,7 @@
 #define LV_CONF_H
 
 // Exact-resolution desktop workbench; target LVGL settings remain ESP-IDF Kconfig-owned.
-#define LV_COLOR_DEPTH 16
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
 #define LV_MEM_SIZE (256U * 1024U)
 #define LV_MEM_POOL_EXPAND_SIZE 0

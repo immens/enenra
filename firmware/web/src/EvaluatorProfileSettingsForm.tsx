@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
@@ -158,7 +158,7 @@ export function EvaluatorProfileSettingsForm({
   const submitConfiguration = useConfigurationTransaction();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
-  const acknowledgedRevision = useRef<number>();
+  const acknowledgedRevision = useRef<number>(undefined);
 
   useEffect(() => {
     const preserveAcknowledgement = acknowledgedRevision.current === configuration.revision;
@@ -235,7 +235,7 @@ export function EvaluatorProfileSettingsForm({
     clearResult();
   };
 
-  const submit = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+  const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || !valid || disabled) return;
     setBusy(true);

@@ -51,7 +51,7 @@ namespace {
   first = static_cast<std::int64_t>(calibration.p9) * (pressure / 8'192) * (pressure / 8'192) /
           33'554'432;
   second = static_cast<std::int64_t>(calibration.p8) * pressure / 524'288;
-  pressure = ((pressure + first + second) / 256) + static_cast<std::int64_t>(calibration.p7) * 16;
+  pressure = ((pressure + first + second) / 256) + (static_cast<std::int64_t>(calibration.p7) * 16);
   pressure = ((pressure / 2) * 100) / 128;
   if (pressure < 0 || pressure > std::numeric_limits<std::uint32_t>::max()) {
     return false;

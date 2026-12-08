@@ -4,13 +4,13 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.149 |
+| Version | 0.150 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
 | Normative scope | Connected standalone product iteration, including the completed PoC foundation |
 | Current milestone | Connected foundation — shared diagnostics, configuration, Wi-Fi, and LAN Web |
-| Platform | AI-S3 (ESP32-S3-DevKitC-1 header compatible) / ESP32-S3-WROOM-1-N16R8 / ESP-IDF v6.0.3 |
+| Platform | AI-S3 (ESP32-S3-DevKitC-1 header compatible) / ESP32-S3-WROOM-1-N16R8 / pinned ESP-IDF |
 | Hardware record | `HARDWARE_POC.md` |
 | Normative language | English |
 
@@ -197,7 +197,7 @@ canonical or derived metric
 | ID | Requirement |
 |---|---|
 | HW-001 | The PoC reference profile shall use an ESP32-S3-WROOM-1-N16R8 module on the owner-identified AI-S3 development carrier, whose header pinout is compatible with ESP32-S3-DevKitC-1. AI-S3-specific fixed connections and verified GPIO availability shall be recorded in the board profile and `HARDWARE_POC.md`. |
-| HW-002 | The firmware shall pin ESP-IDF v6.0.3 and the tool versions installed by that ESP-IDF release. |
+| HW-002 | The target build shall use the exact ESP-IDF release selected in the firmware manifest and the toolchain prescribed by that release. SDK and toolchain updates shall follow the dependency review and verification workflow. |
 | HW-003 | The board profile shall centrally define pin assignments, bus instances, peripheral controllers, memory sizes, and hardware revision. |
 | HW-004 | The firmware shall expose a stable device identifier and board/firmware version information. |
 | HW-005 | The PoC reference controller profile shall provide 16 MiB Quad SPI flash and 8 MiB Octal SPI PSRAM. The maintained ESP-IDF profile shall run that PSRAM at its specified 80 MHz maximum; experimental Octal 120 MHz operation is excluded. |
@@ -1698,6 +1698,9 @@ Revision note (2026-12-04): version 0.148 / `DEC-215` restores the shared Microc
 on Web and uses the metric name and disclosure marker for each 24-hour row.
 
 Revision note (2026-12-04): version 0.149 / `DEC-216` moves Web summary artwork to group headings.
+
+Revision note (2026-12-08): version 0.150 / `DEC-217` makes the firmware manifest authoritative for the
+maintained SDK release in `HW-002`.
 
 This draft cannot be baselined until all P0 questions applicable to the current connected standalone
 iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained

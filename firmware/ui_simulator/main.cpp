@@ -8,8 +8,6 @@
 #include "diagnostics_fixture.h"
 #include "enenra/presentation/display_ui.h"
 #include "lvgl.h"
-#include "src/drivers/sdl/lv_sdl_mouse.h"
-#include "src/drivers/sdl/lv_sdl_window.h"
 
 namespace {
 
@@ -136,14 +134,14 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   }
   metric.visible = false;
   ui.update(view);
-  if (!lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN)) {
+  if (!lv_obj_is_hidden(chart)) {
     return false;
   }
   trend.points.back() = 615;
   ui.update(view);
   metric.visible = true;
   ui.update(view);
-  if (lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN) || points[last_point] != 615) {
+  if (lv_obj_is_hidden(chart) || points[last_point] != 615) {
     return false;
   }
   ui.show_page(enenra::presentation::DisplayPage::system);
@@ -152,7 +150,7 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   ui.show_page(enenra::presentation::DisplayPage::status);
   chart = first_gas_chart();
   points = lv_chart_get_series_y_array(chart, lv_chart_get_series_next(chart, nullptr));
-  return !lv_obj_has_flag(chart, LV_OBJ_FLAG_HIDDEN) && points[last_point] == 620;
+  return !lv_obj_is_hidden(chart) && points[last_point] == 620;
 }
 
 void apply_scenario(DisplayMainView& view, const std::string_view scenario) {

@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { configurationOperationFailureText, useConfigurationTransaction } from './configurationTransaction';
@@ -197,7 +197,7 @@ export function DevicePreferencesForm({
     clearResult();
   };
 
-  const submit = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+  const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dirty || disabled || !locationValid) return;
     setBusy(true);

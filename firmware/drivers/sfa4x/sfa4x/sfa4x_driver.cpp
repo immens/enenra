@@ -1,6 +1,6 @@
 #include "sfa4x_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -33,7 +33,7 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
      "sensirion_sfa40_datasheet_v1_0"},
 });
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SFA4X_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SFA4X_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SFA4X_ENDPOINTS == kEndpoints.size());

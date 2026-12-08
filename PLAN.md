@@ -1,14 +1,28 @@
 # Delivery plan
 
-Last updated: 2026-12-06
+Last updated: 2026-12-08
 
-## Station loop
+## SDK and remaining dependency updates
 
-`verified` `ARCH-017`, `AGG-003`/006: combine source selection scans and reuse the factory profile
-flag. [Target comparison, full gate, and ordinary USB deployment](docs/WORK_HISTORY.md#station-loop-efficiency) passed.
+1. `verified` `HW-002`/`DEC-217`: native ESP-IDF 6.1.1 and its EIM tools. The wrapper resolves
+   the manifest pin. The fresh ordinary build and partition-table comparison passed.
+2. `verified` Updated Sensirion and compatible Web transitive pins. Full checks and ten SDL scenarios
+   passed. [Upstream and build evidence](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md#sdk-and-remaining-pins-follow-up).
+3. `verified` [Application-only deployment](docs/WORK_HISTORY.md#esp-idf-611-migration) preserved
+   settings and inventory. LAN, sensors, SNTP and MQTT verified on the running image.
 
-[Panel efficiency](docs/WORK_HISTORY.md#panel-efficiency) verified offline digits, selective Status updates,
-physical panel measurements and ordinary USB deployment.
+## History, dependencies and clean commissioning
+
+`verified` [History and Web publication](docs/WORK_HISTORY.md#history-under-read-contention),
+[dependency maintenance](docs/audits/DEPENDENCY_REVIEW_2026-12-08.md),
+[clean commissioning](docs/WORK_HISTORY.md#clean-commissioning),
+[graceful MQTT](docs/WORK_HISTORY.md#mqtt-commissioning), and
+[MQTT broker power interruption](docs/WORK_HISTORY.md#mqtt-broker-power-interruption).
+
+`queued` Keep the MQTT settings success message visible across the form's own revision refresh.
+
+The [station loop](docs/WORK_HISTORY.md#station-loop-efficiency) and [panel](docs/WORK_HISTORY.md#panel-efficiency)
+optimizations passed target verification.
 
 ## Follow-up audit `AUDIT-DOC-DRIFT-01`
 
@@ -24,15 +38,9 @@ All five fixes passed their checks. Full repository checks, USB app-flash and th
 
 ## Architecture and simplification audit
 
-1. `verified` `AUDIT-SNAPSHOT-01` — retry inventory and maintenance publication, withdraw acquisition snapshots together, and order browser reads (`ARCH-021`, `WEB-001`, `MAINT-011`).
-2. `verified` `AUDIT-PROFILE-EVIDENCE-01` — shared dependency-aware profile fingerprints (`DEC-187`).
-3. `verified` `AUDIT-SENSOR-PROFILE-01` — one provider table with both established orders (`ARCH-019`).
-4. `verified` `AUDIT-MUTATION-01` — shared command reservation and bounded HTTP intake (`WEB-002`, `WEB-007`, `WEB-009`).
-5. `verified` `AUDIT-CORE-LEAN-01` — shared binary cursors and float classification (`ARCH-017`, `CFG-010`, `REC-006`).
-6. `verified` `AUDIT-WEB-LEAN-01` — shared mutation HTTP error and unused-code removal (`WEB-004`).
-7. `verified` `AUDIT-INVENTORY-VERIFY-01` — recover from unreadable post-write verification without replay (`REC-001`, `REC-004`, `REC-006`).
-
-The [combined audit evidence](docs/WORK_HISTORY.md#2026-12-06) records fault fixtures, the 14-stage gate and USB deployment.
+`verified` [Seven architecture audit fixes](docs/WORK_HISTORY.md#architecture-and-simplification-batch)
+cover publication, profile evidence, sensor composition, mutation admission, core and Web reuse,
+and recovery after unreadable inventory verification.
 
 See [previous Web and station refactor](docs/WORK_HISTORY.md#2026-12-06) and [Web API verification](docs/audits/WEB_API_AUDIT_2026-11-25.md).
 Deployment permissions are local to each device. This record grants no authorization to flash hardware.
@@ -61,10 +69,10 @@ Product behavior comes from `docs/SRS.md`. Completed packets and delivery snapsh
 | DISPLAY-FIXED-PAGES-01 | P1 local UI | `target smoke passed` | Owner verified the active Devices rows and disabled Previous on the panel. |
 | DISPLAY-NAVIGATION-POLISH-01 | P1 local UI | `slide owner-verified` | Slide works; vertical scrolling nearly unchanged, tracked by the performance slice |
 | DISPLAY-LIVE-PAGES-01 | P1 local UI | `deployed; owner verified` | Real data/transitions work; seven devices operational, zero errors, weather HTTP 200 |
-| SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `deployed; recovery pending` | MQTT outage and weather TLS evidence verified on ordinary image; live broker recovery remains pending |
+| SERVICE-FAILURE-DIAGNOSTICS-01 | P1 fault visibility | `MQTT recovery verified` | Live broker power loss and recovery passed; weather recovery remains in its provider acceptance item |
 | WEATHER-CONFORMANCE-01 | P1 weather acceptance | `target partial` | Provider-switch recovery verified. Open-Meteo success awaits reachability. Same-provider outage recovery remains pending |
-| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `STA/reconnect verified; AP pending` | Multicast A and Web recovered on the same boot. Verify captive AP on an unconfigured target or after local recovery is available |
-| DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `deferred: tagged release` | Verify Wi-Fi and hardware AES-GCM fixes in a released SDK before adopting it |
+| DEPENDENCY-MDNS-PATCH-01 | P1 network hardening | `verified` | Multicast A verified on LAN after reconnect and [directly on the captive AP](docs/WORK_HISTORY.md#captive-ap-mdns) |
+| DEPENDENCY-SDK-SECURITY-01 | P1 SDK follow-up | `migration verified` | ESP-IDF 6.1.1 deployed; follow future Wi-Fi and crypto fixes in scheduled dependency reviews |
 | RUNTIME-FAULTS-01 | P1 runtime correctness | `target partial; weather externally blocked` | BME280, Web history, and SCD30 passed the bounded target smoke test; weather failure handling passed but success awaits provider reachability |
 | FINAL-DISPLAY-BRINGUP-01 | P1 hardware/UI gate | `verified: hardware; UI deferred` | LCD, touch, and read-only microSD pass; final rendering/runtime/resources remain future work |
 | FINAL-DISPLAY-UI-01 | P1 local UI | `Status summary deployed` | Passive Status cards and one device-reading path (`DEC-207`). |

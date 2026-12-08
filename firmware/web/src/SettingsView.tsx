@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { TargetedSubmitEvent } from 'preact';
 import { submissionResponseTimeoutMs } from './operationReceipt';
 import { useState } from 'preact/hooks';
 
@@ -69,7 +69,7 @@ export function SettingsView({
   const [passwordError, setPasswordError] = useState<string>();
 
   const submitPassword = async (
-    event: JSX.TargetedSubmitEvent<HTMLFormElement>,
+    event: TargetedSubmitEvent<HTMLFormElement>,
     transaction: 'create' | 'replace',
   ) => {
     event.preventDefault();

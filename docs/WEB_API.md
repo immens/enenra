@@ -202,6 +202,7 @@ under `UI-039`. It uses the same gzip asset handler and cache policy as the othe
 request time and becomes `null` when monotonic ordering cannot be established.
 Its entity tag is `"station-<16-hex-boot-id>-<generation>"`, including generation zero during startup.
 The boot identifier prevents a repeated generation on a later boot from validating an older snapshot.
+The Web adapter may coalesce complete intermediate generations published less than 100 ms apart.
 
 | Field | Type and meaning |
 |---|---|
@@ -1142,13 +1143,13 @@ downloaded executable/UI assets are not used.
 
 ## Browser asset boundary
 
-Preact 10.29.8 owns responsive page composition and data tiles. One narrow uPlot 1.6.32 component owns
+Preact owns responsive page composition and data tiles. One narrow uPlot component owns
 time-series rendering and converts the history response into browser-side chart arrays. Assessment,
 quality, gaps, aggregation, and units remain firmware contracts; chart code may format or omit data but
 may not reinterpret them.
 
 TypeScript, CSS, HTML, and build configuration remain human-readable checked-in sources under
-`firmware/web/`. TypeScript 7.0.2 and Vite 8.2.6 target modern evergreen browsers with ES2022, Fetch,
+`firmware/web/`. TypeScript and Vite target modern evergreen browsers with ES2022, Fetch,
 AbortController, and ResizeObserver support. The exact npm graph is pinned by `package-lock.json`; runtime
 licenses are retained and registered in `THIRD_PARTY_NOTICES.md`. The firmware build runs `npm ci`, type
 checking, Vite minification, deterministic gzip compression, and C++ embedding. Generated `dist/`,

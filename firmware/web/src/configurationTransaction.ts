@@ -97,7 +97,7 @@ async function submitConfiguration(
 }
 
 export function useConfigurationTransaction() {
-  const active = useRef<AbortController>();
+  const active = useRef<AbortController>(undefined);
   useEffect(() => () => active.current?.abort(), []);
 
   return async (

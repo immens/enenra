@@ -68,3 +68,6 @@ dig @224.0.0.251 -p 5353 enenra-XXXXXX.local A +norecurse +noedns +time=3 +tries
 
 The A record must contain the captive AP IPv4 address. This query goes directly to multicast
 UDP 5353. A portal opened through the captive DNS responder on port 53 is separate evidence.
+
+The [December retest](../WORK_HISTORY.md#captive-ap-mdns) verified this multicast query from the
+captive AP and confirmed LAN/MQTT recovery after ending setup.

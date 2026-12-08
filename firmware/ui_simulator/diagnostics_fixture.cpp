@@ -14,14 +14,13 @@ void text(presentation::DisplayText<Capacity>& output, const char* input) {
 }
 
 [[nodiscard]] lv_obj_t* button(lv_obj_t* object, const std::string_view caption) {
-  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+  if (lv_obj_is_hidden(object)) {
     return nullptr;
   }
   if (lv_obj_check_type(object, &lv_button_class) && lv_obj_get_child_count(object) > 0) {
     for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
       lv_obj_t* label = lv_obj_get_child(object, static_cast<std::int32_t>(index));
-      if (lv_obj_check_type(label, &lv_label_class) &&
-          !lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) {
+      if (lv_obj_check_type(label, &lv_label_class) && !lv_obj_is_hidden(label)) {
         const std::string_view text{lv_label_get_text(label)};
         if (text.substr(0, text.find('\n')) == caption) {
           return object;
@@ -48,7 +47,7 @@ bool click(const std::string_view caption) {
 }
 
 bool displays(lv_obj_t* object, const std::string_view caption) {
-  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+  if (lv_obj_is_hidden(object)) {
     return false;
   }
   if (lv_obj_check_type(object, &lv_label_class) &&
@@ -64,7 +63,7 @@ bool displays(lv_obj_t* object, const std::string_view caption) {
 }
 
 bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
-  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN)) {
+  if (lv_obj_is_hidden(object)) {
     return true;
   }
   lv_area_t bounds{};

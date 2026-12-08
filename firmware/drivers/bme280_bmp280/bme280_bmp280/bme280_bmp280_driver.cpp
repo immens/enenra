@@ -1,6 +1,6 @@
 #include "bme280_bmp280_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -56,7 +56,7 @@ constexpr auto kBmpCapabilities = std::to_array<core::SourceCapabilityDescriptor
      core::ValueType::float32, kFreshnessMs, "bosch_bmp280_datasheet"},
 });
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_BME280_BMP280_ENDPOINTS == kEndpoints.size());

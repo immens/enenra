@@ -67,7 +67,7 @@ enum class DriverInputDiagnosticsStatus : std::uint8_t {
 
 static_assert(sizeof(DriverInputDiagnosticRecord) <= 256U,
               "One driver-input diagnostic record exceeded its fixed budget");
-static_assert(sizeof(DriverInputDiagnosticsSnapshot) <= kDriverInputCapacity * 256U + 24U,
+static_assert(sizeof(DriverInputDiagnosticsSnapshot) <= (kDriverInputCapacity * 256U) + 24U,
               "Driver-input diagnostics must scale only with the configured input capacity");
 
 /// Owns no drivers or metrics. Registered driver storage and descriptor views

@@ -37,7 +37,7 @@ and limitations of liability apply to the extent permitted by law. See sections 
 
 ## Toolchain
 
-- ESP-IDF v6.0.3
+- ESP-IDF release declared in [the firmware manifest](firmware/main/idf_component.yml)
 - target `esp32s3`
 - native `idf.py` only; PlatformIO is not a project frontend
 - C++20 for project-owned code, with exceptions and RTTI disabled
@@ -48,11 +48,11 @@ On macOS, the supported environment installer is the official Espressif Installa
 brew tap espressif/eim
 brew trust espressif/eim
 brew install eim cmake
-eim install -i v6.0.3 -t esp32s3 -n true --do-not-track true --cleanup true
+eim install -i "$(./tools/idf.sh --pinned-version)" -t esp32s3 -n true --do-not-track true --cleanup true
 ```
 
-The checked-in wrapper activates the default EIM installation when needed and rejects any ESP-IDF
-version other than 6.0.3. It selects Ninja by default, so target compilation uses Ninja's native parallel
+The checked-in wrapper activates the matching EIM installation when needed and verifies the SDK against
+the manifest. It selects Ninja by default, so target compilation uses Ninja's native parallel
 scheduler without a repository-owned machine-specific job count:
 
 ```sh
@@ -145,7 +145,7 @@ the normal `./tools/idf.sh build` or maintained profile scripts for release/reso
 ## Dependencies
 
 ESP-IDF component requirements live in the owning component's `idf_component.yml`. The manifests pin
-ESP-IDF itself to exactly 6.0.3 and U8g2 to one exact revision for the temporary OLED. Resolved versions
+the exact SDK release and the U8g2 revision for the temporary OLED. Resolved versions
 are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not commit
 `firmware/managed_components/`. The separate Web toolchain/runtime graph is pinned by
 `firmware/web/package.json` and `package-lock.json`; generated npm and Web output remains ignored.

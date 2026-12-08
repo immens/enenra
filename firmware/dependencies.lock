@@ -25,7 +25,7 @@ dependencies:
       type: service
     version: 0.5.3
   espressif/esp_lcd_st7796:
-    component_hash: 528a864b7dd447aa78472680a1f3e294c8045b4e64d479d176c3c66aa6f7edee
+    component_hash: cf252db91cd7b0928b0e03916047d1b90fde8502f9ed00328aa22587d37246a1
     dependencies:
     - name: espressif/cmake_utilities
       registry_url: https://components.espressif.com
@@ -33,7 +33,7 @@ dependencies:
       version: 0.*
     - name: idf
       require: private
-      version: '>=4.4'
+      version: '>=5.2'
     source:
       registry_url: https://components.espressif.com/
       type: service
@@ -43,7 +43,7 @@ dependencies:
     - esp32s3
     - esp32p4
     - esp32c3
-    version: 1.4.0
+    version: 1.5.0
   espressif/esp_lcd_touch:
     component_hash: 3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862
     dependencies:
@@ -55,7 +55,7 @@ dependencies:
       type: service
     version: 1.2.1
   espressif/esp_lvgl_port:
-    component_hash: d3c020b45c3dfc0d1706a83b63a1c34a6eb444a6e935f9afff79f92b7b94dcef
+    component_hash: d16fdafdd68b6bd55f824fe8b63ccfad459c67edb00442c495666afaf462951b
     dependencies:
     - name: idf
       require: private
@@ -67,7 +67,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 2.9.0
+    version: 2.9.3
   espressif/mdns:
     component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
     dependencies:
@@ -91,22 +91,46 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.3
+    version: 6.1.1
   lvgl/lvgl:
-    component_hash: 184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae
-    dependencies: []
+    component_hash: 7d82410747bbfb319531449749e940f440f8414f041f9eaba13f0d1dd7f58cdd
+    dependencies:
+    - name: espressif/freetype
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_FREETYPE} == True
+      version: ^2.14.3
+    - name: espressif/libjpeg-turbo
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LIBJPEG_TURBO} == True
+      version: ^3.1.1
+    - name: espressif/libpng
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LIBPNG} == True
+      version: ^1.6.58
+    - name: espressif/lz4
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LZ4} == True && $CONFIG{LV_USE_LZ4_INTERNAL} == False
+      version: ^1.10.0
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 9.5.0
+    version: 9.6.0~1
   u8g2:
-    component_hash: e2a6a1e330e5d241c68636645e9488519e1415763448492b969f531807922c87
+    component_hash: 15eedc37ed90154cf2f3bafdf3992abdc58d6f6ed28b832374b1b979f571ca9e
     dependencies: []
     source:
       git: https://github.com/olikraus/u8g2.git
       path: .
       type: git
-    version: a549a13b13b5fd568111557c1dd7ca3d06fbe21a
+    version: 414efcdb7a908667ea461c9e3a3a31da14fc4ea5
 direct_dependencies:
 - esp_lcd_touch_ft6336u
 - espressif/esp_lcd_st7796
@@ -116,6 +140,6 @@ direct_dependencies:
 - idf
 - lvgl/lvgl
 - u8g2
-manifest_hash: 4aa077b20f72e82b0eb0b791290dae79c6a4f7170102c4075bacce19ececd052
+manifest_hash: 2281289c63331096918a302b40ce16b3495661444078f149c020b82a53a3137d
 target: esp32s3
 version: 3.0.0

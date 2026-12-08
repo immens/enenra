@@ -1,6 +1,6 @@
 #include "sps30_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -73,7 +73,7 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
      core::ValueType::float32, kFreshnessMs, "sensirion_sps30_datasheet_v2"},
 });
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SPS30_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SPS30_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SPS30_ENDPOINTS == kEndpoints.size());

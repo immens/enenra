@@ -1,6 +1,6 @@
 #include "scd4x_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -121,7 +121,7 @@ constexpr auto kScd43Capabilities =
   return {};
 }
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SCD4X_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SCD4X_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SCD4X_ENDPOINTS == kEndpoints.size());

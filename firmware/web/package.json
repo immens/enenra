@@ -11,15 +11,15 @@
     "bundle": "vite build && node scripts/embed-assets.mjs"
   },
   "dependencies": {
-    "preact": "10.29.8",
+    "preact": "11.3.0",
     "uplot": "1.6.32"
   },
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
-    "@tailwindcss/vite": "4.3.3",
-    "daisyui": "5.7.28",
-    "tailwindcss": "4.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "daisyui": "5.8.3",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.2.6"
+    "vite": "8.4.2"
   }
 }

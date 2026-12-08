@@ -2,9 +2,15 @@
 
 set -euo pipefail
 
-readonly expected_idf_version="ESP-IDF v6.0.3"
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
+source "${project_root}/tools/idf-environment.sh"
+readonly expected_idf_version="ESP-IDF v${enenra_sdk_version}"
+
+if [[ $# -eq 1 && "$1" == --pinned-version ]]; then
+    printf 'v%s\n' "${enenra_sdk_version}"
+    exit 0
+fi
 idf_command=()
 stream_output=false
 idf_log=""
@@ -15,28 +21,13 @@ if command -v idf.py >/dev/null 2>&1; then
 elif [[ -n "${IDF_PATH:-}" && -n "${IDF_PYTHON_ENV_PATH:-}" ]]; then
     idf_command=("${IDF_PYTHON_ENV_PATH}/bin/python" "${IDF_PATH}/tools/idf.py")
 else
-    readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
     if [[ ! -f "${eim_activation}" ]]; then
-        echo "ESP-IDF v6.0.3 is not active and the default EIM installation was not found." >&2
-        echo "Install it as documented in README.md or activate an existing v6.0.3 environment." >&2
+        echo "${expected_idf_version} is not active and the default EIM installation was not found." >&2
+        echo "Install it as documented in README.md or activate the pinned environment." >&2
         exit 1
     fi
 
-    idf_tool_path=""
-    while IFS='=' read -r key value; do
-        case "${key}" in
-            PATH)
-                idf_tool_path="${value}"
-                ;;
-            SYSTEM_PATH)
-                ;;
-            [A-Z0-9_]*)
-                export "${key}=${value}"
-                ;;
-        esac
-    done < <("${eim_activation}" -e)
-
-    export PATH="${IDF_PATH}/tools:${idf_tool_path}:${PATH}"
+    activate_pinned_idf
     idf_command=("${IDF_PYTHON_ENV_PATH}/bin/python" "${IDF_PATH}/tools/idf.py")
 fi
 

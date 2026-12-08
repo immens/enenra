@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -49,7 +49,7 @@ constexpr auto kCapabilities = std::to_array<core::SourceCapabilityDescriptor>({
      "bosch_bmp58x_datasheet"},
 });
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_BMP58X_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_BMP58X_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_BMP58X_ENDPOINTS == kEndpoints.size());

@@ -497,8 +497,8 @@ measured decision, hash/license review, and the full repository gate.
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The implemented Web slice uses exact Preact 10.29.8, uPlot 1.6.32, TypeScript 7.0.2, Vite
-  8.2.6, and `@preact/preset-vite` 2.10.6 pins. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
+- The implemented Web slice pins Preact, uPlot, TypeScript, Vite and `@preact/preset-vite` in the
+  Web manifest. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
   and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
   deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
   builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime
@@ -509,8 +509,8 @@ measured decision, hash/license review, and the full repository gate.
   produces Web CSS, the local DaisyUI theme values, and standalone RGB888 C++ constants. Vite and
   target CMake include generation dependencies. The Web chart resolves the generated CSS colors and
   the display projection consumes RGB888 constants. RGB drive policy is independent of panel tokens.
-- The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. Exact build-time
-  Tailwind CSS/`@tailwindcss/vite` 4.3.3 and DaisyUI 5.7.28 pins add no browser runtime. Tailwind scans only
+- The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. The pinned
+  Tailwind CSS/`@tailwindcss/vite` and DaisyUI build tools add no browser runtime. Tailwind scans only
   `firmware/web/src`; DaisyUI disables built-in themes, uses the visible `d-` prefix, and emits only the families
   fixed by `DEC-164` and `DEC-214`. Direct stock components and layout utilities are the default. The sole additional class map
   translates bounded presentation tones to complete literal class strings; runtime API values never construct
@@ -579,7 +579,7 @@ measured decision, hash/license review, and the full repository gate.
   duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
   `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
   pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
-- The Open-Meteo transport assessment under `DEC-182` and corrected by `DEC-191` reuses pinned ESP-IDF 6.0.3 ESP-TLS asynchronous steps,
+- The Open-Meteo transport assessment under `DEC-182` and corrected by `DEC-191` reuses the pinned SDK's ESP-TLS asynchronous steps,
   the native HTTP parser and configured x509 certificate bundle. `esp_http_client` was rejected because
   progressing input can keep its convenience loops running beyond a caller-level deadline. `DEC-179`'s
   static CPU0 worker and two fixed one-record queues remain. The pinned connector receives the complete
@@ -686,7 +686,8 @@ measured decision, hash/license review, and the full repository gate.
   the exact candidates and `use`/`adapt`/`reject` result before production code begins. A missing or
   post-hoc entry is a workflow failure. Broader manufacturer and third-party search remains proportional
   to the likelihood and consequence of an established alternative.
-- ESP-IDF remains pinned to v6.0.3 (`DEC-181`) unless a later explicit decision changes it.
+- The firmware manifest owns the exact ESP-IDF release. Its selection and matching tools advance
+  through the scheduled dependency review (`DEC-180`, `DEC-217`).
 - `THIRD_PARTY_NOTICES.md` is the repository-wide attribution register. Adding, removing, or updating
   incorporated third-party material updates that file in the same change and retains every required
   license/notice text plus a reproducible version or source pin. Research-only references are not listed
@@ -862,7 +863,7 @@ here would create a second workflow contract.
 
 ## Canonical build frontend
 
-Native ESP-IDF `idf.py` v6.0.3 is the sole canonical build/test frontend (`DEC-036`, `DEC-181`). The checked-in
+Native ESP-IDF `idf.py` is the sole canonical build/test frontend (`DEC-036`, `DEC-217`). The checked-in
 wrapper selects Ninja by default so target compilation uses its native parallel scheduler; an explicit
 `-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
 from the first scaffold. Static analysis uses the pinned toolchain's `run-clang-tidy` with automatic logical-

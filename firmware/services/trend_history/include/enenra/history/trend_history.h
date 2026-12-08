@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "enenra/core/station_model.h"
 
@@ -37,11 +38,34 @@ inline constexpr std::array<core::CapabilityId, kTrendMetricCount> kTrendCapabil
 
 enum class TrendHistoryStatus : std::uint8_t {
   ok,
+  deferred,
+  pending_full,
   restarted_after_time_discontinuity,
   invalid_model,
   sample_capacity_exceeded,
   snapshot_expired,
   out_of_range,
+};
+
+/// Validated input copied from one complete model before taking the Web reader's lock.
+class TrendPublication final {
+ public:
+  [[nodiscard]] static std::optional<TrendPublication> prepare(
+      const core::StationSnapshot& model) noexcept;
+
+ private:
+  friend class TrendHistoryService;
+
+  struct Reading {
+    core::MonotonicTimeMs timestamp_ms{};
+    std::uint64_t source{};
+    float value{};
+    core::MetricQuality quality{};
+    core::QualityReason reason{};
+  };
+
+  core::MonotonicTimeMs created_at_ms_{};
+  std::array<Reading, kTrendMetricCount> readings_{};
 };
 
 /// One presentation-neutral aggregate copied out of the fixed ring.
@@ -134,6 +158,7 @@ class TrendHistoryService final {
   TrendHistoryService& operator=(TrendHistoryService&&) = delete;
 
   [[nodiscard]] TrendHistoryStatus ingest(const core::StationSnapshot& model) noexcept;
+  [[nodiscard]] TrendHistoryStatus ingest(const TrendPublication& publication) noexcept;
   void reset() noexcept;
 
   [[nodiscard]] TrendHistorySnapshot snapshot() const noexcept;
@@ -159,7 +184,8 @@ class TrendHistoryService final {
                                  TrendBucket& output) noexcept;
   void begin_at(std::uint64_t bucket_number) noexcept;
   void advance_to(std::uint64_t bucket_number) noexcept;
-  [[nodiscard]] bool add_metric(std::size_t metric_index, const core::Metric& metric) noexcept;
+  [[nodiscard]] bool add_reading(std::size_t metric_index, StoredBucket& bucket,
+                                 const TrendPublication::Reading& reading) noexcept;
   [[nodiscard]] bool record_source(std::size_t metric_index, std::uint64_t source,
                                    StoredBucket& bucket) noexcept;
   void bump_revision() noexcept;
@@ -178,9 +204,22 @@ class TrendHistoryService final {
   bool has_last_publication_{};
 };
 
+/// Station-owned retry storage. The reader lock must cover submit() only when writable is true.
+class TrendHistoryWriter final {
+ public:
+  explicit TrendHistoryWriter(TrendHistoryService& service) noexcept : service_(service) {}
+  [[nodiscard]] TrendHistoryStatus submit(const TrendPublication& publication,
+                                          bool writable) noexcept;
+
+ private:
+  TrendHistoryService& service_;
+  core::BoundedVector<TrendPublication, 2> pending_{};
+};
+
 static_assert(sizeof(TrendHistoryService) <= kTrendHistoryMaximumHotStateBytes,
               "The maintained trend hot state exceeded its internal-RAM budget");
-static_assert(sizeof(TrendHistoryStorage) + sizeof(TrendHistoryService) <=
+static_assert(sizeof(TrendHistoryStorage) + sizeof(TrendHistoryService) +
+                      sizeof(TrendHistoryWriter) <=
                   kTrendHistoryMaximumStorageBytes,
               "The maintained volatile history exceeds its complete storage budget");
 

@@ -27,7 +27,8 @@ export function PasswordInput({
         onEdit?.();
         onValue?.(event.currentTarget.value);
       }}
-      type={visible ? 'text' : 'password'} minlength={minLength} maxlength={maxLength}
+      {...(visible ? { type: 'text' } : { type: 'password' })}
+      minlength={minLength} maxlength={maxLength}
       autocomplete={autoComplete} required={required} disabled={disabled} />
     <button class="d-btn d-btn-soft" type="button" aria-pressed={visible}
       onClick={() => setVisible((current) => !current)} disabled={disabled}>

@@ -1218,7 +1218,9 @@ Station composition calls the mandatory fixed trend service at the same post-pub
 primary panel consumes a bounded view on the CPU1 LVGL task, Web copies bounded snapshots for the HTTP
 task, and runtime-optional MQTT uses its CPU0 worker. Output-specific work stays with each adapter.
 Display pages are projections owned inside one UI subscriber. A subscriber may coalesce superseded
-generations when its contract requires only the latest state.
+generations when its contract requires only the latest state. The Web adapter copies continuous complete
+station generations at least 100 ms apart. First publication, withdrawal and monotonic rewind remain
+eligible immediately and use the same short reader lock.
 The accepted presentation contract requires every enabled local presentation subscriber to observe a
 complete generation within one second of publication; its synchronization mechanism must preserve this
 ownership boundary.
@@ -1434,8 +1436,10 @@ it does not move secrets to PSRAM or increase runtime heap.
 ### Volatile trend-history flow
 
 The implemented trend flow is deliberately shorter than the presentation flow. A successful
-`StationModel::finish()` publishes one complete generation; `StationRuntime` then passes that generation
-to `TrendHistoryService::ingest()`. Publication monotonic time advances the ring and creates bounded empty
+`StationModel::finish()` publishes one complete generation. The station extracts and validates the trend
+readings before taking the Web reader's lock. A busy reader defers up to two compact publications without
+blocking the station. The next writable pass ingests them in order before the current publication. Further
+contention reports overflow. Publication monotonic time advances the ring and creates bounded empty
 buckets, while each usable canonical metric is placed by its own acquisition timestamp. Only `valid` and
 `degraded` observations contribute numerically. A profile-sized table remembers the last acquisition
 per source and capability, including across canonical fallback. The service aggregates min/mean/max/count,

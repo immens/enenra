@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
+readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${project_root}/tools/idf-environment.sh"
 verbose=false
 analysis_log=""
 preserve_analysis_log=false
@@ -65,28 +66,14 @@ report_failure() {
 }
 
 if [[ -f "${eim_activation}" ]]; then
-    idf_tool_path=""
-    while IFS='=' read -r key value; do
-        case "${key}" in
-            PATH)
-                idf_tool_path="${value}"
-                ;;
-            SYSTEM_PATH)
-                ;;
-            [A-Z0-9_]*)
-                export "${key}=${value}"
-                ;;
-        esac
-    done < <("${eim_activation}" -e)
-    export PATH="${IDF_PATH}/tools:${idf_tool_path}:${PATH}"
+    activate_pinned_idf
 fi
 
 if ! command -v clang-tidy >/dev/null 2>&1 || ! command -v run-clang-tidy >/dev/null 2>&1; then
-    echo "clang-tidy/run-clang-tidy from the ESP-IDF v6.0.3 toolchain is not available." >&2
+    echo "clang-tidy/run-clang-tidy from the ESP-IDF v${enenra_sdk_version} toolchain is not available." >&2
     exit 1
 fi
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
 readonly analysis_config="${build_directory}/sdkconfig"

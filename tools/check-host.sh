@@ -3,7 +3,7 @@
 set -euo pipefail
 
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly eim_activation="${HOME}/.espressif/tools/activate_idf_v6.0.3.sh"
+source "${project_root}/tools/idf-environment.sh"
 mode="normal"
 verbose=false
 mode_was_set=false
@@ -61,20 +61,7 @@ case "${mode}" in
 esac
 
 if [[ -f "${eim_activation}" ]]; then
-    idf_tool_path=""
-    while IFS='=' read -r key value; do
-        case "${key}" in
-            PATH)
-                idf_tool_path="${value}"
-                ;;
-            SYSTEM_PATH)
-                ;;
-            [A-Z0-9_]*)
-                export "${key}=${value}"
-                ;;
-        esac
-    done < <("${eim_activation}" -e)
-    export PATH="${IDF_PATH}/tools:${idf_tool_path}:${PATH}"
+    activate_pinned_idf
 fi
 
 if ! command -v cmake >/dev/null 2>&1; then

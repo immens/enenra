@@ -78,7 +78,7 @@ void plain(lv_obj_t* object, const std::uint32_t background) noexcept {
   lv_obj_set_style_pad_all(result, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_row(result, 8, LV_PART_MAIN);
   lv_obj_set_flex_flow(result, LV_FLEX_FLOW_COLUMN);
-  lv_obj_remove_flag(result, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollable(result, false);
   return result;
 }
 
@@ -121,13 +121,8 @@ void state(lv_obj_t* object, const lv_state_t flag, const bool add) noexcept {
 }
 
 void hidden(lv_obj_t* object, const bool hide) noexcept {
-  if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN) == hide) {
-    return;
-  }
-  if (hide) {
-    lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
+  if (lv_obj_is_hidden(object) != hide) {
+    lv_obj_set_hidden(object, hide);
   }
 }
 
@@ -158,7 +153,7 @@ void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
   lv_obj_set_style_pad_hor(body_, 10, LV_PART_MAIN);
   lv_obj_set_style_pad_row(body_, 6, LV_PART_MAIN);
   lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
-  lv_obj_remove_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollable(body_, false);
   device_state_ = nullptr;
   if (page == DisplayPage::devices) {
     device_state_ = label(root, "", tokens::kMuted, &lv_font_montserrat_14);
@@ -460,7 +455,7 @@ void DisplayDiagnosticsUi::build_devices() noexcept {
   auto* tabs = lv_obj_create(body_);
   plain(tabs, tokens::kCanvas);
   lv_obj_set_size(tabs, lv_pct(100), 62);
-  lv_obj_remove_flag(tabs, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollable(tabs, false);
   readings_button_ = control(tabs, "Readings", 146, select_device_view, this);
   diagnostics_button_ = control(tabs, "Diagnostics", 146, select_device_view, this);
   lv_obj_align(diagnostics_button_, LV_ALIGN_TOP_RIGHT, 0, 0);
@@ -489,8 +484,8 @@ void DisplayDiagnosticsUi::build_pager() noexcept {
   pager_ = lv_obj_create(body_);
   plain(pager_, tokens::kCanvas);
   lv_obj_set_size(pager_, lv_pct(100), 62);
-  lv_obj_remove_flag(pager_, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(pager_, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_set_scrollable(pager_, false);
+  lv_obj_set_ignore_layout(pager_, true);
   lv_obj_align(pager_, LV_ALIGN_BOTTOM_MID, 0, 0);
   previous_ = control(pager_, "Previous", 112, turn_page, this);
   next_ = control(pager_, "Next", 112, turn_page, this);

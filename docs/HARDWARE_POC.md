@@ -14,7 +14,7 @@ The hardware list includes open choices. See `SRS.md` for requirements.
 | Flash | 16 MiB Quad SPI |
 | PSRAM | 8 MiB Octal SPI at 80 MHz |
 | Development carrier | AI-S3 dual-USB development board, identified by the owner as ESP32-S3-DevKitC-1 header compatible |
-| Framework | ESP-IDF v6.0.3 (`DEC-181`; earlier evidence retains its original SDK version) |
+| Framework | Native ESP-IDF pinned in the firmware manifest (`DEC-217`) |
 | Power | Stationary USB power |
 | Mechanical setup | Open breadboard/development bench; no enclosure |
 | Current presentation | On-board RGB and verified Waveshare 29318 LCD/touch/card hardware; portrait LVGL main summary implemented, later pages pending; the connected SSD1306-compatible OLED is an explicit default-disabled development adapter |

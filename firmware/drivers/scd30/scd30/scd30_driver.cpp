@@ -1,6 +1,6 @@
 #include "scd30_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -70,7 +70,7 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
     .maximum_value = 1'400.0F,
 }});
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SCD30_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SCD30_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SCD30_ENDPOINTS == kEndpoints.size());

@@ -77,7 +77,7 @@ struct DisplayDiagnosticsView {
                          const DisplayDiagnosticsView&) noexcept = default;
 };
 
-static_assert(sizeof(DisplayDiagnosticsView) <= 1'600U + 340U * core::kAcceptedInventoryCapacity +
-                                                    112U * core::kMaximumStationCanonicalMetrics);
+static_assert(sizeof(DisplayDiagnosticsView) <= 1'600U + (340U * core::kAcceptedInventoryCapacity) +
+                                                    (112U * core::kMaximumStationCanonicalMetrics));
 
 }  // namespace enenra::presentation

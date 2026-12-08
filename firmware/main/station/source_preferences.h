@@ -12,7 +12,7 @@
 
 #include "enenra/core/aggregator.h"
 #include "enenra/core/metric.h"
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 

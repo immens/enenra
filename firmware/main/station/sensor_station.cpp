@@ -199,7 +199,7 @@ static_assert(diagnostic_tag_selected("scd4x,aggregator", "aggregator"));
 static_assert(!diagnostic_tag_selected("scd4x,aggregator", "bme280_bmp280"));
 static_assert(diagnostic_tag_selected("all", "future_owner"));
 
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
 constexpr std::string_view kDiagnosticLogTags{ENENRA_DIAGNOSTIC_LOG_TAGS};
 constexpr bool kAggregatorDebugEnabled =
     diagnostic_tag_selected(kDiagnosticLogTags, kAggregatorLogTag);
@@ -457,7 +457,7 @@ void log_source_change(core::SignificantEventRing& ring, const core::CanonicalRe
   return found == metrics.end() ? nullptr : &*found;
 }
 
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
 [[nodiscard]] bool should_log_derived_metric(const core::Metric& metric,
                                              const core::Metric& previous,
                                              const bool has_previous) noexcept {
@@ -482,7 +482,7 @@ void log_source_change(core::SignificantEventRing& ring, const core::CanonicalRe
 }
 #endif
 
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
@@ -534,7 +534,7 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_device_metric(const core::DriverIdentity& identity, const core::Metric& metric,
                        const core::MonotonicTimeMs now_ms, const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if (!diagnostic_tag_selected(kDiagnosticLogTags, identity.driver_type)) {
     return;
   }
@@ -566,7 +566,7 @@ void log_device_metric(const core::DriverIdentity& identity, const core::Metric&
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_debug_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
                                 const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kAggregatorDebugEnabled) {
     static_cast<void>(metric);
     static_cast<void>(now_ms);
@@ -611,7 +611,7 @@ void log_debug_canonical_metric(const core::Metric& metric, const core::Monotoni
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeMs now_ms,
                           const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kAggregatorDebugEnabled) {
     static_cast<void>(metric);
     static_cast<void>(now_ms);
@@ -656,7 +656,7 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_attention_snapshot(const core::AttentionSnapshot& attention,
                             const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kEvaluatorDebugEnabled) {
     static_cast<void>(attention);
     static_cast<void>(cycle_id);
@@ -960,6 +960,7 @@ struct StationRuntime {
   core::EvaluatorPipeline evaluator_pipeline{};
   core::StationModel station_model{};
   history::TrendHistoryService trend_history{trend_history_storage};
+  history::TrendHistoryWriter trend_history_writer{trend_history};
   core::SignificantEventRing significant_events{};
   EspWifiPlatform network_platform;
   EspNetworkEntropy network_entropy{};
@@ -1016,14 +1017,14 @@ struct StationRuntime {
   std::array<core::CanonicalResult, profile::kParticulateCapabilities.size()> particulate{};
   std::array<core::Metric, kEvaluatorExternalInputs.size()> evaluator_inputs{};
   core::BoundedVector<core::Metric, core::kDriverInputCapacity> driver_inputs{};
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   core::Metric last_logged_absolute_humidity{};
 #endif
   core::MonotonicTimeMs input_next_action_ms{};
   core::MonotonicTimeMs last_snapshot_log_ms{};
   CycleId cycle_id{};
   bool has_input_next_action{};
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   bool has_logged_absolute_humidity{};
 #endif
 };
@@ -1466,7 +1467,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
     ESP_LOGI(kStationLogTag, "event=network.started mode=captive ssid=%.*s protection=%.*s",
              static_cast<int>(captive->ssid.view().size()), captive->ssid.view().data(),
              static_cast<int>(protection.size()), protection.data());
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
     if constexpr (kNetworkDebugEnabled) {
       ESP_LOGD(kNetworkLogTag, "event=network.captive_access passphrase=%.*s sensitive=true",
                static_cast<int>(captive->passphrase.view().size()),
@@ -1620,7 +1621,7 @@ void log_identified(const core::ISensorDriver& driver) noexcept;
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 [[nodiscard]] bool record_discovered(StationRuntime& runtime,
                                      core::ISensorDriver& driver) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   configure_driver_diagnostic_log_level(driver.identity().driver_type);
 #endif
   const core::InventoryBuildStatus inventory_status = core::append_inventory_device(
@@ -2045,7 +2046,7 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (kStationDebugEnabled) {
     ESP_LOGD(kStationLogTag,
              ENENRA_CYCLE_LOG_PREFIX "event=station.snapshot created_ms=%" PRIu64
@@ -2309,7 +2310,7 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_applied_driver_inputs(const StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
                                const CycleId cycle_id) noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kDriverInputDebugEnabled) {
     static_cast<void>(runtime);
     static_cast<void>(now_ms);
@@ -2654,7 +2655,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 // intentionally more branch-heavy than the host-tested domain components.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void run_sensor_station() noexcept {
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   configure_diagnostic_log_levels();
 #endif
   const BulkStorageStatus bulk_status = bulk_storage_status();
@@ -2816,7 +2817,7 @@ void run_sensor_station() noexcept {
            " transaction_timeout_ms=%d",
            profile::kScd30ClockHz, profile::kScd30SclWaitUs, profile::kScd30TransactionTimeoutMs);
 #endif
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", ENENRA_DIAGNOSTIC_LOG_TAGS);
 #endif
   const bool station_ready = application_storage_ready && initialize_station(runtime);
@@ -2906,7 +2907,7 @@ void run_sensor_station() noexcept {
       observe_station_loop(runtime, scheduled_deadline_ms, cycle_started_us, monotonic_us());
       continue;
     }
-#if defined(ENENRA_DIAGNOSTIC_LOG_TAGS)
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
     const core::Metric* const absolute_humidity = find_metric(
         runtime.evaluator_pipeline.derived_outputs(), core::CapabilityId::absolute_humidity);
     if (absolute_humidity != nullptr &&
@@ -2928,13 +2929,13 @@ void run_sensor_station() noexcept {
       const core::StationSnapshot* const published_model = runtime.station_model.current();
       if (published_model != nullptr) {
         const history::TrendHistoryStatus history_status =
-            web::status_server_running() ? web::ingest_status_history(*published_model)
-                                         : runtime.trend_history.ingest(*published_model);
+            web::ingest_status_history(runtime.trend_history_writer, *published_model);
         if (history_status == history::TrendHistoryStatus::restarted_after_time_discontinuity) {
           ESP_LOGW(kHistoryLogTag,
                    ENENRA_CYCLE_LOG_PREFIX "event=history.time_discontinuity action=reset",
                    runtime.cycle_id.value, kPhaseSnapshot);
-        } else if (history_status != history::TrendHistoryStatus::ok) {
+        } else if (history_status != history::TrendHistoryStatus::ok &&
+                   history_status != history::TrendHistoryStatus::deferred) {
           ESP_LOGE(kHistoryLogTag, ENENRA_CYCLE_LOG_PREFIX "event=history.ingest_failed status=%s",
                    runtime.cycle_id.value, kPhaseSnapshot, history::to_string(history_status));
         }

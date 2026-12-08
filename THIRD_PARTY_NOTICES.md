@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-11-11
+Last reviewed: 2026-12-08
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -22,15 +22,15 @@ license terms govern each item. See the [project license](README.md#license) for
 The semantic catalogue pins upstream archives and every retained vendor SVG. Derived sprites and alpha
 masks are generated from these originals. Library sources and licence texts are linked in the icon README.
 
-## ESP-IDF 6.0.3
+## ESP-IDF 6.1.1
 
 - **Use:** external target SDK, build framework, and runtime dependency.
-- **Source:** <https://github.com/espressif/esp-idf/tree/v6.0.3>
-- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` require exactly `6.0.3`.
+- **Source:** <https://github.com/espressif/esp-idf/tree/v6.1.1>
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` record the exact SDK release.
 - **Location:** installed separately; ESP-IDF source is not vendored in this repository.
 - **Terms:** the ESP-IDF top-level distribution uses the Apache License 2.0, while included components
   may carry their own license notices. See the
-  [upstream ESP-IDF 6.0.3 license file](https://github.com/espressif/esp-idf/blob/v6.0.3/LICENSE) and the
+  [upstream ESP-IDF licence file](https://github.com/espressif/esp-idf/blob/v6.1.1/LICENSE) and the
   license metadata/notices accompanying the installed SDK and its components.
 
 ## IANA Time Zone Database 2026f
@@ -66,11 +66,11 @@ masks are generated from these originals. Library sources and licence texts are 
   [`firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI`](firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI).
 - **Copyright:** Copyright (c) 2020 Bosch Sensortec GmbH. All rights reserved.
 
-## U8g2 a549a13b13b5fd568111557c1dd7ca3d06fbe21a
+## U8g2 2.37.1
 
 - **Use:** pinned runtime renderer dependency for the optional temporary SSD1306-compatible 128x64
   development output; third-party types remain inside the target adapter.
-- **Source:** <https://github.com/olikraus/u8g2/tree/a549a13b13b5fd568111557c1dd7ca3d06fbe21a>
+- **Source:** <https://github.com/olikraus/u8g2/tree/414efcdb7a908667ea461c9e3a3a31da14fc4ea5>
 - **Pin:** `firmware/presentation/ssd1306_summary/idf_component.yml` and
   `firmware/dependencies.lock` select the exact upstream git revision.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
@@ -109,12 +109,12 @@ masks are generated from these originals. Library sources and licence texts are 
 - **Copyright:** Espressif Systems (Shanghai) CO LTD; per-file years and notices remain in the resolved
   component source.
 
-## Espressif ST7796 LCD driver 1.4.0
+## Espressif ST7796 LCD driver 1.5.0
 
 - **Use:** SPI controller driver for the selected Waveshare 29318 display behind Enenra's target-only
   hardware bring-up adapter; no third-party type crosses into the StationModel or presentation contracts.
-- **Source:** <https://github.com/espressif/esp-bsp/tree/b1bc71e7980663110055fbeba7eab59d5e689c2b/components/lcd/esp_lcd_st7796>.
-- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly 1.4.0 from
+- **Source:** <https://github.com/espressif/esp-bsp/tree/c6ba1648c17c8c7faadbfed657b9d50f88474bc6/components/lcd/esp_lcd_st7796>.
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly 1.5.0 from
   the Espressif Component Registry.
 - **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
 - **License:** Apache License 2.0; the resolved component carries its upstream license and per-file
@@ -131,14 +131,14 @@ masks are generated from these originals. Library sources and licence texts are 
 - **License:** Apache License 2.0; the resolved component carries its upstream license and per-file
   notices.
 
-## LVGL 9.5.0 and Espressif LVGL port 2.9.0
+## LVGL 9.6.0 and Espressif LVGL port 2.9.3
 
 - **Use:** embedded GUI runtime plus ESP-IDF display, touch, timer, locking, and task integration for the
   selected Waveshare 29318 local UI. LVGL types remain inside the presentation/target boundary.
-- **Sources:** <https://github.com/lvgl/lvgl/tree/v9.5.0> and
-  <https://github.com/espressif/esp-bsp/tree/esp_lvgl_port%2Fv2.9.0/components/esp_lvgl_port>.
-- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly LVGL 9.5.0
-  and `esp_lvgl_port` 2.9.0 from the Espressif Component Registry.
+- **Sources:** <https://github.com/lvgl/lvgl/tree/60b614c23c816ca5edc5f2840c9945eff7da0ad4> and
+  <https://github.com/espressif/esp-bsp/tree/5ab09d5dce729c48297fd62beb820808db54765d/components/esp_lvgl_port>.
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly LVGL 9.6.0~1
+  and `esp_lvgl_port` 2.9.3 from the Espressif Component Registry.
 - **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
 - **License:** both components use MIT terms; their resolved source distributions retain the required
   license texts and copyright notices.
@@ -153,10 +153,10 @@ masks are generated from these originals. Library sources and licence texts are 
   bitmaps, baseline and line height of LVGL's built-in Montserrat 40.
 - **License:** [SIL Open Font License 1.1](firmware/presentation/display/fonts/Montserrat-OFL.txt).
 
-## Preact 10.29.8
+## Preact 11.3.0
 
 - **Use:** runtime component/rendering library incorporated into the optional locally served Web client.
-- **Source:** <https://github.com/preactjs/preact/tree/10.29.8>
+- **Source:** <https://github.com/preactjs/preact/tree/11.3.0>
 - **Pin:** exact direct dependency in `firmware/web/package.json` and resolved `firmware/web/package-lock.json`.
 - **License:** MIT; the required text is retained in
   [`firmware/web/licenses/PREACT.txt`](firmware/web/licenses/PREACT.txt).
@@ -175,23 +175,23 @@ masks are generated from these originals. Library sources and licence texts are 
 
 - **Use:** development/build-only TypeScript checking and deterministic client bundling; these packages do
   not become ESP-IDF APIs or project runtime services.
-- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.2.6 are exact direct development
+- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.4.2 are exact direct development
   dependencies in `firmware/web/package.json`. The lock file fixes the complete npm graph, including
-  Rolldown 1.2.18 and source-map-js 1.2.2.
+  Rolldown 1.4.0 and source-map-js 1.3.0.
 - **Sources and terms:** [@preact/preset-vite](https://github.com/preactjs/preset-vite/tree/2.10.6)
-  and [Vite](https://github.com/vitejs/vite/tree/v8.2.6) use MIT terms. The resolved transitive releases
-  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.2.18) and
-  [source-map-js](https://github.com/7rulnik/source-map-js/tree/v1.2.2) use MIT and BSD-3-Clause, respectively.
+  and [Vite](https://github.com/vitejs/vite/tree/v8.4.2) use MIT terms. The resolved transitive releases
+  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.4.0) and
+  [source-map-js](https://github.com/7rulnik/source-map-js/tree/v1.3.0) use MIT and BSD-3-Clause, respectively.
   [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
   is not embedded into the firmware image merely by running those tools.
 
-## Tailwind CSS / @tailwindcss/vite 4.3.3 and daisyUI 5.7.28
+## Tailwind CSS / @tailwindcss/vite 4.3.5 and daisyUI 5.8.3
 
 - **Use:** build-time generation of the optional Web client's utility CSS and stock UI components; no
   JavaScript framework runtime or external asset request is added to the device.
-- **Sources:** [Tailwind CSS and its Vite plugin](https://github.com/tailwindlabs/tailwindcss/tree/v4.3.3) and
-  [daisyUI](https://github.com/saadeghi/daisyui/tree/v5.7.28).
+- **Sources:** [Tailwind CSS and its Vite plugin](https://github.com/tailwindlabs/tailwindcss/tree/v4.3.5) and
+  [daisyUI](https://github.com/saadeghi/daisyui/tree/v5.8.3).
 - **Pins:** exact direct development dependencies in `firmware/web/package.json`; the resolved lock file
   fixes their complete npm graph.
 - **License:** MIT; the required texts are retained in
@@ -201,8 +201,8 @@ masks are generated from these originals. Library sources and licence texts are 
 
 ## Sensirion Gas Index Algorithm (floating point)
 
-- Source: [Sensirion/gas-index-algorithm](https://github.com/Sensirion/gas-index-algorithm/tree/2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4).
-- Pinned revision: `2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4`, algorithm version 3.2.0.
+- Source: [Sensirion/gas-index-algorithm](https://github.com/Sensirion/gas-index-algorithm/tree/12188f5618ca7c68d22252ea7e61bb54830cd168).
+- Pinned revision: `12188f5618ca7c68d22252ea7e61bb54830cd168`, upstream release 3.2.2.
 - Incorporated files: `firmware/drivers/sgp4x/vendor/`, unchanged floating-point C implementation and header.
 - License: BSD-3-Clause; retained in that directory's `LICENSE` and source headers.
 - Scope: VOC/NOx signal processing behind the SGP4x driver. No baseline persistence or vendor HAL is imported.

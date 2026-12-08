@@ -545,7 +545,7 @@ Implementation, focused tests and outstanding target checks are tracked in the
 
 Adopt ESP-IDF v6.0.3 through the existing EIM/native frontend and exact manifest/lock pins, superseding the
 version only in `DEC-027`/`DEC-036` and `HW-002`. Keep development/release storage policy, task ownership and
-per-route request capacities unchanged. The installed release fixes 64-to-32-bit HTTP Content-Length narrowing
+per-route request capacities unchanged. `DEC-217` supersedes this SDK selection. The installed release fixes 64-to-32-bit HTTP Content-Length narrowing
 and includes Mbed TLS 4.1.1 / TF-PSA-Crypto 1.1.1 with the audited ECC/EMS corrections. Despite the upstream
 release-note text, this exact SDK has no `HTTPD_MAX_REQ_BODY_LEN_KB` symbol; do not add an ignored setting or
 modify managed sources. Existing application request bounds remain mandatory, and whole-request timing/teardown
@@ -883,6 +883,15 @@ and the accordion row artwork in `DEC-213` (`WEB-012`, `HIST-008`).
 Place one catalogue icon in each Gases, Particles and Microclimate heading. Reading headers
 keep their existing quality hints and evaluator results. Weather artwork continues to identify
 weather conditions. This revises the Web summary artwork placement in `DEC-212` (`WEB-012`).
+
+### Updateable SDK baseline (`DEC-217`)
+
+Use the firmware manifest as the authoritative exact ESP-IDF release and resolve the native target,
+formatting and static-analysis tools from its prescribed toolchain. The owner approves migrating to
+6.1.1 with the current dependency review. Future release changes follow `DEC-180`; the supported
+frontend and reproducible pins remain required. This supersedes the fixed version selection in
+`DEC-181` and updates `HW-002`. Storage layout and deployment boundaries remain governed by their
+existing requirements.
 
 ## Explicitly not resolved by the chats
 

@@ -100,7 +100,8 @@ files, checks/results, unresolved assumptions, risks, and a short handoff; revie
   owned dynamic allocation, owning dynamic STL, recursion, or dynamically created recurring RTOS objects.
 - Use composition by default and fixed non-owning runtime polymorphism only at accepted replaceable seams.
   Do not introduce RTTI, deep concrete hierarchies, service locators, or test-only exposure of internals.
-- Native ESP-IDF v6.0.3 through `./tools/idf.sh` is the sole target build frontend. Project application/
+- Native ESP-IDF through `./tools/idf.sh` is the sole target build frontend. The firmware manifest
+  selects the exact SDK and its toolchain. Project application/
   domain code is C++20 with exceptions and RTTI disabled.
 - Public core contracts remain host-testable and do not expose FreeRTOS handles, ESP-IDF peripheral types,
   or third-party sensor/display types.

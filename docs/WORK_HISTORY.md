@@ -2,6 +2,104 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-08
+
+### ESP-IDF 6.1.1 migration
+
+- `HW-002`/`DEC-217`: the firmware manifest owns the exact SDK pin. The native wrapper and quality
+  tools select its matching EIM bundle. The [dependency follow-up](audits/DEPENDENCY_REVIEW_2026-12-08.md#sdk-and-remaining-pins-follow-up)
+  records official fixes, compatible Web transitive updates and Sensirion 3.2.2.
+- All 14 full-gate stages and ten SDL scenarios passed. The ordinary app is 1,866,976 bytes,
+  24,304 bytes more than its predecessor. The partition table and embedded Web assets matched
+  the preceding release byte for byte.
+- USB `app-flash` deployed the ordinary application at `0x40000`. The running build matched the local ELF.
+  Settings revision 6, accepted inventory generation 1 and owner authority matched the pre-flash state.
+- The broker received QoS 1 `offline` during the flash interruption. The first boot timed out waiting
+  for SNTP. MQTT correctly waited for valid UTC. An additional USB reset performed no flash writes.
+  On that boot SNTP succeeded at approximately 78 seconds with the same configuration. LAN mDNS, six
+  operational sensors, the three active driver inputs, nine populated trend series and broker-retained
+  `online` plus fresh state with UTC all passed. MQTT reported zero publication failures.
+- The newer SDK logged GPIO reservation warnings when the existing panel and SD initialization
+  handed preconfigured pins to their drivers. Physical display and touch acceptance remains open.
+
+### History under read contention
+
+- `HIST-001`/004/007: forcing the Web reader's lock previously dropped the earlier of two samples.
+  The station extracts trend readings once, acquires the pinned FreeRTOS mutex without waiting,
+  and retains two compact publications for ordered replay. Overflow remains separately observable.
+- The regression covers a busy reader, overflow, replay across a bucket boundary, and duplicate
+  suppression. The history and Web projection tests and all 14 full-gate stages passed.
+  The ordinary target image is 1,822,432 bytes, 96 bytes above the preceding deployed image.
+
+### December dependency maintenance
+
+- [Dependency review](audits/DEPENDENCY_REVIEW_2026-12-08.md) records the Web and display updates,
+  retained pins, official sources, and SDK migration boundary. Both Web batches and the display batch
+  passed the full gate. Chromium covered fixtures at 320, 390 and 1,440 px. The ten SDL scenarios passed.
+- The display batch produces an ordinary image of 1,842,624 bytes, a protected-storage image
+  of 1,851,552 bytes and a no-sensors image of 1,764,016 bytes.
+
+### Web status publication cadence
+
+- `ARCH-021`: coalesce ordinary Web snapshot copies at 100 ms while preserving immediate first
+  publication, withdrawal and clock rewind. All 14 stages passed. USB app-flash installed the
+  1,842,672-byte image, and LAN verified the running ELF plus the existing settings and inventory.
+- The minimum observed gap between distinct published generations rose from 37 ms to 100 ms under
+  the same 45-request probe. The latest response age stayed within 153 ms, four history trends
+  already had samples, and internal heap headroom was healthy. LAN multicast A resolution and HTTP
+  over the discovered name worked with the saved Wi-Fi profile before the clean-start test.
+
+### Clean commissioning
+
+- The on-chip partition table matched the maintained app and project-data layout. The authorized
+  bench cable erase succeeded for the 32 KiB `enenra_data` partition at `0x12000`. The app and
+  bootloader were outside the erase range. USB observed a normal flash boot afterward.
+- The owner joined the fresh AP from a phone, received the automatic portal, and configured owner
+  authority and Wi-Fi. LAN diagnostics confirmed stored configuration revision 2, configured authority,
+  DHCP connectivity, a closed AP with no captive clients, and valid SNTP time. A direct multicast A query
+  matched the STA address and HTTP through the system resolver returned 200. This verifies LAN mDNS
+  after handover. The [direct captive multicast retest](#captive-ap-mdns) was completed separately.
+- Initial enrollment stored six devices in inventory generation 1. All six were operational and nine
+  history series had samples. Before enabling MQTT the internal-heap low-water mark was 50,352 bytes
+  (19.53% of total), with about 104 kB currently free and a 31,744-byte largest free block.
+  MQTT reported the expected reset default of disabled and zero connections or publication failures.
+
+### MQTT commissioning
+
+- The owner applied MQTT settings in Web. The operation succeeded at configuration revision 4,
+  shared UTC was valid, and the station opened one usable session without send failures.
+- An independent subscriber received the retained `online` availability and schema-1 state.
+  The next state arrived live 60 seconds later with a newer complete generation, a valid UTC
+  publication timestamp, 17 metrics, and six devices. The internal-heap low-water mark with MQTT
+  connected was 40,432 bytes and the largest free block was 31,744 bytes.
+- The owner disabled and re-enabled MQTT through Web. The broker reported QoS 1 `offline` followed
+  by QoS 1 `online`. A new subscription received the newer retained QoS 0 state and retained QoS 1
+  `online`. The station kept Wi-Fi and history available and reported two established sessions and
+  zero publication failures. This verifies graceful transitions. Unexpected-loss recovery and the
+  broker-managed Will remain open.
+- The MQTT form briefly displayed success, then cleared it when its own accepted configuration
+  revision loaded. Keep the receipt across that refresh in a follow-up.
+
+### MQTT broker power interruption
+
+- The owner powered down the separate broker host. A direct TCP check timed out and the station
+  reported one MQTT disconnection, `fault`, and an unusable session. Automatic retries reported
+  connection failure. The station stayed ready on LAN, retained history, and advanced acquisition
+  timestamps for all 17 reported metrics while the broker was unavailable.
+- After power restoration the station reconnected automatically without reboot or configuration changes.
+  An independent broker subscription received retained QoS 1 `online` and a retained QoS 0 state
+  with all 17 metrics and a valid UTC timestamp. Its generation advanced from 24,461 to 34,095,
+  beyond the station generation observed while the broker was offline. The session reported
+  two connections, one disconnection and zero publication failures.
+
+### Captive AP mDNS
+
+- The owner activated local Wi-Fi recovery and queried the station's name from a client on the
+  captive AP. The query targeted multicast UDP `224.0.0.251:5353`. The responder at `192.168.4.1:5353`
+  returned an authoritative IPv4 record of `192.168.4.1` in 86 ms.
+- After local shutdown of the AP, LAN diagnostics confirmed connected STA, closed captive access
+  and a usable MQTT session on the maintained ESP-IDF 6.1.1 application.
+
 ## 2026-12-06
 
 ### Station loop efficiency

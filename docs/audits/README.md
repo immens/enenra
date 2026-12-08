@@ -7,6 +7,8 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 - [SDK patch evidence](SDK_PATCH_2026-09-05.md) — exact installed fixes, configuration discrepancies, tool/data
   review and build-versus-target acceptance for `DEPENDENCY-PATCH-01`.
 - [November dependency review](DEPENDENCY_REVIEW_2026-11-10.md) — exact pin decisions, reachability and follow-up batches.
+- [December dependency review](DEPENDENCY_REVIEW_2026-12-08.md) — Web and display updates, exact retained
+  pins, local advisory matching and commissioning checks.
 - [Web build dependency patch](WEB_DEPENDENCY_PATCH_2026-11-10.md) — resolved pins, local advisory match and verification.
 - [mDNS dependency update](MDNS_DEPENDENCY_PATCH_2026-11-10.md) — exact responder pin, build and target checks.
 - [IANA catalogue update](TZDATA_DEPENDENCY_PATCH_2026-11-10.md) — verified archives, changed rules and Havana projection limit.
@@ -29,10 +31,10 @@ Check the outcome of each finding before acting on it. The SRS and accepted deci
 
 | Field | Current value |
 |---|---|
-| Last review | 2026-11-10: SDK/bundled sources, managed components, vendor code, Web, host tools and IANA data |
-| Next routine review due | 2026-12-10 at the next active task transition, or earlier on policy triggers |
-| Pending acceptance | mDNS STA/AP and reconnect smoke at the next deployment. SDK follow-up waits for a tagged release. |
-| Current pins | IANA 2026f, mDNS 1.15.1 and the Web dependency patch. Manifests, locks, source pins and tooling remain authoritative. |
+| Last review | 2026-12-08: SDK/bundled sources, managed components, vendor code, Web, host tools and IANA data |
+| Next routine review due | 2027-01-07 at the next active task transition, or earlier on policy triggers |
+| Pending acceptance | Physical display/touch. Clean commissioning, LAN/captive mDNS, graceful MQTT transitions and broker power interruption passed. SDK/dependency follow-up has its own build and target evidence. |
+| Current pins | Manifests, locks, source pins, and tooling remain authoritative. |
 
 Advance this checkpoint only after recording the reviewed scope, remaining gaps, and update/defer decisions.
 This is a work-selection reminder, not a background scheduler or an automatic dependency updater.

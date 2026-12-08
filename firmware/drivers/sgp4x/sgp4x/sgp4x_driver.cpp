@@ -8,7 +8,7 @@
 #include "enenra/sensors/sensirion_i2c.h"
 #include "enenra/sensors/sgp4x_registration.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -67,7 +67,7 @@ constexpr auto kInputs = std::to_array<core::DriverInputDescriptor>(
       .minimum_value = 0.0F,
       .maximum_value = 100.0F}});
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SGP4X_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SGP4X_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SGP4X_ENDPOINTS == kEndpoints.size());

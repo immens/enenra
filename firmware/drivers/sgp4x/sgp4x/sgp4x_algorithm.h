@@ -5,8 +5,11 @@
 
 #include <cstdint>
 
-#include "sensirion_gas_index_algorithm.h"
 #include "sgp4x_protocol.h"
+
+extern "C" {
+#include "sensirion_gas_index_algorithm.h"
+}
 
 namespace enenra::sensors::sgp4x {
 

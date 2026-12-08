@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
 import {
@@ -248,7 +248,7 @@ export function NetworkSettingsForm({
     return pending.start(change, send, (reason) => reason instanceof MutationHttpError);
   };
 
-  const submitCredentials = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+  const submitCredentials = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (changesDisabled) return;
     const payload = {
@@ -262,7 +262,7 @@ export function NetworkSettingsForm({
       mutateNetworkCredentials({ ...payload, client_request_id: clientRequestId }, signal));
   };
 
-  const submitProfile = async (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+  const submitProfile = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (changesDisabled) return;
     const dns = endpointList(dnsServers);

@@ -20,8 +20,10 @@ Requirements: `SGP4X-001` through `SGP4X-008`, `DRV-036`, `DRV-037`, `DEC-171`, 
   reviewed revision `c9a981ef4a174ae7fbc2ff8b34be5bac3cefdb2b`.
 - [Official SGP40 protocol implementation](https://github.com/Sensirion/embedded-i2c-sgp40/tree/00b90df363195df6afe3c946b1b89dd6153a23a7),
   reviewed revision `00b90df363195df6afe3c946b1b89dd6153a23a7`.
-- [Official Gas Index Algorithm](https://github.com/Sensirion/gas-index-algorithm/tree/2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4),
-  version 3.2.0, reviewed and incorporated revision `2ef9f13d225e8a0dedd3ff42dd229af4dbb1aae4`.
+- [Official Gas Index Algorithm](https://github.com/Sensirion/gas-index-algorithm/tree/12188f5618ca7c68d22252ea7e61bb54830cd168),
+  upstream release 3.2.2, revision `12188f5618ca7c68d22252ea7e61bb54830cd168`. The float
+  implementation is byte-identical to the previous pin. The header drops C++ linkage guards,
+  so the project adapter declares the upstream interface with C linkage.
 
 The protocol references document commands, framing, conversions, minimum delays, raw ranges,
 model differences and hotplate constraints. The driver excludes their global blocking HAL.

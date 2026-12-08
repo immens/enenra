@@ -150,6 +150,34 @@ TEST_CASE("history retains all configured metrics and explicit gaps") {
   }
 }
 
+TEST_CASE("history replays pending publications in order across a bucket boundary") {
+  history::TrendHistoryStorage storage{};
+  history::TrendHistoryService service{storage};
+  history::TrendHistoryWriter writer{service};
+  const auto capability = core::CapabilityId::carbon_dioxide;
+  const auto submit = [&](const core::MonotonicTimeMs time, const float value,
+                          const bool writable) {
+    const auto input =
+        history::TrendPublication::prepare(model(time, metric(capability, value, time, 1)));
+    CHECK(input.has_value());
+    return input ? writer.submit(*input, writable) : history::TrendHistoryStatus::invalid_model;
+  };
+  constexpr auto boundary = history::kTrendBucketDurationMs;
+  CHECK_EQ(submit(boundary - 2U, 500.0F, false), history::TrendHistoryStatus::deferred);
+  CHECK_EQ(submit(boundary - 1U, 700.0F, false), history::TrendHistoryStatus::deferred);
+  CHECK_EQ(submit(boundary, 900.0F, false), history::TrendHistoryStatus::pending_full);
+  CHECK_EQ(service.snapshot().bucket_count, 0U);
+  CHECK_EQ(submit(boundary + 1U, 600.0F, true), history::TrendHistoryStatus::ok);
+  const auto index = metric_index(capability);
+  const auto previous = read_bucket(service, 0U).metrics[index];
+  const auto current = read_bucket(service, 1U).metrics[index];
+  CHECK_EQ(previous.sample_count, 2U);
+  CHECK_EQ(previous.mean, 600.0F);
+  CHECK_EQ(current.sample_count, 1U);
+  CHECK_EQ(submit(boundary + 1U, 600.0F, true), history::TrendHistoryStatus::ok);
+  CHECK_EQ(read_bucket(service, 1U).metrics[index].sample_count, 1U);
+}
+
 TEST_CASE("fallback deduplicates per source and late samples expire completed snapshots") {
   history::TrendHistoryStorage storage{};
   history::TrendHistoryService service{storage};

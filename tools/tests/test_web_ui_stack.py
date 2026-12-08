@@ -13,9 +13,12 @@ WEB = ROOT / "firmware/web"
 class WebUiStackTest(unittest.TestCase):
     def test_direct_dependencies_and_source_scan_are_bounded(self):
         package = json.loads((WEB / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["devDependencies"]["tailwindcss"], "4.3.3")
-        self.assertEqual(package["devDependencies"]["@tailwindcss/vite"], "4.3.3")
-        self.assertEqual(package["devDependencies"]["daisyui"], "5.7.28")
+        versions = package["devDependencies"]
+        lock = json.loads((WEB / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+        for name in ("tailwindcss", "@tailwindcss/vite", "daisyui"):
+            self.assertRegex(versions[name], r"^\d+\.\d+\.\d+$")
+            self.assertEqual(versions[name], lock[f"node_modules/{name}"]["version"])
+        self.assertEqual(versions["tailwindcss"], versions["@tailwindcss/vite"])
 
         css = (WEB / "src/style.css").read_text(encoding="utf-8")
         self.assertIn('@import "tailwindcss" source(none);', css)

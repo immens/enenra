@@ -1,13 +1,12 @@
 # Project status
 
-Last updated: 2026-12-06
+Last updated: 2026-12-08
 
 Stage: phase 7 implementation
 
-Latest delivery: [station loop efficiency](docs/WORK_HISTORY.md#station-loop-efficiency) reduced
-mean pass wall time from 2.92 to 2.83 ms. The full gate and USB deployment passed. LAN verified
-identical settings revision 26 and inventory generation 2, six operational sensors, BMP58x pressure
-compensation, history, SNTP, MQTT sends, and WeatherAPI HTTP 200.
+Latest delivery: [ESP-IDF migration](docs/WORK_HISTORY.md#esp-idf-611-migration) passed the full gate
+and application-only deployment. The station retained settings revision 6 and inventory generation 1.
+Six sensors, history, LAN mDNS, SNTP and broker-observed MQTT publication passed after a controlled reboot.
 
 ## Current result
 
@@ -63,11 +62,16 @@ compensation, history, SNTP, MQTT sends, and WeatherAPI HTTP 200.
 
 ## Exact next action
 
+Preserve the Web MQTT form's success receipt across a configuration refresh. The SDK migration is
+deployed and verified. Follow the initial SNTP timeout if it recurs on later starts.
 Display `TEST-026` stays deferred.
 Sustained sensor and bus verification remains part of final assembly acceptance.
-Ordinary CPU promotion requires credential timing evidence. Dependency review due December 10.
+Ordinary CPU promotion requires credential timing evidence. Dependency review due January 7.
 
-Remaining acceptance: MQTT broker recovery; Open-Meteo reachability/same-provider recovery;
-[mDNS captive AP](docs/audits/MDNS_DEPENDENCY_PATCH_2026-11-10.md#target-acceptance). RTC, final buses,
-final assembly, `Q-HW-015`, publication hygiene and release provisioning remain separate.
+MQTT broker power loss and recovery passed on the running image. [Evidence](docs/WORK_HISTORY.md#mqtt-broker-power-interruption)
+Direct [mDNS on the captive AP](docs/WORK_HISTORY.md#captive-ap-mdns) passed. The AP closed and LAN
+and MQTT recovered.
+
+Remaining acceptance: Open-Meteo reachability and same-provider recovery. RTC, final buses, final
+assembly, `Q-HW-015`, publication hygiene and release provisioning remain separate.
 No host-network configuration changes are authorized.

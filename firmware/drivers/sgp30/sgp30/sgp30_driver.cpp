@@ -1,6 +1,6 @@
 #include "sgp30_driver.h"
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
 
@@ -81,7 +81,7 @@ constexpr auto kInputDescriptors = std::to_array<core::DriverInputDescriptor>({{
     .maximum_value = kMaximumAbsoluteHumidity,
 }});
 
-#if defined(ESP_PLATFORM)
+#ifdef ESP_PLATFORM
 static_assert(CONFIG_ENENRA_CAPACITY_SGP30_PROVIDERS == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SGP30_INSTANCES == 1);
 static_assert(CONFIG_ENENRA_CAPACITY_SGP30_ENDPOINTS == kEndpoints.size());

@@ -78,11 +78,7 @@ void set_hidden(lv_obj_t* const object, const bool hidden) noexcept {
   if (object == nullptr) {
     return;
   }
-  if (hidden) {
-    lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
-  }
+  lv_obj_set_hidden(object, hidden);
 }
 
 }  // namespace
@@ -150,7 +146,7 @@ bool DisplayUi::create_main() noexcept {
   lv_obj_set_style_pad_all(content_, 8, LV_PART_MAIN);
   lv_obj_set_style_pad_row(content_, 5, LV_PART_MAIN);
   lv_obj_set_flex_flow(content_, LV_FLEX_FLOW_COLUMN);
-  lv_obj_remove_flag(content_, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollable(content_, false);
 
   for (std::size_t index = 0U; index < cards_.size(); ++index) {
     if (summary_group_capacity(static_cast<MetricGroup>(index)) > 0U &&
@@ -185,7 +181,7 @@ lv_obj_t* DisplayUi::create_root() noexcept {
   make_plain(root);
   lv_obj_set_style_bg_color(root, color(ui::tokens::kCanvas), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollable(root, false);
   lv_obj_add_event_cb(root, on_gesture, LV_EVENT_GESTURE, this);
   return root;
 }
@@ -197,8 +193,8 @@ void DisplayUi::create_position_cue() noexcept {
     const std::int32_t diameter = active ? 7 : 4;
     auto* dot = lv_obj_create(screen_);
     make_plain(dot);
-    lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_clickable(dot, false);
+    lv_obj_set_scrollable(dot, false);
     lv_obj_set_size(dot, diameter, diameter);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(dot, color(active ? ui::tokens::kAccent : ui::tokens::kMuted),
@@ -315,8 +311,8 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
   lv_obj_set_style_border_width(objects.panel, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(objects.panel, color(ui::tokens::kChartGrid), LV_PART_MAIN);
   lv_obj_set_style_border_opa(objects.panel, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_remove_flag(objects.panel, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_remove_flag(objects.panel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_scrollable(objects.panel, false);
+  lv_obj_set_clickable(objects.panel, false);
 
   if (group == MetricGroup::gases) {
     objects.trend_period = lv_label_create(objects.panel);
@@ -353,8 +349,8 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
       lines[line].chart = chart;
       make_plain(chart);
       set_hidden(chart, true);
-      lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_set_clickable(chart, false);
+      lv_obj_set_scrollable(chart, false);
       lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
       lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
       lv_obj_set_style_line_opa(chart, LV_OPA_40, LV_PART_ITEMS);
@@ -420,8 +416,7 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
     const auto& trend = view.trend_series[index];
     if (!metric.visible || !trend.visible) {
       set_hidden(objects.chart, true);
-    } else if (lv_obj_has_flag(objects.chart, LV_OBJ_FLAG_HIDDEN) ||
-               trend != view_.trend_series[index]) {
+    } else if (lv_obj_is_hidden(objects.chart) || trend != view_.trend_series[index]) {
       update_trend(objects, trend);
     }
   }

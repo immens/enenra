@@ -157,8 +157,8 @@ void publish_maintenance_admission(std::uint64_t request_id, core::OperationStat
 void publish_maintenance_progress(std::uint64_t request_id,
                                   const core::MaintenanceDiagnostic& diagnostic) noexcept;
 
-/// Serializes history mutation against bounded HTTP snapshot/range reads.
+/// Defers history mutation when the Web adapter is serving a bounded ring copy.
 [[nodiscard]] history::TrendHistoryStatus ingest_status_history(
-    const core::StationSnapshot& snapshot) noexcept;
+    history::TrendHistoryWriter& writer, const core::StationSnapshot& snapshot) noexcept;
 
 }  // namespace enenra::web

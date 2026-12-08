@@ -211,14 +211,14 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
 
   return <div class="relative">
     <div class="w-full rounded-sm focus-visible:outline-2 focus-visible:outline-primary" ref={host}
-      style={{ height: historyChartHeight }}
+      style={{ height: `${historyChartHeight}px` }}
       role={hasSamples ? 'group' : 'img'} aria-label="24-hour trend chart"
       tabIndex={hasSamples ? 0 : undefined} aria-describedby={hasSamples ? hintId : undefined} />
     {hasSamples && <span id={hintId} class="sr-only">Use the left and right arrow keys to inspect intervals.</span>}
     <div aria-live="polite">
       {point && <div class={`d-tooltip d-tooltip-open pointer-events-none absolute z-10 [--tt-bg:var(--color-base-100)]
         ${point.y < historyChartHeight / 2 ? 'd-tooltip-bottom' : 'd-tooltip-top'}`}
-        style={{ left: point.x, top: point.y }}>
+        style={{ left: `${point.x}px`, top: `${point.y}px` }}>
         <div role="tooltip" class="d-tooltip-content max-w-48 border border-base-content/30 px-3 py-2
           text-left text-xs text-base-content tabular-nums shadow-lg shadow-black/40"
           style={{ transform: `translateX(clamp(${8 - point.x}px, -50%, calc(${point.right - 8}px - 100%)))` }}>
