@@ -1,10 +1,14 @@
 # Delivery plan
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Resume here
 
-Phase 7. Resume physical display checks from the confirmed cold start below.
+Phase 7. [Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) passed, and the bench
+confirmed [SFA40 recovery and renewed readings](docs/WORK_HISTORY.md#sfa40-return-after-reconnection).
+The [adaptive Web Gases layout](docs/WORK_HISTORY.md#adaptive-web-gases-layout) and
+[cause-first Web Status](docs/WORK_HISTORY.md#cause-first-web-status-deployment) are deployed
+and verified. Resume [physical display acceptance](#final-display-ui-01) with the owner.
 
 ### FINAL-DISPLAY-UI-01
 

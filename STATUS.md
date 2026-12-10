@@ -1,12 +1,18 @@
 # Project status
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Latest target evidence
 
-The bench runs the verified [shared connection reminder](docs/WORK_HISTORY.md#shared-connection-reminder).
-All 14 checks passed. Settings and accepted inventory are unchanged. All six sensors supplied
-fresh readings after reboot. MQTT, SNTP and weather worked. Real sustained outages remain unverified.
+The bench runs the verified [cause-first Web Status build](docs/WORK_HISTORY.md#cause-first-web-status-deployment).
+LAN Chromium confirmed the low-humidity cause before the advice and the highlight on its reading.
+Settings and accepted inventory retained their digests. The [adaptive Gases layout](docs/WORK_HISTORY.md#adaptive-web-gases-layout)
+remains deployed. Real sustained outages remain unverified.
+
+[Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) advanced on LAN without a page
+reload. While SFA40 was disconnected, the tile hid the current value and kept its history readable.
+[SFA40 returned](docs/WORK_HISTORY.md#sfa40-return-after-reconnection) on its scheduled retry and
+resumed live formaldehyde readings.
 
 The main reliability concern is internal heap under simultaneous network load. An
 [earlier bench run](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)

@@ -1,7 +1,7 @@
 import { weatherIcons, type IconName } from 'enenra-icons';
 import type {
   AmbientLightDiagnosticsResponse,
-  AttentionAction, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
+  AttentionAction, AttentionFactor, ConditionLevel, DriverInputDiagnosticRecord, DriverState,
   InventoryDiagnosticsResponse, InventoryLoadStatus, InventoryReconciliationStatus, IoOperation,
   MaintenanceDeviceDiagnostic, MaintenanceOperation, MaintenanceState, MaintenanceSubmissionState,
   ManualTimeOperationResponse, MetricGroup, MetricQuality, MqttDiagnosticsResponse, NetworkDiagnosticsResponse,
@@ -527,6 +527,19 @@ export const attentionFactorLabel = (
   factor: StationAttentionFactor | null | undefined,
   fallback = 'No current factor',
 ) => factor === null || factor === undefined ? fallback : attentionFactorLabels[factor];
+
+export function attentionReasonLabel(factor: AttentionFactor): string {
+  const label = attentionFactorLabels[factor];
+  switch (factor) {
+    case 'humidity_high':
+    case 'humidity_low':
+    case 'temperature_high':
+    case 'temperature_low':
+      return label;
+    default:
+      return `${label} elevated`;
+  }
+}
 
 export const attentionActionLabel = (action: AttentionAction) => attentionActionLabels[action];
 

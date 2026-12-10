@@ -118,6 +118,7 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
   }, [trendIds, readyKey]);
 
   const faults = station.faults;
+  const dominantFactor = !lastReceived && station.attention?.overall.available ? station.attention.factor : 'none';
   const visibleGroups = (Object.keys(metricGroupLabels) as MetricGroup[]).flatMap((group) => {
     const readings = choices.filter((choice) => choice.group === group);
     return readings.length ? [{ group, readings }] : [];
@@ -138,7 +139,12 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
       <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {visibleGroups.map(({ group, readings }) => {
           const icon = groupIcons[group];
-          return <article class={group === 'gases' && readings.length > 2
+          const adaptiveGases = group === 'gases' && readings.length > 2;
+          const columns = readings.length === 1 ? 'grid-cols-1'
+            : readings.length === 2 ? 'grid-cols-2'
+            : readings.length === 3 ? 'grid-cols-2 @min-[27rem]:grid-cols-3'
+            : adaptiveGases ? 'grid-cols-2 @min-[40rem]:grid-cols-4' : 'grid-cols-2 lg:grid-cols-4';
+          return <article class={adaptiveGases
             ? 'd-card d-card-border min-w-0 bg-base-200 md:col-span-2'
             : 'd-card d-card-border min-w-0 bg-base-200'} key={group}>
           <div class="d-card-body @container gap-4 px-3 py-5 max-sm:py-4 min-[361px]:max-sm:px-4 sm:px-5">
@@ -146,13 +152,14 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
               {icon && <Icon name={icon} class="size-4" />}
               {metricGroupLabels[group]}
             </h3>
-            <div class={`grid gap-x-2 gap-y-2 min-[361px]:gap-x-3 sm:gap-x-5 ${readings.length === 1 ? 'grid-cols-1'
-              : readings.length === 2 ? 'grid-cols-2' : readings.length === 3 ? 'grid-cols-2 @min-[27rem]:grid-cols-3'
-                : 'grid-cols-2 lg:grid-cols-4'}`}>
+            <div class={`grid gap-x-2 gap-y-2 min-[361px]:gap-x-3 sm:gap-x-5 ${columns}
+              ${adaptiveGases ? '@max-[27rem]:grid-cols-1 @max-[27rem]:gap-y-0' : ''}`}>
               {readings.map((choice) => {
                 const metric = station.metrics.find((value) => value.id === choice.metric);
                 const assessment = metric?.assessment;
                 const assessed = assessment?.available && metric && (metric.quality === 'valid' || metric.quality === 'degraded');
+                const emphasis = assessed && dominantFactor !== 'none' && assessment.factor === dominantFactor
+                  ? 'text-warning' : '';
                 const quality = metric?.quality ?? 'unavailable';
                 const reason = metric?.reason ?? 'input_unavailable';
                 const assessmentWarming = assessment?.reason === 'warming_window' && reason !== 'warming_window';
@@ -166,24 +173,31 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
                 const trend = trends[choice.metric];
                 const hasPoints = summaryTrendHasSamples(trend);
                 const trendFailed = failed.includes(choice.metric);
-                return <section key={choice.metric} class="row-span-3 grid min-w-0 grid-rows-subgrid" aria-label={label}>
-                  <div class="flex min-h-6 flex-wrap items-center gap-1 self-start text-sm max-sm:text-xs max-[360px]:gap-x-0.5">
-                    <h4 class="max-[360px]:text-[0.6875rem]">{label}</h4>
+                return <section key={choice.metric} aria-label={label} class={`row-span-3 grid min-w-0 grid-rows-subgrid
+                  ${adaptiveGases ? `@max-[27rem]:row-auto @max-[27rem]:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] @max-[27rem]:grid-rows-[auto_auto]
+                    @max-[27rem]:gap-x-3.5 @max-[27rem]:gap-y-1 @max-[27rem]:border-t @max-[27rem]:border-base-content/10
+                    @max-[27rem]:py-3 @max-[27rem]:first:border-t-0 @max-[27rem]:first:pt-0 @max-[27rem]:last:pb-0` : ''}`}>
+                  <div class={`flex min-h-6 flex-wrap items-center gap-1 self-start text-sm max-sm:text-xs max-[360px]:gap-x-0.5
+                    ${adaptiveGases ? '@max-[27rem]:col-start-1 @max-[27rem]:min-h-0' : ''}`}>
+                    <h4 class={`max-[360px]:text-[0.6875rem] ${emphasis}`}>{label}</h4>
                     {qualityIcon && hint && <ReadingQualityHint icon={qualityIcon} label={label} text={hint} />}
                     {assessed && assessment.level && <span class={`${conditionClasses[assessment.level]} d-badge-sm
                       ms-auto max-sm:h-4 max-sm:px-1 max-[360px]:border-0 max-[360px]:px-0.5`}
                       title="Room-condition profile assessment, including its window and transition delay">{conditionLevelLabel(assessment.level)}</span>}
                     {choice.proxy && <span class="d-badge d-badge-soft d-badge-info d-badge-sm max-sm:h-4 max-sm:px-1">Proxy</span>}
                   </div>
-                  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 self-start tabular-nums
-                    max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-1">
-                    <strong class="text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2">{readingValue(metric)}</strong>
+                  <div class={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 self-start tabular-nums
+                    max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-1
+                    ${adaptiveGases ? '@max-[27rem]:col-start-1' : ''}`}>
+                    <strong class={`text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2 ${emphasis}
+                      ${adaptiveGases ? '@max-[27rem]:text-3xl' : ''}`}>{readingValue(metric)}</strong>
                     <span class="text-sm text-base-content/70 max-sm:text-xs">{unit ? unitLabel(unit) : ''}</span>
                     {metric?.age_ms != null && <span class="ms-auto text-right text-xs text-base-content/70 max-sm:max-w-[9ch]">
                       {`${Math.round(metric.age_ms / 1000)} s ${lastReceived ? 'old at receipt' : 'ago'}`}
                     </span>}
                   </div>
-                  {trendIds.includes(choice.metric) && <div class="relative h-[72px]">
+                  {trendIds.includes(choice.metric) && <div class={`relative h-[72px]
+                    ${adaptiveGases ? '@max-[27rem]:col-start-2 @max-[27rem]:row-[1/span_2] @max-[27rem]:self-center' : ''}`}>
                     <SummarySparkline history={trend} metricId={choice.metric} />
                     {!hasPoints && <p class="pointer-events-none absolute inset-0 grid place-items-center text-center text-xs text-base-content/70">{trendFailed
                       ? 'Trend temporarily unavailable' : trend ? 'Waiting for history samples' : 'Loading trend…'}</p>}

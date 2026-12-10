@@ -11,7 +11,7 @@ import { HistoryChartFrame } from './HistoryChart';
 import { hasCurrentReading, historyMetricChoices } from './historyMetricChoices';
 import { createOrderedPublication } from './orderedPublication';
 import {
-  attentionFactorLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
+  attentionReasonLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
 } from './presentation';
 import { SettingsView } from './SettingsView';
 import { startVisiblePoll } from './visiblePoll';
@@ -410,6 +410,14 @@ export function App() {
   const conditionLevel = conditionAvailable ? attention?.overall.level : null;
   const conditionHeadingClass = lastReceived ? 'text-base-content/70'
     : conditionLevel ? conditionHeadingClasses[conditionLevel] : '';
+  const conditionReason = conditionAvailable && attention?.factor && attention.factor !== 'none'
+    ? attentionReasonLabel(attention.factor) : undefined;
+  const conditionTitle = lastReceived && conditionAvailable
+    ? conditionReason ? `Last received · ${conditionReason}` : 'Last suggested action'
+    : conditionReason;
+  const conditionMessage = conditionAvailable ? attention?.action_text : lastReceived
+    ? 'Room condition was unavailable in the last update.'
+    : 'Room condition is unavailable for the participating factors.';
   const authorityOpen = systemHealth?.subsystems.authentication.authority === 'open';
   const reloadConfiguration = () => {
     configurationEtag.current = undefined;
@@ -513,15 +521,10 @@ export function App() {
       <span>{systemIssueText(systemHealth)}</span>
     </section>}
 
-    {readyStation && (!conditionAvailable || attention?.action !== 'none') &&
-    <section class={lastReceived ? 'd-alert d-alert-soft my-6' : 'd-alert d-alert-soft d-alert-warning my-6'}>
-      <div>
-        {lastReceived && conditionAvailable && <strong>Last suggested action</strong>}
-        <p>{conditionAvailable ? attention?.action_text : lastReceived
-          ? 'Room condition was unavailable in the last update.'
-          : 'Room condition is unavailable for the participating factors.'}</p>
-      </div>
-      <small>{attentionFactorLabel(attention?.factor)}</small>
+    {readyStation && (!conditionAvailable || conditionReason || attention?.action !== 'none') &&
+    <section class={`d-alert d-alert-soft mt-3 mb-4 block py-2 ${lastReceived ? '' : 'd-alert-warning'}`}>
+      {conditionTitle && <strong class="block text-[0.9375rem] leading-[1.35]">{conditionTitle}</strong>}
+      {conditionMessage && <p class={`text-[0.8125rem] ${conditionTitle ? 'mt-0.5' : ''}`}>{conditionMessage}</p>}
     </section>}
 
     {readyStation && <StatusSummary station={station} catalog={historyCatalog} lastReceived={lastReceived}

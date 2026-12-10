@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.164 |
+| Version | 0.166 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -1029,6 +1029,13 @@ Gases, Particles and Microclimate group headings shall display one icon each. Re
 display the applicable current measurement quality indicator and evaluator result. The quality
 explanation shall be available by hover, tap or keyboard focus.
 An unavailable current reading shall still identify its unit when the station provides it.
+When a Web Gases card has three or four readings, a narrow card shall present each reading in its
+own row with the value and quality on the left and the compact trend on the right. Wider cards
+shall use a grid with the compact trend below each value. The card width shall drive the layout.
+When Room condition has a dominant factor, Web Status shall name that reason. It shall place any
+suggested action below the reason. If the corresponding reading appears in the summary, mark it
+in its existing position. Use the shared summary selection and catalogue order. Changes in attention,
+data quality, or device health shall not cause the Web view to sort the readings again.
 
 Under `WEB-004`, primary Web navigation shall retain its position across Status, Diagnostics and
 Settings, independently of page title, connection state and document scroll. Diagnostics and Settings
@@ -1178,6 +1185,8 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.166 fixes the Web Status cause-first order and in-place emphasis (WEB-012, DEC-230).
+Revision 0.165 defines the adaptive Web Gases layout (WEB-012, DEC-229).
 Revision 0.164 limits one shared indicator to 1, 3 or 5 pixels (HW-025, UI-020, DEC-228).
 Revision 0.163 shares the RGB connection reminder across Wi-Fi, MQTT and weather (UI-020/025/042, DEC-227).
 Revision 0.162 defines the configured Wi-Fi reminder and its system input (ARCH-020, UI-020/025, DEC-226).

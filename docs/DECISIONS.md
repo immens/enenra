@@ -1039,6 +1039,26 @@ counts during configuration so an old DIY value cannot silently select a differe
 The [enclosure trial](ROADMAP.md#deferred-enclosure-lighting) owns future spatial effects.
 The current three- and five-pixel builds still broadcast one rounded color.
 
+### Stack Web gas readings in narrow cards (`DEC-229`)
+
+For three or four readings, below a 27 rem content width show each gas in a separate row with its
+three-hour trend to the right of the measurement. This keeps both indices in sequence and avoids an
+unpaired tile. At 27 rem use three columns for three readings and two columns for four. At 40 rem
+four readings fit in one row. The wider grid keeps the trend under the value. Preserve reading order,
+quality details and the existing layouts for one or two readings (`WEB-012`).
+
+### Show the Room condition cause before the action (`DEC-230`)
+
+Use the station evaluator's dominant factor (`AQI-005`, `AQI-006`) as the first line of the Web
+Status message beneath Room condition. Put its suggested action below it when available. Give
+the corresponding displayed reading a quiet in-place emphasis. Keep the text reason visible and
+retain the separate quality indicator and device alerts.
+
+Keep the reading order from the shared catalogue and summary selection. The accepted inventory
+sets the expected capabilities and the card width determines their arrangement. A change in the
+dominant factor changes the emphasis. The prototype switched between PM2.5 and CO2 with all eight
+measurement positions fixed. Its pressure row illustrates the role of an informational value.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

@@ -2,6 +2,73 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-11
+
+### Cause-first Web Status deployment
+
+`WEB-STATUS-ATTENTION-01` implements [DEC-230](DECISIONS.md#show-the-room-condition-cause-before-the-action-dec-230).
+Web type and history tests, the design detector and the ordinary firmware build passed. Chromium
+fixtures switched the cause among PM2.5, CO₂ and humidity while measured tile positions stayed fixed.
+They also covered Good, missing and retained data, independent reading-quality indicators and
+the alert width at 320 and 390 px.
+
+USB `app-flash` verified the 1,799,520-byte application (+192). LAN matched the ELF digest and four served assets totaling
+101,197 compressed bytes. Configuration revision 6 and all six accepted devices in inventory
+generation 1 retained their pre-flash digests. LAN Chromium showed the cause above the advice and
+highlighted only humidity among eight readings, with a 60 px alert at 390 and 1280 px.
+At 128 seconds all six sensors were operational with fresh readings. SNTP was valid, MQTT was
+usable and weather was ready.
+
+### Cause-first Status preview on live readings
+
+For `WEB-STATUS-ATTENTION-01`, the bench reported low humidity under Room condition Poor.
+Chromium measured the served Status, then replayed the station readings in an isolated prototype
+with the same Web assets. The cause appeared before the live advice and all eight readings kept
+their order. The advice wrapped onto two lines at 320 px and fit on one at 390 and 1280 px.
+The final compact alert measured 80, 60 and 60 px, respectively. All three viewports fit
+horizontally. At 1280 px the fixture transition from Good to a warning moved the grid down as a
+unit by 77 px, compared with 96 px in the earlier prototype. The order and dimensions of the
+eight readings matched. This is prototype evidence for `DEC-230`.
+
+### Adaptive Web Gases layout
+
+`WEB-GASES-LAYOUT-01` implements [DEC-229](DECISIONS.md#stack-web-gas-readings-in-narrow-cards-dec-229).
+The card switches from rows with trends at the right to a grid with trends beneath the values as
+its available width increases. Web type and history tests passed. Chromium fixtures at 320, 390,
+600, 768 and 1440 px covered two through four gases, stale formaldehyde, quality details, neighboring
+groups and resizing an open page.
+
+The deployable app is 1,799,328 bytes, up 448. USB `app-flash` verified the written application.
+LAN matched the ELF digest
+and the four served assets totaling 100,990 compressed bytes. Configuration revision 6 and
+accepted inventory generation 1 matched their pre-flash digests. LAN Chromium verified the list at
+390 px and four columns at 1440 px on the running station.
+At 143 seconds all six sensors were operational with fresh readings. SNTP and MQTT had recovered.
+The weather fetch still reported a provider failure at that check. The later read-only check
+confirmed the same running image and ready weather data.
+
+### Web refresh with an offline sensor
+
+On the [running bench build](#shared-connection-reminder), a 390 px LAN Status tab stayed open
+across a five-minute rollover. Live temperature and last-reading age advanced. With SFA40 unplugged,
+the Formaldehyde tile showed a dash while both history windows advanced. The history API moved the
+range end from 3,000,000 to 3,300,000 monotonic milliseconds and retained the last recorded interval.
+The compact plot redrew and the center of the open 24-hour chart reported the new window time.
+The CO₂ tile briefly showed a dash when the API marked the input unavailable and SCD30 was initializing.
+
+The production bundle also passed a 390 px Chromium fixture for foreground cadence, suspended reads
+while hidden, and immediate station and history refresh on simulated visibility return. Web observation
+and HTTP read checks passed. The mobile Safari lifecycle was not exercised.
+
+### SFA40 return after reconnection
+
+The [running bench build](#shared-connection-reminder) recorded two SFA40 recovery writes with NACK
+300 seconds apart. After the last NACK, the same accepted sensor passed recovery 300.710 seconds
+later and published the first current formaldehyde reading another 60.825 seconds later.
+The sensor was operational and sampling at the read-only LAN check. The current reading was
+accuracy-limited and the 30-minute assessment was provisional, consistent with `SFA4X-003`,
+`SFA4X-004`, and `AQI-021`. The physical reconnection and the screen update were not timed.
+
 ## 2026-12-10
 
 ### DIY indicator counts
