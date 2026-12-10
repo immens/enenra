@@ -22,12 +22,15 @@ class RgbStatusOutput final {
  public:
   [[nodiscard]] bool initialize(core::MonotonicTimeMs now_ms) noexcept;
   void set_brightness_level(IndicatorBrightnessLevel level, core::MonotonicTimeMs now_ms) noexcept;
-  void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms) noexcept;
-  void set_system_faults(RgbSystemFaults faults, core::MonotonicTimeMs now_ms) noexcept;
-  void service(core::MonotonicTimeMs now_ms) noexcept;
+  /// Supply the current system flags on each tick and a complete model on publication.
+  void service(core::MonotonicTimeMs now_ms, RgbSystemFaults faults,
+               const core::StationSnapshot* snapshot = nullptr) noexcept;
   void shutdown() noexcept;
 
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept;
+  [[nodiscard]] bool room_ready(core::MonotonicTimeMs now_ms) const noexcept {
+    return projector_.room_ready(now_ms);
+  }
   [[nodiscard]] bool initialized() const noexcept { return channel_ != nullptr; }
 
  private:
@@ -36,14 +39,17 @@ class RgbStatusOutput final {
   [[nodiscard]] static bool transmission_done(rmt_channel_handle_t channel,
                                               const rmt_tx_done_event_data_t* event,
                                               void* context) noexcept;
-  [[nodiscard]] bool submit(RgbChannels channels) noexcept;
+  [[nodiscard]] bool submit(const RgbStatusFrame& frame) noexcept;
+
+  void render(core::MonotonicTimeMs now_ms) noexcept;
 
   RgbStatusProjector projector_{};
   rmt_channel_handle_t channel_{};
   rmt_encoder_handle_t encoder_{};
-  std::array<std::uint8_t, 3U * CONFIG_ENENRA_RGB_PIXEL_COUNT> payload_{};
+  static constexpr std::size_t kPayloadPixels =
+      CONFIG_ENENRA_RGB_PIXEL_COUNT == 1 ? 4U : CONFIG_ENENRA_RGB_PIXEL_COUNT;
+  std::array<std::uint8_t, 3U * kPayloadPixels> payload_{};
   core::MonotonicTimeMs next_action_ms_{};
-  RgbSystemFaults system_faults_{};
   RgbChannels submitted_channels_{};
   // atomic_flag is the standard lock-free ISR/task synchronization primitive.
   std::atomic_flag transmission_pending_ = ATOMIC_FLAG_INIT;

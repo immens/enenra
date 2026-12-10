@@ -69,8 +69,8 @@ struct HistoryRequest {
 
 struct HistoryProfileBands {
   std::uint64_t configuration_revision{};
-  std::optional<std::array<float, 3>> lower{};
-  std::optional<std::array<float, 3>> upper{};
+  std::optional<std::array<float, 3>> lower{std::nullopt};
+  std::optional<std::array<float, 3>> upper{std::nullopt};
 };
 
 [[nodiscard]] HistoryProfileBands history_profile_bands(

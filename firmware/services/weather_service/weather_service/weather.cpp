@@ -215,6 +215,7 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.retry_after_seconds = retry_after_seconds_;
   result.last_http_status = last_http_status_;
   result.consecutive_failures = consecutive_failures_;
+  result.has_acquisition = has_data_;
   result.age_ms = has_data_ ? core::monotonic_elapsed(now_ms, acquired_ms_) : 0U;
   result.current_expiry_ms = current_expiry_ms_;
   result.forecast_expiry_ms = forecast_expiry_ms_;

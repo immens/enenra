@@ -680,6 +680,8 @@ TEST_CASE("profile replacement waits for the old station to stop while captive s
   platform.push_event({.id = NetworkPlatformEventId::captive_client_joined});
   runtime.service(1'150U);
   CHECK_EQ(runtime.snapshot().captive_state, CaptiveTransitionState::candidate_connecting);
+  CHECK(runtime.diagnostics().station_configured);
+  CHECK_FALSE(runtime.diagnostics().configured_station_offline());
   CHECK_EQ(runtime.snapshot().captive_client_count, 1U);
   CHECK_EQ(platform.station.credentials.passphrase.view(), accepted.credentials.passphrase.view());
 
@@ -1181,6 +1183,7 @@ TEST_CASE("runtime diagnostics expose public identity and clear stale station ad
   CHECK_EQ(runtime.initialize(accepted, 0xA1B2C3U).status, NetworkRuntimeStatus::ok);
   auto diagnostics = runtime.diagnostics();
   CHECK(diagnostics.station_configured);
+  CHECK(diagnostics.configured_station_offline());
   CHECK_EQ(diagnostics.accepted_ssid.view(), std::string_view{"diagnostic-network"});
   CHECK_EQ(diagnostics.device_names.hostname.view(), std::string_view{"enenra-a1b2c3"});
   CHECK_EQ(diagnostics.device_names.mdns_name.view(), std::string_view{"enenra-a1b2c3.local"});
@@ -1195,6 +1198,7 @@ TEST_CASE("runtime diagnostics expose public identity and clear stale station ad
   runtime.service(1'000U);
   diagnostics = runtime.diagnostics();
   CHECK_EQ(diagnostics.runtime.station_state, NetworkStationState::connected);
+  CHECK_FALSE(diagnostics.configured_station_offline());
   CHECK(diagnostics.station_ipv4.present);
   CHECK_EQ(diagnostics.station_ipv4.value, Ipv4Address::from_octets(192U, 0U, 2U, 42U));
 
@@ -1206,6 +1210,9 @@ TEST_CASE("runtime diagnostics expose public identity and clear stale station ad
   CHECK_FALSE(diagnostics.station_ipv4.present);
   CHECK_EQ(diagnostics.runtime.last_failure, NetworkPlatformFailure::authentication_rejected);
   CHECK_EQ(diagnostics.runtime.last_platform_detail, 202U);
+  CHECK(diagnostics.configured_station_offline());
+  diagnostics.runtime.station_state = NetworkStationState::disabled;
+  CHECK_FALSE(diagnostics.configured_station_offline());
 
   FakeNetworkPlatform captive_platform;
   FakeNetworkEntropy captive_entropy;
@@ -1214,6 +1221,7 @@ TEST_CASE("runtime diagnostics expose public identity and clear stale station ad
   CHECK_EQ(captive_runtime.initialize({}, 0x102030U).status, NetworkRuntimeStatus::ok);
   const auto captive = captive_runtime.diagnostics();
   CHECK_FALSE(captive.station_configured);
+  CHECK_FALSE(captive.configured_station_offline());
   CHECK(captive.accepted_ssid.empty());
   CHECK(captive.captive_access_active);
   CHECK_EQ(captive.runtime.captive_state, CaptiveTransitionState::captive_available);

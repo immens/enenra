@@ -29,10 +29,16 @@ constexpr rmt_symbol_word_t kOne{
     .duration1 = 3,
     .level1 = 0,
 };
+// Four one-pixel frames fit in 100 symbols plus EOF. Five hardware repeats take
+// 9.6 ms, leaving the nearest code latched if the next station tick is late.
+constexpr bool kSinglePixel = CONFIG_ENENRA_RGB_PIXEL_COUNT == 1;
+constexpr std::size_t kBytesPerFrame = 3U * CONFIG_ENENRA_RGB_PIXEL_COUNT;
+constexpr std::size_t kSymbolsPerFrame = (8U * kBytesPerFrame) + 1U;
+constexpr unsigned kResetHalfTicks = kSinglePixel ? 2256U : 400U;
 constexpr rmt_symbol_word_t kReset{
-    .duration0 = 400,
+    .duration0 = kResetHalfTicks,
     .level0 = 0,
-    .duration1 = 400,
+    .duration1 = kResetHalfTicks,
     .level1 = 0,
 };
 
@@ -47,12 +53,14 @@ constexpr rmt_symbol_word_t kReset{
   if (symbols_free < 8U) {
     return 0U;
   }
-  const std::size_t byte_index = symbols_written / 8U;
-  if (byte_index >= data_size) {
+  const auto frame = symbols_written / kSymbolsPerFrame;
+  const auto offset = symbols_written % kSymbolsPerFrame;
+  if (offset == kSymbolsPerFrame - 1U) {
     symbols[0] = kReset;
-    *done = true;
+    *done = (frame + 1U) * kBytesPerFrame == data_size;
     return 1U;
   }
+  const auto byte_index = (frame * kBytesPerFrame) + (offset / 8U);
 
   const auto* const bytes = static_cast<const std::uint8_t*>(data);
   std::size_t output_index = 0U;
@@ -77,7 +85,7 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
       .gpio_num = static_cast<gpio_num_t>(CONFIG_ENENRA_RGB_DATA_GPIO),
       .clk_src = RMT_CLK_SRC_DEFAULT,
       .resolution_hz = kResolutionHz,
-      .mem_block_symbols = 64,
+      .mem_block_symbols = kSinglePixel ? 144U : 64U,
       .trans_queue_depth = 1,
       .intr_priority = 0,
       .flags = {},
@@ -105,9 +113,7 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
     return false;
   }
 
-  projector_.update(nullptr, {}, now_ms);
-  next_action_ms_ = now_ms;
-  service(now_ms);
+  service(now_ms, {});
   ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d brightness_level=%d",
            CONFIG_ENENRA_RGB_DATA_GPIO, CONFIG_ENENRA_RGB_PIXEL_COUNT,
            CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
@@ -117,23 +123,16 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
 void RgbStatusOutput::set_brightness_level(const IndicatorBrightnessLevel level,
                                            const core::MonotonicTimeMs now_ms) noexcept {
   projector_.set_brightness_level(level, now_ms);
-  service(now_ms);
+  render(now_ms);
 }
 
-void RgbStatusOutput::publish(const core::StationSnapshot* const snapshot,
-                              const core::MonotonicTimeMs now_ms) noexcept {
-  projector_.update(snapshot, system_faults_, now_ms);
-  service(now_ms);
+void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms, const RgbSystemFaults faults,
+                              const core::StationSnapshot* const snapshot) noexcept {
+  projector_.update(snapshot, faults, now_ms);
+  render(now_ms);
 }
 
-void RgbStatusOutput::set_system_faults(const RgbSystemFaults faults,
-                                        const core::MonotonicTimeMs now_ms) noexcept {
-  system_faults_ = faults;
-  projector_.update(nullptr, system_faults_, now_ms);
-  service(now_ms);
-}
-
-void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms) noexcept {
+void RgbStatusOutput::render(const core::MonotonicTimeMs now_ms) noexcept {
   if (!initialized()) {
     next_action_ms_ = std::numeric_limits<core::MonotonicTimeMs>::max();
     return;
@@ -141,8 +140,8 @@ void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms) noexcept {
 
   const RgbStatusFrame current = projector_.frame(now_ms);
   next_action_ms_ = current.next_transition_ms;
-  const RgbChannels physical = current.channels;
-  if (has_submitted_frame_ && physical == submitted_channels_) {
+  const bool repeating = kSinglePixel && current.fractional();
+  if (!repeating && has_submitted_frame_ && current.sample() == submitted_channels_) {
     return;
   }
 
@@ -150,7 +149,7 @@ void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms) noexcept {
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kBusyRetryMs);
     return;
   }
-  if (!submit(physical)) {
+  if (!submit(current)) {
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kBusyRetryMs);
     return;
   }
@@ -187,28 +186,32 @@ bool RgbStatusOutput::transmission_done(rmt_channel_handle_t const channel,
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool RgbStatusOutput::submit(const RgbChannels channels) noexcept {
-  const std::array<std::uint8_t, 3> pixel{channels.green, channels.red, channels.blue};
-  for (std::size_t offset = 0; offset < payload_.size(); offset += pixel.size()) {
-    payload_[offset] = pixel[0];
-    payload_[offset + 1U] = pixel[1];
-    payload_[offset + 2U] = pixel[2];
+bool RgbStatusOutput::submit(const RgbStatusFrame& frame) noexcept {
+  const bool repeating = kSinglePixel && frame.fractional();
+  const std::size_t count = repeating ? 4U : CONFIG_ENENRA_RGB_PIXEL_COUNT;
+  const auto nearest = frame.sample();
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto pixel = repeating ? frame.sample(i) : nearest;
+    const auto offset = 3U * i;
+    payload_[offset] = pixel.green;
+    payload_[offset + 1U] = pixel.red;
+    payload_[offset + 2U] = pixel.blue;
   }
   const rmt_transmit_config_t transmit_config{
-      .loop_count = 0,
+      .loop_count = repeating ? 5 : 0,
       .flags = {.eot_level = 0, .queue_nonblocking = 1},
   };
   static_cast<void>(transmission_pending_.test_and_set(std::memory_order_release));
   const esp_err_t status =
-      rmt_transmit(channel_, encoder_, payload_.data(), payload_.size(), &transmit_config);
+      rmt_transmit(channel_, encoder_, payload_.data(), 3U * count, &transmit_config);
   if (status != ESP_OK) {
     transmission_pending_.clear(std::memory_order_release);
     ESP_LOGE(kLogTag, "event=rgb.transmit_failed detail=0x%08" PRIX32,
              static_cast<std::uint32_t>(status));
     return false;
   }
-  submitted_channels_ = channels;
-  has_submitted_frame_ = true;
+  submitted_channels_ = nearest;
+  has_submitted_frame_ = !repeating;
   return true;
 }
 

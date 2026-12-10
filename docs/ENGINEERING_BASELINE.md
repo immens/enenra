@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -444,42 +444,19 @@ measured decision, hash/license review, and the full repository gate.
   generations rather than queue/copy them. Static composition does not require runtime plugin discovery,
   dynamic callback registration, or allocation. A display page normally remains internal to the one UI
   subscriber. The implemented RGB output separates a host-tested pure model projector from an ESP-IDF
-  RMT adapter, uses the existing scheduler rather than a private task/timer, and owns a fixed
-  `3 * pixel_count` payload. The maintained profile drives one on-board pixel on GPIO48. A fixed 320-entry
-  physical 8-bit intensity table supplies each 10 ms frame of two guaranteed 3.2-second perceptually
-  shaped dim-blue startup cycles from zero to zero; fixed physical progress tables directly index the
-  1.2-second environmental-base and 400 ms overlay edges at the same 100 Hz cadence. There is no temporal
-  dithering or residual quantizer, so stable zero table entries cannot alternate with level one. Runtime
-  work is limited to three bounded integer endpoint blends for a transition frame; unchanged output frames
-  are skipped. One RMT completion callback clears a lock-free pending flag so a busy
-  channel schedules a retry without blocking or producing an expected-timeout error. Discovery waits
-  service output deadlines. Startup and the first base
-  transition are exclusive, after which a queued overlay starts from phase zero. Recovery emits one pulse
-  per 30 seconds and persistent fault emits two pulses per 60 seconds; a new post-startup fault begins
-  immediately while the environmental base occupies most of each repeat period. The adapter retains
-  bounded post-projection master-brightness scaling, but the maintained open-bench profile is 100% after a
-  35% physical trial made 8-bit steps more visible. These choices avoid runtime floating point and private
-  scheduling objects; ordinary same-state model publication does not restart an effect.
-  Environmental/recovery/fault projection and the mapping are fixed by `DEC-092`/`DEC-096`/`DEC-097`.
-- Materializing every base/overlay color-pair frame would duplicate the same progress curve into roughly
-  7 KiB of tables, while the retained endpoint blend performs only three small integer operations on sparse
-  100 Hz transition frames. This estimate rejects the larger representation without running a build
-  matrix; exact target attribution remains a final-gate measurement rather than a prerequisite for the
-  design choice.
-- The current physical-table RGB image is `276,128 B`, 384 bytes smaller than the preceding
-  fixed-point/quantized candidate and leaves 93% of either 4 MiB OTA slot free. Earlier clean maintained
-  profiles with the same five sensors attributed `25,968 B` of binary, `539 B` of
-  static data/BSS, and `4,697 B` of executable DIRAM to the complete RGB/RMT/DMA dependency closure. The
-  earlier `librgb_status.a` itself contributed 3,829 bytes; the RMT/DMA platform closure still dominated.
-  That component delta remains historical comparison evidence; a separate no-RGB variant is not rebuilt
-  solely to refresh it when the theoretical choice is already clear and the complete default image is far
-  inside its slot budget.
-  One one-pixel WS2812 transmission occupies approximately 109 microseconds, so continuous 100 Hz updates
-  consume at most about 1.1% of the RMT channel's wall time before identical-frame suppression. CPU work
-  remains bounded integer endpoint blending and is not presented as a measured global CPU
-  percentage. Each additional configured pixel adds exactly three bytes to the fixed payload and about
-  30 microseconds of WS2812 wire time per update; enclosure power is expected to dominate before compute
-  or storage does.
+  RMT adapter and uses the existing scheduler. The maintained profile drives one on-board pixel
+  on GPIO48. Discovery waits service output deadlines. The two 3.2-second startup breaths
+  retain a fixed 320-entry physical intensity table. Later room fades use the available
+  physical steps under [DEC-225](DECISIONS.md#pace-rgb-fades-by-color-change-dec-225).
+  Each active blend uses bounded integer arithmetic on three channels at 10 ms intervals.
+  Fractional transitions on the single pixel use a bounded RMT loop. Four samples plus EOF
+  need 101 of the 144 reserved symbols. The fixed payload grows from 3 to 12 bytes. A burst
+  occupies the dedicated channel for 9.6 ms per 10 ms animation step. This bounds channel
+  occupancy. CPU usage requires separate measurement. Hardware repeats need no station wakeup
+  per subframe. The completion callback clears a lock-free pending flag. See
+  [RGB output](ARCHITECTURE.md#rgb-current-state-output) for timing and chain behavior.
+  Historical five-sensor measurements attributed 25,968 bytes of binary, 539 bytes of static
+  data/BSS and 4,697 bytes of executable DIRAM to the RGB/RMT/DMA dependency closure.
 - The local display is read-only for configuration (`UI-041`/`DEC-200`); display-related settings are
   Web-owned. Separately approved maintenance/recovery operations do not imply editable settings.
   The local Web client exposes

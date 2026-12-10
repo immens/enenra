@@ -174,6 +174,10 @@ checklist and the deliberately non-combinatorial profile-test strategy.
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the implemented startup/runtime data flow,
 driver-input feedback path, class hierarchy, and static/non-owning ownership map.
 
+For DIY lighting, choose **1, 3 or 5 pixels** for one status indicator. See the
+[hardware profile and current animation limits](docs/HARDWARE_POC.md#diy-status-indicator)
+before choosing a strip.
+
 The reference sensor bus uses SDA GPIO5 and SCL GPIO6. Product composition positively identifies enabled
 providers and schedules the accepted devices. It selects canonical sources, supplies eligible derived
 and canonical inputs to drivers, and publishes one complete `StationSnapshot` for presentation and

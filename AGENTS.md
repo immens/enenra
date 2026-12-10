@@ -31,6 +31,19 @@ If a question could change hardware, interfaces, stored data, security or accept
 `Q-*` and surface any unanswered part before implementation. Incorporate accepted product answers into
 the SRS, decisions and open-question record.
 
+### Reconsider project constraints
+
+Follow applicable rules without routine commentary. Use judgment even with these instructions.
+Would you give materially different advice or recommend a substantially better solution without
+a project constraint? If so, or if it conflicts with the request, raise it before narrowing the
+answer or acting. Check whether the original reason still holds. Cite the source, explain the
+trade-off and recommend what to change or keep. Never silently substitute another goal.
+
+Adjust internal limits independently when behavior, compatibility, architecture and reliability
+are preserved. Obtain owner agreement for changes to supported behavior, requirements, project
+rules or accepted design decisions. Honor prior approval. Update the source and briefly explain
+new or revised non-obvious limits where defined.
+
 ## Execution workflow
 
 1. Keep the queue current under the [recording rules](docs/README.md#recording-rules).

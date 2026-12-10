@@ -4,6 +4,122 @@
 
 ## 2026-12-10
 
+### DIY indicator counts
+
+For [DEC-228](DECISIONS.md#use-one-centered-status-indicator-dec-228), the quick checks passed.
+The ordinary one-pixel image stayed at 1,798,880 bytes. In an isolated ESP-IDF build the RGB
+component compiled for three and five pixels. Configuration rejected 0, 2, 4, 6, 7 and 64
+with the requested count in the error. Historical encoder checks below cover the former range.
+No flash or strip test was performed. See the [enclosure plan](ROADMAP.md#rgb-spatial-01).
+
+### Shared connection reminder
+
+`RGB-CONNECTION-01` extends the [approved fade](#configured-wi-fi-reminder) under
+[DEC-227](DECISIONS.md#share-the-connection-reminder-across-services-dec-227).
+Host tests cover independent waits, eligibility, concurrent failures, weather cadence,
+expiry, disabled services and the shared repeat limit. No live outage was induced.
+An ASan/UBSan replay drove the station policy and RGB projector together for 45 simulated
+minutes (270,000 frames). It saw 27 reminders across link loss, broker failure and a failed
+15-minute weather schedule. Broker recovery during the weather outage preserved the cadence.
+The first full run flagged the two existing optional initializers in `web/status_api.h`.
+Explicit `std::nullopt` preserves their empty defaults. The station analysis retry and all
+14 full checks passed, including sanitized host tests, Clang-Tidy and target profiles.
+
+Ordinary USB `app-flash` verified 1,798,880 bytes (+400 from the Wi-Fi-only image).
+LAN matched the ELF digest.
+Settings revision 6 and accepted inventory generation 1 retained their digests.
+At 135 seconds all six sensors were operational with fresh readings and no acquisition
+errors. MQTT was connected, SNTP valid and weather ready. The assessment retained the
+pre-existing degraded input quality. The bench uses a 15-minute effective weather interval.
+
+### Configured Wi-Fi reminder
+
+`RGB-WIFI-01` implements [DEC-226](DECISIONS.md#briefly-darken-the-room-color-for-sustained-wi-fi-loss-dec-226).
+The temporary USB app simulated only RGB inputs for 130 seconds at bright.
+It shortened initial confirmation to three seconds, exercised adjacent cyan and magenta
+signals and ended with two reminders a minute apart. The owner accepted the rhythm.
+LAN confirmed the image, unchanged settings and inventory, and six operating sensors.
+The trial kept Wi-Fi connected after boot. An actual sustained outage remains untested on hardware.
+
+Host tests cover eligibility, the ordinary two-minute wait, cancellation, priority,
+physical zero, repeat timing and return to the live room color. The quick gate and focused
+RGB and network Clang-Tidy passed. Station analysis still reports the two pre-existing
+redundant optional initializers in `web/status_api.h`. The sanitizer replay matched all
+9,600 earlier color samples and checked encoding for one, two and 64 pixels.
+A separate sanitizer sweep checked 387,200 frames at 10 ms intervals across all four room
+colors and four brightness settings. Three reminders per case reached exact zero and returned
+monotonically. Explicit off stayed dark throughout.
+
+Ordinary USB `app-flash` verified 1,798,480 bytes (+928 from the preceding ordinary image).
+LAN matched the ELF digest.
+Settings revision 6 and accepted inventory generation 1 retained their digests.
+At 135 seconds all six sensors were operational with readings under two seconds old and
+zero acquisition errors. MQTT was connected, SNTP valid and weather ready. The assessment
+still reported degraded input quality, as it did before the trial.
+
+### Separate consecutive RGB signals
+
+`RGB-PAUSE-01` follows the [RGB transition trial](#rgb-transition-trial). The owner could
+perceive a single cyan-to-magenta change when the next fade started immediately on return
+to the room color. Two temporary USB builds requested alternating signals while the previous
+pattern was still running. LAN confirmed both images and the original settings and inventory.
+
+- With 800 ms after each signal, the room color was visible but the signals still
+  read as one group. The gap within the magenta pair was 400 ms in both trials.
+- With 1,200 ms, the host replay checked 19 consecutive cycles at 10 ms resolution,
+  including the exact deadlines to resume without a new publication. Host tests also cover
+  changing room color and cancellation during the pause. The owner selected this interval.
+  The quick gate and RGB Clang-Tidy passed.
+- A third temporary image exercised a short recovery, escalation to a sustained
+  fault and eventual recovery over the live room color. It injected only LED states. A host
+  replay checked the full 150 seconds in 10 ms steps, including two magenta pairs one minute
+  apart and the final two cyan pulses 30 seconds apart.
+
+Ordinary USB `app-flash` verified 1,797,552 bytes (+32 from the preceding ordinary image).
+LAN matched the ELF digest.
+Settings revision 6 and accepted inventory generation 1 retained their digests.
+At 129 seconds all six sensors had fresh readings and zero acquisition errors. MQTT, SNTP and weather worked.
+
+### RGB transition trial
+
+`RGB-FADE-01` implements [DEC-225](DECISIONS.md#pace-rgb-fades-by-color-change-dec-225).
+The owner compared two temporary app-only builds on the single GPIO48 pixel at bright.
+
+- In the first comparison, blue marked whole steps and violet marked
+  quarter steps. Both included a green brightness sweep. The owner saw fewer steps with violet
+  but found the 210 ms orange-to-red change abrupt in both. Marker changes drew attention.
+- The owner accepted the second sweep. It omitted markers and brightness exercises,
+  kept quarter steps and allowed 620 ms for orange to red, 860 ms for green to amber and
+  1,180 ms for green to red. Both USB writes verified and matched LAN diagnostics.
+- The ordinary projector reproduced all 9,600 requested samples of the 24-second sweep in a
+  temporary host comparison. The same ASan/UBSan harness checked encoder bits and latch placement
+  for 1, 2 and 64 pixels. Only one pixel was physically tested. The quick gate and both RGB
+  Clang-Tidy checks passed. An additional station translation-unit check reported two existing
+  redundant optional initializers in `web/status_api.h`. Host tests cover all 36 directed room
+  changes across lit levels, interruptions, pulse timing and startup. A separate host sweep checked
+  two repeat periods per pattern and cancellation at every 10 ms point in the first 2.6 seconds.
+- For the owner's two-minute pulse review, temporary image injected irregular healthy,
+  recovery and fault transitions into the LED projection at uptime 20–140 seconds. It included
+  complete patterns, early cancellations and changes between pulse types over the live room color.
+  The owner found the fades smooth but saw an interrupted second magenta pulse. The owner
+  chose to finish the entire pattern and then apply only the latest state.
+- The next image replayed the same timed inputs with that rule. A separate host replay
+  produced 12 complete cyan signals and 12 complete magenta pairs. The counts describe
+  projected frames. No sensor fault was induced. Both USB writes and LAN identities matched.
+
+Use the existing ESP-IDF 6.1.1 simple RMT encoder and finite hardware loop. Its LED example
+supplies the byte encoding pattern. The [led_strip 3.1.1](https://components.espressif.com/components/espressif/led_strip/versions/3.1.1)
+refresh interface lacks the required four-latch burst with a fixed repeat count. No new dependency
+or task was added. See [RGB output](ARCHITECTURE.md#rgb-current-state-output) for resource bounds.
+
+The first ordinary build (1,797,328 bytes) ran between the color and pulse trials.
+Ordinary USB `app-flash` verified 1,797,520 bytes (+736 from the previous Web history build).
+LAN matched the ELF digest.
+That image has no test schedule. Settings revision 6 and accepted inventory generation 1
+retained their digests throughout. At 134 seconds all six sensors were operational with fresh
+readings and zero acquisition errors. MQTT, SNTP and weather worked. The room assessment still
+reported limited input quality during warm-up.
+
 ### Hold to repeat Web history steps
 
 `WEB-HISTORY-HOLD-01` extends [DEC-224](DECISIONS.md#step-through-recorded-web-history-intervals-dec-224).

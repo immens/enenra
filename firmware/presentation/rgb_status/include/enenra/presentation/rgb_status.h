@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "enenra/core/configuration.h"
 #include "enenra/core/station_model.h"
@@ -25,6 +26,8 @@ enum class RgbStatusColor : std::uint8_t {
 struct RgbSystemFaults {
   bool inventory{};
   bool storage{};
+  /// At least one configured service needs a connection reminder.
+  bool connection{};
 };
 
 struct RgbChannels {
@@ -76,8 +79,14 @@ inline constexpr core::SettingDescriptor kIndicatorBrightnessDescriptor{
 
 struct RgbStatusFrame {
   RgbStatusColor color{RgbStatusColor::startup_blue};
-  RgbChannels channels{};
+  // Quarter codes cover the calibrated range (peak physical code 48).
+  RgbChannels quarters{};
   core::MonotonicTimeMs next_transition_ms{};
+
+  /// Four successive samples average to the requested level. The last is the nearest
+  /// physical code, also used by transports that send only one sample.
+  [[nodiscard]] RgbChannels sample(std::size_t phase = 3U) const noexcept;
+  [[nodiscard]] bool fractional() const noexcept;
 };
 
 /// Converts only complete station generations plus bounded startup/system fault state into the
@@ -87,29 +96,47 @@ class RgbStatusProjector final {
   void set_brightness_level(IndicatorBrightnessLevel level, core::MonotonicTimeMs now_ms) noexcept;
   void update(const core::StationSnapshot* snapshot, RgbSystemFaults system_faults,
               core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] bool room_ready(core::MonotonicTimeMs now_ms) const noexcept {
+    return has_complete_model_ && now_ms >= overlay_not_before_ms_;
+  }
   [[nodiscard]] RgbStatusFrame frame(core::MonotonicTimeMs now_ms) const noexcept;
 
  private:
   enum class Overlay : std::uint8_t {
     none,
+    connection,
     recovery,
     fault,
   };
 
-  [[nodiscard]] static RgbStatusColor environmental_base(
-      const core::StationSnapshot* snapshot) noexcept;
+  struct Pattern {
+    struct Timing;
+    Overlay overlay{Overlay::none};
+    core::MonotonicTimeMs started_ms{};
+    [[nodiscard]] Timing timing() const noexcept;
+  };
+
+  void update_base(RgbStatusColor next_base, core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] Pattern pattern_at(core::MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] core::MonotonicTimeMs finish_at(core::MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] static RgbStatusColor environmental_base(core::ConditionLevel level) noexcept;
   [[nodiscard]] static Overlay device_overlay(const core::StationSnapshot& snapshot) noexcept;
+  [[nodiscard]] RgbStatusFrame pattern_frame(core::MonotonicTimeMs now_ms) const noexcept;
   [[nodiscard]] RgbStatusFrame base_frame(core::MonotonicTimeMs now_ms) const noexcept;
   [[nodiscard]] RgbStatusFrame startup_frame(core::MonotonicTimeMs now_ms) const noexcept;
 
   RgbStatusColor target_base_{RgbStatusColor::startup_blue};
-  Overlay overlay_{Overlay::none};
+  Pattern finishing_{};
+  Pattern requested_{};
   Overlay device_overlay_{Overlay::none};
+  core::MonotonicTimeMs connection_not_before_ms_{};
   RgbChannels transition_from_{};
+  RgbChannels brightness_from_{};
+  core::MonotonicTimeMs brightness_ms_{std::numeric_limits<core::MonotonicTimeMs>::max()};
   core::MonotonicTimeMs startup_started_ms_{};
   core::MonotonicTimeMs base_transition_started_ms_{};
+  core::MonotonicTimeMs base_duration_ms_{};
   core::MonotonicTimeMs overlay_not_before_ms_{};
-  core::MonotonicTimeMs pattern_started_ms_{};
   bool startup_started_{};
   bool has_complete_model_{};
   IndicatorBrightnessLevel brightness_level_{IndicatorBrightnessLevel::bright};

@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -31,9 +31,23 @@ The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [of
   non-strapping exposed GPIO and is not used by the current buses, USB/UART, PSRAM, or RGB profile.
 - A visually distinct two-candidate probe on the actual reference carrier established that the on-board
   WS2812B-compatible RGB pixel is driven by GPIO48. GPIO47 produced no LED response. The maintained
-  profile therefore reserves GPIO48 for this optional local `StationModel` output and leaves GPIO47
+  profile therefore reserves GPIO48 for this mandatory local `StationModel` output and leaves GPIO47
   unassigned (`DEC-096`).
 - The native ESP32-S3 USB connector is the verified flashing, monitoring, and ROM-recovery path. The CH343P connector is optional (`DEC-040`).
+
+### DIY status indicator
+
+Set `CONFIG_ENENRA_RGB_PIXEL_COUNT` at build time to the total number of serial pixels on
+the indicator output. The allowed values are **1, 3 or 5**. Older configurations with any
+other value must select a matching supported assembly before rebuilding. If a saved
+`sdkconfig` still contains an old count, preserve local overrides and regenerate it
+with the intended profile as described in [Required checks](../CONTRIBUTING.md#required-checks).
+
+The verified AI-S3 profile uses one on-board pixel on GPIO48 with fractional fades. Three
+and five are DIY build options. Both currently show the same rounded color on every pixel.
+For a future symmetric effect, arrange individually addressable pixels in a line in chain
+order with a single center. See the [enclosure trial](ROADMAP.md#deferred-enclosure-lighting)
+for the pending electrical and optical checks. External strips remain unverified.
 
 ## I2C controller allocation
 
@@ -302,18 +316,18 @@ cue in `DEC-097`. The next revision produced exactly one recognizable breath, bu
 steps and non-zero starting level remained visible. A later two-breath revision improved the curve, while
 its off-to-breath onset still appeared abrupt and its base transition too short. Code inspection found
 that pending sensor-discovery waits did not service RGB deadlines; the scheduler now corrects that path.
-The current candidate directly indexes 320 physical 8-bit samples per breath at 10 ms spacing and uses
-fixed physical progress tables at the same cadence. It retains only three bounded integer endpoint blends
-for direct color transitions and has no temporal residual/dithering state near zero.
+The August candidate directly indexed 320 physical 8-bit samples per breath at 10 ms spacing and used
+fixed physical progress tables at the same cadence. The [December trial](WORK_HISTORY.md#rgb-transition-trial)
+retained the startup table and introduced fractional levels during color transitions (`DEC-225`).
 
 A 35% post-projection master-brightness trial made the limited 8-bit physical levels more visible rather
-than less, so the mechanism remains implemented but the open-bench profile returns to 100%. With SGP30
+than less. The open-bench profile now defaults to the calibrated bright palette (`DEC-114`). With SGP30
 physically disconnected, the owner observed the intended cyan recovery followed by double-magenta
 accepted-device fault while the amber environmental base remained present without passing through off.
 The rapid repetition looked like an urgent alarm rather than a service reminder. A calmer physically
 observed candidate was materially better, but the owner selected a final one-pulse/30-second recovery and
 double-pulse/60-second persistent-fault cadence. Cold power-up with the accepted SGP30 missing also exposed
-startup, environmental-base, and fault timelines interleaving into a confusing sequence. The current
+startup, environmental-base, and fault timelines interleaving into a confusing sequence. The August
 candidate serializes the two startup breaths, first base transition, and any queued overlay; it preserves
 400 ms direct overlay edges and begins the queued pattern at phase zero. The 30-/60-second cadence,
 serialized cold-start sequence, and directly sampled near-zero behavior still require physical observation

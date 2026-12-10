@@ -54,6 +54,7 @@
 #if CONFIG_ENENRA_DRIVER_VEML7700
 #include "enenra/peripherals/veml7700.h"
 #endif
+#include "station/connection_reminder.h"
 #include "station/source_preferences.h"
 #include "station/station_events.h"
 #include "station/station_maintenance.h"
@@ -889,6 +890,8 @@ struct StationRuntime {
   NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
   presentation::RgbStatusOutput rgb_output{};
+  presentation::RgbSystemFaults rgb_faults{};
+  ConnectionReminder connection_reminder{};
   PosixWallClockPlatform wall_clock_platform{};
   time::WallClockService wall_clock{wall_clock_platform};
   WeatherProvider weather_provider{weather_transport_storage};
@@ -1097,6 +1100,15 @@ void publish_configuration_receipt(StationRuntime& runtime) noexcept {
       runtime.configuration_mutation_request.request_id, result.status, result.resulting_revision);
 }
 
+void update_connection_reminder(StationRuntime& runtime,
+                                const network::NetworkDiagnosticsSnapshot& diagnostics,
+                                const core::MonotonicTimeMs now_ms) noexcept {
+  runtime.rgb_faults.connection =
+      runtime.rgb_output.room_ready(now_ms) &&
+      runtime.connection_reminder.update(now_ms, diagnostics, runtime.mqtt_telemetry.diagnostics(),
+                                         runtime.weather_snapshot);
+}
+
 // Executes at most one fixed-capacity request in the station task so HTTP never mutates runtime
 // configuration or NVS directly. NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_configuration_mutation(StationRuntime& runtime) noexcept {
@@ -1115,6 +1127,8 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
   const core::ConfigurationSnapshot* const active = runtime.configuration_service.current();
   if (executed.status == web::ConfigurationMutationStatus::applied) {
     apply_committed_weather(runtime, active);
+    // Observe disabled or replaced services before the next retry can mask the change.
+    update_connection_reminder(runtime, runtime.network_runtime.diagnostics(), monotonic_ms());
   }
   update_configuration_health_after_mutation(runtime, executed.status);
   runtime.configuration_result = executed;
@@ -1346,7 +1360,8 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   runtime.network_configuration_transaction.service(now_ms);
   const auto setup = service_local_wifi_setup(runtime, now_ms);
   service_system_time(runtime, now_ms);
-  const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
+  const auto diagnostics = runtime.network_runtime.diagnostics();
+  const auto& network_state = diagnostics.runtime;
   const time::WallClockSnapshot wall_time = runtime.wall_clock.snapshot(now_ms);
   runtime.weather_service.service(
       now_ms, network_state.station_state == network::NetworkStationState::connected, wall_time);
@@ -1356,8 +1371,9 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
       network_state.station_state == network::NetworkStationState::connected, now_ms,
       {.unix_seconds = wall_time.utc_unix_seconds,
        .valid = wall_time.validity == time::WallClockValidity::valid});
+  update_connection_reminder(runtime, diagnostics, monotonic_ms());
   web::publish_mqtt_diagnostics(runtime.mqtt_telemetry.diagnostics());
-  web::publish_network_diagnostics(runtime.network_runtime.diagnostics());
+  web::publish_network_diagnostics(diagnostics);
   publish_network_operation(runtime);
   runtime.network_next_service_ms =
       std::min(core::monotonic_deadline_after(now_ms, kNetworkServiceIntervalMs),
@@ -1524,7 +1540,7 @@ void wait_until_startup_deadline(StationRuntime& runtime,
     wait_until(next_action_ms);
     service_configuration_mutation(runtime);
     service_network(runtime, monotonic_ms());
-    runtime.rgb_output.service(monotonic_ms());
+    runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
   }
 }
 
@@ -1689,7 +1705,7 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
   runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
-  runtime.rgb_output.publish(nullptr, now_ms);
+  runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
   runtime.display.publish(nullptr, now_ms, nullptr);
 }
 
@@ -2720,7 +2736,8 @@ void run_sensor_station() noexcept {
   }
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
   if (!configuration_healthy) {
-    runtime.rgb_output.set_system_faults({.storage = true}, monotonic_ms());
+    runtime.rgb_faults.storage = true;
+    runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
   }
   initialize_local_peripherals(runtime);
   const bool network_ready = initialize_network(runtime);
@@ -2752,7 +2769,9 @@ void run_sensor_station() noexcept {
   if (!station_ready) {
     runtime.bus.shutdown();
     if (runtime.rgb_output.initialized()) {
-      runtime.rgb_output.set_system_faults({.inventory = true, .storage = true}, monotonic_ms());
+      runtime.rgb_faults.inventory = true;
+      runtime.rgb_faults.storage = true;
+      runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     }
     while (true) {
       const core::MonotonicTimeMs now_ms = monotonic_ms();
@@ -2777,7 +2796,7 @@ void run_sensor_station() noexcept {
       }
       publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
-      runtime.rgb_output.service(service_ms);
+      runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     }
     return;
   }
@@ -2797,7 +2816,7 @@ void run_sensor_station() noexcept {
                                      runtime.system_control.action(), running_drivers,
                                      runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
-    runtime.rgb_output.service(now_ms);
+    runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     if (!service_system_control(runtime, now_ms)) {
       continue;
     }
@@ -2819,7 +2838,7 @@ void run_sensor_station() noexcept {
     if (pipeline_status != core::PipelineStatus::ok) {
       runtime.station_model.invalidate();
       web::publish_status(nullptr);
-      runtime.rgb_output.publish(nullptr, now_ms);
+      runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
       runtime.display.publish(nullptr, now_ms, nullptr);
       ESP_LOGE(kEvaluatorLogTag,
                ENENRA_CYCLE_LOG_PREFIX "event=evaluator.pipeline_failed status=%u",
@@ -2862,7 +2881,7 @@ void run_sensor_station() noexcept {
       }
     }
     web::publish_status(runtime.station_model.current());
-    runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
+    runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults, runtime.station_model.current());
     runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
 
     if (acquisition.accepted_measurement) {

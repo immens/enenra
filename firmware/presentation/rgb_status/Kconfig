@@ -10,13 +10,14 @@ menu "Indoor environment presentation outputs"
             or presentation logic.
 
     config ENENRA_RGB_PIXEL_COUNT
-        int "Pixels in the status-light chain"
-        range 1 64
+        int "Pixels in the status-light chain (1, 3 or 5)"
         default 1
         help
-            Number of serial WS2812-compatible pixels driven by this hardware
-            profile. The current AI-S3 profile contains one on-board pixel;
-            a later enclosure-lighting profile may select a bounded chain.
+            Count all serial WS2812-compatible pixels in one indicator.
+            The reference board uses one pixel with fractional fades.
+            DIY chains of three or five currently repeat the same rounded
+            color across the chain. Spatial effects are planned.
+            The build rejects other counts.
 
     config ENENRA_RGB_BRIGHTNESS_LEVEL
         int "RGB master brightness level"

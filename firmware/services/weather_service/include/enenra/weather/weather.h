@@ -268,6 +268,8 @@ struct WeatherSnapshot {
   std::uint32_t retry_after_seconds{};
   std::uint16_t last_http_status{};
   std::uint8_t consecutive_failures{};
+  /// At least one successful acquisition for the active configuration, even after expiry.
+  bool has_acquisition{};
 };
 
 /// Fixed-state owner of weather pacing, retry, freshness, and the one volatile Forecast cache.

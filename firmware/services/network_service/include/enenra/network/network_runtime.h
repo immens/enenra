@@ -184,6 +184,12 @@ struct NetworkDiagnosticsSnapshot {
   bool station_configured{};
   bool captive_access_active{};
   bool candidate_active{};
+
+  [[nodiscard]] constexpr bool configured_station_offline() const noexcept {
+    return station_configured && !candidate_active &&
+           runtime.station_state != NetworkStationState::disabled &&
+           runtime.station_state != NetworkStationState::connected;
+  }
 };
 
 /// Local-only bootstrap projection for the current captive activation.

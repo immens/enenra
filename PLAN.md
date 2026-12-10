@@ -4,9 +4,7 @@ Last updated: 2026-12-10
 
 ## Resume here
 
-Phase 7. The queue now covers the outstanding product questions and known acceptance gaps.
-`WEB-HISTORY-HOLD-01` is [deployed and verified](docs/WORK_HISTORY.md#hold-to-repeat-web-history-steps).
-Resume physical display checks below.
+Phase 7. Resume physical display checks from the confirmed cold start below.
 
 ### FINAL-DISPLAY-UI-01
 
@@ -28,6 +26,8 @@ Reuse applicable evidence.
 | Task | Next action or blocker |
 |---|---|
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
+| RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
+| RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
 | WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | DISPLAY-SETTINGS | Agree brightness ranges, defaults, scheduling and optional modes (Q-UI-006). Implement approved Web settings and panel behavior under [UI-024, UI-041](docs/SRS.md#8-local-user-interface). |
 | Q-CFG-002 | Reconcile the enabled [settings registry](docs/SRS.md#91-configuration) with shipped defaults, limits, visibility and application rules. Settle remaining gaps. |

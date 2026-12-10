@@ -973,6 +973,72 @@ cursor tooltip for wide pointer layouts. Use one shared hint for the accordion (
 A short press steps once. Holding an arrow for 500 ms starts repeating the same recorded-bucket
 step at 120 ms intervals. Release, cancellation, or exhaustion of recorded buckets stops the repeat.
 
+### Pace RGB fades by color change (`DEC-225`)
+
+The owner wants comparable apparent speed across room colors. This revises the fixed duration
+for later environmental changes in `DEC-097` (UI-025). Keep the first 1.2-second fade, startup
+breaths, calibrated brightness levels and maintenance cadence.
+
+The owner found that a smooth change midway through the second magenta pulse still obscured
+the signal. Complete the whole recovery or fault pattern through its return to the current base.
+Without a dwell, adjacent signals appeared to blend together. The owner selected 1.2 seconds
+of live room color after the final fade, three times the 400 ms gap inside a pair. This qualifies
+immediate entry in `DEC-097`. A different signal can wait up to 2.4 seconds for recovery or
+3.8 seconds for a fault pair. Apply only the latest state then. If the original
+condition persists or returns before completion, preserve its repeat clock. Explicit brightness
+control, including off, remains live.
+
+On the bright bench palette, orange to red has only six single-channel steps. Spreading them
+over 1.2 seconds left pauses up to 270 ms. The owner still found a 210 ms transition abrupt
+and saw fewer individual steps in the quarter-level trial. Allow a settling interval even for
+nearby colors. Distribute progress across channels and use four physical samples for fractional
+levels on the single pixel. This revises the no-dithering choice in `DEC-097` for transitions.
+Keep exact steady levels and the directly sampled startup curve, including stable zero.
+See [RGB output](ARCHITECTURE.md#rgb-current-state-output) and the
+[bench comparison](WORK_HISTORY.md#rgb-transition-trial).
+
+### Briefly darken the room color for sustained Wi-Fi loss (`DEC-226`)
+
+The owner accepted the [bench rhythm](WORK_HISTORY.md#configured-wi-fi-reminder).
+A brief absence of light leaves the existing colors available for room and maintenance
+signals. Continuous darkness still requires explicit off. This qualifies the off rule
+in `UI-025`. Wait two minutes through connection retries, then repeat once per minute.
+Allow 600 ms to fade out, 400 ms at zero and 800 ms back to the current room color.
+Apply the final pause and completion rules of `DEC-225`. Maintenance takes precedence.
+
+Only loss of a configured station link qualifies. Ignore disabled, unconfigured and
+candidate states. Local IP connectivity is sufficient. Keep MQTT, time and weather
+details in diagnostics. Station composition passes the link flag with the existing
+system flags. This keeps network policy independent of RGB timing and preserves
+`StationModel` as the sole source of environmental and sensor health state.
+
+### Share the connection reminder across services (`DEC-227`)
+
+The owner extended `DEC-226` to configured MQTT and weather failures and delegated the
+timing choice. Keep the approved rhythm and one repeat clock. Detailed causes remain in
+diagnostics. See `UI-042` and the [verification record](WORK_HISTORY.md#shared-connection-reminder).
+
+MQTT tracks the session independently of scheduled publications. Five minutes allows
+reconnect attempts even on the shortest publication setting. Weather availability depends
+on the acquisition schedule. Require a failed request so a normal refresh in progress, an
+intentional wait or a provider retention limit alone cannot trigger the light. Allow one
+effective interval after the first failure without data. With prior data, two intervals
+allow a missed refresh and retries. Loss of freshness can justify an earlier reminder.
+Recalculate against the effective provider interval when settings change.
+
+### Use one centered status indicator (`DEC-228`)
+
+The owner wants one station state across at most five pixels, including DIY builds.
+Use 1, 3 or 5 so a linear strip has one center and zero, one or two mirror pairs.
+This narrows the enclosure options in `DEC-096`. Individual pixels carry no independent
+measurement, threshold or alert schedule. A steady room state stays still.
+
+The old 1–64 range came from the initial Kconfig (2026-08-21).
+Only one pixel has bench evidence. Keep the numeric build key and reject unsupported
+counts during configuration so an old DIY value cannot silently select a different layout.
+The [enclosure trial](ROADMAP.md#deferred-enclosure-lighting) owns future spatial effects.
+The current three- and five-pixel builds still broadcast one rounded color.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

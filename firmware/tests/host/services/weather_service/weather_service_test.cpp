@@ -720,6 +720,7 @@ TEST_CASE("WTHR-008 Yandex limits attempts across failures, reconnect and provid
   open_meteo.refresh_interval = yandex.refresh_interval;
   CHECK(service.apply_configuration(open_meteo, after_retry + 2U));
   CHECK_EQ(service.snapshot(after_retry + 2U).effective_refresh_ms, 3U * hour);
+  CHECK_FALSE(service.snapshot(after_retry + 2U).has_acquisition);
 }
 
 TEST_CASE("Open-Meteo parser rejects incomplete and trailing payloads") {
@@ -847,6 +848,7 @@ TEST_CASE("Weather service waits for shared prerequisites and owns fetch pacing"
   service.service(2'100U, true, valid_clock(2'100U));
   const weather::WeatherSnapshot ready = service.snapshot(2'100U);
   CHECK(ready.state == weather::WeatherServiceState::ready);
+  CHECK(ready.has_acquisition);
   CHECK(ready.current_freshness == weather::WeatherFreshness::fresh);
   CHECK(ready.forecast_freshness == weather::WeatherFreshness::fresh);
   CHECK(ready.location == configuration.location);
@@ -862,6 +864,7 @@ TEST_CASE("Weather service waits for shared prerequisites and owns fetch pacing"
         weather::WeatherFreshness::expired);
   CHECK(service.snapshot(2'100U + weather::kForecastExpiryMs + 1U).forecast_freshness ==
         weather::WeatherFreshness::expired);
+  CHECK(service.snapshot(2'100U + weather::kForecastExpiryMs + 1U).has_acquisition);
 }
 
 TEST_CASE("WTHR-008 reconnect and presentation edits preserve the acquisition and deadline") {
@@ -919,6 +922,7 @@ TEST_CASE("Weather service applies bounded failure backoff and provider retry hi
     const weather::WeatherSnapshot failed = service.snapshot(completion_ms);
     CHECK(failed.state == weather::WeatherServiceState::provider_failed);
     CHECK(failed.consecutive_failures == index + 1U);
+    CHECK_FALSE(failed.has_acquisition);
     CHECK(failed.next_action_ms == completion_ms + expected_delays[index]);
     configuration.refresh_interval = weather::RefreshInterval::minutes_15;
     CHECK(service.apply_configuration(configuration, completion_ms + 1U));

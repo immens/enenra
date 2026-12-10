@@ -1,6 +1,6 @@
 # Sensor station architecture
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
@@ -653,46 +653,61 @@ name deliberately does not imply a broader Bosch environmental-sensor family.
 
 ### RGB current-state output
 
-The optional `rgb_status` component is the first implemented product presentation subscriber. Its pure
+The mandatory `rgb_status` component presents station status. Its pure
 `RgbStatusProjector` receives one complete `StationSnapshot` pointer only during `update()`, copies no
 model, retains no model pointer, and reduces the current environmental/device/system state to a bounded
 color, intensity, and next-transition deadline. Host tests cover the no-model startup cue, every
 environmental base, recovery, device-status failure, missing/failed device state, and inventory/storage
 fault precedence.
 
-`RgbStatusOutput` owns one ESP-IDF RMT transmit channel, one simple encoder, and a compile-time-sized
-`3 * CONFIG_ENENRA_RGB_PIXEL_COUNT` GRB payload. It is initialized before inventory/discovery so no-model
-startup is visible and is serviced by the existing station scheduler. Pending sensor-discovery waits wake
-at the earlier of their acquisition deadline and the next RGB deadline, so slow probes cannot silently
-discard animation frames. The output creates no task, queue, timer, or project-owned dynamic allocation.
-RMT initialization/shutdown contains ESP-IDF's bounded internal allocation. Transmission is asynchronous
-with queue depth one. An ISR completion callback clears one lock-free pending flag; the station loop
-schedules a bounded retry while that flag is set instead of blocking or invoking the ESP-IDF flush API
-with an expected zero-timeout condition.
+Station composition owns `RgbSystemFaults`. Its `ConnectionReminder` combines the existing
+network, MQTT and weather snapshots into one flag alongside inventory and storage faults.
+It samples after the first room fade, on network service passes and live configuration changes.
+Three monotonic start times track independent waits. The weather service supplies acquisition
+history, effective cadence and freshness even during retries. No service imports RGB and
+no service types enter its contract. The projector consumes the flags on each tick and sees
+a complete sensor generation only on publication. Connectivity cannot change the room assessment.
+
+`RgbStatusOutput` owns one ESP-IDF RMT transmit channel, a simple encoder and a fixed GRB
+payload. The station initializes it before discovery. Probe waits wake at the earlier of the
+acquisition and RGB deadlines. The station samples monotonic time again at service and publication.
+Transmission is asynchronous with queue depth one. An ISR clears the pending flag on completion.
+A busy channel schedules a retry. There is no separate animation task, timer or project allocation.
 
 The no-model cue uses a fixed 320-entry physical 8-bit blue-intensity table with one entry per 10 ms,
 avoiding runtime floating point and guaranteeing two complete approximately 3.2-second startup cycles
 even when the first model arrives sooner. Each cycle starts and ends at stable zero and peaks at channel
-level 48. Physical progress tables use the same 10 ms cadence for the 1.2-second environmental-base and
-400 ms overlay transitions. Startup and the first base transition are exclusive; an already-known fault waits
-for both and then begins at phase zero instead of interleaving or entering mid-pattern. Later cyan recovery
+level 48 on bright. The first environmental fade takes 1.2 seconds. Startup and that fade are
+exclusive. An already-known fault waits for both and then begins at phase zero. Later cyan recovery
 uses one pulse per 30-second cycle, while a persistent device/inventory/storage fault uses two magenta
-pulses per 60-second cycle. A newly entered overlay after startup begins immediately, then keeps the
-environmental base visible for most of its repeat period. Publishing another same-state generation does
-not restart a transition.
+pulses per 60-second cycle. During the long base interval a new signal starts immediately.
+The projector shows the live room color for 400 ms between the two fault pulses and 1,200 ms
+after each complete signal. Including that final pause, recovery occupies 2.4 seconds and a
+fault pair occupies 3.8 seconds. The projector retains only the latest requested state while
+the current pattern finishes. A pending change schedules a wake at the end of the pause even
+without another publication. Returning to the original state keeps the repeat clock.
+A first model arriving during a visible no-model fault waits for that pair to finish.
 
-RGB projection emits physical 8-bit channel values directly. Transition work uses one fixed progress-table
-lookup plus three bounded integer endpoint blends; no temporal residual/dithering state exists, so a zero
-entry cannot fluctuate between physical levels zero and one. The adapter applies the configured bounded
-integer master-brightness percentage and serializes the result as GRB. Steady endpoints remain exact and
-unchanged physical frames are not submitted again. One private
-`kAnimationStepMs` constant controls the common cadence without changing effect durations; the maintained
-value is 10 ms (100 Hz), while 8 ms provides a bounded 125 Hz comparison profile. The mechanism is retained
-for future enclosure/night-mode integration, while the maintained open-bench brightness is 100%: an
-observed 35% profile reduced the already-low semantic palette to too few physical 8-bit levels and made
-steps more visible. The maintained AI-S3 profile maps one pixel to GPIO48. A configured serial chain
-receives the same semantic state at every pixel; spatial zones/effects remain deferred until enclosure
-topology and power are selected.
+The shared connection reminder has the lowest priority. The projector preserves one repeat
+deadline across maintenance, brief recovery and changes of cause. A reminder takes three
+seconds including the final pause. Its peak is physical zero. See `DEC-226` and `DEC-227`.
+
+Each brightness level selects its physical palette and startup curve before interpolation.
+For later room changes, count the absolute differences across channels in quarter codes.
+Allow 500 ms plus 5 ms per quarter step, rounded to the nearest 10 ms tick and capped at 1.2 s.
+The projector eases this shared count and apportions it across channels. Elapsed monotonic time
+selects the current frame even after a late wake. Retargeting continues from the current base.
+Maintenance pulse edges and live brightness changes take 400 ms. Brightness changes preserve the pulse
+clock. See `DEC-225`.
+
+For the single GPIO48 pixel, a fractional frame carries four GRB samples in 12 bytes. Each
+sample lasts 480 µs including the latch interval. RMT repeats the four samples five times in
+hardware (9.6 ms total). The last sample is the nearest integer, which stays latched if the
+next tick is late. Whole levels need one transmission and identical steady frames are skipped.
+The startup table still supplies whole codes and zero stays dark. The RGB component checks
+the numeric count during CMake configuration (`DEC-228`). Three and five pixels broadcast
+the nearest code with one latch per chain. The [spatial motion trial](ROADMAP.md#deferred-enclosure-lighting)
+is deferred. See the [DIY limits](HARDWARE_POC.md#diy-status-indicator).
 
 ### Primary display runtime
 

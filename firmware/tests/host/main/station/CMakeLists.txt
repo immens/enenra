@@ -1,3 +1,11 @@
+add_executable(connection_reminder_test connection_reminder_test.cpp)
+target_include_directories(connection_reminder_test PRIVATE ../../../../main)
+target_link_libraries(connection_reminder_test PRIVATE
+    network_service_host mqtt_telemetry_host weather_service_host enenra_doctest_main
+)
+enenra_configure_host_target(connection_reminder_test)
+add_test(NAME connection_reminder_test COMMAND connection_reminder_test)
+
 add_executable(source_preferences_test source_preferences_test.cpp)
 target_include_directories(source_preferences_test PRIVATE ../../../../main)
 target_compile_definitions(source_preferences_test PRIVATE

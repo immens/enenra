@@ -2,7 +2,7 @@
 
 Status: non-normative candidate scope
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
 These proposals are deferred. To adopt one, select a release and define its requirements
 and acceptance criteria in `SRS.md`.
@@ -20,11 +20,43 @@ relabel an approximate/partial result. The research basis is recorded in
 
 ## Deferred enclosure lighting
 
-Enclosure lighting may later extend the RGB current-state output from the reference board's single
-on-board pixel to a bounded serial pixel chain, underbody lighting, or multiple independently mapped
-zones. The semantic `StationModel` projection remains shared; the selected enclosure/hardware profile
-must define pixel topology, GPIO/power budget, zone mapping, brightness, and failure behavior before
-independent zones become product requirements.
+### RGB-SPATIAL-01
+
+[DEC-228](DECISIONS.md#use-one-centered-status-indicator-dec-228) fixes the supported counts
+and shared meaning. The [current driver](ARCHITECTURE.md#rgb-current-state-output) broadcasts
+one color on longer chains. Prototype spatial motion when a strip and diffuser are available.
+Keep the single-pixel build and its approved timing as the visual reference.
+
+Treat the strip as one light. Mirror positions at equal distance from the center.
+For three pixels the distances are `1 0 1`. For five they are `2 1 0 1 2`. A single pixel
+has no offset. Try the following movements behind the diffuser.
+
+| Event | Proposed motion |
+|---|---|
+| Startup | Two blue breaths spreading gently from the center |
+| Steady room state | One uniform, stationary color |
+| Room color change | New color reaches the center first and moves outward |
+| Recovery or fault | One cyan or two magenta waves moving outward |
+| Connection reminder | Edges dim first, the center follows, then light returns from the center |
+
+Keep one projector for meaning, priority, repeat timing and completion. Vary progress by
+position within each fade before quantization. Preserve the shared endpoints, full black
+hold, room-color pauses and live brightness control. Retarget from each visible color.
+The strip should finish together within the existing timing budget. Keep transport details
+inside the RGB adapter and avoid per-pixel service subscriptions.
+
+Before promoting the effects into the SRS, compare a uniform fade with a symmetric wave
+on the intended spacing and diffuser. Check the following on the selected hardware.
+
+1. Verify pixel order, GPIO, power margin, startup/reset behavior and total perceived brightness
+   at each setting, including off. More emitters can make the same channel values too bright.
+2. Measure transport timing, CPU and memory. With today's encoding four complete subframes
+   need `4 × (24 × pixels + 1) + 1` RMT symbols including latch and end markers. That is
+   101, 293 or 485 symbols respectively. Only the single-pixel sequence fits the current
+   144-symbol loop. Compare delivery options before choosing a peripheral mode.
+3. Replay the single-pixel reference, check mirror symmetry and interrupted fades on host,
+   then inspect low-brightness stepping, flicker and signal separation under station load.
+   Record the accepted hardware, timing and transport before enabling spatial effects.
 
 ## Deferred sensor evolution and maintenance
 
