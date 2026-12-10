@@ -25,13 +25,30 @@ enum class WebConfigurationApiStatus : std::uint8_t {
 
 [[nodiscard]] WebEntityTag configuration_entity_tag(std::uint64_t generation) noexcept;
 
-/// Streams one complete enabled registry and caller-owned stable active snapshot copy.
+/// A checked read-side copy that never contains credential bytes.
+class ConfigurationClientSnapshot final {
+ public:
+  [[nodiscard]] WebConfigurationApiStatus capture(
+      const core::ConfigurationRegistry& registry,
+      const core::ConfigurationSnapshot& active) noexcept;
+  [[nodiscard]] std::uint64_t generation() const noexcept { return values_.generation; }
+
+ private:
+  friend WebConfigurationApiStatus stream_configuration_json(
+      const core::ConfigurationRegistry& registry, const ConfigurationClientSnapshot* snapshot,
+      JsonChunkSink sink) noexcept;
+
+  core::ConfigurationSnapshot values_{};
+  const core::ConfigurationRegistry* registry_{};
+};
+
+/// Streams one complete enabled registry and caller-owned stable public snapshot copy.
 ///
 /// A null snapshot produces an explicit startup response. Secret values and defaults are never
 /// emitted; only configured/unconfigured state is exposed. Structured settings are decoded by
 /// their owning component adapter rather than exposed as internal persisted bytes.
 [[nodiscard]] WebConfigurationApiStatus stream_configuration_json(
-    const core::ConfigurationRegistry& registry, const core::ConfigurationSnapshot* snapshot,
+    const core::ConfigurationRegistry& registry, const ConfigurationClientSnapshot* snapshot,
     JsonChunkSink sink) noexcept;
 
 [[nodiscard]] const char* to_string(WebConfigurationApiStatus status) noexcept;

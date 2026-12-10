@@ -1,5 +1,5 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
@@ -91,6 +91,7 @@ export function DevicePreferencesForm({
   }), [configuration.revision]);
 
   const [draft, setDraft] = useState<Record<string, ConfigurationMutationValue>>({});
+  const acceptedValues = useRef<Record<string, ConfigurationMutationValue>>({});
   const [latitude, setLatitude] = useState(String(activeLocation.latitude));
   const [longitude, setLongitude] = useState(String(activeLocation.longitude));
   const [locationName, setLocationName] = useState(activeLocation.label);
@@ -109,13 +110,17 @@ export function DevicePreferencesForm({
       const value = currentValue(candidate);
       if (value !== undefined) next[candidate.key] = value;
     }
-    setDraft(next);
-    setLatitude(String(activeLocation.latitude));
-    setLongitude(String(activeLocation.longitude));
-    setLocationName(activeLocation.label);
-    setSuggestedTimeZone(undefined);
+    const previous = acceptedValues.current;
+    acceptedValues.current = next;
+    setDraft((current) => Object.fromEntries(Object.entries(next).map(([key, value]) =>
+      [key, value === previous[key] ? current[key] ?? value : value])));
   }, [configuration.revision]);
 
+  useLayoutEffect(() => setLatitude(String(activeLocation.latitude)), [activeLocation.latitude]);
+  useLayoutEffect(() => setLongitude(String(activeLocation.longitude)), [activeLocation.longitude]);
+  useLayoutEffect(() => setLocationName(activeLocation.label), [activeLocation.label]);
+  useLayoutEffect(() => setSuggestedTimeZone(undefined),
+    [activeLocation.latitude, activeLocation.longitude, activeLocation.label]);
   useLayoutEffect(() => setOwnerPassword(''), [configuration.revision, expert]);
 
   const numericLatitude = latitude.trim() ? Number(latitude) : NaN;

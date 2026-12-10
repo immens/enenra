@@ -108,7 +108,8 @@ void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snap
 void publish_runtime_task_diagnostics(
     const core::StationLoopDiagnosticsSnapshot& station_loop,
     const core::RecurringTaskDiagnosticsSnapshot& weather_worker,
-    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker) noexcept;
+    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker,
+    const core::RecurringTaskDiagnosticsSnapshot& gui_task) noexcept;
 
 /// Appends one typed significant event through the target adapter's short ring lock.
 /// Returns false when no ring is attached, the lock deadline expires, or the event is invalid.

@@ -1,5 +1,5 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
@@ -54,12 +54,12 @@ export function MqttSettingsForm({
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
-  useEffect(() => {
-    setEnabled(active.enabled);
-    setHost(active.host);
-    setPort(active.port);
-    setUsername(active.username);
-    setInterval(active.interval);
+  useLayoutEffect(() => setEnabled(active.enabled), [active.enabled]);
+  useLayoutEffect(() => setHost(active.host), [active.host]);
+  useLayoutEffect(() => setPort(active.port), [active.port]);
+  useLayoutEffect(() => setUsername(active.username), [active.username]);
+  useLayoutEffect(() => setInterval(active.interval), [active.interval]);
+  useLayoutEffect(() => {
     setNewPassword('');
     setClearPassword(false);
     setOwnerPassword('');

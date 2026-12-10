@@ -205,7 +205,7 @@ The Web adapter may coalesce complete intermediate generations published less th
 | `created_ms`, `age_ms` | Model monotonic creation time and current age, or `null` in startup state. |
 | `attention` | `null` during startup; otherwise overall availability/level/quality/reason, stable `factor`, `action`, presentation text, and `profile` identity (`id`, `base_factory_version`, `configuration_generation`, `modified`, and `excluded_factors[]` in canonical factor-ID order). |
 | `summary` | `null` during startup; otherwise a catalogue-ordered array of `{metric, group, proxy}` from the shared primary-summary selector. Only eligible observed/expected capabilities participate; expected but unavailable readings retain their ID/group. Alternatives appear at most once. |
-| `devices[]` | Accepted-device instance/family/manufacturer/model/bus/address, lifecycle state, last-success time/age, typed current error, consecutive-error count, saturating boot-lifetime acquisition-error count, nullable last acquisition status/context/I/O-operation/detail/time/age, and common `device_status`. |
+| `faults[]` | `{model, state, hardware_fault}` for each failed, unavailable or degraded device, or one reporting a hardware fault. Empty during startup and when no device needs attention. |
 | `metrics[]` | Canonical capability ID, typed value or `null`, catalog unit, static presentation `group`/`show_in_summary`, acquisition time/age, quality/reason, selected physical-source identity, and nullable `assessment`. |
 
 Instance/source identities are fixed hexadecimal strings. This route does not stream raw competing
@@ -260,8 +260,8 @@ exactly `co2`, `particulate`, `voc`, `nox`, `formaldehyde` and `comfort`. Each d
 Availability means a level exists and can include a provisional result with reason `warming_window`.
 The Web client reads this on entry to Diagnostics and on Refresh.
 
-Each `devices[].device_status` has this complete shape. It is deliberately present for every driver so clients do
-not need a model list:
+The Diagnostics overview returns `devices[]` with identity, lifecycle, last successful reading time,
+acquisition errors and `device_status`. The status field is present for every driver:
 
 | Field | Type and meaning |
 |---|---|
@@ -291,9 +291,8 @@ and one `settings[]` entry for every descriptor in the enabled immutable registr
 | `active`, `default` | Typed non-secret values. Network and evaluator profiles are owner-decoded into their JSON contracts rather than exposing persisted bytes. Both fields are always `null` for a secret. |
 | `configured` | `true`/`false` only for a secret and `null` otherwise. It reveals no secret length, bytes, default, or recoverable representation. |
 
-The serializer validates the complete snapshot before writing and uses the same 256-byte fixed JSON
-chunk as the station/history projections. The target copies one fixed-capacity configuration snapshot
-under a bounded mutex, releases the mutex, and only then performs HTTP output. The registry descriptor
+The target validates the active snapshot and copies public values and configured markers under a
+bounded mutex. It releases the mutex before streaming through the shared HTTP buffer. The registry descriptor
 storage is immutable and borrowed for the server lifetime. Generic scalar projection is type-driven;
 every structured setting requires an explicit owner-aware projection, so adding one cannot silently leak
 its internal persistence format.
@@ -347,7 +346,8 @@ once and validates the complete object under `AQI-019`; persisted codec bytes ar
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
 an explicit local disclosure toggle. Within one revision, toggling Expert preserves unsaved preference
 values, including coordinates, and clears the password confirmation. Hidden preference fields stay
-out of the submission. A new revision replaces the draft. Network and MQTT use separate forms over the same active
+out of the submission. A new revision refreshes fields whose accepted values changed and preserves
+edits to other non-secret fields. Passwords and write-only key drafts are cleared. Network and MQTT use separate forms over the same active
 revision and do not turn the generic descriptor list into a second settings owner. MQTT settings are one
 atomic draft for enabled, broker host/port, optional username, write-only password, and expert cadence.
 An empty password draft preserves the stored secret; an explicit clear operation writes an empty secret.
@@ -389,7 +389,7 @@ worst actionable reason, currently one of `none`, `project_storage_unavailable`,
 | `configuration` | Status, exact initialization outcome or `null`, repository load result, active generation, and bounded storage detail. A usable in-RAM default generation does not hide a rejected stored record: `ready_safe_defaults` remains degraded with `configuration_safe_defaults`. |
 | `authentication` | Secret-free status, `open`/`configured`/`failed_closed` authority, and bounded storage/crypto details. The target projects current authorization-service state at request time so a successful password transaction immediately changes this representation. |
 | `inventory` | Status, load/reconciliation result, accepted generation, storage detail, and accepted/found/matched/missing/replaced/additional counts. It carries no encoded inventory record. |
-| `station` | Startup status only. Sensor/device lifecycle remains in `/api/station`; this member does not reinterpret metric or environmental health. |
+| `station` | Startup status only. The Diagnostics overview carries device lifecycle and errors. |
 
 Failed project storage outranks dependent configuration/inventory/station failures. A blocking subsystem
 failure outranks a degraded but usable configuration or inventory; otherwise configuration fallback
@@ -418,9 +418,14 @@ The top-level members are:
 | `resources.web_task_execution` | Request-time HTTP task `affinity_core` (`0`/`1`, or `-1` for unbound), `observed_core`, and effective `priority`. These are scheduler facts, not CPU utilization. |
 | `resources.weather_worker` | `available`; when available, configured stack bytes, lifetime minimum-free bytes, peak-used percentage and `task_execution` (`affinity_core`, last `observed_core`, effective `priority`) for the static Weather transport worker. It is resource/placement evidence, not request state or CPU utilization. |
 | `resources.mqtt_worker` | Same stack/placement contract for the static MQTT owner worker; distinct from the SDK MQTT protocol task. |
+| `resources.gui_task` | Same stack/placement contract for the selected LVGL task, sampled by the station once per completed observation window after the GUI starts. |
 | `resources.station_loop` | `available:false` until the first completed 30-second window; otherwise window duration, cycle count, total/maximum serialized pass wall time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water evidence captured when the window closed. It is explicitly not CPU utilization. |
 | `resources.station_loop.task_execution` | Same execution fields for the station task, captured only when the completed window closed; omitted before the first window. Effective priority can transiently include kernel priority inheritance, so it is not a declaration of configured base priority. The accepted base layout is `DEC-175`. |
 | `features` | Exact compiled sensor-driver capacity and booleans for station, network, trend history, Web, MQTT telemetry, RGB, and protected project storage. |
+
+For each heap pool, ESP-IDF sums the lifetime minima of eligible regions. The regions can reach
+their minima at different times, so the sum and the derived peak-used percentage are conservative.
+Use workload-timed free-byte samples with this low-water evidence when evaluating the reserve.
 
 The browser reads this route when Detailed diagnostics opens and when the user selects Reload details. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
@@ -1003,8 +1008,8 @@ responses set `series` to `null`. A selected response sets `series.metric` to `{
 `series.buckets` to same-order records containing `start_ms`, `end_ms`, and one `value`. A gap is `null`; an aggregate contains
 `mean`, `min`, `max`, `count`, `quality`, `reason`, and `source_changed`.
 
-The column-oriented service exposes revision-bound one-bucket reads. The encoder holds one 256-byte
-caller-owned JSON chunk and one bucket copy, releasing the history mutex before any HTTP send. Its captured
+The column-oriented service exposes revision-bound ranges. The encoder holds one 256-byte JSON chunk
+and a batch of up to eight aggregates for the chosen metric, releasing the history mutex before any HTTP send. Its captured
 active bucket is immutable; completed reads remain valid until their bucket is overwritten or history
 starts a new epoch. This is a fixed trend export, not a general query engine.
 

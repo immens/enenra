@@ -259,7 +259,8 @@ commercial-use and free-CLI limits do not fit an open reproducible workflow.
 
 The first build tested the same LVGL widget tree in a landscape bring-up fixture and on the
 physical target. The maintained portrait runtime uses two 320 by 20 RGB565 DMA-capable PSRAM buffers (25,600 payload bytes), places LVGL's 65,536-byte
-built-in allocator pool in external BSS, and retains 2,368 of the 6,144 GUI-task stack bytes after repeated input. The
+built-in allocator pool in external BSS, and initially retained 2,368 of 6,144 GUI-task stack bytes after repeated input.
+Current sizing follows the [runtime stack measurement](WORK_HISTORY.md#runtime-stack-and-heap). The
 first observed partial flush took 569 us at the deliberately conservative 20 MHz SPI clock. The maintained adapter
 then adopted the exact Waveshare mode-3/vendor-init sequence, removed the redundant panel and touch transforms, and
 passed direct four-corner touch plus physical rendering at the separately introduced 40 MHz module-reference clock.

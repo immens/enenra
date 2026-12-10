@@ -24,6 +24,7 @@ BUNDLE_KIND = "enenra-soak-evidence"
 MAXIMUM_RESPONSE_BYTES = 1024 * 1024
 ENDPOINTS = {
     "station": "/api/station",
+    "overview": "/api/diagnostics/overview",
     "platform": "/api/diagnostics/platform",
     "driver_inputs": "/api/diagnostics/driver-inputs",
     "events": "/api/diagnostics/events",
@@ -107,6 +108,7 @@ class EvidenceSummary:
     station_loop_wall_max_us: int | None
     station_loop_late_max_ms: int | None
     weather_worker: RecurringTaskEvidence
+    gui_task: RecurringTaskEvidence
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
@@ -397,6 +399,9 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
     platform = payload(bundle, "platform")
     driver_inputs = payload(bundle, "driver_inputs")
     events = payload(bundle, "events")
+    devices_payload = (
+        station if "devices" in station else payload(bundle, "overview")
+    )
 
     build = require_object(platform.get("build"), "platform.build")
     build_hash = require_string(build.get("app_elf_sha256"), "platform.build.app_elf_sha256")
@@ -411,7 +416,7 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
             (
                 parse_device(value, index)
                 for index, value in enumerate(
-                    require_list(station.get("devices"), "station.devices")
+                    require_list(devices_payload.get("devices"), "diagnostic devices")
                 )
             ),
             key=lambda device: (device.model, device.instance),
@@ -474,6 +479,7 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
             else None
         ),
         weather_worker=weather_worker,
+        gui_task=parse_recurring_task(resources.get("gui_task"), "platform.resources.gui_task"),
     )
 
 
@@ -556,15 +562,15 @@ def print_summary(summary: EvidenceSummary) -> None:
         f"station_pass_max={optional_number(summary.station_loop_wall_max_us, 'us')} "
         f"station_late_max={optional_number(summary.station_loop_late_max_ms, 'ms')}"
     )
-    reserve = stack_reserve_percent(summary.weather_worker)
-    if reserve is None:
-        print("  weather_worker=unavailable")
-    else:
-        print(
-            f"  weather_worker=core {summary.weather_worker.observed_core}"
-            f"/{summary.weather_worker.affinity_core} priority={summary.weather_worker.priority} "
-            f"stack_min={summary.weather_worker.minimum_free_stack_bytes}B reserve={reserve:.1f}%"
-        )
+    for name, task in (("weather_worker", summary.weather_worker), ("gui_task", summary.gui_task)):
+        reserve = stack_reserve_percent(task)
+        if reserve is None:
+            print(f"  {name}=unavailable")
+        else:
+            print(
+                f"  {name}=core {task.observed_core}/{task.affinity_core} priority={task.priority} "
+                f"stack_min={task.minimum_free_stack_bytes}B reserve={reserve:.1f}%"
+            )
 
 
 def print_comparison(before: EvidenceSummary, after: EvidenceSummary) -> None:
@@ -658,6 +664,7 @@ def sample_record(summary: EvidenceSummary) -> JsonObject:
             "station_loop_wall_max_us": summary.station_loop_wall_max_us,
             "station_loop_late_max_ms": summary.station_loop_late_max_ms,
             "weather_worker": recurring_task_record(summary.weather_worker),
+            "gui_task": recurring_task_record(summary.gui_task),
         },
     }
 

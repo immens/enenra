@@ -1,17 +1,22 @@
 # Delivery plan
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Resume here
 
-Phase 7. The [shared firmware changes](docs/WORK_HISTORY.md#shared-firmware-code) are deployed
-and verified. No firmware update is pending. See [Status](STATUS.md) for the tested configuration.
+Phase 7. All 13 audit items were checked. The MQTT receipt was already fixed.
+The ordinary image passed the full gate and was restored after the touch and memory bench runs.
+Evidence is in [Work History](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
+and [Status](STATUS.md).
 
-1. Continue `FINAL-DISPLAY-UI-01` on the existing panel. Start with readability, swipes and the
-   carousel position indicator. These checks can proceed with the microSD slot empty.
-2. Record the remaining [panel checks](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification)
-   separately, including setup through the access point and recovery when storage is unavailable.
-3. When a working card is available, repeat the cold start under `SD-STARTUP-01`.
+## Audit follow-up
+
+Touch fault injection passed. The normal read canceled activation and recovered after SCL was
+released. Keep final assembly timing and watchdog evidence under `Q-NFR-006`.
+
+The connected heap sampler saw 65,999 free bytes, 36 above the 25% floor, while Web clients and
+MQTT overlapped a WeatherAPI TLS attempt. Use the same workload as one case in the sustained
+`TEST-020` run. `NFR-016` acceptance remains open pending connected workload and reserve evidence.
 
 ## Phase plan
 
@@ -31,10 +36,10 @@ and verified. No firmware update is pending. See [Status](STATUS.md) for the tes
 
 | ID | Priority | Status | Outcome |
 |---|---|---|---|
-| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Complete [TEST-026](docs/SRS.md#15-verification-and-acceptance) on the panel. Cover viewing at 1.5 m, touch, day/night modes, faults, overflow and motion. |
+| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Start with readability, swipes and carousel position with an empty card slot. Complete [TEST-026](docs/SRS.md#15-verification-and-acceptance) and the [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification). |
 | WEATHER-CONFORMANCE-01 | P1 weather | `target partial` | Obtain fresh Open-Meteo data on the station and demonstrate recovery after an outage without switching providers. [Prior target results](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance) |
 | SD-STARTUP-01 | Hardware | `waiting for card` | [Empty-slot cold start passed](docs/WORK_HISTORY.md#dec-219-simplification). Repeat with a healthy card. Check LCD and touch. Keep [media and power checks](docs/HARDWARE_POC.md) separate. |
-| Q-NFR-006 | Reliability | `limits open` | Evaluate delayed touch reads and a stalled station task while HTTP still responds. Use the results to set blocking and watchdog limits. [Review](docs/WORK_HISTORY.md#reliability-requirements) |
+| Q-NFR-006 | Reliability | `limits open` | Use the completed bench touch fault test. Exercise a stalled station task while HTTP still responds, then set final blocking and watchdog limits. [Review](docs/WORK_HISTORY.md#reliability-requirements) |
 | RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Verify the accepted DS3231-family contract under `Q-HW-014` and `TEST-027`. |
 | REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Resolve `Q-HW-005` and `Q-HW-008` and record the `TEST-004` electrical, timing and recovery evidence. |
 | FINAL-ASSEMBLY-72H-01 | Sustained operation | `duration under review` | Resolve `Q-NFR-011` using recovery times, publication gaps and resource trends. The legacy ID does not set the duration. Record the final assembly, workload and run under `TEST-020`. |

@@ -52,11 +52,10 @@ struct WebSnapshotStorage {
   network::NetworkDiagnosticsSnapshot latest_network{};
   network::NetworkDiagnosticsSnapshot request_network{};
   core::StationLoopDiagnosticsSnapshot latest_station_loop{};
-  core::StationLoopDiagnosticsSnapshot request_station_loop{};
   core::RecurringTaskDiagnosticsSnapshot latest_weather_worker{};
-  core::RecurringTaskDiagnosticsSnapshot request_weather_worker{};
   core::RecurringTaskDiagnosticsSnapshot latest_mqtt_worker{};
-  core::RecurringTaskDiagnosticsSnapshot request_mqtt_worker{};
+  core::RecurringTaskDiagnosticsSnapshot latest_gui_task{};
+  ConfigurationClientSnapshot request_configuration{};
 };
 
 extern WebSnapshotStorage web_snapshot_storage;
@@ -106,7 +105,6 @@ struct TargetState {
   const core::ConfigurationRegistry* configuration_registry{};
   core::SignificantEventRing* significant_events{};
   core::ConfigurationSnapshot latest_configuration{};
-  core::ConfigurationSnapshot request_configuration{};
   ConfigurationMutationMailbox configuration_mutation_mailbox{};
   ParsedConfigurationMutationRequest parsed_configuration_mutation{};
   ConfigurationMutationSubmissionSnapshot request_configuration_mutation{};
@@ -184,8 +182,6 @@ template <std::size_t Size>
                                          std::string_view status,
                                          std::uint32_t retry_after_seconds = 0U) noexcept;
 [[nodiscard]] bool response_chunk(void* context, std::string_view chunk) noexcept;
-[[nodiscard]] bool copy_configuration(TargetState& state, core::ConfigurationSnapshot& output,
-                                      bool& available) noexcept;
 
 [[nodiscard]] esp_err_t station_handler(httpd_req_t* request) noexcept;
 [[nodiscard]] esp_err_t diagnostics_overview_handler(httpd_req_t* request) noexcept;

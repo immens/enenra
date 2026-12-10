@@ -2,6 +2,128 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-10
+
+### Bounded panel input
+
+`TOUCH-BOUND-01` uses the pinned ESP-IDF 6.1.1 LCD I2C timeout field with the existing
+100 ms bench transfer bound. FT6336U uses at most two transfers per read. An invalid read resets
+LVGL input before it sees the release, which prevents a false click on the previous target.
+The ordinary build and SDL navigation smoke passed. The owner confirmed live readings and swipes
+out and back on the audit build. Injected bus-fault recovery and final timing decisions remain open.
+
+### Web chart refresh
+
+Inline-size containment stops uPlot's canvas width from setting the layout's minimum width.
+The detailed chart retains inspection by bucket start while that point survives the update.
+TypeScript, history fixtures and the bundled Chromium check passed. It covered a populated
+844→390 px rotation, a cold 320 px load, updated tooltip values and clearing a removed point.
+
+### Settings drafts across revisions
+
+An incoming revision refreshes changed accepted fields, preserves unrelated non-secret edits and
+clears secret drafts. TypeScript, the operation suite and the bundled Chromium fixture passed.
+At 320, 390 and 1280 px the fixture covered four form saves, an unrelated preferences draft across
+an MQTT save, a conflict changing the broker host, and rejected authorization. The fixture made
+no changes to the station.
+
+### Public configuration read path
+
+`WEB-CONFIG-READ-01` captures validated public values and configured markers under the
+configuration mutex, then serializes off-lock. Network candidate assembly uses the authoritative
+snapshot under that mutex. It uses the existing scoped candidate scratch and never copies a full
+credential-bearing snapshot into the HTTP reader. Configuration and time-zone responses now share
+the 1 KiB buffer used by history. All 38 host tests passed, including absence of credential bytes
+in the captured object and unchanged configured flags.
+
+### LVGL widget footprint
+
+`LVGL-WIDGETS-01` keeps the used widget types, layout engines and default theme. The pinned
+component's examples depend on unused widgets, so examples and demos are disabled in the target
+profile as well. The combined ordinary image is 1,798,080 bytes, down 62,160 (3.3%) from the prior
+verified image. The ELF contains button, chart, image and label, with calendar, keyboard, menu and
+table absent. The bundled carousel, device detail navigation and idle return passed SDL smoke.
+
+### Station, history and HTTP
+
+The station refreshes the model immediately on accepted measurements, source state transitions and
+driver input deadlines. Repeated idle model work is coalesced within the existing 100 ms scheduler
+cadence. Display trend geometry is reused when history revision and metric identity match. Its live
+tone can still change with the current reading. Status returns compact fault entries, and device
+detail remains in diagnostics. The bundled Chromium fixture checked the fault message and navigation.
+
+History readers copy one metric in batches of eight buckets. The lock is released before JSON
+writes. The suffix path gathers occupancy from stored counts, and the full path reuses capture
+occupancy. Host cases cover both paths and expiration between batches. The final ELF places
+24,872 bytes in Web snapshot storage, 27,230 bytes in the internal Web adapter including its
+11,838-byte scoped mutation body, and 5,104 bytes in display projection storage.
+
+The full gate passed all 14 stages, including normal and sanitized host tests, Clang-Tidy,
+reproducible Web assets and driver exclusion. The protected-storage and no-sensor images are
+1,807,488 and 1,710,256 bytes respectively.
+
+The station served the selected history series and the compact Status response after app-only
+flashing. A read-only LAN Chromium check at 390 px exercised Status, history, Settings, Expert
+fields and Diagnostics. The configuration and time-zone response bodies were byte-identical to
+the previous image. Their HTTP data chunk counts fell from 28 to 7 and from 41 to 11 respectively.
+The warmed station's Status response fell from 8,956 to about 5,600 bytes with no active faults.
+Conditional GETs returned 304 for unchanged configuration and history. After warm-up, all six
+accepted sensors were operational with recent samples and zero acquisition errors. SCD30 pressure
+input was active, history gained samples, SNTP was valid and MQTT advanced without publish errors.
+Mean serialized station-pass wall time fell from 2.87 ms to 1.61–1.64 ms in the sampled 30-second
+windows. Scheduled lateness peaked at 10 ms in each of these windows.
+
+### Runtime stack and heap
+
+The first on-device observation reported a lifetime GUI stack minimum of 1,160 of 6,144 bytes
+(18.9%) with the normal display, Web reads and MQTT connected. This is below the 25% task reserve in
+`NFR-009`. The GUI stack budget rose by 1,536 bytes to 7,680 for the repeat measurement.
+The full gate passed again with the same image sizes. The ordinary application-only update booted
+the expected ELF and preserved configuration revision 6 and accepted-inventory generation 1.
+
+The final bench reported 2,696 of 7,680 GUI stack bytes free (35.1%). Local Chromium read Status
+history and Diagnostics concurrently. During the 25-second window, the HTTP sampler observed
+85,955–101,031 of 256,715 internal heap bytes free (33.5–39.4%), and the largest free block was
+31,744 bytes. The earlier lifetime low-water sum of 42,344 bytes (16.5%) held throughout that
+window. ESP-IDF accumulates minima per region, which can occur at different times. Separate
+startup and workload-timed measurements are needed to attribute the low-water value. Weather
+was disabled, so concurrent weather TLS and sustained acceptance remain pending.
+
+### Touch fault and connected reserve follow-up
+
+A temporary target build drove the already open-drain system I2C clock low once. An independent
+timer bounded the hold. The normal FT6336U/LVGL read returned `ESP_ERR_INVALID_RESPONSE` in
+108 ms. One controlled press produced zero clicks on the failed read. After SCL was released,
+the next hardware read succeeded and a clean press/release produced one click.
+The ordinary touch code and the 100 ms transaction setting were unchanged for this test.
+
+Instrumentation distinguished startup from connected runtime. Before display setup the internal
+heap had 193,099 free bytes. It had 169,035 after display setup, 99,159 after Wi-Fi/Web bring-up
+and 101,059 after inventory. A later WeatherAPI TLS request while MQTT was connected dipped to
+57,319 sampled free bytes before returning HTTP 200. This is below the 25% reserve. A separate
+request reached HTTP 200 but hit the response deadline. A subsequent retry returned fresh data.
+
+The public configuration capture (2,600 bytes) and the station's inventory and driver-input
+diagnostic projections (4,576 bytes combined) moved to fixed external BSS. The Wi-Fi static RX
+pool and AMPDU window were reduced together to four frames. Free internal heap after inventory
+rose from 101,059 to 118,323 bytes. On the four-buffer build the 10 ms sampler saw a minimum of
+65,999 of 263,851 free bytes while WeatherAPI used TLS, two Chromium clients read Web pages,
+and MQTT stayed connected. That sample cleared the 25% floor by 36 bytes. The SDK's regional
+low-water aggregate was lower. Both Web clients completed their reads. The weather request
+reached HTTP 200 but timed out with an incomplete response. The next request, with MQTT still
+connected, completed 36,065 response bytes in about two seconds with a sampled minimum of
+77,287 free bytes. The run leaves a narrow sampled reserve and does not establish sustained or
+worst-case connected acceptance.
+
+The ordinary build is 1,795,344 bytes, 2,736 bytes smaller than the preceding ordinary build.
+The full 14-stage gate passed, including protected-storage and no-sensor profiles. The ordinary
+application was then flashed back and its running ELF identity matched the build. Public
+configuration matched byte for byte with WeatherAPI enabled at revision 8. Inventory generation 1
+retained all six matched devices. After warm-up they reported fresh readings and zero acquisition
+errors. SCD30 pressure input, SNTP, mDNS, repeated MQTT publication, fresh WeatherAPI data and the
+LAN Chromium smoke passed. The ordinary post-warm-up sample showed 107,855 free heap bytes and a 31,744-byte largest
+block, and the weather and GUI tasks retained 2,124 and 2,696 stack bytes respectively.
+
 ## 2026-12-09
 
 ### Shared firmware code

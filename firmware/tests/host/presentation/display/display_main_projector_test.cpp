@@ -459,4 +459,17 @@ TEST_CASE("display projects independent trend gaps and limited quality from comm
   CHECK_EQ(particles[0].points[particles[0].points.size() - 2U],
            enenra::presentation::DisplayTrendSeries::kGap);
   CHECK_EQ(particles[0].tone, DisplayTone::warning);
+
+  DisplayMainView reused{};
+  model.canonical_metrics[0].value = enenra::core::MetricValue::from_float(900.0F);
+  DisplayMainProjector::project(&model, model.created_at_ms, &history, reused, &view);
+  CHECK_EQ(reused.trend_series, view.trend_series);
+  CHECK_NE(reused.metric_lines, view.metric_lines);
+
+  // A different metric in the same card position must read its own historical samples.
+  model.canonical_metrics[0] = model.canonical_metrics[2];
+  DisplayMainView fresh{};
+  DisplayMainProjector::project(&model, model.created_at_ms, &history, fresh);
+  DisplayMainProjector::project(&model, model.created_at_ms, &history, reused, &view);
+  CHECK_EQ(reused, fresh);
 }

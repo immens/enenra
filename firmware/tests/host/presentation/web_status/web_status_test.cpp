@@ -168,13 +168,15 @@ TEST_CASE("diagnostics overview preserves independently available sections") {
 
 [[nodiscard]] history::TrendHistoryStatus direct_read(
     void* const context, const history::TrendHistorySnapshot& snapshot_value,
-    const std::size_t offset, history::TrendBucket& output) noexcept {
-  return static_cast<history::TrendHistoryService*>(context)->read_bucket(snapshot_value, offset,
-                                                                          output);
+    const std::size_t offset, const std::size_t metric_index,
+    const std::span<history::TrendMetricAggregate> output,
+    history::TrendMetricOccupancy* const occupancy) noexcept {
+  return static_cast<history::TrendHistoryService*>(context)->read_metric_batch(
+      snapshot_value, offset, output, metric_index, occupancy);
 }
 
 [[nodiscard]] web::TrendHistoryReader reader(history::TrendHistoryService& service) noexcept {
-  return {.context = &service, .snapshot = direct_snapshot, .read_bucket = direct_read};
+  return {.context = &service, .snapshot = direct_snapshot, .read_metric_batch = direct_read};
 }
 
 [[nodiscard]] bool direct_event_snapshot(void* const context,
@@ -493,7 +495,7 @@ TEST_CASE("station JSON exposes explicit startup state in one bounded stream") {
   CHECK_EQ(web::stream_station_json(nullptr, 1'000U, sink(capture)), web::WebStatusApiStatus::ok);
   CHECK_EQ(capture.body,
            "{\"state\":\"starting\",\"generation\":0,\"created_ms\":null,"
-           "\"age_ms\":null,\"attention\":null,\"summary\":null,\"devices\":[],\"metrics\":[]}");
+           "\"age_ms\":null,\"attention\":null,\"summary\":null,\"faults\":[],\"metrics\":[]}");
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
@@ -640,25 +642,31 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
                           "\"base_factory_version\":1,\"configuration_generation\":7,"
                           "\"modified\":true,\"excluded_factors\":[\"humidity_high\"]}") !=
         std::string::npos);
-  CHECK(capture.body.find("Test \\\"Lab\\\"") != std::string::npos);
-  CHECK(capture.body.find("\"acquisition_error_count\":7") != std::string::npos);
-  CHECK(capture.body.find("\"last_acquisition_error\":{\"status\":\"timeout\","
+  CHECK(capture.body.find("\"faults\":[{\"model\":\"Line\\nBreak\",\"state\":\"degraded\","
+                          "\"hardware_fault\":true}]") != std::string::npos);
+  CHECK(capture.body.find("\"acquisition_error_count\"") == std::string::npos);
+  Capture devices;
+  CHECK_EQ(web::stream_station_devices_json(model, 1'050U, sink(devices)),
+           web::WebStatusApiStatus::ok);
+  CHECK(devices.body.find("Test \\\"Lab\\\"") != std::string::npos);
+  CHECK(devices.body.find("\"acquisition_error_count\":7") != std::string::npos);
+  CHECK(devices.body.find("\"last_acquisition_error\":{\"status\":\"timeout\","
                           "\"context\":\"readiness\",\"io_operation\":\"none\","
                           "\"detail\":85,"
                           "\"occurred_ms\":925,\"age_ms\":125}") != std::string::npos);
-  CHECK(capture.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
+  CHECK(devices.body.find("\"device_status\":{\"supported\":true,\"available\":true,"
                           "\"checked_ms\":975,\"age_ms\":75,\"last_error\":{"
                           "\"status\":\"ok\",\"context\":\"device_status\","
                           "\"io_operation\":\"none\",\"detail\":0},"
                           "\"raw_status\":2097168,\"fault_mask\":2097152}") != std::string::npos);
-  CHECK(capture.body.find("\"device_status\":{\"supported\":false,\"available\":false,"
+  CHECK(devices.body.find("\"device_status\":{\"supported\":false,\"available\":false,"
                           "\"checked_ms\":null,\"age_ms\":null,\"last_error\":{"
                           "\"status\":\"unsupported\",\"context\":\"device_status\","
                           "\"io_operation\":\"none\",\"detail\":0},"
                           "\"raw_status\":0,\"fault_mask\":0}") != std::string::npos);
   CHECK(capture.body.find("Line\\nBreak") != std::string::npos);
   CHECK(capture.body.find("\"state\":\"degraded\"") != std::string::npos);
-  CHECK(capture.body.find("\"status\":\"nack\"") != std::string::npos);
+  CHECK(devices.body.find("\"status\":\"nack\"") != std::string::npos);
   CHECK(capture.body.find("\"id\":\"temperature\",\"value\":23.5,\"unit\":\"degC\"") !=
         std::string::npos);
   CHECK(capture.body.find("\"age_ms\":100") != std::string::npos);
@@ -952,6 +960,8 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
           },
       .task_execution = {.affinity_core = 0, .observed_core = 0U, .priority = 4U},
   };
+  snapshot.gui_task = snapshot.weather_worker;
+  snapshot.gui_task.task_execution = {.affinity_core = 1, .observed_core = 1U, .priority = 4U};
   snapshot.features = {
       .sensor_driver_capacity = 5U,
       .sensor_station = true,
@@ -985,6 +995,7 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   CHECK(capture.body.find("\"station_task_stack\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find("\"minimum_free_bytes\":4096") != std::string::npos);
   CHECK(capture.body.find("\"weather_worker\":{\"available\":true") != std::string::npos);
+  CHECK(capture.body.find("\"gui_task\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find(
             "\"task_execution\":{\"affinity_core\":0,\"observed_core\":0,\"priority\":4}") !=
         std::string::npos);
@@ -1011,6 +1022,7 @@ TEST_CASE(
         std::string::npos);
   CHECK(capture.body.find("\"station_loop\":{\"available\":false}") != std::string::npos);
   CHECK(capture.body.find("\"weather_worker\":{\"available\":false}") != std::string::npos);
+  CHECK(capture.body.find("\"gui_task\":{\"available\":false}") != std::string::npos);
   CHECK(capture.body.find("\"task_execution\":") == std::string::npos);
 }
 
@@ -1072,8 +1084,17 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   core::ConfigurationRegistry registry;
   CHECK(register_complete_configuration(registry));
   const core::ConfigurationSnapshot configuration = configured_snapshot(registry);
+  web::ConfigurationClientSnapshot public_configuration;
+  CHECK_EQ(public_configuration.capture(registry, configuration),
+           web::WebConfigurationApiStatus::ok);
+  const std::string_view public_bytes{reinterpret_cast<const char*>(&public_configuration),
+                                      sizeof(public_configuration)};
+  for (const std::string_view secret : {"weatherapi-fixture-secret", "yandex-fixture-secret",
+                                        "broker-not-returned", "not-returned"}) {
+    CHECK(public_bytes.find(secret) == std::string_view::npos);
+  }
   Capture capture;
-  CHECK_EQ(web::stream_configuration_json(registry, &configuration, sink(capture)),
+  CHECK_EQ(web::stream_configuration_json(registry, &public_configuration, sink(capture)),
            web::WebConfigurationApiStatus::ok);
   CHECK(capture.body.find("\"state\":\"ready\",\"revision\":7") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"indicator.brightness_level\"") != std::string::npos);
@@ -1121,9 +1142,11 @@ TEST_CASE("configuration JSON reports an empty secret only as unconfigured") {
   CHECK(register_complete_configuration(registry));
   core::ConfigurationSnapshot defaults{};
   CHECK_EQ(registry.defaults(defaults), core::ConfigurationValidationStatus::ok);
+  web::ConfigurationClientSnapshot public_configuration;
+  CHECK_EQ(public_configuration.capture(registry, defaults), web::WebConfigurationApiStatus::ok);
 
   Capture capture;
-  CHECK_EQ(web::stream_configuration_json(registry, &defaults, sink(capture)),
+  CHECK_EQ(web::stream_configuration_json(registry, &public_configuration, sink(capture)),
            web::WebConfigurationApiStatus::ok);
   CHECK(capture.body.find("\"key\":\"network.station.passphrase\"") != std::string::npos);
   CHECK(capture.body.find("\"active\":null,\"default\":null,\"configured\":false") !=
@@ -1136,15 +1159,20 @@ TEST_CASE("configuration JSON rejects malformed snapshots and bounded sink failu
   core::ConfigurationSnapshot malformed{};
   CHECK(malformed.append(registry.descriptors().front().id, registry.descriptors().front().type,
                          registry.descriptors().front().default_value));
+  web::ConfigurationClientSnapshot public_configuration;
+  CHECK_EQ(public_configuration.capture(registry, malformed),
+           web::WebConfigurationApiStatus::invalid_snapshot);
   Capture invalid;
-  CHECK_EQ(web::stream_configuration_json(registry, &malformed, sink(invalid)),
+  CHECK_EQ(web::stream_configuration_json(registry, &public_configuration, sink(invalid)),
            web::WebConfigurationApiStatus::invalid_snapshot);
   CHECK(invalid.body.empty());
 
   const core::ConfigurationSnapshot configuration = configured_snapshot(registry);
+  CHECK_EQ(public_configuration.capture(registry, configuration),
+           web::WebConfigurationApiStatus::ok);
   Capture rejecting;
   rejecting.accepted_chunks = 0U;
-  CHECK_EQ(web::stream_configuration_json(registry, &configuration, sink(rejecting)),
+  CHECK_EQ(web::stream_configuration_json(registry, &public_configuration, sink(rejecting)),
            web::WebConfigurationApiStatus::write_failed);
 }
 
@@ -1707,6 +1735,8 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
     std::size_t reads{};
   } expiring;
   CHECK_EQ(expiring.service.ingest(history_model(0U)), history::TrendHistoryStatus::ok);
+  CHECK_EQ(expiring.service.ingest(history_model(8U * history::kTrendBucketDurationMs)),
+           history::TrendHistoryStatus::ok);
 
   const auto expiring_snapshot = [](void* const context,
                                     history::TrendHistorySnapshot& output) noexcept {
@@ -1715,16 +1745,18 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
   };
   const auto expiring_read = [](void* const context,
                                 const history::TrendHistorySnapshot& snapshot_value,
-                                const std::size_t offset, history::TrendBucket& output) noexcept {
+                                const std::size_t offset, const std::size_t metric_index,
+                                const std::span<history::TrendMetricAggregate> output,
+                                history::TrendMetricOccupancy* const occupancy) noexcept {
     auto& state = *static_cast<ExpiringReader*>(context);
     ++state.reads;
-    if (state.reads == 1U) {
-      return history::TrendHistoryStatus::snapshot_expired;
+    if (state.reads == 2U) {
+      state.service.reset();
     }
-    return state.service.read_bucket(snapshot_value, offset, output);
+    return state.service.read_metric_batch(snapshot_value, offset, output, metric_index, occupancy);
   };
   const web::TrendHistoryReader reader{
-      .context = &expiring, .snapshot = expiring_snapshot, .read_bucket = expiring_read};
+      .context = &expiring, .snapshot = expiring_snapshot, .read_metric_batch = expiring_read};
   Capture catalogue;
   CHECK_EQ(web::stream_history_json(reader, nullptr, sink(catalogue), {}),
            web::WebStatusApiStatus::ok);
@@ -1732,6 +1764,7 @@ TEST_CASE("history serializer propagates snapshot expiry and bounded sink failur
   Capture capture;
   CHECK_EQ(web::stream_history_json(reader, nullptr, sink(capture), {.metric_index = 4U}),
            web::WebStatusApiStatus::history_snapshot_expired);
+  CHECK_EQ(expiring.reads, 2U);
 
   Capture rejecting;
   rejecting.accepted_chunks = 0U;

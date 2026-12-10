@@ -464,12 +464,16 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_authorization_failure(request, authorization);
   }
 
-  bool configuration_available = false;
-  if (!copy_configuration(state, state.request_configuration, configuration_available) ||
-      !configuration_available ||
-      compose_network_configuration_candidate(change, parsed, state.request_configuration,
-                                              state.merged_network_configuration) !=
-          network::NetworkConfigurationStatus::ok) {
+  if (!take(state.configuration_mutex, kRequestLockWaitTicks)) {
+    return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
+  }
+  const bool candidate_ready =
+      state.has_configuration &&
+      compose_network_configuration_candidate(change, parsed, state.latest_configuration,
+                                              state.merged_network_configuration) ==
+          network::NetworkConfigurationStatus::ok;
+  give(state.configuration_mutex);
+  if (!candidate_ready) {
     return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
   }
 

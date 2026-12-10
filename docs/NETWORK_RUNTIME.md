@@ -22,6 +22,9 @@ event loop/netifs/Wi-Fi driver, and exposes their events through an eight-entry 
 Each `service()` call handles up to eight queued events. A saturating counter in the runtime
 snapshot records overflow. The adapter never allocates a second queue or blocks sensor work.
 
+The fixed Wi-Fi RX pool has four internal DMA buffers, matching the four-frame AMPDU receive window.
+The maintained SDK defaults still govern dynamic RX and TX buffering.
+
 While captive access is active, the private adapter also owns one non-blocking UDP socket and one
 528-byte fixed packet buffer. Each network service pass processes a bounded number of DNS datagrams on
 the existing station/main task. It creates no task, semaphore, timer, forwarding path, or project-owned

@@ -140,6 +140,8 @@ class SoakEvidenceTest(unittest.TestCase):
     def test_capture_does_not_retain_target_url(self) -> None:
         payloads = fixture_bundle()["payloads"]
         assert isinstance(payloads, dict)
+        payloads["overview"] = {"devices": payloads["station"].pop("devices")}
+        payloads["station"]["faults"] = []
 
         def fetcher(url: str, timeout_seconds: float) -> dict[str, object]:
             self.assertEqual(timeout_seconds, 5.0)
@@ -151,6 +153,7 @@ class SoakEvidenceTest(unittest.TestCase):
         bundle = SOAK.capture_bundle("http://private-device.local", 5.0, fetcher)
         self.assertNotIn("private-device.local", json.dumps(bundle))
         self.assertEqual(set(bundle["payloads"]), set(SOAK.ENDPOINTS))
+        self.assertEqual(SOAK.summarize(bundle).devices[0].model, "SGP30")
 
     def test_fetch_maps_incomplete_chunked_body_to_bounded_evidence_error(self) -> None:
         class Headers:

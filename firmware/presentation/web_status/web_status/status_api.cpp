@@ -1,5 +1,6 @@
 #include "enenra/web/status_api.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <limits>
@@ -181,6 +182,30 @@ using JsonWriter = json::Writer;
   return writer.append("]");
 }
 
+[[nodiscard]] bool append_faults(JsonWriter& writer,
+                                 const core::StationSnapshot& snapshot) noexcept {
+  if (!writer.append("[")) {
+    return false;
+  }
+  bool first = true;
+  for (const auto& device : snapshot.devices.values()) {
+    const auto state = device.health.state;
+    const bool hardware_fault = device.health.device_status.fault_mask != 0U;
+    if (!hardware_fault && state != core::DriverState::failed &&
+        state != core::DriverState::unavailable && state != core::DriverState::degraded) {
+      continue;
+    }
+    if (!(first || writer.append(",")) || !writer.append("{\"model\":") ||
+        !writer.quoted(device.identity.model) || !writer.append(",\"state\":") ||
+        !writer.quoted(core::to_string(state)) || !writer.append(",\"hardware_fault\":") ||
+        !writer.append(hardware_fault ? "true}" : "false}")) {
+      return false;
+    }
+    first = false;
+  }
+  return writer.append("]");
+}
+
 [[nodiscard]] bool append_summary_choice(JsonWriter& writer,
                                          const presentation::SummaryMetricChoice& choice) noexcept {
   return writer.append("{\"metric\":") &&
@@ -280,21 +305,6 @@ using JsonWriter = json::Writer;
   return true;
 }
 
-[[nodiscard]] WebStatusApiStatus read_history_bucket(const TrendHistoryReader& reader,
-                                                     const history::TrendHistorySnapshot& snapshot,
-                                                     const std::size_t bucket_index,
-                                                     history::TrendBucket& bucket) noexcept {
-  const history::TrendHistoryStatus status =
-      reader.read_bucket(reader.context, snapshot, bucket_index, bucket);
-  if (status == history::TrendHistoryStatus::snapshot_expired) {
-    return WebStatusApiStatus::history_snapshot_expired;
-  }
-  if (status != history::TrendHistoryStatus::ok) {
-    return WebStatusApiStatus::history_unavailable;
-  }
-  return WebStatusApiStatus::ok;
-}
-
 struct HistoryQueryParseState {
   bool has_metric{false};
   bool has_bucket_limit{false};
@@ -351,7 +361,7 @@ struct HistoryQueryParseState {
 
 [[nodiscard]] bool valid_history_request(const TrendHistoryReader& reader,
                                          const HistoryRequest& request) noexcept {
-  return reader.snapshot != nullptr && reader.read_bucket != nullptr &&
+  return reader.snapshot != nullptr && reader.read_metric_batch != nullptr &&
          request.metric_index <= kHistoryCatalogueMetricIndex &&
          (request.includes_series() || request.maximum_bucket_count == 0U) &&
          request.maximum_bucket_count <= history::kTrendBucketCapacity;
@@ -395,25 +405,29 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
 [[nodiscard]] WebStatusApiStatus stream_history_buckets(
     JsonWriter& writer, const TrendHistoryReader& reader,
     const history::TrendHistorySnapshot& snapshot, const HistoryRequest& request,
-    std::array<bool, history::kTrendMetricCount>& has_samples) noexcept {
-  for (std::size_t bucket_index = 0U; bucket_index < snapshot.bucket_count; ++bucket_index) {
-    history::TrendBucket bucket{};
-    const WebStatusApiStatus status = read_history_bucket(reader, snapshot, bucket_index, bucket);
-    if (status != WebStatusApiStatus::ok) {
-      return status;
+    history::TrendMetricOccupancy& has_samples) noexcept {
+  std::array<history::TrendMetricAggregate, 8> buffer{};
+  auto* occupancy = request.maximum_bucket_count != 0U ? &has_samples : nullptr;
+  for (std::size_t offset = 0U; offset < snapshot.bucket_count;) {
+    const auto batch =
+        std::span{buffer}.first(std::min(buffer.size(), snapshot.bucket_count - offset));
+    const auto status = reader.read_metric_batch(reader.context, snapshot, offset,
+                                                 request.metric_index, batch, occupancy);
+    if (status != history::TrendHistoryStatus::ok) {
+      return status == history::TrendHistoryStatus::snapshot_expired
+                 ? WebStatusApiStatus::history_snapshot_expired
+                 : WebStatusApiStatus::history_unavailable;
     }
-    if (request.maximum_bucket_count != 0U) {
-      for (std::size_t metric_index = 0U; metric_index < bucket.metrics.size(); ++metric_index) {
-        has_samples[metric_index] =
-            has_samples[metric_index] || bucket.metrics[metric_index].has_samples;
+    for (const auto& metric : batch) {
+      const auto start = (snapshot.oldest_bucket_number + offset) * snapshot.bucket_duration_ms;
+      const auto end = core::monotonic_deadline_after(start, snapshot.bucket_duration_ms);
+      if (!((offset == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
+            writer.unsigned_value(start) && writer.append(",\"end_ms\":") &&
+            writer.unsigned_value(end) && writer.append(",\"value\":") &&
+            append_history_metric(writer, metric) && writer.append("}"))) {
+        return WebStatusApiStatus::write_failed;
       }
-    }
-    if (!((bucket_index == 0U || writer.append(",")) && writer.append("{\"start_ms\":") &&
-          writer.unsigned_value(bucket.start_ms) && writer.append(",\"end_ms\":") &&
-          writer.unsigned_value(bucket.end_ms) && writer.append(",\"value\":") &&
-          append_history_metric(writer, bucket.metrics[request.metric_index]) &&
-          writer.append("}"))) {
-      return WebStatusApiStatus::write_failed;
+      ++offset;
     }
   }
   return WebStatusApiStatus::ok;
@@ -500,7 +514,7 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
   if (snapshot == nullptr) {
     return writer.append(
                "{\"state\":\"starting\",\"generation\":0,\"created_ms\":null,"
-               "\"age_ms\":null,\"attention\":null,\"summary\":null,\"devices\":[],\"metrics\":[]"
+               "\"age_ms\":null,\"attention\":null,\"summary\":null,\"faults\":[],\"metrics\":[]"
                "}") &&
                    writer.finish()
                ? WebStatusApiStatus::ok
@@ -530,7 +544,7 @@ WebStatusApiStatus stream_station_json(const core::StationSnapshot* const snapsh
                  writer.append(",\"action_text\":") &&
                  writer.quoted(core::action_text(snapshot->attention.primary_action)) &&
                  writer.append("},\"summary\":") && append_summary(writer, *snapshot) &&
-                 writer.append(",\"devices\":") && append_devices(writer, *snapshot, now_ms) &&
+                 writer.append(",\"faults\":") && append_faults(writer, *snapshot) &&
                  writer.append(",\"metrics\":[");
   for (std::size_t index = 0U; encoded && index < snapshot->canonical_metrics.size(); ++index) {
     encoded =

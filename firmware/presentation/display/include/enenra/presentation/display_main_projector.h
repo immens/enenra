@@ -12,8 +12,8 @@ namespace enenra::presentation {
 class DisplayMainProjector final {
  public:
   static void project(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
-                      const history::TrendHistoryService* history,
-                      DisplayMainView& output) noexcept;
+                      const history::TrendHistoryService* history, DisplayMainView& output,
+                      const DisplayMainView* same_history_view = nullptr) noexcept;
 };
 
 }  // namespace enenra::presentation

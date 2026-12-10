@@ -534,8 +534,32 @@ WebEntityTag configuration_entity_tag(const std::uint64_t generation) noexcept {
   return result;
 }
 
+WebConfigurationApiStatus ConfigurationClientSnapshot::capture(
+    const core::ConfigurationRegistry& registry,
+    const core::ConfigurationSnapshot& active) noexcept {
+  registry_ = nullptr;
+  values_.clear();
+  if (registry.validate(active) != core::ConfigurationValidationStatus::ok) {
+    return WebConfigurationApiStatus::invalid_snapshot;
+  }
+  // The client reader checks presence only for a secret setting.
+  constexpr std::array<std::uint8_t, 1> configured{1U};
+  for (const auto& descriptor : registry.descriptors()) {
+    const auto current = core::read_configuration_for_client(registry, active, descriptor.id);
+    const auto value = current.status == core::ConfigurationClientReadStatus::secret_configured
+                           ? std::span<const std::uint8_t>{configured}
+                           : current.value;
+    if (!values_.append(descriptor.id, descriptor.type, value)) {
+      return WebConfigurationApiStatus::invalid_snapshot;
+    }
+  }
+  values_.generation = active.generation;
+  registry_ = &registry;
+  return WebConfigurationApiStatus::ok;
+}
+
 WebConfigurationApiStatus stream_configuration_json(
-    const core::ConfigurationRegistry& registry, const core::ConfigurationSnapshot* const snapshot,
+    const core::ConfigurationRegistry& registry, const ConfigurationClientSnapshot* const snapshot,
     const JsonChunkSink sink) noexcept {
   if (sink.write == nullptr) {
     return WebConfigurationApiStatus::invalid_argument;
@@ -547,15 +571,15 @@ WebConfigurationApiStatus stream_configuration_json(
                ? WebConfigurationApiStatus::ok
                : WebConfigurationApiStatus::write_failed;
   }
-  if (registry.validate(*snapshot) != core::ConfigurationValidationStatus::ok) {
+  if (snapshot->registry_ != &registry) {
     return WebConfigurationApiStatus::invalid_snapshot;
   }
   bool encoded = writer.append("{\"state\":\"ready\",\"revision\":") &&
-                 writer.unsigned_value(snapshot->generation) && writer.append(",\"settings\":[");
+                 writer.unsigned_value(snapshot->generation()) && writer.append(",\"settings\":[");
   const std::span<const core::SettingDescriptor> descriptors = registry.descriptors();
   for (std::size_t index = 0U; encoded && index < descriptors.size(); ++index) {
     encoded = (index == 0U || writer.append(",")) &&
-              append_setting(writer, registry, *snapshot, descriptors[index]);
+              append_setting(writer, registry, snapshot->values_, descriptors[index]);
   }
   encoded = encoded && writer.append("]}") && writer.finish();
   return encoded ? WebConfigurationApiStatus::ok : WebConfigurationApiStatus::write_failed;

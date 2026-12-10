@@ -1,5 +1,5 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
 import { attentionActionLabel, attentionFactorLabel } from './presentation';
@@ -157,13 +157,14 @@ export function EvaluatorProfileSettingsForm({
   const { busy, submit: submitConfiguration, message, failure, clearResult, setMessage } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
-  useEffect(() => {
+  const activeProfileJson = useMemo(() => JSON.stringify(active), [active]);
+  useLayoutEffect(() => {
     setDraft(active === undefined ? undefined : cloneProfile(active));
-    setOwnerPassword('');
-  }, [configuration.revision]);
+  }, [activeProfileJson]);
+  useLayoutEffect(() => setOwnerPassword(''), [configuration.revision]);
 
   const dirty = useMemo(() => active !== undefined && draft !== undefined &&
-    JSON.stringify(active) !== JSON.stringify(draft), [active, draft]);
+    activeProfileJson !== JSON.stringify(draft), [activeProfileJson, draft]);
   const valid = draft !== undefined && validProfile(draft);
   const disabled = busy || authority === 'failed_closed' || authority === 'starting';
 

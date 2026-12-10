@@ -177,13 +177,15 @@ void publish_network_diagnostics(const network::NetworkDiagnosticsSnapshot& snap
 void publish_runtime_task_diagnostics(
     const core::StationLoopDiagnosticsSnapshot& station_loop,
     const core::RecurringTaskDiagnosticsSnapshot& weather_worker,
-    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker) noexcept {
+    const core::RecurringTaskDiagnosticsSnapshot& mqtt_worker,
+    const core::RecurringTaskDiagnosticsSnapshot& gui_task) noexcept {
   if (!take(target_state.system_health_mutex, kStationLockWaitTicks)) {
     return;
   }
   target_state.snapshots->latest_station_loop = station_loop;
   target_state.snapshots->latest_weather_worker = weather_worker;
   target_state.snapshots->latest_mqtt_worker = mqtt_worker;
+  target_state.snapshots->latest_gui_task = gui_task;
   give(target_state.system_health_mutex);
 }
 

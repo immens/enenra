@@ -18,6 +18,7 @@
 #include "esp_lcd_touch.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "lvgl.h"
 
 namespace enenra::station {
@@ -25,11 +26,13 @@ namespace enenra::station {
 /// Owns module-specific controller I/O while presentation owns the platform-neutral LVGL tree.
 class Waveshare29318Display final {
  public:
-  [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus) noexcept;
+  [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
+                                int touch_timeout_ms) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                const history::TrendHistoryService* history) noexcept;
   /// Station-task-only request check; the GUI requests low-rate snapshots only while visible.
   [[nodiscard]] bool diagnostics_due(core::MonotonicTimeMs now_ms) const noexcept;
+  [[nodiscard]] core::RecurringTaskDiagnosticsSnapshot task_diagnostics() const noexcept;
   void publish_diagnostics(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                            const presentation::DisplayDiagnosticsSources& sources) noexcept;
   /// Station-task-only path for NET-007. Credentials never enter the diagnostic queue.
@@ -41,7 +44,8 @@ class Waveshare29318Display final {
 
  private:
   [[nodiscard]] bool initialize_lcd() noexcept;
-  [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus) noexcept;
+  [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus,
+                                      int timeout_ms) noexcept;
   [[nodiscard]] bool initialize_lvgl(bool touch_ready) noexcept;
   static void handle_touch_interrupt(esp_lcd_touch_handle_t touch) noexcept;
   static void read_touch(lv_indev_t* input, lv_indev_data_t* data) noexcept;
@@ -63,6 +67,7 @@ class Waveshare29318Display final {
   presentation::DisplayBootstrapView bootstrap_outgoing_{};
   presentation::DisplayBootstrapView bootstrap_incoming_{};
   std::atomic_bool diagnostics_requested_;
+  std::atomic<TaskHandle_t> gui_task_;
   std::atomic_bool storage_retry_requested_;
   std::atomic<presentation::WifiSetupAction> wifi_setup_action_;
   std::atomic<presentation::WifiSetupResult> wifi_setup_result_;

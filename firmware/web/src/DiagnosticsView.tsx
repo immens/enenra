@@ -287,7 +287,8 @@ export function DiagnosticsView({
     ...([
       ['Weather task stack', platform.resources.weather_worker],
       ['MQTT owner task stack', platform.resources.mqtt_worker],
-    ] as const).flatMap(([name, worker]) => worker.available && worker.task_stack
+      ['Display task stack', platform.resources.gui_task],
+    ] as const).flatMap(([name, worker]) => worker?.available && worker.task_stack
       ? [{
         name,
         status: worker.task_stack.headroom_status,

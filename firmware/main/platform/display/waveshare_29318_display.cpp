@@ -45,7 +45,8 @@ constexpr std::uint16_t kHeight = 480;
 constexpr std::uint16_t kDrawBufferRows = 20;
 constexpr int kLcdSpiMode = 3;
 constexpr std::uint32_t kPixelClockHz = 40'000'000;
-constexpr std::uint32_t kGuiTaskStackBytes = 6'144;
+constexpr std::uint32_t kGuiTaskStackBytes = 7'680;
+constexpr std::int8_t kGuiTaskCore = 1;
 constexpr std::uint32_t kViewPollMs = 100;
 constexpr core::MonotonicTimeMs kMinimumProjectionIntervalMs = 250U;
 constexpr std::size_t kDrawBufferPixels = kWidth * kDrawBufferRows;
@@ -87,6 +88,7 @@ struct DisplayProjectionStorage {
   presentation::DisplayMainView outgoing{};
   presentation::DisplayMainView incoming{};
   presentation::DisplayMainView last_published{};
+  std::uint64_t history_revision{};
   bool has_last_published{};
 };
 
@@ -170,7 +172,8 @@ esp_err_t prepare_card_for_shared_spi() noexcept {
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_bus) noexcept {
+bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_bus,
+                                       const int touch_timeout_ms) noexcept {
   const std::size_t internal_before =
       heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const std::size_t psram_before = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -197,7 +200,7 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
   }
 
   const bool lcd_ready = initialize_lcd();
-  const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus);
+  const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus, touch_timeout_ms);
   const bool lvgl_ready = lcd_ready && initialize_lvgl(touch_ready);
   if (!lvgl_ready) {
     bootstrap_queue_ = nullptr;
@@ -227,8 +230,14 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
   }
   projection_scheduled_ = snapshot != nullptr;
   next_projection_ms_ = core::monotonic_deadline_after(now_ms, kMinimumProjectionIntervalMs);
-  presentation::DisplayMainProjector::project(snapshot, now_ms, history,
-                                              g_display_projection_storage.outgoing);
+  auto& storage = g_display_projection_storage;
+  const auto revision = history != nullptr ? history->revision() : 0U;
+  const auto* previous = storage.has_last_published && revision == storage.history_revision
+                             ? &storage.last_published
+                             : nullptr;
+  presentation::DisplayMainProjector::project(snapshot, now_ms, history, storage.outgoing,
+                                              previous);
+  storage.history_revision = revision;
   if (g_display_projection_storage.has_last_published &&
       g_display_projection_storage.outgoing == g_display_projection_storage.last_published) {
     return;
@@ -243,6 +252,24 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
 bool Waveshare29318Display::diagnostics_due(const core::MonotonicTimeMs now_ms) const noexcept {
   return diagnostics_queue_ != nullptr && diagnostics_requested_.load(std::memory_order_relaxed) &&
          now_ms >= next_diagnostics_ms_;
+}
+
+core::RecurringTaskDiagnosticsSnapshot Waveshare29318Display::task_diagnostics() const noexcept {
+  const TaskHandle_t task = gui_task_.load(std::memory_order_relaxed);
+  if (task == nullptr) {
+    return {};
+  }
+  const auto free_bytes = static_cast<std::uint32_t>(uxTaskGetStackHighWaterMark(task));
+  return {
+      .available = true,
+      .task_stack = {.total_bytes = kGuiTaskStackBytes,
+                     .minimum_free_bytes = free_bytes,
+                     .peak_used_percent_hundredths =
+                         core::used_percent_hundredths(kGuiTaskStackBytes, free_bytes)},
+      .task_execution = {.affinity_core = kGuiTaskCore,
+                         .observed_core = static_cast<std::uint8_t>(kGuiTaskCore),
+                         .priority = static_cast<std::uint8_t>(uxTaskPriorityGet(task))},
+  };
 }
 
 bool Waveshare29318Display::take_storage_retry() noexcept {
@@ -377,8 +404,8 @@ bool Waveshare29318Display::initialize_lcd() noexcept {
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool Waveshare29318Display::initialize_touch(
-    const i2c_master_bus_handle_t system_i2c_bus) noexcept {
+bool Waveshare29318Display::initialize_touch(const i2c_master_bus_handle_t system_i2c_bus,
+                                             const int timeout_ms) noexcept {
   if (system_i2c_bus == nullptr) {
     ESP_LOGE(kLogTag, "event=display.touch_bus_unavailable");
     return false;
@@ -390,6 +417,7 @@ bool Waveshare29318Display::initialize_touch(
   io_config.control_phase_bytes = 1;
   io_config.lcd_cmd_bits = 8;
   io_config.flags.disable_control_phase = 1;
+  io_config.transaction_timeout_ms = timeout_ms;
   esp_err_t status = esp_lcd_new_panel_io_i2c(system_i2c_bus, &io_config, &touch_io_);
   if (status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=display.touch_io_failed address=0x38 status=%s",
@@ -421,7 +449,7 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   lvgl_port_cfg_t port_config = ESP_LVGL_PORT_INIT_CONFIG();
   port_config.task_priority = 4;
   port_config.task_stack = kGuiTaskStackBytes;
-  port_config.task_affinity = 1;
+  port_config.task_affinity = kGuiTaskCore;
   port_config.task_max_sleep_ms = 500;
   port_config.timer_period_ms = 5;
   const esp_err_t port_status = lvgl_port_init(&port_config);
@@ -509,7 +537,7 @@ void Waveshare29318Display::read_touch(lv_indev_t* const input,
   }
   data->point.x = self->last_touch_x_;
   data->point.y = self->last_touch_y_;
-  data->state = self->touch_pressed_ ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+  data->state = LV_INDEV_STATE_RELEASED;
 
   esp_err_t status = esp_lcd_touch_read_data(self->touch_);
   std::array<esp_lcd_touch_point_data_t, 1> points{};
@@ -519,6 +547,9 @@ void Waveshare29318Display::read_touch(lv_indev_t* const input,
                                     static_cast<std::uint8_t>(points.size()));
   }
   if (status != ESP_OK) {
+    self->touch_pressed_ = false;
+    // Cancel the gesture so a failed read cannot activate the pressed control.
+    lv_indev_reset(input, nullptr);
     ++self->touch_error_count_;
     ESP_LOGW(kLogTag, "event=display.touch_read_failed status=%s error_count=%" PRIu32,
              esp_err_to_name(status), self->touch_error_count_);
@@ -526,13 +557,12 @@ void Waveshare29318Display::read_touch(lv_indev_t* const input,
   }
   if (point_count == 0U) {
     self->touch_pressed_ = false;
-    data->state = LV_INDEV_STATE_RELEASED;
     return;
   }
   if (points[0].x >= kWidth || points[0].y >= kHeight) {
     ++self->touch_error_count_;
     self->touch_pressed_ = false;
-    data->state = LV_INDEV_STATE_RELEASED;
+    lv_indev_reset(input, nullptr);
     ESP_LOGW(kLogTag,
              "event=display.touch_coordinate_rejected screen_x=%u screen_y=%u error_count=%" PRIu32,
              static_cast<unsigned>(points[0].x), static_cast<unsigned>(points[0].y),
@@ -559,6 +589,9 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
                          : static_cast<Waveshare29318Display*>(lv_timer_get_user_data(timer));
   if (self == nullptr || self->update_queue_ == nullptr) {
     return;
+  }
+  if (self->gui_task_.load(std::memory_order_relaxed) == nullptr) {
+    self->gui_task_.store(xTaskGetCurrentTaskHandle(), std::memory_order_relaxed);
   }
   if (xQueueReceive(self->update_queue_, &g_display_projection_storage.incoming, 0U) == pdTRUE) {
     self->ui_.update(g_display_projection_storage.incoming);

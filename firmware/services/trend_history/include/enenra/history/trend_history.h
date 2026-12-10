@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "enenra/core/station_model.h"
 
@@ -91,6 +92,8 @@ struct TrendBucket {
   std::array<TrendMetricAggregate, kTrendMetricCount> metrics{};
 };
 
+using TrendMetricOccupancy = std::array<bool, kTrendMetricCount>;
+
 /// Revision-bound range descriptor for subsequent read_bucket() calls.
 ///
 /// It owns the captured active bucket but no completed ring data. Completed buckets remain readable
@@ -104,7 +107,7 @@ struct TrendHistorySnapshot {
   std::size_t bucket_count{};
   core::MonotonicTimeMs bucket_duration_ms{kTrendBucketDurationMs};
   TrendBucket active_bucket{};
-  std::array<bool, kTrendMetricCount> has_samples{};
+  TrendMetricOccupancy has_samples{};
   bool has_active_bucket{};
 };
 
@@ -162,9 +165,16 @@ class TrendHistoryService final {
   void reset() noexcept;
 
   [[nodiscard]] TrendHistorySnapshot snapshot() const noexcept;
+  [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
   [[nodiscard]] TrendHistoryStatus read_bucket(const TrendHistorySnapshot& snapshot,
                                                std::size_t offset,
                                                TrendBucket& output) const noexcept;
+  /// Reads one metric over the caller's bounded span. Optionally accumulate occupancy for all
+  /// metrics.
+  [[nodiscard]] TrendHistoryStatus read_metric_batch(
+      const TrendHistorySnapshot& snapshot, std::size_t offset,
+      std::span<TrendMetricAggregate> output, std::size_t metric_index,
+      TrendMetricOccupancy* occupancy) const noexcept;
 
  private:
   static constexpr std::uint16_t kSourceChangedFlag = 0x8000U;
@@ -180,6 +190,11 @@ class TrendHistoryService final {
   [[nodiscard]] ObservationKey* observation_entry(std::size_t metric_index,
                                                   std::uint64_t source) noexcept;
   [[nodiscard]] std::size_t physical_index(std::size_t logical_offset) const noexcept;
+  [[nodiscard]] TrendHistoryStatus check_range(const TrendHistorySnapshot& snapshot,
+                                               std::size_t offset,
+                                               std::size_t count) const noexcept;
+  [[nodiscard]] static TrendMetricAggregate unpack_metric(const StoredBucket& stored,
+                                                          std::size_t index) noexcept;
   static void copy_stored_bucket(std::uint64_t number, const StoredBucket& stored,
                                  TrendBucket& output) noexcept;
   void begin_at(std::uint64_t bucket_number) noexcept;

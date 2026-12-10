@@ -21,19 +21,6 @@
 
 namespace enenra::web::http_detail {
 
-[[nodiscard]] bool copy_configuration(TargetState& state, core::ConfigurationSnapshot& output,
-                                      bool& available) noexcept {
-  if (!take(state.configuration_mutex, kRequestLockWaitTicks)) {
-    return false;
-  }
-  available = state.has_configuration;
-  if (available) {
-    output = state.latest_configuration;
-  }
-  give(state.configuration_mutex);
-  return true;
-}
-
 namespace {
 
 constexpr char kHttpNotModified[] = "304 Not Modified";
@@ -195,13 +182,15 @@ struct StationCopyAvailability {
   return true;
 }
 
-[[nodiscard]] bool copy_runtime_task_diagnostics(TargetState& state) noexcept {
+[[nodiscard]] bool copy_runtime_task_diagnostics(
+    TargetState& state, core::PlatformDiagnosticsSnapshot& output) noexcept {
   if (!take(state.system_health_mutex, kRequestLockWaitTicks)) {
     return false;
   }
-  state.snapshots->request_station_loop = state.snapshots->latest_station_loop;
-  state.snapshots->request_weather_worker = state.snapshots->latest_weather_worker;
-  state.snapshots->request_mqtt_worker = state.snapshots->latest_mqtt_worker;
+  output.station_loop = state.snapshots->latest_station_loop;
+  output.weather_worker = state.snapshots->latest_weather_worker;
+  output.mqtt_worker = state.snapshots->latest_mqtt_worker;
+  output.gui_task = state.snapshots->latest_gui_task;
   give(state.system_health_mutex);
   return true;
 }
@@ -277,9 +266,11 @@ struct StationCopyAvailability {
                                 snapshot, offset, output);
 }
 
-[[nodiscard]] history::TrendHistoryStatus read_history(
-    TargetState& state, const history::TrendHistorySnapshot& snapshot, const std::size_t offset,
-    history::TrendBucket& output) noexcept {
+[[nodiscard]] history::TrendHistoryStatus history_metric_batch(
+    void* const context, const history::TrendHistorySnapshot& snapshot, const std::size_t offset,
+    const std::size_t metric_index, const std::span<history::TrendMetricAggregate> output,
+    history::TrendMetricOccupancy* const occupancy) noexcept {
+  auto& state = *static_cast<HistoryRequestContext*>(context)->state;
   if (!take(state.history_mutex, kRequestLockWaitTicks)) {
     return history::TrendHistoryStatus::snapshot_expired;
   }
@@ -287,7 +278,8 @@ struct StationCopyAvailability {
     give(state.history_mutex);
     return history::TrendHistoryStatus::snapshot_expired;
   }
-  const history::TrendHistoryStatus status = state.history->read_bucket(snapshot, offset, output);
+  const auto status =
+      state.history->read_metric_batch(snapshot, offset, output, metric_index, occupancy);
   give(state.history_mutex);
   return status;
 }
@@ -319,13 +311,6 @@ struct BufferedResponse {
                                     history::TrendHistorySnapshot& output) noexcept {
   output = static_cast<HistoryRequestContext*>(context)->snapshot;
   return true;
-}
-
-[[nodiscard]] history::TrendHistoryStatus history_bucket(
-    void* const context, const history::TrendHistorySnapshot& snapshot, const std::size_t offset,
-    history::TrendBucket& output) noexcept {
-  return read_history(*static_cast<HistoryRequestContext*>(context)->state, snapshot, offset,
-                      output);
 }
 
 }  // namespace
@@ -384,30 +369,43 @@ struct BufferedResponse {
   }
   BufferedResponse response{.request = request};
   const WebStatusApiStatus status = stream_history_json(
-      {.context = &context, .snapshot = history_snapshot, .read_bucket = history_bucket},
+      {.context = &context,
+       .snapshot = history_snapshot,
+       .read_metric_batch = history_metric_batch},
       &wall_time, {.context = &response, .write = BufferedResponse::write}, history_request);
   return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t configuration_handler(httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
-  bool available = false;
-  if (!copy_configuration(state, state.request_configuration, available) ||
-      state.configuration_registry == nullptr) {
+  if (state.configuration_registry == nullptr ||
+      !take(state.configuration_mutex, kRequestLockWaitTicks)) {
     return send_temporarily_unavailable(request);
   }
-  const std::uint64_t generation = available ? state.request_configuration.generation : 0U;
+  const bool available = state.has_configuration;
+  const auto generation = available ? state.latest_configuration.generation : 0U;
   const WebEntityTag entity = configuration_entity_tag(generation);
-  if (request_matches(request, entity)) {
+  const bool unchanged = request_matches(request, entity);
+  auto& capture = state.snapshots->request_configuration;
+  const bool captured =
+      unchanged || !available ||
+      capture.capture(*state.configuration_registry, state.latest_configuration) ==
+          WebConfigurationApiStatus::ok;
+  give(state.configuration_mutex);
+  if (!captured) {
+    return send_temporarily_unavailable(request);
+  }
+  if (unchanged) {
     return send_not_modified(request, entity);
   }
   if (begin_json(request, entity) != ESP_OK) {
     return ESP_FAIL;
   }
-  const WebConfigurationApiStatus status = stream_configuration_json(
-      *state.configuration_registry, available ? &state.request_configuration : nullptr,
-      {.context = request, .write = response_chunk});
-  return finish_json(request, status == WebConfigurationApiStatus::ok);
+  BufferedResponse response{.request = request};
+  const WebConfigurationApiStatus status =
+      stream_configuration_json(*state.configuration_registry, available ? &capture : nullptr,
+                                {.context = &response, .write = BufferedResponse::write});
+  return finish_json(request, status == WebConfigurationApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t configuration_mutation_operation_handler(
@@ -476,12 +474,9 @@ struct BufferedResponse {
   core::PlatformDiagnosticsSnapshot snapshot{};
   auto& state = *static_cast<TargetState*>(request->user_ctx);
   if (!platform::capture_platform_diagnostics(kWebTaskStackBytes, snapshot) ||
-      !copy_runtime_task_diagnostics(state)) {
+      !copy_runtime_task_diagnostics(state, snapshot)) {
     return send_temporarily_unavailable(request);
   }
-  snapshot.station_loop = state.snapshots->request_station_loop;
-  snapshot.weather_worker = state.snapshots->request_weather_worker;
-  snapshot.mqtt_worker = state.snapshots->request_mqtt_worker;
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
@@ -534,9 +529,10 @@ struct BufferedResponse {
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
+  BufferedResponse response{.request = request};
   const WebStatusApiStatus status =
-      stream_time_zone_catalog_json({.context = request, .write = response_chunk});
-  return finish_json(request, status == WebStatusApiStatus::ok);
+      stream_time_zone_catalog_json({.context = &response, .write = BufferedResponse::write});
+  return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 
 [[nodiscard]] esp_err_t driver_input_diagnostics_handler(httpd_req_t* const request) noexcept {

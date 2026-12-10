@@ -220,9 +220,22 @@ struct TrendProjection {
   TrendDomain domain{};
 };
 
+[[nodiscard]] bool reuse_trend(const DisplayTrendSeries& previous,
+                               DisplayTrendSeries& trend) noexcept {
+  if (!previous.visible || previous.capability != trend.capability) {
+    return false;
+  }
+  trend.points = previous.points;
+  trend.accuracy_limited = previous.accuracy_limited;
+  if (trend.accuracy_limited) {
+    trend.tone = DisplayTone::warning;
+  }
+  return true;
+}
+
 void project_trends(const history::TrendHistoryService& service,
-                    const EnvironmentSummarySelection& selection,
-                    DisplayMainView& output) noexcept {
+                    const EnvironmentSummarySelection& selection, DisplayMainView& output,
+                    const DisplayMainView* same_history_view) noexcept {
   std::array<TrendProjection, kSummaryMetricCapacity> projections{};
   std::array<std::size_t, static_cast<std::size_t>(MetricGroup::count)> lines{};
   std::size_t projection_count{};
@@ -237,16 +250,21 @@ void project_trends(const history::TrendHistoryService& service,
       continue;
     }
     auto& trend = output.trends_for(group)[line];
-    trend.points.fill(DisplayTrendSeries::kGap);
+    trend.capability = choice.capability;
     trend.tone = output.metrics_for(group)[line].tone;
     trend.visible = true;
+    if (same_history_view != nullptr &&
+        reuse_trend(same_history_view->trends_for(group)[line], trend)) {
+      continue;
+    }
+    trend.points.fill(DisplayTrendSeries::kGap);
     projections[projection_count++] = {
         .output = &trend, .metric_index = metric_index, .domain = trend_domain(choice.capability)};
   }
-  const auto snapshot = service.snapshot();
-  if (projection_count == 0U || snapshot.bucket_count == 0U) {
+  if (projection_count == 0U) {
     return;
   }
+  const auto snapshot = service.snapshot();
   const auto count = std::min(snapshot.bucket_count, DisplayTrendSeries::kPointCapacity);
   const auto first = snapshot.bucket_count - count;
   const auto left_gap = DisplayTrendSeries::kPointCapacity - count;
@@ -394,7 +412,8 @@ void clear_view(DisplayMainView& output) noexcept {
 void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
                                    const core::MonotonicTimeMs now_ms,
                                    const history::TrendHistoryService* const history,
-                                   DisplayMainView& output) noexcept {
+                                   DisplayMainView& output,
+                                   const DisplayMainView* const same_history_view) noexcept {
   clear_view(output);
 
   if (snapshot == nullptr) {
@@ -436,7 +455,7 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
   }
 
   if (history != nullptr) {
-    project_trends(*history, selection, output);
+    project_trends(*history, selection, output, same_history_view);
   }
 
   if (snapshot->attention.overall.has_level &&

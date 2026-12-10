@@ -1,5 +1,5 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 
 import {
   fetchNetworkConfigurationOperation, mutateNetworkCredentials, mutateNetworkProfile,
@@ -210,24 +210,23 @@ export function NetworkSettingsForm({
   });
   const [activeChange, setActiveChange] = useState<NetworkChange | undefined>(pending.context);
 
-  useEffect(() => {
-    const activeProfile = profile(configuration);
-    const activeSsid = setting(configuration, 'network.station.ssid')?.active;
-    const activeHidden = setting(configuration, 'network.station.hidden')?.active;
-    setSsid(typeof activeSsid === 'string' ? activeSsid : '');
-    setPassphrase('');
-    setHidden(activeHidden === true);
-    setAssignment(activeProfile.assignment);
-    setAddress(activeProfile.static_ipv4.address);
-    setPrefixLength(activeProfile.static_ipv4.prefix_length || 24);
-    setGateway(activeProfile.static_ipv4.gateway ?? '');
-    setDnsServers(activeProfile.static_ipv4.dns.join('\n'));
-    setSntpServers(activeProfile.sntp_servers.join('\n'));
-    setCredentialsOwnerPassword('');
-    setProfileOwnerPassword('');
+  const activeProfile = profile(configuration);
+  const activeSsid = setting(configuration, 'network.station.ssid')?.active;
+  const activeHidden = setting(configuration, 'network.station.hidden')?.active;
+  const activeDnsServers = activeProfile.static_ipv4.dns.join('\n');
+  const activeSntpServers = activeProfile.sntp_servers.join('\n');
+  useLayoutEffect(() => setSsid(typeof activeSsid === 'string' ? activeSsid : ''), [activeSsid]);
+  useLayoutEffect(() => setHidden(activeHidden === true), [activeHidden]);
+  useLayoutEffect(() => setAssignment(activeProfile.assignment), [activeProfile.assignment]);
+  useLayoutEffect(() => setAddress(activeProfile.static_ipv4.address), [activeProfile.static_ipv4.address]);
+  useLayoutEffect(() => setPrefixLength(activeProfile.static_ipv4.prefix_length || 24),
+    [activeProfile.static_ipv4.prefix_length]);
+  useLayoutEffect(() => setGateway(activeProfile.static_ipv4.gateway ?? ''), [activeProfile.static_ipv4.gateway]);
+  useLayoutEffect(() => setDnsServers(activeDnsServers), [activeDnsServers]);
+  useLayoutEffect(() => setSntpServers(activeSntpServers), [activeSntpServers]);
+  useLayoutEffect(() => {
+    clearPasswords();
   }, [configuration.revision]);
-
-
 
   const beginDraftEdit = () => {
     setMessage(undefined);

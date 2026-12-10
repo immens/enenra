@@ -103,7 +103,7 @@ export interface StationResponse {
     action: AttentionAction;
     action_text: string;
   };
-  devices: StationDevice[];
+  faults: Array<Pick<StationDevice, 'model' | 'state'> & { hardware_fault: boolean }>;
   metrics: StationMetric[];
 }
 
@@ -318,6 +318,7 @@ export interface PlatformDiagnosticsResponse {
       };
     };
     mqtt_worker: PlatformDiagnosticsResponse['resources']['weather_worker'];
+    gui_task: PlatformDiagnosticsResponse['resources']['weather_worker'];
     weather_worker: {
       available: boolean;
       task_stack?: {

@@ -115,6 +115,7 @@ constexpr char kPhaseSource[] = "source";
 constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
 constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
+constexpr core::MonotonicTimeMs kIdleModelRefreshMs = 100;
 
 #if !CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
 #error "The maintained target requires external BSS memory for bounded bulk volatile storage"
@@ -125,6 +126,8 @@ EXT_RAM_BSS_ATTR weather::WeatherStorage weather_storage;
 EXT_RAM_BSS_ATTR WeatherTransportStorage weather_transport_storage;
 EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_payload_storage;
 EXT_RAM_BSS_ATTR mqtt::MqttPayloadStorage mqtt_transport_payload_storage;
+EXT_RAM_BSS_ATTR core::InventoryDiagnosticsSnapshot inventory_diagnostics;
+EXT_RAM_BSS_ATTR core::DriverInputDiagnosticsSnapshot driver_input_diagnostics;
 
 enum class BulkStorageStatus : std::uint8_t {
   ready,
@@ -139,7 +142,9 @@ enum class BulkStorageStatus : std::uint8_t {
   return esp_ptr_external_ram(&trend_history_storage) && esp_ptr_external_ram(&weather_storage) &&
                  esp_ptr_external_ram(&weather_transport_storage) &&
                  esp_ptr_external_ram(&mqtt_payload_storage) &&
-                 esp_ptr_external_ram(&mqtt_transport_payload_storage)
+                 esp_ptr_external_ram(&mqtt_transport_payload_storage) &&
+                 esp_ptr_external_ram(&inventory_diagnostics) &&
+                 esp_ptr_external_ram(&driver_input_diagnostics)
              ? BulkStorageStatus::ready
              : BulkStorageStatus::placement_invalid;
 }
@@ -903,9 +908,7 @@ struct StationRuntime {
   core::SensorProviderRegistry sensor_providers{};
   core::SensorProviderRegistry rescan_sensor_providers{};
   core::SystemControl system_control{};
-  core::InventoryDiagnosticsSnapshot inventory_diagnostics{};
   core::DriverInputGraph input_graph{};
-  core::DriverInputDiagnosticsSnapshot driver_input_diagnostics{};
   core::Aggregator aggregator{};
 #if CONFIG_ENENRA_DRIVER_SGP30
   evaluation::AbsoluteHumidityEvaluator absolute_humidity_evaluator{};
@@ -987,8 +990,7 @@ void log_inventory_diagnostics_failure(
 }
 
 void publish_inventory_snapshot(StationRuntime& runtime) noexcept {
-  const auto* snapshot =
-      runtime.inventory_diagnostics_available ? &runtime.inventory_diagnostics : nullptr;
+  const auto* snapshot = runtime.inventory_diagnostics_available ? &inventory_diagnostics : nullptr;
   runtime.inventory_diagnostics_pending = !web::publish_inventory_diagnostics(snapshot);
 }
 
@@ -1011,7 +1013,7 @@ void publish_inventory_diagnostics_current(StationRuntime& runtime,
        .observed = observed,
        .observation_kind = kind,
        .control = control},
-      runtime.inventory_diagnostics);
+      inventory_diagnostics);
   runtime.inventory_diagnostics_available = status == core::InventoryDiagnosticsBuildStatus::ok;
   if (!runtime.inventory_diagnostics_available) {
     log_inventory_diagnostics_failure(status);
@@ -1025,8 +1027,8 @@ void publish_inventory_control_state(StationRuntime& runtime,
     publish_inventory_diagnostics_current(runtime, now_ms);
     return;
   }
-  runtime.inventory_diagnostics.captured_ms = now_ms;
-  runtime.inventory_diagnostics.control = runtime.system_control.snapshot();
+  inventory_diagnostics.captured_ms = now_ms;
+  inventory_diagnostics.control = runtime.system_control.snapshot();
   publish_inventory_snapshot(runtime);
 }
 
@@ -1465,7 +1467,8 @@ void observe_station_loop(StationRuntime& runtime,
       CONFIG_ESP_MAIN_TASK_STACK_SIZE, snapshot.station_task_stack);
   snapshot.task_execution = platform::capture_current_task_execution();
   web::publish_runtime_task_diagnostics(snapshot, runtime.weather_provider.diagnostics(),
-                                        runtime.mqtt_platform.diagnostics());
+                                        runtime.mqtt_platform.diagnostics(),
+                                        runtime.display.task_diagnostics());
 }
 
 void finalize_system_health(StationRuntime& runtime, const bool station_ready) noexcept {
@@ -1881,7 +1884,8 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
              profile::kSystemI2cBusHardware.controller);
   }
   static_cast<void>(
-      runtime.display.initialize(system_bus_ready ? runtime.system_bus.native_handle() : nullptr));
+      runtime.display.initialize(system_bus_ready ? runtime.system_bus.native_handle() : nullptr,
+                                 profile::kTouchTransactionTimeoutMs));
 #if CONFIG_ENENRA_DRIVER_VEML7700
   runtime.light.start(monotonic_ms());
 #endif
@@ -2032,12 +2036,17 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
 #endif
 }
 
-// One non-blocking acquisition, aggregation, evaluation, input, and publication pass.
+struct AcquisitionPass {
+  bool accepted_measurement{};
+  bool source_state_changed{};
+};
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-[[nodiscard]] bool service_due_drivers(StationRuntime& runtime, core::MonotonicTimeMs& completed_ms,
-                                       const CycleId cycle_id) noexcept {
-  bool accepted_measurement = false;
+[[nodiscard]] AcquisitionPass service_due_drivers(StationRuntime& runtime,
+                                                  core::MonotonicTimeMs& completed_ms,
+                                                  const CycleId cycle_id) noexcept {
+  AcquisitionPass pass{};
   for (std::size_t index = 0; index < runtime.driver_count; ++index) {
     DriverSlot& slot = runtime.drivers[index];
     // Previous drivers can consume a complete I2C timeout. Device deadlines must use dispatch time,
@@ -2050,7 +2059,9 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     slot.operation = slot.driver->service(now_ms);
     const core::MaintenanceDiagnostic maintenance_after = slot.driver->diagnostics().maintenance;
     runtime.maintenance.observe_driver_change(maintenance_before, maintenance_after);
-    runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, slot.driver->state());
+    const auto state = slot.driver->state();
+    pass.source_state_changed |= state != slot.last_logged_state;
+    runtime.aggregator.set_driver_state(slot.driver->identity().instance_id, state);
     log_driver_state(runtime.significant_events, slot, now_ms, cycle_id);
     for (const core::DiagnosticEvent& current_event : slot.operation.events.values()) {
       log_event(runtime.significant_events, slot.driver->identity(), current_event,
@@ -2070,13 +2081,13 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
                  metric.provenance.producer_id.data(), static_cast<unsigned>(status));
       } else {
         log_device_metric(slot.driver->identity(), metric, now_ms, cycle_id);
-        accepted_measurement = true;
+        pass.accepted_measurement = true;
       }
     }
   }
   // Fresh observations must not appear to come from the future during the same pass.
   completed_ms = monotonic_ms();
-  return accepted_measurement;
+  return pass;
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -2137,15 +2148,6 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
     ++added_count;
   }
   return status;
-}
-
-[[nodiscard]] std::size_t count_expected_capabilities(core::CapabilityMask capabilities) noexcept {
-  std::size_t count = 0;
-  while (capabilities != 0U) {
-    count += capabilities & 1U;
-    capabilities >>= 1U;
-  }
-  return count;
 }
 
 [[nodiscard]] core::StationModelStatus rebuild_station_model(
@@ -2227,7 +2229,8 @@ void update_canonical(StationRuntime& runtime, const core::MonotonicTimeMs now_m
     return status;
   }
 
-  if (added_metric_count != count_expected_capabilities(runtime.expected_capabilities)) {
+  if (added_metric_count !=
+      static_cast<std::size_t>(std::popcount(runtime.expected_capabilities))) {
     runtime.station_model.invalidate();
     return core::StationModelStatus::incomplete_snapshot;
   }
@@ -2346,7 +2349,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
   log_driver_input_dispatch_failures(input, cycle_id);
 
   const core::DriverInputDiagnosticsStatus diagnostics_status =
-      runtime.input_graph.diagnostics_snapshot(now_ms, runtime.driver_input_diagnostics);
+      runtime.input_graph.diagnostics_snapshot(now_ms, driver_input_diagnostics);
   if (diagnostics_status != core::DriverInputDiagnosticsStatus::ok) {
     web::publish_driver_input_diagnostics(nullptr);
     ESP_LOGE(kDriverInputLogTag,
@@ -2354,7 +2357,7 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
              cycle_id.value, kPhaseInput, static_cast<unsigned>(diagnostics_status));
     return;
   }
-  web::publish_driver_input_diagnostics(&runtime.driver_input_diagnostics);
+  web::publish_driver_input_diagnostics(&driver_input_diagnostics);
 }
 
 // Keep one-time discovery/configuration outside the recurring scheduler frame.
@@ -2779,6 +2782,7 @@ void run_sensor_station() noexcept {
     return;
   }
 
+  core::MonotonicTimeMs next_model_refresh_ms{};
   while (true) {
     const core::MonotonicTimeMs scheduled_deadline_ms = next_deadline(runtime);
     wait_until(scheduled_deadline_ms);
@@ -2798,9 +2802,17 @@ void run_sensor_station() noexcept {
       continue;
     }
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
-    const bool accepted_measurement = service_due_drivers(runtime, now_ms, runtime.cycle_id);
+    const AcquisitionPass acquisition = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     runtime.maintenance.publish_progress(running_drivers, runtime.significant_events, now_ms);
     runtime.maintenance.publish_diagnostics(runtime.discovered_drivers.values(), now_ms);
+    const bool input_due = runtime.has_input_next_action && now_ms >= runtime.input_next_action_ms;
+    // Freshness and dwell still advance between observations.
+    if (!acquisition.accepted_measurement && !acquisition.source_state_changed && !input_due &&
+        now_ms < next_model_refresh_ms && runtime.station_model.current() != nullptr) {
+      observe_station_loop(runtime, scheduled_deadline_ms, cycle_started_us, monotonic_us());
+      continue;
+    }
+    next_model_refresh_ms = core::monotonic_deadline_after(now_ms, kIdleModelRefreshMs);
     update_canonical(runtime, now_ms, runtime.cycle_id);
 
     const core::PipelineStatus pipeline_status = evaluate_current_metrics(runtime, now_ms);
@@ -2853,7 +2865,7 @@ void run_sensor_station() noexcept {
     runtime.rgb_output.publish(runtime.station_model.current(), now_ms);
     runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
 
-    if (accepted_measurement) {
+    if (acquisition.accepted_measurement) {
       log_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);
       log_canonical_metric(runtime.tvoc.metric, now_ms, runtime.cycle_id);
       log_canonical_metric(runtime.voc_index.metric, now_ms, runtime.cycle_id);
@@ -2868,7 +2880,7 @@ void run_sensor_station() noexcept {
       }
     }
 
-    if (accepted_measurement &&
+    if (acquisition.accepted_measurement &&
         (runtime.last_snapshot_log_ms == 0 ||
          core::monotonic_elapsed(now_ms, runtime.last_snapshot_log_ms) >= kSnapshotLogIntervalMs)) {
       const core::StationSnapshot* const snapshot = runtime.station_model.current();

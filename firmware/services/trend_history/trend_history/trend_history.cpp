@@ -218,28 +218,79 @@ TrendHistorySnapshot TrendHistoryService::snapshot() const noexcept {
   return result;
 }
 
-TrendHistoryStatus TrendHistoryService::read_bucket(const TrendHistorySnapshot& snapshot_value,
+TrendHistoryStatus TrendHistoryService::check_range(const TrendHistorySnapshot& snapshot_value,
                                                     const std::size_t offset,
-                                                    TrendBucket& output) const noexcept {
+                                                    const std::size_t count) const noexcept {
   if (snapshot_value.epoch != epoch_ ||
       snapshot_value.bucket_duration_ms != kTrendBucketDurationMs) {
     return TrendHistoryStatus::snapshot_expired;
   }
-  if (offset >= snapshot_value.bucket_count) {
+  if (count == 0U || offset >= snapshot_value.bucket_count ||
+      count > snapshot_value.bucket_count - offset) {
     return TrendHistoryStatus::out_of_range;
   }
-
   const std::uint64_t number = snapshot_value.oldest_bucket_number + offset;
+  const bool ends_at_capture =
+      snapshot_value.has_active_bucket && offset + count == snapshot_value.bucket_count;
+  const std::size_t stored_count = count - static_cast<std::size_t>(ends_at_capture);
+  if (stored_count != 0U && (!initialized_ || number < oldest_bucket_number_ ||
+                             number + stored_count > oldest_bucket_number_ + bucket_count_)) {
+    return TrendHistoryStatus::snapshot_expired;
+  }
+  return TrendHistoryStatus::ok;
+}
+
+TrendHistoryStatus TrendHistoryService::read_bucket(const TrendHistorySnapshot& snapshot_value,
+                                                    const std::size_t offset,
+                                                    TrendBucket& output) const noexcept {
+  const auto status = check_range(snapshot_value, offset, 1U);
+  if (status != TrendHistoryStatus::ok) {
+    return status;
+  }
   if (snapshot_value.has_active_bucket && offset + 1U == snapshot_value.bucket_count) {
     output = snapshot_value.active_bucket;
     return TrendHistoryStatus::ok;
   }
-  if (!initialized_ || number < oldest_bucket_number_ ||
-      number >= oldest_bucket_number_ + bucket_count_) {
-    return TrendHistoryStatus::snapshot_expired;
-  }
+  const std::uint64_t number = snapshot_value.oldest_bucket_number + offset;
   const std::size_t current_offset = static_cast<std::size_t>(number - oldest_bucket_number_);
   copy_stored_bucket(number, storage_.buckets_[physical_index(current_offset)], output);
+  return TrendHistoryStatus::ok;
+}
+
+TrendHistoryStatus TrendHistoryService::read_metric_batch(
+    const TrendHistorySnapshot& snapshot_value, const std::size_t offset,
+    const std::span<TrendMetricAggregate> output, const std::size_t metric_index,
+    TrendMetricOccupancy* const occupancy) const noexcept {
+  if (metric_index >= kTrendMetricCount) {
+    return TrendHistoryStatus::out_of_range;
+  }
+  const auto status = check_range(snapshot_value, offset, output.size());
+  if (status != TrendHistoryStatus::ok) {
+    return status;
+  }
+  for (std::size_t index = 0U; index < output.size(); ++index) {
+    const std::size_t captured_offset = offset + index;
+    if (snapshot_value.has_active_bucket && captured_offset + 1U == snapshot_value.bucket_count) {
+      const auto& active = snapshot_value.active_bucket.metrics;
+      output[index] = active[metric_index];
+      if (occupancy != nullptr) {
+        for (std::size_t metric = 0U; metric < kTrendMetricCount; ++metric) {
+          (*occupancy)[metric] = (*occupancy)[metric] || active[metric].has_samples;
+        }
+      }
+      continue;
+    }
+    const auto number = snapshot_value.oldest_bucket_number + captured_offset;
+    const auto current_offset = static_cast<std::size_t>(number - oldest_bucket_number_);
+    const auto& stored = storage_.buckets_[physical_index(current_offset)];
+    output[index] = unpack_metric(stored, metric_index);
+    if (occupancy != nullptr) {
+      for (std::size_t metric = 0U; metric < kTrendMetricCount; ++metric) {
+        (*occupancy)[metric] =
+            (*occupancy)[metric] || (stored.counts_and_flags[metric] & kSampleCountMask) != 0U;
+      }
+    }
+  }
   return TrendHistoryStatus::ok;
 }
 
@@ -249,21 +300,26 @@ void TrendHistoryService::copy_stored_bucket(const std::uint64_t number, const S
   output.start_ms = number * kTrendBucketDurationMs;
   output.end_ms = core::monotonic_deadline_after(output.start_ms, kTrendBucketDurationMs);
   for (std::size_t metric_index = 0; metric_index < kTrendMetricCount; ++metric_index) {
-    const std::uint16_t encoded = stored.counts_and_flags[metric_index];
-    const std::uint16_t count = encoded & kSampleCountMask;
-    TrendMetricAggregate& metric = output.metrics[metric_index];
-    metric.source_changed = (encoded & kSourceChangedFlag) != 0U;
-    if (count == 0U) {
-      continue;
-    }
-    metric.mean = stored.means[metric_index];
-    metric.minimum = stored.minimums[metric_index];
-    metric.maximum = stored.maximums[metric_index];
-    metric.sample_count = count;
-    metric.worst_quality = stored.worst_qualities[metric_index];
-    metric.worst_reason = stored.worst_reasons[metric_index];
-    metric.has_samples = true;
+    output.metrics[metric_index] = unpack_metric(stored, metric_index);
   }
+}
+
+TrendMetricAggregate TrendHistoryService::unpack_metric(const StoredBucket& stored,
+                                                        const std::size_t index) noexcept {
+  const std::uint16_t encoded = stored.counts_and_flags[index];
+  const std::uint16_t count = encoded & kSampleCountMask;
+  const bool source_changed = (encoded & kSourceChangedFlag) != 0U;
+  if (count == 0U) {
+    return {.source_changed = source_changed};
+  }
+  return {.mean = stored.means[index],
+          .minimum = stored.minimums[index],
+          .maximum = stored.maximums[index],
+          .sample_count = count,
+          .worst_quality = stored.worst_qualities[index],
+          .worst_reason = stored.worst_reasons[index],
+          .has_samples = true,
+          .source_changed = source_changed};
 }
 
 std::size_t TrendHistoryService::physical_index(const std::size_t logical_offset) const noexcept {

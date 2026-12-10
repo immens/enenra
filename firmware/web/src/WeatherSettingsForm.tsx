@@ -1,5 +1,5 @@
 import type { TargetedSubmitEvent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
@@ -55,10 +55,10 @@ export function WeatherSettingsForm({
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
-  useEffect(() => {
-    setEnabled(active.enabled);
-    setRefresh(active.refresh);
-    setProvider(active.provider);
+  useLayoutEffect(() => setEnabled(active.enabled), [active.enabled]);
+  useLayoutEffect(() => setRefresh(active.refresh), [active.refresh]);
+  useLayoutEffect(() => setProvider(active.provider), [active.provider]);
+  useLayoutEffect(() => {
     setApiKey('');
     setClearApiKey(false);
     setOwnerPassword('');

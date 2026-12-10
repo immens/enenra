@@ -117,8 +117,7 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
     }).stop;
   }, [trendIds, readyKey]);
 
-  const faults = station.devices.filter((device) => device.state === 'failed' || device.state === 'unavailable' ||
-    device.state === 'degraded' || device.device_status.fault_mask !== 0);
+  const faults = station.faults;
   const visibleGroups = (Object.keys(metricGroupLabels) as MetricGroup[]).flatMap((group) => {
     const readings = choices.filter((choice) => choice.group === group);
     return readings.length ? [{ group, readings }] : [];
@@ -129,7 +128,7 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
     {faults.length > 0 && <div class="d-alert d-alert-soft d-alert-error mb-4" role="alert">
       <Icon name="device.fault" />
       <span>{lastReceived ? 'Hardware faults in the last update: ' : 'Hardware needs attention: '}{faults.map((device) => `${device.model} — ${
-        device.device_status.fault_mask ? 'Hardware fault' : driverStateLabel(device.state)}`).join('; ')}.</span>
+        device.hardware_fault ? 'Hardware fault' : driverStateLabel(device.state)}`).join('; ')}.</span>
       <button class="d-btn d-btn-soft" type="button" onClick={onOpenSensorDiagnostics}>Sensor diagnostics</button>
     </div>}
     <section aria-labelledby="status-measurements-title">

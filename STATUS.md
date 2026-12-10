@@ -1,19 +1,23 @@
 # Project status
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
-Phase 7. Firmware simplification is complete. The [next task](PLAN.md#resume-here) is physical
-display acceptance. It can start with the microSD slot empty.
+Phase 7. The ordinary image is back on the station. The [audit follow-up](PLAN.md#audit-follow-up)
+records touch cancellation and recovery, the heap improvement and the narrow reserve under load.
 
 ## Latest target evidence
 
-- **Firmware.** The [verified image](docs/WORK_HISTORY.md#shared-firmware-code) is 1,860,240 bytes.
-  The ordinary, protected-storage and no-sensor build checks passed. The bench runs the ordinary
-  image. A repeat USB check verified it and rebooted the station without rewriting flash.
+- **Firmware.** The [verified image](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
+  is 1,795,344 bytes, down 2,736 from the preceding ordinary image.
+  All 14 gate stages passed. USB updated only the application and the running ELF identity matched.
 - **Bench.** SCD30, SHT4x, BMP58x, SGP41, SFA40 and SPS30 reached operational state with zero
-  acquisition errors after warm-up. Settings revision 6 and inventory generation 1 were preserved.
-- **Services.** Temperature and humidity assessments were valid. History started, MQTT published
-  and SNTP synchronized. The browser check covered Settings, Expert fields and Diagnostics.
+  acquisition errors after warm-up. Settings revision 8 and inventory generation 1 were preserved.
+- **Services.** Fresh WeatherAPI data, repeated MQTT publication, SNTP, LAN mDNS and SCD30 pressure
+  compensation passed. Chromium covered Status, selected history, Settings and Diagnostics.
+- **Display and memory.** The owner confirmed normal swipes. Holding SCL low produced a bounded
+  read error without a click. The next read and click succeeded. Startup heap after inventory rose
+  by 17,264 bytes. The fast sampler found a 36-byte margin above 25% with two Web tabs, MQTT and
+  WeatherAPI TLS. [Measurements](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
 
 ## Earlier bench evidence
 
@@ -26,9 +30,10 @@ display acceptance. It can start with the microSD slot empty.
 
 ## Next action
 
-Follow the [panel steps](PLAN.md#resume-here). Open-Meteo recovery, RTC and final bus verification
-remain in the [queue](PLAN.md#current-work-queue). The [reliability review](docs/WORK_HISTORY.md#reliability-requirements)
-leaves watchdog limits (`Q-NFR-006`) and sustained run duration (`Q-NFR-011`) open.
+Complete physical `TEST-026` and repeat the connected reserve measurement under the accepted sustained
+workload. Open-Meteo recovery, RTC and final bus verification remain in the
+[hardware queue](PLAN.md#current-work-queue). Final watchdog limits and sustained-run duration
+remain open under `Q-NFR-006` and `Q-NFR-011`.
 
 Use the [task template](PLAN.md#task-packet-template) for substantive work and select
 [checks by scope](CONTRIBUTING.md#required-checks) under `DEC-220`.

@@ -101,9 +101,9 @@ assert.equal(fullCo2[historyFixtureSourceChange].value.source_changed, true);
 assert.equal(new Set(historyResponseFixture('atmospheric_pressure').series.buckets
   .flatMap(bucket => bucket.value ? [bucket.value.mean] : [])).size, 1);
 const fallback = stationResponseFixture({ fallback: true });
-assert.equal(fallback.devices.find(device => device.instance === fallback.metrics[0].source).model, 'SCD41');
 const preferred = stationResponseFixture();
-assert.equal(preferred.devices.find(device => device.instance === preferred.metrics[0].source).model, 'SCD30');
+assert.equal(fallback.metrics[0].source, '0000000000000002'); // SCD41 fixture identity
+assert.equal(preferred.metrics[0].source, '0000000000000001'); // SCD30 fixture identity
 assert.equal(fallback.metrics[0].quality, 'valid');
 assert.equal(fallback.summary[0].proxy, false);
 console.log('Web fixture passed (full ring, suffix, gaps, quality, flat pressure and SCD41 fallback).');

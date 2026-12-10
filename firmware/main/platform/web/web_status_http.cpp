@@ -72,7 +72,7 @@ TargetState target_state;
 namespace {
 
 constexpr char kHttpFound[] = "302 Found";
-constexpr std::size_t kMaximumExternalSnapshotBytes = 25U * 1'024U;
+constexpr std::size_t kMaximumExternalSnapshotBytes = 27U * 1'024U;
 constexpr std::uint16_t kRouteCount = 32U;
 static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,

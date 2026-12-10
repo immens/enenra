@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "enenra/core/station_model.h"
@@ -38,15 +39,15 @@ using JsonChunkSink = json::ChunkSink;
 
 /// Short externally serialized history access used by the streaming encoder.
 ///
-/// snapshot() and read_bucket() may acquire and release a target mutex independently. They shall
-/// not hold that mutex while JsonChunkSink::write performs network I/O.
+/// snapshot() and read_metric_batch() may acquire and release a target mutex independently. They
+/// shall not hold that mutex while JsonChunkSink::write performs network I/O.
 struct TrendHistoryReader {
   void* context{};
   bool (*snapshot)(void* context, history::TrendHistorySnapshot& output) noexcept {};
-  history::TrendHistoryStatus (*read_bucket)(void* context,
-                                             const history::TrendHistorySnapshot& snapshot,
-                                             std::size_t offset,
-                                             history::TrendBucket& output) noexcept {};
+  history::TrendHistoryStatus (*read_metric_batch)(
+      void* context, const history::TrendHistorySnapshot& snapshot, std::size_t offset,
+      std::size_t metric_index, std::span<history::TrendMetricAggregate> output,
+      history::TrendMetricOccupancy* occupancy) noexcept {};
 };
 
 inline constexpr std::size_t kHistoryCatalogueMetricIndex = history::kTrendMetricCount;

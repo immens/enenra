@@ -433,8 +433,8 @@ measured decision, hash/license review, and the full repository gate.
   project display/input/screen-model boundaries is the selected GUI runtime, with official `esp_lvgl_port` on
   ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
   code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
-  hardware profiles, wiring, and evidence. The first render-path slice uses a CPU1/priority-4 GUI task with a
-  6,144-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
+  hardware profiles, wiring, and evidence. The current render path uses a CPU1/priority-4 GUI task with a
+  7,680-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
   65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
   renderer-state placement remain measured target work under `Q-HW-002`.
 - Product current-state output adapters are `StationModel` subscribers. A display/UI
@@ -518,8 +518,9 @@ measured decision, hash/license review, and the full repository gate.
   on entry. It owns separate owner-password, credential and IP/time forms. The
   target merges either network draft with the authoritative other half before the same bounded
   trial/commit owner. The allocation-free encoder
-  owns one 256-byte chunk. History, station and overview share a 1 KiB PSRAM send buffer. History holds
-  one bucket copy and configuration holds one fixed snapshot copy, releasing their mutexes before
+  owns one 256-byte chunk. History, station, overview, configuration and time zones share a 1 KiB PSRAM
+  send buffer. History holds a bounded eight-aggregate batch and configuration holds a public copy,
+  releasing their mutexes before
   HTTP sends. ESP-IDF's synchronous server is bounded to 32 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   fits a 28 KiB compile-time bound for `TargetState` and the single scrubbed mutation body. Endpoint

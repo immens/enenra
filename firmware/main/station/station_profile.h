@@ -16,6 +16,8 @@
 namespace enenra::station::profile {
 
 inline constexpr int kDefaultTransactionTimeoutMs = 100;
+inline constexpr int kTouchTransactionTimeoutMs = kDefaultTransactionTimeoutMs;
+static_assert(kTouchTransactionTimeoutMs > 0);
 inline constexpr int kScd30TransactionTimeoutMs = 250;
 inline constexpr std::uint32_t kScd30ClockHz = 50'000;
 inline constexpr std::uint32_t kScd30SclWaitUs = 200'000;

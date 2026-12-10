@@ -46,32 +46,19 @@ export function historyResponseFixture(metricId, count = bucketCount) {
   };
 }
 
-const noError = { status: 'ok', context: 'none', io_operation: 'none', detail: 0 };
 const good = { available: true, level: 'good', quality: 'valid', reason: 'none' };
 
-function device(model, instance, address, state = 'operational') {
-  return {
-    instance, model, family: model.toLowerCase(), manufacturer: model === 'BMP580' ? 'Bosch' : 'Sensirion',
-    bus: 0, address, state, last_success_ms: lastBucketEnd, last_success_age_ms: 100,
-    last_error: noError, consecutive_errors: 0, acquisition_error_count: 0, last_acquisition_error: null,
-    device_status: { supported: false, available: false, checked_ms: null, age_ms: null,
-      last_error: noError, raw_status: 0, fault_mask: 0 },
-  };
-}
-
 export function stationResponseFixture({ fallback = false } = {}) {
-  const scd30 = device('SCD30', '0000000000000001', 0x61, fallback ? 'initializing' : 'operational');
-  const scd41 = device('SCD41', '0000000000000002', 0x62);
-  const sgp41 = device('SGP41', '0000000000000003', 0x59);
-  const bmp580 = device('BMP580', '0000000000000004', 0x47);
+  const sources = [fallback ? '0000000000000002' : '0000000000000001',
+    '0000000000000003', '0000000000000004'];
   return {
     state: 'ready', generation: fallback ? 1 : 2, created_ms: lastBucketEnd, age_ms: 100,
     attention: { overall: good, factor: 'none', action: 'none', action_text: '',
       profile: { id: 'factory', base_factory_version: 1, configuration_generation: 1, modified: false, excluded_factors: [] } },
-    devices: [scd30, scd41, sgp41, bmp580],
+    faults: [],
     summary: metrics.slice(0, 2).map(({ id, group }) => ({ metric: id, group, proxy: false })),
     metrics: metrics.map(({ id, unit, group }, index) => {
-      const source = [fallback ? scd41 : scd30, sgp41, bmp580][index].instance;
+      const source = sources[index];
       const quality = index === 1 ? 'degraded' : 'valid';
       return {
         id, unit, group, source, quality,

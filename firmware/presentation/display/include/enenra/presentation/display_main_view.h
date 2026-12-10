@@ -43,6 +43,7 @@ struct DisplayTrendSeries {
   static constexpr std::int16_t kGap = -1;
 
   std::array<std::int16_t, kPointCapacity> points{};
+  core::CapabilityId capability{};
   DisplayTone tone{DisplayTone::neutral};
   bool visible{};
   bool accuracy_limited{};

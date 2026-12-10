@@ -61,6 +61,7 @@ function historyTrendSeries(buckets: readonly HistoryBucket[], means: readonly (
 
 function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const inspected = useRef<{ startMs: number; revision: number; hovering: boolean }>(undefined);
   const hintId = useId();
   const [point, setPoint] = useState<HistoryPoint>();
   const hasSamples = summaryTrendHasSamples(history);
@@ -70,7 +71,6 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
   useEffect(() => {
     const target = host.current;
     if (!target) return;
-    setPoint(undefined);
     // Canvas cannot consume CSS var() strings; resolve the same generated palette once per chart.
     const palette = getComputedStyle(target);
     const axisColor = palette.getPropertyValue('--en-color-chart-axis').trim();
@@ -136,11 +136,11 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
     }, [x, y, y], target);
     const listeners = new AbortController();
     let activeIndex = -1;
-    let hovering = false;
+    let hovering = inspected.current?.hovering ?? false;
     const hidePoint = () => {
-      if (activeIndex < 0) return;
+      inspected.current = undefined;
+      if (activeIndex >= 0) chart.setCursor({ left: -10, top: -10 });
       activeIndex = -1;
-      chart.setCursor({ left: -10, top: -10 });
       setPoint(undefined);
     };
     const inspect = (index: number, reposition = false) => {
@@ -151,6 +151,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
         return;
       }
       activeIndex = index;
+      inspected.current = { startMs: bucket.start_ms, revision: history?.revision ?? 0, hovering };
       const left = chart.valToPos(x[index], 'x');
       const markerX = chart.over.offsetLeft + left;
       chart.setCursor({ left, top: 0 });
@@ -162,6 +163,11 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
         y: chart.over.offsetTop + chart.valToPos(bucket.value.mean, 'y'),
       });
     };
+    const previous = inspected.current;
+    const retained = previous && history && history.revision >= previous.revision
+      ? buckets.findIndex((bucket) => bucket.start_ms === previous.startMs) : -1;
+    if (retained >= 0) inspect(retained);
+    else hidePoint();
     target.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && activeIndex >= 0) {
         hidePoint();
@@ -210,7 +216,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
   }, [history, unit, hasSamples]);
 
   return <div class="relative">
-    <div class="w-full rounded-sm focus-visible:outline-2 focus-visible:outline-primary" ref={host}
+    <div class="w-full [contain:inline-size] rounded-sm focus-visible:outline-2 focus-visible:outline-primary" ref={host}
       style={{ height: `${historyChartHeight}px` }}
       role={hasSamples ? 'group' : 'img'} aria-label="24-hour trend chart"
       tabIndex={hasSamples ? 0 : undefined} aria-describedby={hasSamples ? hintId : undefined} />
@@ -281,6 +287,6 @@ export function SummarySparkline({ history, metricId }: { history?: HistoryRespo
     return () => { resize.disconnect(); chart.destroy(); };
   }, [history]);
   const limited = history?.series?.buckets.some(({ value }) => value && value.quality !== 'valid');
-  return <div ref={host} role="img" aria-label={`3-hour ${metricLabel(metricId)} trend. Gaps have no samples${
+  return <div ref={host} class="[contain:inline-size]" role="img" aria-label={`3-hour ${metricLabel(metricId)} trend. Gaps have no samples${
     limited ? '. Dashed sections have limited accuracy' : ''}`} />;
 }

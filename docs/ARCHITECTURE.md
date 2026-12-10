@@ -745,7 +745,7 @@ The main object tree deliberately omits persistent station branding and redundan
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
 FT6336U system-I2C touch controller, shared SPI bus, backlight GPIO, LVGL port, and verified
-orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 6,144-byte internal
+orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 7,680-byte internal
 stack. Two 320 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
 65,536-byte built-in allocator pool is linked into external BSS. No full framebuffer exists in this slice.
 Before the first panel command, the adapter attempts SDSPI card initialization so an inserted card
@@ -1390,12 +1390,13 @@ Placement follows access and ownership semantics rather than a single size thres
 | Trend bucket backing store | External BSS in static PSRAM on the maintained target | Large, bounded, volatile, low-cadence state with no ISR/DMA ownership; normal BSS startup clearing applies |
 | Weather Forecast/hourly cache and bounded transport response storage | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
 | MQTT complete-state JSON payload buffer | External BSS in static PSRAM on the maintained target | One bounded 12 KiB replaceable transport projection; publisher control, credentials, event queue, and latest model remain internal |
-| MQTT immutable worker handoff | External BSS in static PSRAM on the maintained target | One additional 12 KiB lease until SDK enqueue completes; no offline backlog or station wait on SDK locks |
+| MQTT immutable worker handoff | External BSS in static PSRAM on the maintained target | One additional 12 KiB lease until the owner worker's direct QoS 0 send completes. Only availability uses the SDK's QoS 1 outbox |
 | Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
-| Cold Web/API snapshot duplicates | External BSS in static PSRAM on the maintained target | The 48-hour connected run exposed 16.2% internal-heap low-water reserve; the explicit 21,000-byte non-secret presentation store is reproducible and never owns credentials or control state |
-| History HTTP send buffer | One fixed 1 KiB PSRAM buffer owned by the synchronous HTTP task | Groups encoded fragments to reduce socket sends. The buffer belongs to the current handler and is never retained per client |
+| Cold Web/API snapshot duplicates | External BSS in static PSRAM on the maintained target | The linker map records `WebSnapshotStorage`. It includes redacted public configuration and holds non-secret presentation data under a 27 KiB compile-time cap |
+| Station inventory and driver-input diagnostic projections | External BSS in static PSRAM on the maintained target | The station builds and publishes the read-only projections. Inventory reconciliation, input dispatch, and their control state use internal RAM. |
+| HTTP read send buffer | One fixed 1 KiB PSRAM buffer owned by the synchronous HTTP task | Groups encoded fragments for Status, overview, history, configuration and time zones |
 
 PSRAM is not a transparent overflow heap for project objects. A profile declares each project-owned external fixed
 store. The maintained profile also enables pinned ESP-IDF's external-BSS policy, so dependency objects that ESP-IDF
@@ -1405,9 +1406,10 @@ core/history/weather/presentation contracts do not expose ESP-IDF allocation or 
 or no-PSRAM profile must select its placement explicitly and re-prove the same heap/stack/concurrency budgets; the
 current N16R8 development target is not thereby a minimum product configuration.
 
-The Web target keeps its 14,060-byte shared plaintext mutation body in internal BSS and scrubs it around every use.
-Separating that zero-initialized buffer from non-zero Web control state removes a redundant flash initialization image;
-it does not move secrets to PSRAM or increase runtime heap.
+The Web target keeps its shared plaintext mutation body in internal BSS and scrubs it around every use.
+The adapter's 28 KiB internal static cap covers it and the control state together. The linker map
+records the profile-specific size. The configuration reader captures public values and configured markers.
+Network candidate assembly uses the authoritative settings under the configuration lock.
 
 ### Volatile trend-history flow
 
@@ -1431,8 +1433,9 @@ at most one fixed ring, overwriting the oldest entries; a backward discontinuity
 64-bit wrap, discards the volatile epoch and starts safely from the new monotonic value. Wall time is not
 an ingest parameter, so RTC/SNTP corrections cannot rebucket existing data. `snapshot()` returns a
 revision/range descriptor plus an immutable copy of the active bucket, and `read_bucket()` copies one
-completed bucket into caller-owned storage. The implemented Web adapter briefly serializes each
-individual copy, releases the mutex before encoding/network I/O, and retains no per-client history. A
+completed bucket into caller-owned storage. The Web adapter decodes only the requested metric in
+up to eight buckets under the mutex. It collects other metrics' occupancy when a suffix needs it.
+It releases the mutex before encoding/network I/O and retains no per-client history. A
 bounded suffix request advances only the captured range descriptor and streams the newest requested
 bucket count through the same reader. A late sample that changes a completed bucket invalidates earlier
 captures. An invalidated, overwritten or reset capture closes the stream. The browser can request a new snapshot.
@@ -1546,11 +1549,10 @@ of an admitted command.
 Network diagnostics
 serializes a complete allocation-free copy from the existing runtime; the HTTP task does not poll the radio,
 own reconnect policy, or expose passphrases, verifier material, BSSID, or native driver structures.
-The history endpoint holds a 256-byte JSON chunk plus one bucket copy and shares the HTTP task's
-1 KiB send buffer with station and overview responses. The configuration endpoint uses the 256-byte
-chunk and iterates the immutable enabled
-registry after validating a fixed copied active snapshot. Secret descriptors produce only configured/
-unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
+The history endpoint holds a 256-byte JSON chunk, one range descriptor and an eight-aggregate batch.
+History, station, overview, configuration and time zones share the HTTP task's 1 KiB send buffer.
+The configuration read iterates the immutable enabled registry from its validated public copy.
+Secret descriptors produce only configured/unconfigured state. The system-health endpoint projects one fixed startup/persistent-subsystem snapshot;
 the platform endpoint captures resources in the requesting HTTP task and joins the latest completed
 station-loop window. Neither reinterprets `StationModel`, metric quality, or sensor lifecycle. Snapshot
 locks cover fixed copies and are released before socket I/O. Command reservations retain their mailbox
