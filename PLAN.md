@@ -4,60 +4,59 @@ Last updated: 2026-12-10
 
 ## Resume here
 
-Phase 7. All 13 audit items were checked. The MQTT receipt was already fixed.
-The ordinary image passed the full gate and was restored after the touch and memory bench runs.
-Evidence is in [Work History](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
-and [Status](STATUS.md).
+Phase 7. The queue now covers the outstanding product questions and known acceptance gaps.
+`WEB-HISTORY-HOLD-01` is [deployed and verified](docs/WORK_HISTORY.md#hold-to-repeat-web-history-steps).
+Resume physical display checks below.
 
-The [coordinate-only weather location](docs/WORK_HISTORY.md#coordinate-only-weather-location)
-passed host, build and Chromium checks. After the owner commissioned schema 11, LAN verified
-the running image, coordinate-only Weather settings and fresh data. Continue with the audit
-follow-up and physical display acceptance below.
+### FINAL-DISPLAY-UI-01
 
-## Audit follow-up
+Continue [TEST-026](docs/SRS.md#15-verification-and-acceptance) on the physical portrait panel.
+The owner confirmed LCD and touch after an [empty-slot cold start](docs/WORK_HISTORY.md#dec-219-simplification).
+Keep the slot empty and preserve settings and inventory.
 
-Touch fault injection passed. The normal read canceled activation and recovered after SCL was
-released. Keep final assembly timing and watchdog evidence under `Q-NFR-006`.
-
-The connected heap sampler saw 65,999 free bytes, 36 above the 25% floor, while Web clients and
-MQTT overlapped a WeatherAPI TLS attempt. Use the same workload as one case in the sustained
-`TEST-020` run. `NFR-016` acceptance remains open pending connected workload and reserve evidence.
-
-## Phase plan
-
-| Phase | Status | Outcome or gate |
-|---|---|---|
-| 0. Requirements baseline | `complete` | Foundational scope, controller, implementation policy, and initial decisions recorded |
-| 1. Repository/toolchain | `complete` | Pinned ESP-IDF scaffold and reproducible build/test workflow |
-| 2. Sensor confidence | `complete` | SCD41 identity and CRC-checked hardware path |
-| 3. Walking skeleton | `complete` | Sensor-to-canonical-to-evaluator vertical slice |
-| 4. Core contracts | `complete` | Fixed-capacity driver, data, aggregation, evaluation, and input seams |
-| 5. Final common I2C contract | `blocked` | Requires accepted `Q-HW-005`/`Q-HW-008` electrical, timing, and recovery package |
-| 6. Maintained sensors | `complete` | Driver integration complete. The [current bench](STATUS.md#latest-target-evidence) exercises a subset of supported devices. |
-| 7. Settings/presentation/connected foundation | `in_progress` | Physical display acceptance, weather recovery and reliability evidence remain open. |
-| 8. Connected product verification | `blocked` | Requires remaining implementation, resolved release-security choices, and final assembly evidence |
+1. With the owner, check Status at 1.5 m, then swipes, position cue and wrap in both directions.
+2. Check paging, Back, idle return and the remaining [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification).
+3. Record observations by build in [Work History](docs/WORK_HISTORY.md). Keep unobserved states,
+   controlled recovery and night mode open until demonstrated. Close when all PROD-012 journeys pass.
 
 ## Current work queue
 
-| ID | Priority | Status | Outcome |
-|---|---|---|---|
-| FINAL-DISPLAY-UI-01 | P1 local UI | `physical acceptance pending` | Start with readability, swipes and carousel position with an empty card slot. Complete [TEST-026](docs/SRS.md#15-verification-and-acceptance) and the [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification). |
-| WEATHER-CONFORMANCE-01 | P1 weather | `target partial` | Obtain fresh Open-Meteo data on the station and demonstrate recovery after an outage without switching providers. [Prior target results](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance) |
-| SD-STARTUP-01 | Hardware | `waiting for card` | [Empty-slot cold start passed](docs/WORK_HISTORY.md#dec-219-simplification). Repeat with a healthy card. Check LCD and touch. Keep [media and power checks](docs/HARDWARE_POC.md) separate. |
-| Q-NFR-006 | Reliability | `limits open` | Use the completed bench touch fault test. Exercise a stalled station task while HTTP still responds, then set final blocking and watchdog limits. [Review](docs/WORK_HISTORY.md#reliability-requirements) |
-| RTC-DS3231-01 | Hardware gate | `blocked: hardware` | Verify the accepted DS3231-family contract under `Q-HW-014` and `TEST-027`. |
-| REQ-I2C-01 | Hardware gate | `blocked: final populated buses` | Resolve `Q-HW-005` and `Q-HW-008` and record the `TEST-004` electrical, timing and recovery evidence. |
-| FINAL-ASSEMBLY-72H-01 | Sustained operation | `duration under review` | Resolve `Q-NFR-011` using recovery times, publication gaps and resource trends. The legacy ID does not set the duration. Record the final assembly, workload and run under `TEST-020`. |
-| AUDIT-EVIDENCE-HYGIENE-01 | Publication gate | `queued: before sharing` | Sanitize publication copies of imported evidence. |
+Follow the selected row into the source. Look up `Q-*` in [Open Questions](docs/OPEN_QUESTIONS.md),
+`DEC-*` in [Decisions](docs/DECISIONS.md) and test IDs in [acceptance](docs/SRS.md#15-verification-and-acceptance).
+Reuse applicable evidence.
 
-Find completed slices in [Work History](docs/WORK_HISTORY.md) and the [archive](docs/archive/README.md).
-Release also requires resolving the applicable [open questions](docs/OPEN_QUESTIONS.md), including
-`Q-HW-015` and `Q-SEC-003`. The [dependency checkpoint](docs/audits/README.md)
-tracks the next scheduled review.
+| Task | Next action or blocker |
+|---|---|
+| FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
+| WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
+| DISPLAY-SETTINGS | Agree brightness ranges, defaults, scheduling and optional modes (Q-UI-006). Implement approved Web settings and panel behavior under [UI-024, UI-041](docs/SRS.md#8-local-user-interface). |
+| Q-CFG-002 | Reconcile the enabled [settings registry](docs/SRS.md#91-configuration) with shipped defaults, limits, visibility and application rules. Settle remaining gaps. |
+| INVENTORY-UI | Clarify whether rescan needs panel access. Reconcile [UI-021, UI-041](docs/SRS.md#8-local-user-interface) with conflicting [Web and panel ownership](docs/ARCHITECTURE.md#current-endpoint-and-deferred-boundaries) before changing controls. |
+| Q-MAINT-001 | Decide whether any further family operations belong on the [allowlist](docs/SRS.md#103-calibration-and-maintenance). Preserve MAINT-011/012. |
+| Q-HW-002 | Verify LVGL buffers, DMA, assets and renderer [placement](docs/ARCHITECTURE.md#memory-placement) against NFR-017 and final memory limits. |
+| Q-NFR-006 | Test a stalled station task with HTTP responding. Set blocking and watchdog limits using [touch recovery evidence](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up). |
+| SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
+| Q-HW-015 | Measure healthy peak and startup load. Select default-off module protection and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |
+| RTC-DS3231-01 | Await the module. Inspect, integrate and verify the [RTC](docs/HARDWARE_POC.md#accepted-rtc-contract-pending-hardware-arrival) with touch (Q-HW-014, TEST-027). |
+| REQ-I2C-01 | Set pull-ups, endpoint timing and software recovery on [populated buses](docs/HARDWARE_POC.md#i2c-controller-allocation) (Q-HW-005, Q-HW-008, TEST-004). |
+| ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
+| THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
+| Q-SEC-003 | P0 release blocker. Agree key block and owner provisioning procedure. Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |
+| CONNECTED | Close remaining network, Web, persistence and recovery evidence gaps on the release profile ([TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance), SEC-007). |
+| FINAL-ASSEMBLY-72H-01 | Duration is open despite the ID. Agree the workload and duration (Q-NFR-011). Record RTC drift and [NFR-016 reserves](docs/SRS.md#14-non-functional-requirements) with two Web clients, MQTT and WeatherAPI TLS (TEST-020). |
+| RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
+| DEC-180 | Review dependencies when [due or triggered](docs/audits/README.md#dependency-review-checkpoint). |
+| PUBLICATION | Review provider terms, retention and notices under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |
+
+## Phase plan
+
+Phases 0–4 and 6 are complete. Phase 5 awaits final I2C verification. Phase 8 needs the
+final assembly and release decisions. Deferred candidates such as Q-REF-001 stay in the
+[Roadmap](docs/ROADMAP.md).
 
 ## Task packet template
 
-For each substantive task, record the following.
+Expand the active task under [Resume here](#resume-here).
 
 1. **Scope.** Give the task ID, goal, applicable requirements and what stays out of scope.
 2. **Affected files.** List the files and contracts the task touches.
@@ -66,6 +65,5 @@ For each substantive task, record the following.
 4. **Steps and acceptance.** List the steps and how to verify the result. Mark the last confirmed
    step and the next action.
 
-On completion, move evidence to its owner and replace the finished packet with a short
-[checkpoint](#resume-here). On pause, keep unfinished steps visible. Update [Status](STATUS.md)
-in both cases.
+On pause, retain unfinished steps. On completion, replace the task with one [checkpoint](#resume-here).
+Update [Status](STATUS.md) in both cases under the [recording rules](docs/README.md#recording-rules).

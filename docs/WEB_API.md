@@ -241,7 +241,7 @@ only selected supported IDs with `buckets=36`, sequentially, at entry
 and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
 work. Returning to the browser tab revalidates the rendered series immediately with their ETags.
 Gaps are null. Adjacent sampled intervals share one monotone curve, and limited-quality intervals use
-the warning color and a dashed stroke. Current readings and assessments continue independently if
+a dashed stroke. Color uses the selected metric's current profile bands. Current readings and assessments continue independently if
 history fails. Compact plots omit grid lines.
 The separate 24-hour chart loads on disclosure. Loading, empty and retry feedback stays inside the
 reserved plot frame so the open accordion row keeps its height.
@@ -1005,9 +1005,18 @@ otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `sourc
 the monotonic and UTC times of the last successful synchronization. This stable anchor maps a bucket
 timestamp to UTC. Bucket ownership and ordering follow monotonic time. `metrics` fixes array identity/order
 as `{id, unit, has_samples}` descriptors, where availability covers the captured top-level range. Catalogue
-responses set `series` to `null`. A selected response sets `series.metric` to `{id, unit}` and
+responses set `series` to `null`. A selected response sets `series.metric` to `{id, unit}`,
+`series.bands` to the current profile projection or `null`, and
 `series.buckets` to same-order records containing `start_ms`, `end_ms`, and one `value`. A gap is `null`; an aggregate contains
 `mean`, `min`, `max`, `count`, `quality`, `reason`, and `source_changed`.
+
+The band projection contains `configuration_revision`, `lower`, and `upper`. Each enabled side has
+three ascending bounds in the metric unit. Below the three lower bounds the band is very poor,
+poor, or fair, respectively. At or below the three upper bounds the band is good, fair, or poor,
+respectively. Above the last upper bound it is very poor. A disabled side is `null` and places no
+constraint. If both sides are disabled, the capability is informational, or the profile is
+unavailable, `bands` is `null`. The selected entity tag includes the revision of the projected
+configuration. The unchanged catalogue has no profile projection.
 
 The column-oriented service exposes revision-bound ranges. The encoder holds one 256-byte JSON chunk
 and a batch of up to eight aggregates for the chosen metric, releasing the history mutex before any HTTP send. Its captured

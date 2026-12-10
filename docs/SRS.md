@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.156 |
+| Version | 0.159 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -887,12 +887,20 @@ even with partial or empty history. The newest bucket occupies the rightmost slo
 shift left as five-minute slots advance, and missing buckets remain gaps. A line requires adjacent
 samples. Compact plots on Web and physical Status shall omit grid lines. The 24-hour Web chart shall
 expose the sampled interval, mean, unit, range, sample count and limited-quality information on
-hover, tap, or keyboard inspection. Missing buckets shall display no aggregate.
-The 24-hour tooltip shall identify a bucket that includes a canonical source change. Source changes
-shall not introduce a gap or change quality styling. Three- and 24-hour Web trends shall distinguish
-intervals with limited quality by color and a dashed stroke, using a continuous, monotone curve
-across adjacent samples when quality changes. The 24-hour selector shall show the metric name and
-disclosure marker. The tooltip shall reuse the shared quality artwork.
+hover, tap, or keyboard inspection. One shared hint shall identify the five-minute means and point
+inspection. On narrow or primary-touch layouts, each opened chart shall initially select the latest
+bucket with data and show the selected details in a fixed region below the plot. Previous and next
+controls shall step between recorded buckets, including across gaps. Holding either control shall
+repeat that step after a short delay and stop on release, cancellation, or at the end of available
+data. Missing buckets shall display no aggregate.
+The 24-hour details shall identify a bucket that includes a canonical source change. Source changes
+shall not introduce a gap or change quality styling. Three- and 24-hour Web trends shall use a solid
+stroke for valid samples and a dashed stroke for limited quality. Both use a continuous monotone curve
+across adjacent samples. Color shall compare each five-minute mean with that metric's enabled bands
+from the current profile. A selected history response supplies the bands with its configuration
+revision. Without bands the line is neutral. The tooltip shall label this comparison as the current
+profile band. Charts shall omit a persistent legend and range selector. The 24-hour selector shall show the metric name and
+disclosure marker. The selected details shall reuse the shared quality artwork.
 The 24-hour chart shall fit its labelled value axis to observed means with padding, including when
 the available means are constant.
 
@@ -990,7 +998,7 @@ The logical initialization order is:
 | WEB-010 | Private Web routes and payloads shall not carry a public API version, compatibility guarantee, or third-party integration commitment. The bundled client and firmware handlers shall be built, changed, and tested together. Documentation exists to make the implementation understandable and testable; unsupported external callers assume all breakage risk. |
 | WEB-011 | Web current-status polling and rendering cadence shall be browser-owned and independent of sensor acquisition, evaluator windows, trend buckets, and `StationModel` publication. While visible and healthy, the client shall start its next non-overlapping status poll one second after the preceding poll completes; it shall suspend polling while hidden and resume immediately when visible. Entity validation shall prevent unchanged generations from causing state replacement or repaint. This cadence is fixed product behavior, not a persisted or user-configurable setting, and the client shall not alter metric value, timestamp, quality, provenance, or evaluator result. |
 
-| WEB-012 | The Web Status summary shall reuse the primary display's semantic selection: CO2/eCO2 alternatives, paired PM2.5/PM10, VOC Index/tVOC alternatives with independent NOx and formaldehyde, and paired temperature/humidity. It shall expose each participating reading's existing evaluator result, including window/dwell and provisional semantics, separately from source quality, proxy identity and hardware fault. Physical source identity remains in diagnostics. The client shall not calculate Room-condition thresholds or hide independent pollutants. Supported readings shall show three-hour trends from at most 36 existing five-minute buckets, with gaps and limited-quality evidence retained. These compact suffixes may be fetched sequentially on visible Status, cancelled on page exit/hiding, and refreshed no more often than every five minutes. The selected 24-hour history chart and its lazy single-metric behavior remain available under `HIST-008`. |
+| WEB-012 | The Web Status summary shall reuse the primary display's semantic selection: CO2/eCO2 alternatives, paired PM2.5/PM10, VOC Index/tVOC alternatives with independent NOx and formaldehyde, and paired temperature/humidity. It shall expose each participating reading's existing evaluator result, including window/dwell and provisional semantics, separately from source quality, proxy identity and hardware fault. Physical source identity remains in diagnostics. The client shall not evaluate Room condition or hide independent pollutants. Historical chart bands under `HIST-008` are a comparison with the current profile. Supported readings shall show three-hour trends from at most 36 existing five-minute buckets, with gaps and limited-quality evidence retained. These compact suffixes may be fetched sequentially on visible Status, cancelled on page exit/hiding, and refreshed no more often than every five minutes. The selected 24-hour history chart and its lazy single-metric behavior remain available under `HIST-008`. |
 
 For `WEB-012`, an initially empty compact series shall receive its first-data read when its selected
 canonical input becomes usable. This initial-data acquisition shall not refresh already populated
@@ -1149,6 +1157,10 @@ waive the requirements below.
 ## 16. Release baseline and traceability
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
+
+Revision 0.159 extends `DEC-224` with hold-to-repeat on Web history interval controls.
+Revision 0.158 records `DEC-224` for interval inspection on narrow and touch Web history charts.
+Revision 0.157 implements `DEC-223` for current-profile band coloring on Web history charts.
 
 This draft cannot be baselined until all P0 questions applicable to the current connected standalone
 iteration are answered and the resulting decisions are incorporated here. Deferred candidates retained

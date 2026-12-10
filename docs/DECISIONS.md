@@ -932,11 +932,10 @@ This revises the timing of `DEC-133` checks. Release coverage under `TEST-008` s
 
 ### Keep a resumable record and reuse ordinary builds (`DEC-221`)
 
-Open substantive work in Plan and Status. Update both before handoff or pause, retaining a short
-resume point when closing a task. Local fixes can use the existing task without a separate history
-entry. Report net size by default and expand on
-significant growth. This updates the handoff in `DEC-219`. Consult the `DEC-180` checkpoint when
-due or triggered. Keep the existing review cadence.
+Update Plan and Status in place before handoff or pause. Record the next step once. Link to test
+results as described in the
+[recording rules](README.md#recording-rules). Report net size and expand on significant growth.
+This updates the handoff in `DEC-219`. Consult the `DEC-180` checkpoint when due or triggered.
 
 Under `DEC-187`, a matching ordinary build can prove driver inclusion. Reserve isolated paired
 size attribution for explicit measurement and release. Keep configuration and protected-storage
@@ -952,6 +951,27 @@ Place names in geocoding suggestions help select coordinates and are discarded a
 The unset default is an empty coordinate pair. Explicit zero coordinates remain valid.
 This supersedes the label portions of `DEC-141` and `DEC-147`. Development settings schema 11
 requires explicit reinitialization of settings from earlier schemas, under `DEC-148`.
+
+### Current-profile bands in Web trends (`DEC-223`)
+
+Compare each plotted five-minute mean with the enabled thresholds for its metric in the current
+profile. The selected history response carries those thresholds and their configuration revision.
+The Web tooltip calls the result a current-profile band. Applying another profile may recolor
+retained history. The station owns Room condition, including windows and dwell. A solid
+stroke denotes valid data, a dash denotes limited quality, and a gap denotes no usable samples.
+The Web charts require neither a legend nor a range selector. This revises the color encoding
+in `DEC-212` and `DEC-213` (`HIST-008`, `WEB-012`).
+
+### Step through recorded Web history intervals (`DEC-224`)
+
+Keep the full 24-hour time scale when the available readings occupy only a few pixels. On narrow
+or primary-touch layouts, initially select the most recent bucket containing samples. An inline
+readout below the plot keeps previous and next controls in the same position while inspecting one
+recorded interval at a time. A tap can inspect a time in the plot and gaps show no aggregate. Keep the
+cursor tooltip for wide pointer layouts. Use one shared hint for the accordion (`HIST-008`).
+
+A short press steps once. Holding an arrow for 500 ms starts repeating the same recorded-bucket
+step at 120 ms intervals. Release, cancellation, or exhaustion of recorded buckets stops the repeat.
 
 ## Open decisions
 

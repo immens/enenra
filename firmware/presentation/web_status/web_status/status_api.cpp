@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <limits>
 
+#include "enenra/core/attention_profile.h"
 #include "enenra/core/metric.h"
 #include "enenra/core/sensor_driver.h"
 #include "enenra/json/json.h"
@@ -390,8 +391,27 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
          writer.append(",\"series\":");
 }
 
-[[nodiscard]] bool append_history_series_preamble(JsonWriter& writer,
-                                                  const HistoryRequest& request) noexcept {
+[[nodiscard]] bool append_band_boundaries(
+    JsonWriter& writer, const std::optional<std::array<float, 3>>& bounds) noexcept {
+  return bounds ? writer.append("[") && writer.float_value((*bounds)[0]) && writer.append(",") &&
+                      writer.float_value((*bounds)[1]) && writer.append(",") &&
+                      writer.float_value((*bounds)[2]) && writer.append("]")
+                : writer.append("null");
+}
+
+[[nodiscard]] bool append_history_profile_bands(JsonWriter& writer,
+                                                const HistoryProfileBands& bands) noexcept {
+  return bands.lower || bands.upper
+             ? writer.append("{\"configuration_revision\":") &&
+                   writer.unsigned_value(bands.configuration_revision) &&
+                   writer.append(",\"lower\":") && append_band_boundaries(writer, bands.lower) &&
+                   writer.append(",\"upper\":") && append_band_boundaries(writer, bands.upper) &&
+                   writer.append("}")
+             : writer.append("null");
+}
+
+[[nodiscard]] bool append_history_series_preamble(JsonWriter& writer, const HistoryRequest& request,
+                                                  const HistoryProfileBands& bands) noexcept {
   if (!request.includes_series()) {
     return writer.append("null");
   }
@@ -399,7 +419,8 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
       core::capability_descriptor(history::kTrendCapabilities[request.metric_index]);
   return writer.append("{\"metric\":{\"id\":") && writer.quoted(selected.stable_id) &&
          writer.append(",\"unit\":") && writer.quoted(core::to_string(selected.unit)) &&
-         writer.append("},\"buckets\":[");
+         writer.append("},\"bands\":") && append_history_profile_bands(writer, bands) &&
+         writer.append(",\"buckets\":[");
 }
 
 [[nodiscard]] WebStatusApiStatus stream_history_buckets(
@@ -435,6 +456,65 @@ void apply_history_bucket_limit(history::TrendHistorySnapshot& snapshot,
 
 }  // namespace
 
+HistoryProfileBands history_profile_bands(const core::ConfigurationSnapshot& configuration,
+                                          const HistoryRequest& request) noexcept {
+  core::AttentionProfile profile{};
+  if (!request.includes_series() || !core::read_attention_profile(configuration, profile)) {
+    return {};
+  }
+  using core::CapabilityId;
+  using core::FactorId;
+  const auto enabled = [&profile](const FactorId factor) {
+    return profile.factor_actions[core::attention_factor_index(factor)] != core::ActionId::none;
+  };
+  const auto increasing = [&](const auto& bounds, const FactorId factor) -> HistoryProfileBands {
+    if (!enabled(factor)) {
+      return {};
+    }
+    return {.configuration_revision = configuration.generation,
+            .upper = std::array{static_cast<float>(bounds.good_upper),
+                                static_cast<float>(bounds.fair_upper),
+                                static_cast<float>(bounds.poor_upper)}};
+  };
+  const auto comfort = [&](const core::BidirectionalAttentionBands& bounds, const FactorId low,
+                           const FactorId high) {
+    HistoryProfileBands bands{};
+    if (enabled(low)) {
+      bands.lower =
+          std::array{bounds.low_very_poor_upper, bounds.low_poor_upper, bounds.low_fair_upper};
+    }
+    if (enabled(high)) {
+      bands.upper = std::array{bounds.good_upper, bounds.high_fair_upper, bounds.high_poor_upper};
+    }
+    if (bands.lower || bands.upper) {
+      bands.configuration_revision = configuration.generation;
+    }
+    return bands;
+  };
+  switch (history::kTrendCapabilities[request.metric_index]) {
+    case CapabilityId::carbon_dioxide:
+      return increasing(profile.carbon_dioxide, FactorId::carbon_dioxide);
+    case CapabilityId::pm_mass_concentration_2_5:
+      return increasing(profile.pm2_5, FactorId::pm2_5);
+    case CapabilityId::pm_mass_concentration_10:
+      return increasing(profile.pm10, FactorId::pm10);
+    case CapabilityId::total_volatile_organic_compounds:
+      return increasing(profile.tvoc, FactorId::tvoc);
+    case CapabilityId::temperature:
+      return comfort(profile.temperature, FactorId::temperature_low, FactorId::temperature_high);
+    case CapabilityId::relative_humidity:
+      return comfort(profile.relative_humidity, FactorId::humidity_low, FactorId::humidity_high);
+    case CapabilityId::voc_index:
+      return increasing(profile.voc_index, FactorId::voc_index);
+    case CapabilityId::nox_index:
+      return increasing(profile.nox_index, FactorId::nox_index);
+    case CapabilityId::formaldehyde:
+      return increasing(profile.formaldehyde, FactorId::formaldehyde);
+    default:
+      return {};
+  }
+}
+
 WebEntityTag station_entity_tag(const std::uint64_t boot_id,
                                 const std::uint64_t generation) noexcept {
   WebEntityTag result{};
@@ -450,15 +530,17 @@ WebEntityTag station_entity_tag(const std::uint64_t boot_id,
 WebEntityTag history_entity_tag(const std::uint64_t boot_id,
                                 const history::TrendHistorySnapshot& snapshot,
                                 const HistoryRequest& request,
-                                const time::WallClockSnapshot& wall_time) noexcept {
+                                const time::WallClockSnapshot& wall_time,
+                                const std::uint64_t configuration_revision) noexcept {
   WebEntityTag result{};
   const std::size_t selector = request.includes_series() ? request.metric_index + 1U : 0U;
   const bool valid = has_history_wall_time(wall_time);
   const std::string_view zone = valid ? wall_time.time_zone.view() : "-";
   const int length = std::snprintf(
-      result.value.data(), result.value.size(), "\"h-%llx-%llx-%zu-%zu-%llx-%llx-%x-%.*s\"",
+      result.value.data(), result.value.size(), "\"h-%llx-%llx-%zu-%zu-%llx-%llx-%llx-%x-%.*s\"",
       static_cast<unsigned long long>(boot_id), static_cast<unsigned long long>(snapshot.revision),
       selector, request.maximum_bucket_count,
+      static_cast<unsigned long long>(request.includes_series() ? configuration_revision : 0U),
       static_cast<unsigned long long>(valid ? wall_time.last_sync_ms : 0U),
       static_cast<unsigned long long>(valid ? wall_time.last_sync_unix_seconds : 0),
       static_cast<unsigned int>(valid ? wall_time.source : time::WallClockSource::none),
@@ -591,8 +673,8 @@ WebStatusApiStatus stream_assessment_diagnostics_json(const core::AttentionSnaps
 
 WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
                                        const time::WallClockSnapshot* const wall_time,
-                                       const JsonChunkSink sink,
-                                       const HistoryRequest& request) noexcept {
+                                       const JsonChunkSink sink, const HistoryRequest& request,
+                                       const HistoryProfileBands& bands) noexcept {
   if (!valid_history_request(reader, request)) {
     return WebStatusApiStatus::invalid_argument;
   }
@@ -604,7 +686,7 @@ WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
 
   JsonWriter writer{sink};
   if (!append_history_preamble(writer, snapshot, wall_time) ||
-      !append_history_series_preamble(writer, request)) {
+      !append_history_series_preamble(writer, request, bands)) {
     return WebStatusApiStatus::write_failed;
   }
 

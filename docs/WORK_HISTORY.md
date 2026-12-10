@@ -4,6 +4,55 @@
 
 ## 2026-12-10
 
+### Hold to repeat Web history steps
+
+`WEB-HISTORY-HOLD-01` extends [DEC-224](DECISIONS.md#step-through-recorded-web-history-intervals-dec-224).
+A 500 ms hold starts repeating recorded-interval steps every 120 ms. Release, scroll cancellation
+or the end of recorded history stops the repeat.
+
+Web type and history tests passed. Chromium fixtures at 320 and 390 px exercised a short tap,
+repeat, release, cancellation, scroll and both bounds. Existing Web checks passed for pointer,
+keyboard, touch, gaps and relative time. Ordinary USB `app-flash` verified the 1,796,784-byte
+image, up 320. LAN matched the ELF digest
+and the four assets totaling 100,551 compressed bytes. Configuration revision 6 and accepted
+inventory generation 1 matched their pre-flash digests.
+LAN Chromium at 390 px with emulated touch verified the hold gesture in both directions across
+two real temperature intervals. At 188 seconds all six sensors were operational with fresh readings
+and no acquisition errors. SNTP, MQTT and weather worked.
+
+### Inspect recorded intervals in Web history
+
+`WEB-HISTORY-INSPECT-01` added 44 px interval controls to the existing history view
+under [DEC-224](DECISIONS.md#step-through-recorded-web-history-intervals-dec-224).
+Web type and history tests passed.
+
+- Chromium fixtures covered dense samples, gaps, missing wall time, provenance, quality and stable
+  layout at 320, 390 and 1100 px. On LAN, emulated touch at 390 px selected the initial temperature
+  interval and stepped both ways across two real intervals. Keyboard inspection passed at 1100 px.
+- USB `app-flash` verified 1,796,464 bytes (+704). LAN matched all four assets (100,222 compressed
+  bytes) and the ELF digest.
+  Settings revision 6 and inventory generation 1 retained their digests. Six sensors reported fresh
+  data with zero acquisition errors. SNTP, MQTT and weather recovered.
+
+### Current-profile bands in Web trends
+
+`WEB-HISTORY-BANDS-01` implements `DEC-223`. The selected history response includes three
+boundaries per enabled side and the configuration revision. The history buffer and poll schedule
+keep their existing bounds. The adapter decodes one fixed profile under the configuration lock,
+then releases it before streaming. Its ETag distinguishes selected configuration revisions.
+
+All 38 normal host tests passed. The double Web build matched at 99,519 compressed bytes. Chromium
+at 320, 390 and 736 px verified four colors in both charts, quality dashes, gaps, point inspection
+and recoloring under a revised profile.
+
+The ordinary image is 1,795,760 bytes, up 1,600. USB app-only flash verified the image and LAN
+matched the running ELF digest.
+The four served assets matched. Configuration revision 6 and inventory generation 1 matched their
+pre-flash digests. The LAN CO₂ response matched the active profile and pressure returned null
+bands. Live Chromium at 390 px confirmed the temperature band tooltip and neutral pressure.
+At 147 seconds all six accepted sensors had fresh readings, SNTP was valid, MQTT was usable,
+and weather was ready.
+
 ### Coordinate-only weather location
 
 `WEATHER-LOCATION-LABEL-01` removes the location name from persisted settings, Weather snapshots,
@@ -34,7 +83,7 @@ access was not independently exercised in this check. Uptime advanced throughout
 100 ms bench transfer bound. FT6336U uses at most two transfers per read. An invalid read resets
 LVGL input before it sees the release, which prevents a false click on the previous target.
 The ordinary build and SDL navigation smoke passed. The owner confirmed live readings and swipes
-out and back on the audit build. Injected bus-fault recovery and final timing decisions remain open.
+out and back on the audit build. See the [subsequent bus fault test](#touch-fault-and-connected-reserve-follow-up).
 
 ### Web chart refresh
 
@@ -114,6 +163,8 @@ startup and workload-timed measurements are needed to attribute the low-water va
 was disabled, so concurrent weather TLS and sustained acceptance remain pending.
 
 ### Touch fault and connected reserve follow-up
+
+The audit covered 13 items. The MQTT receipt fix was already present.
 
 A temporary target build drove the already open-drain system I2C clock low once. An independent
 timer bounded the hold. The normal FT6336U/LVGL read returned `ESP_ERR_INVALID_RESPONSE` in

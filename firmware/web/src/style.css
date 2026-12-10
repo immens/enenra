@@ -66,6 +66,7 @@
 }
 
 .uplot { font-family: inherit; }
+.uplot .u-cursor-x { border-color: var(--en-color-chart-axis); }
 .diagnostic-hash {
   max-width: 55%;
   overflow-wrap: anywhere;

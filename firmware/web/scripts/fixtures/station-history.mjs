@@ -5,8 +5,8 @@ const lastBucketEnd = bucketCount * bucketMs;
 export const historyFixtureSourceChange = 280;
 
 const metrics = [
-  { id: 'carbon_dioxide', unit: 'ppm', group: 'gases' },
-  { id: 'voc_index', unit: 'index_points', group: 'gases' },
+  { id: 'carbon_dioxide', unit: 'ppm', group: 'gases', upper: [800, 1000, 1500] },
+  { id: 'voc_index', unit: 'index_points', group: 'gases', upper: [150, 250, 400] },
   { id: 'atmospheric_pressure', unit: 'hPa', group: 'microclimate' },
 ];
 
@@ -37,6 +37,7 @@ export function historyResponseFixture(metricId, count = bucketCount) {
     wall_time: { captured_ms: lastBucketEnd, utc_unix_seconds: 1796395200, time_zone: 'Europe/Moscow', source: 'sntp' },
     series: metric ? {
       metric: { id: metric.id, unit: metric.unit },
+      bands: metric.upper ? { configuration_revision: 1, lower: null, upper: metric.upper } : null,
       buckets: Array.from({ length: count }, (_, offset) => {
         const index = first + offset;
         return { start_ms: index * bucketMs, end_ms: (index + 1) * bucketMs, value: aggregate(metric, index) };

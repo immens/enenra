@@ -630,6 +630,12 @@ export interface HistoryAggregate {
   source_changed: boolean;
 }
 
+export interface HistoryProfileBands {
+  configuration_revision: number;
+  lower: [number, number, number] | null;
+  upper: [number, number, number] | null;
+}
+
 export interface HistoryResponse {
   revision: number;
   bucket_duration_ms: number;
@@ -643,6 +649,7 @@ export interface HistoryResponse {
   };
   series: null | {
     metric: { id: string; unit: string };
+    bands?: HistoryProfileBands | null;
     buckets: Array<{
       start_ms: number;
       end_ms: number;

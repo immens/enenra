@@ -530,7 +530,13 @@ export function App() {
     {weather && <WeatherPanel weather={weather} refreshFailed={weatherReadFailed} />}
 
     {readyStation && historyCatalog && <section class="mt-4" aria-labelledby="status-history-title">
-      <h2 id="status-history-title" class="mb-3">Last 24 hours</h2>
+      <div class="mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 id="status-history-title">Last 24 hours</h2>
+          {historyChoices.length > 0 && <p class="text-xs text-base-content/70">5-minute means</p>}
+        </div>
+        {historyChoices.length > 0 && <p class="text-xs text-base-content/70">Select a point for details</p>}
+      </div>
       {historyChoices.length ? <div class="d-card d-card-border min-w-0 divide-y divide-base-300 bg-base-200">
         {historyChoices.map((choice) => {
           const open = choice.id === selectedTrendId;

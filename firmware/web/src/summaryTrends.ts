@@ -1,7 +1,22 @@
-import type { HistoryResponse, StationSummary } from './types';
+import type { ConditionLevel, HistoryProfileBands, HistoryResponse, StationSummary } from './types';
 
 export const summaryTrendBuckets = 36;
 export const summaryTrendRefreshMs = 300_000;
+
+export function historyProfileBand(
+  mean: number, bands?: HistoryProfileBands | null,
+): ConditionLevel | null {
+  if (!bands?.lower && !bands?.upper) return null;
+  if (bands.lower && mean < bands.lower[2]) {
+    if (mean < bands.lower[0]) return 'very_poor';
+    return mean < bands.lower[1] ? 'poor' : 'fair';
+  }
+  if (bands.upper && mean > bands.upper[0]) {
+    if (mean > bands.upper[2]) return 'very_poor';
+    return mean > bands.upper[1] ? 'poor' : 'fair';
+  }
+  return 'good';
+}
 
 export function summaryTrendHasSamples(history: HistoryResponse | undefined): boolean {
   return history?.series?.buckets.some((bucket) => bucket.value !== null) ?? false;

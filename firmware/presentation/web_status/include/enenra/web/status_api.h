@@ -6,9 +6,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
+#include "enenra/core/configuration.h"
 #include "enenra/core/station_model.h"
 #include "enenra/history/trend_history.h"
 #include "enenra/json/json.h"
@@ -65,6 +67,15 @@ struct HistoryRequest {
   }
 };
 
+struct HistoryProfileBands {
+  std::uint64_t configuration_revision{};
+  std::optional<std::array<float, 3>> lower{};
+  std::optional<std::array<float, 3>> upper{};
+};
+
+[[nodiscard]] HistoryProfileBands history_profile_bands(
+    const core::ConfigurationSnapshot& configuration, const HistoryRequest& request) noexcept;
+
 enum class WebStatusApiStatus : std::uint8_t {
   ok,
   invalid_argument,
@@ -80,7 +91,8 @@ enum class WebStatusApiStatus : std::uint8_t {
 [[nodiscard]] WebEntityTag history_entity_tag(std::uint64_t boot_id,
                                               const history::TrendHistorySnapshot& snapshot,
                                               const HistoryRequest& request,
-                                              const time::WallClockSnapshot& wall_time) noexcept;
+                                              const time::WallClockSnapshot& wall_time,
+                                              std::uint64_t configuration_revision = 0U) noexcept;
 [[nodiscard]] bool entity_tag_matches(std::string_view request_value,
                                       const WebEntityTag& current) noexcept;
 
@@ -115,10 +127,9 @@ enum class WebStatusApiStatus : std::uint8_t {
 /// copied through short reader calls and expire only after overwrite or when the history epoch
 /// changes. The catalogue reports whether each fixed capability has samples in the captured range;
 /// a selected series preserves explicit gaps and may select its newest bounded suffix.
-[[nodiscard]] WebStatusApiStatus stream_history_json(const TrendHistoryReader& reader,
-                                                     const time::WallClockSnapshot* wall_time,
-                                                     JsonChunkSink sink,
-                                                     const HistoryRequest& request) noexcept;
+[[nodiscard]] WebStatusApiStatus stream_history_json(
+    const TrendHistoryReader& reader, const time::WallClockSnapshot* wall_time, JsonChunkSink sink,
+    const HistoryRequest& request, const HistoryProfileBands& bands = {}) noexcept;
 
 [[nodiscard]] const char* to_string(WebStatusApiStatus status) noexcept;
 

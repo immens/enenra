@@ -4,8 +4,9 @@ This file applies throughout the repository. A nested `AGENTS.md` governs only i
 
 ## Request and context routing
 
-Read [Status](STATUS.md) and the active [Plan](PLAN.md) packet when starting or continuing project work.
-Use only the relevant document sections. For a cold start or prior decision, search [Memory](MEMORY.md)
+Start with [Status](STATUS.md) and [Plan](PLAN.md#resume-here). The [queue](PLAN.md#current-work-queue)
+lists all known unfinished work in scope. Follow the owner's request or resume the indicated task.
+Use its links and IDs to read the relevant requirements and decisions. For a cold start or prior decision, search [Memory](MEMORY.md)
 by ID, component or symptom. Follow its source links and verify current claims in code or target evidence.
 
 | Task | Read the matching sections |
@@ -32,8 +33,9 @@ the SRS, decisions and open-question record.
 
 ## Execution workflow
 
-1. Before substantive implementation, open one bounded task in Plan and link it from Status.
-   Record the goal, requirements, steps, blockers and acceptance. Mark progress as steps finish.
+1. Keep the queue current under the [recording rules](docs/README.md#recording-rules).
+   Before substantive implementation, expand only the active task using the
+   [Plan template](PLAN.md#task-packet-template) and link it from Status. Mark progress in place.
    Small local fixes can use the existing task. Read-only discussions need no task.
    Follow the [periodic dependency schedule](docs/audits/README.md) under `DEC-180`.
 2. Before implementing reusable infrastructure, inspect the pinned ESP-IDF sources/examples and relevant
@@ -82,9 +84,10 @@ For substantive changes, give the net line change and comparable image size when
 Explain material growth or removed behavior. Break down by area on request or for significant growth.
 Use existing measurements. Do not build solely to fill the report.
 
-Before finishing or pausing project work, update **both PLAN.md and STATUS.md**. Leave a short
-checkpoint in Plan with the last completed step and what remains. In Status, record the verified
-result, limits, blockers and next action. Keep enough context to resume in a new chat. Link to
-evidence using the [recording rules](docs/README.md#recording-rules). Keep Memory a short index.
+Before finishing or pausing project work, update **both PLAN.md and STATUS.md** in place.
+Replace the previous checkpoint. Plan owns pending steps and blockers. Status gives the current
+verified state and links to the next step. Record details once under the
+[recording rules](docs/README.md#recording-rules). Group routine passes in one line.
+
 For macOS sandbox restrictions on the ESP-IDF configure and loopback host test, use the narrow
 host approvals described in [Required checks](CONTRIBUTING.md#required-checks).

@@ -91,6 +91,18 @@ assert.deepEqual(summary.historyTrendRuns(sampleTrend.points[1]), []);
 assert.deepEqual(summary.historyTrendRuns([null, 8, 12, 14, null, 20, 34, null, 36]), [[1, 3], [5, 6]]);
 console.log('Web summary trends passed (selected supported series, gaps, quality and bounded suffix).');
 
+const classify = (means, bands) => means.map((mean) => summary.historyProfileBand(mean, bands));
+assert.deepEqual(classify([800, 801, 1000, 1001, 1500, 1501], {
+  configuration_revision: 1, lower: null, upper: [800, 1000, 1500],
+}), ['good', 'fair', 'fair', 'poor', 'poor', 'very_poor']);
+assert.deepEqual(classify([11, 12, 16, 18, 30, 31], {
+  configuration_revision: 2, lower: [12, 16, 18], upper: [24, 27, 30],
+}), ['very_poor', 'poor', 'fair', 'good', 'poor', 'very_poor']);
+assert.deepEqual(classify([16, 31], { configuration_revision: 3, lower: [12, 16, 18], upper: null }),
+  ['fair', 'good']);
+assert.equal(summary.historyProfileBand(1001, null), null);
+console.log('Web history profile bands passed (inclusive boundaries, disabled sides and neutral values).');
+
 const fullCo2 = historyResponseFixture('carbon_dioxide').series.buckets;
 const shortCo2 = historyResponseFixture('carbon_dioxide', 36).series.buckets;
 assert.equal(fullCo2.length, 288);

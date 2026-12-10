@@ -711,6 +711,10 @@ TEST_CASE("history validates one boot, range, and stable wall time projection") 
   CHECK(wall_time.time_zone.assign("UTC"));
   const auto synchronized = web::history_entity_tag(1U, snapshot, selected, wall_time);
   CHECK_FALSE(web::entity_tag_matches(unsynchronized.view(), synchronized));
+  CHECK_NE(web::history_entity_tag(1U, snapshot, selected, wall_time, 7U).view(),
+           web::history_entity_tag(1U, snapshot, selected, wall_time, 8U).view());
+  CHECK_EQ(web::history_entity_tag(1U, snapshot, {}, wall_time, 7U).view(),
+           web::history_entity_tag(1U, snapshot, {}, wall_time, 8U).view());
   wall_time.captured_ms = 20'000U;
   wall_time.utc_unix_seconds = 1'700'000'011;
   CHECK(web::entity_tag_matches(synchronized.view(),
@@ -1707,11 +1711,17 @@ TEST_CASE("history JSON streams a compact catalogue and one selected 24-hour ser
 
   Capture capture;
   const web::HistoryRequest temperature_request{.metric_index = 4U};
-  CHECK_EQ(
-      web::stream_history_json(reader(service), &wall_time, sink(capture), temperature_request),
-      web::WebStatusApiStatus::ok);
+  core::ConfigurationRegistry registry{};
+  CHECK(register_complete_configuration(registry));
+  const auto configuration = configured_snapshot(registry);
+  const auto bands = web::history_profile_bands(configuration, temperature_request);
+  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(capture), temperature_request,
+                                    bands),
+           web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"series\":{\"metric\":{\"id\":\"temperature\","
-                          "\"unit\":\"degC\"},\"buckets\":[") != std::string::npos);
+                          "\"unit\":\"degC\"},\"bands\":{\"configuration_revision\":7,"
+                          "\"lower\":[12,16,18],\"upper\":[24,27,30]},\"buckets\":[") !=
+        std::string::npos);
   CHECK(capture.body.find("\"value\":null") != std::string::npos);
   CHECK(capture.body.find("\"mean\":20,\"min\":20,\"max\":20,\"count\":1") != std::string::npos);
   CHECK(capture.chunk_count > catalogue.chunk_count);
@@ -1723,8 +1733,36 @@ TEST_CASE("history JSON streams a compact catalogue and one selected 24-hour ser
            web::WebStatusApiStatus::ok);
   CHECK(recent.body.find("\"oldest_start_ms\":75600000") != std::string::npos);
   CHECK(recent.body.find("\"bucket_count\":36") != std::string::npos);
+  CHECK(recent.body.find("\"bands\":null") != std::string::npos);
   CHECK(recent.chunk_count < capture.chunk_count);
   CHECK_LE(recent.maximum_chunk, web::kWebJsonChunkBytes);
+}
+
+TEST_CASE("history profile bands preserve current thresholds and factor participation") {
+  core::ConfigurationSnapshot configuration{};
+  configuration.generation = 19U;
+  auto profile = core::kFactoryAttentionProfile;
+  profile.carbon_dioxide.good_upper = 750.0F;
+  profile.factor_actions[core::attention_factor_index(core::FactorId::temperature_high)] =
+      core::ActionId::none;
+  profile.factor_actions[core::attention_factor_index(core::FactorId::pm2_5)] =
+      core::ActionId::none;
+  std::array<std::uint8_t, core::kEncodedAttentionProfileSize> encoded{};
+  CHECK_EQ(core::encode_attention_profile(profile, encoded), core::AttentionProfileStatus::ok);
+  CHECK(configuration.append(core::SettingId::evaluator_attention_profile,
+                             core::SettingValueType::structured, encoded));
+
+  const auto co2 = web::history_profile_bands(configuration, {.metric_index = 0U});
+  CHECK_EQ(co2.configuration_revision, 19U);
+  CHECK((co2.upper == std::array{750.0F, 1'000.0F, 1'500.0F}));
+  CHECK_FALSE(co2.lower.has_value());
+  const auto temperature = web::history_profile_bands(configuration, {.metric_index = 4U});
+  CHECK(temperature.lower.has_value());
+  CHECK_FALSE(temperature.upper.has_value());
+  CHECK_EQ(web::history_profile_bands(configuration, {.metric_index = 1U}).configuration_revision,
+           0U);
+  CHECK_EQ(web::history_profile_bands(configuration, {.metric_index = 6U}).configuration_revision,
+           0U);
 }
 
 TEST_CASE("history serializer propagates snapshot expiry and bounded sink failure") {

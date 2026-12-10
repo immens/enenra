@@ -359,8 +359,18 @@ struct BufferedResponse {
     return send_temporarily_unavailable(request);
   }
   const auto& wall_time = state.snapshots->request_system_time;
-  const WebEntityTag entity =
-      history_entity_tag(state.boot_id, context.snapshot, history_request, wall_time);
+  HistoryProfileBands bands{};
+  if (history_request.includes_series()) {
+    if (!take(state.configuration_mutex, kRequestLockWaitTicks)) {
+      return send_temporarily_unavailable(request);
+    }
+    if (state.has_configuration) {
+      bands = history_profile_bands(state.latest_configuration, history_request);
+    }
+    give(state.configuration_mutex);
+  }
+  const WebEntityTag entity = history_entity_tag(state.boot_id, context.snapshot, history_request,
+                                                 wall_time, bands.configuration_revision);
   if (request_matches(request, entity)) {
     return send_not_modified(request, entity);
   }
@@ -372,7 +382,7 @@ struct BufferedResponse {
       {.context = &context,
        .snapshot = history_snapshot,
        .read_metric_batch = history_metric_batch},
-      &wall_time, {.context = &response, .write = BufferedResponse::write}, history_request);
+      &wall_time, {.context = &response, .write = BufferedResponse::write}, history_request, bands);
   return finish_json(request, status == WebStatusApiStatus::ok && response.flush());
 }
 

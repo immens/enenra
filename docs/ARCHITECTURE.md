@@ -1412,6 +1412,11 @@ Network candidate assembly uses the authoritative settings under the configurati
 
 ### Volatile trend-history flow
 
+The Web adapter adds the selected metric's enabled current-profile boundaries to its history
+response. It captures the projection under the configuration lock and releases the lock before
+sending. The browser uses those boundaries to color means; the trend ring stores measurements and
+data quality, and the station evaluator owns Room condition.
+
 The implemented trend flow is deliberately shorter than the presentation flow. A successful
 `StationModel::finish()` publishes one complete generation. The station extracts and validates the trend
 readings before taking the Web reader's lock. A busy reader defers up to two compact publications without
