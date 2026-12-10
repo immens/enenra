@@ -52,7 +52,7 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
     return false;
   }
   const auto* profile = provider_->profile(configuration.provider);
-  if (configuration.enabled && (configuration.location_label.view().empty() || profile == nullptr ||
+  if (configuration.enabled && (!configuration.location.configured || profile == nullptr ||
                                 profile->requires_key != !configuration.api_key.view().empty())) {
     return false;
   }
@@ -61,8 +61,7 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
   }
   const bool same_acquisition = configuration.enabled == configuration_.enabled &&
                                 configuration.provider == configuration_.provider &&
-                                configuration.latitude_e6 == configuration_.latitude_e6 &&
-                                configuration.longitude_e6 == configuration_.longitude_e6 &&
+                                configuration.location == configuration_.location &&
                                 configuration.api_key == configuration_.api_key;
   const bool interval_changed = configuration.refresh_interval != configuration_.refresh_interval;
   configuration_ = configuration;
@@ -104,12 +103,6 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
     next_action_ms_ = kNoDeadline;
     return;
   }
-  if (configuration_.location_label.view().empty()) {
-    state_ = WeatherServiceState::unconfigured;
-    next_action_ms_ = kNoDeadline;
-    return;
-  }
-
   expire_data(now_ms, wall_clock);
   const bool dependencies_available =
       network_available && wall_clock.validity == time::WallClockValidity::valid;
@@ -155,8 +148,8 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
 
   generation_ = generation_ == std::numeric_limits<std::uint32_t>::max() ? 1U : generation_ + 1U;
   const ForecastRequest request{
-      .query = {.latitude_e6 = configuration_.latitude_e6,
-                .longitude_e6 = configuration_.longitude_e6,
+      .query = {.latitude_e6 = configuration_.location.latitude_e6,
+                .longitude_e6 = configuration_.location.longitude_e6,
                 .reference_utc_seconds = wall_clock.utc_unix_seconds},
       .api_key = configuration_.api_key,
       .provider = configuration_.provider,
@@ -206,7 +199,7 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.data = storage_->data;
   result.profile = profile_;
   result.provider_id = configuration_.provider;
-  result.location_label = configuration_.location_label;
+  result.location = configuration_.location;
   result.time_zone = configuration_.time_zone;
   result.last_result = last_result_;
   result.state = state_;
@@ -217,8 +210,6 @@ WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) con
   result.acquired_ms = acquired_ms_;
   result.next_action_ms =
       dependencies_available_ && !request_pending_ ? next_action_ms_ : kNoDeadline;
-  result.latitude_e6 = configuration_.latitude_e6;
-  result.longitude_e6 = configuration_.longitude_e6;
   result.last_detail = last_detail_;
   result.transport_error = transport_error_;
   result.retry_after_seconds = retry_after_seconds_;
@@ -389,8 +380,6 @@ std::string_view to_string(const WeatherServiceState value) noexcept {
   switch (value) {
     case WeatherServiceState::disabled:
       return "disabled";
-    case WeatherServiceState::unconfigured:
-      return "unconfigured";
     case WeatherServiceState::waiting_for_dependencies:
       return "waiting_for_dependencies";
     case WeatherServiceState::fetching:

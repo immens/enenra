@@ -236,9 +236,9 @@ flowchart LR
 ```
 
 The browser's Geocoding call is a setup aid only. It downloads no UI/executable asset, owns no Forecast
-request, and creates no second runtime cache or retry loop. Manual coordinates and label preserve complete
-configuration when captive access has no upstream Internet. One mandatory `system_location` component owns
-those WGS84 coordinates and the human label independently from every consumer. The firmware weather service alone owns
+request, and creates no second runtime cache or retry loop. Manual coordinate entry supports captive
+access without upstream Internet. The mandatory `system_location` component owns the optional
+WGS84 coordinate pair independently of its consumers. The firmware weather service alone owns
 Forecast pacing, transport, parsing, retry, freshness, and the volatile snapshot. Its current/hourly time
 axis is UTC; presentation converts it through the system zone. The provider receives coordinates and the
 refresh-start UTC observation. Its explicit hourly range starts strictly at the next whole UTC hour and
@@ -1145,7 +1145,7 @@ because the current product has no accepted runtime substitution need at those s
 | Current multi-device station view | [`firmware/core/enenra_core/include/enenra/core/station_model.h`](../firmware/core/enenra_core/include/enenra/core/station_model.h) |
 | Mandatory bounded volatile trend ring and revision-bound range reads | [`firmware/services/trend_history/include/enenra/history/trend_history.h`](../firmware/services/trend_history/include/enenra/history/trend_history.h) |
 | Shared UTC wall-clock, generated IANA time-zone catalogue, and time setting | [`firmware/services/system_time`](../firmware/services/system_time) |
-| Shared WGS84 coordinates, editable device-location label, validation, and setting descriptors | [`firmware/services/system_location`](../firmware/services/system_location) |
+| Shared WGS84 coordinate pair, validation, and setting descriptors | [`firmware/services/system_location`](../firmware/services/system_location) |
 | Bounded provider-neutral weather state, pacing, freshness, Forecast codec, and consumer settings | [`firmware/services/weather_service`](../firmware/services/weather_service) |
 | Shared bounded byte cursors | [`firmware/shared/binary_codec`](../firmware/shared/binary_codec) |
 | Shared allocation-free JSON reader/writer | [`firmware/shared/json_codec`](../firmware/shared/json_codec) |
@@ -1262,9 +1262,8 @@ second sensor pipeline or a new owner of station truth:
 - the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC
   synchronization, and diagnostic source state without accepting DHCP time-source policy or using wall
   time for sensor scheduling;
-- one common system-location value owns WGS84 coordinates and the human label independently from Weather,
-  presentation, and future local solar/schedule consumers; system time zone remains a separate explicit
-  policy;
+- one common system-location value owns the optional WGS84 coordinate pair used by Weather and future
+  local solar/schedule consumers. System time zone remains a separate explicit setting;
 - an external-weather service owns runtime Forecast request pacing, transport, parsing, cache/freshness,
   and one bounded `WeatherSnapshot`. A browser-only configuration lookup may query the accepted Geocoding
   origin to prepare editable location settings, but does not enter this runtime path. Weather is neither

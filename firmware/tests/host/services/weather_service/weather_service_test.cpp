@@ -112,10 +112,9 @@ class FakeProvider final : public weather::IWeatherProvider {
 weather::WeatherConfiguration enabled_configuration() {
   weather::WeatherConfiguration configuration{};
   configuration.enabled = true;
-  configuration.latitude_e6 = 55'755'800;
-  configuration.longitude_e6 = 37'617'300;
+  configuration.location = {
+      .latitude_e6 = 55'755'800, .longitude_e6 = 37'617'300, .configured = true};
   configuration.refresh_interval = weather::RefreshInterval::hour_1;
-  CHECK(configuration.location_label.assign("Moscow"));
   CHECK(configuration.time_zone.assign("Europe/Moscow"));
   return configuration;
 }
@@ -250,14 +249,14 @@ TEST_CASE("weather settings consume the shared system location") {
   CHECK_EQ(time::register_time_configuration(registry), core::ConfigurationRegistryStatus::ok);
   CHECK_EQ(weather::register_weather_configuration(registry),
            core::ConfigurationRegistryStatus::ok);
-  CHECK_EQ(registry.descriptors().size(), 9U);
+  CHECK_EQ(registry.descriptors().size(), 8U);
 
   core::ConfigurationSnapshot defaults;
   CHECK_EQ(registry.defaults(defaults), core::ConfigurationValidationStatus::ok);
   weather::WeatherConfiguration configuration{};
   CHECK(weather::read_weather_configuration(defaults, configuration));
   CHECK_FALSE(configuration.enabled);
-  CHECK(configuration.location_label.view().empty());
+  CHECK_FALSE(configuration.location.configured);
 
   constexpr std::array<std::uint8_t, 1> enabled{{1U}};
   core::ConfigurationSnapshot invalid_enabled;
@@ -281,9 +280,10 @@ TEST_CASE("weather settings consume the shared system location") {
       if (entry.id == core::SettingId::weather_weatherapi_api_key ||
           entry.id == core::SettingId::weather_yandex_api_key)
         value = token;
-      if (entry.id == core::SettingId::system_location_label) {
-        static constexpr std::array<std::uint8_t, 4> label{'T', 'e', 's', 't'};
-        value = label;
+      if (entry.id == core::SettingId::system_location_latitude ||
+          entry.id == core::SettingId::system_location_longitude) {
+        static constexpr std::array<std::uint8_t, 4> zero{};
+        value = zero;
       }
       if (!snapshot.append(entry.id, entry.type, value)) FAIL("Configuration arena overflow");
     }
@@ -302,6 +302,7 @@ TEST_CASE("weather settings consume the shared system location") {
   CHECK_EQ(registry.validate(active), core::ConfigurationValidationStatus::ok);
   CHECK(weather::read_weather_configuration(active, configuration));
   CHECK(configuration.enabled);
+  CHECK(configuration.location.configured);
   CHECK_EQ(configuration.api_key.view().size(), weather::kMaximumWeatherKeyBytes);
   for (const auto forbidden : {0x0AU, 0x0DU, 0x7FU, 0xC2U}) {
     key.front() = static_cast<std::uint8_t>(forbidden);
@@ -839,7 +840,7 @@ TEST_CASE("Weather service waits for shared prerequisites and owns fetch pacing"
   service.service(2'000U, true, valid_clock(2'000U));
   CHECK(provider.pending);
   CHECK(service.snapshot(2'000U).state == weather::WeatherServiceState::fetching);
-  CHECK(provider.last_request.query.latitude_e6 == configuration.latitude_e6);
+  CHECK(provider.last_request.query.latitude_e6 == configuration.location.latitude_e6);
 
   provider.result = successful_result();
   provider.complete = true;
@@ -848,7 +849,7 @@ TEST_CASE("Weather service waits for shared prerequisites and owns fetch pacing"
   CHECK(ready.state == weather::WeatherServiceState::ready);
   CHECK(ready.current_freshness == weather::WeatherFreshness::fresh);
   CHECK(ready.forecast_freshness == weather::WeatherFreshness::fresh);
-  CHECK(ready.location_label.view() == "Moscow");
+  CHECK(ready.location == configuration.location);
   CHECK(ready.time_zone.view() == "Europe/Moscow");
   CHECK(ready.refresh_interval == weather::RefreshInterval::hour_1);
 
@@ -879,7 +880,6 @@ TEST_CASE("WTHR-008 reconnect and presentation edits preserve the acquisition an
 
   service.service(3'000U, false, {});
   CHECK(configuration.time_zone.assign("UTC"));
-  CHECK(configuration.location_label.assign("Office"));
   CHECK(service.apply_configuration(configuration, 4'000U));
   constexpr auto reconnected = 20U * 60U * 1'000U;
   service.service(reconnected, true, valid_clock(reconnected));
@@ -887,7 +887,6 @@ TEST_CASE("WTHR-008 reconnect and presentation edits preserve the acquisition an
   CHECK_FALSE(provider.pending);
   CHECK_EQ(retained.acquired_ms, 2'000U);
   CHECK_EQ(retained.time_zone.view(), "UTC");
-  CHECK_EQ(retained.location_label.view(), "Office");
   CHECK_EQ(retained.next_action_ms, due);
   configuration.refresh_interval = weather::RefreshInterval::hour_1;
   CHECK(service.apply_configuration(configuration, reconnected));

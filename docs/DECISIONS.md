@@ -945,6 +945,14 @@ checks. Project source paths and internal symbol spellings are free to change.
 The owner also accepted preserving device preference drafts on Expert disclosure under `WEB-007`.
 Cross-form changes on a new revision remain outside this decision.
 
+### Use coordinates alone for weather location (`DEC-222`)
+
+Remove the editable location label from the configuration registry, Web UI and Weather snapshot.
+Place names in geocoding suggestions help select coordinates and are discarded after selection.
+The unset default is an empty coordinate pair. Explicit zero coordinates remain valid.
+This supersedes the label portions of `DEC-141` and `DEC-147`. Development settings schema 11
+requires explicit reinitialization of settings from earlier schemas, under `DEC-148`.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

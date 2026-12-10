@@ -471,7 +471,6 @@ struct ConfigurationHarness {
       case core::SettingId::system_time_zone:
       case core::SettingId::system_location_latitude:
       case core::SettingId::system_location_longitude:
-      case core::SettingId::system_location_label:
       case core::SettingId::weather_enabled:
       case core::SettingId::weather_refresh_interval:
       case core::SettingId::weather_provider:
@@ -1103,7 +1102,7 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK(capture.body.find("\"active\":\"bright\",\"default\":\"bright\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.latitude\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.longitude\"") != std::string::npos);
-  CHECK(capture.body.find("\"key\":\"system.location.label\"") != std::string::npos);
+  CHECK(capture.body.find("\"key\":\"system.location.label\"") == std::string::npos);
   CHECK(capture.body.find("\"key\":\"evaluator.attention_profile\"") != std::string::npos);
   CHECK(capture.body.find(std::string{"\"active\":"} + std::string{kFactoryAttentionProfileJson}) !=
         std::string::npos);
@@ -1241,11 +1240,11 @@ TEST_CASE("configuration mutation parser decodes shared system location values")
   core::ConfigurationRegistry registry;
   CHECK(register_complete_configuration(registry));
   std::string body =
-      R"({"expected_revision":7,"client_request_id":307,"updates":{"system.location.latitude":55.7558,"system.location.longitude":37.6173,"system.location.label":"Moscow"}})";
+      R"({"expected_revision":7,"client_request_id":307,"updates":{"system.location.latitude":55.7558,"system.location.longitude":37.6173}})";
   web::ParsedConfigurationMutationRequest parsed{};
   CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
            web::ConfigurationMutationParseStatus::ok);
-  CHECK_EQ(parsed.updates.entries.size(), 3U);
+  CHECK_EQ(parsed.updates.entries.size(), 2U);
 
   const core::ConfigurationEntry* latitude{};
   for (const core::ConfigurationEntry& entry : parsed.updates.entries.values()) {
@@ -2563,9 +2562,7 @@ TEST_CASE("weather JSON exposes attribution and coherent visible Forecast data")
   snapshot.acquired_ms = 9'000U;
   snapshot.acquired_utc_seconds = 1'800'000'000;
   snapshot.age_ms = 1'000U;
-  snapshot.latitude_e6 = -500'000;
-  snapshot.longitude_e6 = 37'617'300;
-  CHECK(snapshot.location_label.assign("Moscow"));
+  snapshot.location = {.latitude_e6 = -500'000, .longitude_e6 = 37'617'300, .configured = true};
   CHECK(snapshot.time_zone.assign("Europe/Moscow"));
   snapshot.refresh_interval = weather::RefreshInterval::minutes_30;
   snapshot.data.current.utc_unix_seconds = 1'800'000'000;

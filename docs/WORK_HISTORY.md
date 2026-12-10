@@ -4,6 +4,30 @@
 
 ## 2026-12-10
 
+### Coordinate-only weather location
+
+`WEATHER-LOCATION-LABEL-01` removes the location name from persisted settings, Weather snapshots,
+and Web Settings and Status under `DEC-222`. The two coordinates default to unset. A geocoding
+selection fills the pair and offers an explicit time-zone choice. Schema 11 rejects older settings
+records, so deployment requires settings reinitialization.
+
+`./tools/check.sh full --metrics` passed all 14 stages. Normal and sanitized host checks passed
+again at the new 20-descriptor, 2,309-byte capacity. The ordinary image rebuilt with the new
+Kconfig defaults at 1,794,160 bytes, down 1,184 from the previous image. Chromium against the
+production bundle with fixture API responses covered 390 and 1440 px, partial coordinates,
+an explicit zero pair, place search, enabling weather and the weather panel.
+
+With owner authorization, USB readback matched the maintained partition table, erased the
+32 KiB project data partition, and installed the ordinary application. A separate flash digest
+verification passed before reset.
+
+After owner commissioning, read-only LAN checks matched the running ELF and observed a healthy
+system, valid settings, six matched and operational sensors with zero acquisition errors, valid
+SNTP time, and MQTT publishing with zero failures. WeatherAPI reported fresh current and hourly
+data, with six forecast points and zero consecutive failures. The read-only configuration and
+weather API snapshots agreed on the coordinate pair and exposed no location label. Captive
+access was not independently exercised in this check. Uptime advanced throughout the checks.
+
 ### Bounded panel input
 
 `TOUCH-BOUND-01` uses the pinned ESP-IDF 6.1.1 LCD I2C timeout field with the existing

@@ -71,7 +71,7 @@ const probabilityFields = Object.keys(probabilityLabels) as WeatherProbabilityFi
 
 export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
   const { current, forecast, provider, state } = weather;
-  if (state === 'disabled' || state === 'unconfigured' || provider === null) return null;
+  if (state === 'disabled' || provider === null) return null;
 
   const localTime = (utc: number) => localHour(utc, weather.location.time_zone);
   const periodLabel = (period: NonNullable<typeof current.period>) =>
@@ -101,7 +101,7 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
     {refreshFailed && <p role="status">Weather refresh unavailable.</p>}
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60 break-words">Outdoor · {weather.location.label}</p>
+        <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Outdoor</p>
         <h2 class="flex items-center gap-2">
           {currentVisible && <Icon name={weatherIconName(current.condition)} class="size-10" />}
           {currentVisible ? condition(current.condition) : current.freshness === 'expired'

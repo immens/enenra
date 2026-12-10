@@ -154,16 +154,14 @@ bool read_weather_configuration(const core::ConfigurationSnapshot& snapshot,
       enabled > 1U || refresh > static_cast<std::uint8_t>(RefreshInterval::hours_3) ||
       provider >= kProviderChoices.size() ||
       !location::read_location_configuration(snapshot, location) ||
-      (enabled != 0U && location.label.view().empty()) ||
+      (enabled != 0U && !location.configured) ||
       !time::read_configured_time_zone(snapshot, time_zone)) {
     return false;
   }
   WeatherConfiguration decoded{};
   decoded.enabled = enabled != 0U;
   decoded.provider = static_cast<ProviderId>(provider);
-  decoded.latitude_e6 = location.latitude_e6;
-  decoded.longitude_e6 = location.longitude_e6;
-  decoded.location_label = location.label;
+  decoded.location = location;
   decoded.refresh_interval = static_cast<RefreshInterval>(refresh);
   decoded.time_zone = time_zone;
   if (decoded.enabled) {

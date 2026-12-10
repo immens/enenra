@@ -352,17 +352,18 @@ revision and do not turn the generic descriptor list into a second settings owne
 atomic draft for enabled, broker host/port, optional username, write-only password, and expert cadence.
 An empty password draft preserves the stored secret; an explicit clear operation writes an empty secret.
 Neither the client nor any read response can retrieve the former value. The provisional Device
-preferences form includes `system.location.latitude`, `system.location.longitude`, and
-`system.location.label` as one shared-location block and may include an explicitly adopted
-`system.time_zone` suggestion in the same atomic mutation. Weather's form groups `weather.enabled`,
+preferences form includes `system.location.latitude` and `system.location.longitude` as one block.
+Both must be set on initial configuration. Reads return `null` for unset coordinates and decimal
+numbers once configured. The same mutation may include an explicitly adopted `system.time_zone`
+suggestion. Weather's form groups `weather.enabled`,
 `weather.provider`, `weather.refresh_interval` and the selected provider's optional credential update.
 For a fixed-interval profile, the expert form shows the profile interval and omits the shared
 preference from its mutation.
 The initial keys are `weather.weatherapi.api_key` and `weather.yandex.api_key`. Both are write-only and
 accept up to 256 printable ASCII bytes. Read responses expose only the configured flag. Omit a key to
 keep it, or write an empty value to clear it when that provider is inactive. A profile whose protocol
-is unavailable may be staged with Weather disabled. Enabling requires an available profile, a shared
-location label, and a non-empty key if that profile requires one. This grouping
+is unavailable may be staged with Weather disabled. Enabling requires an available profile, configured coordinates,
+and a non-empty key if that profile requires one. This grouping
 is temporary UI composition rather than a stable private-API hierarchy. Settings uses one primary vertical
 reading order on every viewport. The persistent unset-password action navigates and focuses the
 authorization region rather than merely switching to an already visible Settings page.
@@ -1046,9 +1047,9 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 | `provider_id` | Selected provider ID, including a staged selection with no admitted protocol. |
 | `providers` | Fixed selection catalogue. Each entry has `id`, `name`, `available`, nullable `credential_key` containing the settings field name, and nullable `fixed_refresh_ms` for the provider's read-only interval. The catalogue has no credential values. |
 | `provider` | `id`, `access_profile`, `name`, `attribution_url`, `current_fields[]` and `forecast_fields[]`, `forecast_resolution_seconds`, `forecast_horizon_hours`, `maximum_requests`, `requires_key`, `minimum_refresh_ms`, `current_retention_ms`, `forecast_retention_ms`. Null if no descriptor has been published. Field lists are potential capabilities, not a claim about this response. |
-| `state` | `disabled`, `unconfigured`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`. A usable partial response can be `ready`. |
+| `state` | `disabled`, `waiting_for_dependencies`, `fetching`, `ready`, `stale`, or `provider_failed`. A usable partial response can be `ready`. |
 | `result.transport_error` | Three bounded native diagnostic integers: signed `tls_code` (SDK magnitudes normalized to the original negative library code), unsigned certificate-verification `certificate_flags`, and signed `socket_errno`. Zero means no captured evidence. Errno is operation context and can come from an earlier nonblocking retry; a captured TLS error takes precedence. Evidence remains while retrying and is replaced by the next result or cleared when configuration changes. No certificate, hostname, request, key, or response body is returned here. |
-| `location` | Shared display `label`, WGS84 `latitude`/`longitude` and independently selected system IANA `time_zone`. |
+| `location` | Shared WGS84 `latitude` and `longitude` (both `null` when unset) and the system IANA `time_zone`. |
 | `refresh_interval`, `effective_refresh_ms` | Shared configured preference (15/30 minutes, 1/3 hours) and effective minimum successful refresh spacing in milliseconds. A fixed profile uses its own interval regardless of the preference. Error backoff and server hints are separate. |
 | `revision`, `captured_ms` | Opaque snapshot state revision and monotonic capture time. |
 | `provider_issued_utc_seconds` | Provider issue time if documented and supplied, otherwise null. Open-Meteo's response-generation duration is not a forecast issue timestamp. |
@@ -1062,7 +1063,7 @@ private and unversioned. `revision` identifies weather state, not a schema versi
 `internal_error`, or `provider_error` (an explicit error envelope on a successful HTTP transport).
 Interpret nonzero detail only with its status and build. Remaining retry time is
 `max(0, result.next_action_ms - captured_ms)` when a next action exists.
-Network or clock recovery preserves the pending refresh deadline. A location-label or time-zone edit
+Network or clock recovery preserves the pending refresh deadline. A time-zone edit
 updates presentation and retains weather data, requests in progress, and the refresh deadline. A cadence
 edit retains the data and in-flight request. It recomputes a successful refresh deadline from the last
 acquisition and the provider restriction, while an active failure backoff keeps its deadline.

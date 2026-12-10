@@ -159,9 +159,6 @@ void project_services(const DisplayDiagnosticsSources& input,
     case weather::WeatherServiceState::disabled:
       text(output.weather, "Disabled");
       break;
-    case weather::WeatherServiceState::unconfigured:
-      text(output.weather, "Not configured");
-      break;
     case weather::WeatherServiceState::waiting_for_dependencies:
       text(output.weather, "Waiting for network / time");
       break;

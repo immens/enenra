@@ -31,19 +31,14 @@ export function WeatherSettingsForm({
   const weatherEnabled = setting(configuration, 'weather.enabled');
   const weatherRefresh = setting(configuration, 'weather.refresh_interval');
   const weatherProvider = setting(configuration, 'weather.provider');
-  const locationLabel = setting(configuration, 'system.location.label');
   const locationLatitude = setting(configuration, 'system.location.latitude');
   const locationLongitude = setting(configuration, 'system.location.longitude');
-  const available = weatherEnabled && weatherRefresh && weatherProvider && locationLabel && locationLatitude &&
-    locationLongitude;
+  const available = weatherEnabled && weatherRefresh && weatherProvider && locationLatitude && locationLongitude;
 
   const active = useMemo(() => ({
     enabled: scalar(weatherEnabled?.active) === true,
     refresh: String(scalar(weatherRefresh?.active) ?? '1_hour'),
     provider: String(scalar(weatherProvider?.active) ?? 'open_meteo'),
-    label: String(scalar(locationLabel?.active) ?? ''),
-    latitude: Number(scalar(locationLatitude?.active) ?? 0),
-    longitude: Number(scalar(locationLongitude?.active) ?? 0),
   }), [configuration.revision]);
 
   const [enabled, setEnabled] = useState(active.enabled);
@@ -76,7 +71,9 @@ export function WeatherSettingsForm({
   if (credential && (apiKey || clearApiKey)) updates[credential] = clearApiKey ? '' : apiKey;
   const dirty = Object.keys(updates).length !== 0;
   const disabled = busy || authority === 'failed_closed' || authority === 'starting' || !selected;
-  const configuredLocation = active.label.trim().length !== 0;
+  const latitude = locationLatitude?.active;
+  const longitude = locationLongitude?.active;
+  const configuredLocation = typeof latitude === 'number' && typeof longitude === 'number';
   const canEnable = configuredLocation && selected?.available === true &&
     (!credential || (!clearApiKey && (keyConfigured || apiKey.length !== 0)));
 
@@ -103,12 +100,9 @@ export function WeatherSettingsForm({
     <div>
       <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">External data</p>
       <h3 id="weather-settings-title">Weather</h3>
-      <p>Uses the shared device location configured in Device preferences.</p>
-    </div>
-
-    <div class="d-alert d-alert-soft d-alert-info grid gap-1">
-      <strong>{configuredLocation ? active.label : 'Display label required for Weather'}</strong>
-      <small>{active.latitude.toFixed(6)}, {active.longitude.toFixed(6)}</small>
+      <p>{configuredLocation
+        ? `Device location: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
+        : 'Save latitude and longitude in Device preferences to enable weather.'}</p>
     </div>
 
     <form class="grid gap-3" onSubmit={(event) => void submit(event)}>

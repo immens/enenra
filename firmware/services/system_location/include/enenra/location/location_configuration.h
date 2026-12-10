@@ -3,25 +3,20 @@
 /// @file
 /// @brief Fixed-capacity shared system-location configuration.
 
-#include <cstddef>
 #include <cstdint>
 #include <span>
 
-#include "enenra/core/bounded_text.h"
 #include "enenra/core/configuration.h"
 
 namespace enenra::location {
 
-inline constexpr std::size_t kMaximumLocationLabelBytes = 96U;
 inline constexpr std::int32_t kCoordinateScale = 1'000'000;
-
-using LocationLabel = core::BoundedText<kMaximumLocationLabelBytes>;
 
 /// Shared WGS84 location consumed by weather, presentation, and future local solar logic.
 struct LocationConfiguration {
-  LocationLabel label{};
   std::int32_t latitude_e6{};
   std::int32_t longitude_e6{};
+  bool configured{};
 
   friend bool operator==(const LocationConfiguration&, const LocationConfiguration&) = default;
 };

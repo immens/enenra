@@ -65,7 +65,6 @@ const diagnosticStateTones: Record<DiagnosticServiceState, DiagnosticStateTone> 
   fetching: 'progress',
   degraded: 'warning',
   reconnect_wait: 'warning',
-  unconfigured: 'warning',
   stale: 'warning',
   failed: 'failure',
   fault: 'failure',
@@ -409,7 +408,6 @@ const qualityReasonLabels: Record<string, string> = {
 
 const weatherStateLabels: Record<WeatherResponse['state'], string> = {
   disabled: 'Disabled',
-  unconfigured: 'Not configured',
   waiting_for_dependencies: 'Waiting for network and time',
   fetching: 'Fetching weather',
   ready: 'Ready',

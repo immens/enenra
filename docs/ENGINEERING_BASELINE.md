@@ -333,8 +333,8 @@ measured decision, hash/license review, and the full repository gate.
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, while RGB contributes one
   descriptor and one byte, system time contributes one descriptor and 64 bytes, system location contributes
-  three descriptors and 104 bytes, and weather contributes five descriptors and 515 bytes. The current
-  capacity is 21 descriptors and 2,387 value bytes. The generic Web mutation body excludes the
+  two descriptors and eight bytes, and weather contributes five descriptors and 515 bytes. The current
+  capacity is 20 descriptors and 2,309 value bytes. The generic Web mutation body excludes the
   four Wi-Fi descriptors and their value capacity because they have separate routes. The codec accepts
   exactly the current schema and
   reports every other version as incompatible. One NVS blob and `nvs_commit` provide the storage-level old-or-new

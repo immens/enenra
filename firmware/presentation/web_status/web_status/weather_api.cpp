@@ -247,9 +247,12 @@ WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
       writer.quoted(weather::to_string(snapshot.provider_id)) && writer.append(",\"providers\":") &&
       append_provider_choices(writer) && writer.append(",\"state\":") &&
       writer.quoted(weather::to_string(snapshot.state)) && writer.append(",\"location\":{") &&
-      writer.append("\"label\":") && writer.quoted(snapshot.location_label.view()) &&
-      writer.append(",\"latitude\":") && coordinate(writer, snapshot.latitude_e6) &&
-      writer.append(",\"longitude\":") && coordinate(writer, snapshot.longitude_e6) &&
+      writer.append("\"latitude\":") &&
+      (snapshot.location.configured ? coordinate(writer, snapshot.location.latitude_e6)
+                                    : writer.append("null")) &&
+      writer.append(",\"longitude\":") &&
+      (snapshot.location.configured ? coordinate(writer, snapshot.location.longitude_e6)
+                                    : writer.append("null")) &&
       writer.append(",\"time_zone\":") && writer.quoted(snapshot.time_zone.view()) &&
       writer.append("},\"refresh_interval\":") &&
       writer.quoted(weather::to_string(snapshot.refresh_interval)) &&

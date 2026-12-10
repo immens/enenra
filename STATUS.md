@@ -2,10 +2,23 @@
 
 Last updated: 2026-12-10
 
-Phase 7. The ordinary image is back on the station. The [audit follow-up](PLAN.md#audit-follow-up)
-records touch cancellation and recovery, the heap improvement and the narrow reserve under load.
+Phase 7. The [coordinate-only Weather image](docs/WORK_HISTORY.md#coordinate-only-weather-location)
+is running with settings schema 11 and valid configuration after owner commissioning.
 
 ## Latest target evidence
+
+- USB verified the 1,794,160-byte application against flash. After commissioning, LAN confirmed
+  the running ELF identity, healthy system state and advancing publication generations.
+- All six accepted sensors matched and were operational with zero acquisition errors during
+  the observed boot. SGP41 indices were in their normal learning windows.
+- WeatherAPI returned fresh current data and six hourly points. The active coordinates matched
+  the acquisition location and the label was absent from both API responses. SNTP was valid and
+  MQTT reported a usable session with a recent publication and zero failures.
+
+## Previous connected run
+
+The [audit follow-up](PLAN.md#audit-follow-up) records touch cancellation and recovery, the heap
+improvement and the narrow reserve under load.
 
 - **Firmware.** The [verified image](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
   is 1,795,344 bytes, down 2,736 from the preceding ordinary image.
@@ -30,8 +43,9 @@ records touch cancellation and recovery, the heap improvement and the narrow res
 
 ## Next action
 
-Complete physical `TEST-026` and repeat the connected reserve measurement under the accepted sustained
-workload. Open-Meteo recovery, RTC and final bus verification remain in the
+Complete physical `TEST-026` and repeat the connected reserve measurement under the accepted
+sustained workload.
+Open-Meteo recovery, RTC and final bus verification remain in the
 [hardware queue](PLAN.md#current-work-queue). Final watchdog limits and sustained-run duration
 remain open under `Q-NFR-006` and `Q-NFR-011`.
 

@@ -9,6 +9,11 @@ The ordinary image passed the full gate and was restored after the touch and mem
 Evidence is in [Work History](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
 and [Status](STATUS.md).
 
+The [coordinate-only weather location](docs/WORK_HISTORY.md#coordinate-only-weather-location)
+passed host, build and Chromium checks. After the owner commissioned schema 11, LAN verified
+the running image, coordinate-only Weather settings and fresh data. Continue with the audit
+follow-up and physical display acceptance below.
+
 ## Audit follow-up
 
 Touch fault injection passed. The normal read canceled activation and recovered after SCL was

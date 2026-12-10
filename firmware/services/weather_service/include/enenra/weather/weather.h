@@ -30,7 +30,6 @@ inline constexpr core::MonotonicTimeMs kForecastExpiryMs =
 
 enum class WeatherServiceState : std::uint8_t {
   disabled,
-  unconfigured,
   waiting_for_dependencies,
   fetching,
   ready,
@@ -248,7 +247,7 @@ struct WeatherSnapshot {
   WeatherData data{};
   const WeatherProfile* profile{};
   ProviderId provider_id{};
-  location::LocationLabel location_label{};
+  location::LocationConfiguration location{};
   time::TimeZoneName time_zone{};
   ProviderResultStatus last_result{ProviderResultStatus::none};
   WeatherServiceState state{WeatherServiceState::disabled};
@@ -264,8 +263,6 @@ struct WeatherSnapshot {
   core::MonotonicTimeMs current_expiry_ms{};
   core::MonotonicTimeMs forecast_expiry_ms{};
   core::MonotonicTimeMs effective_refresh_ms{};
-  std::int32_t latitude_e6{};
-  std::int32_t longitude_e6{};
   std::uint32_t last_detail{};
   TransportError transport_error{};
   std::uint32_t retry_after_seconds{};

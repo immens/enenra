@@ -67,7 +67,7 @@ const defaultText = (candidate: ConfigurationSetting) => {
     : 'Unavailable';
 };
 
-const locationLabel = (result: GeocodingResult) =>
+const geocodingResultLabel = (result: GeocodingResult) =>
   [result.name, result.admin1, result.country]
     .filter((part, index, values) => part && values.indexOf(part) === index)
     .join(', ');
@@ -80,21 +80,16 @@ export function DevicePreferencesForm({
   const settings = editableSettings.filter((candidate) => expert || candidate.disclosure === 'ordinary');
   const latitudeSetting = setting(configuration, 'system.location.latitude');
   const longitudeSetting = setting(configuration, 'system.location.longitude');
-  const labelSetting = setting(configuration, 'system.location.label');
-  const weatherEnabled = setting(configuration, 'weather.enabled')?.active === true;
-  const locationAvailable = latitudeSetting !== undefined && longitudeSetting !== undefined &&
-    labelSetting !== undefined;
+  const locationAvailable = latitudeSetting !== undefined && longitudeSetting !== undefined;
   const activeLocation = useMemo(() => ({
-    latitude: Number(latitudeSetting?.active ?? 0),
-    longitude: Number(longitudeSetting?.active ?? 0),
-    label: String(labelSetting?.active ?? ''),
+    latitude: typeof latitudeSetting?.active === 'number' ? latitudeSetting.active : null,
+    longitude: typeof longitudeSetting?.active === 'number' ? longitudeSetting.active : null,
   }), [configuration.revision]);
 
   const [draft, setDraft] = useState<Record<string, ConfigurationMutationValue>>({});
   const acceptedValues = useRef<Record<string, ConfigurationMutationValue>>({});
-  const [latitude, setLatitude] = useState(String(activeLocation.latitude));
-  const [longitude, setLongitude] = useState(String(activeLocation.longitude));
-  const [locationName, setLocationName] = useState(activeLocation.label);
+  const [latitude, setLatitude] = useState(String(activeLocation.latitude ?? ''));
+  const [longitude, setLongitude] = useState(String(activeLocation.longitude ?? ''));
   const [suggestedTimeZone, setSuggestedTimeZone] = useState<string>();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocodingResult[]>([]);
@@ -116,11 +111,10 @@ export function DevicePreferencesForm({
       [key, value === previous[key] ? current[key] ?? value : value])));
   }, [configuration.revision]);
 
-  useLayoutEffect(() => setLatitude(String(activeLocation.latitude)), [activeLocation.latitude]);
-  useLayoutEffect(() => setLongitude(String(activeLocation.longitude)), [activeLocation.longitude]);
-  useLayoutEffect(() => setLocationName(activeLocation.label), [activeLocation.label]);
+  useLayoutEffect(() => setLatitude(String(activeLocation.latitude ?? '')), [activeLocation.latitude]);
+  useLayoutEffect(() => setLongitude(String(activeLocation.longitude ?? '')), [activeLocation.longitude]);
   useLayoutEffect(() => setSuggestedTimeZone(undefined),
-    [activeLocation.latitude, activeLocation.longitude, activeLocation.label]);
+    [activeLocation.latitude, activeLocation.longitude]);
   useLayoutEffect(() => setOwnerPassword(''), [configuration.revision, expert]);
 
   const numericLatitude = latitude.trim() ? Number(latitude) : NaN;
@@ -128,7 +122,9 @@ export function DevicePreferencesForm({
   const coordinatesValid = Number.isFinite(numericLatitude) && numericLatitude >= -90 &&
     numericLatitude <= 90 && Number.isFinite(numericLongitude) && numericLongitude >= -180 &&
     numericLongitude <= 180;
-  const locationValid = coordinatesValid && (!weatherEnabled || locationName.trim().length !== 0);
+  const locationUntouched = !latitude.trim() && !longitude.trim() &&
+    activeLocation.latitude === null && activeLocation.longitude === null;
+  const locationValid = !locationAvailable || locationUntouched || coordinatesValid;
   const updates: Record<string, ConfigurationMutationValue> = {};
   for (const candidate of settings) {
     const value = draft[candidate.key];
@@ -139,9 +135,6 @@ export function DevicePreferencesForm({
   }
   if (locationAvailable && coordinatesValid && numericLongitude !== activeLocation.longitude) {
     updates['system.location.longitude'] = numericLongitude;
-  }
-  if (locationAvailable && locationName !== activeLocation.label) {
-    updates['system.location.label'] = locationName;
   }
   const dirty = Object.keys(updates).length !== 0;
   const disabled = busy || authority === 'failed_closed' || authority === 'starting';
@@ -186,7 +179,6 @@ export function DevicePreferencesForm({
   const chooseLocation = (result: GeocodingResult) => {
     setLatitude(String(result.latitude));
     setLongitude(String(result.longitude));
-    setLocationName(locationLabel(result));
     setSuggestedTimeZone(result.timezone);
     setResults([]);
     clearResult();
@@ -236,19 +228,13 @@ export function DevicePreferencesForm({
             {results.map((result) => <li key={result.id}>
               <button class="d-btn d-btn-ghost h-auto w-full flex-col items-start text-left"
                 type="button" onClick={() => chooseLocation(result)}>
-                <strong>{locationLabel(result)}</strong>
+                <strong>{geocodingResultLabel(result)}</strong>
                 <small>{result.latitude.toFixed(4)}, {result.longitude.toFixed(4)} · {result.timezone ?? 'time zone unknown'}</small>
               </button>
             </li>)}
           </ul>}
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-          <label class="grid gap-1.5 text-sm text-base-content/80">Display label
-            <small>Required for Weather; otherwise optional.</small>
-            <input class="d-input w-full" value={locationName} maxlength={labelSetting.maximum_size}
-              onInput={(event) => { setLocationName(event.currentTarget.value); clearResult(); }}
-              disabled={disabled} />
-          </label>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label class="grid gap-1.5 text-sm text-base-content/80">Latitude
             <input class="d-input w-full" type="number" min="-90" max="90" step="0.000001" value={latitude}
               onInput={(event) => { setLatitude(event.currentTarget.value); clearResult(); }}
@@ -260,10 +246,7 @@ export function DevicePreferencesForm({
               disabled={disabled} />
           </label>
         </div>
-        {!coordinatesValid && <div class="d-alert d-alert-soft d-alert-error">Enter valid WGS84 coordinates.</div>}
-        {weatherEnabled && locationName.trim().length === 0 && <div class="d-alert d-alert-soft d-alert-error">
-          Enabled weather requires a display label.
-        </div>}
+        {!locationValid && <div class="d-alert d-alert-soft d-alert-error">Enter valid latitude and longitude.</div>}
         {suggestedTimeZone && <div class="d-alert d-alert-soft d-alert-info">
           <span>Location suggests <strong>{suggestedTimeZone}</strong>. Current draft: {String(draft['system.time_zone'] ?? 'Etc/UTC')}.</span>
           <button class="d-btn d-btn-soft" type="button" onClick={() => update('system.time_zone', suggestedTimeZone)}

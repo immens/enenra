@@ -74,7 +74,7 @@ class ForecastMailbox final : public weather::IWeatherProvider {
 
 weather::WeatherConfiguration configuration_for(const Fixture& fixture) {
   weather::WeatherConfiguration configuration{.provider = fixture.provider, .enabled = true};
-  CHECK(configuration.location_label.assign("Fixture"));
+  configuration.location.configured = true;
   CHECK(configuration.api_key.assign(fixture.key));
   return configuration;
 }

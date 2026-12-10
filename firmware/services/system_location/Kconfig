@@ -2,10 +2,10 @@ menu "System location"
 
     config ENENRA_CAPACITY_SYSTEM_LOCATION_SETTINGS
         int
-        default 3
+        default 2
 
     config ENENRA_CAPACITY_SYSTEM_LOCATION_SETTING_BYTES
         int
-        default 104
+        default 8
 
 endmenu

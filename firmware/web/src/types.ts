@@ -181,9 +181,9 @@ export interface WeatherResponse {
     current_retention_ms: number;
     forecast_retention_ms: number;
   };
-  state: 'disabled' | 'unconfigured' | 'waiting_for_dependencies' | 'fetching' | 'ready' |
+  state: 'disabled' | 'waiting_for_dependencies' | 'fetching' | 'ready' |
     'stale' | 'provider_failed';
-  location: { label: string; latitude: number; longitude: number; time_zone: string };
+  location: { latitude: number | null; longitude: number | null; time_zone: string };
   refresh_interval: '15_minutes' | '30_minutes' | '1_hour' | '3_hours';
   effective_refresh_ms: number;
   revision: number;

@@ -40,11 +40,9 @@ enum class RefreshInterval : std::uint8_t {
 };
 
 struct WeatherConfiguration {
-  location::LocationLabel location_label{};
+  location::LocationConfiguration location{};
   time::TimeZoneName time_zone{};
   WeatherApiKey api_key{};  ///< Only the selected provider's enabled credential is decoded.
-  std::int32_t latitude_e6{};
-  std::int32_t longitude_e6{};
   RefreshInterval refresh_interval{RefreshInterval::hour_1};
   ProviderId provider{ProviderId::open_meteo};
   bool enabled{};

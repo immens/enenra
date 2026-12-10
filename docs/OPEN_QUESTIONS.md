@@ -45,7 +45,7 @@ defaults. Manual wall-clock synchronization уже определена как �
 (`DEC-157`, `TIME-004`), а не setting. `system.time_zone` уже принят как ordinary/non-secret/live
 IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
 Common location уже зафиксирован как ordinary/non-secret/live `system.location.latitude`,
-`system.location.longitude` и `system.location.label` до 96 valid UTF-8 bytes с empty default;
+`system.location.longitude`. По умолчанию обе координаты не заданы (`DEC-222`).
 Weather configuration now also includes provider selection and provider-scoped write-only API keys;
 the refresh choices remain 15m/30m/1h/3h with default 1h (`DEC-195`, `WTHR-005`/`018`).
 Geocoding suggestion не может применяться без явного подтверждения

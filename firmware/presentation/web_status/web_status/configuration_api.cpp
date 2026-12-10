@@ -74,7 +74,6 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::system_time_zone:
     case core::SettingId::system_location_latitude:
     case core::SettingId::system_location_longitude:
-    case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
     case core::SettingId::weather_refresh_interval:
     case core::SettingId::weather_provider:
@@ -399,6 +398,9 @@ enum class MutationField : std::uint8_t {
       return append_network_profile(writer, value);
     case core::SettingId::system_location_latitude:
     case core::SettingId::system_location_longitude: {
+      if (value.empty()) {
+        return writer.append("null");
+      }
       std::int32_t coordinate{};
       if (!location::decode_coordinate(value, coordinate)) {
         return false;
@@ -423,7 +425,6 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::network_station_passphrase:
     case core::SettingId::network_station_hidden:
     case core::SettingId::system_time_zone:
-    case core::SettingId::system_location_label:
     case core::SettingId::weather_enabled:
     case core::SettingId::weather_refresh_interval:
     case core::SettingId::weather_provider:
