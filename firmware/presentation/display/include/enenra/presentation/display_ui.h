@@ -50,6 +50,7 @@ class DisplayUi final {
     lv_obj_t* value{};
     lv_obj_t* unit{};
     lv_obj_t* state{};
+    lv_obj_t* quality{};
     lv_obj_t* chart{};
     lv_chart_series_t* series{};
   };
@@ -81,6 +82,7 @@ class DisplayUi final {
   DisplayBootstrapView bootstrap_{};
   const DisplayDiagnosticsView* diagnostics_view_{};
   lv_obj_t* overall_{};
+  lv_obj_t* condition_caption_{};
   lv_obj_t* factor_{};
   lv_obj_t* action_{};
   lv_obj_t* hardware_{};

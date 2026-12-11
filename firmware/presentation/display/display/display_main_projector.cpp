@@ -46,15 +46,15 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
 [[nodiscard]] constexpr const char* condition_text(const core::ConditionLevel level) noexcept {
   switch (level) {
     case core::ConditionLevel::good:
-      return "GOOD";
+      return "Good";
     case core::ConditionLevel::fair:
-      return "FAIR";
+      return "Fair";
     case core::ConditionLevel::poor:
-      return "POOR";
+      return "Poor";
     case core::ConditionLevel::very_poor:
-      return "VERY POOR";
+      return "Very poor";
   }
-  return "WAITING";
+  return "Waiting";
 }
 
 [[nodiscard]] DisplayTone quality_tone(const core::Metric* const metric) noexcept {
@@ -104,6 +104,26 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
   return "WAITING";
 }
 
+[[nodiscard]] DisplayQualityMark quality_mark(const core::Metric* const metric) noexcept {
+  if (metric == nullptr) {
+    return DisplayQualityMark::unavailable;
+  }
+  switch (metric->quality) {
+    case core::MetricQuality::valid:
+      return DisplayQualityMark::none;
+    case core::MetricQuality::degraded:
+      return quality_tone(metric) == DisplayTone::progress ? DisplayQualityMark::warming
+                                                          : DisplayQualityMark::limited;
+    case core::MetricQuality::stale:
+      return DisplayQualityMark::stale;
+    case core::MetricQuality::invalid:
+      return DisplayQualityMark::invalid;
+    case core::MetricQuality::unavailable:
+      return DisplayQualityMark::unavailable;
+  }
+  return DisplayQualityMark::none;
+}
+
 [[nodiscard]] bool numeric_value(const core::Metric& metric, double& output) noexcept {
   if (!metric.has_value || !core::is_current(metric.quality)) {
     return false;
@@ -146,7 +166,17 @@ void project_metric(const SummaryMetricChoice& choice, const core::MonotonicTime
     return;
   }
   const MetricPresentation presentation = metric_presentation(choice.capability);
-  copy_text(output.label, presentation.label);
+  switch (choice.capability) {
+    case core::CapabilityId::voc_index:
+      copy_text(output.label, "VOC");
+      break;
+    case core::CapabilityId::nox_index:
+      copy_text(output.label, "NOx");
+      break;
+    default:
+      copy_text(output.label, presentation.label);
+      break;
+  }
   copy_text(output.unit, presentation.unit);
   copy_text(output.state, quality_text(choice.metric));
   if (choice.metric != nullptr && choice.metric->quality == core::MetricQuality::stale) {
@@ -156,6 +186,7 @@ void project_metric(const SummaryMetricChoice& choice, const core::MonotonicTime
     copy_text(output.state, "PROXY");
   }
   output.tone = quality_tone(choice.metric);
+  output.quality_mark = quality_mark(choice.metric);
   output.visible = true;
 
   double value{};
@@ -293,17 +324,17 @@ void project_trends(const history::TrendHistoryService& service,
 [[nodiscard]] const char* group_title(const MetricGroup group) noexcept {
   switch (group) {
     case MetricGroup::gases:
-      return "GASES";
+      return "Gases";
     case MetricGroup::particles:
-      return "PARTICLES";
+      return "Particles";
     case MetricGroup::microclimate:
-      return "MICROCLIMATE";
+      return "Microclimate";
     case MetricGroup::auxiliary:
-      return "OTHER";
+      return "Other";
     case MetricGroup::count:
       break;
   }
-  return "OTHER";
+  return "Other";
 }
 
 [[nodiscard]] constexpr unsigned driver_state_rank(const core::DriverState state) noexcept {
@@ -355,31 +386,57 @@ void project_hardware(const core::StationSnapshot& snapshot, DisplayMainView& ou
 [[nodiscard]] constexpr const char* factor_text(const core::FactorId factor) noexcept {
   switch (factor) {
     case core::FactorId::none:
-      return "NO DOMINANT FACTOR";
+      return "";
     case core::FactorId::pm2_5:
-      return "PM2.5 HIGH";
+      return "High PM2.5";
     case core::FactorId::pm10:
-      return "PM10 HIGH";
+      return "High PM10";
     case core::FactorId::formaldehyde:
-      return "FORMALDEHYDE HIGH";
+      return "High formaldehyde";
     case core::FactorId::carbon_dioxide:
-      return "CO2 HIGH";
+      return "High CO2";
     case core::FactorId::nox_index:
-      return "NOx HIGH";
+      return "High NOx";
     case core::FactorId::voc_index:
-      return "VOC INDEX HIGH";
+      return "High VOC index";
     case core::FactorId::tvoc:
-      return "tVOC HIGH";
+      return "High tVOC";
     case core::FactorId::humidity_high:
-      return "HUMIDITY HIGH";
+      return "High humidity";
     case core::FactorId::humidity_low:
-      return "HUMIDITY LOW";
+      return "Low humidity";
     case core::FactorId::temperature_high:
-      return "TEMPERATURE HIGH";
+      return "High temperature";
     case core::FactorId::temperature_low:
-      return "TEMPERATURE LOW";
+      return "Low temperature";
   }
-  return "NO DOMINANT FACTOR";
+  return "";
+}
+
+// Panel copy fits the two-line alert. Conditional ventilation stays visible for each such action.
+[[nodiscard]] constexpr std::string_view panel_action(const core::ActionId action) noexcept {
+  using core::ActionId;
+  switch (action) {
+    case ActionId::none:
+      return {};
+    case ActionId::improve_ventilation_if_outdoor_air_allows:
+      return "Air out if outdoor\nair is OK.";
+    case ActionId::reduce_particle_sources:
+      return "Cut particle sources.";
+    case ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows:
+    case ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
+    case ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows:
+      return "Cut sources. Air out\nif outdoor air is OK.";
+    case ActionId::warm_room:
+      return "Warm the room.";
+    case ActionId::cool_room:
+      return "Cool the room.";
+    case ActionId::increase_humidity_cautiously:
+      return "Humidify carefully.\nAvoid condensation.";
+    case ActionId::reduce_humidity:
+      return "Dry the air. Find\nmoisture sources.";
+  }
+  return {};
 }
 
 void clear_view(DisplayMainView& output) noexcept {
@@ -397,7 +454,6 @@ void clear_view(DisplayMainView& output) noexcept {
     card.condition.fill('\0');
     card.tone = DisplayTone::neutral;
     card.visible = false;
-    card.attention = false;
   }
   for (auto& metric : output.metric_lines) {
     metric = {};
@@ -417,9 +473,8 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
   clear_view(output);
 
   if (snapshot == nullptr) {
-    copy_text(output.overall, "STARTING");
-    copy_text(output.factor, "WAITING FOR SENSOR DATA");
-    copy_text(output.action, "Preparing the first complete reading.");
+    copy_text(output.overall, "Starting");
+    copy_text(output.factor, "Waiting for data");
     output.overall_tone = DisplayTone::progress;
     return;
   }
@@ -434,7 +489,8 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
     const auto index = static_cast<std::size_t>(group);
     auto& card = output.cards[index];
     const auto line = counts[index]++;
-    project_metric(choice, now_ms, output.metrics_for(group)[line]);
+    auto& metric = output.metrics_for(group)[line];
+    project_metric(choice, now_ms, metric);
     card.visible = true;
     const auto* assessment = reading_assessment(snapshot->attention, choice.capability);
     if (assessment != nullptr && assessment->has_level && core::is_current(assessment->quality) &&
@@ -442,9 +498,14 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
       if (assessments[index] == nullptr || assessment->level > assessments[index]->level) {
         assessments[index] = assessment;
       }
-      card.attention =
-          card.attention || (assessment->factor != core::FactorId::none &&
-                             assessment->factor == snapshot->attention.dominant_factor);
+      metric.attention = assessment->factor != core::FactorId::none &&
+                         assessment->factor == snapshot->attention.dominant_factor;
+      if (metric.quality_mark == DisplayQualityMark::none &&
+          (assessment->reason == core::QualityReason::warming_up ||
+           assessment->reason == core::QualityReason::warming_window)) {
+        metric.quality_mark = DisplayQualityMark::warming;
+        metric.tone = DisplayTone::progress;
+      }
     }
   }
   for (std::size_t index = 0; index < output.cards.size(); ++index) {
@@ -463,14 +524,14 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
     copy_text(output.overall, condition_text(snapshot->attention.overall.level));
     output.overall_tone = condition_tone(snapshot->attention.overall.level);
   } else {
-    copy_text(output.overall, "UNAVAILABLE");
+    copy_text(output.overall, "Unavailable");
     output.overall_tone = DisplayTone::warning;
   }
   if (snapshot->attention.dominant_factor != core::FactorId::none) {
     copy_text(output.factor, factor_text(snapshot->attention.dominant_factor));
   }
   if (snapshot->attention.primary_action != core::ActionId::none) {
-    copy_text(output.action, core::action_text(snapshot->attention.primary_action));
+    copy_text(output.action, panel_action(snapshot->attention.primary_action));
   }
   project_hardware(*snapshot, output);
 }

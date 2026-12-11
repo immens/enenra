@@ -1585,6 +1585,31 @@ TEST_CASE("owner password mutation guard enforces non-simple same-origin JSON") 
   CHECK_EQ(web::validate_web_mutation(invalid), web::WebMutationGuardStatus::ok);
 }
 
+TEST_CASE("forwarded IPv4 authority preserves the external port but keeps local peers bound") {
+  constexpr std::string_view host = "station.example:18080";
+  constexpr std::uint32_t station = 0xC0A8'010AU;
+  constexpr std::uint32_t mask = 0xFFFF'FF00U;
+  constexpr std::uint32_t outside = 0xCB00'7107U;
+  CHECK(web::forwarded_http_authority(host, station, mask, outside));
+  CHECK_FALSE(web::forwarded_http_authority(host, station, 0U, outside));
+  CHECK_FALSE(web::forwarded_http_authority(host, outside + 1U, mask, outside));
+  for (const std::uint32_t local : {0U, 0xC0A8'0101U, 0x0A04'0005U, 0xAC10'0001U, 0x6440'0001U,
+                                    0x7F00'0001U, 0xA9FE'0001U, 0xE000'0001U}) {
+    CHECK_FALSE(web::forwarded_http_authority(host, station, mask, local));
+  }
+  CHECK_FALSE(web::forwarded_http_authority("user@station.example:18080", station, mask, outside));
+  CHECK_FALSE(web::forwarded_http_authority("station.example:65536", station, mask, outside));
+
+  web::WebMutationMetadata mutation{.method_allowed = true,
+                                    .content_type = "application/json",
+                                    .request_header = "1",
+                                    .host = host,
+                                    .origin = "http://station.example:18080"};
+  CHECK_EQ(web::validate_web_mutation(mutation), web::WebMutationGuardStatus::ok);
+  mutation.origin = "http://station.example";
+  CHECK_EQ(web::validate_web_mutation(mutation), web::WebMutationGuardStatus::cross_origin);
+}
+
 TEST_CASE("owner password Web lifecycle maps authorization without retaining plaintext") {
   CredentialStorage storage;
   CredentialCrypto crypto;

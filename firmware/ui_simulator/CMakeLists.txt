@@ -42,6 +42,9 @@ add_executable(enenra-display-simulator
     "diagnostics_fixture.cpp"
     "${project_root}/firmware/presentation/display/display/display_ui.cpp"
     "${project_root}/firmware/presentation/display/display/display_diagnostics_ui.cpp"
+    "${project_root}/firmware/presentation/display/display/status_heading_font.c"
+    "${project_root}/firmware/presentation/display/display/status_text_font.c"
+    "${project_root}/firmware/presentation/display/display/status_value_font.c"
     "${project_root}/firmware/presentation/display/display/wifi_passphrase_font.c"
     "${token_header}"
 )

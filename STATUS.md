@@ -4,10 +4,15 @@ Last updated: 2026-12-11
 
 ## Latest target evidence
 
-The bench runs the verified [cause-first Web Status build](docs/WORK_HISTORY.md#cause-first-web-status-deployment).
-LAN Chromium confirmed the low-humidity cause before the advice and the highlight on its reading.
-Settings and accepted inventory retained their digests. The [adaptive Gases layout](docs/WORK_HISTORY.md#adaptive-web-gases-layout)
-remains deployed. Real sustained outages remain unverified.
+The bench runs the verified [panel Status spacing and update build](docs/WORK_HISTORY.md#stable-status-spacing-and-updates).
+Fixed quality marks, even-width digits and the clear text and chart spacing passed SDL. Settings and
+accepted inventory retained their digests. The [cause-first Web Status](docs/WORK_HISTORY.md#cause-first-web-status-deployment)
+and [adaptive Gases layout](docs/WORK_HISTORY.md#adaptive-web-gases-layout) remain deployed.
+
+The [source-preserving forwarding fix](docs/WORK_HISTORY.md#captive-redirect-on-the-lan-listener)
+passed host checks and built. The owner's forward presents a public peer to a LAN test listener.
+The station still runs the prior image. See
+`WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue) for target verification.
 
 [Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) advanced on LAN without a page
 reload. While SFA40 was disconnected, the tile hid the current value and kept its history readable.

@@ -95,11 +95,28 @@ TEST_CASE("SEC-008 IPv4 on the SDK-style dual-stack listener retains its canonic
   endpoint.sin6_family = AF_INET6;
   CHECK_EQ(inet_pton(AF_INET6, "::ffff:127.0.0.1", &endpoint.sin6_addr), 1);
   CHECK_EQ(bind(socket_fd, reinterpret_cast<sockaddr*>(&endpoint), sizeof(endpoint)), 0);
-  httpd_req_t request{.socket = socket_fd};
+  socklen_t endpoint_size = sizeof(endpoint);
+  CHECK_EQ(getsockname(socket_fd, reinterpret_cast<sockaddr*>(&endpoint), &endpoint_size), 0);
+  CHECK_EQ(listen(socket_fd, 1), 0);
+  const int client_fd = socket(AF_INET6, SOCK_STREAM, 0);
+  CHECK(client_fd >= 0);
+  if (client_fd < 0 ||
+      connect(client_fd, reinterpret_cast<sockaddr*>(&endpoint), endpoint_size) != 0) {
+    CHECK(false);
+    if (client_fd >= 0) close(client_fd);
+    close(socket_fd);
+    return;
+  }
+  const int server_fd = accept(socket_fd, nullptr, nullptr);
+  httpd_req_t request{.socket = server_fd};
   std::array<char, INET_ADDRSTRLEN> address{};
-  std::uint16_t port{};
-  CHECK(enenra::web::local_http_authority(&request, address, port));
+  enenra::web::HttpSocketEndpoint local{};
+  CHECK(enenra::web::local_http_authority(&request, address, local));
   CHECK_EQ(std::string_view{address.data()}, "127.0.0.1");
-  CHECK(port > 0U);
+  CHECK_EQ(local.ipv4, 0x7F00'0001U);
+  CHECK_EQ(local.port, ntohs(endpoint.sin6_port));
+  CHECK_EQ(enenra::web::http_peer_ipv4(&request), 0x7F00'0001U);
+  if (server_fd >= 0) close(server_fd);
+  close(client_fd);
   close(socket_fd);
 }

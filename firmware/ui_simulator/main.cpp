@@ -12,6 +12,7 @@
 namespace {
 
 using enenra::presentation::DisplayMainView;
+using enenra::presentation::DisplayQualityMark;
 using enenra::presentation::DisplayMetricLine;
 using enenra::presentation::DisplaySummaryCard;
 using enenra::presentation::DisplayText;
@@ -58,27 +59,26 @@ void trend(DisplayTrendSeries& output, const std::array<std::int16_t, 12>& patte
 }
 
 void card(DisplaySummaryCard& output, const MetricGroup group, const char* const title,
-          const char* const condition, const DisplayTone tone, const bool attention = false) {
+          const char* const condition, const DisplayTone tone) {
   output.group = group;
   text(output.title, title);
   text(output.condition, condition);
   output.tone = tone;
   output.visible = true;
-  output.attention = attention;
 }
 
 [[nodiscard]] DisplayMainView valid_fixture() {
   DisplayMainView view{};
   view.has_model = true;
   view.overall_tone = DisplayTone::fair;
-  text(view.overall, "FAIR");
-  text(view.factor, "HUMIDITY HIGH");
-  text(view.action, "Reduce humidity and check moisture sources.");
+  text(view.overall, "Fair");
+  text(view.factor, "High humidity");
+  text(view.action, "Dry the air. Find\nmoisture sources.");
 
-  card(view.cards[0], MetricGroup::gases, "GASES", "GOOD", DisplayTone::good);
+  card(view.cards[0], MetricGroup::gases, "Gases", "Good", DisplayTone::good);
   metric(view.metrics_for(static_cast<MetricGroup>(0))[0], "CO2", "642", "ppm", "LIVE");
-  metric(view.metrics_for(static_cast<MetricGroup>(0))[1], "VOC INDEX", "93", "index", "LIVE");
-  metric(view.metrics_for(static_cast<MetricGroup>(0))[2], "NOx INDEX", "11", "index", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[1], "VOC", "93", "index", "LIVE");
+  metric(view.metrics_for(static_cast<MetricGroup>(0))[2], "NOx", "11", "index", "LIVE");
   metric(view.metrics_for(static_cast<MetricGroup>(0))[3], "HCHO", "12.3", "ppb", "LIVE");
   trend(view.trends_for(static_cast<MetricGroup>(0))[0],
         {290, 310, 360, 410, 520, 590, 560, 510, 470, 430, 390, 360}, DisplayTone::good);
@@ -90,17 +90,18 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
         {240, 260, 250, 280, 290, 280, 275, 300, 290, 285, 290, 280}, DisplayTone::good);
   trend(view.trends_for(MetricGroup::gases)[3],
         {750, 690, 710, 650, 645, 600, 580, 540, 560, 515, 520, 510}, DisplayTone::good);
-  card(view.cards[1], MetricGroup::particles, "PARTICLES", "GOOD", DisplayTone::good);
+  card(view.cards[1], MetricGroup::particles, "Particles", "Good", DisplayTone::good);
   metric(view.metrics_for(static_cast<MetricGroup>(1))[0], "PM2.5", "8.4", "ug/m3", "LIVE");
   metric(view.metrics_for(static_cast<MetricGroup>(1))[1], "PM10", "11.2", "ug/m3", "LIVE");
   trend(view.trends_for(static_cast<MetricGroup>(1))[0],
         {180, 190, 210, 250, 390, 610, 420, 300, 260, 230, 210, 200}, DisplayTone::good);
   trend(view.trends_for(static_cast<MetricGroup>(1))[1],
         {230, 250, 280, 320, 450, 690, 500, 380, 330, 290, 270, 250}, DisplayTone::progress);
-  card(view.cards[2], MetricGroup::microclimate, "MICROCLIMATE", "FAIR", DisplayTone::fair, true);
+  card(view.cards[2], MetricGroup::microclimate, "Microclimate", "Fair", DisplayTone::fair);
   metric(view.metrics_for(static_cast<MetricGroup>(2))[0], "TEMP", "24.6", "C", "LIVE");
   metric(view.metrics_for(static_cast<MetricGroup>(2))[1], "HUMIDITY", "63.4", "%", "LIVE",
          DisplayTone::fair);
+  view.metrics_for(MetricGroup::microclimate)[1].attention = true;
   return view;
 }
 
@@ -108,6 +109,33 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   const auto* content = lv_obj_get_child_by_type(lv_screen_active(), 0, &lv_obj_class);
   const auto* gases = lv_obj_get_child_by_type(content, 0, &lv_obj_class);
   return lv_obj_get_child_by_type(gases, 0, &lv_chart_class);
+}
+
+[[nodiscard]] bool verify_stable_reading(enenra::presentation::DisplayUi& ui, DisplayMainView view) {
+  const auto* content = lv_obj_get_child_by_type(lv_screen_active(), 0, &lv_obj_class);
+  const auto* gases = lv_obj_get_child_by_type(content, 0, &lv_obj_class);
+  const auto* quality = lv_obj_get_child_by_type(gases, 1, &lv_image_class);
+  const auto* value = lv_obj_get_child_by_type(gases, 4, &lv_label_class);
+  auto& metric = view.metrics_for(MetricGroup::gases)[0];
+  metric.quality_mark = DisplayQualityMark::limited;
+  text(metric.value, "111");
+  ui.update(view);
+  lv_obj_update_layout(lv_screen_active());
+  const auto mark_x = lv_obj_get_x(quality);
+  const auto value_x = lv_obj_get_x(value);
+  const auto* font = lv_obj_get_style_text_font(value, LV_PART_MAIN);
+  lv_point_t first{};
+  lv_text_get_size(&first, metric.value.data(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  metric.quality_mark = DisplayQualityMark::warming;
+  text(metric.label, "eCO2");
+  text(metric.value, "888");
+  ui.update(view);
+  lv_obj_update_layout(lv_screen_active());
+  lv_point_t second{};
+  lv_text_get_size(&second, metric.value.data(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  return !lv_obj_is_hidden(quality) && mark_x == lv_obj_get_x(quality) &&
+         value_x == lv_obj_get_x(value) && first.x == second.x &&
+         mark_x - value_x - lv_obj_get_width(value) >= 8;
 }
 
 [[nodiscard]] bool verify_trend_updates(enenra::presentation::DisplayUi& ui, DisplayMainView view) {
@@ -158,9 +186,8 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   }
   if (scenario == "starting" || scenario == "storage-fault") {
     view = {};
-    text(view.overall, "STARTING");
-    text(view.factor, "WAITING FOR SENSOR DATA");
-    text(view.action, "Preparing the first complete reading.");
+    text(view.overall, "Starting");
+    text(view.factor, "Waiting for data");
     view.overall_tone = DisplayTone::progress;
     return;
   }
@@ -175,38 +202,47 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
     return;
   }
   if (scenario == "warming") {
-    text(view.overall, "WARMING");
-    text(view.factor, "VOC SENSOR LEARNING");
-    text(view.action, "Current values remain visible with limited accuracy.");
+    text(view.overall, "Warming");
+    text(view.factor, "VOC learning");
+    text(view.action, "Provisional values.");
     view.overall_tone = DisplayTone::progress;
     text(view.cards[0].condition, "WARMING");
     view.cards[0].tone = DisplayTone::progress;
     text(view.metrics_for(static_cast<MetricGroup>(0))[1].state, "WARMING");
+    view.metrics_for(MetricGroup::gases)[1].quality_mark = DisplayQualityMark::warming;
     view.metrics_for(static_cast<MetricGroup>(0))[1].tone = DisplayTone::progress;
     return;
   }
   if (scenario == "degraded") {
-    text(view.factor, "PM ACCURACY LIMITED");
-    text(view.action, "Particle trend is available outside the guaranteed accuracy range.");
+    text(view.factor, "High formaldehyde");
+    text(view.action, "Cut sources. Air out\nif outdoor air is OK.");
+    text(view.metrics_for(MetricGroup::gases)[3].value, "46.8");
+    view.metrics_for(MetricGroup::gases)[3].attention = true;
+    view.metrics_for(MetricGroup::microclimate)[1].attention = false;
+    text(view.metrics_for(MetricGroup::microclimate)[1].value, "42.5");
+    view.cards[2].tone = DisplayTone::good;
     text(view.metrics_for(static_cast<MetricGroup>(1))[0].state, "LIMITED");
     view.metrics_for(static_cast<MetricGroup>(1))[0].tone = DisplayTone::warning;
+    view.metrics_for(MetricGroup::particles)[0].quality_mark = DisplayQualityMark::limited;
     view.trends_for(static_cast<MetricGroup>(1))[0].accuracy_limited = true;
     return;
   }
   if (scenario == "stale") {
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
-    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "STALE");
+    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "STALE 19s");
+    view.metrics_for(MetricGroup::gases)[0].quality_mark = DisplayQualityMark::stale;
     view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::warning;
     view.trends_for(static_cast<MetricGroup>(0))[0].points.back() = DisplayTrendSeries::kGap;
     return;
   }
   if (scenario == "unavailable") {
-    text(view.overall, "UNAVAILABLE");
-    text(view.factor, "NO CURRENT CO2 SOURCE");
-    text(view.action, "Other room measurements remain available.");
+    text(view.overall, "Unavailable");
+    text(view.factor, "No CO2 source");
+    view.action.fill('\0');
     view.overall_tone = DisplayTone::warning;
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "UNAVAILABLE");
+    view.metrics_for(MetricGroup::gases)[0].quality_mark = DisplayQualityMark::unavailable;
     view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::failure;
     return;
   }
@@ -296,6 +332,11 @@ int main(const int argument_count, char** const arguments) {
     return 1;
   }
   if (options.smoke && options.scenario == "valid") {
+    if (!verify_stable_reading(ui, view)) {
+      std::fputs("Reading digits or quality mark moved unexpectedly.\n", stderr);
+      return 1;
+    }
+    ui.update(view);
     if (!verify_trend_updates(ui, view)) {
       std::fputs("Status chart update smoke failed.\n", stderr);
       return 1;

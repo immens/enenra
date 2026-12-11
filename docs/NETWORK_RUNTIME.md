@@ -143,10 +143,11 @@ without an invented answer, and malformed, compressed, multi-question, or oversi
 The responder never forwards traffic and closes its socket when captive access ends.
 
 The shared HTTP server installs one ESP-IDF 404 error handler after its ordinary asset/API routes.
-Otherwise unknown requests receive `302 Found`, `Location: /`, a non-empty local HTML body, and explicit
-`no-store`/`no-cache` headers. The known root and API routes remain unchanged, HTTPS is not intercepted,
-and direct AP-address access remains the deterministic fallback when an OS declines to open its portal
-assistant.
+Unknown non-API requests received on the active AP address receive `302 Found` to the AP's absolute
+HTTP root, a non-empty local HTML body and explicit `no-store`/`no-cache` headers. An unknown
+non-API path on the STA address receives `404`. HTTPS is not intercepted. Direct AP-address access
+remains the fallback when an OS declines to open its portal assistant. See the [Host policy](WEB_API.md#common-http-rules)
+for the separate owner-managed forwarding case.
 
 ## Local bootstrap presentation
 

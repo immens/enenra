@@ -1059,6 +1059,28 @@ sets the expected capabilities and the card width determines their arrangement. 
 dominant factor changes the emphasis. The prototype switched between PM2.5 and CO2 with all eight
 measurement positions fixed. Its pressure row illustrates the role of an informational value.
 
+### Keep the physical Status open and legible (`DEC-231`)
+
+Use the large Room condition heading and reason, with two lines of evaluator-specific panel advice.
+Keep the existing group order and separate the groups with headings and space. Give each trend its
+own strip below the reading. Emphasize the current dominant reading and reserve a footer for a
+persistent hardware fault (`UI-026`–`UI-028`, `UI-032`, `UI-040`).
+
+Reuse the Web quality glyphs for limited accuracy, warming, stale, invalid, and unavailable readings.
+Reserve a fixed position for each glyph beside its value. Use tabular digits for large values.
+Keep units, the stale age cue and the independent dashed treatment of limited history. Devices →
+Readings provides detailed quality and source text. Physical readability, night mode and the final
+sizes of supporting labels remain under `TEST-026` and `Q-UI-003`.
+
+### Keep captive redirects on the AP address (`DEC-232`)
+
+Keep the device Host check from `DEC-182` for LAN and captive clients. Apply absolute captive
+redirects only to the active AP endpoint. On the station endpoint, allow a valid Host and external
+port for a TCP peer outside the station subnet and local IPv4 ranges. Use the actual peer address.
+This restores source-preserving forwarding for owner experiments without a domain setting.
+The existing HTTP and mutation controls, including per-operation authorization, remain applicable.
+Owner-managed Internet exposure remains outside the supported deployment profile.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

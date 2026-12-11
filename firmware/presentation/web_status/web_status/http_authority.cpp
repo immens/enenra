@@ -70,6 +70,24 @@ bool device_http_authority(const std::string_view authority, const HttpEndpoint 
           equal_name(parsed.host.substr(endpoint.hostname.size()), ".local"));
 }
 
+bool forwarded_http_authority(const std::string_view authority, const std::uint32_t station_ipv4,
+                              const std::uint32_t subnet_mask,
+                              const std::uint32_t peer_ipv4) noexcept {
+  if (subnet_mask == 0U || (peer_ipv4 & subnet_mask) == (station_ipv4 & subnet_mask)) {
+    return false;
+  }
+  const auto first = peer_ipv4 >> 24U;
+  const auto second = (peer_ipv4 >> 16U) & 0xFFU;
+  // Keep the device authority policy for private, shared, loopback and link-local peers.
+  if (first == 0U || first == 10U || first == 127U || first >= 224U ||
+      (first == 100U && second >= 64U && second < 128U) || (first == 169U && second == 254U) ||
+      (first == 172U && second >= 16U && second < 32U) || (first == 192U && second == 168U) ||
+      (first == 198U && (second == 18U || second == 19U))) {
+    return false;
+  }
+  return parse(authority).valid;
+}
+
 bool same_http_authority(const std::string_view first, const std::string_view second) noexcept {
   const auto left = parse(first);
   const auto right = parse(second);

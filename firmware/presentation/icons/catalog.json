@@ -79,27 +79,27 @@
     "quality.limited": {
       "source": "mdi/alert-circle-outline.svg",
       "sha256": "b1ccdc8248bc65db358c96317a6891de457f09adcb25bc335e644a66346dbd68",
-      "display_sizes": []
+      "display_sizes": [16]
     },
     "quality.warming": {
       "source": "mdi/timer-sand.svg",
       "sha256": "112660073f190584fdba29144f3324c72234d5687b80fde1bbfedd33d6e16a1b",
-      "display_sizes": []
+      "display_sizes": [16]
     },
     "quality.stale": {
       "source": "mdi/clock-alert-outline.svg",
       "sha256": "a475336ba18e9bbe423e5869cb07034ea509311ed153e7dc9b6ed2756886c2c9",
-      "display_sizes": []
+      "display_sizes": [16]
     },
     "quality.unavailable": {
       "source": "mdi/minus-circle-outline.svg",
       "sha256": "d7824398468552b71fcfc1edeacb8097f6ef09cc0dcd35ae9938a15e4e3bafc6",
-      "display_sizes": []
+      "display_sizes": [16]
     },
     "quality.invalid": {
       "source": "mdi/close-circle-outline.svg",
       "sha256": "5b9e63c4f0f1d1e3d0cc0d07190e1d288f86e191b98256bda262871a39965cab",
-      "display_sizes": []
+      "display_sizes": [16]
     },
     "device.fault": {
       "source": "mdi/chip.svg",

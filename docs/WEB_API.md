@@ -13,10 +13,10 @@ LAN and captive access use the same application, routes, validation, authorizati
 The API never exposes drivers, raw competing sensor values, evaluator internals, NVS records, or ESP-IDF
 objects directly.
 
-An unknown non-API HTTP path receives a non-cacheable `302` to the receiving interface's absolute HTTP root with a
-non-empty HTML fallback. This is legacy client-discovery compatibility, not an API route: known Web/API
-handlers retain their normal semantics, HTTPS is not intercepted, and direct access to the AP address
-remains the deterministic fallback when a client OS does not open its portal UI.
+An unknown non-API HTTP path received on the captive AP address receives a non-cacheable `302` to the
+AP's absolute HTTP root with a non-empty HTML fallback. Ordinary unknown non-API paths receive `404`.
+HTTPS is not intercepted. Direct AP-address access remains the fallback if the client OS does not open
+its portal UI.
 
 ## Common HTTP rules
 
@@ -27,10 +27,13 @@ remains the deterministic fallback when a client OS does not open its portal UI.
 - Request URI, headers, body, connections, and concurrent handlers have explicit implementation limits.
 - One five-second monotonic transport budget covers headers, body and response. Progress does not renew it;
   unread rejected bodies close rather than consume an additional discard budget.
-- API Host must match the actual receiving IPv4 address or configured hostname with optional `.local`, at the
-  listening port. DNS case, one final dot and explicit HTTP/80 are normalized. Foreign API authorities return
-  `403`; foreign non-API navigation redirects to the actual device address for captive compatibility. This does
-  not add arbitrary aliases/proxies or replace mutation password/Origin/custom-header checks.
+- LAN and captive Host must match the receiving IPv4 address or device hostname with optional `.local`,
+  at the listening port. DNS case, one final dot and explicit HTTP/80 are normalized. A request to the
+  STA address from a non-local IPv4 peer outside the station subnet may retain a syntactically valid
+  Host and external port for owner-managed forwarding. This decision uses the TCP peer. On registered
+  routes, other foreign authorities receive `403`, except for captive AP navigation, which redirects
+  to the AP root.
+  The existing mutation password, Origin and custom-header checks apply to forwarded requests.
 - One HTTP service is shared by LAN and captive access and accepts at most six open client connections;
   state-changing transactions are serialized and excess work receives a bounded retryable response.
 - `GET`, `HEAD`, and `OPTIONS` never mutate product state.

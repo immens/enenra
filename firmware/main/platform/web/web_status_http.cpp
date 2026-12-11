@@ -10,6 +10,7 @@
 #include "enenra/web/web_assets.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_random.h"
 #include "http_transport.h"
 #include "lwip/sockets.h"
@@ -78,15 +79,13 @@ static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP an
 static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
               "The Web status adapter exceeded its fixed PSRAM snapshot bound");
 
-[[nodiscard]] esp_err_t redirect_to_device(httpd_req_t* const request) noexcept {
-  std::array<char, INET_ADDRSTRLEN> address{};
+[[nodiscard]] esp_err_t redirect_to_device(httpd_req_t* const request, const char* const address,
+                                           const std::uint16_t port) noexcept {
   std::array<char, 64> location{};
-  std::uint16_t port{};
-  if (request->method != HTTP_GET || request->content_len != 0U ||
-      !local_http_authority(request, address, port)) {
+  if (request->method != HTTP_GET || request->content_len != 0U) {
     return ESP_FAIL;
   }
-  const int size = std::snprintf(location.data(), location.size(), "http://%s:%u/", address.data(),
+  const int size = std::snprintf(location.data(), location.size(), "http://%s:%u/", address,
                                  static_cast<unsigned>(port));
   if (size <= 0 || static_cast<std::size_t>(size) >= location.size()) {
     return ESP_FAIL;
@@ -104,6 +103,18 @@ static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
   return httpd_resp_send(request, body.data(), body.size());
 }
 
+[[nodiscard]] bool receiving_interface(const char* const key, const std::uint32_t local_ipv4,
+                                       esp_netif_ip_info_t& info) noexcept {
+  auto* const netif = esp_netif_get_handle_from_ifkey(key);
+  return esp_netif_is_netif_up(netif) && esp_netif_get_ip_info(netif, &info) == ESP_OK &&
+         ntohl(info.ip.addr) == local_ipv4;
+}
+
+[[nodiscard]] bool captive_ingress(const std::uint32_t local_ipv4) noexcept {
+  esp_netif_ip_info_t info{};
+  return receiving_interface("WIFI_AP_DEF", local_ipv4, info);
+}
+
 [[nodiscard]] esp_err_t captive_fallback_handler(httpd_req_t* const request,
                                                  const httpd_err_code_t error) noexcept {
   begin_http_request(request);
@@ -111,21 +122,13 @@ static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
   if (std::string_view{request->uri}.starts_with("/api/")) {
     result = send_status_json(request, kHttpForbidden, kStatusRequestRejected);
   } else if (error == HTTPD_404_NOT_FOUND) {
-    result = redirect_to_device(request);
+    std::array<char, INET_ADDRSTRLEN> address{};
+    HttpSocketEndpoint endpoint{};
+    result = local_http_authority(request, address, endpoint) && captive_ingress(endpoint.ipv4)
+                 ? redirect_to_device(request, address.data(), endpoint.port)
+                 : httpd_resp_send_404(request);
   }
   return finish_http_request(request, result);
-}
-
-[[nodiscard]] bool known_authority(TargetState& state, httpd_req_t* const request) noexcept {
-  std::array<char, INET_ADDRSTRLEN> address{};
-  std::uint16_t port{};
-  std::string_view host;
-  bool present = false;
-  return local_http_authority(request, address, port) &&
-         capture_header(request, "Host", state.host_header, host, present) && present &&
-         device_http_authority(host, {.hostname = state.network_names.hostname.view(),
-                                      .local_ipv4 = address.data(),
-                                      .port = port});
 }
 
 [[nodiscard]] esp_err_t asset_handler(httpd_req_t* const request) noexcept {
@@ -252,18 +255,44 @@ struct RouteBinding {
 };
 std::array<RouteBinding, kRouteCount> route_bindings{};
 
+[[nodiscard]] esp_err_t dispatch_route(RouteBinding& binding, httpd_req_t* const request) noexcept {
+  std::array<char, INET_ADDRSTRLEN> address{};
+  HttpSocketEndpoint endpoint{};
+  if (!local_http_authority(request, address, endpoint)) {
+    return send_status_json(request, kHttpForbidden, kStatusRequestRejected);
+  }
+  std::string_view host;
+  bool present = false;
+  const bool host_available =
+      capture_header(request, "Host", binding.state->host_header, host, present) && present;
+  const bool known =
+      host_available &&
+      device_http_authority(host, {.hostname = binding.state->network_names.hostname.view(),
+                                   .local_ipv4 = address.data(),
+                                   .port = endpoint.port});
+  if (!known) {
+    if (captive_ingress(endpoint.ipv4)) {
+      return std::string_view{request->uri}.starts_with("/api/")
+                 ? send_status_json(request, kHttpForbidden, kStatusRequestRejected)
+                 : redirect_to_device(request, address.data(), endpoint.port);
+    }
+
+    esp_netif_ip_info_t station{};
+    if (!host_available || !receiving_interface("WIFI_STA_DEF", endpoint.ipv4, station) ||
+        !forwarded_http_authority(host, endpoint.ipv4, ntohl(station.netmask.addr),
+                                  http_peer_ipv4(request))) {
+      return send_status_json(request, kHttpForbidden, kStatusRequestRejected);
+    }
+  }
+  return request->method != HTTP_GET || request->content_len == 0U ? binding.handler(request)
+                                                                   : ESP_FAIL;
+}
+
 [[nodiscard]] esp_err_t bounded_route(httpd_req_t* const request) noexcept {
   auto* const binding = static_cast<RouteBinding*>(request->user_ctx);
   begin_http_request(request);
   request->user_ctx = binding->state;
-  esp_err_t result = ESP_FAIL;
-  if (!known_authority(*binding->state, request)) {
-    result = std::string_view{request->uri}.starts_with("/api/")
-                 ? send_status_json(request, kHttpForbidden, kStatusRequestRejected)
-                 : redirect_to_device(request);
-  } else if (request->method != HTTP_GET || request->content_len == 0U) {
-    result = binding->handler(request);
-  }
+  const esp_err_t result = dispatch_route(*binding, request);
   request->user_ctx = binding;
   return finish_http_request(request, result);
 }

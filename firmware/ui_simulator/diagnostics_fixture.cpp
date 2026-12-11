@@ -380,7 +380,7 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
   ui.show_page(presentation::DisplayPage::status);
   ui.update({});
   ui.update_diagnostics(storage);
-  if (!displays(root, "MEASUREMENTS UNAVAILABLE") || !click("Storage recovery")) {
+  if (!displays(root, "No readings") || !click("Storage recovery")) {
     return false;
   }
   lv_obj_update_layout(root);
@@ -415,8 +415,8 @@ bool verify_navigation(presentation::DisplayUi& ui,
     lv_indev_delete(input);
     return false;
   }
-  if (button(root, "GASES") != nullptr || button(root, "PARTICLES") != nullptr ||
-      button(root, "MICROCLIMATE") != nullptr) {
+  if (button(root, "Gases") != nullptr || button(root, "Particles") != nullptr ||
+      button(root, "Microclimate") != nullptr) {
     std::fputs("Status group cards must be passive.\n", stderr);
     lv_indev_delete(input);
     return false;

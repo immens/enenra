@@ -284,8 +284,8 @@ TEST_CASE("display projection supplies a useful startup state without StationMod
   DisplayMainView view{};
   DisplayMainProjector::project(nullptr, 0U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.overall.data()}, "STARTING");
-  CHECK_EQ(std::string_view{view.factor.data()}, "WAITING FOR SENSOR DATA");
+  CHECK_EQ(std::string_view{view.overall.data()}, "Starting");
+  CHECK_EQ(std::string_view{view.factor.data()}, "Waiting for data");
   CHECK_EQ(view.overall_tone, DisplayTone::progress);
   CHECK_FALSE(view.has_model);
 }
@@ -297,16 +297,16 @@ TEST_CASE(
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.overall.data()}, "FAIR");
-  CHECK_EQ(std::string_view{view.factor.data()}, "HUMIDITY HIGH");
+  CHECK_EQ(std::string_view{view.overall.data()}, "Fair");
+  CHECK_EQ(std::string_view{view.factor.data()}, "High humidity");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].label.data()}, "CO2");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[0].label.data()},
            "PM2.5");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[1].label.data()}, "PM10");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].label.data()},
-           "VOC INDEX");
+           "VOC");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[2].label.data()},
-           "NOx INDEX");
+           "NOx");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[0].label.data()}, "TEMP");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[1].label.data()},
            "HUMIDITY");
@@ -326,7 +326,7 @@ TEST_CASE("display projection labels eCO2 fallback honestly and keeps device fau
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
 
-  CHECK_EQ(std::string_view{view.cards[0].title.data()}, "GASES");
+  CHECK_EQ(std::string_view{view.cards[0].title.data()}, "Gases");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].label.data()}, "eCO2");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
            "PROXY");
@@ -348,6 +348,8 @@ TEST_CASE("display projection retains warm-up numeric value with explicit state"
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].state.data()},
            "WARMING");
   CHECK_EQ(view.metrics_for(static_cast<MetricGroup>(0))[1].tone, DisplayTone::progress);
+  CHECK_EQ(view.metrics_for(MetricGroup::gases)[1].quality_mark,
+           enenra::presentation::DisplayQualityMark::warming);
 }
 
 TEST_CASE("display projection withdraws stale numeric value") {
@@ -360,6 +362,8 @@ TEST_CASE("display projection withdraws stale numeric value") {
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].value.data()}, "--");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
            "STALE 19s");
+  CHECK_EQ(view.metrics_for(MetricGroup::gases)[0].quality_mark,
+           enenra::presentation::DisplayQualityMark::stale);
 }
 
 TEST_CASE("UI-040 display includes independent formaldehyde and keeps copied group spans local") {
@@ -370,13 +374,17 @@ TEST_CASE("UI-040 display includes independent formaldehyde and keeps copied gro
   model.attention.formaldehyde.contributor_mask =
       enenra::core::capability_bit(CapabilityId::formaldehyde);
   model.attention.dominant_factor = FactorId::formaldehyde;
+  model.attention.primary_action =
+      enenra::core::ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows;
   DisplayMainView view{};
   DisplayMainProjector::project(&model, 2'000U, nullptr, view);
   const auto gas = view.metrics_for(MetricGroup::gases);
   CHECK_EQ(std::string_view{gas[3].label.data()}, "HCHO");
   CHECK_EQ(std::string_view{gas[3].value.data()}, "12.3");
-  CHECK_EQ(std::string_view{view.cards[0].condition.data()}, "POOR");
-  CHECK(view.cards[0].attention);
+  CHECK_EQ(std::string_view{view.cards[0].condition.data()}, "Poor");
+  CHECK(gas[3].attention);
+  CHECK_FALSE(gas[0].attention);
+  CHECK_EQ(std::string_view{view.action.data()}, "Cut sources. Air out\nif outdoor air is OK.");
   DisplayMainView copy = view;
   copy.metrics_for(MetricGroup::gases)[3].value[0] = '9';
   CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[3].value.data()}, "12.3");

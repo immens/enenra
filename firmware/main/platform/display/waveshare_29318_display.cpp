@@ -48,7 +48,7 @@ constexpr std::uint32_t kPixelClockHz = 40'000'000;
 constexpr std::uint32_t kGuiTaskStackBytes = 7'680;
 constexpr std::int8_t kGuiTaskCore = 1;
 constexpr std::uint32_t kViewPollMs = 100;
-constexpr core::MonotonicTimeMs kMinimumProjectionIntervalMs = 250U;
+constexpr core::MonotonicTimeMs kMinimumProjectionIntervalMs = 500U;
 constexpr std::size_t kDrawBufferPixels = kWidth * kDrawBufferRows;
 constexpr std::size_t kSpiTransferBytes = kDrawBufferPixels * sizeof(std::uint16_t);
 

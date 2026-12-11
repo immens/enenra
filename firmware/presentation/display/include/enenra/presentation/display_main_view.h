@@ -23,6 +23,15 @@ enum class DisplayTone : std::uint8_t {
   failure,
 };
 
+enum class DisplayQualityMark : std::uint8_t {
+  none,
+  limited,
+  warming,
+  stale,
+  invalid,
+  unavailable,
+};
+
 template <std::size_t Capacity>
 using DisplayText = std::array<char, Capacity>;
 
@@ -32,7 +41,9 @@ struct DisplayMetricLine {
   DisplayText<8> unit{};
   DisplayText<16> state{};
   DisplayTone tone{DisplayTone::neutral};
+  DisplayQualityMark quality_mark{DisplayQualityMark::none};
   bool visible{};
+  bool attention{};
 
   [[nodiscard]] bool operator==(const DisplayMetricLine&) const noexcept = default;
 };
@@ -57,7 +68,6 @@ struct DisplaySummaryCard {
   DisplayText<16> condition{};
   DisplayTone tone{DisplayTone::neutral};
   bool visible{};
-  bool attention{};
 
   [[nodiscard]] bool operator==(const DisplaySummaryCard&) const noexcept = default;
 };

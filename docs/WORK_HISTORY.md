@@ -4,6 +4,85 @@
 
 ## 2026-12-11
 
+### Captive redirect on the LAN listener
+
+A read-only check sent a request to the LAN listener with a synthetic DNS Host and translated
+external port while captive access was inactive. The root returned `302` with the station's
+receiving IPv4 address and HTTP port. The same Host on the station API returned `403`. The
+ordinary LAN root returned `200`, while an unknown LAN path also redirected. The route and
+error wrappers use the captive fallback without checking AP ingress. This reproduces the
+reported redirect without changing the router or station. See `NET-012`, `SEC-008` and `DEC-182`.
+
+Plain port forwarding with a DNS name reportedly worked on an earlier image.
+Before the authority check, the station served registered Web and API routes directly and used
+a relative `Location: /` for unknown paths. Its mutation guard checked Origin against Host.
+A later change added the receiving-address/port authority check to all registered routes and switched
+the fallback to an absolute address. Restoring explicit external addressing requires revisiting
+`NET-006` and `SEC-008`. The exact earlier image is unknown.
+
+This exception covers manual forwarding experiments. `DEC-232` permits a valid external
+Host and port for a non-local IPv4 TCP peer on the STA address. It uses existing ESP-NETIF
+state and the actual socket peer, retains local Host checks and ordinary mutation validation,
+and limits absolute redirects to the active AP address. A router that also rewrites the peer
+to a local address retains the local Host rules.
+
+The normal and sanitized host suites passed (39 tests each), including mapped IPv4 endpoint
+and peer capture, external-port Host/Origin checks and rejected local peers. Scoped formatting
+and live-link checks passed. The ordinary ESP-IDF image is 1,831,824 bytes (+624). The global
+format check also reports pre-existing edits in display sources outside this change.
+The image was not flashed. A follow-up used a temporary HTTP listener on a separate LAN host.
+Two external requests reached it through the manual port forward
+with a public IPv4 TCP peer. This confirms the peer condition for that forwarding path.
+The listener was stopped. The firmware and captive behavior still need target verification.
+
+### Stable Status spacing and updates
+
+`PANEL-STATUS-STABILITY-01` follows the owner's physical screen feedback. The display has more
+vertical space between condition, cause and advice. Each reading reserves a nine-pixel gap before
+its right-aligned quality glyph and uses tabular large digits. The station coalesces sensor arrivals
+into a complete display snapshot at most twice per second. The existing latest-only queue and
+partial SPI transfers remain in use. Perceived motion on the physical panel remains under `TEST-026`.
+
+All 16 SDL smokes passed. The added check swaps `111` for `888` and changes the reading label and
+quality; the value width and both widget positions stay fixed. Render review covered the open layout,
+stale age, limited history and two-line advice. USB verified the 1,831,200-byte image, down 8,096
+bytes from the typography follow-up after removal of its extra Bold font subset. LAN matched the ELF digest, all four Web assets,
+configuration revision 6 and all six accepted devices in inventory generation 1. At 126 seconds
+all six sensors supplied fresh readings and SNTP, MQTT and weather were ready.
+
+### Panel Status typography follow-up
+
+Status now uses Montserrat Bold for the main condition and cause. Reading labels prefer 18 px,
+with a width-based fallback, and the large values keep their 40 px nominal size. The chart strip
+stays clear of the value. The index unit beside `VOC` and `NOx` carries the measurement semantics.
+The projector test, render checks and all 16 SDL smokes passed at the target resolution.
+
+USB `app-flash` verified the 1,839,296-byte application. It added 8,816 bytes to the first open-layout
+build and 39,776 bytes to the preceding Web-only image. LAN matched the ELF digest, four Web assets, configuration
+revision 6 and all six accepted devices in inventory generation 1. At 123 seconds all six sensors
+had fresh readings and SNTP, MQTT and weather were ready. Physical readability and night mode
+remain under `TEST-026`.
+
+### Open Status layout on the physical display
+
+`PANEL-STATUS-READABILITY-01` implements [DEC-231](DECISIONS.md#keep-the-physical-status-open-and-legible-dec-231).
+Status places the condition, dominant reason and conditional advice above unframed metric groups.
+The matching current reading has in-place emphasis. Shared quality glyphs replace summary labels
+for limited, warming, invalid and unavailable readings. Stale readings retain a dash and age.
+The hardware fault stays visible in the footer and trend lines run below the readings.
+
+The display projector test and all 16 SDL smokes passed. At 320 × 480, render review checked complete
+formaldehyde and humidity advice, warming and limited glyphs, stale age, unavailable input and the
+persistent device fault during fallback. The revised carousel used 41,904 bytes in SDL against the
+65,536-byte target LVGL pool. Physical distance, night mode and smaller labels remain under `TEST-026`.
+
+The deployable app is 1,830,480 bytes (+30,960). Montserrat glyph subsets saved 184,272 bytes against
+the prototype with complete stock fonts. USB `app-flash` verified the written application. LAN matched
+ELF digest and all four bundled Web
+assets. Settings revision 6 and all six accepted devices in inventory generation 1 matched their
+pre-flash digests. At 126 seconds all six sensors were operational with fresh readings. SNTP, MQTT
+and weather were ready.
+
 ### Cause-first Web Status deployment
 
 `WEB-STATUS-ATTENTION-01` implements [DEC-230](DECISIONS.md#show-the-room-condition-cause-before-the-action-dec-230).

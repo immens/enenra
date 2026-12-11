@@ -128,14 +128,19 @@ masks are generated from these originals. Library sources and licence texts are 
 - **License:** both components use MIT terms; their resolved source distributions retain the required
   license texts and copyright notices.
 
-## Montserrat Wi-Fi code font
+## Montserrat display font subsets
 
-- **Use:** decimal digits at 40 px for the local Wi-Fi setup code. The source is the Montserrat Medium
-  font shipped with [LVGL 9.5.0](https://github.com/lvgl/lvgl/tree/v9.5.0/scripts/built_in_font).
-- **Build input:** `firmware/presentation/display/display/wifi_passphrase_font.c`. The subset uses
-  [lv_font_conv 1.5.3](https://github.com/lvgl/lv_font_conv) with size 40, 4 bits per pixel, range
-  `0x30-0x39`, no compression or prefilter, and fast kerning classes. It retains the exact digit
-  bitmaps, baseline and line height of LVGL's built-in Montserrat 40.
+- **Use:** decimal digits at 40 px for the local Wi-Fi setup code and larger Status headings, prose
+  and readings. The source is Montserrat Medium and the matching Montserrat Bold fixture from
+  [LVGL 9.5.0](https://github.com/lvgl/lvgl/tree/v9.5.0/scripts/generators/built_in_font).
+- **Build input:** `firmware/presentation/display/display/wifi_passphrase_font.c` and the three
+  `status_*_font.c` files in the same directory. Generate each using
+  [lv_font_conv 1.5.3](https://github.com/lvgl/lv_font_conv) with `--format lvgl --bpp 4 --no-compress
+  --no-prefilter --force-fast-kern-format --lv-include lvgl.h`. The setup code uses size 40 and range
+  `0x30-0x39`. Status uses size 32 and range `0x20,0x21,0x2d-0x2e,0x30-0x39,0x41-0x5a,0x61-0x7a`,
+  size 40 and range `0x2d-0x39`, and Bold size 48 with `--symbols 'Good Fair Poor Very poor Starting
+  Unavailable Warming'`. The Status reading font centers digits in fixed 27-pixel advances with
+  kerning disabled. The subsets retain the corresponding built-in fonts' baseline and line height.
 - **License:** [SIL Open Font License 1.1](firmware/presentation/display/fonts/Montserrat-OFL.txt).
 
 ## Preact 11.3.0

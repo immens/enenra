@@ -766,8 +766,9 @@ stack. Two 320 by 20 RGB565 partial draw buffers allocate explicitly from DMA-ca
 Before the first panel command, the adapter attempts SDSPI card initialization so an inserted card
 can safely share the bus. It releases the temporary device and deselects the card. Only display
 debugging reads a test sector. See [hardware checks](HARDWARE_POC.md).
-The station task projects into external fixed storage after history ingestion at most four times per second, suppresses
-an unchanged result, and overwrites one depth-one static queue; the GUI task copies only the latest complete view.
+The station task projects into external fixed storage after history ingestion at most twice per second to
+coalesce successive sensor arrivals. It suppresses an unchanged result and overwrites one depth-one
+static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
 station-owned mutation against HTTP reads. The adapter turns the backlight on only after the UI tree and one-shot
 runtime observation are created.

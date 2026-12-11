@@ -105,32 +105,47 @@ void configure_http_transport(httpd_config_t& configuration) noexcept {
   configuration.close_fn = close_session;
 }
 
+namespace {
+
+HttpSocketEndpoint ipv4_endpoint(const sockaddr_storage& socket_address) noexcept {
+  if (socket_address.ss_family == AF_INET) {
+    const auto& endpoint = reinterpret_cast<const sockaddr_in&>(socket_address);
+    return {.ipv4 = ntohl(endpoint.sin_addr.s_addr), .port = ntohs(endpoint.sin_port)};
+  }
+#if LWIP_IPV6
+  if (socket_address.ss_family == AF_INET6) {
+    const auto& endpoint = reinterpret_cast<const sockaddr_in6&>(socket_address);
+    if (IN6_IS_ADDR_V4MAPPED(&endpoint.sin6_addr)) {
+      in_addr ipv4{};
+      std::memcpy(&ipv4, &endpoint.sin6_addr.s6_addr[12], sizeof(ipv4));
+      return {.ipv4 = ntohl(ipv4.s_addr), .port = ntohs(endpoint.sin6_port)};
+    }
+  }
+#endif
+  return {};  // Native IPv6 URLs are outside the current IPv4 Web contract.
+}
+
+}  // namespace
+
 bool local_http_authority(httpd_req_t* const request, const std::span<char> address,
-                          std::uint16_t& port) noexcept {
+                          HttpSocketEndpoint& endpoint) noexcept {
   sockaddr_storage local{};
   socklen_t size = sizeof(local);
   if (getsockname(httpd_req_to_sockfd(request), reinterpret_cast<sockaddr*>(&local), &size) != 0) {
     return false;
   }
-  in_addr ipv4{};
-  if (local.ss_family == AF_INET) {
-    const auto& endpoint = reinterpret_cast<const sockaddr_in&>(local);
-    ipv4 = endpoint.sin_addr;
-    port = ntohs(endpoint.sin_port);
-#if LWIP_IPV6
-  } else if (local.ss_family == AF_INET6) {
-    const auto& endpoint = reinterpret_cast<const sockaddr_in6&>(local);
-    const bool ipv4_mapped = IN6_IS_ADDR_V4MAPPED(&endpoint.sin6_addr);
-    if (!ipv4_mapped) {
-      return false;  // Native IPv6 URLs are outside the current IPv4 Web contract.
-    }
-    std::memcpy(&ipv4, &endpoint.sin6_addr.s6_addr[12], sizeof(ipv4));
-    port = ntohs(endpoint.sin6_port);
-#endif
-  } else {
-    return false;
-  }
-  return inet_ntop(AF_INET, &ipv4, address.data(), address.size()) != nullptr;
+  endpoint = ipv4_endpoint(local);
+  const in_addr ipv4{.s_addr = htonl(endpoint.ipv4)};
+  return endpoint.ipv4 != 0U &&
+         inet_ntop(AF_INET, &ipv4, address.data(), address.size()) != nullptr;
+}
+
+std::uint32_t http_peer_ipv4(httpd_req_t* const request) noexcept {
+  sockaddr_storage peer{};
+  socklen_t size = sizeof(peer);
+  return getpeername(httpd_req_to_sockfd(request), reinterpret_cast<sockaddr*>(&peer), &size) == 0
+             ? ipv4_endpoint(peer).ipv4
+             : 0U;
 }
 
 void begin_http_request(httpd_req_t* const request) noexcept {
