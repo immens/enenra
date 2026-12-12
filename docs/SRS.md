@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.168 |
+| Version | 0.169 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -1035,9 +1035,10 @@ Gases, Particles and Microclimate group headings shall display one icon each. Re
 display the applicable current measurement quality indicator and evaluator result. The quality
 explanation shall be available by hover, tap or keyboard focus.
 An unavailable current reading shall still identify its unit when the station provides it.
-When a Web Gases card has three or four readings, a narrow card shall present each reading in its
-own row with the value and quality on the left and the compact trend on the right. Wider cards
-shall use a grid with the compact trend below each value. The card width shall drive the layout.
+Each Web Status measurement group shall use its own content width to choose the layout.
+Below 27 rem, each reading shall occupy one row with the value and quality on the left and its
+compact trend on the right. At 27 rem and above, the group shall use a grid with each trend
+below its value. The number of readings shall determine the column count within the available width.
 When Room condition has a dominant factor, Web Status shall name that reason. It shall place any
 suggested action below the reason. If the corresponding reading appears in the summary, mark it
 in its existing position. Use the shared summary selection and catalogue order. Changes in attention,
@@ -1191,6 +1192,8 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.169 applies the narrow reading layout to every Web Status group (WEB-012, DEC-233).
+Revision 0.168 limits captive redirection to the AP endpoint (NET-006, SEC-008, DEC-232).
 Revision 0.167 fixes the physical Status hierarchy and shared quality glyphs (UI-040, DEC-231).
 Revision 0.166 fixes the Web Status cause-first order and in-place emphasis (WEB-012, DEC-230).
 Revision 0.165 defines the adaptive Web Gases layout (WEB-012, DEC-229).

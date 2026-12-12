@@ -1,18 +1,16 @@
 # Project status
 
-Last updated: 2026-12-11
+Last updated: 2026-12-13
 
 ## Latest target evidence
 
-The bench runs the verified [panel Status spacing and update build](docs/WORK_HISTORY.md#stable-status-spacing-and-updates).
-Fixed quality marks, even-width digits and the clear text and chart spacing passed SDL. Settings and
-accepted inventory retained their digests. The [cause-first Web Status](docs/WORK_HISTORY.md#cause-first-web-status-deployment)
-and [adaptive Gases layout](docs/WORK_HISTORY.md#adaptive-web-gases-layout) remain deployed.
+The bench runs [shared Web reading rows](docs/WORK_HISTORY.md#shared-web-reading-rows).
+LAN Chromium confirmed the narrow list and wider grid for all three groups. Settings and
+accepted inventory retained their digests. The [panel Status changes](docs/WORK_HISTORY.md#stable-status-spacing-and-updates)
+remain deployed.
 
-The [source-preserving forwarding fix](docs/WORK_HISTORY.md#captive-redirect-on-the-lan-listener)
-passed host checks and built. The owner's forward presents a public peer to a LAN test listener.
-The station still runs the prior image. See
-`WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue) for target verification.
+Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
+Only captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
 
 [Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) advanced on LAN without a page
 reload. While SFA40 was disconnected, the tile hid the current value and kept its history readable.

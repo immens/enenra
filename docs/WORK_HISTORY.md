@@ -2,6 +2,25 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-13
+
+### Shared Web reading rows
+
+`WEB-STATUS-ROWS-01` applies one layout to all Web Status groups (`WEB-012`, `DEC-233`).
+Type checking and the history tests passed. Chromium fixtures covered one through four gases,
+paired particles and microclimate, a stale reading, a quality tooltip and resizing across
+431/432 and 639/640 px of card content. At a 390 px viewport both paired cards grew from
+249 to 250 px each with the same sample data.
+
+USB verified the 1,831,776-byte application, down 48 bytes from the unflashed `DEC-232`
+build. The four compressed assets total 101,155 bytes, down 42. LAN matched the ELF digest, all four assets,
+settings at revision 6 and six accepted devices at inventory generation 1. LAN Chromium
+verified eight readings in rows at 390 px, mixed rows and columns at 768 px and columns
+at 1440 px. At 126 seconds all six sensors were operational with successful readings less
+than two seconds old. Time was valid, MQTT usable and weather ready. This deployment includes
+`DEC-232`. Manual testing confirmed station Web access through the forwarded domain and port.
+Captive navigation remains unverified on this build.
+
 ## 2026-12-11
 
 ### Captive redirect on the LAN listener

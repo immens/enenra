@@ -1081,6 +1081,14 @@ This restores source-preserving forwarding for owner experiments without a domai
 The existing HTTP and mutation controls, including per-operation authorization, remain applicable.
 Owner-managed Internet exposure remains outside the supported deployment profile.
 
+### Use the same reading rows in every narrow Web group (`DEC-233`)
+
+Extend `DEC-229` to every Web Status group, including those with one or two readings (`WEB-012`).
+Below 27 rem of card content width, align all three-hour trends on the right. This makes peaks
+at the same time easier to compare across rows. The number of readings sets the wider layout.
+One to three readings each get a column. Four use two columns until 40 rem, then four.
+Groups with more than two readings span the outer grid. Keep the existing catalogue order.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the
