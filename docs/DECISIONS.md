@@ -2,6 +2,7 @@
 
 Each entry explains the decision at the time. Check the [SRS](SRS.md) for current requirements. For the sustained run
 and resource limits in `DEC-090`, see `DEC-218` and `DEC-234`.
+For earlier RTC references, see [DEC-236](#time-after-boot-dec-236).
 
 Sources:
 
@@ -1111,6 +1112,18 @@ measurements without assigning a health verdict from that field.
 This revises `DEC-132`. A full queue can grow with real work. A task count predicts neither
 size nor duplication. Keep visible growth warnings and [event-driven reviews](ENGINEERING_BASELINE.md#developer-and-agent-workflow).
 Retain mandatory structural checks. Never drop pending tasks to meet a word count.
+
+### Time after boot (`DEC-236`)
+
+On 2026-12-13 the owner dropped the external DS3231 from the station. This supersedes the
+RTC provisions of earlier decisions, including `DEC-083`, `DEC-101`, `DEC-102`, `DEC-137` and
+`DEC-157`. Retire `HW-040`, `HW-042`, `HW-043` and `TEST-027`. Close `Q-HW-014` without
+module acceptance. Keep populated I2C1 verification under `HW-017`.
+
+History is volatile and measurements use monotonic time. No current record requires the time
+spent powered off. After each boot, SNTP or explicit browser synchronization establishes UTC
+(`TIME-002`). Until then local measurements continue and MQTT waits (`DEC-203`). Revisit clock
+retention if a future use case needs autonomous timestamps immediately after power loss.
 
 ## Open decisions
 

@@ -44,7 +44,6 @@ enum class ManualTimeSubmissionState : std::uint8_t {
   queued,
   running,
   succeeded,
-  warning,
   failed,
 };
 

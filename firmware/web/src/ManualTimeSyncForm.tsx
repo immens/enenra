@@ -36,9 +36,6 @@ const requestFailureText = (reason: unknown) => {
 const terminalText = (operation: ManualTimeOperationResponse) => {
   switch (operation.state) {
     case 'succeeded': return { message: 'System time synchronized from this browser.' };
-    case 'warning': return {
-      message: 'System time was updated, but the external clock could not be updated. Review diagnostics.',
-    };
     case 'failed':
       return { failure: operation.status === 'invalid_time'
         ? 'The browser time is outside the supported years 2000–2199.'

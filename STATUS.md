@@ -24,7 +24,10 @@ The neutral resource cards and [UTF-8 password checks](docs/WORK_HISTORY.md#revi
 passed local browser tests and await deployment.
 
 The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
-The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser. The bench is unchanged.
+The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser.
+
+[External RTC removal](docs/DECISIONS.md#time-after-boot-dec-236) passed local checks and the
+ordinary target build (1,831,536 bytes). The bench is unchanged.
 
 ## Next action
 

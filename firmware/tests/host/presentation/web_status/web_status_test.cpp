@@ -2777,20 +2777,23 @@ TEST_CASE("manual time mailbox correlates one terminal operation and streams no 
   CHECK(mailbox.take(request, 1'000U));
   CHECK_EQ(request.utc_unix_seconds, 1'800'000'000);
   CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::running);
-  mailbox.publish_result(
-      request.request_id,
-      {.status = time::ManualTimeSynchronizationStatus::system_updated_rtc_failed, .detail = 77U},
-      1'050U);
-  CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::warning);
+  mailbox.publish_result(request.request_id,
+                         {.status = time::ManualTimeSynchronizationStatus::applied}, 1'050U);
+  CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::succeeded);
 
   Capture capture;
   CHECK_EQ(web::stream_manual_time_operation_json(mailbox.snapshot(), sink(capture)),
            web::WebStatusApiStatus::ok);
-  CHECK(capture.body.find("\"state\":\"warning\"") != std::string::npos);
-  CHECK(capture.body.find("\"status\":\"system_updated_rtc_failed\"") != std::string::npos);
+  CHECK(capture.body.find("\"state\":\"succeeded\"") != std::string::npos);
+  CHECK(capture.body.find("\"status\":\"applied\"") != std::string::npos);
   CHECK(capture.body.find("\"requested_utc_unix_seconds\":1800000000") != std::string::npos);
   CHECK(capture.body.find("password") == std::string::npos);
 
   const web::ManualTimeSubmitResult next = mailbox.submit(1'800'000'002, 103U);
   CHECK_EQ(next.status, web::ManualTimeSubmitStatus::accepted);
+  CHECK(mailbox.release_to_station(next.request_id));
+  CHECK(mailbox.take(request, 2'000U));
+  mailbox.publish_result(request.request_id,
+                         {.status = time::ManualTimeSynchronizationStatus::platform_error}, 2'050U);
+  CHECK_EQ(mailbox.snapshot().state, web::ManualTimeSubmissionState::failed);
 }

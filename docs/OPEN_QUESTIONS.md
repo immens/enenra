@@ -20,7 +20,6 @@ the [SRS](SRS.md), with rationale in [Decisions](DECISIONS.md). See the
     Waveshare 29318 не выводит отдельное питание microSD, поэтому внешний carrier может изолировать только весь
     модуль. Выбор выполняется после измерения startup/steady/peak тока исправных LCD, максимальной подсветки, touch
     и карты; отказ карты не должен просаживать остальную станцию (`HW-029`, `TEST-029`).
-16. **Q-HW-014.** Для RTC принят DS3231-family mini-module на local-system I2C1 SDA=GPIO15/SCL=GPIO7, питание 3.3 V, адрес `0x68`, endpoint 100 kHz и отсутствие обязательного interrupt/clock-output GPIO (`DEC-102`). Operational validity определяется coherent read, корректным календарём и `OSF=0`, не зависит от inventory и не хранит NVS-маркер; источники установки — NTP и явная manual synchronization, RTC хранит UTC. До приезда модуля остаются открытыми только фактическая маркировка IC, химия backup cell, наличие/совместимость зарядной цепи, реальные подтяжки и 3.3 V levels, retention/OSF behavior и populated-bus acceptance вместе с выбранным touch endpoint по `TEST-027`.
 
 ## P1 — локальный UI
 

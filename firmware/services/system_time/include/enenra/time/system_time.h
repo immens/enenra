@@ -21,7 +21,6 @@ enum class WallClockValidity : std::uint8_t {
 
 enum class WallClockSource : std::uint8_t {
   none,
-  rtc,
   sntp,
   manual,
 };
@@ -46,7 +45,6 @@ enum class ManualTimeSynchronizationStatus : std::uint8_t {
   applied,
   invalid_time,
   platform_error,
-  system_updated_rtc_failed,
 };
 
 struct TimePlatformResult {

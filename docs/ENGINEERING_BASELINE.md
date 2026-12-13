@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -358,7 +358,7 @@ measured decision, hash/license review, and the full repository gate.
   restart-required candidates use a separate pending generation until startup promotes them.
 - Factory reset clears every project-owned persistent application/settings storage domain and restarts automatic first
   enrollment. It does not erase executable/boot/recovery storage or write manufacturer-owned peripheral
-  NVM. Configuration and inventory are independent of RTC validity; only a record with an explicit
+  NVM. Configuration and inventory are independent of wall-clock validity. Only a record with an explicit
   civil-age contract may depend on wall time.
 - Measurements, the optional fixed 24-hour trend ring, text logs, and diagnostic events remain volatile
   and are never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an

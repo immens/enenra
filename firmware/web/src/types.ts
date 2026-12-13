@@ -378,14 +378,14 @@ export interface MqttDiagnosticsResponse {
 
 export interface SystemTimeResponse {
   validity: 'unavailable' | 'valid';
-  source: 'none' | 'rtc' | 'sntp' | 'manual';
+  source: 'none' | 'sntp' | 'manual';
   time_zone: string;
   catalog_version: string;
   captured_ms: number;
   utc_unix_seconds: number | null;
   last_synchronization: {
     result: 'none' | 'success' | 'failed';
-    source: 'none' | 'rtc' | 'sntp' | 'manual';
+    source: 'none' | 'sntp' | 'manual';
     unix_seconds: number | null;
     age_ms: number | null;
     attempt_age_ms: number | null;
@@ -406,9 +406,8 @@ export interface ManualTimeAcceptedResponse {
 }
 
 export interface ManualTimeOperationResponse {
-  state: 'idle' | 'queued' | 'running' | 'succeeded' | 'warning' | 'failed';
-  status: 'none' | 'applied' | 'invalid_time' | 'platform_error' |
-    'system_updated_rtc_failed';
+  state: 'idle' | 'queued' | 'running' | 'succeeded' | 'failed';
+  status: 'none' | 'applied' | 'invalid_time' | 'platform_error';
   request_id: number;
   client_request_id: number;
   requested_utc_unix_seconds: number;
@@ -646,7 +645,7 @@ export interface HistoryResponse {
     captured_ms: number;
     utc_unix_seconds: number;
     time_zone: string;
-    source: 'rtc' | 'sntp' | 'manual';
+    source: 'sntp' | 'manual';
   };
   series: null | {
     metric: { id: string; unit: string };

@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 The hardware list includes open choices. See `SRS.md` for requirements.
 
@@ -60,12 +60,11 @@ traffic domain:
 | Controller | Role | SDA / SCL | Current state |
 |---|---|---|---|
 | I2C0 | Environmental-sensor bus | GPIO5 / GPIO6 | Active with the populated sensor set |
-| I2C1 | Local-system bus for selected display, RTC, ambient-light, touch-input, and similar peripherals | GPIO15 / GPIO7 | Active with display touch and positively identified VEML7700. RTC remains pending physical acceptance |
+| I2C1 | Local-system bus for touch and ambient light | GPIO15 / GPIO7 | Active with FT6336U and positively identified VEML7700 |
 
 This keeps SCD30 clock stretching, slow sensor transactions, and future sensor-bus recovery off the
-local-input/time bus. It does not imply one clock for every device: ESP-IDF configures SCL speed per
-endpoint. The local-system bus may use 400 kHz endpoints only when every selected device and its physical
-pull-up/capacitance profile support that rate.
+local-system bus. ESP-IDF configures SCL speed per endpoint. The local-system bus may use 400 kHz
+endpoints only when every selected device and its physical pull-up/capacitance profile support that rate.
 
 ### Active sensor bus
 
@@ -89,21 +88,18 @@ pull-up/capacitance profile support that rate.
   BMP58x. Bare-chip power and signal limits apply at its pins. The module address and electrical
   configuration still need hardware verification.
 
-### Reserved local-system bus
+### Active local-system bus
 
 | Function | AI-S3 contact marking | Firmware GPIO / setting | Current use |
 |---|---|---|---|
 | I2C1 SDA | `15` | GPIO15 | Active local-system SDA |
 | I2C1 SCL | `7` | GPIO7 | Active local-system SCL |
-| Logic and module supply | `3V3` | 3.3 V | Required for the selected DS3231 mini-module profile |
+| Logic reference | `3V3` | 3.3 V | I2C1 logic levels |
 | Ground | `G` / `GND` | Common ground | Required |
 | VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback, and current ALS acquisition verified on 2026-09-03; no automatic-brightness policy |
-| DS3231 endpoint | N/A | Address `0x68`, 100 kHz | Accepted contract; hardware not yet installed or verified |
 
-I2C1 serves touch and the enabled local-system light sensor. The delivered RTC must pass the electrical,
-backup-cell, retention and fault-isolation checks in `Q-HW-014`/`TEST-027` before its 100 kHz endpoint
-is added. Validate speeds on the populated bus. The Waveshare 29318 example's GPIO6 backlight mapping cannot be
-used because GPIO6 is already the environmental-sensor SCL.
+Validate the populated bus with touch and ambient light at the fastest enabled endpoint rate
+(`HW-017`). The Waveshare 29318 example's GPIO6 backlight mapping conflicts with environmental SCL.
 
 Any later ambient-light sensor also belongs on this local-system bus. It is a board/system peripheral for
 presentation behavior such as auto-dimming, not an environmental `ISensorDriver`, accepted-inventory
@@ -563,37 +559,3 @@ and SCL on GPIO7, which motivates the compatible local-system bus profile. The e
 assignment cannot be retained because GPIO6 is already the sensor-bus SCL; the bench/selected display profile
 uses GPIO18. Sensor drivers, metrics, evaluators, settings, and the common
 current model remain independent of either display.
-
-## Accepted RTC contract pending hardware arrival
-
-The final local PoC targets the ordered DS3231-family mini-module at address `0x68` on I2C1 SDA GPIO15/SCL
-GPIO7. Power is 3.3 V, the RTC endpoint is 100 kHz, and GND/SDA/SCL/VCC are the only required module pins;
-the pictured NC remains disconnected. PoC requires no `INT/SQW` or 32.768 kHz output.
-Add the RTC endpoint and accept the module only after the delivered board passes the checks below.
-
-The RTC stores UTC. These hardware-specific rules belong to the concrete DS3231 system-peripheral driver,
-not the common wall-clock service. A coherent DS3231 calendar read is structurally valid only when every
-used BCD nibble is decimal, seconds/minutes/hours are in their selected-mode ranges, the month is 1 through
-12, and the day exists in that month/year including leap-year handling. April 31, February 29 in 2025, or
-a field containing BCD digit `A` are invalid. The weekday register is only range-checked or ignored because
-DS3231 lets the writer define it; presentation derives weekday from the date. Clear `OSF` plus a
-structurally valid read means operationally valid, not externally proven accurate. A later RTC driver
-replaces these device rules behind the same normalized wall-clock contract.
-
-At boot a valid RTC seeds the ESP32 system wall clock. Manual or NTP synchronization writes both clocks,
-clears `OSF`, and verifies calendar readback. Display/local scheduling applies a separately configured time
-zone. RTC validity is independent of accepted inventory, and no NVS synchronization/trust marker exists.
-Monotonic time remains authoritative for runtime scheduling, freshness, retry, timeout, and hysteresis.
-
-Arrival acceptance records and verifies:
-
-1. actual IC marking and board revision;
-2. backup-cell marking/chemistry and whether any charging path is safe for that chemistry;
-3. module pull-ups and 3.3 V idle SDA/SCL levels;
-4. address `0x68`, coherent read, UTC write/readback, invalid-calendar rejection, and `OSF` behavior;
-5. retained elapsed time after main power removal and restoration;
-6. independent sensor acquisition while RTC is absent or invalid;
-7. continuity and observed drift during the `NFR-011` run, without making a certified accuracy claim;
-8. fastest-endpoint populated-bus operation after a concrete touch/display assembly is accepted.
-
-The primary RTC reference is the [Analog Devices DS3231 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf).

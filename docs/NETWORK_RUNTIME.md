@@ -4,10 +4,9 @@ The default development build includes the network coordinator.
 
 Requirements: `NET-001` through `NET-005`, `NET-007` through `NET-012`, `NFR-001`, `TEST-005`
 
-This note explains the allocation-free network coordinator, its private ESP-IDF adapter, and ordinary
-station composition. Product behavior remains normative only in `SRS.md`; Web handlers, RTC propagation,
-protected secret storage, and local bootstrap rendering remain separate owners. Bounded legacy captive
-discovery reuses the same AP and Web service; it is not a second provisioning implementation.
+The coordinator allocates no heap memory and uses a private ESP-IDF adapter. Legacy captive
+portal discovery reuses the station's AP and Web service with bounded work. Other components
+handle HTTP requests, protect stored credentials and draw the setup screen. See `SRS.md` for requirements.
 
 ## Ownership
 
@@ -127,8 +126,8 @@ The target adapter:
   statuses while retaining the raw reason/error as diagnostic detail;
 - preserves the captive AP and its passphrase while a station candidate changes the shared radio channel.
 
-ESP-IDF's SNTP service updates MCU wall time directly after a successful response. Applying that accepted
-time to the external RTC remains the wall-clock service's responsibility. With usable station IP, the
+ESP-IDF's SNTP service updates MCU wall time directly after a successful response. The wall-clock
+service consumes the result alongside manual updates. With usable station IP, the
 adapter reports an initial synchronization timeout after 60 seconds without a first reply. lwIP continues
 its own retries, and a later successful reply updates the shared time diagnostics. HTTP connection limits
 and configuration commits remain the responsibility of their owning adapters and services. DHCP option 114

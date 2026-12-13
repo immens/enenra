@@ -2,7 +2,7 @@
 
 Status: non-normative candidate scope
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 These proposals are deferred. To adopt one, select a release and define its requirements
 and acceptance criteria in `SRS.md`.
@@ -134,7 +134,7 @@ shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
 
 | Reserved ID | Candidate behavior |
 |---|---|
-| HW-031..HW-032 | Optional whole-station rechargeable Li-ion/LiPo backup hardware and supported power-fault reporting; this is distinct from RTC backup power. |
+| HW-031..HW-032 | Optional whole-station rechargeable Li-ion/LiPo backup hardware and supported power-fault reporting. |
 | PWR-001..PWR-005 | Battery/charging state, dimming/sleep interaction, critical-power behavior, and diagnostics. |
 | OTA-001..OTA-006 | Signed, compatible GitHub Releases distribution with health confirmation and rollback; USB recovery remains in the PoC SRS. |
 | CFG-007..CFG-008 | Future configuration import/export/backup contract; secrets remain excluded unless an explicitly protected transfer format is accepted. |
@@ -149,7 +149,7 @@ shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
 
 ### Battery and OTA
 
-- **Q-PWR-001..Q-PWR-005:** duration of whole-station Li-ion/LiPo backup, battery and charger/protection/power-path hardware, which MCU/sensor loads remain continuously active, low-power behavior, sleep, graceful shutdown, and battery health. The future battery is not an RTC cell and does not replace wear-aware PoC persistence policy.
+- **Q-PWR-001..Q-PWR-005:** duration of whole-station Li-ion/LiPo backup, battery and charger/protection/power-path hardware, which MCU/sensor loads remain continuously active, low-power behavior, sleep, graceful shutdown, and battery health. Keep the wear-aware persistence policy.
 - **Q-OTA-001..Q-OTA-006:** release source/manifest, signing, channels, compatibility/downgrade, health confirmation/rollback, and storage-schema migration.
 - **Q-NFR-007:** the maintained partition sizes are now selected by `DEC-095`. Before OTA is enabled,
   account for signed artifact/rollback overhead inside each 4 MiB slot and decide whether any explicitly

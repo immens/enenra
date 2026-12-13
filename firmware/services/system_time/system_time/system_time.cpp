@@ -126,8 +126,6 @@ std::string_view to_string(const WallClockSource value) noexcept {
   switch (value) {
     case WallClockSource::none:
       return "none";
-    case WallClockSource::rtc:
-      return "rtc";
     case WallClockSource::sntp:
       return "sntp";
     case WallClockSource::manual:
@@ -158,8 +156,6 @@ std::string_view to_string(const ManualTimeSynchronizationStatus value) noexcept
       return "invalid_time";
     case ManualTimeSynchronizationStatus::platform_error:
       return "platform_error";
-    case ManualTimeSynchronizationStatus::system_updated_rtc_failed:
-      return "system_updated_rtc_failed";
   }
   return "unknown";
 }

@@ -491,7 +491,8 @@ The endpoint is observational only and duplicates neither trial outcome ownershi
 `catalog_version`, request-copy `captured_ms`, nullable `utc_unix_seconds`, and
 `last_synchronization`. The nested object contains the last result and attempted source, nullable last
 successful UTC/age, nullable attempt age, and platform detail. A failed later attempt is visible without
-discarding previously valid UTC. `unavailable` uses JSON `null` for absolute time/ages rather than zero.
+discarding previously valid UTC. Each boot starts with source `none` and validity `unavailable`.
+Successful synchronization sets the source to `sntp` or `manual`. Unavailable UTC and ages use JSON `null`.
 
 The browser formats current UTC and chart anchors with the supplied accepted IANA zone. Formatting failure
 in a browser's own timezone implementation is a presentation failure and falls back to unavailable or a
@@ -545,11 +546,9 @@ cannot set platform time, modify configuration, or persist state.
 }
 ```
 
-State is `idle`, `queued`, `running`, `succeeded`, `warning`, or `failed`. Status is `none`, `applied`,
-`invalid_time`, `platform_error`, or the future-RTC warning `system_updated_rtc_failed`. That warning means the MCU
-time remains usable for the current boot while separate RTC diagnostics require attention. The observer and request
-are never persisted. A later genuinely new SNTP event normally changes the shared source to `sntp`; an unchanged
-already-consumed network snapshot cannot replay over a manual success.
+State is `idle`, `queued`, `running`, `succeeded`, or `failed`. Status is `none`, `applied`,
+`invalid_time`, or `platform_error`. The observer and request are never persisted.
+Only a new SNTP success changes the shared source from `manual` to `sntp`.
 
 Settings displays the shared time in the configured IANA zone and offers only “Synchronize from this browser”. It
 captures browser UTC at activation, contains no free-form calendar editor, clears the password draft after

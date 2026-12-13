@@ -4,7 +4,7 @@ Last updated: 2026-12-13
 
 ## Resume here
 
-Phase 7. [Constraint changes](docs/WORK_HISTORY.md#review-of-hard-limits) passed local checks.
+Phase 7. [Time after boot](docs/DECISIONS.md#time-after-boot-dec-236) is settled.
 Resume [physical display acceptance](#final-display-ui-01) with the owner.
 
 ### FINAL-DISPLAY-UI-01
@@ -40,13 +40,12 @@ Reuse applicable evidence.
 | Q-NFR-006 | Test a stalled station task with HTTP responding. Set blocking and watchdog limits using [touch recovery evidence](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up). |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
 | Q-HW-015 | Measure healthy peak and startup load. Select default-off module protection and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |
-| RTC-DS3231-01 | Await the module. Inspect, integrate and verify the [RTC](docs/HARDWARE_POC.md#accepted-rtc-contract-pending-hardware-arrival) with touch (Q-HW-014, TEST-027). |
 | REQ-I2C-01 | Set pull-ups, endpoint timing and software recovery on [populated buses](docs/HARDWARE_POC.md#i2c-controller-allocation) (Q-HW-005, Q-HW-008, TEST-004). |
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
 | THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
 | Q-SEC-003 | P0 release blocker. Agree key block and owner provisioning procedure. Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |
 | CONNECTED | Verify neutral resource cards on the next deployment. Exercise six open HTTP connections (NET-008) at supported service concurrency, including recovery. Close [TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
-| FINAL-ASSEMBLY-72H-01 | Duration remains open (Q-NFR-011). Record RTC drift and [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
+| FINAL-ASSEMBLY-72H-01 | Duration remains open (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Review dependencies when [due or triggered](docs/audits/README.md#dependency-review-checkpoint). |
 | PUBLICATION | Review provider terms, retention and notices under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |

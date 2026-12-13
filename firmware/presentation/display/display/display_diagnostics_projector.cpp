@@ -110,9 +110,6 @@ void project_time(const time::WallClockSnapshot& input, DisplayDiagnosticsView& 
     case time::WallClockSource::sntp:
       source = "SNTP";
       break;
-    case time::WallClockSource::rtc:
-      source = "RTC";
-      break;
     case time::WallClockSource::manual:
       source = "Manual";
       break;

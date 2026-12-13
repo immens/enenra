@@ -167,19 +167,9 @@ void ManualTimeMailbox::publish_result(const std::uint64_t request_id,
   snapshot_.status = result.status;
   snapshot_.detail = result.detail;
   snapshot_.completed_ms = now_ms;
-  switch (result.status) {
-    case time::ManualTimeSynchronizationStatus::applied:
-      snapshot_.state = ManualTimeSubmissionState::succeeded;
-      break;
-    case time::ManualTimeSynchronizationStatus::system_updated_rtc_failed:
-      snapshot_.state = ManualTimeSubmissionState::warning;
-      break;
-    case time::ManualTimeSynchronizationStatus::none:
-    case time::ManualTimeSynchronizationStatus::invalid_time:
-    case time::ManualTimeSynchronizationStatus::platform_error:
-      snapshot_.state = ManualTimeSubmissionState::failed;
-      break;
-  }
+  snapshot_.state = result.status == time::ManualTimeSynchronizationStatus::applied
+                        ? ManualTimeSubmissionState::succeeded
+                        : ManualTimeSubmissionState::failed;
 }
 
 WebStatusApiStatus stream_manual_time_operation_json(const ManualTimeSubmissionSnapshot& snapshot,
@@ -226,8 +216,6 @@ const char* to_string(const ManualTimeSubmissionState state) noexcept {
       return "running";
     case ManualTimeSubmissionState::succeeded:
       return "succeeded";
-    case ManualTimeSubmissionState::warning:
-      return "warning";
     case ManualTimeSubmissionState::failed:
       return "failed";
   }

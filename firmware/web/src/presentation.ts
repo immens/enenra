@@ -250,7 +250,6 @@ const timeValidityLabels: Record<SystemTimeResponse['validity'], string> = {
 
 const timeSourceLabels: Record<SystemTimeResponse['source'], string> = {
   none: 'None',
-  rtc: 'RTC',
   sntp: 'SNTP',
   manual: 'Manual',
 };
@@ -268,7 +267,6 @@ const manualTimeStatusLabels: Record<ManualTimeOperationResponse['status'], stri
   applied: 'Applied',
   invalid_time: 'Invalid time',
   platform_error: 'Platform error',
-  system_updated_rtc_failed: 'System updated; RTC update failed',
 };
 
 const driverStateLabels: Record<DriverState, string> = {

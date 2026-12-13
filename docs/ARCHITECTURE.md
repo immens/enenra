@@ -1,6 +1,6 @@
 # Sensor station architecture
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
@@ -127,7 +127,7 @@ services are mandatory. Only sensor drivers retain functional inclusion settings
 ### Physical I2C roles
 
 The reference target assigns I2C0 to the GPIO5/GPIO6 environmental-sensor bus and I2C1 to a physically
-separate local-system bus for selected RTC, ambient-light, touch-input, and comparable peripherals. The
+separate local-system bus for ambient-light, touch-input, and comparable peripherals. The
 controllers expose the same relevant ESP32-S3 master capabilities; the numeric assignment preserves the
 already verified sensor wiring rather than expressing a hardware performance hierarchy.
 
@@ -142,35 +142,21 @@ The local-system driver role retains linear build exclusion without environmenta
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
 not controller numbers, own clock rates: the active sensor profile uses 100 kHz by default and 50 kHz for
-SCD30. The local-system profile uses SDA GPIO15/SCL GPIO7. The planned DS3231 endpoint uses
-100 kHz. Validate endpoint rates on the populated bus. `EspI2cMasterBus`
+SCD30. The local-system profile uses SDA GPIO15/SCL GPIO7. Validate endpoint rates on the
+populated bus. `EspI2cMasterBus`
 owns one controller handle and creates fixed non-owning `EspI2cEndpoint` values with independent endpoint
-speeds/timeouts. I2C1 is instantiated only when a build-selected local-system peripheral uses it; the
-delivered RTC still requires its separate pull-up, backup, logic-level, and retention acceptance.
+speeds/timeouts. I2C1 is instantiated only when a build-selected local-system peripheral uses it.
 
 ### Wall-clock ownership
 
-The RTC is a configured system peripheral, not an environmental sensor, accepted-inventory member,
-canonical source, derived metric, or `StationModel` device. A project-owned RTC-device contract separates
-the generic wall-clock service from a concrete system-peripheral driver. The DS3231 driver validates its
-coherent block read, BCD fields, real month/day combinations including leap years, and `OSF`; the user-
-defined weekday register is not treated as independent truth. It emits only a normalized UTC sample with
-`unavailable`, `invalid`, or `valid`. A future RTC driver owns its own counter/register/status validation
-without changing the wall-clock service or presentation/scheduling consumers. `Valid` means operationally
-usable, not externally authenticated or accuracy-certified.
-
-A valid boot read seeds the MCU system wall clock in UTC. Display formatting and scheduled presentation
-apply a separate configured local time zone; sensor pacing and every timeout/freshness decision continue
-using monotonic time. If the RTC disappears after seeding, the current boot may retain usable system wall
-time while diagnostics independently report RTC unavailability. NTP or explicit manual synchronization
-updates the system clock through the common service, while the concrete driver writes its device, clears
-device-specific invalid status, and verifies normalized readback before success. No accepted-inventory
-dependency, NVS trust marker, periodic write, or firmware-build-time initialization is part of this path.
+The wall-clock service starts each boot with UTC unavailable. A successful SNTP event or explicit
+manual synchronization establishes a UTC anchor for that boot. The service advances it by monotonic
+elapsed time. No clock state is persisted. Acquisition, freshness, timeouts and history ordering
+use monotonic time throughout. MQTT waits for both usable IP and valid UTC (`DEC-203`).
 
 ### System time and weather sequence
 
-System time is a prerequisite service, not a weather-provider concern. The common wall-clock service owns
-the usable/invalid state, active source, synchronization result, UTC MCU clock, and RTC update path. One
+The common wall-clock service owns validity, active source and synchronization result. One
 registry-owned system time zone is applied only at local-civil-time boundaries such as formatting, the
 meaning of “today”, and later schedules. Open-Meteo may suggest an IANA zone during location selection,
 but only an explicit configuration transaction can adopt it; no provider response silently changes system
@@ -209,12 +195,8 @@ Manual synchronization is a distinct volatile operation. Settings reads the same
 the browser's UTC Unix time only when the owner invokes “Synchronize from this browser”, and submits it through the
 ordinary Web authorization boundary. One fixed mailbox transfers the secret-free request to the station task; the
 station calls the wall-clock service, which validates years 2000..2199 and uses the target platform's
-`settimeofday()` seam. A separate operation observer reports accepted/running/succeeded/warning/failed state; NVS
-is not involved. Station composition consumes each SNTP success/failure event once, so an old network snapshot
-cannot immediately overwrite a later manual source; only a new SNTP event normally supersedes it. A future RTC
-adapter extends the service-owned writeback step. If MCU time was updated but RTC write/invalid-bit clear/readback
-fails, current-boot time remains `valid/manual`, the operation reports `system_updated_rtc_failed`, and RTC health
-stays independently visible.
+`settimeofday()` seam. A separate operation observer reports progress, success or failure.
+Station composition consumes each SNTP event once. Only a new SNTP success supersedes a manual source.
 
 Weather has two separate external-data flows. The browser uses Open-Meteo Geocoding during location
 setup. The firmware runs Forecast requests against the selected Open-Meteo, WeatherAPI.com, or Yandex
@@ -437,7 +419,7 @@ the pinned ESP-IDF bootloader enables the internal pull-up on dedicated GPIO8 an
 three-second active-low sample. A momentary switch to ground therefore supplies physical confirmation rather than
 a Web/UI authorization token; early release continues ordinary boot without changing project data. A confirmed
 hold erases only `enenra_data` and then continues directly into the selected application. It does not erase system
-NVS, OTA metadata, applications, coredump reservation, external RTC state, or manufacturer-owned sensor NVM. The
+NVS, OTA metadata, applications, coredump reservation, or manufacturer-owned sensor NVM. The
 application observes an absent inventory and configuration and follows the normal first-enrollment path. Web and
 local diagnostics only explain this procedure.
 
@@ -1275,9 +1257,8 @@ second sensor pipeline or a new owner of station truth:
   compilation; unknown IDs are ineligible auxiliary capabilities;
 - a network service owns Wi-Fi station/access-point state, DHCP/static IPv4 application, reconnect policy,
   and IP diagnostics independently from acquisition and model publication;
-- the wall-clock service arbitrates explicit SNTP configuration or the firmware default, RTC
-  synchronization, and diagnostic source state without accepting DHCP time-source policy or using wall
-  time for sensor scheduling;
+- the wall-clock service tracks SNTP and manual updates and exposes shared time diagnostics.
+  The network adapter uses the explicit SNTP list or the firmware default independently of DHCP;
 - one common system-location value owns the optional WGS84 coordinate pair used by Weather and future
   local solar/schedule consumers. System time zone remains a separate explicit setting;
 - an external-weather service owns runtime Forecast request pacing, transport, parsing, cache/freshness,
@@ -1451,7 +1432,7 @@ synchronization/control metadata and caller-owned transfer copies remain interna
 backing storage through the same contract. A jump advances
 at most one fixed ring, overwriting the oldest entries; a backward discontinuity, including theoretical
 64-bit wrap, discards the volatile epoch and starts safely from the new monotonic value. Wall time is not
-an ingest parameter, so RTC/SNTP corrections cannot rebucket existing data. `snapshot()` returns a
+an ingest parameter, so clock corrections cannot rebucket existing data. `snapshot()` returns a
 revision/range descriptor plus an immutable copy of the active bucket, and `read_bucket()` copies one
 completed bucket into caller-owned storage. The Web adapter decodes only the requested metric in
 up to eight buckets under the mutex. It collects other metrics' occupancy when a suffix needs it.
@@ -1682,7 +1663,5 @@ The following accepted or deferred paths remain outside the currently implemente
 - the remaining setting families and restart-required generations;
 - the final common populated-bus discovery/recovery service;
 - full physical-panel acceptance of the implemented local user journeys;
-- RTC propagation from synchronized MCU wall time and future configuration families still blocked by
-  their open contracts;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent
   measurement history.
