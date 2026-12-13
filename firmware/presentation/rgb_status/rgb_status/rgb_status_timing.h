@@ -16,6 +16,7 @@ inline constexpr core::MonotonicTimeMs kRecoveryPeriodMs = 30'000;
 inline constexpr core::MonotonicTimeMs kConnectionPeriodMs = 60'000;
 inline constexpr core::MonotonicTimeMs kAnimationStepMs = 10;
 inline constexpr core::MonotonicTimeMs kOverlayFadeMs = 400;
+inline constexpr core::MonotonicTimeMs kBrightnessFadeMs = 400;
 inline constexpr core::MonotonicTimeMs kRecoveryHoldMs = 400;
 inline constexpr core::MonotonicTimeMs kFaultHoldMs = 300;
 inline constexpr core::MonotonicTimeMs kBasePauseMs = 400;

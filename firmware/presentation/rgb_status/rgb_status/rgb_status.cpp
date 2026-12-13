@@ -12,6 +12,7 @@ namespace {
 using timing::kAnimationStepMs;
 using timing::kBasePauseMs;
 using timing::kBreathingBlueIntensity;
+using timing::kBrightnessFadeMs;
 using timing::kFaultHoldMs;
 using timing::kFaultPeriodMs;
 using timing::kFirstBaseFadeMs;
@@ -20,7 +21,8 @@ using timing::kRecoveryHoldMs;
 using timing::kRecoveryPeriodMs;
 using timing::kStartupMinimumMs;
 
-static_assert(kFirstBaseFadeMs / kAnimationStepMs <= 120U && kOverlayFadeMs <= kFirstBaseFadeMs);
+static_assert(kFirstBaseFadeMs / kAnimationStepMs <= 120U && kOverlayFadeMs <= kFirstBaseFadeMs &&
+              kBrightnessFadeMs <= kFirstBaseFadeMs);
 
 constexpr std::array<std::array<RgbChannels, 7>, 3> kCalibratedPalettes{{
     // dim
@@ -60,31 +62,28 @@ constexpr std::array<std::uint8_t, 49> kNormalStartupIntensity{
     17U, 18U, 18U, 19U, 19U, 20U, 20U, 21U, 21U, 22U, 22U, 23U, 23U, 24U, 24U,
 };
 
-[[nodiscard]] constexpr RgbChannels palette(const RgbStatusColor color,
-                                            const IndicatorBrightnessLevel level) noexcept {
-  if (level == IndicatorBrightnessLevel::off) {
-    return {};
-  }
-  const std::size_t level_index = static_cast<std::size_t>(level) - 1U;
-  const std::size_t color_index = static_cast<std::size_t>(color);
-  const auto physical = kCalibratedPalettes[level_index][color_index];
-  return {static_cast<std::uint8_t>(4U * physical.red),
-          static_cast<std::uint8_t>(4U * physical.green),
-          static_cast<std::uint8_t>(4U * physical.blue)};
+// RGB calibration is local to this output. Keep steady colors on whole LED codes.
+constexpr std::uint8_t interpolate(const unsigned low, const unsigned high,
+                                   const unsigned blend) noexcept {
+  return static_cast<std::uint8_t>((low * (1000U - blend) + high * blend + 500U) / 1000U);
 }
 
-[[nodiscard]] constexpr std::uint8_t startup_intensity(
-    const std::uint8_t bright_intensity, const IndicatorBrightnessLevel level) noexcept {
-  if (level == IndicatorBrightnessLevel::off) {
-    return 0U;
-  }
-  if (level == IndicatorBrightnessLevel::dim) {
-    return kDimStartupIntensity[bright_intensity];
-  }
-  if (level == IndicatorBrightnessLevel::normal) {
-    return kNormalStartupIntensity[bright_intensity];
-  }
-  return bright_intensity;
+constexpr RgbChannels palette(const RgbStatusColor color, const unsigned level) noexcept {
+  const unsigned lower = level < 1000U ? 0U : 1U;
+  const auto index = static_cast<std::size_t>(color);
+  const auto a = kCalibratedPalettes[lower][index];
+  const auto b = kCalibratedPalettes[lower + 1U][index];
+  const auto channel = [blend = level - (1000U * lower)](std::uint8_t low, std::uint8_t high) {
+    return static_cast<std::uint8_t>(4U * interpolate(low, high, blend));
+  };
+  return {channel(a.red, b.red), channel(a.green, b.green), channel(a.blue, b.blue)};
+}
+
+constexpr std::uint8_t startup_intensity(const std::uint8_t intensity,
+                                         const unsigned level) noexcept {
+  const auto normal = kNormalStartupIntensity[intensity];
+  return level < 1000U ? interpolate(kDimStartupIntensity[intensity], normal, level)
+                       : interpolate(normal, intensity, level - 1000U);
 }
 
 [[nodiscard]] constexpr unsigned distance(const std::uint8_t a, const std::uint8_t b) noexcept {
@@ -209,28 +208,28 @@ bool RgbStatusFrame::fractional() const noexcept {
   return ((quarters.red | quarters.green | quarters.blue) & 3U) != 0U;
 }
 
-core::ConfigurationRegistryStatus register_rgb_configuration(
-    core::ConfigurationRegistry& registry,
-    const IndicatorBrightnessLevel product_default) noexcept {
-  core::SettingDescriptor descriptor = kIndicatorBrightnessDescriptor;
-  descriptor.default_value = kIndicatorBrightnessValues[static_cast<std::size_t>(product_default)];
-  return registry.register_setting(descriptor);
+RgbChannels RgbStatusProjector::color_at(const RgbStatusColor color,
+                                         const core::MonotonicTimeMs now_ms) const noexcept {
+  const auto target = palette(color, brightness_level_);
+  return fade(brightness_from_[static_cast<std::size_t>(color)], target,
+              core::monotonic_elapsed(now_ms, brightness_ms_), kBrightnessFadeMs);
 }
 
-void RgbStatusProjector::set_brightness_level(const IndicatorBrightnessLevel level,
+void RgbStatusProjector::set_brightness_level(const BrightnessPosition position,
                                               const core::MonotonicTimeMs now_ms) noexcept {
+  const auto level = position.map({0, 500, 1000, 2000});
   if (level == brightness_level_) {
     return;
   }
   if (startup_started_) {
-    brightness_from_ = frame(now_ms).quarters;
+    // Capture each unmodulated color, never a partially faded or blinking frame.
+    for (std::size_t i = 0; i < brightness_from_.size(); ++i) {
+      brightness_from_[i] = color_at(static_cast<RgbStatusColor>(i), now_ms);
+    }
+    startup_from_ = brightness_level_;
     brightness_ms_ = now_ms;
   }
   brightness_level_ = level;
-  if (has_complete_model_ && now_ms >= base_transition_started_ms_) {
-    // The interruption fade takes over. Never mix the old brightness back into its target.
-    transition_from_ = palette(target_base_, level);
-  }
 }
 
 void RgbStatusProjector::update(const core::StationSnapshot* const snapshot,
@@ -283,10 +282,16 @@ void RgbStatusProjector::update_base(const RgbStatusColor next_base,
     if (now_ms < base_transition_started_ms_) {
       target_base_ = next_base;
     } else {
-      transition_from_ = base_frame(now_ms).quarters;
+      // A settled source follows the same brightness curve as the destination.
+      // An interrupted fade starts at its exact visible quarter codes.
+      const auto visible = base_frame(now_ms).quarters;
+      source_base_ = now_ms - base_transition_started_ms_ >= base_duration_ms_
+                         ? target_base_
+                         : RgbStatusColor::startup_blue;
+      transition_from_ = visible;
       target_base_ = next_base;
       base_transition_started_ms_ = now_ms;
-      base_duration_ms_ = base_duration(transition_from_, palette(target_base_, brightness_level_));
+      base_duration_ms_ = base_duration(transition_from_, color_at(target_base_, now_ms));
       if (now_ms < overlay_not_before_ms_) {
         overlay_not_before_ms_ = core::monotonic_deadline_after(now_ms, base_duration_ms_);
       }
@@ -322,8 +327,12 @@ RgbStatusFrame RgbStatusProjector::frame(const core::MonotonicTimeMs now_ms) con
     target.next_transition_ms = std::min(target.next_transition_ms, connection_not_before_ms_);
   }
   const auto elapsed = core::monotonic_elapsed(now_ms, brightness_ms_);
-  if (elapsed < kOverlayFadeMs) {
-    return fading(target, brightness_from_, now_ms, elapsed, kOverlayFadeMs);
+  // The pattern owns its deadlines. Do not wake solely to redraw an unchanged
+  // whole code or a deliberate blackout when the ambient sample changes.
+  if (elapsed < kBrightnessFadeMs && target.quarters != RgbChannels{} &&
+      target.quarters != palette(target.color, brightness_level_)) {
+    target.next_transition_ms =
+        std::min(target.next_transition_ms, next_frame_deadline(now_ms, elapsed));
   }
   return target;
 }
@@ -354,7 +363,7 @@ RgbStatusFrame RgbStatusProjector::pattern_frame(
   if (pattern.overlay != Overlay::connection) {
     base.color = pattern.overlay == Overlay::fault ? RgbStatusColor::fault_magenta
                                                    : RgbStatusColor::recovery_cyan;
-    peak = palette(base.color, brightness_level_);
+    peak = color_at(base.color, now_ms);
   }
   if (pulse < timing.hold_end()) {
     const RgbStatusFrame lit{.color = base.color,
@@ -379,14 +388,15 @@ RgbStatusFrame RgbStatusProjector::base_frame(const core::MonotonicTimeMs now_ms
   const core::MonotonicTimeMs elapsed = now_ms - base_transition_started_ms_;
   if (elapsed >= base_duration_ms_) {
     return {.color = target_base_,
-            .quarters = palette(target_base_, brightness_level_),
+            .quarters = color_at(target_base_, now_ms),
             .next_transition_ms = maximum};
   }
 
+  const auto from = source_base_ == RgbStatusColor::startup_blue ? transition_from_
+                                                                 : color_at(source_base_, now_ms);
   return {
       .color = target_base_,
-      .quarters = fade(transition_from_, palette(target_base_, brightness_level_), elapsed,
-                       base_duration_ms_),
+      .quarters = fade(from, color_at(target_base_, now_ms), elapsed, base_duration_ms_),
       .next_transition_ms = next_frame_deadline(now_ms, elapsed),
   };
 }
@@ -397,10 +407,16 @@ RgbStatusFrame RgbStatusProjector::startup_frame(
       startup_started_ && now_ms >= startup_started_ms_ ? now_ms - startup_started_ms_ : 0U;
   const std::size_t index =
       static_cast<std::size_t>((elapsed / kAnimationStepMs) % kBreathingBlueIntensity.size());
+  const auto intensity = kBreathingBlueIntensity[index];
+  // Evaluate both curves at this breath's phase. Startup always uses whole codes.
+  const auto age = core::monotonic_elapsed(now_ms, brightness_ms_);
+  const auto blue =
+      fade({.blue = startup_intensity(intensity, startup_from_)},
+           {.blue = startup_intensity(intensity, brightness_level_)}, age, kBrightnessFadeMs)
+          .blue;
   return {
       .color = RgbStatusColor::startup_blue,
-      .quarters = {.blue = static_cast<std::uint8_t>(
-                       4U * startup_intensity(kBreathingBlueIntensity[index], brightness_level_))},
+      .quarters = {.blue = static_cast<std::uint8_t>(4U * blue)},
       .next_transition_ms = next_frame_deadline(now_ms, elapsed),
   };
 }

@@ -6,7 +6,9 @@
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -34,6 +36,7 @@
 #include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_runtime.h"
 #include "enenra/platform/platform_diagnostics.h"
+#include "enenra/presentation/brightness.h"
 #include "enenra/presentation/rgb_led.h"
 #include "enenra/time/system_time.h"
 #include "enenra/time/time_configuration.h"
@@ -830,20 +833,18 @@ struct DriverSlot {
 
 class StationConfigurationApplier final : public core::IConfigurationApplier {
  public:
-  StationConfigurationApplier(presentation::RgbStatusOutput& output,
+  StationConfigurationApplier(presentation::BrightnessSettings& brightness,
                               time::WallClockService& wall_clock,
                               mqtt::MqttTelemetry& mqtt_telemetry,
                               core::AttentionEvaluator& attention_evaluator) noexcept
-      : output_(&output),
+      : brightness_(brightness),
         wall_clock_(&wall_clock),
         mqtt_telemetry_(&mqtt_telemetry),
         attention_evaluator_(&attention_evaluator) {}
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
-    std::uint8_t value{};
-    if (!core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
-                                     value) ||
-        value > static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright) ||
+    presentation::BrightnessSettings brightness;
+    if (!presentation::read_brightness_configuration(snapshot, brightness) ||
         !time::read_configured_time_zone(snapshot, time_zone_scratch_) ||
         mqtt::read_mqtt_configuration(snapshot, mqtt_configuration_scratch_) !=
             mqtt::ConfigurationStatus::ok ||
@@ -857,8 +858,7 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
     if (!mqtt_telemetry_->apply_configuration(mqtt_configuration_scratch_, monotonic_ms())) {
       return false;
     }
-    output_->set_brightness_level(static_cast<presentation::IndicatorBrightnessLevel>(value),
-                                  monotonic_ms());
+    brightness_ = brightness;
     if (attention_profile_scratch_ != attention_evaluator_->profile()) {
       attention_evaluator_->configure_profile(attention_profile_scratch_, snapshot.generation);
     } else {
@@ -868,7 +868,7 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
   }
 
  private:
-  presentation::RgbStatusOutput* output_{};
+  presentation::BrightnessSettings& brightness_;
   time::WallClockService* wall_clock_{};
   mqtt::MqttTelemetry* mqtt_telemetry_{};
   core::AttentionEvaluator* attention_evaluator_{};
@@ -890,6 +890,7 @@ struct StationRuntime {
   NvsInventoryStorage inventory_storage{project_storage};
   core::InventoryRepository inventory_repository{inventory_storage};
   presentation::RgbStatusOutput rgb_output{};
+  presentation::BrightnessSettings brightness_settings{};
   presentation::RgbSystemFaults rgb_faults{};
   ConnectionReminder connection_reminder{};
   PosixWallClockPlatform wall_clock_platform{};
@@ -903,7 +904,7 @@ struct StationRuntime {
   NvsConfigurationStorage configuration_storage{project_storage};
   core::ConfigurationRepository configuration_repository{configuration_registry,
                                                          configuration_storage};
-  StationConfigurationApplier configuration_applier{rgb_output, wall_clock, mqtt_telemetry,
+  StationConfigurationApplier configuration_applier{brightness_settings, wall_clock, mqtt_telemetry,
                                                     attention_evaluator};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
@@ -950,6 +951,8 @@ struct StationRuntime {
   StationMaintenance maintenance{};
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Waveshare29318Display display{};
+  presentation::BrightnessPolicy brightness{};
+  core::MonotonicTimeMs next_brightness_ms{};
 #if CONFIG_ENENRA_DRIVER_VEML7700
   EspI2cEndpoint light_endpoint{};
   peripherals::Veml7700 light{};
@@ -1907,6 +1910,38 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
 #endif
 }
 
+std::optional<std::uint16_t> local_minute(const time::WallClockSnapshot& clock) noexcept {
+  if (clock.validity != time::WallClockValidity::valid || clock.time_zone.view().empty()) {
+    return std::nullopt;
+  }
+  const auto timestamp = static_cast<std::time_t>(clock.utc_unix_seconds);
+  std::tm calendar{};
+  if (localtime_r(&timestamp, &calendar) == nullptr) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint16_t>((calendar.tm_hour * 60) + calendar.tm_min);
+}
+
+void service_brightness(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  if (now_ms < runtime.next_brightness_ms) {
+    return;
+  }
+  runtime.next_brightness_ms = core::monotonic_deadline_after(now_ms, 500U);
+  const auto& settings = runtime.brightness_settings;
+  std::optional<std::uint16_t> minute;
+  if (settings.mode == presentation::BrightnessMode::scheduled) {
+    minute = local_minute(runtime.wall_clock.snapshot(now_ms));
+  }
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  const auto& light = runtime.light.snapshot();
+#else
+  const core::AmbientLightSnapshot light{};
+#endif
+  const auto position = runtime.brightness.target(settings, light, now_ms, minute);
+  runtime.display.set_brightness(position);
+  runtime.rgb_output.set_brightness_level(position, now_ms);
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
@@ -2658,14 +2693,15 @@ void run_sensor_station() noexcept {
     ESP_LOGE(kStationLogTag, "event=inventory.storage_initialization_failed detail=0x%08" PRIX32,
              runtime.inventory_storage.initialization_detail());
   }
-  const auto product_brightness =
-      static_cast<presentation::IndicatorBrightnessLevel>(CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
-  runtime.rgb_output.set_brightness_level(product_brightness, monotonic_ms());
   bool configuration_healthy = false;
   if (application_storage_ready && runtime.configuration_storage.initialize()) {
-    core::ConfigurationRegistryStatus registration = core::ConfigurationRegistryStatus::ok;
-    registration = presentation::register_rgb_configuration(runtime.configuration_registry,
-                                                            product_brightness);
+#if CONFIG_ENENRA_DRIVER_VEML7700
+    constexpr bool kAmbientSupported = true;
+#else
+    constexpr bool kAmbientSupported = false;
+#endif
+    auto registration = presentation::register_brightness_configuration(
+        runtime.configuration_registry, kAmbientSupported);
     if (registration == core::ConfigurationRegistryStatus::ok) {
       registration = core::register_attention_configuration(runtime.configuration_registry);
     }
@@ -2734,6 +2770,7 @@ void run_sensor_station() noexcept {
     runtime.system_health.configuration.storage_detail =
         runtime.configuration_storage.initialization_detail();
   }
+  service_brightness(runtime, monotonic_ms());
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
   if (!configuration_healthy) {
     runtime.rgb_faults.storage = true;
@@ -2796,6 +2833,7 @@ void run_sensor_station() noexcept {
       }
       publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
+      service_brightness(runtime, service_ms);
       runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     }
     return;
@@ -2816,6 +2854,7 @@ void run_sensor_station() noexcept {
                                      runtime.system_control.action(), running_drivers,
                                      runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
+    service_brightness(runtime, now_ms);
     runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     if (!service_system_control(runtime, now_ms)) {
       continue;

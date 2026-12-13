@@ -1,0 +1,7 @@
+config ENENRA_CAPACITY_BRIGHTNESS_SETTINGS
+    int
+    default 6
+
+config ENENRA_CAPACITY_BRIGHTNESS_SETTING_BYTES
+    int
+    default 14

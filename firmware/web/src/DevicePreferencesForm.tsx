@@ -1,6 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { BrightnessFields, brightnessError, brightnessVisible, isBrightness } from './BrightnessFields';
 import { useConfigurationTransaction } from './configurationTransaction';
 import { PasswordInput } from './PasswordInput';
 import { identifierLabel } from './presentation';
@@ -35,7 +36,6 @@ interface GeocodingResponse {
 }
 
 const labels: Record<string, string> = {
-  'indicator.brightness_level': 'Indicator brightness',
   'system.time_zone': 'Time zone',
 };
 
@@ -125,8 +125,10 @@ export function DevicePreferencesForm({
   const locationUntouched = !latitude.trim() && !longitude.trim() &&
     activeLocation.latitude === null && activeLocation.longitude === null;
   const locationValid = !locationAvailable || locationUntouched || coordinatesValid;
+  const brightnessIssue = brightnessError(settings, draft);
   const updates: Record<string, ConfigurationMutationValue> = {};
   for (const candidate of settings) {
+    if (isBrightness(candidate.key) && !brightnessVisible(candidate.key, draft['brightness.mode'])) continue;
     const value = draft[candidate.key];
     if (value !== undefined && value !== currentValue(candidate)) updates[candidate.key] = value;
   }
@@ -186,7 +188,7 @@ export function DevicePreferencesForm({
 
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!dirty || disabled || !locationValid) return;
+    if (!dirty || disabled || !locationValid || brightnessIssue) return;
     await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
@@ -204,10 +206,12 @@ export function DevicePreferencesForm({
     {settings.length === 0 && !locationAvailable &&
       <div class="d-alert d-alert-soft">No configurable preferences are enabled.</div>}
     {(settings.length !== 0 || locationAvailable) && <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
+      {draft['brightness.mode'] && <BrightnessFields settings={settings} draft={draft} update={update}
+        disabled={disabled} error={brightnessIssue} />}
       {locationAvailable && <section class="d-card d-card-border grid gap-3 bg-base-300 p-4">
         <div>
           <h4>Location</h4>
-          <p>Shared device context for weather and future local schedules. Search runs in this browser.</p>
+          <p>Used for weather. Brightness schedules use the device time zone. Search runs in this browser.</p>
         </div>
         <div class="d-card d-card-border grid gap-3 bg-base-300 p-4">
           <label class="grid gap-1.5 text-sm text-base-content/80">Find a location
@@ -256,7 +260,7 @@ export function DevicePreferencesForm({
         </div>}
       </section>}
       <div class="d-list mt-4">
-        {settings.map((candidate) => <label
+        {settings.filter(candidate => !isBrightness(candidate.key)).map((candidate) => <label
           class={candidate.key === 'system.time_zone'
             ? 'grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,1fr)] sm:items-start sm:gap-4'
             : 'd-list-row items-start'}
@@ -311,7 +315,7 @@ export function DevicePreferencesForm({
         <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !locationValid}>
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !locationValid || !!brightnessIssue}>
         {busy ? 'Applying settings…' : 'Apply preference changes'}
       </button>
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}

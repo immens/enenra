@@ -48,6 +48,7 @@ fractional and corrected lux, saturation, per-phase transport failures, retained
 On 2026-09-03 the ordinary target image confirmed ID `0xC481`, configuration readback, and current
 readings around 118–122 lx, with no light-driver errors through six minutes. Web diagnostics passed
 live 390/1280-pixel layout and explicit refresh checks. The environmental inventory remained 7/7.
-Controlled darkness/full-scale remain host-test evidence; calibrated lux accuracy, final enclosure optics,
-and automatic brightness require separate acceptance. Full task evidence is retained in
+The [2026-12-13 bench check](../../../docs/WORK_HISTORY.md#veml7700-saturation-and-recovery)
+observed darkness, full scale and recovery on the next sample. Calibrated lux accuracy
+and final enclosure optics remain unverified. Original task evidence is retained in
 [`VEML7700-LIGHT-01`](../../../docs/archive/VEML7700_LIGHT_01_2026-09-03.md).

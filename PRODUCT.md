@@ -54,10 +54,14 @@ or excess humidity, and selects the corresponding action. Both interfaces presen
 ## Accessibility & Inclusion
 
 Pair color with a label, icon, or pattern that distinguishes environmental attention from device
-or data faults. On the panel, check the summary at about 1.5 m and details at arm’s length. Minimum
+or data faults. Check the summary at about 1.5 m. For details and touch interaction, use an
+eye-to-screen distance of up to 50 cm. Minimum
 glyph x-heights are 4 mm for primary values and 2.5 mm for secondary text. Touch targets are at
 least 9 × 9 mm. Text contrast minima are 4.5:1 for ordinary text and 3:1 for large text. Verify
 physical readability on the selected panel (`UI-026` and `UI-027`).
 
-Exact screen layout, final artwork, and brightness defaults remain open in
+At night the LCD can glow faintly. The RGB indicator carries the room state across the room.
+Check recognition and comfort at 3–5 m with the intended diffuser (`UI-031`).
+
+Exact screen layout, final artwork, and physical verification of night visibility remain open in
 [the UI questions](docs/OPEN_QUESTIONS.md) (`Q-UI-001`, `Q-UI-003`, and `Q-UI-006`).

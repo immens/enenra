@@ -10,6 +10,7 @@
 #include "driver/i2c_master.h"
 #include "enenra/core/station_model.h"
 #include "enenra/history/trend_history.h"
+#include "enenra/presentation/brightness_position.h"
 #include "enenra/presentation/display_diagnostics_projector.h"
 #include "enenra/presentation/display_main_view.h"
 #include "enenra/presentation/display_ui.h"
@@ -28,6 +29,8 @@ class Waveshare29318Display final {
  public:
   [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
                                 int touch_timeout_ms) noexcept;
+  /// Station publishes the shared level. Only the GUI drives PWM.
+  void set_brightness(presentation::BrightnessPosition position) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                const history::TrendHistoryService* history) noexcept;
   /// Station-task-only request check; the GUI requests low-rate snapshots only while visible.
@@ -47,6 +50,10 @@ class Waveshare29318Display final {
   [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus,
                                       int timeout_ms) noexcept;
   [[nodiscard]] bool initialize_lvgl(bool touch_ready) noexcept;
+  void initialize_backlight() noexcept;
+  void update_backlight() noexcept;
+  void backlight_fallback(esp_err_t error) noexcept;
+  static void apply_brightness(void* context, std::int32_t value) noexcept;
   static void handle_touch_interrupt(esp_lcd_touch_handle_t touch) noexcept;
   static void read_touch(lv_indev_t* input, lv_indev_data_t* data) noexcept;
   static void apply_pending_view(lv_timer_t* timer) noexcept;
@@ -75,6 +82,10 @@ class Waveshare29318Display final {
   alignas(alignof(presentation::DisplayMainView))
       std::array<std::uint8_t, sizeof(presentation::DisplayMainView)> update_queue_storage_{};
   presentation::DisplayUi ui_{};
+  std::atomic<std::uint16_t> requested_brightness_{1000U};
+  std::uint16_t current_brightness_{};
+  std::uint16_t target_brightness_{1000U};
+  bool pwm_ready_{};
   std::uint16_t last_touch_x_{};
   std::uint16_t last_touch_y_{};
   std::uint32_t touch_error_count_{};

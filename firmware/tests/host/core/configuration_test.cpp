@@ -16,21 +16,21 @@ namespace {
 using namespace enenra::core;
 
 constexpr std::array<SettingOption, 4> kBrightnessOptions{{
-    {.value = 0U, .token = "off"},
-    {.value = 1U, .token = "dim"},
-    {.value = 2U, .token = "normal"},
-    {.value = 3U, .token = "bright"},
+    {.value = 0U, .token = "night"},
+    {.value = 1U, .token = "low"},
+    {.value = 2U, .token = "medium"},
+    {.value = 3U, .token = "high"},
 }};
-constexpr std::array<std::uint8_t, 1> kDim{1U};
-constexpr std::array<std::uint8_t, 1> kNormal{2U};
-constexpr std::array<std::uint8_t, 1> kBright{3U};
+constexpr std::array<std::uint8_t, 1> kLow{1U};
+constexpr std::array<std::uint8_t, 1> kMedium{2U};
+constexpr std::array<std::uint8_t, 1> kHigh{3U};
 constexpr std::array<std::uint8_t, 1> kInvalidBrightness{4U};
 
 constexpr SettingDescriptor kBrightness{
-    .id = SettingId::indicator_brightness_level,
-    .key = "indicator.brightness_level",
+    .id = SettingId::brightness_level,
+    .key = "brightness.level",
     .type = SettingValueType::enumerated_u8,
-    .default_value = kBright,
+    .default_value = kHigh,
     .minimum_size = 1,
     .maximum_size = 1,
     .allowed_values = kBrightnessOptions,
@@ -87,7 +87,7 @@ class FakeApplier final : public IConfigurationApplier {
       return false;
     }
     std::uint8_t decoded{};
-    if (!read_configuration_u8(snapshot, SettingId::indicator_brightness_level, decoded)) {
+    if (!read_configuration_u8(snapshot, SettingId::brightness_level, decoded)) {
       return false;
     }
     value = decoded;
@@ -314,11 +314,11 @@ TEST_CASE("configuration registry owns exact bounded descriptor validation") {
   CHECK_EQ(defaults.entries.size(), 1U);
   const std::span<const std::uint8_t> default_value = defaults.value(defaults.entries[0]);
   CHECK_EQ(default_value.size(), 1U);
-  CHECK_EQ(default_value.front(), kBright.front());
+  CHECK_EQ(default_value.front(), kHigh.front());
   CHECK_EQ(settings.validate(defaults), ConfigurationValidationStatus::ok);
 
   ConfigurationSnapshot invalid;
-  CHECK(invalid.append(SettingId::indicator_brightness_level, SettingValueType::enumerated_u8,
+  CHECK(invalid.append(SettingId::brightness_level, SettingValueType::enumerated_u8,
                        kInvalidBrightness));
   CHECK_EQ(settings.validate(invalid), ConfigurationValidationStatus::invalid_value);
 }
@@ -337,7 +337,7 @@ TEST_CASE("configuration codec detects corruption and preserves one complete gen
   CHECK_EQ(decoded.generation, 7U);
   const std::span<const std::uint8_t> decoded_value = decoded.value(decoded.entries[0]);
   CHECK_EQ(decoded_value.size(), 1U);
-  CHECK_EQ(decoded_value.front(), kBright.front());
+  CHECK_EQ(decoded_value.front(), kHigh.front());
 
   blob.bytes[8] ^= 0x80U;
   CHECK_EQ(decode_configuration({blob.bytes.data(), blob.size}, decoded),
@@ -357,7 +357,7 @@ TEST_CASE("configuration service persists defaults then applies a live complete 
   CHECK(service.current() != nullptr);
   CHECK_EQ(service.current()->generation, 1U);
 
-  const SettingUpdate update{.id = SettingId::indicator_brightness_level, .value = kDim};
+  const SettingUpdate update{.id = SettingId::brightness_level, .value = kLow};
   CHECK_EQ(service.update({&update, 1U}), ConfigurationTransactionStatus::applied);
   CHECK_EQ(applier.value, 1U);
   CHECK_EQ(storage.write_count, 2U);
@@ -391,7 +391,7 @@ TEST_CASE("an unsupported schema is incompatible and is not rewritten") {
   ConfigurationService service(settings, repository, applier);
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_safe_defaults);
   CHECK_EQ(repository.load_status(), ConfigurationLoadStatus::incompatible);
-  CHECK_EQ(applier.value, kBright.front());
+  CHECK_EQ(applier.value, kHigh.front());
   CHECK_EQ(storage.write_count, 0U);
 }
 
@@ -403,8 +403,7 @@ TEST_CASE("configuration transaction rejects invalid input before apply or persi
   ConfigurationService service(settings, repository, applier);
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
 
-  const SettingUpdate invalid{.id = SettingId::indicator_brightness_level,
-                              .value = kInvalidBrightness};
+  const SettingUpdate invalid{.id = SettingId::brightness_level, .value = kInvalidBrightness};
   CHECK_EQ(service.update({&invalid, 1U}), ConfigurationTransactionStatus::invalid_update);
   CHECK_EQ(applier.value, 3U);
   CHECK_EQ(applier.apply_count, 1U);
@@ -420,7 +419,7 @@ TEST_CASE("configuration persistence failure reapplies the previous authoritativ
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
 
   storage.fail_writes = true;
-  const SettingUpdate update{.id = SettingId::indicator_brightness_level, .value = kNormal};
+  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
   CHECK_EQ(service.update({&update, 1U}),
            ConfigurationTransactionStatus::persistence_failed_rolled_back);
   CHECK_EQ(applier.value, 3U);
@@ -437,7 +436,7 @@ TEST_CASE("a late write failure retains runtime settings until a fresh repositor
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
 
   storage.write_uncertain = true;
-  const SettingUpdate update{.id = SettingId::indicator_brightness_level, .value = kNormal};
+  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
   CHECK_EQ(service.update({&update, 1U}),
            ConfigurationTransactionStatus::persistence_outcome_unknown);
   CHECK_EQ(applier.value, 3U);

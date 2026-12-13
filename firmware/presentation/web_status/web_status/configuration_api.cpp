@@ -70,7 +70,12 @@ enum class MutationField : std::uint8_t {
     case core::SettingId::network_station_hidden:
     case core::SettingId::network_station_profile:
       return true;
-    case core::SettingId::indicator_brightness_level:
+    case core::SettingId::brightness_level:
+    case core::SettingId::brightness_mode:
+    case core::SettingId::brightness_day_level:
+    case core::SettingId::brightness_night_level:
+    case core::SettingId::brightness_night_start:
+    case core::SettingId::brightness_night_end:
     case core::SettingId::system_time_zone:
     case core::SettingId::system_location_latitude:
     case core::SettingId::system_location_longitude:
@@ -420,7 +425,12 @@ enum class MutationField : std::uint8_t {
       return core::decode_attention_profile(value, profile) == core::AttentionProfileStatus::ok &&
              append_attention_profile_json(writer, profile);
     }
-    case core::SettingId::indicator_brightness_level:
+    case core::SettingId::brightness_level:
+    case core::SettingId::brightness_mode:
+    case core::SettingId::brightness_day_level:
+    case core::SettingId::brightness_night_level:
+    case core::SettingId::brightness_night_start:
+    case core::SettingId::brightness_night_end:
     case core::SettingId::network_station_ssid:
     case core::SettingId::network_station_passphrase:
     case core::SettingId::network_station_hidden:

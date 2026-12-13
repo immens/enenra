@@ -114,13 +114,21 @@ target_include_directories(owner_auth_host PRIVATE
 target_link_libraries(owner_auth_host PUBLIC enenra_core_host)
 enenra_configure_host_target(owner_auth_host)
 
+add_library(brightness_host STATIC
+    ../../presentation/brightness/brightness/brightness.cpp
+    ../../presentation/brightness/brightness/brightness_configuration.cpp
+)
+target_include_directories(brightness_host PUBLIC ../../presentation/brightness/include)
+target_link_libraries(brightness_host PUBLIC enenra_core_host)
+enenra_configure_host_target(brightness_host)
+
 add_library(rgb_status_host STATIC
     ../../presentation/rgb_status/rgb_status/rgb_status.cpp
 )
 target_include_directories(rgb_status_host PUBLIC
     ../../presentation/rgb_status/include
 )
-target_link_libraries(rgb_status_host PUBLIC enenra_core_host)
+target_link_libraries(rgb_status_host PUBLIC enenra_core_host brightness_host)
 enenra_configure_host_target(rgb_status_host)
 
 file(GLOB environment_summary_sources CONFIGURE_DEPENDS

@@ -233,9 +233,9 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 
 The VEML7700 is positively identified and acquiring on the local-system bus. Unlike SGP41,
 it is not an environmental inventory member: its role is board-owned illuminance input for diagnostics and
-future presentation behavior. Live readings changed around 118–122 lx with zero transport errors in the initial
+automatic brightness. Live readings changed around 118–122 lx with zero transport errors in the initial
 six-minute observation; this is communication/acquisition evidence, not a calibrated photometric or final
-enclosure acceptance. Automatic brightness remains unimplemented.
+enclosure acceptance.
 
 The interchangeable regulated breakouts do not form a fixed pull-up BOM. The reference profile shall not
 encode one temporary parallel resistance or require it to be remeasured after every module change. It

@@ -330,10 +330,10 @@ measured decision, hash/license review, and the full repository gate.
   `enenra_config` namespace, key `active`, on `enenra_data`. The current schema stores fixed entry metadata followed
   by one owned variable-value byte stream. Each enabled setting owner contributes both descriptor count
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
-  the current network component contributes four descriptors and 880 bytes, while RGB contributes one
-  descriptor and one byte, system time contributes one descriptor and 64 bytes, system location contributes
+  the current network component contributes four descriptors and 880 bytes, shared brightness contributes six
+  descriptors and 14 bytes, system time contributes one descriptor and 64 bytes, system location contributes
   two descriptors and eight bytes, and weather contributes five descriptors and 515 bytes. The current
-  capacity is 20 descriptors and 2,309 value bytes. The generic Web mutation body excludes the
+  capacity is 25 descriptors and 2,322 value bytes. The generic Web mutation body excludes the
   four Wi-Fi descriptors and their value capacity because they have separate routes. The codec accepts
   exactly the current schema and
   reports every other version as incompatible. One NVS blob and `nvs_commit` provide the storage-level old-or-new
@@ -624,7 +624,7 @@ measured decision, hash/license review, and the full repository gate.
   The API can stream one selected complete series or its newest suffix without changing the stored ring;
   a query-free request is the compact fixed catalogue. Ordinary Status loads one full-day metric only after
   a current model and catalogue exist.
-- Main/detail physical readability targets are approximately 1.5 m/arm's length, with 4/2.5 mm glyph
+- Verify the summary at about 1.5 m and details and touch at the 50 cm viewing limit, with 4/2.5 mm glyph
   x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
   as current and fallback data cannot suppress accepted-device health faults.

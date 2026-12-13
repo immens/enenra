@@ -276,7 +276,7 @@ visual hierarchy still need review.
   for the main projection storage. Physical RAM/PSRAM behavior and touch latency remain unmeasured
   for this build.
 - At the combined `TEST-026` panel check, verify the ordinary and night modes, Status at about 1.5 m,
-  arm's-length detail and touch, root wrap, nested Back, Devices paging and 60-second idle return.
+  details and touch at 50 cm, root wrap, nested Back, Devices paging and 60-second idle return.
   Check real AP association, local Web handover and credential withdrawal in a provisioning run.
   Exercise recovery and retry only with controlled storage-fault evidence. Preserve the active
   station configuration and inventory during ordinary firmware acceptance.

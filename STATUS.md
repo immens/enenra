@@ -4,10 +4,15 @@ Last updated: 2026-12-13
 
 ## Latest target evidence
 
-The bench runs the [navigation icon build](docs/WORK_HISTORY.md#panel-navigation-icons).
-USB and LAN verified the application. Settings and all six accepted inventory records
-retained their digests. The LAN browser displayed resource cards and the monitor captured
-three samples over one minute.
+The [ordinary shared brightness image](docs/WORK_HISTORY.md#independent-rgb-timing) is on
+the bench after an authorized project-data reset for schema 12. LAN verified the image,
+Web assets, six re-enrolled sensors and fresh readings. MQTT publication, SNTP and
+weather recovered after commissioning. The [brightness trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints)
+restored Automatic Night–High at revision 49. The owner confirmed smooth automatic
+adjustment with both the full and Low–Medium ranges and distinguished all four
+levels on the LCD and green indicator. VEML7700
+[returned from saturation](docs/WORK_HISTORY.md#veml7700-saturation-and-recovery)
+on the next acquisition in all three trials, with no errors or settings changes.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
 Only captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
@@ -28,8 +33,9 @@ The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser
 
 ## Next action
 
-The owner confirmed [Status and navigation](docs/WORK_HISTORY.md#panel-readability-preflight).
-Check the revised controls under [physical display acceptance](PLAN.md#final-display-ui-01).
+Complete the [physical brightness checks](PLAN.md#display-settings).
+Nighttime RGB acceptance awaits the diffuser.
+The [physical check of details and touch controls](PLAN.md#final-display-ui-01) at 50 cm is pending.
 
 ## Target authorization
 

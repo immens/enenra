@@ -2,7 +2,7 @@ idf_component_register(
     SRC_DIRS "rgb_status"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "rgb_status"
-    REQUIRES enenra_core esp_driver_rmt
+    REQUIRES enenra_core brightness esp_driver_rmt
 )
 
 # A Kconfig range accepts even counts and can replace out-of-range values with the default.

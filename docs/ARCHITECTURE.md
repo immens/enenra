@@ -136,8 +136,8 @@ inventory member, canonical source, or evaluator input. Station composition owns
 `EspI2cEndpoint`; the endpoint exposes the existing portable `II2cBus` transport with address checking.
 The driver owns ID/configuration checks, one-second acquisition, conversion, saturation, and recovery.
 Its fixed `AmbientLightSnapshot` is copied under the existing Web diagnostics lock and projected through
-the diagnostics overview. HTTP never initiates I2C operations. Future display policy can consume the
-same presentation-neutral value. There is no history, MQTT metric, persistence, or automatic brightness.
+the diagnostics overview. HTTP never initiates I2C operations. The shared LCD and RGB brightness policy consumes
+the same snapshot. There is no light history, MQTT metric or persistence.
 The local-system driver role retains linear build exclusion without environmental capacity contributions.
 
 Each physical bus owns an independent ESP-IDF handle and transaction/recovery domain. Endpoint handles,
@@ -674,13 +674,16 @@ The shared connection reminder has the lowest priority. The projector preserves 
 deadline across maintenance, brief recovery and changes of cause. A reminder takes three
 seconds including the final pause. Its peak is physical zero. See `DEC-226` and `DEC-227`.
 
-Each brightness level selects its physical palette and startup curve before interpolation.
+The RGB projector maps the shared position to calibrated palettes and startup curves.
+Steady colors use whole LED codes. The minimum uses the Dim palette for all room states.
 For later room changes, count the absolute differences across channels in quarter codes.
 Allow 500 ms plus 5 ms per quarter step, rounded to the nearest 10 ms tick and capped at 1.2 s.
 The projector eases this shared count and apportions it across channels. Elapsed monotonic time
 selects the current frame even after a late wake. Retargeting continues from the current base.
-Maintenance pulse edges and live brightness changes take 400 ms. Brightness changes preserve the pulse
-clock. See `DEC-225`.
+Maintenance pulse edges and live brightness changes each take 400 ms on independent clocks.
+A brightness change interpolates the palette entries before the live room fade and pulse
+are evaluated. It preserves the current phase, including full black and the pauses between
+pulses. Startup blends whole codes at the current breath phase. See `DEC-225` and `DEC-237`.
 
 For the single GPIO48 pixel, a fractional frame carries four GRB samples in 12 bytes. Each
 sample lasts 480 µs including the latch interval. RMT repeats the four samples five times in
@@ -753,7 +756,13 @@ coalesce successive sensor arrivals. It suppresses an unchanged result and overw
 static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
 station-owned mutation against HTTP reads. The adapter turns the backlight on only after the UI tree and one-shot
-runtime observation are created.
+runtime observation are created. At most twice a second the station passes one shared
+position to both outputs (`DEC-237`). Each of the three intervals between adjacent
+levels has 1,000 steps. The RGB projector updates on the station task. The LCD adapter
+maps the position to its own perceptual scale and publishes the target atomically.
+Only scheduled mode needs valid local time. The GUI uses the
+existing LVGL timer and a single replaceable animation to drive GPIO18 through LEDC without
+invalidating pixels. A PWM failure restores the original full-brightness GPIO output.
 
 Recurring touch reads stay in the LVGL task and occur only while the active-low touch interrupt is asserted.
 The project-owned input callback converts transient I2C failures into bounded diagnostics instead of using
@@ -1152,6 +1161,7 @@ because the current product has no accepted runtime substitution need at those s
 | Pinned human-readable Preact/uPlot client and deterministic embed generator | [`firmware/web`](../firmware/web) |
 | Private ESP-IDF HTTP server and route adapter | [`firmware/main/platform/web/web_status_http.cpp`](../firmware/main/platform/web/web_status_http.cpp) |
 | Weather protocol interface and shared ESP-IDF HTTPS worker | [`forecast_protocol.h`](../firmware/services/weather_service/include/enenra/weather/forecast_protocol.h), [`esp_weather_provider.cpp`](../firmware/main/platform/esp_weather_provider.cpp) |
+| Brightness preferences, schedule and ambient position for both outputs | [`firmware/presentation/brightness`](../firmware/presentation/brightness) |
 | RGB projection, precomputed timing profile, and ESP-IDF RMT output | [`firmware/presentation/rgb_status`](../firmware/presentation/rgb_status) |
 | Maintained target endpoint/capability composition and source preference | [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h), [`source_preferences.h`](../firmware/main/station/source_preferences.h) |
 | ESP-IDF physical-bus adapter and controller/GPIO profile | [`firmware/main/platform/esp_i2c_bus.h`](../firmware/main/platform/esp_i2c_bus.h), [`esp_i2c_bus.cpp`](../firmware/main/platform/esp_i2c_bus.cpp), [`firmware/main/station/station_profile.h`](../firmware/main/station/station_profile.h) |
@@ -1626,8 +1636,8 @@ layout, while a missing accepted device remains represented through its model he
 
 The local display exposes approved Wi-Fi recovery, non-destructive storage retry, and physical factory-reset
 guidance. Web owns configuration editing, inventory decisions and maintenance transactions, including over
-captive access. Display brightness and scheduled night-mode settings remain Web-owned under `UI-024`/`041`, with
-their pending product choices in `Q-UI-006` and `Q-CFG-002`. The RGB subscriber uses the startup sequence in
+captive access. Web owns shared brightness preferences under `UI-024`, `UI-041` and `CFG-014`.
+The RGB subscriber uses the startup sequence in
 `UI-025` and does not indicate ordinary publication activity.
 
 Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded

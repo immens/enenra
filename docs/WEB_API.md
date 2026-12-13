@@ -884,7 +884,9 @@ password when owner authority is configured. Its exact top-level shape is:
   "client_request_id": 301,
   "owner_password": "<current device password>",
   "updates": {
-    "indicator.brightness_level": "dim"
+    "brightness.mode": "automatic",
+    "brightness.night_level": "night",
+    "brightness.day_level": "high"
   }
 }
 ```
@@ -897,8 +899,14 @@ owner-decoded complete `evaluator.attention_profile`. Secret
 settings are rejected except for the explicitly write-only `mqtt.password`; its submitted bytes use the
 same scrubbed request buffer and never appear in a read projection or operation observer. Network,
 other structured, and restart-required settings remain rejected. The enabled registry is the authority for
-accepted tokens and bounds. Implemented eligible settings include `indicator.brightness_level` and the
-coherent MQTT/evaluator drafts selected by their dedicated Settings forms. Evaluator profile validation is
+accepted tokens and bounds. Device Preferences sends only changed fields visible for the selected mode.
+`brightness.mode` selects `fixed` (uses `brightness.level`), `scheduled` or `automatic` (only
+with light driver support). Scheduled and automatic share `brightness.night_level` and
+`brightness.day_level` as ordered endpoints. Levels are `night`, `low`, `medium`, `high` for both
+outputs. Scheduled uses distinct local `HH:MM` strings in `brightness.night_start` and
+`brightness.night_end`. The registry validates the merged settings before applying them.
+
+Dedicated forms submit coherent MQTT/evaluator drafts. Evaluator profile validation is
 whole-object and failure leaves both the active and persisted generation unchanged.
 
 The HTTP task authorizes the complete request, reserves one fixed depth-one mailbox, returns

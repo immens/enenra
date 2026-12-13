@@ -19,21 +19,4 @@ menu "Indoor environment presentation outputs"
             color across the chain. Spatial effects are planned.
             The build rejects other counts.
 
-    config ENENRA_RGB_BRIGHTNESS_LEVEL
-        int "RGB master brightness level"
-        range 0 3
-        default 3
-        help
-            Product-profile default for the runtime levels off, dim, normal,
-            and bright. The open reference board uses bright. Each level owns
-            calibrated physical values rather than scaling a quantized frame.
-
-    config ENENRA_CAPACITY_RGB_SETTINGS
-        int
-        default 1
-
-    config ENENRA_CAPACITY_RGB_SETTING_BYTES
-        int
-        default 1
-
 endmenu

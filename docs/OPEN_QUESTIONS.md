@@ -28,7 +28,7 @@ and unsettled display preferences.
 
 17. **Q-UI-001.** Main и system/diagnostics, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). Физический дисплей использует фиксированные экраны (`DEC-202`). Согласованы список и детали Devices (`DEC-205`), тренды в ячейках Gases (`DEC-206`) и просмотр деталей измерений через Devices → Readings (`DEC-207`). Компоновка остальных экранов и читаемость подлежат проверке на панели.
 19. **Q-UI-003.** Общая environmental/device/action semantics между human-facing outputs уже обязательна, и color-only encoding запрещён (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`. Остаются final icon placement, physical readability, exact colors, categories, short texts, typography и другие display-specific visual tokens для каждого quality/attention state.
-21. **Q-UI-006.** Brightness and night-mode settings are Web-owned; the physical display has no editable settings (`UI-024`, `UI-041`, `DEC-200`). Ambient auto-dim requires a selected light sensor, and scheduled transitions require valid wall time and local time-zone configuration. Defaults/ranges and optional screen-off remain open.
+21. **Q-UI-006.** Defaults and light-loss behavior are settled in `DEC-237`. Confirm the RGB Dim night default with the final diffuser under `TEST-026`.
 
 ## P1 — конфигурация и хранение
 
@@ -39,9 +39,8 @@ system state. Один Personal network profile уже зафиксирован 
 timezone/time и display. Профиль оценки описан в `DEC-156` с изменениями по `DEC-219`.
 The RGB pixel count is settled as a build-time hardware choice of 1, 3 or 5 (`DEC-228`).
 Build-time source preference, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
-настройками не являются. `indicator.brightness_level` уже принят как ordinary/non-secret/live enum
-`off|dim|normal|bright` с bench default `bright` (`DEC-114`). Нужны ещё точные display-brightness/night
-defaults. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation
+настройками не являются. Shared LCD and RGB levels, modes and defaults are settled in `DEC-237`
+and `CFG-014`. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation
 (`DEC-157`, `TIME-004`), а не setting. `system.time_zone` уже принят как ordinary/non-secret/live
 IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
 Common location уже зафиксирован как ordinary/non-secret/live `system.location.latitude`,

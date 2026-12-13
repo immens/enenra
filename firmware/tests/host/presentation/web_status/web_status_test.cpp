@@ -14,7 +14,7 @@
 #include "enenra/location/location_configuration.h"
 #include "enenra/mqtt/mqtt_configuration.h"
 #include "enenra/network/network_configuration.h"
-#include "enenra/presentation/rgb_status.h"
+#include "enenra/presentation/brightness.h"
 #include "enenra/time/time_configuration.h"
 #include "enenra/weather/forecast_protocol.h"
 #include "enenra/weather/weather_configuration.h"
@@ -235,7 +235,7 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
 }
 
 [[nodiscard]] bool register_complete_configuration(core::ConfigurationRegistry& registry) noexcept {
-  return presentation::register_rgb_configuration(registry) ==
+  return presentation::register_brightness_configuration(registry, true) ==
              core::ConfigurationRegistryStatus::ok &&
          core::register_attention_configuration(registry) ==
              core::ConfigurationRegistryStatus::ok &&
@@ -378,8 +378,7 @@ struct ConfigurationApplier final : core::IConfigurationApplier {
     if (fail_on_apply_call != 0U && apply_count == fail_on_apply_call) {
       return false;
     }
-    return core::read_configuration_u8(snapshot, core::SettingId::indicator_brightness_level,
-                                       brightness);
+    return core::read_configuration_u8(snapshot, core::SettingId::brightness_level, brightness);
   }
 
   std::size_t apply_count{};
@@ -407,7 +406,7 @@ struct ConfigurationHarness {
       .expected_revision = expected_revision,
       .client_request_id = 301U,
   };
-  CHECK(request.updates.append(core::SettingId::indicator_brightness_level,
+  CHECK(request.updates.append(core::SettingId::brightness_level,
                                core::SettingValueType::enumerated_u8,
                                std::span<const std::uint8_t>{&brightness, 1U}));
   return request;
@@ -468,7 +467,12 @@ struct ConfigurationHarness {
       case core::SettingId::weather_yandex_api_key:
         value = text_bytes("yandex-fixture-secret");
         break;
-      case core::SettingId::indicator_brightness_level:
+      case core::SettingId::brightness_level:
+      case core::SettingId::brightness_mode:
+      case core::SettingId::brightness_day_level:
+      case core::SettingId::brightness_night_level:
+      case core::SettingId::brightness_night_start:
+      case core::SettingId::brightness_night_end:
       case core::SettingId::system_time_zone:
       case core::SettingId::system_location_latitude:
       case core::SettingId::system_location_longitude:
@@ -1111,10 +1115,10 @@ TEST_CASE("configuration JSON projects the complete registry and never returns a
   CHECK_EQ(web::stream_configuration_json(registry, &public_configuration, sink(capture)),
            web::WebConfigurationApiStatus::ok);
   CHECK(capture.body.find("\"state\":\"ready\",\"revision\":7") != std::string::npos);
-  CHECK(capture.body.find("\"key\":\"indicator.brightness_level\"") != std::string::npos);
-  CHECK(capture.body.find("\"options\":[\"off\",\"dim\",\"normal\",\"bright\"]") !=
+  CHECK(capture.body.find("\"key\":\"brightness.level\"") != std::string::npos);
+  CHECK(capture.body.find("\"options\":[\"night\",\"low\",\"medium\",\"high\"]") !=
         std::string::npos);
-  CHECK(capture.body.find("\"active\":\"bright\",\"default\":\"bright\"") != std::string::npos);
+  CHECK(capture.body.find("\"active\":\"high\",\"default\":\"high\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.latitude\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.longitude\"") != std::string::npos);
   CHECK(capture.body.find("\"key\":\"system.location.label\"") == std::string::npos);
@@ -1194,7 +1198,7 @@ TEST_CASE("configuration mutation parser owns one strict eligible update set") {
   core::ConfigurationRegistry registry;
   CHECK(register_complete_configuration(registry));
   std::string body =
-      R"({"expected_revision":7,"client_request_id":301,"owner_password":"device-pass","updates":{"indicator.brightness_level":"dim"}})";
+      R"({"expected_revision":7,"client_request_id":301,"owner_password":"device-pass","updates":{"brightness.level":"low"}})";
   web::ParsedConfigurationMutationRequest parsed{};
   CHECK_EQ(web::parse_configuration_mutation_request(registry, mutable_bytes(body), parsed),
            web::ConfigurationMutationParseStatus::ok);
@@ -1203,11 +1207,11 @@ TEST_CASE("configuration mutation parser owns one strict eligible update set") {
   CHECK_EQ(decoded_text(parsed.owner_password), "device-pass");
   CHECK_EQ(parsed.updates.entries.size(), 1U);
   const core::ConfigurationEntry& update = parsed.updates.entries[0];
-  CHECK_EQ(update.id, core::SettingId::indicator_brightness_level);
+  CHECK_EQ(update.id, core::SettingId::brightness_level);
   CHECK_EQ(update.type, core::SettingValueType::enumerated_u8);
   CHECK_EQ(parsed.updates.value(update).size(), 1U);
   CHECK_EQ(parsed.updates.value(update).front(),
-           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+           static_cast<std::uint8_t>(presentation::BrightnessLevel::low));
 }
 
 TEST_CASE("configuration mutation accepts the write-only MQTT secret without returning it") {
@@ -1374,26 +1378,26 @@ TEST_CASE("configuration mutation parser rejects unknown separate duplicate and 
       web::ConfigurationMutationParseStatus::ineligible_setting);
   CHECK_EQ(
       parse(
-          R"({"expected_revision":7,"client_request_id":304,"updates":{"indicator.brightness_level":"dim","indicator.brightness_level":"normal"}})"),
+          R"({"expected_revision":7,"client_request_id":304,"updates":{"brightness.level":"low","brightness.level":"medium"}})"),
       web::ConfigurationMutationParseStatus::duplicate_setting);
   CHECK_EQ(
       parse(
-          R"({"expected_revision":7,"client_request_id":305,"updates":{"indicator.brightness_level":"maximum"}})"),
+          R"({"expected_revision":7,"client_request_id":305,"updates":{"brightness.level":"maximum"}})"),
       web::ConfigurationMutationParseStatus::invalid_value);
   CHECK_EQ(parse(R"({"expected_revision":7,"client_request_id":306,"updates":{}})"),
            web::ConfigurationMutationParseStatus::invalid_schema);
   CHECK_EQ(
       parse(
-          R"({"expected_revision":7,"client_request_id":0,"updates":{"indicator.brightness_level":"dim"}})"),
+          R"({"expected_revision":7,"client_request_id":0,"updates":{"brightness.level":"low"}})"),
       web::ConfigurationMutationParseStatus::invalid_value);
 }
 
 TEST_CASE("configuration mutation mailbox reserves releases and publishes one terminal result") {
   web::ConfigurationMutationUpdates updates{};
   constexpr std::array<std::uint8_t, 1> dim{
-      {static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim)}};
-  CHECK(updates.append(core::SettingId::indicator_brightness_level,
-                       core::SettingValueType::enumerated_u8, dim));
+      {static_cast<std::uint8_t>(presentation::BrightnessLevel::low)}};
+  CHECK(updates.append(core::SettingId::brightness_level, core::SettingValueType::enumerated_u8,
+                       dim));
 
   web::ConfigurationMutationMailbox mailbox;
   const web::ConfigurationMutationSubmitResult accepted = mailbox.submit(updates, 7U, 307U);
@@ -1436,24 +1440,55 @@ TEST_CASE("configuration mutation operation JSON is bounded and secret-free") {
   CHECK_LE(capture.maximum_chunk, web::kWebJsonChunkBytes);
 }
 
+TEST_CASE("Shared brightness applies a complete draft and rejects an invalid partial edit") {
+  ConfigurationHarness harness;
+  std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> scratch{};
+  const auto submit = [&](std::string body) {
+    web::ParsedConfigurationMutationRequest parsed{};
+    CHECK_EQ(
+        web::parse_configuration_mutation_request(harness.registry, mutable_bytes(body), parsed),
+        web::ConfigurationMutationParseStatus::ok);
+    web::ConfigurationMutationSubmissionRequest request{
+        .updates = parsed.updates,
+        .request_id = 1U,
+        .expected_revision = parsed.expected_revision,
+        .client_request_id = parsed.client_request_id};
+    return web::execute_configuration_mutation(harness.service, request, scratch);
+  };
+  const auto applied = submit(R"({"expected_revision":1,"client_request_id":12,"updates":{
+    "brightness.mode":"scheduled","brightness.night_start":"22:30","brightness.night_end":"06:45",
+    "brightness.day_level":"medium","brightness.night_level":"low"}})");
+  CHECK_EQ(applied.status, web::ConfigurationMutationStatus::applied);
+  const auto invalid = submit(R"({"expected_revision":2,"client_request_id":13,"updates":{
+    "brightness.mode":"automatic","brightness.day_level":"night"}})");
+  CHECK_EQ(invalid.status, web::ConfigurationMutationStatus::invalid_update);
+  CHECK_EQ(invalid.resulting_revision, 2U);
+  presentation::BrightnessSettings settings;
+  CHECK(presentation::read_brightness_configuration(*harness.service.current(), settings));
+  CHECK_EQ(settings.mode, presentation::BrightnessMode::scheduled);
+  CHECK_EQ(settings.night_start, 1350U);
+  CHECK_EQ(settings.night_end, 405U);
+  CHECK_EQ(settings.night, presentation::BrightnessLevel::low);
+  CHECK_EQ(settings.day, presentation::BrightnessLevel::medium);
+}
+
 TEST_CASE("configuration mutation executor maps apply revision and validation results") {
   std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> scratch{};
   ConfigurationHarness harness;
 
   const web::ConfigurationMutationExecutionResult applied = web::execute_configuration_mutation(
       harness.service,
-      configuration_mutation_request(
-          static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim)),
+      configuration_mutation_request(static_cast<std::uint8_t>(presentation::BrightnessLevel::low)),
       scratch);
   CHECK_EQ(applied.status, web::ConfigurationMutationStatus::applied);
   CHECK_EQ(applied.resulting_revision, 2U);
   CHECK_EQ(harness.applier.brightness,
-           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::dim));
+           static_cast<std::uint8_t>(presentation::BrightnessLevel::low));
 
   const web::ConfigurationMutationExecutionResult conflict = web::execute_configuration_mutation(
       harness.service,
       configuration_mutation_request(
-          static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::normal), 1U),
+          static_cast<std::uint8_t>(presentation::BrightnessLevel::medium), 1U),
       scratch);
   CHECK_EQ(conflict.status, web::ConfigurationMutationStatus::revision_conflict);
   CHECK_EQ(conflict.resulting_revision, 2U);
@@ -1467,7 +1502,7 @@ TEST_CASE("configuration mutation executor maps apply revision and validation re
 TEST_CASE("configuration mutation executor reports apply and persistence rollback failures") {
   std::array<core::SettingUpdate, core::kConfigurationSettingCapacity> scratch{};
   const auto request = configuration_mutation_request(
-      static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::normal));
+      static_cast<std::uint8_t>(presentation::BrightnessLevel::medium));
 
   ConfigurationHarness apply_failure;
   apply_failure.applier.fail_on_apply_call = 2U;
@@ -1483,7 +1518,7 @@ TEST_CASE("configuration mutation executor reports apply and persistence rollbac
   CHECK_EQ(rolled_back.status, web::ConfigurationMutationStatus::persistence_failed_rolled_back);
   CHECK_EQ(rolled_back.resulting_revision, 1U);
   CHECK_EQ(persistence_failure.applier.brightness,
-           static_cast<std::uint8_t>(presentation::IndicatorBrightnessLevel::bright));
+           static_cast<std::uint8_t>(presentation::BrightnessLevel::high));
 
   ConfigurationHarness rollback_failure;
   rollback_failure.storage.fail_on_write_call = 2U;

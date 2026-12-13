@@ -114,16 +114,14 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
   }
 
   service(now_ms, {});
-  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d brightness_level=%d",
-           CONFIG_ENENRA_RGB_DATA_GPIO, CONFIG_ENENRA_RGB_PIXEL_COUNT,
-           CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL);
+  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d", CONFIG_ENENRA_RGB_DATA_GPIO,
+           CONFIG_ENENRA_RGB_PIXEL_COUNT);
   return true;
 }
 
-void RgbStatusOutput::set_brightness_level(const IndicatorBrightnessLevel level,
+void RgbStatusOutput::set_brightness_level(const BrightnessPosition level,
                                            const core::MonotonicTimeMs now_ms) noexcept {
   projector_.set_brightness_level(level, now_ms);
-  render(now_ms);
 }
 
 void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms, const RgbSystemFaults faults,

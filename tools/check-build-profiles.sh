@@ -150,10 +150,6 @@ assert_ordinary_log_profile() {
 }
 
 assert_profile_contract() {
-    if ! rg -q '^CONFIG_ENENRA_RGB_BRIGHTNESS_LEVEL=3$' "${default_config}"; then
-        echo "The default profile did not retain the accepted bright RGB bench level." >&2
-        exit 1
-    fi
     if rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${default_config}"; then
         echo "The ordinary development profile unexpectedly enables HMAC protection." >&2
         exit 1

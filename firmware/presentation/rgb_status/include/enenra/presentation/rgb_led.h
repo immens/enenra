@@ -21,7 +21,7 @@ namespace enenra::presentation {
 class RgbStatusOutput final {
  public:
   [[nodiscard]] bool initialize(core::MonotonicTimeMs now_ms) noexcept;
-  void set_brightness_level(IndicatorBrightnessLevel level, core::MonotonicTimeMs now_ms) noexcept;
+  void set_brightness_level(BrightnessPosition level, core::MonotonicTimeMs now_ms) noexcept;
   /// Supply the current system flags on each tick and a complete model on publication.
   void service(core::MonotonicTimeMs now_ms, RgbSystemFaults faults,
                const core::StationSnapshot* snapshot = nullptr) noexcept;

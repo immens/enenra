@@ -4,6 +4,153 @@
 
 ## 2026-12-13
 
+### Fixed and automatic brightness endpoints
+
+On the [shared brightness image](#independent-rgb-timing) the owner covered VEML7700 for a
+Fixed Night → Low → Medium → High → Low pass. We switched from Low to Automatic
+Low–Medium at 0 lx, then from Automatic to Fixed Medium and back under a flashlight
+at 16,349 and 19,235 lx (UI-024/030, CFG-014). During the return to darkness,
+Automatic held revision 14 across intermediate samples from 0.54 to 974.4 lx.
+All 99 observed light samples were current with zero acquisition errors. The owner
+confirmed smooth automatic adjustment.
+
+We repeated the fixed levels at eight-second intervals from Night through Low and
+Medium to High and back, then selected Automatic. VEML7700 read 0 lx at every
+change. The owner distinguished all four levels on the LCD. The two runs accounted
+for revisions 7–15 and 16–23 respectively. Both restored the original settings.
+
+Revision 23 and all six brightness settings survived an [unexpected restart](#unexpected-bench-restart).
+The next pass cycled Night → Low → Medium → High → Medium → Low four
+times at five-second intervals, finishing on Night. Every observed change had a
+current 0 lx sample and Good room status. The owner distinguished all four levels
+on green and saw a smaller range than on the LCD. The build uses green codes
+3, 6, 8 and 14, versus
+LCD backlight duties 41, 369, 1,475 and 4,096 out of 4,096. These are control
+values. No optical power or flash write counts were measured.
+
+At revision 49 all six original brightness settings matched, including Automatic
+Night–High. All six environmental sensors matched and were operational, MQTT was
+connected, time was valid and weather was ready. No firmware or calibration changed.
+
+### Unexpected bench restart
+
+No power intervention was reported and the test issued no reset. About
+28 seconds after restoring Automatic at revision 23, macOS logged hardware
+connection loss on the native USB interface at 22:35:30.384 local time and
+re-enumeration at 22:35:30.691. This was the only such pair observed during
+the brightness trials. The board's uptime placed startup at about 22:35:31.
+Platform diagnostics reported `power_on` (1). The pinned ESP32-S3 reset mapping
+distinguishes this from software, watchdog, panic, USB and brownout reports.
+The observations establish neither the electrical cause nor the order of the
+reset and USB loss. The next four brightness cycles completed without another
+restart. At six minutes the original image, inventory and current readings were healthy.
+
+Even light contact can reportedly disrupt this prototype. BENCH-RESET-01 was closed. A loose connection remains an unconfirmed explanation.
+
+### VEML7700 saturation and recovery
+
+On the [shared brightness build](#independent-rgb-timing) with Automatic Night to High,
+the owner swept a flashlight past VEML7700. The first 61 distinct samples covered
+60.05 seconds. Three full-scale runs lasted 2, 6 and 1 samples. Each reported
+raw 65,535 and saturation, with the conversion indicating a lower bound of about
+49,508 lx. In each case the next acquisition one second later was below full scale.
+All samples were current, the driver stayed operational and its error count stayed
+zero. This covers LIGHT-003/004 saturation and return, not a lost I2C connection.
+
+An independent host sweep of all 65,536 raw codes through the driver and policy kept
+Low to Medium monotone and bounded. At raw 3,720 to 3,721 the high-light correction
+changes the estimate from 999.94 to 1,075.23 lx. Both select the same upper endpoint.
+No firmware or device settings changed during the test.
+
+### Independent RGB timing
+
+The shared policy publishes a single position. LCD and RGB own their mappings under
+[DEC-237](DECISIONS.md#brightness-modes-dec-237). A 100 to 110 lx change previously shortened
+the green-to-red fade from 870 to 500 ms, the 400 ms connection blackout to 160 ms and the
+400 ms gap in the fault pair to 110 ms in separate host replays. The RGB projector now
+adjusts unmodulated colors at the current animation phase. The station keeps its existing
+light cadence, 10 ms animation deadlines and single-pixel fractional transport. Identical
+steady codes and black holds need no additional brightness wake.
+
+Host regressions cover live adjustment, startup zero, retargeting, unchanged endpoints
+and complete signal holds. A separate host sweep checked 36,012 directed room fades over
+3,001 positions, plus 480,160 frames each for black and the room-color gap. These are
+projected frames. Physical legibility with the diffuser remains open under TEST-026.
+
+All 14 full checks passed, including ASan/UBSan, static analysis, reproducible Web
+assets and driver exclusion. The ordinary image is 1,845,216 bytes (+256 since
+[shared brightness](#shared-brightness)). The ESP32-S3 trial ELF and partition table
+matched the expected board. USB app-flash and a full image checksum verified the ELF digest.
+After owner authorization, the separate 32 KiB `enenra_data` erase was verified before
+restarting for schema 12. System NVS, the partition table and bootloader were untouched.
+
+After Wi-Fi commissioning, LAN matched the running ELF and all four served Web assets.
+At 201 seconds the registry was ready with 25 settings, Fixed High, Night to High limits
+and the 23:00–07:00 schedule. All six re-enrolled identities matched the pre-reset digest.
+All six drivers were operational with successful readings less than two seconds old and
+zero acquisition errors. VEML7700 returned current zero lux. System health and time were
+valid. The owner password was configured. A request without it was rejected with HTTP 401
+and left revision 2 unchanged.
+After restoring the location, time zone, MQTT and weather settings, SNTP was valid, MQTT
+published multiple generations without errors and weather returned HTTP 200. A light
+change from 0 to 9,893 lx at revision 5 occurred in Fixed High, so it only verifies
+input acquisition. The subsequent authenticated change to Automatic was applied at
+revision 6 with Night and High limits. LAN samples captured 0, intermediate values
+and 10,273 lx, then darkness again. The revision remained 6. The owner confirmed smooth
+changes on both outputs. At ten minutes all six environmental devices and VEML7700
+reported zero acquisition errors. The API does not measure optical output or count flash
+writes. Final night testing still needs the intended diffuser.
+
+### Shared brightness
+
+Device Preferences controls LCD and RGB together under [DEC-237](DECISIONS.md#brightness-modes-dec-237).
+Schema 12 replaces the independent RGB setting. Six descriptors use 14 value bytes.
+Applying a level changes both physical outputs without restarting the current RGB signal.
+The brightness policy runs at most twice per second and retains one light fraction in RAM.
+It adds no task, sensor polls or periodic storage.
+
+Host tests cover the transitions, light loss, time boundaries and registry validation.
+Local browser fixtures covered 320, 375 and 1440 px, including a build without automatic
+mode, invalid drafts and the fields sent on apply. The ordinary image is 1,844,960 bytes
+(+2,256 against the ordinary LCD build below). Driver exclusion passed. No target change.
+
+### LCD brightness trial
+
+The owner saw no change with the trial build. In pinned ESP-IDF 6.1.1,
+`ledc_set_duty_and_update` checks for the hardware fade service. The GUI already owns
+transitions, so that service was absent and the error path restored full brightness.
+Use the single-writer pair from `ledc_basic` and let LEDC own GPIO18 from startup at zero
+duty until the first frame. This also removes the duplicate GPIO reservation warning.
+
+App-only flash and LAN verified the corrected trial build (1,843,648 bytes).
+Settings revision, settings digest and six accepted records matched the navigation build.
+The trial runs once per boot at 1000, 600, 300 and 100 perceptual units for five seconds each,
+then uses automatic control over the whole interval. USB readback confirmed 4096, 1475, 369 and
+41 counts at 5 kHz. The ordinary build omits the sweep and readback and stays at fixed maximum
+(1,842,704 bytes, +8,144 over navigation, including the LEDC driver).
+
+GPIO18 uses one 5 kHz 12-bit LEDC channel with quadratic duty and an 800 ms LVGL transition.
+The provisional curve maps 0–1000 lux logarithmically between night and day. Missing samples
+hold the last automatic target or use medium before the first sample. Focused host tests cover
+fixed levels, local intervals across midnight, missing time, bounds, saturation and loss of light
+data. The owner confirmed visible dimming on the corrected trial. Response to changing ambient
+light remains open.
+
+### Backlight input check
+
+On the [navigation build](#panel-navigation-icons), four consecutive VEML7700 snapshots over
+4.3 seconds were operational, current, unsaturated and less than one second old. Raw and lux
+were zero with no recorded failures. The owner confirmed the sensor was uncovered in a dark
+room. Response under changed illumination remains unverified.
+
+The navigation adapter drove GPIO18 high after the first frame. For dimming, use the pinned ESP-IDF
+6.1.1 [LEDC driver](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/ledc.html)
+and its `ledc_basic` and `ledc_fade` examples. One PWM channel suffices.
+[lightbulb_driver](https://components.espressif.com/components/espressif/lightbulb_driver)
+adds lamp and color controls the single backlight does not need. The configuration registry
+requires every descriptor to have a stored entry. New settings therefore affect existing
+configuration even if the driver itself can be tested independently.
+
 ### Panel navigation icons
 
 Following the [owner's panel check](#panel-readability-preflight), the detail header uses an

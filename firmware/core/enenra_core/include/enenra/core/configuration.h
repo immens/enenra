@@ -14,7 +14,7 @@
 
 namespace enenra::core {
 
-inline constexpr std::uint16_t kConfigurationSchemaVersion = 11;
+inline constexpr std::uint16_t kConfigurationSchemaVersion = 12;
 inline constexpr std::size_t kConfigurationHeaderEncodedSize = 20;
 inline constexpr std::size_t kConfigurationEntryEncodedSize = 8;
 inline constexpr std::size_t kConfigurationChecksumEncodedSize = 4;
@@ -28,7 +28,12 @@ static_assert(kConfigurationValueCapacity <= 0xFFFFU);
 // Persisted setting IDs reserve a stable 16-bit namespace independent of the current small
 // registry. NOLINTNEXTLINE(performance-enum-size)
 enum class SettingId : std::uint16_t {
-  indicator_brightness_level = 1,
+  brightness_level = 1,
+  brightness_mode = 2,
+  brightness_day_level = 3,
+  brightness_night_level = 4,
+  brightness_night_start = 5,
+  brightness_night_end = 6,
   network_station_ssid = 100,
   network_station_passphrase = 101,
   network_station_hidden = 102,
