@@ -113,7 +113,7 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
       return DisplayQualityMark::none;
     case core::MetricQuality::degraded:
       return quality_tone(metric) == DisplayTone::progress ? DisplayQualityMark::warming
-                                                          : DisplayQualityMark::limited;
+                                                           : DisplayQualityMark::limited;
     case core::MetricQuality::stale:
       return DisplayQualityMark::stale;
     case core::MetricQuality::invalid:

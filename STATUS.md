@@ -17,9 +17,11 @@ reload. While SFA40 was disconnected, the tile hid the current value and kept it
 [SFA40 returned](docs/WORK_HISTORY.md#sfa40-return-after-reconnection) on its scheduled retry and
 resumed live formaldehyde readings.
 
-The main reliability concern is internal heap under simultaneous network load. An
-[earlier bench run](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
-barely cleared the reserve threshold in sampled data. Sustained acceptance remains open.
+An [earlier bench run](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
+recorded a weather timeout and recovery under network load. Peak allocation needs, stack
+headroom and sustained operation remain open under the [revised resource criteria](docs/WORK_HISTORY.md#workload-based-resource-acceptance).
+The neutral resource cards and [UTF-8 password checks](docs/WORK_HISTORY.md#review-of-hard-limits)
+passed local browser tests and await deployment.
 
 The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
 The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser. The bench is unchanged.

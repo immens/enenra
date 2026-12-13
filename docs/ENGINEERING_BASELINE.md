@@ -22,10 +22,9 @@ current needs. See the SRS for this release and the roadmap for deferred feature
 - Steady-state queues, registries, histories, event logs, retry state, scheduler work, and task ownership are explicitly bounded. Recursion, private recurring driver tasks, and unbounded work are prohibited.
 - A generic runtime plugin or event-bus framework shall not be introduced merely to anticipate future features; any such addition needs a concrete task and decision.
 
-The detailed and mechanically checked rules live in `CODING_STANDARD.md`. Numeric flash, RAM, CPU,
-stack, and latency release budgets are fixed by SRS `NFR-008` through `NFR-014`, `MEAS-005`, and
-`UI-018`/`UI-019`; exact adapter blocking and watchdog bounds remain `Q-NFR-006`. The coding standard provides
-safe guardrails without pretending those product budgets have been measured and accepted.
+The detailed and mechanically checked rules live in `CODING_STANDARD.md`. SRS `NFR-008` through
+`NFR-014` and `NFR-016` define resource acceptance. `MEAS-005` and `UI-018`/`UI-019` define publication
+and presentation timing. Adapter blocking and watchdog bounds remain under `Q-NFR-006`.
 
 ## Engineering outcome priority
 
@@ -130,16 +129,16 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   Direct byte counts include bounded utilization percentages, while cycle wall share is never reported as
   global dual-core CPU utilization; enabling FreeRTOS run-time tracing requires a separate measured
   decision.
-- Release resource checks use the smallest deployable application slot, not total flash: the ordinary
-  image is limited to 75% of either 4 MiB slot. The maintained N16R8 partition profile reserves two
-  complete OTA app slots plus selection/rollback metadata, but PoC still does not implement OTA
-  transport or distribution.
+- Check the complete release binary against each 4 MiB app slot (`STORE-011`, `DEC-234`).
+  The maintained N16R8 profile reserves two slots and separate selection/rollback metadata
+  for future OTA. PoC excludes OTA transport and distribution.
 - The maintained N16R8 target explicitly selects stable 80 MHz Octal PSRAM, matching the module's specified
   maximum. ESP-IDF's conservative 40 MHz default and experimental, temperature-sensitive Octal 120 MHz mode are
   excluded. Runtime comparisons use equivalent steady-state windows; one first-window maximum is not a throughput
   claim or sufficient attribution to PSRAM.
-- After full initialization, configured internal heap and every recurring project-task stack retain at
-  least 25% reserve. The ordinary connected composition configures the lifetime station/main task at
+- Evaluate peak task paths and internal allocation needs at startup, under load and during recovery.
+  Compare the largest available block with contiguous allocation needs. The ordinary connected
+  composition configures the lifetime station/main task at
   8,192 bytes because nested system-NVS/netif/Wi-Fi/mDNS bring-up overflowed ESP-IDF's 3,584-byte default;
   the completed reference startup retained 4,976 bytes. Its 6,144-byte Web task retained 2,896 bytes.
   Core sensor/bus acquisition, aggregation/evaluation, current station publication, configuration/inventory/
@@ -617,8 +616,8 @@ measured decision, hash/license review, and the full repository gate.
   before that procedure passes. Factory reset erases project data only and never alters eFuse state.
 - The mandatory volatile history service is outside core/evaluators and consumes only complete `StationModel`
   generations. Its maintained profile is exactly 288 five-minute buckets for ten canonical metrics,
-  uses a 160-byte columnar bucket (46,080 bytes for the ring) and stays below the 48 KiB compile-time
-  storage guard including active metadata. Its bucket backing store is statically placed in external BSS in PSRAM on
+  with a 48 KiB compile-time budget including control state and the writer. Bucket layout may
+  change within that budget. Its backing store is statically placed in external BSS in PSRAM on
   the maintained target and receives normal BSS zero initialization; small hot metadata and caller-owned transfer
   copies stay internal, host tests use ordinary static storage, and neither path uses project-owned dynamic allocation
   or per-client backlog. It is completely lost on reset. Long-term history remains external.
@@ -796,19 +795,14 @@ end in `XXXXXX`, which is accepted by both BSD and GNU `mktemp`. The full gate c
 command-level portability regressions. Static checks on one host do not replace running the full
 gate on both host families before release.
 
-The ordinary context gate continuously checks fixed word budgets, local Markdown targets, live-plan queue
-state, and the cold-start-memory ownership boundary. Its bounded `audit` mode additionally reports active
-document totals, the ten largest documents, concentration of lines over 300 columns, and exact normalized
-prose repeated across documents. Size, long-line, and repetition results are review candidates rather than
-automatic architecture decisions. Exact token counts vary by model and encoding, so words and UTF-8 bytes
-are the reproducible hard metrics; model token estimates may be diagnostic only.
+Under `DEC-132` and `DEC-235`, keep [context checks](../CONTRIBUTING.md#context-health-and-recurring-audit)
+on every quick and full run. At 85% of a file or combined word budget, review the affected text
+for stale history, repetition and routing problems. Preserve pending work and necessary evidence.
+Size alone never fails a check. Reuse a review while the relevant content is unchanged.
 
-Run the semantic context/document review at a phase boundary, after five to ten completed substantive task
-packets, after adding/removing an authority or routing document, when the closed-task live set reaches 85%
-of any checked budget, after a repeated routing/context-compaction/oversized-output incident, and before a
-release. That review decides whether ownership is unique, authority or behavior conflicts exist, routed
-packs are still minimal, long tables remain justified, and content belongs live, split, or archived. No
-mechanical similarity score may silently resolve those questions.
+Review document ownership, conflicting instructions and context size at phase boundaries, when
+authority or routing changes, after repeated routing or context failures and before release.
+Use the audit report to locate unnecessary growth.
 
 The aggregate `tools/check.sh` gate implements that policy by emitting one status line per successful stage.
 On failure it preserves the complete temporary log and prints its last 120 lines. Use `--verbose` to stream

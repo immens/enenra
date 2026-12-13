@@ -462,6 +462,16 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
       update_trend(objects, trend);
     }
   }
+  update_condition(view);
+  update_label(hardware_, view_.hardware, view.hardware);
+  set_hidden(hardware_, !view.has_hardware_alert);
+  for (std::size_t index = 0U; index < cards_.size(); ++index) {
+    update_card(index, view);
+  }
+  view_ = view;
+}
+
+void DisplayUi::update_condition(const DisplayMainView& view) noexcept {
   const bool storage_blocked = !view.has_model && diagnostics_view_ != nullptr &&
                                diagnostics_view_->storage_blocker[0] != '\0';
   set_hidden(recovery_, !storage_blocked);
@@ -474,8 +484,9 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
     action_font = &lv_font_montserrat_24;
   }
   update_font(action_, action_font);
-  if (lv_obj_get_style_text_line_space(action_, LV_PART_MAIN) != (storage_blocked ? 0 : -8)) {
-    lv_obj_set_style_text_line_space(action_, storage_blocked ? 0 : -8, LV_PART_MAIN);
+  const auto line_space = storage_blocked ? 0 : -8;
+  if (lv_obj_get_style_text_line_space(action_, LV_PART_MAIN) != line_space) {
+    lv_obj_set_style_text_line_space(action_, line_space, LV_PART_MAIN);
   }
   if (storage_blocked) {
     static constexpr char kStorageUnavailable[] = "Storage unavailable";
@@ -498,20 +509,15 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
     if (lv_obj_get_style_text_letter_space(factor_, LV_PART_MAIN) != factor_spacing) {
       lv_obj_set_style_text_letter_space(factor_, factor_spacing, LV_PART_MAIN);
     }
-    update_font(factor_, text_width(view.factor.data(), &enenra_status_text_font, factor_spacing) > 302
-                             ? &lv_font_montserrat_24
-                             : &enenra_status_text_font);
+    update_font(factor_,
+                text_width(view.factor.data(), &enenra_status_text_font, factor_spacing) > 302
+                    ? &lv_font_montserrat_24
+                    : &enenra_status_text_font);
     update_label(overall_, view_.overall, view.overall);
     update_label(factor_, view_.factor, view.factor);
     update_label(action_, view_.action, view.action);
     update_text_color(overall_, tone_color(view.overall_tone));
   }
-  update_label(hardware_, view_.hardware, view.hardware);
-  set_hidden(hardware_, !view.has_hardware_alert);
-  for (std::size_t index = 0U; index < cards_.size(); ++index) {
-    update_card(index, view);
-  }
-  view_ = view;
 }
 
 void DisplayUi::update_card(const std::size_t index, const DisplayMainView& view) noexcept {
@@ -542,8 +548,9 @@ void DisplayUi::update_card(const std::size_t index, const DisplayMainView& view
   set_hidden(objects.condition, !show_condition);
   const auto trends = view.trends_for(card.group);
   update_card_metrics(metric_objects(card.group), metrics);
-  set_hidden(objects.trend_period, show_condition || std::none_of(trends.begin(), trends.end(),
-                                       [](const auto& trend) { return trend.visible; }));
+  set_hidden(objects.trend_period,
+             show_condition || std::none_of(trends.begin(), trends.end(),
+                                            [](const auto& trend) { return trend.visible; }));
 }
 
 void DisplayUi::update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept {
@@ -590,16 +597,17 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   }
   const auto quality_color = tone_color(metric.tone);
   update_text_color(objects.state, quality_color);
-  update_text_color(objects.value, color(metric.attention ? ui::tokens::kWarning : ui::tokens::kText));
-  update_text_color(objects.label, color(metric.attention ? ui::tokens::kWarning
-                                                         : ui::tokens::kTextSecondary));
+  update_text_color(objects.value,
+                    color(metric.attention ? ui::tokens::kWarning : ui::tokens::kText));
+  update_text_color(objects.label,
+                    color(metric.attention ? ui::tokens::kWarning : ui::tokens::kTextSecondary));
 
   const auto column_width = layout.visible_count == 1U ? 284 : 140;
   const auto column_x = layout.visible_count == 1U
                             ? 10
                             : 10 + (static_cast<std::int32_t>(layout.visible_index % 2U) * 149);
-  const auto row_y = kCardHeaderHeight +
-                     static_cast<std::int32_t>(layout.visible_index / 2U) * kMetricRowHeight;
+  const auto row_y =
+      kCardHeaderHeight + (static_cast<std::int32_t>(layout.visible_index / 2U) * kMetricRowHeight);
   if (objects.chart != nullptr) {
     lv_obj_set_pos(objects.chart, column_x, row_y + 51);
     lv_obj_set_size(objects.chart, column_width, 6);
@@ -621,7 +629,8 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
     if (lv_image_get_src(objects.quality) != icon) {
       lv_image_set_src(objects.quality, icon);
     }
-    if (!lv_color_eq(lv_obj_get_style_image_recolor(objects.quality, LV_PART_MAIN), quality_color)) {
+    if (!lv_color_eq(lv_obj_get_style_image_recolor(objects.quality, LV_PART_MAIN),
+                     quality_color)) {
       lv_obj_set_style_image_recolor(objects.quality, quality_color, LV_PART_MAIN);
     }
   }

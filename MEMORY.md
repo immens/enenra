@@ -39,6 +39,9 @@ Follow the [recording rules](docs/README.md#recording-rules) when updating this 
 
 ## Build, target, and evidence
 
+- **NFR-008/009, TEST-020, heap, stack, JSONL.** Use [build and monitor comparisons](CONTRIBUTING.md#build-and-monitor-comparisons)
+  and the [resource analysis skill](.agents/skills/enenra-resource-analysis/SKILL.md) for experiments.
+
 - **ESP-IDF, flash, toolchain, profiles.** Use the checked-in entry points and requirements in the
   [contributing guide](CONTRIBUTING.md) and [engineering baseline](docs/ENGINEERING_BASELINE.md#source-organization-and-build-profiles).
   Compare the running image ID with the build.

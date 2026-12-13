@@ -261,6 +261,7 @@ export interface SystemHealthResponse {
   };
 }
 
+/** Legacy wire hint for older clients. Resource sizing depends on the workload. */
 export type DiagnosticHeadroomStatus = 'healthy' | 'degraded' | 'not_present';
 
 export interface MemoryPoolDiagnostics {

@@ -291,8 +291,9 @@ After at least one successful sample, one timeout, truncated response body, or p
 bounded `sample_failed` line and monitoring continues at the next interval; startup still fails if no complete
 baseline can be obtained. A transport failure therefore remains visible without discarding later recovery evidence.
 The command prints only start, change/failure, and final summaries instead of every successful poll.
-When recurring-task diagnostics are present, compact samples retain the Weather worker's stack reserve and
-core/priority placement; captures from older images remain readable and report that evidence as unavailable.
+Compact samples retain available station, HTTP, MQTT, weather and GUI stack evidence, internal heap,
+loop timing, reset reason, enabled MQTT session usability and full ELF identity when available.
+The host times each existing diagnostic read including decoding. No extra requests are issued.
 The interval is also the incident-resolution bound: a counter delta still reveals multiple errors between
 samples, but the station contract retains only their latest detailed cause. Select a shorter interval when
 the exact clustering matters; do not increase polling merely to collect more data.
@@ -305,12 +306,50 @@ interval around the failure and retain exact symbolic status/context/I/O-operati
 bundle intentionally includes firmware build identity and sensor instance identities needed to compare
 runs; point this out if the report's privacy context makes those identities sensitive.
 
+## Build and monitor comparisons
+
+Take a snapshot before editing and another after the change. Each invocation runs the ordinary
+incremental build and ESP-IDF component accounting through `tools/idf.sh`. Choose a fresh output
+name each time. The snapshot contains sizes, identifiers and host measurements. Keep raw logs local.
+
+```sh
+python3 tools/analyze-evidence.py snapshot .evidence/before.json
+# Apply the change under test.
+python3 tools/analyze-evidence.py snapshot .evidence/after.json
+python3 tools/analyze-evidence.py report .evidence/before.json .evidence/after.json
+```
+
+The offline report accepts one file or a before/after pair. Use the monitor described above to
+collect JSONL on an authorized target. Record the workload, board and deliberate interruptions
+alongside the files. To combine both measurements, supply one monitor log per build in the same
+order. Pairing requires matching full ELF hashes. Older logs can be analyzed independently.
+
+```sh
+python3 tools/analyze-evidence.py report .evidence/run.jsonl
+python3 tools/analyze-evidence.py report .evidence/before.json .evidence/after.json \
+  --runs .evidence/before.jsonl .evidence/after.jsonl
+```
+
+- NFR-008 compares the binary size with each maintained 4 MiB OTA slot. IDF section, region and
+  archive contributions overlap. Archive deltas group equal short names across all regions.
+  Host timing and lines containing `warning:`
+  cover the current build and size invocation only. Cache state affects both.
+- For NFR-009 compare the minimum free bytes of each stack with the deepest paths exercised.
+  Check free heap and the largest free block against peak allocation needs. Sampling can miss
+  bursts. The SDK low-water aggregate can combine different instants. Stack minima and loop
+  maxima can predate the run. Review regressions against equivalent workloads.
+- A successful exit means the report was generated. Check its warnings and missing fields.
+  Interrupted logs retain complete samples. Uptime drops indicate discontinuity. A reboot between
+  polls may escape detection. Device returns to operational and positive counter increments cover
+  observed transitions only. Inspect the checkpoints and independent service evidence for TEST-020.
+  Workload, observation window and sustained acceptance remain subject to Q-NFR-011.
+
 ## Context health and recurring audit
 
-`./tools/check-context.sh`, included in the quick gate, enforces cheap objective invariants: live-context
-word budgets, valid local links in active Markdown, no completed task in the live queue, at most one active
-task, and no fast-changing implementation snapshot in `MEMORY.md`. It checks tracked and non-ignored
-working-tree Markdown outside `docs/archive/`. Run the bounded read-only report when reviewing context:
+`./tools/check-context.sh` warns when live documents approach or exceed their word budgets.
+Broken local links, completed tasks in the queue, multiple active tasks and an implementation
+snapshot in `MEMORY.md` still fail the check. It covers tracked and non-ignored working-tree
+Markdown outside `docs/archive/`. Run the read-only report when reviewing context.
 
 ```sh
 ./tools/check-context.sh audit

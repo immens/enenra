@@ -303,10 +303,8 @@ TEST_CASE(
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[0].label.data()},
            "PM2.5");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(1))[1].label.data()}, "PM10");
-  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].label.data()},
-           "VOC");
-  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[2].label.data()},
-           "NOx");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[1].label.data()}, "VOC");
+  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[2].label.data()}, "NOx");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[0].label.data()}, "TEMP");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(2))[1].label.data()},
            "HUMIDITY");

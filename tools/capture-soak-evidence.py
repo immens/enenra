@@ -109,6 +109,14 @@ class EvidenceSummary:
     station_loop_late_max_ms: int | None
     weather_worker: RecurringTaskEvidence
     gui_task: RecurringTaskEvidence
+    app_elf_sha256: str
+    reset_reason: str | None
+    internal_heap_total_bytes: int | None
+    internal_heap_free_bytes: int | None
+    internal_heap_largest_free_block_bytes: int | None
+    mqtt_worker: RecurringTaskEvidence
+    station_task: RecurringTaskEvidence
+    web_task: RecurringTaskEvidence
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
@@ -156,10 +164,7 @@ def parse_duration(value: str) -> int:
         raise argparse.ArgumentTypeError("duration must use a positive integer followed by s, m, or h")
     magnitude = int(match.group(1))
     multiplier = {"s": 1, "m": 60, "h": 3600}[match.group(2)]
-    seconds = magnitude * multiplier
-    if seconds > 7 * 24 * 60 * 60:
-        raise argparse.ArgumentTypeError("duration must not exceed 7 days")
-    return seconds
+    return magnitude * multiplier
 
 
 def require_object(value: Any, context: str) -> JsonObject:
@@ -288,15 +293,19 @@ def capture_bundle(base_url: str, timeout_seconds: float, fetcher: Fetcher = fet
         raise EvidenceError("timeout must be between 0.1 and 60 seconds")
     root = validate_base_url(base_url)
     payloads: dict[str, JsonObject] = {}
+    timings: dict[str, int] = {}
     for name, path in ENDPOINTS.items():
         try:
+            started = time.monotonic_ns()
             payloads[name] = fetcher(urljoin(root, path.lstrip("/")), timeout_seconds)
+            timings[name] = (time.monotonic_ns() - started) // 1000
         except EvidenceError as error:
             raise EvidenceError(f"{name} endpoint: {error}") from error
     return {
         "kind": BUNDLE_KIND,
         "captured_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "payloads": payloads,
+        "fetch_us": timings,
     }
 
 
@@ -392,6 +401,20 @@ def parse_device(value: Any, index: int) -> DeviceEvidence:
     )
 
 
+def stack_only(value: Any, context: str) -> RecurringTaskEvidence:
+    """Read the station and HTTP stack records, including older captures without them."""
+    if value is None:
+        return RecurringTaskEvidence(available=False)
+    stack = require_object(value, context)
+    if stack.get("available", True) is not True:
+        return RecurringTaskEvidence(available=False)
+    return RecurringTaskEvidence(
+        available=True,
+        total_stack_bytes=require_integer(stack.get("total_bytes"), context),
+        minimum_free_stack_bytes=require_integer(stack.get("minimum_free_bytes"), context),
+    )
+
+
 def summarize(bundle: JsonObject) -> EvidenceSummary:
     """Derive a bounded comparison summary from all captured contracts."""
     captured_at_utc = require_string(bundle.get("captured_at_utc"), "bundle.captured_at_utc")
@@ -446,6 +469,8 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
     heap = require_object(resources.get("internal_heap"), "platform.resources.internal_heap")
     loop = require_object(resources.get("station_loop"), "platform.resources.station_loop")
     loop_available = loop.get("available") is True
+    hardware = require_object(platform.get("platform", {}), "platform.platform")
+    reset = require_object(hardware.get("reset", {}), "platform.reset")
     weather_worker = parse_recurring_task(
         resources.get("weather_worker"), "platform.resources.weather_worker"
     )
@@ -480,6 +505,16 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
         ),
         weather_worker=weather_worker,
         gui_task=parse_recurring_task(resources.get("gui_task"), "platform.resources.gui_task"),
+        app_elf_sha256=build_hash,
+        reset_reason=require_string(reset["reason"], "reset.reason") if "reason" in reset else None,
+        internal_heap_total_bytes=optional_integer(heap.get("total_bytes"), "internal_heap.total_bytes"),
+        internal_heap_free_bytes=optional_integer(heap.get("free_bytes"), "internal_heap.free_bytes"),
+        internal_heap_largest_free_block_bytes=optional_integer(
+            heap.get("largest_free_block_bytes"), "internal_heap.largest_free_block_bytes"
+        ),
+        mqtt_worker=parse_recurring_task(resources.get("mqtt_worker"), "platform.resources.mqtt_worker"),
+        station_task=stack_only(loop.get("station_task_stack") if loop_available else None, "station_task_stack"),
+        web_task=stack_only(resources.get("web_task_stack"), "web_task_stack"),
     )
 
 
@@ -638,13 +673,15 @@ def device_record(device: DeviceEvidence) -> JsonObject:
     }
 
 
-def sample_record(summary: EvidenceSummary) -> JsonObject:
+def sample_record(summary: EvidenceSummary, bundle: JsonObject, elapsed_ms: int) -> JsonObject:
     """Encode the compact periodic record retained throughout a soak run."""
-    return {
+    sample: JsonObject = {
         "record": "sample",
+        "elapsed_ms": elapsed_ms,
         "captured_at_utc": summary.captured_at_utc,
         "uptime_ms": summary.uptime_ms,
         "build": summary.build_identity,
+        "reset_reason": summary.reset_reason,
         "station_state": summary.station_state,
         "devices": [device_record(device) for device in summary.devices],
         "driver_inputs": {
@@ -660,13 +697,28 @@ def sample_record(summary: EvidenceSummary) -> JsonObject:
             "recovery": summary.recovery_event_count,
         },
         "resources": {
+            "internal_heap_total_bytes": summary.internal_heap_total_bytes,
+            "internal_heap_free_bytes": summary.internal_heap_free_bytes,
+            "internal_heap_largest_free_block_bytes": summary.internal_heap_largest_free_block_bytes,
             "internal_heap_minimum_free_bytes": summary.internal_heap_minimum_free_bytes,
             "station_loop_wall_max_us": summary.station_loop_wall_max_us,
             "station_loop_late_max_ms": summary.station_loop_late_max_ms,
             "weather_worker": recurring_task_record(summary.weather_worker),
             "gui_task": recurring_task_record(summary.gui_task),
+            "mqtt_worker": recurring_task_record(summary.mqtt_worker),
+            "station_task": recurring_task_record(summary.station_task),
+            "web_task": recurring_task_record(summary.web_task),
         },
     }
+    if re.fullmatch("[0-9a-f]{64}", summary.app_elf_sha256):
+        sample["app_elf_sha256"] = summary.app_elf_sha256
+    overview = bundle["payloads"].get("overview")
+    mqtt = overview.get("mqtt") if isinstance(overview, dict) else None
+    if isinstance(mqtt, dict) and mqtt.get("enabled") is True:
+        sample["mqtt_usable"] = mqtt.get("session_usable")
+    if "fetch_us" in bundle:
+        sample["fetch_us"] = bundle["fetch_us"]
+    return sample
 
 
 def device_change_signature(device: DeviceEvidence) -> tuple[Any, ...]:
@@ -742,7 +794,7 @@ def checkpoint_reason(
     """Classify one full-checkpoint boundary without treating ordinary samples as incidents."""
     if previous is None:
         return "start"
-    if current.build_identity != previous.build_identity or current.uptime_ms < previous.uptime_ms:
+    if current.app_elf_sha256 != previous.app_elf_sha256 or current.uptime_ms < previous.uptime_ms:
         return "target_restart"
     if current.station_state != previous.station_state:
         return "station_change"
@@ -826,7 +878,8 @@ def monitor_run(
                 else:
                     successes += 1
                     changes = changed_devices(previous_summary, summary)
-                    write_json_line(output, sample_record(summary))
+                    elapsed_ms = int((clock() - started) * 1000)
+                    write_json_line(output, sample_record(summary, bundle, elapsed_ms))
                     reason = checkpoint_reason(previous_summary, summary, changes)
                     if final_attempt:
                         reason = "end"
@@ -862,6 +915,7 @@ def monitor_run(
                 {
                     "record": "run_completed",
                     "completed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "elapsed_ms": int((clock() - started) * 1000),
                     "attempts": attempts,
                     "successes": successes,
                     "failures": failures,

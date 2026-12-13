@@ -4,6 +4,41 @@
 
 ## 2026-12-13
 
+### Review of hard limits
+
+`LIMITS-01` keeps the history memory budgets (HIST-005) while allowing a smaller layout.
+The embedded check distinguished comments and literals from forbidden code in 13 fixtures.
+A simulated 14-day monitor run recorded 337 hourly samples. The browser passed 18 password
+creation and replacement cases with a mock API (SEC-005). Context warnings
+remained visible in both output modes and structural failures still blocked checks (DEC-235).
+After separating the display condition update for Clang-Tidy, all 16 SDL Status captures
+matched byte for byte and ten navigation scenarios passed. All 14 full checks passed.
+The local image is 1,831,696 bytes (+48), including 101,064 bytes of Web assets (+44).
+No target interaction.
+
+### Workload-based resource acceptance
+
+`RESOURCE-CRITERIA-01` revised `Q-NFR-005` under `DEC-234`. The ordinary image is
+1,831,648 bytes (−128), leaving 2,362,656 bytes in each OTA slot. Web gzip totals 101,020 bytes
+(−135). Linked internal data and BSS sizes were unchanged. This build remains local.
+
+Web type and regression checks, 45 Python tool tests, portability, context and skill validation
+passed. A 1280 px browser fixture showed neutral cards for a low heap, a healthy Web stack and
+absent PSRAM. Synthetic monitor logs verified largest-block observations, stack sizes and
+legacy gaps. The slot check covers both maintained partitions and the exact fit boundary.
+No new target or sustained evidence was collected.
+
+### Host resource comparisons
+
+`EVIDENCE-01` uses ESP-IDF 6.1.1 component accounting and the existing diagnostic monitor for
+[offline comparisons](../CONTRIBUTING.md#build-and-monitor-comparisons). Repeated ordinary snapshots
+matched the [deployed ELF](#shared-web-reading-rows) and had zero size deltas. The local baseline was 1,313,952 bytes below the former NFR-008 limit.
+
+All 44 Python tool tests, portability, context, whitespace and skill validation passed.
+Monitor fixtures covered NFR-009 boundaries, distinct SDK and sampled minima, recovery, gaps,
+uptime drops, older logs and mixed builds. No target interaction or new sustained evidence.
+NFR-011/016 and TEST-020 remain open under Q-NFR-011.
+
 ### Shared Web reading rows
 
 `WEB-STATUS-ROWS-01` applies one layout to all Web Status groups (`WEB-012`, `DEC-233`).

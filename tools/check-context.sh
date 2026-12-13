@@ -21,21 +21,23 @@ if [[ $# -eq 1 ]]; then
     mode="audit"
 fi
 
-total_words=0
+report_size() {
+    local name="$1" words="$2" budget="$3"
+    printf '%-12s %5d / %5d words\n' "${name}" "${words}" "${budget}"
+    if (( words * 100 >= budget * 85 )); then
+        echo "Context warning: ${name} uses ${words}/${budget} words. Review for stale or repeated content." >&2
+    fi
+}
 
+total_words=0
 check_budget() {
     local relative_path="$1"
     local maximum_words="$2"
     local words
 
     words="$(wc -w < "${project_root}/${relative_path}" | tr -d ' ')"
-    printf '%-12s %5d / %5d words\n' "${relative_path}" "${words}" "${maximum_words}"
+    report_size "${relative_path}" "${words}" "${maximum_words}"
     total_words=$((total_words + words))
-
-    if (( words > maximum_words )); then
-        echo "Context budget exceeded for ${relative_path}. Move history to docs/archive or update the budget intentionally." >&2
-        return 1
-    fi
 }
 
 check_budget "AGENTS.md" 1700
@@ -43,13 +45,7 @@ check_budget "STATUS.md" 650
 check_budget "MEMORY.md" 1450
 check_budget "PLAN.md" 1000
 
-readonly maximum_total_words=4600
-printf '%-12s %5d / %5d words\n' "total" "${total_words}" "${maximum_total_words}"
-
-if (( total_words > maximum_total_words )); then
-    echo "Combined live context budget exceeded. Move historical detail to docs/archive or update the budget intentionally." >&2
-    exit 1
-fi
+report_size "total" "${total_words}" 4600
 
 if rg -q '^## Current implementation snapshot' "${project_root}/MEMORY.md"; then
     echo "MEMORY.md must not contain a fast-changing implementation snapshot; route current state to STATUS.md." >&2

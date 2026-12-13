@@ -109,6 +109,9 @@ run_step() {
     fi
     if [[ "${status}" == 0 ]]; then
         echo "PASS${timing}"
+        if [[ "${verbose}" == false && "${label}" == "Context policy" ]]; then
+            awk '/^Context warning:/' "${check_log}"
+        fi
         return 0
     fi
     echo "FAIL (${status})${timing}" >&2

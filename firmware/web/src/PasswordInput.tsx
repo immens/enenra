@@ -4,7 +4,7 @@ interface PasswordInputProps {
   name?: string;
   value?: string;
   minLength?: number;
-  maxLength: number;
+  maxLength?: number;
   autoComplete: 'current-password' | 'new-password';
   required?: boolean;
   disabled?: boolean;

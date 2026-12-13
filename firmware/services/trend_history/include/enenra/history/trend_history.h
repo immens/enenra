@@ -17,7 +17,6 @@ inline constexpr core::MonotonicTimeMs kTrendBucketDurationMs = 5ULL * 60ULL * 1
 inline constexpr std::size_t kTrendBucketCapacity = 288U;
 inline constexpr std::size_t kTrendMetricCount = 10U;
 inline constexpr std::size_t kTrendHistoryMaximumStorageBytes = 48U * 1'024U;
-inline constexpr std::size_t kTrendHistoryBackingStorageBytes = 46'080U;
 inline constexpr std::size_t kTrendHistoryMaximumHotStateBytes = 1'024U;
 // The upper bit stores source-change evidence. The remaining 15 bits still permit more than 109
 // unique observations per second for one capability over five minutes; maintained producers are at
@@ -137,14 +136,9 @@ class TrendHistoryStorage final {
     std::array<core::MetricQuality, kTrendMetricCount> worst_qualities;
     std::array<core::QualityReason, kTrendMetricCount> worst_reasons;
   };
-  static_assert(sizeof(StoredBucket) == 160U,
-                "Compact column storage is required to retain 24 hours below 48 KiB");
 
   std::array<StoredBucket, kTrendBucketCapacity> buckets_;
 };
-
-static_assert(sizeof(TrendHistoryStorage) == kTrendHistoryBackingStorageBytes,
-              "The maintained trend backing store changed size");
 
 /// Allocation-free 24-hour trend service defined by HIST-001 through HIST-007.
 ///

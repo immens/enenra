@@ -38,13 +38,15 @@ interface SettingsViewProps {
   onSystemTimeChanged: () => Promise<void>;
 }
 
+const passwordSizeError = 'The new password must be 8–64 UTF-8 bytes.';
+
 const passwordFailureText = (reason: unknown) => {
   if (!(reason instanceof MutationHttpError)) {
     return 'The device did not confirm the password change. Its outcome is unknown. Verify access before submitting again.';
   }
   switch (reason.statusCode) {
     case 400:
-      return 'Check that the new password is 8–64 UTF-8 bytes and try again.';
+      return passwordSizeError;
     case 401:
       return 'The current password is incorrect.';
     case 409:
@@ -81,6 +83,12 @@ export function SettingsView({
     if (newPassword !== confirmation) {
       setPasswordMessage(undefined);
       setPasswordError('The new-password fields do not match.');
+      return;
+    }
+    const bytes = new TextEncoder().encode(newPassword).length;
+    if (bytes < 8 || bytes > 64) {
+      setPasswordMessage(undefined);
+      setPasswordError(passwordSizeError);
       return;
     }
 
@@ -148,11 +156,11 @@ export function SettingsView({
 
           {authority === 'open' && <form class="grid gap-3" onSubmit={(event) => void submitPassword(event, 'create')}>
             <label class="grid gap-1.5 text-sm text-base-content/80">New password
-              <PasswordInput name="new_password" minLength={8} maxLength={64}
+              <PasswordInput name="new_password"
                 autoComplete="new-password" required disabled={passwordBusy} />
             </label>
             <label class="grid gap-1.5 text-sm text-base-content/80">Confirm new password
-              <PasswordInput name="new_password_confirmation" minLength={8} maxLength={64}
+              <PasswordInput name="new_password_confirmation"
                 autoComplete="new-password" required disabled={passwordBusy} />
             </label>
             <button class="d-btn d-btn-primary" type="submit" disabled={passwordBusy}>Set device password</button>
@@ -165,11 +173,11 @@ export function SettingsView({
               autoComplete="current-password" required disabled={passwordBusy} />
           </label>
           <label class="grid gap-1.5 text-sm text-base-content/80">New password
-            <PasswordInput name="new_password" minLength={8} maxLength={64}
+            <PasswordInput name="new_password"
               autoComplete="new-password" required disabled={passwordBusy} />
           </label>
           <label class="grid gap-1.5 text-sm text-base-content/80">Confirm new password
-            <PasswordInput name="new_password_confirmation" minLength={8} maxLength={64}
+            <PasswordInput name="new_password_confirmation"
               autoComplete="new-password" required disabled={passwordBusy} />
           </label>
           <button class="d-btn d-btn-primary" type="submit" disabled={passwordBusy}>Replace password</button>

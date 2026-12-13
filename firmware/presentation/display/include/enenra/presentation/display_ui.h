@@ -68,6 +68,7 @@ class DisplayUi final {
   static void open_recovery(lv_event_t* event) noexcept;
   void create_position_cue() noexcept;
   [[nodiscard]] std::span<MetricObjects> metric_objects(MetricGroup group) noexcept;
+  void update_condition(const DisplayMainView& view) noexcept;
   void update_card(std::size_t index, const DisplayMainView& view) noexcept;
   static void update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept;
   static void update_card_metrics(std::span<MetricObjects> metric_objects,

@@ -1,5 +1,5 @@
 import type {
-  DiagnosticEventSeverity, DiagnosticHeadroomStatus, DriverInputDiagnosticRecord, DriverState,
+  DiagnosticEventSeverity, DriverInputDiagnosticRecord, DriverState,
   WeatherFreshness,
 } from './types';
 import type { DiagnosticStateTone } from './presentation';
@@ -24,14 +24,6 @@ const driverBadgeClasses: Record<DriverState, string> = {
 };
 
 export const driverBadgeClass = (state: DriverState) => driverBadgeClasses[state];
-
-const resourceCardClasses: Record<DiagnosticHeadroomStatus, string> = {
-  healthy: 'd-card d-card-border border-t-success/50 bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block',
-  degraded: 'd-card d-card-border border-t-warning bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block',
-  not_present: 'd-card d-card-border border-t-base-content/40 bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block',
-};
-
-export const resourceCardClass = (status: DiagnosticHeadroomStatus) => resourceCardClasses[status];
 
 type InventoryMatch = 'matched' | 'missing' | 'replaced' | 'additional' | 'pending';
 const inventoryBadgeClasses: Record<InventoryMatch, string> = {

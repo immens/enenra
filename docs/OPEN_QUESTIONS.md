@@ -100,3 +100,5 @@ CO2 не считается реализацией или соответстви
 on the actual assembly? Revisit the former 72-hour minimum using measured recovery cycles,
 publication gaps and heap/stack trends. Identify which bench evidence still applies after
 assembly changes. Record the rationale with `NFR-011` and `TEST-020` as evidence becomes available.
+The resource criteria from `Q-NFR-005` were revised in `DEC-234`. Include peak allocation and
+task-stack evidence for the selected workload under `NFR-009` and `NFR-016`.

@@ -491,9 +491,10 @@ The owner reached `/api/diagnostics/platform` through the captive AP after compl
 reported 166,515 of 303,771 internal-heap bytes free (54.19% peak use), 4,976 of 8,192 station/main-task
 stack bytes free (39.26% peak use), and 2,896 of 6,144 Web-task stack bytes free (52.86% peak use). PSRAM
 use remained 0.06%; enabled-feature facts reported the complete five-driver station, network, history,
-read-only Web, RGB, and SSD1306 graph with protected storage disabled. This passes the current 25% target
-reserve check and verifies captive HTTP reachability, not Web mutations, HMAC provisioning, concurrent
-six-client limits, final release composition, or sustained operation under `NFR-011`.
+read-only Web, RGB, and SSD1306 graph with protected storage disabled. This verified captive HTTP
+reachability and met the former reserve criterion, since superseded by `DEC-234`. Web mutations,
+HMAC provisioning, concurrent six-client limits, final release composition and sustained operation
+under `NFR-011` were outside that test.
 
 On 2026-08-25 the ordinary 1,000,336-byte image with bounded legacy captive discovery was flashed on the
 same target. UART-observed cold initialization started SoftAP and DHCP, advertised the AP as DNS, logged

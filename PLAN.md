@@ -4,9 +4,8 @@ Last updated: 2026-12-13
 
 ## Resume here
 
-Phase 7. [Shared Web reading rows](docs/WORK_HISTORY.md#shared-web-reading-rows) passed
-fixture and LAN checks on the deployed build. The [panel Status changes](docs/WORK_HISTORY.md#stable-status-spacing-and-updates)
-passed SDL. Resume [physical display acceptance](#final-display-ui-01) with the owner.
+Phase 7. [Constraint changes](docs/WORK_HISTORY.md#review-of-hard-limits) passed local checks.
+Resume [physical display acceptance](#final-display-ui-01) with the owner.
 
 ### FINAL-DISPLAY-UI-01
 
@@ -46,8 +45,8 @@ Reuse applicable evidence.
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
 | THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
 | Q-SEC-003 | P0 release blocker. Agree key block and owner provisioning procedure. Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |
-| CONNECTED | Close remaining network, Web, persistence and recovery evidence gaps on the release profile ([TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance), SEC-007). |
-| FINAL-ASSEMBLY-72H-01 | Duration is open despite the ID. Agree the workload and duration (Q-NFR-011). Record RTC drift and [NFR-016 reserves](docs/SRS.md#14-non-functional-requirements) with two Web clients, MQTT and WeatherAPI TLS (TEST-020). |
+| CONNECTED | Verify neutral resource cards on the next deployment. Exercise six open HTTP connections (NET-008) at supported service concurrency, including recovery. Close [TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
+| FINAL-ASSEMBLY-72H-01 | Duration remains open (Q-NFR-011). Record RTC drift and [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Review dependencies when [due or triggered](docs/audits/README.md#dependency-review-checkpoint). |
 | PUBLICATION | Review provider terms, retention and notices under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |

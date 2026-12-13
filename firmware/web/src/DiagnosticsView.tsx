@@ -22,7 +22,6 @@ import {
 import type { DiagnosticStateTone } from './presentation';
 import {
   diagnosticBadgeClass, driverBadgeClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
-  resourceCardClass,
 } from './ui';
 
 interface DiagnosticsViewProps {
@@ -253,7 +252,6 @@ export function DiagnosticsView({
   const resources = platform ? [
     {
       name: 'Internal heap',
-      status: platform.resources.internal_heap.headroom_status,
       used: platform.resources.internal_heap.used_percent,
       peak: platform.resources.internal_heap.peak_used_percent,
       free: platform.resources.internal_heap.free_bytes,
@@ -264,7 +262,6 @@ export function DiagnosticsView({
     },
     {
       name: 'PSRAM',
-      status: platform.resources.psram.headroom_status,
       used: platform.resources.psram.used_percent,
       peak: platform.resources.psram.peak_used_percent,
       free: platform.resources.psram.free_bytes,
@@ -275,7 +272,6 @@ export function DiagnosticsView({
     },
     {
       name: 'Web task stack',
-      status: platform.resources.web_task_stack.headroom_status,
       used: platform.resources.web_task_stack.peak_used_percent,
       peak: platform.resources.web_task_stack.peak_used_percent,
       free: platform.resources.web_task_stack.minimum_free_bytes,
@@ -291,7 +287,6 @@ export function DiagnosticsView({
     ] as const).flatMap(([name, worker]) => worker?.available && worker.task_stack
       ? [{
         name,
-        status: worker.task_stack.headroom_status,
         used: worker.task_stack.peak_used_percent,
         peak: worker.task_stack.peak_used_percent,
         free: worker.task_stack.minimum_free_bytes,
@@ -550,7 +545,7 @@ export function DiagnosticsView({
             </article>
           </div>}
           {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
-            {resources.map((resource) => <article class={resourceCardClass(resource.status)} key={resource.name}>
+            {resources.map((resource) => <article class="d-card d-card-border bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block" key={resource.name}>
               <div><p class="text-sm font-medium text-base-content/70">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
               {resource.present && <dl>
                 <div><dt>Free / total</dt><dd>{bytes(resource.free)} / {bytes(resource.total)}</dd></div>

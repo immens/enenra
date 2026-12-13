@@ -41,24 +41,29 @@ readonly forbidden_pattern="${forbidden_language_pattern}|${forbidden_task_patte
 readonly forbidden_runtime_type_pattern='\bdynamic_cast\s*<|\btypeid\s*\('
 readonly forbidden_irreversible_security_pattern='\b(nvs_flash_generate_keys(_v2)?|esp_efuse_(write|set_key|write_key|write_keys))\s*\('
 
-if rg -n --pcre2 "${forbidden_pattern}" "${production_files[@]}" \
-    | rg -v '=\s*delete\s*;' ; then
-    echo "Project production code violates the allocation-free embedded policy." >&2
-    echo "Use fixed storage or document and approve a narrow exception before implementation." >&2
-    exit 1
-fi
+# Skip only the matched comment, literal or deleted declaration. Code on the same line still counts.
+# \x27 is a single quote. A digit separator in 1'000 is not a character literal.
+readonly ignore_cpp='(?x:
+    //[^\n]* | /\*(?s:.*?)\*/
+  | R"([^()\\\s]{0,16})\((?s:.*?)\)\1"
+  | "(?:\\[\s\S]|[^"\\\n])*"
+  | (?<!\w)(?:u8|[uUL])?\x27(?:\\[\s\S]|[^\x27\\\n])+\x27
+  | =\s*delete\s*;
+)(*SKIP)(*FAIL)'
 
-if rg -n --pcre2 "${forbidden_runtime_type_pattern}" "${production_files[@]}"; then
-    echo "Project production code violates the runtime type-dispatch policy." >&2
-    echo "Use a narrow virtual contract, tagged value, or compile-time dispatch without RTTI." >&2
-    exit 1
-fi
+reject_matches() {
+    if rg -n --multiline --pcre2 "${ignore_cpp}|$1" "${production_files[@]}"; then
+        echo "$2" >&2
+        return 1
+    else
+        # Only status 1 means no matches. Propagate search errors.
+        [[ $? -eq 1 ]]
+    fi
+}
 
-if rg -n --pcre2 "${forbidden_irreversible_security_pattern}" "${production_files[@]}"; then
-    echo "Production firmware may not generate NVS HMAC keys or write security eFuses." >&2
-    echo "Provisioning remains an explicit owner-run tool and acceptance operation." >&2
-    exit 1
-fi
+reject_matches "${forbidden_pattern}" "Use fixed storage for production code."
+reject_matches "${forbidden_runtime_type_pattern}" "Use static dispatch or a narrow interface without RTTI."
+reject_matches "${forbidden_irreversible_security_pattern}" "Provisioning requires explicit owner action."
 
 documentation_failed=false
 while IFS= read -r header; do

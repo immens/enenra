@@ -41,8 +41,9 @@ trade-off and recommend what to change or keep. Never silently substitute anothe
 
 Adjust internal limits independently when behavior, compatibility, architecture and reliability
 are preserved. Obtain owner agreement for changes to supported behavior, requirements, project
-rules or accepted design decisions. Honor prior approval. Update the source and briefly explain
-new or revised non-obvious limits where defined.
+rules or accepted design decisions. Honor prior approval. Enforce the underlying requirement.
+Before fixing a current value in a rule or test, identify what would break if it changed.
+Document non-obvious limits at their source.
 
 ## Execution workflow
 

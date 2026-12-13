@@ -79,10 +79,10 @@ TEST_CASE("trend history profile has exact fixed capacity and RAM bound") {
   CHECK_EQ(history::kTrendCapabilities[7], core::CapabilityId::voc_index);
   CHECK_EQ(history::kTrendCapabilities[8], core::CapabilityId::nox_index);
   CHECK_EQ(history::kTrendCapabilities[9], core::CapabilityId::formaldehyde);
-  CHECK_EQ(sizeof(history::TrendHistoryStorage), history::kTrendHistoryBackingStorageBytes);
-  CHECK_LE(sizeof(history::TrendHistoryService), history::kTrendHistoryMaximumHotStateBytes);
-  CHECK_LE(sizeof(history::TrendHistoryStorage) + sizeof(history::TrendHistoryService),
-           history::kTrendHistoryMaximumStorageBytes);
+  CHECK_LE(sizeof(history::TrendHistoryService), 1'024U);
+  CHECK_LE(sizeof(history::TrendHistoryStorage) + sizeof(history::TrendHistoryService) +
+               sizeof(history::TrendHistoryWriter),
+           48U * 1'024U);
 }
 
 TEST_CASE("history aggregates usable canonical observations and suppresses duplicates") {

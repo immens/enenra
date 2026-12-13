@@ -137,6 +137,9 @@ class FakeClock:
 class SoakEvidenceTest(unittest.TestCase):
     """Exercise extraction, privacy, comparison, and JSON-lines monitoring."""
 
+    def test_monitor_duration_can_span_multiple_weeks(self) -> None:
+        self.assertEqual(SOAK.parse_duration("336h"), 14 * 24 * 3600)
+
     def test_capture_does_not_retain_target_url(self) -> None:
         payloads = fixture_bundle()["payloads"]
         assert isinstance(payloads, dict)
