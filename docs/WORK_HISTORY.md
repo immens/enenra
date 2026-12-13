@@ -4,6 +4,50 @@
 
 ## 2026-12-13
 
+### Panel navigation icons
+
+Following the [owner's panel check](#panel-readability-preflight), the detail header uses an
+inset MDI back arrow. Previous and Next use chevrons beside the page number. A footer prototype
+crowded Back against Previous and obscured factory-reset guidance on the recovery screen.
+The header keeps the existing touch areas and leaves the instructions visible.
+
+All 16 SDL scenarios passed, including simulated pointer presses on the icons, disabled Next,
+reverse paging and return to the originating page. The shared Web build reproduced twice and
+all 37 referenced symbols resolved. The simulator and target masks matched. Three 32 px A8
+masks cost 3,072 bytes before descriptors. The ordinary image is 1,834,560 bytes (+3,312 vs
+[diagnostics cleanup](#current-diagnostics-contract)), including 101,131 bytes of Web assets.
+
+USB `app-flash` verified the written application. LAN matched the ELF digest, all four Web assets,
+settings at revision 6 and the six accepted records. The LAN browser displayed heap, PSRAM
+and task stack cards on opening and reloading detailed diagnostics. Three monitor samples
+over one minute succeeded with no skips. At 142 seconds all six sensors were operational
+with readings under two seconds old and no acquisition errors. GUI diagnostics were available,
+SNTP was synchronized, MQTT usable and weather ready. Physical review of the revised controls
+remains open.
+
+### Panel readability preflight
+
+For `FINAL-DISPLAY-UI-01`, the LAN build digest matched the [shared Web reading rows](#shared-web-reading-rows)
+deployment. The local simulator passed all 16 scenarios including root wrap, paging,
+Back and idle return. The station stayed on its existing build.
+
+On that deployment the owner found Status readable at about 1.5 m and the update rhythm
+comfortable. Both directions across Status and Devices, the position dots, paging, Back to the
+originating list page and the one-minute idle return passed. The Back control needs more clearance from the bezel.
+
+The [Waveshare panel dimensions](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD)
+give a nominal 0.153 mm per pixel. The smallest button side (62 px) is about 9.49 mm.
+The minimum calculated RGB565 contrast across the selected opaque text tokens and the canvas,
+panel, raised and canvas-glow backgrounds was 5.07:1. This excludes disabled opacity, antialiasing
+and physical lighting.
+
+The 4 mm and 2.5 mm minima in `UI-027` correspond to at least 27 and 17 pixels.
+The normal digit-only subset has 29 px digit boxes, dropping to 22 or 17 px for wide values.
+Digit height is a proxy for numerals, not a measured lowercase x-height. Montserrat 32 has a
+17 px lowercase x, but the 14, 18 and 24 fonts used for units, labels and details have only
+8, 10 and 13 px respectively. Supporting text thus falls short even before physical review.
+Keep `Q-UI-003` open for a layout or text-role decision and `TEST-026` for on-panel verification.
+
 ### Current diagnostics contract
 
 `CLEANUP-01` removed the heap and stack verdict (DIAG-015/020, DEC-234), obsolete Web

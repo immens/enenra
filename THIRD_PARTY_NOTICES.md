@@ -8,7 +8,7 @@ license terms govern each item. See the [project license](README.md#license) for
 
 ## Shared icon artwork and host renderer
 
-- MDI SVG 7.4.47, selected ordinary non-brand icons from Pictogrammers/Templarian MaterialDesign-SVG.
+- MDI SVG 7.4.47, selected non-brand icons including navigation arrows from Pictogrammers/Templarian MaterialDesign-SVG.
   Apache-2.0; source package notice and complete licence are retained under
   `firmware/presentation/icons/licenses/MDI.txt` and `APACHE-2.0.txt`.
 - Erik Flowers Weather Icons 2.0.12, selected SVG artwork. The upstream credits Lukas Bischoff for

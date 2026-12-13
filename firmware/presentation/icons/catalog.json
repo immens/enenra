@@ -22,6 +22,27 @@
     }
   },
   "icons": {
+    "navigation.back": {
+      "source": "mdi/arrow-left.svg",
+      "sha256": "5799133c32979c5da4f13a2cf301d5ac17a093dfc25b2f5c2ee5cd3c9cb52e4e",
+      "display_sizes": [
+        32
+      ]
+    },
+    "navigation.previous": {
+      "source": "mdi/chevron-left.svg",
+      "sha256": "63017df5d04537d76bd4f5b3147b25366abfc48ed3f6f498caae699f9179b61b",
+      "display_sizes": [
+        32
+      ]
+    },
+    "navigation.next": {
+      "source": "mdi/chevron-right.svg",
+      "sha256": "391f6b0267c48b1dbb4197cde4ab7637084a34eadb1746571809f743ef0903aa",
+      "display_sizes": [
+        32
+      ]
+    },
     "metric.temperature": {
       "source": "mdi/thermometer.svg",
       "sha256": "9a0c7a9ca6eea88f1f9f3ebc7d0dc97e1b8e0ce9680029d4e5b5dd8e830677e9",

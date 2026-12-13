@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "SDL2/SDL.h"
+#include "enenra/ui/icons.h"
 
 namespace enenra::simulator {
 namespace {
@@ -13,32 +14,45 @@ void text(presentation::DisplayText<Capacity>& output, const char* input) {
   static_cast<void>(std::snprintf(output.data(), output.size(), "%s", input));
 }
 
-[[nodiscard]] lv_obj_t* button(lv_obj_t* object, const std::string_view caption) {
+constexpr auto* kBack = &ui::icons::kNavigationBack32;
+constexpr auto* kPrevious = &ui::icons::kNavigationPrevious32;
+constexpr auto* kNext = &ui::icons::kNavigationNext32;
+
+bool matches(lv_obj_t* child, const lv_image_dsc_t* icon) {
+  return lv_obj_check_type(child, &lv_image_class) && lv_image_get_src(child) == icon;
+}
+
+bool matches(lv_obj_t* child, const std::string_view caption) {
+  if (!lv_obj_check_type(child, &lv_label_class)) {
+    return false;
+  }
+  const std::string_view text{lv_label_get_text(child)};
+  return text.substr(0, text.find('\n')) == caption;
+}
+
+[[nodiscard]] lv_obj_t* button(lv_obj_t* object, const auto target) {
   if (lv_obj_is_hidden(object)) {
     return nullptr;
   }
   if (lv_obj_check_type(object, &lv_button_class) && lv_obj_get_child_count(object) > 0) {
     for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
-      lv_obj_t* label = lv_obj_get_child(object, static_cast<std::int32_t>(index));
-      if (lv_obj_check_type(label, &lv_label_class) && !lv_obj_is_hidden(label)) {
-        const std::string_view text{lv_label_get_text(label)};
-        if (text.substr(0, text.find('\n')) == caption) {
-          return object;
-        }
+      auto* child = lv_obj_get_child(object, static_cast<std::int32_t>(index));
+      if (!lv_obj_is_hidden(child) && matches(child, target)) {
+        return object;
       }
     }
   }
   for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
     if (lv_obj_t* found =
-            button(lv_obj_get_child(object, static_cast<std::int32_t>(index)), caption)) {
+            button(lv_obj_get_child(object, static_cast<std::int32_t>(index)), target)) {
       return found;
     }
   }
   return nullptr;
 }
 
-bool click(const std::string_view caption) {
-  lv_obj_t* entry = button(lv_screen_active(), caption);
+bool click(const auto target) {
+  lv_obj_t* entry = button(lv_screen_active(), target);
   if (entry == nullptr || lv_obj_has_state(entry, LV_STATE_DISABLED)) {
     return false;
   }
@@ -291,7 +305,7 @@ bool show_fixture_page(presentation::DisplayUi& ui,
   if (page == "device") {
     ui.show_page(presentation::DisplayPage::devices);
     ui.update_diagnostics(view);
-    while (click("Next")) {
+    while (click(kNext)) {
     }
     return click("SPS30");
   }
@@ -321,7 +335,7 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
   ui.update_bootstrap({});
   auto* root = lv_screen_active();
   if (!click("Wi-Fi recovery") || ui.take_wifi_setup_action() != WifiSetupAction::none ||
-      !click(LV_SYMBOL_LEFT) || !click("Wi-Fi recovery")) {
+      !click(kBack) || !click("Wi-Fi recovery")) {
     return false;
   }
   lv_display_trigger_activity(display);
@@ -350,7 +364,7 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
   ui.finish_wifi_setup(WifiSetupResult::succeeded);
   lv_obj_update_layout(root);
   if (!fits(root) || !displays(root, "01234567") || !displays(root, "http://192.168.4.1") ||
-      !click(LV_SYMBOL_LEFT) || displays(root, "01234567") || !click("Wi-Fi setup")) {
+      !click(kBack) || displays(root, "01234567") || !click("Wi-Fi setup")) {
     return false;
   }
   text(bootstrap.passphrase, "87654321");
@@ -359,7 +373,7 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
     return false;
   }
   if (!click("End Wi-Fi setup") || ui.take_wifi_setup_action() != WifiSetupAction::none ||
-      !click(LV_SYMBOL_LEFT) || !displays(root, "87654321") || !click("End Wi-Fi setup") ||
+      !click(kBack) || !displays(root, "87654321") || !click("End Wi-Fi setup") ||
       !click("Stop setup Wi-Fi") || ui.take_wifi_setup_action() != WifiSetupAction::stop) {
     return false;
   }
@@ -371,7 +385,7 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
   ui.update_bootstrap({});
   ui.finish_wifi_setup(WifiSetupResult::succeeded);
   if (displays(root, "87654321") || button(root, "Wi-Fi recovery") == nullptr ||
-      click("Wi-Fi setup") || button(root, LV_SYMBOL_LEFT) != nullptr) {
+      click("Wi-Fi setup") || button(root, kBack) != nullptr) {
     return false;
   }
 
@@ -409,6 +423,23 @@ bool verify_navigation(presentation::DisplayUi& ui,
   const auto fits_page = [root]() {
     lv_obj_update_layout(root);
     return fits(root);
+  };
+  // Exercise native hit testing over the icon, including after a page rebuild.
+  const auto tap = [&](const lv_image_dsc_t* icon) {
+    lv_obj_update_layout(root);
+    auto* entry = button(root, icon);
+    if (entry == nullptr) {
+      return false;
+    }
+    lv_area_t bounds{};
+    lv_obj_get_coords(entry, &bounds);
+    state.point = {(bounds.x1 + bounds.x2) / 2, (bounds.y1 + bounds.y2) / 2};
+    for (const bool pressed : {true, false}) {
+      state.pressed = pressed;
+      test_tick += 20;
+      lv_indev_read(input);
+    }
+    return true;
   };
   if (!fits_page()) {
     std::fputs("Status exceeds its fixed viewport.\n", stderr);
@@ -472,12 +503,10 @@ bool verify_navigation(presentation::DisplayUi& ui,
       lv_indev_delete(input);
       return false;
     }
-    lv_obj_t* back = button(lv_screen_active(), LV_SYMBOL_LEFT);
-    if (back == nullptr) {
+    if (!tap(kBack) || button(root, kBack) != nullptr) {
       lv_indev_delete(input);
       return false;
     }
-    lv_obj_send_event(back, LV_EVENT_CLICKED, nullptr);
   }
 
   presentation::DisplayDiagnosticsView faults{};
@@ -485,35 +514,35 @@ bool verify_navigation(presentation::DisplayUi& ui,
   ui.show_page(presentation::DisplayPage::devices);
   ui.update_diagnostics(faults);
   auto* healthy_device = button(root, "SHT45");
-  auto* previous = button(root, "Previous");
+  auto* previous = button(root, kPrevious);
   if (healthy_device == nullptr || previous == nullptr ||
       lv_obj_has_state(healthy_device, LV_STATE_DISABLED) ||
       !lv_obj_has_state(previous, LV_STATE_DISABLED) || !click("SHT45") ||
-      !displays(root, "TEMP: 23.4 C") || !fits_page() || !click(LV_SYMBOL_LEFT)) {
+      !displays(root, "TEMP: 23.4 C") || !fits_page() || !click(kBack)) {
     std::fputs("Devices: active device row or disabled Previous failed.\n", stderr);
     lv_indev_delete(input);
     return false;
   }
   if (!click("SGP41") || !displays(root, "VOC INDEX: 93 index") ||
-      !displays(root, "NOx INDEX: 11 index") || !fits_page() || !click(LV_SYMBOL_LEFT)) {
+      !displays(root, "NOx INDEX: 11 index") || !fits_page() || !click(kBack)) {
     std::fputs("Devices: integer gas readings are unreachable.\n", stderr);
     lv_indev_delete(input);
     return false;
   }
   if (!fits_page() || !displays(root, "1 / 3") || !click("SPS30 Unavailable") ||
       !displays(root, "NACK / measurement response") || !fits_page() || !click("Readings") ||
-      !displays(root, "PM1.0: --") || !click("Next") || !displays(root, "NC0.5: --") ||
-      !fits_page() || !click("Next") || !displays(root, "PARTICLE SIZE: --") || !fits_page() ||
-      click("Next") || !click(LV_SYMBOL_LEFT) || !displays(root, "1 / 3") || !click("Next") ||
-      !displays(root, "2 / 3") || !fits_page() || !click("Next") || !click("SPS30") ||
-      !fits_page()) {
+      !displays(root, "PM1.0: --") || !tap(kNext) || !displays(root, "NC0.5: --") || !fits_page() ||
+      !tap(kNext) || !displays(root, "PARTICLE SIZE: --") || !fits_page() || !tap(kNext) ||
+      !displays(root, "3 / 3") || !tap(kPrevious) || !displays(root, "2 / 3") || !tap(kBack) ||
+      !displays(root, "1 / 3") || !tap(kNext) || !displays(root, "2 / 3") || !fits_page() ||
+      !tap(kNext) || !click("SPS30") || !fits_page()) {
     std::fputs("Devices: fixed pages, readings, fault shortcut or Back failed.\n", stderr);
     lv_indev_delete(input);
     return false;
   }
   swipe(input, state, true);
   if (ui.page() != presentation::DisplayPage::devices || !displays(root, "PM1.0: --") ||
-      !click(LV_SYMBOL_LEFT) || !displays(root, "3 / 3") || !fits_page()) {
+      !tap(kBack) || !displays(root, "3 / 3") || !fits_page()) {
     std::fputs("Devices: detail swipe isolation or Back failed.\n", stderr);
     lv_indev_delete(input);
     return false;

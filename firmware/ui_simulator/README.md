@@ -14,8 +14,9 @@ and Devices uses the fixed list and detail pages in `UI-023`/`DEC-202`/`205`.
 - Drag horizontally on a root screen to cycle Status, System, Network and Devices in either direction,
   including the last-to-first boundary. Each recognized swipe replaces the screen contents directly.
   Four dots indicate root position.
-- System opens Time, Services, Resources and About. In Devices, Previous and Next page through the
-  list or readings. Back returns to the originating list page. Entering Devices from the carousel
+- System opens Time, Services, Resources and About. In Devices, the chevrons beside the page number
+  page through the list or readings. The top-left arrow returns to the originating list page.
+  Entering Devices from the carousel
   opens page one. The fault scenario puts the SPS30 fault on the final list page so the first-page
   shortcut can be exercised.
   After 60 seconds without actual input, a read-only surface returns to Status; data updates do not

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "enenra/ui/design_tokens.h"
+#include "enenra/ui/icons.h"
 
 LV_FONT_DECLARE(enenra_wifi_passphrase_font);
 
@@ -13,6 +14,12 @@ namespace enenra::presentation {
 namespace {
 
 namespace tokens = ui::tokens;
+
+constexpr std::int32_t kInset = 10;
+constexpr std::int32_t kControlHeight = 62;
+constexpr std::int32_t kGap = 6;
+constexpr std::int32_t kDetailTop = kInset + kControlHeight + kGap;
+constexpr std::int32_t kTitleLeft = kInset + kControlHeight + 12;
 
 void set_label_text(lv_obj_t* label, const char* text) noexcept {
   if (std::strcmp(lv_label_get_text(label), text) != 0) {
@@ -85,7 +92,7 @@ void plain(lv_obj_t* object, const std::uint32_t background) noexcept {
 [[nodiscard]] lv_obj_t* row(lv_obj_t* parent, lv_obj_t*& caption) noexcept {
   lv_obj_t* result = lv_button_create(parent);
   plain(result, tokens::kRaised);
-  lv_obj_set_size(result, lv_pct(100), 62);
+  lv_obj_set_size(result, lv_pct(100), kControlHeight);
   lv_obj_set_style_radius(result, 10, LV_PART_MAIN);
   caption = label(result, "");
   lv_obj_set_width(caption, lv_pct(83));
@@ -96,19 +103,38 @@ void plain(lv_obj_t* object, const std::uint32_t background) noexcept {
   return result;
 }
 
-[[nodiscard]] lv_obj_t* control(lv_obj_t* parent, const char* text, const std::int32_t width,
-                                lv_event_cb_t event, void* context) noexcept {
+[[nodiscard]] lv_obj_t* control_button(lv_obj_t* parent, const std::int32_t width,
+                                       lv_event_cb_t event, void* context) noexcept {
   auto* button = lv_button_create(parent);
   plain(button, tokens::kRaised);
-  lv_obj_set_size(button, width, 62);
+  lv_obj_set_size(button, width, kControlHeight);
+  lv_obj_set_style_bg_color(button, color(tokens::kCanvasGlow), LV_STATE_PRESSED);
   lv_obj_set_style_radius(button, 10, LV_PART_MAIN);
   lv_obj_set_style_opa(button, LV_OPA_50, LV_STATE_DISABLED);
+  lv_obj_add_event_cb(button, event, LV_EVENT_CLICKED, context);
+  return button;
+}
+
+[[nodiscard]] lv_obj_t* navigation(lv_obj_t* parent, const lv_image_dsc_t& icon,
+                                   const std::int32_t width, lv_event_cb_t event,
+                                   void* context) noexcept {
+  auto* button = control_button(parent, width, event, context);
+  auto* image = lv_image_create(button);
+  lv_image_set_src(image, &icon);
+  lv_obj_set_style_image_recolor(image, color(tokens::kText), LV_PART_MAIN);
+  lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_center(image);
+  return button;
+}
+
+[[nodiscard]] lv_obj_t* control(lv_obj_t* parent, const char* text, const std::int32_t width,
+                                lv_event_cb_t event, void* context) noexcept {
+  auto* button = control_button(parent, width, event, context);
   lv_obj_set_style_border_color(button, color(tokens::kAccent), LV_STATE_CHECKED);
   lv_obj_set_style_border_width(button, 1, LV_STATE_CHECKED);
   auto* caption = label(button, text);
   lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
   lv_obj_center(caption);
-  lv_obj_add_event_cb(button, event, LV_EVENT_CLICKED, context);
   return button;
 }
 
@@ -138,27 +164,20 @@ void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
   view_ = view;
   bootstrap_ = &bootstrap;
   title_ = label(root, "", tokens::kText, &lv_font_montserrat_24);
-  back_ = lv_button_create(root);
-  plain(back_, tokens::kRaised);
-  lv_obj_set_size(back_, 62, 62);
-  lv_obj_set_pos(back_, 2, 2);
-  lv_obj_set_style_radius(back_, 10, LV_PART_MAIN);
-  lv_obj_t* arrow = label(back_, LV_SYMBOL_LEFT);
-  lv_obj_set_style_text_align(arrow, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_center(arrow);
-  lv_obj_add_event_cb(back_, back, LV_EVENT_CLICKED, this);
+  back_ = navigation(root, ui::icons::kNavigationBack32, kControlHeight, back, this);
+  lv_obj_set_pos(back_, kInset, kInset);
   body_ = lv_obj_create(root);
   plain(body_, tokens::kCanvas);
   lv_obj_set_width(body_, 320);
-  lv_obj_set_style_pad_hor(body_, 10, LV_PART_MAIN);
-  lv_obj_set_style_pad_row(body_, 6, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(body_, kInset, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(body_, kGap, LV_PART_MAIN);
   lv_obj_set_flex_flow(body_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_scrollable(body_, false);
   device_state_ = nullptr;
   if (page == DisplayPage::devices) {
     device_state_ = label(root, "", tokens::kMuted, &lv_font_montserrat_14);
-    lv_obj_set_width(device_state_, 224);
-    lv_obj_set_pos(device_state_, 78, 40);
+    lv_obj_set_width(device_state_, 320 - kTitleLeft - kInset);
+    lv_obj_set_pos(device_state_, kTitleLeft, 45);
   }
   build();
 }
@@ -181,10 +200,12 @@ void DisplayDiagnosticsUi::build() noexcept {
   recovery_button_ = nullptr;
   const bool root = detail_ == Detail::none;
   hidden(back_, root);
-  lv_obj_set_pos(body_, 0, root ? 54 : 67);
-  lv_obj_set_height(body_, root ? 410 : 397);
-  lv_obj_align(title_, LV_ALIGN_TOP_LEFT, root ? 10 : 78, root ? 12 : 20);
-  lv_obj_set_width(title_, root ? 300 : 224);
+  const auto top = root ? 54 : kDetailTop;
+  lv_obj_set_pos(body_, 0, top);
+  lv_obj_set_height(body_, 464 - top);
+  const auto left = root ? kInset : kTitleLeft;
+  lv_obj_align(title_, LV_ALIGN_TOP_LEFT, left, root ? 12 : 26);
+  lv_obj_set_width(title_, 320 - left - kInset);
   constexpr std::array<const char*, 4> titles{"Status", "System", "Network", "Devices"};
   set_label_text(title_, titles[static_cast<std::size_t>(page_)]);
   if (page_ == DisplayPage::devices) {
@@ -425,7 +446,7 @@ bool DisplayDiagnosticsUi::take_storage_retry() noexcept {
 void DisplayDiagnosticsUi::build_devices() noexcept {
   const bool listing = detail_ == Detail::none;
   if (!listing) {
-    lv_obj_align(title_, LV_ALIGN_TOP_LEFT, 78, 7);
+    lv_obj_align(title_, LV_ALIGN_TOP_LEFT, kTitleLeft, 14);
   }
   hidden(device_state_, listing);
   if (listing) {
@@ -454,7 +475,7 @@ void DisplayDiagnosticsUi::build_devices() noexcept {
 
   auto* tabs = lv_obj_create(body_);
   plain(tabs, tokens::kCanvas);
-  lv_obj_set_size(tabs, lv_pct(100), 62);
+  lv_obj_set_size(tabs, lv_pct(100), kControlHeight);
   lv_obj_set_scrollable(tabs, false);
   readings_button_ = control(tabs, "Readings", 146, select_device_view, this);
   diagnostics_button_ = control(tabs, "Diagnostics", 146, select_device_view, this);
@@ -483,12 +504,12 @@ void DisplayDiagnosticsUi::build_devices() noexcept {
 void DisplayDiagnosticsUi::build_pager() noexcept {
   pager_ = lv_obj_create(body_);
   plain(pager_, tokens::kCanvas);
-  lv_obj_set_size(pager_, lv_pct(100), 62);
+  lv_obj_set_size(pager_, lv_pct(100), kControlHeight);
   lv_obj_set_scrollable(pager_, false);
   lv_obj_set_ignore_layout(pager_, true);
   lv_obj_align(pager_, LV_ALIGN_BOTTOM_MID, 0, 0);
-  previous_ = control(pager_, "Previous", 112, turn_page, this);
-  next_ = control(pager_, "Next", 112, turn_page, this);
+  previous_ = navigation(pager_, ui::icons::kNavigationPrevious32, 112, turn_page, this);
+  next_ = navigation(pager_, ui::icons::kNavigationNext32, 112, turn_page, this);
   lv_obj_align(next_, LV_ALIGN_RIGHT_MID, 0, 0);
   page_number_ = label(pager_, "");
   lv_obj_set_width(page_number_, 68);

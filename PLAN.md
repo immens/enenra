@@ -4,8 +4,8 @@ Last updated: 2026-12-13
 
 ## Resume here
 
-Phase 7. [Diagnostics cleanup](docs/WORK_HISTORY.md#current-diagnostics-contract) passed locally.
-Resume [physical display acceptance](#final-display-ui-01) with the owner.
+Phase 7. [Navigation icons](docs/WORK_HISTORY.md#panel-navigation-icons) are deployed.
+Resume [panel acceptance](#final-display-ui-01) with the revised controls.
 
 ### FINAL-DISPLAY-UI-01
 
@@ -13,9 +13,10 @@ Continue [TEST-026](docs/SRS.md#15-verification-and-acceptance) on the physical 
 The owner confirmed LCD and touch after an [empty-slot cold start](docs/WORK_HISTORY.md#dec-219-simplification).
 Keep the slot empty and preserve settings and inventory.
 
-1. With the owner, check Status readability and update rhythm at 1.5 m, then swipes, position cue and
-   wrap in both directions.
-2. Check paging, Back, idle return and the remaining [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification).
+1. Check the inset Back arrow and paging chevrons on the physical panel.
+   Reuse the [owner's checks](docs/WORK_HISTORY.md#panel-readability-preflight) for unchanged behavior.
+2. Resolve the [text size gap](docs/WORK_HISTORY.md#panel-readability-preflight) against UI-027,
+   check arm's-length details and the remaining [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification).
 3. Record observations by build in [Work History](docs/WORK_HISTORY.md). Keep unobserved states,
    controlled recovery and night mode open until demonstrated. Close when all PROD-012 journeys pass.
 
@@ -44,7 +45,7 @@ Reuse applicable evidence.
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
 | THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
 | Q-SEC-003 | P0 release blocker. Agree key block and owner provisioning procedure. Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |
-| CONNECTED | Verify resource cards and monitor capture on the next deployment. Exercise six open HTTP connections (NET-008) at supported service concurrency, including recovery. Close [TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
+| CONNECTED | [Resource cards and monitor capture](docs/WORK_HISTORY.md#panel-navigation-icons) passed a short check. Exercise six open HTTP connections (NET-008) at supported service concurrency, including recovery. Close [TEST-005–007, TEST-022](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
 | FINAL-ASSEMBLY-72H-01 | Duration remains open (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Review dependencies when [due or triggered](docs/audits/README.md#dependency-review-checkpoint). |
