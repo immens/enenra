@@ -104,16 +104,16 @@ class EvidenceSummary:
     warning_event_count: int
     error_event_count: int
     recovery_event_count: int
-    internal_heap_minimum_free_bytes: int | None
+    internal_heap_minimum_free_bytes: int
     station_loop_wall_max_us: int | None
     station_loop_late_max_ms: int | None
     weather_worker: RecurringTaskEvidence
     gui_task: RecurringTaskEvidence
     app_elf_sha256: str
-    reset_reason: str | None
-    internal_heap_total_bytes: int | None
-    internal_heap_free_bytes: int | None
-    internal_heap_largest_free_block_bytes: int | None
+    reset_reason: str
+    internal_heap_total_bytes: int
+    internal_heap_free_bytes: int
+    internal_heap_largest_free_block_bytes: int
     mqtt_worker: RecurringTaskEvidence
     station_task: RecurringTaskEvidence
     web_task: RecurringTaskEvidence
@@ -202,22 +202,17 @@ def require_signed_integer(value: Any, context: str) -> int:
     return value
 
 
-def optional_integer(value: Any, context: str) -> int | None:
-    """Return a nullable non-negative JSON integer."""
-    if value is None:
-        return None
-    return require_integer(value, context)
+def available(record: JsonObject, context: str) -> bool:
+    value = record.get("available")
+    if not isinstance(value, bool):
+        raise EvidenceError(f"{context}.available must be a JSON boolean")
+    return value
 
 
 def parse_recurring_task(value: Any, context: str) -> RecurringTaskEvidence:
-    """Parse one optional recurring-task record, including pre-contract evidence."""
-    if value is None:
-        return RecurringTaskEvidence(available=False)
+    """Distinguish an unavailable task from a missing diagnostics record."""
     task = require_object(value, context)
-    available = task.get("available")
-    if not isinstance(available, bool):
-        raise EvidenceError(f"{context}.available must be a JSON boolean")
-    if not available:
+    if not available(task, context):
         return RecurringTaskEvidence(available=False)
     stack = require_object(task.get("task_stack"), f"{context}.task_stack")
     execution = require_object(task.get("task_execution"), f"{context}.task_execution")
@@ -362,7 +357,8 @@ def payload(bundle: JsonObject, name: str) -> JsonObject:
 
 def parse_device(value: Any, index: int) -> DeviceEvidence:
     """Extract one device's durable soak comparison fields."""
-    device = require_object(value, f"station.devices[{index}]")
+    context = f"overview.devices[{index}]"
+    device = require_object(value, context)
     last_acquisition = device.get("last_acquisition_error")
     if last_acquisition is None:
         last_status = "none"
@@ -371,28 +367,18 @@ def parse_device(value: Any, index: int) -> DeviceEvidence:
         last_detail = 0
         last_occurred_ms = None
     else:
-        last = require_object(last_acquisition, f"station.devices[{index}].last_acquisition_error")
+        last = require_object(last_acquisition, f"{context}.last_acquisition_error")
         last_status = require_string(last.get("status"), "last acquisition status")
         last_context = require_string(last.get("context"), "last acquisition context")
-        operation = last.get("io_operation")
-        last_io_operation = (
-            "unavailable"
-            if operation is None
-            else require_string(operation, "last acquisition I/O operation")
-        )
+        last_io_operation = require_string(last.get("io_operation"), "last acquisition io_operation")
         last_detail = require_integer(last.get("detail"), "last acquisition detail")
         last_occurred_ms = require_integer(last.get("occurred_ms"), "last acquisition time")
     return DeviceEvidence(
-        instance=require_string(device.get("instance"), f"station.devices[{index}].instance"),
-        model=require_string(device.get("model"), f"station.devices[{index}].model"),
-        state=require_string(device.get("state"), f"station.devices[{index}].state"),
-        acquisition_errors=require_integer(
-            device.get("acquisition_error_count"),
-            f"station.devices[{index}].acquisition_error_count",
-        ),
-        consecutive_errors=require_integer(
-            device.get("consecutive_errors"), f"station.devices[{index}].consecutive_errors"
-        ),
+        instance=require_string(device.get("instance"), f"{context}.instance"),
+        model=require_string(device.get("model"), f"{context}.model"),
+        state=require_string(device.get("state"), f"{context}.state"),
+        acquisition_errors=require_integer(device.get("acquisition_error_count"), f"{context}.acquisition_error_count"),
+        consecutive_errors=require_integer(device.get("consecutive_errors"), f"{context}.consecutive_errors"),
         last_status=last_status,
         last_context=last_context,
         last_io_operation=last_io_operation,
@@ -401,13 +387,8 @@ def parse_device(value: Any, index: int) -> DeviceEvidence:
     )
 
 
-def stack_only(value: Any, context: str) -> RecurringTaskEvidence:
-    """Read the station and HTTP stack records, including older captures without them."""
-    if value is None:
-        return RecurringTaskEvidence(available=False)
-    stack = require_object(value, context)
-    if stack.get("available", True) is not True:
-        return RecurringTaskEvidence(available=False)
+def stack_only(stack: JsonObject, context: str) -> RecurringTaskEvidence:
+    """Read a stack whose execution evidence is outside this record."""
     return RecurringTaskEvidence(
         available=True,
         total_stack_bytes=require_integer(stack.get("total_bytes"), context),
@@ -422,12 +403,12 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
     platform = payload(bundle, "platform")
     driver_inputs = payload(bundle, "driver_inputs")
     events = payload(bundle, "events")
-    devices_payload = (
-        station if "devices" in station else payload(bundle, "overview")
-    )
+    overview = payload(bundle, "overview")
 
     build = require_object(platform.get("build"), "platform.build")
     build_hash = require_string(build.get("app_elf_sha256"), "platform.build.app_elf_sha256")
+    if not re.fullmatch("[0-9a-f]{64}", build_hash):
+        raise EvidenceError("invalid platform.build.app_elf_sha256")
     build_identity = f"{require_string(build.get('version'), 'platform.build.version')} {build_hash[:12]}"
     compiled_at = (
         f"{require_string(build.get('compiled_date'), 'platform.build.compiled_date')} "
@@ -439,7 +420,7 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
             (
                 parse_device(value, index)
                 for index, value in enumerate(
-                    require_list(devices_payload.get("devices"), "diagnostic devices")
+                    require_list(overview.get("devices"), "overview.devices")
                 )
             ),
             key=lambda device: (device.model, device.instance),
@@ -468,9 +449,14 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
     resources = require_object(platform.get("resources"), "platform.resources")
     heap = require_object(resources.get("internal_heap"), "platform.resources.internal_heap")
     loop = require_object(resources.get("station_loop"), "platform.resources.station_loop")
-    loop_available = loop.get("available") is True
-    hardware = require_object(platform.get("platform", {}), "platform.platform")
-    reset = require_object(hardware.get("reset", {}), "platform.reset")
+    loop_available = available(loop, "station_loop")
+    station_task = RecurringTaskEvidence(available=False)
+    if loop_available:
+        stack = require_object(loop.get("station_task_stack"), "station_task_stack")
+        if available(stack, "station_task_stack"):
+            station_task = stack_only(stack, "station_task_stack")
+    hardware = require_object(platform.get("platform"), "platform.platform")
+    reset = require_object(hardware.get("reset"), "platform.reset")
     weather_worker = parse_recurring_task(
         resources.get("weather_worker"), "platform.resources.weather_worker"
     )
@@ -490,7 +476,7 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
         warning_event_count=warning_events,
         error_event_count=error_events,
         recovery_event_count=recovery_events,
-        internal_heap_minimum_free_bytes=optional_integer(
+        internal_heap_minimum_free_bytes=require_integer(
             heap.get("minimum_free_bytes"), "platform.resources.internal_heap.minimum_free_bytes"
         ),
         station_loop_wall_max_us=(
@@ -506,15 +492,15 @@ def summarize(bundle: JsonObject) -> EvidenceSummary:
         weather_worker=weather_worker,
         gui_task=parse_recurring_task(resources.get("gui_task"), "platform.resources.gui_task"),
         app_elf_sha256=build_hash,
-        reset_reason=require_string(reset["reason"], "reset.reason") if "reason" in reset else None,
-        internal_heap_total_bytes=optional_integer(heap.get("total_bytes"), "internal_heap.total_bytes"),
-        internal_heap_free_bytes=optional_integer(heap.get("free_bytes"), "internal_heap.free_bytes"),
-        internal_heap_largest_free_block_bytes=optional_integer(
+        reset_reason=require_string(reset.get("reason"), "reset.reason"),
+        internal_heap_total_bytes=require_integer(heap.get("total_bytes"), "internal_heap.total_bytes"),
+        internal_heap_free_bytes=require_integer(heap.get("free_bytes"), "internal_heap.free_bytes"),
+        internal_heap_largest_free_block_bytes=require_integer(
             heap.get("largest_free_block_bytes"), "internal_heap.largest_free_block_bytes"
         ),
         mqtt_worker=parse_recurring_task(resources.get("mqtt_worker"), "platform.resources.mqtt_worker"),
-        station_task=stack_only(loop.get("station_task_stack") if loop_available else None, "station_task_stack"),
-        web_task=stack_only(resources.get("web_task_stack"), "web_task_stack"),
+        station_task=station_task,
+        web_task=stack_only(require_object(resources.get("web_task_stack"), "web_task_stack"), "web_task_stack"),
     )
 
 
@@ -593,7 +579,7 @@ def print_summary(summary: EvidenceSummary) -> None:
     )
     print(
         "  resources: "
-        f"internal_heap_min={optional_number(summary.internal_heap_minimum_free_bytes, 'B')} "
+        f"internal_heap_min={summary.internal_heap_minimum_free_bytes}B "
         f"station_pass_max={optional_number(summary.station_loop_wall_max_us, 'us')} "
         f"station_late_max={optional_number(summary.station_loop_late_max_ms, 'ms')}"
     )
@@ -678,9 +664,11 @@ def sample_record(summary: EvidenceSummary, bundle: JsonObject, elapsed_ms: int)
     sample: JsonObject = {
         "record": "sample",
         "elapsed_ms": elapsed_ms,
+        "fetch_us": bundle["fetch_us"],
         "captured_at_utc": summary.captured_at_utc,
         "uptime_ms": summary.uptime_ms,
         "build": summary.build_identity,
+        "app_elf_sha256": summary.app_elf_sha256,
         "reset_reason": summary.reset_reason,
         "station_state": summary.station_state,
         "devices": [device_record(device) for device in summary.devices],
@@ -710,14 +698,9 @@ def sample_record(summary: EvidenceSummary, bundle: JsonObject, elapsed_ms: int)
             "web_task": recurring_task_record(summary.web_task),
         },
     }
-    if re.fullmatch("[0-9a-f]{64}", summary.app_elf_sha256):
-        sample["app_elf_sha256"] = summary.app_elf_sha256
-    overview = bundle["payloads"].get("overview")
-    mqtt = overview.get("mqtt") if isinstance(overview, dict) else None
+    mqtt = bundle["payloads"]["overview"].get("mqtt")
     if isinstance(mqtt, dict) and mqtt.get("enabled") is True:
         sample["mqtt_usable"] = mqtt.get("session_usable")
-    if "fetch_us" in bundle:
-        sample["fetch_us"] = bundle["fetch_us"]
     return sample
 
 

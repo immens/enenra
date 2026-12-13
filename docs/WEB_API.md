@@ -92,9 +92,8 @@ because the owning service contracts, not the Web client, define their operation
 
 ### Diagnostics overview
 
-Under `DEC-219`, replace standalone reads of `/api/diagnostics/assessment`, `/api/diagnostics/mqtt`
-and `/api/diagnostics/light` with the corresponding fields of `GET /api/diagnostics/overview`.
-Check each field for `null` before use.
+Read `GET /api/diagnostics/overview` for current device rows and service diagnostics
+(`DEC-219`). Check each section for `null` before use.
 
 The overview embeds the existing read-only JSON shapes as `assessment`, `devices`, `maintenance`, `network`,
 `mqtt`, `light`, and `time`. `station_copied_ms` and `runtime_copied_ms` identify when the two source
@@ -415,11 +414,10 @@ The top-level members are:
 | Member | Fields and meaning |
 |---|---|
 | `uptime_ms` | Request-time monotonic uptime. |
-| `build` | Project/version, dependency-aware UTC image `compiled_date` (`YYYY-MM-DD`) and `compiled_time` (`HH:MM:SSZ`), exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. The field names remain private-API compatibility labels; the values identify the image and never establish operational wall-clock validity. A true no-op incremental build retains the existing timestamp and image. |
+| `build` | Project/version, dependency-aware UTC image `compiled_date` (`YYYY-MM-DD`) and `compiled_time` (`HH:MM:SSZ`), exact ESP-IDF version, application ELF SHA-256, and selected board-profile name. The timestamp identifies the image and never establishes operational wall-clock validity. A true no-op incremental build retains the existing timestamp and image. |
 | `platform` | Fixed ESP32-S3 target, core count, silicon revision, configured CPU clock, and symbolic plus native numeric reset reason. |
-| `resources.internal_heap`, `resources.psram` | Presence, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages. An absent PSRAM pool reports `not_present`. Core correctness remains independent of PSRAM. |
-| Memory and stack `headroom_status` | Compatibility hint for older clients (`DEC-234`). A lifetime minimum at or above 25% of capacity gives `healthy`, a lower value gives `degraded` and zero capacity gives `not_present`. This field has no role in release acceptance or bundled Web warning colors. |
-| `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes, peak used percentage, and reserve status. ESP-IDF reports this high-water value in bytes. |
+| `resources.internal_heap`, `resources.psram` | `present`, current/total/minimum-free/largest-block bytes, current and lifetime-peak used percentages. An absent PSRAM pool reports `present: false`. Core correctness remains independent of PSRAM. |
+| `resources.web_task_stack` | Configured HTTP-task stack, lifetime minimum free bytes and peak used percentage. ESP-IDF reports this high-water value in bytes. |
 | `resources.web_task_execution` | Request-time HTTP task `affinity_core` (`0`/`1`, or `-1` for unbound), `observed_core`, and effective `priority`. These are scheduler facts, not CPU utilization. |
 | `resources.weather_worker` | `available`; when available, configured stack bytes, lifetime minimum-free bytes, peak-used percentage and `task_execution` (`affinity_core`, last `observed_core`, effective `priority`) for the static Weather transport worker. It is resource/placement evidence, not request state or CPU utilization. |
 | `resources.mqtt_worker` | Same stack/placement contract for the static MQTT owner worker; distinct from the SDK MQTT protocol task. |

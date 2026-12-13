@@ -26,12 +26,13 @@ passed local browser tests and await deployment.
 The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
 The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser.
 
-[External RTC removal](docs/DECISIONS.md#time-after-boot-dec-236) passed local checks and the
-ordinary target build (1,831,536 bytes). The bench is unchanged.
+[External RTC removal](docs/DECISIONS.md#time-after-boot-dec-236) and the
+[diagnostics cleanup](docs/WORK_HISTORY.md#current-diagnostics-contract) passed local checks.
+The ordinary image is 1,831,248 bytes. The bench is unchanged.
 
 ## Next action
 
-Resume [physical display checks](PLAN.md#final-display-ui-01) with the owner.
+Resume [physical display acceptance](PLAN.md#final-display-ui-01) with the owner.
 
 ## Target authorization
 

@@ -146,7 +146,7 @@ class Run:
 
     def sample(self, row: Json) -> None:
         build = row["build"]
-        elf = digest(row["app_elf_sha256"]) if "app_elf_sha256" in row else None
+        elf = digest(row["app_elf_sha256"])
         if not isinstance(build, str) or not build or (self.samples and (build, elf) != (self.build, self.elf)):
             raise ValueError("missing or mixed firmware identity")
         self.build, self.elf = build, elf
@@ -160,15 +160,14 @@ class Run:
             else:
                 self.observed_ms += uptime - self.uptime
         self.uptime = uptime
-        self.reset = row.get("reset_reason")
+        self.reset = row["reset_reason"]
         if isinstance(row.get("mqtt_usable"), bool):
             self.mqtt_samples += 1
             self.mqtt_usable += row["mqtt_usable"]
-        if "elapsed_ms" in row:
-            elapsed = number(row["elapsed_ms"])
-            if self.last_elapsed is not None:
-                self.observe("max sample gap ms", elapsed - self.last_elapsed, peak=True)
-            self.last_elapsed = elapsed
+        elapsed = number(row["elapsed_ms"])
+        if self.last_elapsed is not None:
+            self.observe("max sample gap ms", elapsed - self.last_elapsed, peak=True)
+        self.last_elapsed = elapsed
 
         devices = {d["instance"]: number(d["acquisition_error_count"]) for d in row["devices"]}
         if len(devices) != len(row["devices"]):
@@ -186,20 +185,18 @@ class Run:
 
         resources = row["resources"]
         for endpoint in ("station", "overview", "platform", "driver_inputs", "events"):
-            self.observe(endpoint + " fetch max us", row.get("fetch_us", {}).get(endpoint), peak=True)
-        heap = resources.get("internal_heap_free_bytes")
-        if heap is not None:
-            self.metrics.setdefault("first heap B", number(heap))
-            self.metrics["last heap B"] = number(heap)
-        total = resources.get("internal_heap_total_bytes")
-        self.memory("sampled heap", heap, total)
-        self.observe("SDK heap min B", resources.get("internal_heap_minimum_free_bytes"))
-        self.observe("largest block min B", resources.get("internal_heap_largest_free_block_bytes"))
-        self.observe("loop max us", resources.get("station_loop_wall_max_us"), peak=True)
-        self.observe("late max ms", resources.get("station_loop_late_max_ms"), peak=True)
+            self.observe(endpoint + " fetch max us", row["fetch_us"][endpoint], peak=True)
+        heap = number(resources["internal_heap_free_bytes"])
+        self.metrics.setdefault("first heap B", heap)
+        self.metrics["last heap B"] = heap
+        self.memory("sampled heap", heap, resources["internal_heap_total_bytes"])
+        self.observe("SDK heap min B", resources["internal_heap_minimum_free_bytes"])
+        self.observe("largest block min B", resources["internal_heap_largest_free_block_bytes"])
+        self.observe("loop max us", resources["station_loop_wall_max_us"], peak=True)
+        self.observe("late max ms", resources["station_loop_late_max_ms"], peak=True)
         for task in TASKS:
-            stack = resources.get(task, {})
-            if stack.get("available") is True:
+            stack = resources[task]
+            if stack["available"] is True:
                 self.memory(task, stack["minimum_free_stack_bytes"], stack["total_stack_bytes"])
 
     def consume(self, row: Json) -> None:
@@ -229,10 +226,9 @@ class Run:
             if row["has_final_checkpoint"] is not self.ended:
                 raise ValueError("inconsistent final checkpoint")
             self.skipped = number(row["skipped_intervals"])
-            if "elapsed_ms" in row:
-                self.elapsed = number(row["elapsed_ms"])
-                if self.elapsed < (self.last_elapsed or 0) or (self.ended and self.elapsed < self.duration * 1000):
-                    raise ValueError("inconsistent elapsed time")
+            self.elapsed = number(row["elapsed_ms"])
+            if self.elapsed < (self.last_elapsed or 0) or (self.ended and self.elapsed < self.duration * 1000):
+                raise ValueError("inconsistent elapsed time")
             self.complete = True
         else:
             raise ValueError("unexpected monitor record")

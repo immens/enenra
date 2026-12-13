@@ -284,7 +284,7 @@ export function DiagnosticsView({
       ['Weather task stack', platform.resources.weather_worker],
       ['MQTT owner task stack', platform.resources.mqtt_worker],
       ['Display task stack', platform.resources.gui_task],
-    ] as const).flatMap(([name, worker]) => worker?.available && worker.task_stack
+    ] as const).flatMap(([name, worker]) => worker.available
       ? [{
         name,
         used: worker.task_stack.peak_used_percent,
@@ -529,16 +529,16 @@ export function DiagnosticsView({
             <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
               <p class="text-sm font-medium text-base-content/70">Station loop</p>
               <strong>{platform.resources.station_loop.available
-                ? `${platform.resources.station_loop.cycle_wall_share_percent?.toFixed(2)}% wall share`
+                ? `${platform.resources.station_loop.cycle_wall_share_percent.toFixed(2)}% wall share`
                 : 'Collecting first window'}</strong>
               {platform.resources.station_loop.available && <dl>
-                <div><dt>Window</dt><dd>{((platform.resources.station_loop.window_duration_ms ?? 0) / 1000).toFixed(1)} s</dd></div>
+                <div><dt>Window</dt><dd>{(platform.resources.station_loop.window_duration_ms / 1000).toFixed(1)} s</dd></div>
                 <div><dt>Cycles</dt><dd>{platform.resources.station_loop.cycle_count}</dd></div>
-                <div><dt>Maximum pass</dt><dd>{((platform.resources.station_loop.cycle_wall_max_us ?? 0) / 1000).toFixed(1)} ms</dd></div>
+                <div><dt>Maximum pass</dt><dd>{(platform.resources.station_loop.cycle_wall_max_us / 1000).toFixed(1)} ms</dd></div>
                 <div><dt>Maximum late</dt><dd>{platform.resources.station_loop.scheduler_late_max_ms} ms</dd></div>
-                {platform.resources.station_loop.station_task_stack?.available && <>
-                  <div><dt>Station stack peak</dt><dd>{platform.resources.station_loop.station_task_stack.peak_used_percent?.toFixed(1)}%</dd></div>
-                  <div><dt>Station stack minimum</dt><dd>{bytes(platform.resources.station_loop.station_task_stack.minimum_free_bytes ?? 0)}</dd></div>
+                {platform.resources.station_loop.station_task_stack.available && <>
+                  <div><dt>Station stack peak</dt><dd>{platform.resources.station_loop.station_task_stack.peak_used_percent.toFixed(1)}%</dd></div>
+                  <div><dt>Station stack minimum</dt><dd>{bytes(platform.resources.station_loop.station_task_stack.minimum_free_bytes)}</dd></div>
                 </>}
               </dl>}
               <small class="mt-3 block text-sm leading-snug text-base-content/60">Serialized pass wall time, not CPU utilization.</small>

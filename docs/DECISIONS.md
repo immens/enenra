@@ -1103,9 +1103,9 @@ The [GUI stack observations](WORK_HISTORY.md#runtime-stack-and-heap) showed the 
 used at two configured sizes. The [connected experiment](WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
 showed a timed-out weather read even when the sampled heap cleared the former threshold.
 Evaluate task peaks, allocation needs, fragmentation and recovery against the actual workload.
-Keep fixed capacities, memory placement, timing and overflow checks. Preserve the legacy
-`headroom_status` field for existing clients. The bundled Web UI and acceptance reports use
-measurements without assigning a health verdict from that field.
+Keep fixed capacities, memory placement, timing and overflow checks. Platform diagnostics
+report availability and measurements without a percentage-based health verdict. The firmware
+and bundled client ship together. No independent consumer requires a compatibility field.
 
 ### Keep context size advisory (`DEC-235`)
 

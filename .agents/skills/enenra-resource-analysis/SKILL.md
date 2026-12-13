@@ -18,8 +18,8 @@ configuration, uptime, sampling interval and duration alongside its evidence.
   Moving BSS to external RAM can change usable heap without changing image size proportionally.
   Confirm the runtime effect.
 - For NFR-009 relate stack minima to each task's peak paths. Compare free internal heap and the
-  largest free block with required allocations. The legacy API headroom flag has no acceptance
-  role. Check missing samples, unobserved tasks and the largest gap. The SDK can sum regional
+  largest free block with required allocations. Check missing samples, unobserved tasks and
+  the largest gap. The SDK can sum regional
   lows reached at different times. An interval sample can miss a short TLS allocation. Preserve
   both numbers and the measurement method when they disagree.
 - Check whether a change improved the intended metric while preserving deadlines, sensor recovery

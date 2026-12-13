@@ -1,6 +1,6 @@
 #include "enenra/web/platform_diagnostics_api.h"
 
-#include <string_view>
+#include <cstdint>
 
 #include "enenra/json/json.h"
 
@@ -17,29 +17,9 @@ using JsonWriter = json::Writer;
   return writer.float_value(static_cast<float>(hundredths) / 100.0F);
 }
 
-struct HeadroomEvidence {
-  std::uint32_t total{};
-  std::uint32_t minimum_free{};
-};
-
-[[nodiscard]] constexpr std::string_view headroom_status(
-    const HeadroomEvidence& evidence) noexcept {
-  if (evidence.total == 0U) {
-    return "not_present";
-  }
-  const std::uint32_t reserve_threshold =
-      (evidence.total / 4U) + (evidence.total % 4U == 0U ? 0U : 1U);
-  return evidence.minimum_free >= reserve_threshold ? "healthy" : "degraded";
-}
-
 [[nodiscard]] bool memory_pool(JsonWriter& writer,
                                const core::MemoryPoolSnapshot& memory) noexcept {
   return writer.append("{\"present\":") && boolean(writer, memory.total_bytes > 0U) &&
-         writer.append(",\"headroom_status\":") &&
-         writer.quoted(headroom_status({
-             .total = memory.total_bytes,
-             .minimum_free = memory.minimum_free_bytes,
-         })) &&
          writer.append(",\"total_bytes\":") && writer.unsigned_value(memory.total_bytes) &&
          writer.append(",\"free_bytes\":") && writer.unsigned_value(memory.free_bytes) &&
          writer.append(",\"minimum_free_bytes\":") &&
@@ -52,17 +32,12 @@ struct HeadroomEvidence {
          percentage(writer, memory.peak_used_percent_hundredths) && writer.append("}");
 }
 
-[[nodiscard]] bool task_stack(JsonWriter& writer, const core::TaskStackSnapshot& stack) noexcept {
-  return writer.append("{\"headroom_status\":") &&
-         writer.quoted(headroom_status({
-             .total = stack.total_bytes,
-             .minimum_free = stack.minimum_free_bytes,
-         })) &&
-         writer.append(",\"total_bytes\":") && writer.unsigned_value(stack.total_bytes) &&
+[[nodiscard]] bool stack_fields(JsonWriter& writer, const core::TaskStackSnapshot& stack) noexcept {
+  return writer.append("\"total_bytes\":") && writer.unsigned_value(stack.total_bytes) &&
          writer.append(",\"minimum_free_bytes\":") &&
          writer.unsigned_value(stack.minimum_free_bytes) &&
          writer.append(",\"peak_used_percent\":") &&
-         percentage(writer, stack.peak_used_percent_hundredths) && writer.append("}");
+         percentage(writer, stack.peak_used_percent_hundredths);
 }
 
 [[nodiscard]] bool task_execution(JsonWriter& writer,
@@ -79,8 +54,8 @@ struct HeadroomEvidence {
   if (!task.available) {
     return encoded && writer.append("}");
   }
-  return encoded && writer.append(",\"task_stack\":") && task_stack(writer, task.task_stack) &&
-         writer.append(",\"task_execution\":") && task_execution(writer, task.task_execution) &&
+  return encoded && writer.append(",\"task_stack\":{") && stack_fields(writer, task.task_stack) &&
+         writer.append("},\"task_execution\":") && task_execution(writer, task.task_execution) &&
          writer.append("}");
 }
 
@@ -106,17 +81,7 @@ struct HeadroomEvidence {
   if (!loop.station_task_stack_available) {
     return encoded && writer.append("}}");
   }
-  return encoded && writer.append(",\"headroom_status\":") &&
-         writer.quoted(headroom_status({
-             .total = loop.station_task_stack.total_bytes,
-             .minimum_free = loop.station_task_stack.minimum_free_bytes,
-         })) &&
-         writer.append(",\"total_bytes\":") &&
-         writer.unsigned_value(loop.station_task_stack.total_bytes) &&
-         writer.append(",\"minimum_free_bytes\":") &&
-         writer.unsigned_value(loop.station_task_stack.minimum_free_bytes) &&
-         writer.append(",\"peak_used_percent\":") &&
-         percentage(writer, loop.station_task_stack.peak_used_percent_hundredths) &&
+  return encoded && writer.append(",") && stack_fields(writer, loop.station_task_stack) &&
          writer.append("}}");
 }
 
@@ -146,9 +111,9 @@ WebStatusApiStatus stream_platform_diagnostics_json(
       writer.unsigned_value(snapshot.reset_code) &&
       writer.append("}},\"resources\":{\"internal_heap\":") &&
       memory_pool(writer, snapshot.resources.internal_heap) && writer.append(",\"psram\":") &&
-      memory_pool(writer, snapshot.resources.psram) && writer.append(",\"web_task_stack\":") &&
-      task_stack(writer, snapshot.resources.current_task_stack) &&
-      writer.append(",\"web_task_execution\":") &&
+      memory_pool(writer, snapshot.resources.psram) && writer.append(",\"web_task_stack\":{") &&
+      stack_fields(writer, snapshot.resources.current_task_stack) &&
+      writer.append("},\"web_task_execution\":") &&
       task_execution(writer, snapshot.resources.current_task_execution) &&
       writer.append(",\"station_loop\":") && station_loop(writer, snapshot.station_loop) &&
       writer.append(",\"weather_worker\":") && recurring_task(writer, snapshot.weather_worker) &&

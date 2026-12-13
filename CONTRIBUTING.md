@@ -284,7 +284,7 @@ monitor separately from the serial console:
 The checked-in ignore rules protect the recommended `.evidence/` location and root-level `enenra-*.json[l]`
 files from accidental staging. The standalone script does not require Git or restrict the caller-selected output
 location. The monitor uses host monotonic scheduling. It writes one compact sample per interval and complete
-station/platform/driver-input/significant-event checkpoints only at the start, end, and sensor error or
+station/overview/platform/driver-input/significant-event checkpoints only at the start, end, and sensor error or
 lifecycle changes. It never stores the target URL. Each JSON line is independently complete, so an
 interrupted file remains usable through its last complete line; mention the interruption in the issue.
 After at least one successful sample, one timeout, truncated response body, or peer disconnect is recorded as a
@@ -292,7 +292,9 @@ bounded `sample_failed` line and monitoring continues at the next interval; star
 baseline can be obtained. A transport failure therefore remains visible without discarding later recovery evidence.
 The command prints only start, change/failure, and final summaries instead of every successful poll.
 Compact samples retain available station, HTTP, MQTT, weather and GUI stack evidence, internal heap,
-loop timing, reset reason, enabled MQTT session usability and full ELF identity when available.
+loop timing, reset reason, full ELF identity and reported MQTT session usability when enabled.
+Device rows come from the diagnostics overview. Missing rows make the sample incomplete.
+An explicit unavailable task or pending station window is a valid observation.
 The host times each existing diagnostic read including decoding. No extra requests are issued.
 The interval is also the incident-resolution bound: a counter delta still reveals multiple errors between
 samples, but the station contract retains only their latest detailed cause. Select a shorter interval when
@@ -322,7 +324,9 @@ python3 tools/analyze-evidence.py report .evidence/before.json .evidence/after.j
 The offline report accepts one file or a before/after pair. Use the monitor described above to
 collect JSONL on an authorized target. Record the workload, board and deliberate interruptions
 alongside the files. To combine both measurements, supply one monitor log per build in the same
-order. Pairing requires matching full ELF hashes. Older logs can be analyzed independently.
+order. Pairing requires matching full ELF hashes. Use the current capture format for both
+standalone and paired analysis. Each sample needs the full ELF hash, monotonic elapsed time
+and fetch durations for all five endpoints.
 
 ```sh
 python3 tools/analyze-evidence.py report .evidence/run.jsonl

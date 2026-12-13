@@ -261,12 +261,8 @@ export interface SystemHealthResponse {
   };
 }
 
-/** Legacy wire hint for older clients. Resource sizing depends on the workload. */
-export type DiagnosticHeadroomStatus = 'healthy' | 'degraded' | 'not_present';
-
 export interface MemoryPoolDiagnostics {
   present: boolean;
-  headroom_status: DiagnosticHeadroomStatus;
   total_bytes: number;
   free_bytes: number;
   minimum_free_bytes: number;
@@ -274,6 +270,25 @@ export interface MemoryPoolDiagnostics {
   used_percent: number;
   peak_used_percent: number;
 }
+
+interface TaskStackDiagnostics {
+  total_bytes: number;
+  minimum_free_bytes: number;
+  peak_used_percent: number;
+}
+
+type DiagnosticReading<T> = { available: false } | ({ available: true } & T);
+
+interface TaskExecution {
+  affinity_core: number;
+  observed_core: number;
+  priority: number;
+}
+
+type WorkerDiagnostics = DiagnosticReading<{
+  task_stack: TaskStackDiagnostics;
+  task_execution: TaskExecution;
+}>;
 
 export interface PlatformDiagnosticsResponse {
   uptime_ms: number;
@@ -296,44 +311,21 @@ export interface PlatformDiagnosticsResponse {
   resources: {
     internal_heap: MemoryPoolDiagnostics;
     psram: MemoryPoolDiagnostics;
-    web_task_stack: {
-      headroom_status: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
-      total_bytes: number;
-      minimum_free_bytes: number;
-      peak_used_percent: number;
-    };
-    station_loop: {
-      available: boolean;
-      window_duration_ms?: number;
-      cycle_count?: number;
-      cycle_wall_total_us?: number;
-      cycle_wall_max_us?: number;
-      cycle_wall_share_percent?: number;
-      scheduler_late_max_ms?: number;
-      station_task_stack?: {
-        available: boolean;
-        headroom_status?: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
-        total_bytes?: number;
-        minimum_free_bytes?: number;
-        peak_used_percent?: number;
-      };
-    };
-    mqtt_worker: PlatformDiagnosticsResponse['resources']['weather_worker'];
-    gui_task: PlatformDiagnosticsResponse['resources']['weather_worker'];
-    weather_worker: {
-      available: boolean;
-      task_stack?: {
-        headroom_status: Exclude<DiagnosticHeadroomStatus, 'not_present'>;
-        total_bytes: number;
-        minimum_free_bytes: number;
-        peak_used_percent: number;
-      };
-      task_execution?: {
-        affinity_core: number;
-        observed_core: number;
-        priority: number;
-      };
-    };
+    web_task_stack: TaskStackDiagnostics;
+    web_task_execution: TaskExecution;
+    station_loop: DiagnosticReading<{
+      window_duration_ms: number;
+      cycle_count: number;
+      cycle_wall_total_us: number;
+      cycle_wall_max_us: number;
+      cycle_wall_share_percent: number;
+      scheduler_late_max_ms: number;
+      task_execution: TaskExecution;
+      station_task_stack: DiagnosticReading<TaskStackDiagnostics>;
+    }>;
+    mqtt_worker: WorkerDiagnostics;
+    gui_task: WorkerDiagnostics;
+    weather_worker: WorkerDiagnostics;
   };
   features: {
     sensor_driver_capacity: number;

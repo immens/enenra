@@ -10,6 +10,7 @@
 
 #include "enenra/auth/owner_auth.h"
 #include "enenra/core/attention_profile.h"
+#include "enenra/json/json.h"
 #include "enenra/location/location_configuration.h"
 #include "enenra/mqtt/mqtt_configuration.h"
 #include "enenra/network/network_configuration.h"
@@ -984,9 +985,16 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
   CHECK(capture.body.find("\"compiled_date\":\"2026-08-30\"") != std::string::npos);
   CHECK(capture.body.find("\"compiled_time\":\"00:42:17Z\"") != std::string::npos);
   CHECK(capture.body.find("\"reset\":{\"reason\":\"brownout\",\"code\":9}") != std::string::npos);
-  CHECK(capture.body.find("\"headroom_status\":\"healthy\"") != std::string::npos);
+  CHECK(capture.body.find("\"internal_heap\":{\"present\":true,\"total_bytes\":400000") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"largest_free_block_bytes\":100000") != std::string::npos);
   CHECK(capture.body.find("\"used_percent\":25") != std::string::npos);
-  CHECK(capture.body.find("\"psram\":{\"present\":false") != std::string::npos);
+  CHECK(capture.body.find("\"psram\":{\"present\":false,\"total_bytes\":0") != std::string::npos);
+  CHECK(capture.body.find(R"("web_task_stack":{"total_bytes":6144,"minimum_free_bytes":2048,)") !=
+        std::string::npos);
+  enenra::json::Reader reader{mutable_bytes(capture.body)};
+  CHECK(reader.skip_value());
+  CHECK(reader.complete());
   CHECK(capture.body.find("\"station_loop\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find(
             "\"web_task_execution\":{\"affinity_core\":0,\"observed_core\":0,\"priority\":5}") !=
@@ -995,8 +1003,11 @@ TEST_CASE("platform diagnostics JSON is complete, bounded, and secret-free") {
             "\"task_execution\":{\"affinity_core\":1,\"observed_core\":1,\"priority\":6}") !=
         std::string::npos);
   CHECK(capture.body.find("\"cycle_wall_share_percent\":6.67") != std::string::npos);
-  CHECK(capture.body.find("\"station_task_stack\":{\"available\":true") != std::string::npos);
-  CHECK(capture.body.find("\"minimum_free_bytes\":4096") != std::string::npos);
+  CHECK(capture.body.find("\"station_task_stack\":{\"available\":true,\"total_bytes\":8192,"
+                          "\"minimum_free_bytes\":4096,\"peak_used_percent\":50}") !=
+        std::string::npos);
+  CHECK(capture.body.find("\"task_stack\":{\"total_bytes\":6144,\"minimum_free_bytes\":3072,"
+                          "\"peak_used_percent\":50}") != std::string::npos);
   CHECK(capture.body.find("\"weather_worker\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find("\"gui_task\":{\"available\":true") != std::string::npos);
   CHECK(capture.body.find(

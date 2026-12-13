@@ -4,6 +4,18 @@
 
 ## 2026-12-13
 
+### Current diagnostics contract
+
+`CLEANUP-01` removed the heap and stack verdict (DIAG-015/020, DEC-234), obsolete Web
+fallbacks and a redundant inventory text alias. Stored inventory is unchanged. Capture and
+analysis now use the [current monitor format](../CONTRIBUTING.md#build-and-monitor-comparisons).
+
+All 14 full checks passed. The ordinary image is 1,831,248 bytes (−288), leaving 2,363,056
+bytes per OTA slot. A local fixture served host-encoded platform JSON. The browser showed
+distinct stack readings and absent PSRAM before and after reload. The monitor recorded all
+three synthetic samples. After requiring endpoint timings, all 48 tool tests, portability
+and replay of the same log passed. No target interaction.
+
 ### Review of hard limits
 
 `LIMITS-01` keeps the history memory budgets (HIST-005) while allowing a smaller layout.

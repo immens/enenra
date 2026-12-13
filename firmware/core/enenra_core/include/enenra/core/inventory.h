@@ -25,11 +25,7 @@ inline constexpr std::size_t kInventoryBlobCapacity =
     kInventoryChecksumEncodedSize;
 inline constexpr std::size_t kNoInventoryIndex = static_cast<std::size_t>(-1);
 
-/// Compatibility name for persistent identity text; storage is owned by the common bounded value.
-template <std::size_t Capacity>
-using InventoryText = BoundedText<Capacity>;
-
-using InventoryIdentityText = InventoryText<kInventoryIdentityTextCapacity>;
+using InventoryIdentityText = BoundedText<kInventoryIdentityTextCapacity>;
 
 /// One self-contained accepted physical-device identity and its declared source capabilities.
 struct InventoryDevice {

@@ -35,18 +35,11 @@ class WebUiStackTest(unittest.TestCase):
             },
         )
 
-    def test_legacy_widget_classes_are_not_kept_as_a_parallel_style_system(self):
-        source = "\n".join(path.read_text(encoding="utf-8") for path in sorted((WEB / "src").glob("*.tsx")))
-        legacy = {
-            "authority-prompt", "checkbox-field", "configuration-result", "diagnostic-panel",
-            "diagnostic-state", "evaluator-settings", "event-heading", "expert-toggle",
-            "inventory-match", "maintenance-record", "network-settings", "owner-password",
-            "password-result", "primary-nav", "resource-card", "settings-empty", "settings-error",
-            "system-alert", "weather-freshness", "weather-panel",
-        }
-        for name in sorted(legacy):
-            with self.subTest(name=name):
-                self.assertNotRegex(source, rf'class=(?:"[^"\n]*|\{{[^\n]*)\b{re.escape(name)}\b')
+    def test_project_css_does_not_alias_daisy_components(self):
+        for path in (WEB / "src").rglob("*.css"):
+            css = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+            with self.subTest(path=path.name):
+                self.assertNotRegex(css, r"@apply\b[^;{}]*(?:\s|:)d-[a-z]")
 
     def test_static_daisy_button_modifiers_include_the_base_component(self):
         for path in sorted((WEB / "src").glob("*.tsx")):

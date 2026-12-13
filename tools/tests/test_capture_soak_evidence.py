@@ -38,10 +38,11 @@ def fixture_bundle(errors: int = 0, occurred_ms: int | None = None) -> dict[str,
         }
     return {
         "kind": SOAK.BUNDLE_KIND,
+        "fetch_us": dict.fromkeys(SOAK.ENDPOINTS, 10),
         "captured_at_utc": "2026-08-30T12:00:00+00:00",
         "payloads": {
-            "station": {
-                "state": "ready",
+            "station": {"state": "ready", "faults": [], "metrics": []},
+            "overview": {
                 "devices": [
                     {
                         "instance": "0x000001234567",
@@ -64,7 +65,6 @@ def fixture_bundle(errors: int = 0, occurred_ms: int | None = None) -> dict[str,
                         "last_acquisition_error": last_acquisition_error,
                     }
                 ],
-                "metrics": [],
             },
             "platform": {
                 "uptime_ms": 3_600_000,
@@ -74,20 +74,27 @@ def fixture_bundle(errors: int = 0, occurred_ms: int | None = None) -> dict[str,
                     "compiled_date": "2026-08-30",
                     "compiled_time": "12:00:00Z",
                     "idf_version": "v6.0.2",
-                    "app_elf_sha256": "0123456789abcdef",
+                    "app_elf_sha256": "ab" * 32,
                     "board_profile": "test-board",
                 },
+                "platform": {"reset": {"reason": "power_on"}},
                 "resources": {
-                    "internal_heap": {"minimum_free_bytes": 150_000},
+                    "internal_heap": {
+                        "total_bytes": 300_000, "free_bytes": 160_000,
+                        "minimum_free_bytes": 150_000, "largest_free_block_bytes": 90_000,
+                    },
+                    "web_task_stack": {"total_bytes": 6144, "minimum_free_bytes": 2048},
+                    "mqtt_worker": {"available": False},
+                    "gui_task": {"available": False},
                     "station_loop": {
                         "available": True,
                         "cycle_wall_max_us": 42_000,
                         "scheduler_late_max_ms": 7,
+                        "station_task_stack": {"available": False},
                     },
                     "weather_worker": {
                         "available": True,
                         "task_stack": {
-                            "headroom_status": "healthy",
                             "total_bytes": 6_144,
                             "minimum_free_bytes": 3_072,
                             "peak_used_percent": 50.0,
@@ -143,8 +150,6 @@ class SoakEvidenceTest(unittest.TestCase):
     def test_capture_does_not_retain_target_url(self) -> None:
         payloads = fixture_bundle()["payloads"]
         assert isinstance(payloads, dict)
-        payloads["overview"] = {"devices": payloads["station"].pop("devices")}
-        payloads["station"]["faults"] = []
 
         def fetcher(url: str, timeout_seconds: float) -> dict[str, object]:
             self.assertEqual(timeout_seconds, 5.0)
@@ -197,36 +202,44 @@ class SoakEvidenceTest(unittest.TestCase):
         self.assertEqual(summary.weather_worker.observed_core, 0)
         self.assertEqual(SOAK.stack_reserve_percent(summary.weather_worker), 50.0)
 
-    def test_summary_accepts_evidence_from_before_weather_worker_diagnostics(self) -> None:
+    def test_summary_distinguishes_unavailable_workers_from_missing_records(self) -> None:
         bundle = fixture_bundle()
         platform = bundle["payloads"]["platform"]
         assert isinstance(platform, dict)
         resources = platform["resources"]
         assert isinstance(resources, dict)
-        del resources["weather_worker"]
-
+        resources["weather_worker"] = {"available": False}
+        resources["station_loop"] = {"available": False}
         summary = SOAK.summarize(bundle)
-
+        self.assertFalse(summary.station_task.available)
         self.assertFalse(summary.weather_worker.available)
         self.assertIsNone(SOAK.stack_reserve_percent(summary.weather_worker))
+        del resources["weather_worker"]
+        with self.assertRaisesRegex(SOAK.EvidenceError, "weather_worker"):
+            SOAK.summarize(bundle)
 
-    def test_summary_marks_pre_operation_contract_as_unavailable(self) -> None:
+    def test_error_evidence_requires_the_io_operation(self) -> None:
         bundle = fixture_bundle(errors=6, occurred_ms=3_500_000)
-        station = bundle["payloads"]["station"]
-        assert isinstance(station, dict)
-        devices = station["devices"]
+        overview = bundle["payloads"]["overview"]
+        assert isinstance(overview, dict)
+        devices = overview["devices"]
         assert isinstance(devices, list)
         last_error = devices[0]["last_acquisition_error"]
         assert isinstance(last_error, dict)
         del last_error["io_operation"]
 
-        summary = SOAK.summarize(bundle)
-
-        self.assertEqual(summary.devices[0].last_io_operation, "unavailable")
+        with self.assertRaisesRegex(SOAK.EvidenceError, "io_operation"):
+            SOAK.summarize(bundle)
 
     def test_malformed_bundle_is_rejected(self) -> None:
         with self.assertRaisesRegex(SOAK.EvidenceError, "bundle.payloads"):
             SOAK.summarize({"kind": SOAK.BUNDLE_KIND, "captured_at_utc": "now"})
+
+    def test_unavailable_device_rows_are_a_failed_sample(self) -> None:
+        bundle = fixture_bundle()
+        bundle["payloads"]["overview"]["devices"] = None
+        with self.assertRaisesRegex(SOAK.EvidenceError, "overview.devices"):
+            SOAK.summarize(bundle)
 
     def test_comparison_labels_independent_boot_lifetime_rates(self) -> None:
         before = SOAK.summarize(fixture_bundle(errors=6, occurred_ms=3_500_000))

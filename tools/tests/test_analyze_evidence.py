@@ -15,7 +15,7 @@ fixtures = runpy.run_path(str(TOOLS / "tests/test_capture_soak_evidence.py"))
 ELF = "ab" * 32
 
 
-def monitor(path, *, legacy=False):
+def monitor(path):
     """Include a transient device error and distinct sampled and lifetime minima."""
     clock = fixtures["FakeClock"]()
 
@@ -25,20 +25,18 @@ def monitor(path, *, legacy=False):
         payloads = bundle["payloads"]
         platform = payloads["platform"]
         platform["uptime_ms"] += index * 1000
-        if not legacy:
-            platform["build"]["app_elf_sha256"] = ELF
-            platform["platform"] = {"reset": {"reason": "power_on"}}
-            resources = platform["resources"]
-            resources["internal_heap"] = {"total_bytes": 1001, "free_bytes": 250 if index == 1 else 251,
-                                          "minimum_free_bytes": 180, "largest_free_block_bytes": 160 - index}
-            stack = {"total_bytes": 1024, "minimum_free_bytes": 256}
-            resources["station_loop"]["station_task_stack"] = dict(stack, available=True)
-            resources["web_task_stack"] = stack
-            resources["mqtt_worker"] = resources["gui_task"] = resources["weather_worker"]
-            payloads["overview"] = {"mqtt": {"enabled": True, "session_usable": index != 1}}
-            bundle["fetch_us"] = {"platform": 20 + index}
+        platform["build"]["app_elf_sha256"] = ELF
+        resources = platform["resources"]
+        resources["internal_heap"] = {"total_bytes": 1001, "free_bytes": 250 if index == 1 else 251,
+                                      "minimum_free_bytes": 180, "largest_free_block_bytes": 160 - index}
+        stack = {"total_bytes": 1024, "minimum_free_bytes": 256}
+        resources["station_loop"]["station_task_stack"] = dict(stack, available=True)
+        resources["web_task_stack"] = stack
+        resources["mqtt_worker"] = resources["gui_task"] = resources["weather_worker"]
+        payloads["overview"]["mqtt"] = {"enabled": True, "session_usable": index != 1}
+        bundle["fetch_us"]["platform"] = 20 + index
         if index == 1:
-            payloads["station"]["devices"][0]["state"] = "degraded"
+            payloads["overview"]["devices"][0]["state"] = "degraded"
         return bundle
 
     with redirect_stdout(io.StringIO()):
@@ -83,16 +81,10 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "free exceeds total"):
             self.read()
 
-    def test_legacy_unavailable_without_false_violation(self):
-        old = self.path.with_suffix(".ndjson")
-        self.records = monitor(old, legacy=True)
-        for row in self.records:
-            row.pop("elapsed_ms", None)
+    def test_unavailable_task_does_not_invent_stack_measurements(self):
+        for sample in self.samples:
+            sample["resources"]["gui_task"] = {"available": False}
         run = self.read()
-        self.assertIsNone(run.elf)
-        self.assertIsNone(run.elapsed)
-        self.assertNotIn("largest block min B", run.metrics)
-        self.assertNotIn("sampled heap total B", run.metrics)
         self.assertNotIn("gui_task min B", run.metrics)
         self.assertEqual(run.metrics["weather_worker min B"], 3072)
 
@@ -129,6 +121,15 @@ class EvidenceTest(unittest.TestCase):
         self.samples[-1]["app_elf_sha256"] = ELF[:12] + "0" * 52
         with self.assertRaisesRegex(ValueError, "mixed firmware"):
             self.read()
+
+    def test_sample_requires_build_identity_and_timing(self):
+        sample = self.samples[0]
+        for field in ("app_elf_sha256", "elapsed_ms", "fetch_us"):
+            with self.subTest(field=field):
+                value = sample.pop(field)
+                with self.assertRaisesRegex(ValueError, field):
+                    self.read()
+                sample[field] = value
 
     def test_ota_capacity_matches_both_maintained_slots(self):
         with (TOOLS.parent / "firmware/partitions.csv").open(newline="") as stream:
