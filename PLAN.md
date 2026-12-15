@@ -1,10 +1,10 @@
 # Delivery plan
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## Resume here
 
-Phase 7. Prioritize unfinished Web and touchscreen workflows (`UI-REVIEW`).
+Phase 7. The [artwork](brand/README.md) is final. Resume [`UI-REVIEW`](#current-work-queue).
 [Publication](#publication) is on hold.
 
 ### PUBLICATION

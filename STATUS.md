@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## Latest target evidence
 
@@ -43,7 +43,9 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
-Review unfinished [Web and touchscreen workflows](PLAN.md#resume-here).
+All 14 [artwork SVGs](brand/README.md) match the approved logo, favicon and cover
+exports. Web assets are unchanged.
+Resume [Web and touchscreen review](PLAN.md#resume-here).
 The [physical brightness checks](PLAN.md#display-settings) remain open.
 Nighttime RGB acceptance awaits the diffuser.
 The [physical check of details and touch controls](PLAN.md#final-display-ui-01) at 50 cm is pending.

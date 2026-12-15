@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="389" height="80" viewBox="0 0 389 80">
+  <title>Enenra</title>
+  <g fill="#17282e" fill-rule="evenodd">
+    <g transform="translate(8 8)">
+      <path transform="translate(0 0)" d="M16 40 C20 51 36 53 48 42 L57 52 C37 73 0 62 0 31 C0 13 13 0 31 0 C47 0 60 12 60 32Z M15 29 L44 23 C39 8 16 11 15 29Z"/>
+      <path transform="translate(69 0)" d="M0 62 V2 H15 V10 C27 -7 55 -2 55 25 V62 H39 V28 C39 9 16 11 16 30 V62Z"/>
+      <path transform="translate(133 0)" d="M16 40 C20 51 36 53 48 42 L57 52 C37 73 0 62 0 31 C0 13 13 0 31 0 C47 0 60 12 60 32Z M15 29 L44 23 C39 8 16 11 15 29Z"/>
+      <path transform="translate(202 0)" d="M0 62 V2 H15 V10 C27 -7 55 -2 55 25 V62 H39 V28 C39 9 16 11 16 30 V62Z"/>
+      <path transform="translate(269 0)" d="M0 62 V2 H15 V13 C19 5 26 0 37 1 V17 C23 16 16 23 16 37 V62Z"/>
+      <path transform="translate(311 0)" d="M47 54 C32 73 0 62 0 32 C0 2 32 -11 47 9 V2 H62 V62 H47Z M16 32 C16 55 47 55 47 32 C47 9 16 9 16 32Z"/>
+    </g>
+  </g>
+</svg>
