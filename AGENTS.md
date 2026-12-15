@@ -31,6 +31,15 @@ If a question could change hardware, interfaces, stored data, security or accept
 `Q-*` and surface any unanswered part before implementation. Incorporate accepted product answers into
 the SRS, decisions and open-question record.
 
+### Challenge the direction
+
+Speak up without waiting for a review request when a choice risks taking the project off course.
+Apply the same scrutiny to your own earlier recommendations. Flag speculative complexity,
+solutions to unverified problems, disproportionate cost, and rules that distract from the
+station's goals. Point out simpler or technically stronger alternatives. Separate evidence
+from assumptions, explain the consequence and recommend a concrete next step. Check what
+actually blocks progress before suggesting a change in priorities.
+
 ### Reconsider project constraints
 
 Follow applicable rules without routine commentary. Use judgment even with these instructions.

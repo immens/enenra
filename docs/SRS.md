@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.172 |
+| Version | 0.173 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -49,7 +49,7 @@ The remaining proposals in `ROADMAP.md` are deferred.
 ### 2.2 Users and operating context
 
 The reference station is a personal/DIY project owned and maintained by technically capable home users and
-enthusiasts and intended for eventual open-source publication. Ordinary local viewing may include other
+enthusiasts. Ordinary local viewing may include other
 room occupants who are not expected to understand the sensor hardware or firmware architecture. The same
 person may act as both viewer and maintainer. Commercialization, serial production, certification, and
 regulatory or medical claims are not planned. It is not a safety instrument, certified reference
@@ -1188,6 +1188,7 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.173 records the project license and warranty terms (PROD-010, [DEC-238](DECISIONS.md#project-license-and-warranty-dec-238)).
 Revision 0.172 defines one brightness scale for LCD and RGB with separate physical mappings (UI-024/031, [DEC-237](DECISIONS.md#brightness-modes-dec-237))
 and sets a 50 cm viewing limit for details and touch interaction (UI-027, TEST-026).
 Revision 0.171 drops the external RTC and defines UTC after boot (HW-017/041, TIME-002/004, [DEC-236](DECISIONS.md#time-after-boot-dec-236)).

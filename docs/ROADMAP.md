@@ -155,6 +155,37 @@ shall not be repurposed as measurement history (`DEC-090`, `DEC-117`).
   account for signed artifact/rollback overhead inside each 4 MiB slot and decide whether any explicitly
   accepted future data area should consume part of the currently unallocated flash reserve.
 
+### OTA release proposal
+
+Working proposal for Q-OTA-001..006. Before distributing firmware images, review the source
+and notice requirements for the linked libraries under [DEC-238](DECISIONS.md#project-license-and-warranty-dec-238).
+The current [partition table](../firmware/partitions.csv) reserves two 4 MiB application slots
+and `otadata`. The current firmware has no OTA client. The development version in
+[CMake](../firmware/CMakeLists.txt) cannot identify an individual build.
+
+- **Identify the build.** Build from a clean release commit. Bind the release version, full commit
+  ID, target, board profile, partition layout, compatible settings schemas, image length and SHA-256
+  to the signed release manifest. Check the digest of the final downloadable image, including its
+  signature. Distinguish it from the ELF digest in diagnostics. Include the channel and signing
+  key ID. Define key rotation and downgrade policy before shipping the first verifier.
+- **Keep the sources reachable.** Put a permanent source link beside the image in the release,
+  manifest and update UI. Use the commit archive when it contains all project inputs. Supply any
+  missing inputs alongside it, including configuration changes, scripts, required dependency
+  sources, licenses and notices. Preserve access for older versions. Verify a fresh unpacked
+  build and document installation over USB. The UTC build stamp changes on a rebuild. Compare
+  the download with the signed release digest. Keep signing keys and device data private.
+- **Preserve recovery.** Verify compatibility and authenticity before switching slots. Use
+  [ESP-IDF rollback](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/ota.html#app-rollback)
+  and confirm a trial boot only after bounded local checks of settings, acquisition and the
+  main loop. An unavailable cloud service or missing optional sensor should not force rollback.
+  Keep the previous settings readable until confirmation. Reject incompatible upgrades without
+  a tested migration path. The manual reset for [schema 12](WORK_HISTORY.md#independent-rgb-timing)
+  illustrates why booting the previous application alone can be insufficient.
+- **Exercise failure paths.** Test truncated, altered and wrong-board images, interrupted writes,
+  power loss during migration, an unconfirmed boot, return to the previous settings, key rotation
+  and installation of an owner-built image via USB without a project signing key. Keep the
+  recovery path independent of the update service.
+
 ### Operations and later architecture
 
 - **Q-SENS-FUT-001:** SGP40/SGP41 measurement and Room-condition support is promoted by `DEC-171` into

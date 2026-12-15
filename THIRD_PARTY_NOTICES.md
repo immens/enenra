@@ -1,6 +1,6 @@
 # Third-party notices
 
-Last reviewed: 2026-12-08
+Last updated: 2026-12-15
 
 This file records third-party software that is incorporated into this repository or is a pinned direct
 build/runtime dependency. It does not relicense that material. The corresponding upstream or retained
@@ -32,6 +32,14 @@ masks are generated from these originals. Library sources and licence texts are 
   may carry their own license notices. See the
   [upstream ESP-IDF licence file](https://github.com/espressif/esp-idf/blob/v6.1.1/LICENSE) and the
   license metadata/notices accompanying the installed SDK and its components.
+
+The ESP32-S3 ordinary image links prebuilt radio archives from the SDK. The linker map
+identifies code from `libcore.a`, `libespnow.a`, `libmesh.a`, `libnet80211.a` and `libpp.a`
+under `components/esp_wifi/lib/esp32s3`, and `libbtbb.a` and `libphy.a` under
+`components/esp_phy/lib/esp32s3`. Both installed library directories carry Apache-2.0
+terms. The [Wi-Fi library repository](https://github.com/espressif/esp32-wifi-lib)
+distributes these Wi-Fi archives in object form. Review the actual linked archives,
+their notices and source obligations for each [binary release](docs/ROADMAP.md#ota-release-proposal).
 
 ## IANA Time Zone Database 2026f
 

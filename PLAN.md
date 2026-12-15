@@ -1,10 +1,17 @@
 # Delivery plan
 
-Last updated: 2026-12-13
+Last updated: 2026-12-15
 
 ## Resume here
 
-Phase 7. Finish [physical brightness acceptance](#display-settings).
+Phase 7. Prioritize unfinished Web and touchscreen workflows (`UI-REVIEW`).
+[Publication](#publication) is on hold.
+
+### PUBLICATION
+
+When the owner resumes publication, review WeatherAPI notices and Yandex branding and retention under
+[DEC-195](docs/DECISIONS.md#selectable-weather-providers-and-normalized-contract-dec-195).
+Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
 ### DISPLAY-SETTINGS
 
@@ -38,6 +45,7 @@ Reuse applicable evidence.
 
 | Task | Next action or blocker |
 |---|---|
+| UI-REVIEW | Compare both interfaces with the [brief](PRODUCT.md). Separate missing behavior from pending verification. |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
@@ -50,6 +58,7 @@ Reuse applicable evidence.
 | Q-HW-002 | Verify LVGL buffers, DMA, assets and renderer [placement](docs/ARCHITECTURE.md#memory-placement) against NFR-017 and final memory limits. |
 | Q-NFR-006 | Test a stalled station task with HTTP responding. Set blocking and watchdog limits using [touch recovery evidence](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up). |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
+| PCB | Identify who can make and assemble the board and which parts they can source. The [carrier design](docs/HARDWARE_POC.md#verified-carrier-constraints) depends on these choices and determines the enclosure layout. |
 | Q-HW-015 | Measure healthy peak and startup load. Select default-off module protection and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |
 | REQ-I2C-01 | Set pull-ups, endpoint timing and software recovery on [populated buses](docs/HARDWARE_POC.md#i2c-controller-allocation) (Q-HW-005, Q-HW-008, TEST-004). |
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
@@ -59,7 +68,7 @@ Reuse applicable evidence.
 | FINAL-ASSEMBLY-72H-01 | Duration remains open (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Review dependencies when [due or triggered](docs/audits/README.md#dependency-review-checkpoint). |
-| PUBLICATION | Review provider terms, retention and notices under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |
+| PUBLICATION | [On hold](#publication). Provider review remains open under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |
 
 ## Phase plan
 

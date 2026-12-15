@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-13
+Last updated: 2026-12-15
 
 ## Latest target evidence
 
@@ -15,7 +15,7 @@ levels on the LCD and green indicator. VEML7700
 on the next acquisition in all three trials, with no errors or settings changes.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
-Only captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
+Captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
 
 [Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) advanced on LAN without a page
 reload. While SFA40 was disconnected, the tile hid the current value and kept its history readable.
@@ -31,11 +31,23 @@ tests. The deployed settings were left intact.
 The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
 The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser.
 
+## Publication on hold
+
+The ordinary ESP32-S3 build passed from a clean source tree without Git metadata using
+ESP-IDF 6.1.1. Its 1,845,216-byte image differed from the previous build only in the UTC
+build stamp, ELF hash and image integrity fields. No hardware was flashed.
+
+The [GPL-3.0-only notice](README.md#license) and [disclaimer](DISCLAIMER.md) are in place.
+The [license text](LICENSE) matches GitHub's GPLv3 template byte for byte. Documentation checks
+passed. The [provider review](PLAN.md#publication) is paused. Updates still use USB.
+
 ## Next action
 
-Complete the [physical brightness checks](PLAN.md#display-settings).
+Review unfinished [Web and touchscreen workflows](PLAN.md#resume-here).
+The [physical brightness checks](PLAN.md#display-settings) remain open.
 Nighttime RGB acceptance awaits the diffuser.
 The [physical check of details and touch controls](PLAN.md#final-display-ui-01) at 50 cm is pending.
+The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 
 ## Target authorization
 

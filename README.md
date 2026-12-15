@@ -1,6 +1,6 @@
 # Enenra
 
-**Indoor environment monitoring station.**
+**Indoor environment monitoring station · Alpha**
 
 Enenra runs on ESP-IDF. It selects a source for each reading, uses readings from other sensors
 for compensation, rates room conditions and keeps 24 hours of history in RAM.
@@ -33,6 +33,14 @@ GPLv3. If you distribute binaries, provide the corresponding source as described
 Enenra is provided **AS IS, without warranty**. You use it at your own risk. Warranty exclusions
 and limitations of liability apply to the extent permitted by law. See sections 15–17 of the
 [license](LICENSE) and the [safety and use disclaimer](DISCLAIMER.md).
+
+## AI-first development
+
+The maintainer sets the goals, makes design decisions and checks the physical station.
+AI agents help turn requirements into code, tests and documentation. They also review changes
+and challenge assumptions. The [decision log](docs/DECISIONS.md) explains why the design changed.
+The [verification record](docs/WORK_HISTORY.md) distinguishes host tests, measurements on the
+station and checks that still need hardware.
 
 ## Toolchain
 
