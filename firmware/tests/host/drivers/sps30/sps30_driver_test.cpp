@@ -683,6 +683,40 @@ TEST_CASE("SPS30 reports changed and post-clear recurring hardware faults once")
   CHECK(bus.matched());
 }
 
+TEST_CASE("SPS30 faults limit current and subsequent frames until a successful clear reading") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  auto* driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) return;
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 59'000).status, OperationStatus::ok);
+  const auto check = [](const DriverOperationResult& result, MetricQuality quality) {
+    CHECK_EQ(result.metrics.size(), 10U);
+    for (const auto& metric : result.metrics) CHECK_EQ(metric.quality, quality);
+  };
+  check(collect_device_status(*driver, bus, 60'000, 1U << 21U), MetricQuality::degraded);
+  check(collect_measurement(*driver, bus, 60'000), MetricQuality::degraded);
+  check(collect_device_status(*driver, bus, 120'000, 1U << 5U), MetricQuality::invalid);
+  check(collect_measurement(*driver, bus, 120'000), MetricQuality::invalid);
+  CHECK(bus.expect_write(kDeviceStatusCommand));
+  static_cast<void>(driver->service(180'000));
+  CHECK(bus.expect_read(std::array<std::uint8_t, 6>{}));
+  CHECK(driver->service(180'000).metrics.empty());
+  CHECK_FALSE(driver->diagnostics().device_status.available);
+  CHECK_EQ(driver->diagnostics().device_status.fault_mask, 1U << 5U);
+  check(collect_measurement(*driver, bus, 180'000), MetricQuality::invalid);
+  check(collect_device_status(*driver, bus, 240'000, (1U << 4U) | (1U << 21U)),
+        MetricQuality::invalid);
+  check(collect_measurement(*driver, bus, 240'000), MetricQuality::invalid);
+  CHECK(collect_device_status(*driver, bus, 300'000, 0U).metrics.empty());
+  check(collect_measurement(*driver, bus, 300'000), MetricQuality::valid);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
 TEST_CASE("SPS30 background status-read failures do not enter acquisition lifecycle") {
   enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;

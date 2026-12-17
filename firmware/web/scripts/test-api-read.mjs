@@ -36,6 +36,29 @@ const expire = () => {
 };
 
 try {
+  const location = { id: 1, name: 'Test', latitude: 0, longitude: -180 };
+  const lookup = (signal = new AbortController().signal) => api.searchLocations('Test', 'en', signal);
+  for (const payload of [null, [], { results: {} }, { results: [null] },
+    ...[{ latitude: '0' }, { latitude: 91 }, { longitude: 181 }, { name: '' }, { country: {} }]
+      .map((fields) => ({ results: [{ ...location, ...fields }] }))]) {
+    globalThis.fetch = async () => Response.json(payload);
+    await assert.rejects(lookup(), /Invalid location/);
+  }
+  globalThis.fetch = async () => Response.json({});
+  assert.deepEqual(await lookup(), []);
+  globalThis.fetch = async () => Response.json({ results: [location] });
+  assert.deepEqual(await lookup(), [location]);
+  globalThis.fetch = async (_, { signal }) => ({ ok: true, json: () => pending(signal) });
+  const timed = lookup();
+  await Promise.resolve();
+  expire();
+  await assert.rejects(timed, { name: 'TimeoutError' });
+  const cancel = new AbortController();
+  const cancelledSearch = lookup(cancel.signal);
+  cancel.abort();
+  await assert.rejects(cancelledSearch, { name: 'AbortError' });
+  assert.equal(timers.size, 0);
+
   let transportSignal;
   globalThis.fetch = async (_path, options) => {
     transportSignal = options.signal;

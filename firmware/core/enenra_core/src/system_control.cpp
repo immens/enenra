@@ -19,8 +19,10 @@ SystemControlStatus SystemControl::begin_rescan() noexcept {
   return last_status_ = SystemControlStatus::ok;
 }
 
-SystemControlStatus SystemControl::complete_rescan(
-    const AcceptedInventory& proposal, const AcceptedInventory* const authoritative) noexcept {
+SystemControlStatus SystemControl::complete_rescan(const AcceptedInventory& proposal,
+                                                   const AcceptedInventory* const authoritative,
+                                                   const RescanCompletion scan) noexcept {
+  const auto proposal_id = scan.proposal_id;
   if (state_ != SystemControlState::rescanning) {
     return last_status_ = SystemControlStatus::invalid_state;
   }
@@ -28,7 +30,8 @@ SystemControlStatus SystemControl::complete_rescan(
       validate_inventory(*authoritative) != InventoryBuildStatus::ok) {
     return finish_with_restart(SystemControlStatus::no_authoritative_inventory);
   }
-  if (validate_inventory(proposal) != InventoryBuildStatus::ok) {
+  if (proposal_id == 0U || proposal_id > 9'007'199'254'740'991ULL ||
+      validate_inventory(proposal) != InventoryBuildStatus::ok) {
     return finish_with_restart(SystemControlStatus::invalid_proposal);
   }
 
@@ -38,9 +41,12 @@ SystemControlStatus SystemControl::complete_rescan(
   }
   base_generation_ = authoritative->generation;
   if (reconciliation_.unchanged()) {
-    return finish_with_restart(SystemControlStatus::unchanged);
+    state_ = SystemControlState::idle;
+    return last_status_ = SystemControlStatus::unchanged;
   }
 
+  proposal_id_ = proposal_id;
+  expires_ms_ = monotonic_deadline_after(scan.completed_ms, 300'000U);
   proposal_ = proposal;
   proposal_.generation = 0U;
   has_proposal_ = true;
@@ -90,8 +96,15 @@ SystemControlStatus SystemControl::request_reject() noexcept {
     return last_status_ = SystemControlStatus::invalid_state;
   }
   clear_proposal();
-  state_ = SystemControlState::restart_required;
+  state_ = SystemControlState::idle;
   return last_status_ = SystemControlStatus::ok;
+}
+
+bool SystemControl::expire_proposal(const MonotonicTimeMs now_ms) noexcept {
+  if (state_ != SystemControlState::awaiting_rescan_decision || now_ms < expires_ms_) {
+    return false;
+  }
+  return request_reject() == SystemControlStatus::ok;
 }
 
 SystemControlAction SystemControl::action() const noexcept {
@@ -115,6 +128,8 @@ SystemControlSnapshot SystemControl::snapshot() const noexcept {
       .state = state_,
       .last_status = last_status_,
       .base_generation = base_generation_,
+      .proposal_id = proposal_id_,
+      .expires_ms = expires_ms_,
       .proposed_device_count = has_proposal_ ? proposal_.devices.size() : 0U,
       .matched_count = reconciliation_.matched_count,
       .missing_count = reconciliation_.missing_count,
@@ -141,12 +156,13 @@ void SystemControl::clear_proposal() noexcept {
   proposal_ = {};
   reconciliation_ = {};
   base_generation_ = 0U;
+  proposal_id_ = 0U;
+  expires_ms_ = 0U;
   has_proposal_ = false;
 }
 
 SystemControlStatus SystemControl::finish_with_restart(const SystemControlStatus status) noexcept {
-  proposal_ = {};
-  has_proposal_ = false;
+  clear_proposal();
   state_ = SystemControlState::restart_required;
   return last_status_ = status;
 }

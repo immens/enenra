@@ -39,11 +39,18 @@ enum class SystemControlAction : std::uint8_t {
   restart,
 };
 
+struct RescanCompletion {
+  MonotonicTimeMs completed_ms{};
+  std::uint64_t proposal_id{};
+};
+
 /// Fixed diagnostic view. A proposal pointer, when available, remains owned by SystemControl.
 struct SystemControlSnapshot {
   SystemControlState state{SystemControlState::idle};
   SystemControlStatus last_status{SystemControlStatus::ok};
   std::uint64_t base_generation{};
+  std::uint64_t proposal_id{};
+  MonotonicTimeMs expires_ms{};
   std::size_t proposed_device_count{};
   std::size_t matched_count{};
   std::size_t missing_count{};
@@ -62,8 +69,16 @@ class SystemControl final {
  public:
   [[nodiscard]] SystemControlStatus request_rescan() noexcept;
   [[nodiscard]] SystemControlStatus begin_rescan() noexcept;
-  [[nodiscard]] SystemControlStatus complete_rescan(
-      const AcceptedInventory& proposal, const AcceptedInventory* authoritative) noexcept;
+  /// Supply the monotonic completion time and a fresh nonzero JSON-safe ID for this scan.
+  [[nodiscard]] SystemControlStatus complete_rescan(const AcceptedInventory& proposal,
+                                                    const AcceptedInventory* authoritative,
+                                                    RescanCompletion scan) noexcept;
+  /// Service before taking decisions on every station pass, including while no browser is open.
+  [[nodiscard]] bool expire_proposal(MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] bool acquisition_allowed() const noexcept {
+    return state_ == SystemControlState::idle ||
+           state_ == SystemControlState::awaiting_rescan_decision;
+  }
   [[nodiscard]] SystemControlStatus fail_rescan() noexcept;
 
   [[nodiscard]] SystemControlStatus request_accept() noexcept;
@@ -86,6 +101,8 @@ class SystemControl final {
   SystemControlState state_{SystemControlState::idle};
   SystemControlStatus last_status_{SystemControlStatus::ok};
   std::uint64_t base_generation_{};
+  std::uint64_t proposal_id_{};
+  MonotonicTimeMs expires_ms_{};
   bool has_proposal_{};
 };
 

@@ -67,6 +67,12 @@ template <std::size_t Size>
 
 class ScriptedI2cBus final : public II2cBus {
  public:
+  enenra::core::MonotonicTimeMs transfer_ms{};
+  enenra::core::MonotonicTimeMs completed_ms(
+      enenra::core::MonotonicTimeMs dispatch_ms) const noexcept override {
+    return enenra::core::monotonic_deadline_after(dispatch_ms, transfer_ms);
+  }
+
   enum class Kind : std::uint8_t { write, read };
 
   struct Step {
@@ -246,6 +252,17 @@ class ScriptedI2cBus final : public II2cBus {
       .provenance = {"test", 0xB07658, capability_bit(CapabilityId::atmospheric_pressure)},
       .has_value = true,
   };
+}
+
+TEST_CASE("Scd30 probe waits after command completion") {
+  ScriptedI2cBus bus;
+  bus.transfer_ms = 3U;
+  CHECK(append_identity(bus));
+  enenra::sensors::Scd30Provider provider;
+  auto result = provider.begin_probe({0, 0x61}, 0);
+  result = provider.step_probe(bus, result.next_action_ms);
+  CHECK_EQ(result.next_action_ms, 13U);
+  CHECK_EQ(provider.step_probe(bus, 12U).next_action_ms, 13U);
 }
 
 TEST_CASE("SCD30 provider preserves complete text serial and firmware evidence") {

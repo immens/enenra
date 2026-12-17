@@ -20,13 +20,12 @@ namespace {
 [[nodiscard]] std::int32_t compensate_temperature(const std::uint32_t raw,
                                                   const Calibration& calibration,
                                                   std::int32_t& fine) noexcept {
-  std::int32_t first =
-      static_cast<std::int32_t>(raw / 8U) - (static_cast<std::int32_t>(calibration.t1) * 2);
-  first = (first * static_cast<std::int32_t>(calibration.t2)) / 2'048;
-  std::int32_t second =
-      static_cast<std::int32_t>(raw / 16U) - static_cast<std::int32_t>(calibration.t1);
-  second = (((second * second) / 4'096) * static_cast<std::int32_t>(calibration.t3)) / 16'384;
-  fine = first + second;
+  // A 20-bit sample bounds both terms below 2^21 in magnitude after scaling.
+  const std::int64_t delta = static_cast<std::int64_t>(raw / 16U) - calibration.t1;
+  const std::int64_t first =
+      ((static_cast<std::int64_t>(raw / 8U) - 2LL * calibration.t1) * calibration.t2) / 2'048;
+  const std::int64_t second = ((delta * delta / 4'096) * calibration.t3) / 16'384;
+  fine = static_cast<std::int32_t>(first + second);
   const std::int32_t temperature = (fine * 5 + 128) / 256;
   return temperature;
 }
@@ -40,17 +39,27 @@ namespace {
   second += static_cast<std::int64_t>(calibration.p4) * 34'359'738'368LL;
   first = ((first * first * static_cast<std::int64_t>(calibration.p3)) / 256) +
           (first * static_cast<std::int64_t>(calibration.p2) * 4'096);
-  first =
-      (140'737'488'355'328LL + first) * static_cast<std::int64_t>(calibration.p1) / 8'589'934'592LL;
+  // Even with a plausible temperature, corrupt pressure trims can exceed 64 bits.
+  if (__builtin_mul_overflow(140'737'488'355'328LL + first, calibration.p1, &first)) {
+    return false;
+  }
+  first /= 8'589'934'592LL;
   if (first == 0) {
     return false;
   }
 
   std::int64_t pressure = 1'048'576 - static_cast<std::int64_t>(raw);
-  pressure = (((pressure * 2'147'483'648LL) - second) * 3'125) / first;
-  first = static_cast<std::int64_t>(calibration.p9) * (pressure / 8'192) * (pressure / 8'192) /
-          33'554'432;
-  second = static_cast<std::int64_t>(calibration.p8) * pressure / 524'288;
+  if (__builtin_mul_overflow((pressure * 2'147'483'648LL) - second, 3'125, &pressure)) {
+    return false;
+  }
+  pressure /= first;
+  const std::int64_t scaled = pressure / 8'192;
+  if (__builtin_mul_overflow(calibration.p9 * scaled, scaled, &first) ||
+      __builtin_mul_overflow(calibration.p8, pressure, &second)) {
+    return false;
+  }
+  first /= 33'554'432;
+  second /= 524'288;
   pressure = ((pressure + first + second) / 256) + (static_cast<std::int64_t>(calibration.p7) * 16);
   pressure = ((pressure / 2) * 100) / 128;
   if (pressure < 0 || pressure > std::numeric_limits<std::uint32_t>::max()) {
@@ -157,11 +166,15 @@ DecodeStatus compensate(const RawMeasurement& raw, const Calibration& calibratio
   if (variant == Variant::unknown || calibration.t1 == 0U || calibration.p1 == 0U) {
     return DecodeStatus::invalid_calibration;
   }
+  if (raw.temperature > 0xFFFFFU || raw.pressure > 0xFFFFFU) {
+    return DecodeStatus::invalid_measurement;
+  }
   std::int32_t fine{};
   const std::int32_t temperature = compensate_temperature(raw.temperature, calibration, fine);
   std::uint32_t pressure{};
-  if (!compensate_pressure(raw.pressure, calibration, fine, pressure) || temperature < -4'000 ||
-      temperature > 8'500 || pressure < 3'000'000U || pressure > 11'000'000U) {
+  if (temperature < -4'000 || temperature > 8'500 ||
+      !compensate_pressure(raw.pressure, calibration, fine, pressure) || pressure < 3'000'000U ||
+      pressure > 11'000'000U) {
     return DecodeStatus::invalid_measurement;
   }
   measurement.temperature_centi_celsius = temperature;

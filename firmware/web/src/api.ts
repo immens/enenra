@@ -54,6 +54,51 @@ async function fetchEntity<T>(path: string, etag?: string, signal?: AbortSignal)
   }
 }
 
+export interface GeocodingResult {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone?: string;
+  admin1?: string;
+  country?: string;
+}
+
+function isLocation(value: unknown): value is GeocodingResult {
+  if (!value || typeof value !== 'object') return false;
+  const { id, name, latitude, longitude, timezone, admin1, country } = value as Partial<GeocodingResult>;
+  return Number.isSafeInteger(id) && typeof name === 'string' && name.trim().length > 0 &&
+    typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Math.abs(longitude) <= 180 &&
+    [timezone, admin1, country].every((part) => part === undefined || typeof part === 'string');
+}
+
+export async function searchLocations(name: string, language: string, signal: AbortSignal): Promise<GeocodingResult[]> {
+  const endpoint = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  endpoint.search = new URLSearchParams({ name, count: '5', language, format: 'json' }).toString();
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new DOMException('Search timed out', 'TimeoutError')), 10_000);
+  try {
+    const response = await fetch(endpoint, {
+      signal: controller.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload: unknown = await response.json();
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      if (!('results' in payload)) return [];
+      const results = payload.results;
+      if (Array.isArray(results) && results.length <= 5 && results.every(isLocation)) return results;
+    }
+    throw new Error('Invalid location results');
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 export const fetchStation = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<StationResponse>('/api/station', etag, signal);
 

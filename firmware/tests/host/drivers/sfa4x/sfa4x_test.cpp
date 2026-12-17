@@ -219,18 +219,20 @@ TEST_CASE("SFA4X-002/003 SFA40 suppresses startup zero then publishes caveated a
 }
 
 TEST_CASE("SFA4X-001 SFA40 retries idle-only identity after stop on running-mode NACK") {
-  enenra::sensors::Sfa4xProvider provider;
-  ScriptedBus bus;
-  CHECK(bus.write_step(enenra::sensors::sfa4x::kSerialCommand, IoStatus::nack));
-  CHECK(bus.write_step(enenra::sensors::sfa4x::kStopCommand));
-  CHECK(bus.write_step(enenra::sensors::sfa4x::kSerialCommand));
-  CHECK(bus.read_step(frame<3>({1, 2, 3})));
-  auto result = provider.begin_probe({0, enenra::sensors::sfa4x::kAddress}, 0);
-  for (int step = 0; step < 4; ++step) {
-    result = provider.step_probe(bus, result.next_action_ms);
+  for (const auto status : {IoStatus::nack, IoStatus::invalid_response}) {
+    enenra::sensors::Sfa4xProvider provider;
+    ScriptedBus bus;
+    CHECK(bus.write_step(enenra::sensors::sfa4x::kSerialCommand, status));
+    CHECK(bus.write_step(enenra::sensors::sfa4x::kStopCommand));
+    CHECK(bus.write_step(enenra::sensors::sfa4x::kSerialCommand));
+    CHECK(bus.read_step(frame<3>({1, 2, 3})));
+    auto result = provider.begin_probe({0, enenra::sensors::sfa4x::kAddress}, 0);
+    for (int step = 0; step < 4; ++step) {
+      result = provider.step_probe(bus, result.next_action_ms);
+    }
+    CHECK_EQ(result.state, enenra::core::ProbeState::matched);
+    CHECK(bus.complete());
   }
-  CHECK_EQ(result.state, enenra::core::ProbeState::matched);
-  CHECK(bus.complete());
 }
 
 TEST_CASE("SFA4X-004 SFA40 recovery retains transport detail and verifies original serial") {

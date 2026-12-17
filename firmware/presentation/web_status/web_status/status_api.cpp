@@ -149,9 +149,12 @@ using JsonWriter = json::Writer;
          writer.append(",\"bus\":") && writer.unsigned_value(identity.bus_id) &&
          writer.append(",\"address\":") && writer.unsigned_value(identity.address) &&
          writer.append(",\"state\":") && writer.quoted(core::to_string(health.state)) &&
-         writer.append(",\"last_success_ms\":") && writer.unsigned_value(health.last_success_ms) &&
+         writer.append(",\"last_success_ms\":") &&
+         (health.has_success ? writer.unsigned_value(health.last_success_ms)
+                             : writer.append("null")) &&
          writer.append(",\"last_success_age_ms\":") &&
-         append_age(writer, now_ms, health.last_success_ms) &&
+         (health.has_success ? append_age(writer, now_ms, health.last_success_ms)
+                             : writer.append("null")) &&
          writer.append(",\"last_error\":{\"status\":") &&
          writer.quoted(core::to_string(health.last_error.status)) &&
          writer.append(",\"context\":") &&

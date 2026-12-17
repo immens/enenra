@@ -87,7 +87,7 @@ class Scd4xDriver final : public core::ISensorDriver {
       .reset = 0x3632,
       .command_delay_ms = 6,
       .minimum_reference_ppm = 1,
-      .maximum_reference_ppm = 65'535,
+      .maximum_reference_ppm = 40'000,
       .preparation_ms = 180'000,
       .reference_schedule = core::AutomaticCalibrationSchedule::weekly_reference,
       .transaction_budget_ms = 100};

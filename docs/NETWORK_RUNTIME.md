@@ -113,6 +113,8 @@ The target adapter:
 - applies DHCP or the already validated static address, prefix, gateway, and two DNS slots;
 - initializes the pinned Espressif mDNS responder as `enenra-XXXXXX.local`, available on STA and on the
   active captive AP independently of the captive wildcard DNS responder;
+- resolves numeric SNTP entries as four decimal octets and strips leading zeros before lwIP.
+  MQTT uses the same decimal rule. Malformed numeric endpoints fail validation.
 - configures ESP-IDF SNTP from the complete explicit list, or from `pool.ntp.org` only when that list is
   empty; DHCP option 42 is disabled and never participates in time-source selection;
 - owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
@@ -126,8 +128,12 @@ The target adapter:
   statuses while retaining the raw reason/error as diagnostic detail;
 - preserves the captive AP and its passphrase while a station candidate changes the shared radio channel.
 
-ESP-IDF's SNTP service updates MCU wall time directly after a successful response. The wall-clock
-service consumes the result alongside manual updates. With usable station IP, the
+The application overrides the weak ESP-IDF `sntp_sync_time` hook. The TCP/IP task hands off
+one decoded reply and receipt time. The station clears pending replies on SNTP shutdown.
+After profile transitions and before manual time requests, the station validates the decoded
+seconds (946684800 through 4233462143) and microseconds, compensates for handoff latency and
+checks `settimeofday`. Only successful writes update the synchronization anchor. Rejection
+preserves the prior source and UTC. The lwIP wire polling schedule remains independent. With usable station IP, the
 adapter reports an initial synchronization timeout after 60 seconds without a first reply. lwIP continues
 its own retries, and a later successful reply updates the shared time diagnostics. HTTP connection limits
 and configuration commits remain the responsibility of their owning adapters and services. DHCP option 114

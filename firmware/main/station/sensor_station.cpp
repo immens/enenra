@@ -444,6 +444,7 @@ void log_source_change(core::SignificantEventRing& ring, const core::CanonicalRe
            result.metric.provenance.source_instance_id);
 }
 
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
 [[nodiscard]] core::MonotonicTimeMs metric_age_ms(const core::Metric& metric,
                                                   const core::MonotonicTimeMs now_ms) noexcept {
   return core::monotonic_elapsed(now_ms, metric.timestamp_ms);
@@ -454,6 +455,8 @@ void log_source_change(core::SignificantEventRing& ring, const core::CanonicalRe
              ? static_cast<float>(metric.value.uint32_value)
              : metric.value.float32_value;
 }
+
+#endif
 
 [[nodiscard]] const core::Metric* find_metric(const std::span<const core::Metric> metrics,
                                               const core::CapabilityId capability) noexcept {
@@ -529,12 +532,12 @@ void log_debug_derived_metric(const core::Metric& metric, const core::MonotonicT
            metric.provenance.producer_id.data(), metric.provenance.source_instance_id,
            metric.provenance.additional_source_instance_ids[0]);
 }
-#endif
 
 [[nodiscard]] std::string_view condition_level_or_none(
     const core::ConditionResult& condition) noexcept {
   return condition.has_level ? core::to_string(condition.level) : std::string_view{"none"};
 }
+#endif
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -615,11 +618,11 @@ void log_canonical_metric(const core::Metric& metric, const core::MonotonicTimeM
 #endif
 }
 
+#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void log_attention_snapshot(const core::AttentionSnapshot& attention,
                             const CycleId cycle_id) noexcept {
-#ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   if constexpr (!kEvaluatorDebugEnabled) {
     static_cast<void>(attention);
     static_cast<void>(cycle_id);
@@ -674,11 +677,8 @@ void log_attention_snapshot(const core::AttentionSnapshot& attention,
       core::to_string(overall.reason).data(), static_cast<int>(factor.size()), factor.data(),
       static_cast<int>(action.size()), action.data(), static_cast<int>(action_message.size()),
       action_message.data());
-#else
-  static_cast<void>(attention);
-  static_cast<void>(cycle_id);
-#endif
 }
+#endif
 
 // Static topology and pipeline construction.
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -844,31 +844,36 @@ class StationConfigurationApplier final : public core::IConfigurationApplier {
         attention_evaluator_(&attention_evaluator) {}
 
   [[nodiscard]] bool apply(const core::ConfigurationSnapshot& snapshot) noexcept override {
-    presentation::BrightnessSettings brightness;
-    if (!presentation::read_brightness_configuration(snapshot, brightness) ||
+    if (!presentation::read_brightness_configuration(snapshot, pending_brightness_) ||
         !time::read_configured_time_zone(snapshot, time_zone_scratch_) ||
+        !core::read_attention_profile(snapshot, attention_profile_scratch_) ||
         mqtt::read_mqtt_configuration(snapshot, mqtt_configuration_scratch_) !=
             mqtt::ConfigurationStatus::ok ||
-        !core::read_attention_profile(snapshot, attention_profile_scratch_)) {
+        wall_clock_->apply_time_zone(time_zone_scratch_.view()) !=
+            time::TimeZoneApplyStatus::applied) {
+      mqtt_configuration_scratch_.password.clear_sensitive();
       return false;
-    }
-    if (wall_clock_->apply_time_zone(time_zone_scratch_.view()) !=
-        time::TimeZoneApplyStatus::applied) {
-      return false;
-    }
-    if (!mqtt_telemetry_->apply_configuration(mqtt_configuration_scratch_, monotonic_ms())) {
-      return false;
-    }
-    brightness_ = brightness;
-    if (attention_profile_scratch_ != attention_evaluator_->profile()) {
-      attention_evaluator_->configure_profile(attention_profile_scratch_, snapshot.generation);
-    } else {
-      attention_evaluator_->set_profile_generation(snapshot.generation);
     }
     return true;
   }
 
+  void finish(const core::ConfigurationSnapshot* const active) noexcept override {
+    if (active != nullptr) {
+      // The registry and read_mqtt_configuration have already validated the full candidate.
+      static_cast<void>(
+          mqtt_telemetry_->apply_configuration(mqtt_configuration_scratch_, monotonic_ms()));
+      brightness_ = pending_brightness_;
+      if (attention_profile_scratch_ != attention_evaluator_->profile()) {
+        attention_evaluator_->configure_profile(attention_profile_scratch_, active->generation);
+      } else {
+        attention_evaluator_->set_profile_generation(active->generation);
+      }
+    }
+    mqtt_configuration_scratch_.password.clear_sensitive();
+  }
+
  private:
+  presentation::BrightnessSettings pending_brightness_{};
   presentation::BrightnessSettings& brightness_;
   time::WallClockService* wall_clock_{};
   mqtt::MqttTelemetry* mqtt_telemetry_{};
@@ -1084,8 +1089,10 @@ void update_configuration_health_after_mutation(
   }
   const auto now_ms = monotonic_ms();
   weather::WeatherConfiguration configuration{};
-  if (!weather::read_weather_configuration(*active, configuration) ||
-      !runtime.weather_service.apply_configuration(configuration, now_ms)) {
+  const bool applied = weather::read_weather_configuration(*active, configuration) &&
+                       runtime.weather_service.apply_configuration(configuration, now_ms);
+  configuration.api_key.clear_sensitive();
+  if (!applied) {
     ESP_LOGE(kStationLogTag, "event=weather.committed_configuration_invalid");
     return;
   }
@@ -1155,11 +1162,16 @@ void service_configuration_mutation(StationRuntime& runtime) noexcept {
   request.updates.clear();
 }
 
-void service_inventory_control_request(StationRuntime& runtime,
-                                       const core::MonotonicTimeMs now_ms) noexcept {
+void service_inventory_control_request(StationRuntime& runtime) noexcept {
   web::InventoryControlSubmissionRequest& request = runtime.inventory_control_request;
   request = {};
-  if (!web::take_inventory_control_request(request)) {
+  const bool received = web::take_inventory_control_request(request);
+  // Admission follows the bounded mailbox wait, which may cross the expiry deadline.
+  const auto now_ms = monotonic_ms();
+  if (runtime.system_control.expire_proposal(now_ms)) {
+    publish_inventory_diagnostics_current(runtime, now_ms);
+  }
+  if (!received) {
     return;
   }
   const web::InventoryControlExecutionStatus status = web::execute_inventory_control_request(
@@ -1175,7 +1187,7 @@ void service_inventory_control_request(StationRuntime& runtime,
                 static_cast<int>(command.size()), command.data(), request.request_id,
                 request.expected_generation, static_cast<int>(result.size()), result.data());
   if (status == web::InventoryControlExecutionStatus::accepted) {
-    publish_inventory_control_state(runtime, now_ms);
+    publish_inventory_diagnostics_current(runtime, now_ms);
   }
 }
 
@@ -1188,7 +1200,8 @@ void publish_network_bootstrap(StationRuntime& runtime) noexcept {
 // static complexity reported for this bounded function.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  const network::NetworkRuntimeSnapshot network_state = runtime.network_runtime.snapshot();
+  runtime.network_platform.service_sntp();
+  const auto network_state = runtime.network_platform.diagnostics();
   bool changed = false;
   bool manual_processed = false;
   if (network_state.sntp_event_revision != runtime.last_sntp_event_revision) {
@@ -1266,8 +1279,6 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
             !web::publish_system_health(runtime.system_health)) {
           return;
         }
-        static_cast<void>(
-            network::read_network_configuration(*configuration, runtime.network_configuration));
       }
       ESP_LOGI(kStationLogTag,
                "event=network.configuration_succeeded operation_id=%" PRIu64
@@ -1342,6 +1353,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
             request.candidate, {.expected_generation = request.expected_revision,
                                 .now_ms = now_ms,
                                 .change = request.change});
+    request.candidate.credentials.passphrase.clear_sensitive();
     web::publish_network_configuration_start(request.request_id, started);
     const std::string_view status = network::to_string(started.status);
     if (started.started()) {
@@ -1397,12 +1409,14 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   if (snapshot == nullptr ||
       network::read_network_configuration(*snapshot, runtime.network_configuration) !=
           network::NetworkConfigurationStatus::ok) {
+    runtime.network_configuration.credentials.passphrase.clear_sensitive();
     ESP_LOGE(kStationLogTag, "event=network.configuration_unavailable");
     return false;
   }
 
   std::array<std::uint8_t, 6> station_mac{};
   if (!EspWifiPlatform::read_station_mac(station_mac)) {
+    runtime.network_configuration.credentials.passphrase.clear_sensitive();
     ESP_LOGE(kStationLogTag, "event=network.identity_unavailable");
     return false;
   }
@@ -1419,6 +1433,7 @@ void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs no
   runtime.network_names = network::make_device_network_names(mac_suffix);
   const network::NetworkRuntimeResult result =
       runtime.network_runtime.initialize(runtime.network_configuration, mac_suffix);
+  runtime.network_configuration.credentials.passphrase.clear_sensitive();
   if (!result.succeeded()) {
     ESP_LOGE(kStationLogTag, "event=network.start_failed status=%u detail=0x%08" PRIX32,
              static_cast<unsigned>(result.status), result.detail);
@@ -1707,6 +1722,9 @@ void quiesce_station_for_system_control(StationRuntime& runtime,
     slot = {};
   }
   runtime.driver_count = 0U;
+  runtime.input_graph.clear();
+  runtime.aggregator.clear();
+  runtime.maintenance.invalidate_diagnostics();
   runtime.has_input_next_action = false;
   runtime.station_model.invalidate();
   runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
@@ -1729,6 +1747,23 @@ void log_system_control_snapshot(const core::SystemControl& control) noexcept {
       static_cast<unsigned>(snapshot.additional_count));
 }
 
+[[nodiscard]] bool start_accepted_drivers(StationRuntime& runtime,
+                                          const core::AcceptedInventory* accepted) noexcept;
+
+// ESP-IDF logging expands into nested level checks on the fatal restore path.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void restore_accepted_drivers(StationRuntime& runtime,
+                              const core::AcceptedInventory* accepted) noexcept {
+  // A full scan can stop at an earlier address of the same family. Restore the accepted endpoints.
+  clear_discovery_result(runtime);
+  if (accepted == nullptr ||
+      !discover_accepted_profile(runtime, runtime.sensor_providers, *accepted) ||
+      !start_accepted_drivers(runtime, accepted)) {
+    ESP_LOGE(kStationLogTag, "event=inventory.restore_failed");
+    esp_restart();
+  }
+}
+
 void perform_controlled_rescan(StationRuntime& runtime,
                                const core::MonotonicTimeMs now_ms) noexcept {
   if (runtime.system_control.begin_rescan() != core::SystemControlStatus::ok) {
@@ -1744,9 +1779,19 @@ void perform_controlled_rescan(StationRuntime& runtime,
     log_system_control_snapshot(runtime.system_control);
     return;
   }
-  static_cast<void>(runtime.system_control.complete_rescan(runtime.discovered_inventory,
-                                                           runtime.inventory_repository.current()));
-  publish_inventory_diagnostics_current(runtime, monotonic_ms());
+  const auto* accepted = runtime.inventory_repository.current();
+  std::uint32_t high{};
+  std::uint32_t low{};
+  static_cast<void>(runtime.network_entropy.random_u32(high));
+  static_cast<void>(runtime.network_entropy.random_u32(low));
+  const auto proposal_id = ((static_cast<std::uint64_t>(high) << 20U) | (low & 0xFFFFFU)) + 1U;
+  const auto status = runtime.system_control.complete_rescan(
+      runtime.discovered_inventory, accepted,
+      {.completed_ms = monotonic_ms(), .proposal_id = proposal_id});
+  if (status == core::SystemControlStatus::ok || status == core::SystemControlStatus::unchanged) {
+    restore_accepted_drivers(runtime, accepted);
+  }
+  finalize_system_health(runtime, true);
   log_system_control_snapshot(runtime.system_control);
 }
 
@@ -1827,6 +1872,10 @@ void initialize_owner_authorization(StationRuntime& runtime) noexcept {
                                           const core::MonotonicTimeMs now_ms) noexcept {
   if (runtime.acquisition_withdrawal_pending) {
     runtime.acquisition_withdrawal_pending = !web::withdraw_station_acquisition();
+    if (!runtime.acquisition_withdrawal_pending) {
+      runtime.maintenance.invalidate_diagnostics();
+      runtime.station_model.invalidate();
+    }
   }
   if (runtime.inventory_diagnostics_pending) {
     publish_inventory_snapshot(runtime);
@@ -1837,7 +1886,7 @@ void initialize_owner_authorization(StationRuntime& runtime) noexcept {
   }
   switch (runtime.system_control.action()) {
     case core::SystemControlAction::none:
-      return runtime.system_control.snapshot().state == core::SystemControlState::idle;
+      return runtime.system_control.acquisition_allowed();
     case core::SystemControlAction::perform_rescan:
       perform_controlled_rescan(runtime, now_ms);
       return false;
@@ -1913,12 +1962,8 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
 }
 
 std::optional<std::uint16_t> local_minute(const time::WallClockSnapshot& clock) noexcept {
-  if (clock.validity != time::WallClockValidity::valid || clock.time_zone.view().empty()) {
-    return std::nullopt;
-  }
-  const auto timestamp = static_cast<std::time_t>(clock.utc_unix_seconds);
   std::tm calendar{};
-  if (localtime_r(&timestamp, &calendar) == nullptr) {
+  if (!time::local_calendar(clock, calendar)) {
     return std::nullopt;
   }
   return static_cast<std::uint16_t>((calendar.tm_hour * 60) + calendar.tm_min);
@@ -1929,6 +1974,17 @@ void service_display_outputs(StationRuntime& runtime, const core::MonotonicTimeM
     return;
   }
   runtime.next_display_service_ms = core::monotonic_deadline_after(now_ms, 500U);
+  const auto recovery = web::service_local_recovery(runtime.owner_credential_service,
+                                                    runtime.display.take_password_recovery());
+  if (recovery == web::LocalRecovery::succeeded || recovery == web::LocalRecovery::failed) {
+    const bool succeeded = recovery == web::LocalRecovery::succeeded;
+    if (succeeded) {
+      runtime.system_health.authentication = {
+          .status = core::SystemSubsystemStatus::healthy,
+          .authority = core::AuthenticationAuthorityState::open};
+    }
+    runtime.display.finish_password_recovery(succeeded);
+  }
   const auto& settings = runtime.brightness_settings;
   const auto minute = local_minute(runtime.wall_clock.snapshot(now_ms));
   const auto& network = runtime.network_runtime;
@@ -2012,7 +2068,7 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
            ENENRA_CYCLE_LOG_PREFIX "event=sensor.state_changed model=%.*s instance=0x%012" PRIX64
                                    " address=0x%02X transition_ms=%" PRIu64
                                    " previous=%.*s current=%.*s "
-                                   "last_success_ms=%" PRIu64
+                                   "has_success=%d last_success_ms=%" PRIu64
                                    " last_error=%.*s error_context=%.*s"
                                    " error_io_operation=%.*s error_detail=0x%08" PRIX32
                                    " consecutive_errors=%" PRIu32 " recovery_cycle=%u",
@@ -2021,7 +2077,8 @@ void log_driver_state(core::SignificantEventRing& ring, DriverSlot& slot,
            static_cast<int>(core::to_string(slot.last_logged_state).size()),
            core::to_string(slot.last_logged_state).data(),
            static_cast<int>(core::to_string(state).size()), core::to_string(state).data(),
-           diagnostics.last_success_ms, static_cast<int>(error_status.size()), error_status.data(),
+           diagnostics.has_success, diagnostics.last_success_ms,
+           static_cast<int>(error_status.size()), error_status.data(),
            static_cast<int>(error_context.size()), error_context.data(),
            static_cast<int>(error_io_operation.size()), error_io_operation.data(),
            diagnostics.last_error.detail, diagnostics.consecutive_errors,
@@ -2054,13 +2111,14 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
     const std::string_view device_status =
         core::to_string(health.device_status.last_read_error.status);
     const core::MonotonicTimeMs success_age =
-        health.last_success_ms == 0U
+        !health.has_success
             ? 0U
             : core::monotonic_elapsed(snapshot.created_at_ms, health.last_success_ms);
     ESP_LOGD(identity.driver_type,
              ENENRA_CYCLE_LOG_PREFIX
              "event=sensor.snapshot model=%.*s instance=0x%012" PRIX64
-             " address=0x%02X state=%.*s last_success_ms=%" PRIu64 " success_age_ms=%" PRIu64
+             " address=0x%02X state=%.*s has_success=%d last_success_ms=%" PRIu64
+             " success_age_ms=%" PRIu64
              " last_error=%.*s error_context=%.*s"
              " error_io_operation=%.*s error_detail=0x%08" PRIX32 " consecutive_errors=%" PRIu32
              " recovery_cycle=%u"
@@ -2069,9 +2127,9 @@ void log_periodic_snapshot(const core::StationSnapshot& snapshot, const CycleId 
              " device_fault_mask=0x%08" PRIX32,
              cycle_id.value, kPhaseSnapshot, static_cast<int>(identity.model.size()),
              identity.model.data(), identity.instance_id, identity.address,
-             static_cast<int>(state.size()), state.data(), health.last_success_ms, success_age,
-             static_cast<int>(error_status.size()), error_status.data(),
-             static_cast<int>(error_context.size()), error_context.data(),
+             static_cast<int>(state.size()), state.data(), health.has_success,
+             health.last_success_ms, success_age, static_cast<int>(error_status.size()),
+             error_status.data(), static_cast<int>(error_context.size()), error_context.data(),
              static_cast<int>(error_io_operation.size()), error_io_operation.data(),
              health.last_error.detail, health.consecutive_errors,
              static_cast<unsigned>(health.recovery_cycle),
@@ -2474,6 +2532,14 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
     return false;
   }
 
+  return start_accepted_drivers(runtime, accepted);
+}
+
+// Reuse the fixed graph storage after acquisition has stopped. Evaluator registrations
+// depend on the accepted profile, which changes only across reboot.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+[[gnu::noinline]] bool start_accepted_drivers(StationRuntime& runtime,
+                                              const core::AcceptedInventory* accepted) noexcept {
   runtime.inventory_reconciliation_attempted = true;
   runtime.inventory_reconciliation =
       core::reconcile_inventory(*accepted, runtime.discovered_inventory.devices.values());
@@ -2589,7 +2655,8 @@ void dispatch_driver_inputs(StationRuntime& runtime, const core::MonotonicTimeMs
 #if CONFIG_ENENRA_DRIVER_SGP30
   runtime_input_evaluator = &runtime.absolute_humidity_evaluator;
 #endif
-  if (!configure_evaluator_pipeline(runtime.evaluator_pipeline, runtime.attention_evaluator,
+  if (!runtime.evaluator_pipeline.built() &&
+      !configure_evaluator_pipeline(runtime.evaluator_pipeline, runtime.attention_evaluator,
                                     runtime_input_evaluator)) {
     return false;
   }
@@ -2804,7 +2871,7 @@ void run_sensor_station() noexcept {
   finalize_system_health(runtime, station_ready);
   if (station_ready) {
     web::enable_inventory_control();
-    runtime.maintenance.publish_diagnostics(runtime.discovered_drivers.values(), monotonic_ms());
+    runtime.maintenance.publish_diagnostics(runtime.input_graph.ordered_drivers(), monotonic_ms());
   }
   if (!station_ready) {
     runtime.bus.shutdown();
@@ -2851,10 +2918,9 @@ void run_sensor_station() noexcept {
     service_configuration_mutation(runtime);
     service_network(runtime, now_ms);
     publish_display_diagnostics(runtime, now_ms);
-    service_inventory_control_request(runtime, now_ms);
+    service_inventory_control_request(runtime);
     const auto running_drivers = runtime.input_graph.ordered_drivers().first(runtime.driver_count);
-    runtime.maintenance.take_request(runtime.discovered_drivers.values(),
-                                     runtime.system_control.action(), running_drivers,
+    runtime.maintenance.take_request(runtime.system_control.acquisition_allowed(), running_drivers,
                                      runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
     service_display_outputs(runtime, now_ms);
@@ -2865,7 +2931,7 @@ void run_sensor_station() noexcept {
     runtime.cycle_id = next_cycle_id(runtime.cycle_id);
     const AcquisitionPass acquisition = service_due_drivers(runtime, now_ms, runtime.cycle_id);
     runtime.maintenance.publish_progress(running_drivers, runtime.significant_events, now_ms);
-    runtime.maintenance.publish_diagnostics(runtime.discovered_drivers.values(), now_ms);
+    runtime.maintenance.publish_diagnostics(running_drivers, now_ms);
     const bool input_due = runtime.has_input_next_action && now_ms >= runtime.input_next_action_ms;
     // Freshness and dwell still advance between observations.
     if (!acquisition.accepted_measurement && !acquisition.source_state_changed && !input_due &&

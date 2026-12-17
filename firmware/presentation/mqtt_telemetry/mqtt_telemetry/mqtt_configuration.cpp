@@ -7,6 +7,7 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/core/host_address.h"
 #include "enenra/core/utf8.h"
 
 namespace enenra::mqtt {
@@ -29,6 +30,11 @@ constexpr std::array<core::SettingOption, 4> kIntervalOptions{{
     return true;
   }
   if (value.size() > kMaximumBrokerHostBytes || value.front() == '.' || value.back() == '.') {
+    return false;
+  }
+  core::HostAddress host{};
+  if (!core::parse_host_address({reinterpret_cast<const char*>(value.data()), value.size()},
+                                host)) {
     return false;
   }
   std::size_t label_size{};
@@ -190,16 +196,6 @@ constexpr core::SettingDescriptor kIntervalDescriptor{
 
 }  // namespace
 
-bool Password::assign(const std::string_view value) noexcept {
-  if (value.size() > kMaximumPasswordBytes) {
-    return false;
-  }
-  storage_ = {};
-  std::copy(value.begin(), value.end(), storage_.begin());
-  size_ = static_cast<std::uint16_t>(value.size());
-  return true;
-}
-
 core::ConfigurationRegistryStatus register_mqtt_configuration(
     core::ConfigurationRegistry& registry) noexcept {
   for (const core::SettingDescriptor* const descriptor :
@@ -238,14 +234,17 @@ ConfigurationStatus read_mqtt_configuration(const core::ConfigurationSnapshot& s
                                        username.size()};
   const std::string_view password_text{reinterpret_cast<const char*>(password.data()),
                                        password.size()};
-  if (!decoded.broker_host.assign(host_text) || !decoded.username.assign(username_text) ||
-      !decoded.password.assign(password_text)) {
+  core::HostAddress address{};
+  if ((!host_text.empty() && !core::parse_host_address(host_text, address)) ||
+      !decoded.broker_host.assign(address.normalized(host_text)) ||
+      !decoded.username.assign(username_text) || !decoded.password.assign(password_text)) {
     return ConfigurationStatus::invalid_value;
   }
   decoded.enabled = enabled != 0U;
   decoded.broker_port = broker_port;
   decoded.publish_interval = static_cast<PublishInterval>(interval);
   output = decoded;
+  decoded.password.clear_sensitive();
   return ConfigurationStatus::ok;
 }
 

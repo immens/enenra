@@ -47,6 +47,27 @@ using enenra::core::ValueType;
   };
 }
 
+TEST_CASE("an explicit fault withdraws fresh readings until a new eligible frame") {
+  Aggregator aggregator;
+  CHECK_EQ(aggregator.add_source(source("sensor"), 1, 0), AggregatorStatus::ok);
+  aggregator.set_driver_state(1, DriverState::operational);
+  const auto current = [&] { return aggregator.canonical(CapabilityId::carbon_dioxide, 101); };
+  CHECK_EQ(aggregator.ingest(sample(1, 700.0F, 100, MetricQuality::valid)), AggregatorStatus::ok);
+  CHECK_EQ(current().selected_source_instance_id, 1U);
+  CHECK_EQ(aggregator.ingest(
+               sample(1, 700.0F, 100, MetricQuality::invalid, QualityReason::input_invalid)),
+           AggregatorStatus::ok);
+  CHECK_EQ(current().selected_source_instance_id, 0U);
+  CHECK_EQ(current().metric.quality, MetricQuality::invalid);
+  CHECK_EQ(aggregator.ingest(sample(1, 710.0F, 101, MetricQuality::valid)), AggregatorStatus::ok);
+  CHECK_EQ(current().selected_source_instance_id, 1U);
+  aggregator.clear();
+  CHECK_EQ(aggregator.add_source(source("sensor"), 1, 0), AggregatorStatus::ok);
+  aggregator.set_driver_state(1, DriverState::operational);
+  CHECK_FALSE(current().metric.has_value);
+  CHECK_EQ(current().previous_source_instance_id, 0U);
+}
+
 TEST_CASE("aggregator validates source profiles and uniqueness") {
   Aggregator aggregator;
   auto invalid_type = source("invalid_type");

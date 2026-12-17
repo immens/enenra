@@ -2,7 +2,7 @@ import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { identifierLabel, intervalLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
@@ -46,7 +46,7 @@ export function WeatherSettingsForm({
   const [provider, setProvider] = useState(active.provider);
   const [apiKey, setApiKey] = useState('');
   const [clearApiKey, setClearApiKey] = useState(false);
-  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -70,7 +70,7 @@ export function WeatherSettingsForm({
   if (provider !== active.provider) updates['weather.provider'] = provider;
   if (credential && (apiKey || clearApiKey)) updates[credential] = clearApiKey ? '' : apiKey;
   const dirty = Object.keys(updates).length !== 0;
-  const disabled = busy || authority === 'failed_closed' || authority === 'starting' || !selected;
+  const disabled = busy || (authority !== 'configured' && authority !== 'open') || !selected;
   const latitude = locationLatitude?.active;
   const longitude = locationLongitude?.active;
   const configuredLocation = typeof latitude === 'number' && typeof longitude === 'number';

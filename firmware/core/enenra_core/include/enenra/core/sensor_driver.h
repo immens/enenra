@@ -16,6 +16,7 @@ namespace enenra::core {
 enum class IoStatus : std::uint8_t {
   ok,
   nack,
+  invalid_response,  ///< The adapter cannot distinguish a NACK from another transfer failure.
   timeout,
   bus_error,
 };
@@ -36,6 +37,11 @@ struct IoResult {
                      const IoOperation operation_value = IoOperation::none) noexcept
       : detail(detail_value), status(status_value), operation(operation_value) {}
 
+  /// Only for bounded identification retries that still require positive model evidence.
+  [[nodiscard]] constexpr bool possible_nack() const noexcept {
+    return status == IoStatus::nack || status == IoStatus::invalid_response;
+  }
+
   std::uint32_t detail{};
   IoStatus status{IoStatus::ok};
   IoOperation operation{IoOperation::none};
@@ -46,6 +52,11 @@ static_assert(sizeof(IoResult) <= 8U);
 class II2cBus {
  public:
   virtual ~II2cBus() = default;
+  /// Upper millisecond boundary after synchronous I/O, in the scheduler clock domain.
+  /// Instantaneous test buses can use the dispatch time.
+  [[nodiscard]] virtual MonotonicTimeMs completed_ms(MonotonicTimeMs dispatch_ms) const noexcept {
+    return dispatch_ms;
+  }
   /// Performs one bounded transaction; buffers remain owned by the caller.
   [[nodiscard]] virtual IoResult write(std::uint8_t address,
                                        std::span<const std::uint8_t> bytes) noexcept = 0;
@@ -306,6 +317,7 @@ struct DriverDiagnosticSnapshot {
   OperationError last_acquisition_error{};
   MonotonicTimeMs last_acquisition_error_ms{};
   bool has_acquisition_error{};
+  bool has_success{};
   std::uint8_t recovery_cycle{};
   AutomaticCalibrationDiagnostic automatic_calibration{};
   struct DeviceStatus {

@@ -45,6 +45,11 @@ namespace enenra::web {
 void stop_status_server() noexcept;
 [[nodiscard]] bool status_server_running() noexcept;
 
+/// Station task only, after both physical confirmations. No HTTP route.
+enum class LocalRecovery : std::uint8_t { idle, pending, executing, expired, succeeded, failed };
+[[nodiscard]] LocalRecovery service_local_recovery(auth::OwnerCredentialService& credentials,
+                                                   bool requested) noexcept;
+
 /// Replaces the latest complete station generation copied by the Web adapter.
 ///
 /// A null snapshot explicitly publishes startup/no-current-model state. The adapter copies the

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <span>
 
+#include "enenra/core/bounded_text.h"
 #include "enenra/core/configuration.h"
 #include "enenra/network/network_profile.h"
 
@@ -23,7 +24,7 @@ inline constexpr std::size_t kNetworkConfigurationValueCapacity =
     kMaximumEncodedStationProfileSize;
 
 using StationSsid = BoundedNetworkText<kMaximumStationSsidLength>;
-using StationPassphrase = BoundedNetworkText<kMaximumStationPassphraseLength>;
+using StationPassphrase = core::BoundedText<kMaximumStationPassphraseLength>;
 
 struct StationCredentials {
   StationSsid ssid{};

@@ -33,6 +33,7 @@ struct ParsedInventoryControlRequest {
   std::span<const std::uint8_t> owner_password;
   std::uint64_t expected_generation{};
   std::uint64_t client_request_id{};
+  std::uint64_t proposal_id{};
 };
 
 [[nodiscard]] InventoryControlParseStatus parse_inventory_control_request(
@@ -43,6 +44,7 @@ struct InventoryControlSubmissionRequest {
   std::uint64_t request_id{};
   std::uint64_t expected_generation{};
   std::uint64_t client_request_id{};
+  std::uint64_t proposal_id{};
 };
 
 enum class InventoryControlSubmissionState : std::uint8_t {
@@ -90,7 +92,8 @@ class InventoryControlMailbox final {
  public:
   [[nodiscard]] InventoryControlSubmitResult submit(InventoryControlCommand command,
                                                     std::uint64_t expected_generation,
-                                                    std::uint64_t client_request_id) noexcept;
+                                                    std::uint64_t client_request_id,
+                                                    std::uint64_t proposal_id = 0) noexcept;
   [[nodiscard]] bool release_to_station(std::uint64_t request_id) noexcept;
   [[nodiscard]] bool cancel_submission(std::uint64_t request_id) noexcept;
   [[nodiscard]] bool take(InventoryControlSubmissionRequest& output) noexcept;

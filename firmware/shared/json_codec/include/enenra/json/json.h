@@ -62,6 +62,7 @@ class Reader final {
                                           std::size_t& output_size) noexcept;
   [[nodiscard]] ReadStatus escape(std::span<std::uint8_t> output, std::size_t maximum_size,
                                   std::size_t& output_size) noexcept;
+  [[nodiscard]] bool skip_primitive() noexcept;
   [[nodiscard]] bool skip_string() noexcept;
   [[nodiscard]] bool scan_number(std::size_t& end) const noexcept;
 

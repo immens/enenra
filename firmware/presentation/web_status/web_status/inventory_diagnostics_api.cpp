@@ -79,7 +79,9 @@ using JsonWriter = json::Writer;
   encoded =
       encoded && (control.base_generation == 0U ? writer.append("null")
                                                 : writer.unsigned_value(control.base_generation));
-  return encoded && writer.append(",\"has_proposal\":") &&
+  return encoded && writer.append(",\"proposal_id\":") &&
+         writer.unsigned_value(control.proposal_id) && writer.append(",\"expires_ms\":") &&
+         writer.unsigned_value(control.expires_ms) && writer.append(",\"has_proposal\":") &&
          append_boolean(writer, control.has_proposal) && writer.append(",\"proposed_devices\":") &&
          writer.unsigned_value(control.proposed_device_count) && writer.append("}");
 }

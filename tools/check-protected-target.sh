@@ -2,7 +2,9 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
+source "${project_root}/tools/require-ripgrep.sh"
 readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${project_root}/build-profile-protected-storage"
 readonly profile_config="${build_directory}/sdkconfig"
@@ -79,10 +81,8 @@ if [[ "${refresh_profile}" == true ]]; then
         -D "SDKCONFIG=${profile_config}" \
         -D "SDKCONFIG_DEFAULTS=${profile_defaults}" \
         reconfigure
-    "${project_root}/tools/idf.sh" -B "${build_directory}" build
-else
-    echo "Protected-storage contract unchanged; reusing validated target-profile evidence."
 fi
+"${project_root}/tools/idf.sh" -B "${build_directory}" build
 
 if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
     ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then

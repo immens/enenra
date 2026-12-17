@@ -106,6 +106,9 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 
 ## Required checks
 
+Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
+The quick and full gates check whitespace in both unstaged and staged changes.
+
 Choose checks by what could break (`DEC-220`). A focused pass is enough for a local change. Reuse
 results for unchanged inputs. After a failure, retry the failing case, then any checks affected by
 the fix. Skip a separate `quick` when running `full`.
@@ -195,7 +198,8 @@ Measure gate cost without streaming child output:
 
 Metrics report elapsed time per stage and overall. Compare similar hosts and profiles.
 
-Profile checks reuse matching evidence. On refresh, the driver check can use the ordinary image
+Profile checks reuse matching configurations and run incremental builds to refresh evidence.
+On refresh, the driver check can use the ordinary image
 when its resolved configuration and compiler inputs match the reference. Local overrides that
 change those inputs select an isolated build. Use `./tools/check-build-profiles.sh measure` for
 a fresh isolated size comparison.

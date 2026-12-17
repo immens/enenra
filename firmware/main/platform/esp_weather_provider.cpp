@@ -33,11 +33,9 @@ bool WeatherProvider::initialize() noexcept {
   if (initialized_) {
     return true;
   }
-  command_queue_ = xQueueCreateStatic(1U, sizeof(WorkerCommand), command_storage_.data(),
-                                      &command_queue_storage_);
   result_queue_ =
       xQueueCreateStatic(1U, sizeof(WorkerResult), result_storage_.data(), &result_queue_storage_);
-  if (command_queue_ == nullptr || result_queue_ == nullptr) {
+  if (result_queue_ == nullptr) {
     return false;
   }
   task_ = xTaskCreateStaticPinnedToCore(worker_entry, "weather", kWorkerStackBytes, this,
@@ -62,12 +60,12 @@ bool WeatherProvider::start(const weather::ForecastRequest& request) noexcept {
   WorkerResult stale{};
   static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
   generation_ = request.generation;
-  set_active_generation(generation_);
-  if (xQueueOverwrite(command_queue_, &request) != pdPASS) {
-    set_active_generation(0U);
-    return false;
-  }
+  taskENTER_CRITICAL(&state_lock_);
+  active_generation_ = generation_;
+  pending_command_ = request;
+  taskEXIT_CRITICAL(&state_lock_);
   request_active_ = true;
+  xTaskNotifyGive(task_);
   return true;
 }
 
@@ -84,12 +82,12 @@ weather::ProviderPollStatus WeatherProvider::poll(weather::ProviderResult& outpu
   }
   output = completed;
   request_active_ = false;
-  set_active_generation(0U);
+  invalidate_command();
   return weather::ProviderPollStatus::complete;
 }
 
 void WeatherProvider::cancel() noexcept {
-  set_active_generation(0U);
+  invalidate_command();
   request_active_ = false;
   WorkerResult stale{};
   static_cast<void>(xQueueReceive(result_queue_, &stale, 0U));
@@ -122,8 +120,13 @@ void WeatherProvider::worker_loop() noexcept {
   while (true) {
     capture_worker_diagnostics();
     WorkerCommand command{};
-    if (xQueueReceive(command_queue_, &command, portMAX_DELAY) == pdPASS &&
-        active_generation() == command.generation) {
+    static_cast<void>(ulTaskNotifyTake(pdTRUE, portMAX_DELAY));
+    taskENTER_CRITICAL(&state_lock_);
+    command = pending_command_;
+    pending_command_.generation = 0U;
+    pending_command_.api_key.clear_sensitive();
+    taskEXIT_CRITICAL(&state_lock_);
+    if (command.generation != 0U && active_generation() == command.generation) {
       execute(command);
     }
     mbedtls_platform_zeroize(&command.api_key, sizeof(command.api_key));
@@ -351,9 +354,11 @@ std::uint32_t WeatherProvider::active_generation() const noexcept {
   return result;
 }
 
-void WeatherProvider::set_active_generation(const std::uint32_t generation) noexcept {
+void WeatherProvider::invalidate_command() noexcept {
   taskENTER_CRITICAL(&state_lock_);
-  active_generation_ = generation;
+  active_generation_ = 0U;
+  pending_command_.generation = 0U;
+  pending_command_.api_key.clear_sensitive();
   taskEXIT_CRITICAL(&state_lock_);
 }
 

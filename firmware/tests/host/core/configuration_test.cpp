@@ -94,6 +94,15 @@ class FakeApplier final : public IConfigurationApplier {
     return true;
   }
 
+  void finish(const ConfigurationSnapshot* active) noexcept override {
+    if (active != nullptr) {
+      ++activation_count;
+      activated_generation = active->generation;
+    }
+  }
+
+  std::size_t activation_count{};
+  std::uint64_t activated_generation{};
   std::size_t apply_count{};
   std::uint32_t value{};
   bool fail_next{};
@@ -362,6 +371,8 @@ TEST_CASE("configuration service persists defaults then applies a live complete 
   CHECK_EQ(applier.value, 1U);
   CHECK_EQ(storage.write_count, 2U);
   CHECK_EQ(service.current()->generation, 2U);
+  CHECK_EQ(applier.activated_generation, 2U);
+  CHECK_EQ(applier.activation_count, 2U);
 
   ConfigurationRepository reloaded_repository(settings, storage);
   FakeApplier reloaded_applier;
@@ -391,6 +402,12 @@ TEST_CASE("an unsupported schema is incompatible and is not rewritten") {
   ConfigurationService service(settings, repository, applier);
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_safe_defaults);
   CHECK_EQ(repository.load_status(), ConfigurationLoadStatus::incompatible);
+  CHECK_FALSE(service.writable());
+  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
+  CHECK_EQ(service.update({&update, 1U}),
+           ConfigurationTransactionStatus::persistence_outcome_unknown);
+  CHECK_EQ(repository.commit(unsupported_snapshot), ConfigurationCommitStatus::storage_error);
+  CHECK_EQ(applier.apply_count, 1U);
   CHECK_EQ(applier.value, kHigh.front());
   CHECK_EQ(storage.write_count, 0U);
 }
@@ -422,6 +439,7 @@ TEST_CASE("configuration persistence failure reapplies the previous authoritativ
   const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
   CHECK_EQ(service.update({&update, 1U}),
            ConfigurationTransactionStatus::persistence_failed_rolled_back);
+  CHECK_EQ(applier.activation_count, 1U);
   CHECK_EQ(applier.value, 3U);
   CHECK(service.current() != nullptr);
   CHECK_EQ(service.current()->generation, 1U);
@@ -441,6 +459,7 @@ TEST_CASE("a late write failure retains runtime settings until a fresh repositor
            ConfigurationTransactionStatus::persistence_outcome_unknown);
   CHECK_EQ(applier.value, 3U);
   CHECK_EQ(service.current()->generation, 1U);
+  CHECK_EQ(applier.activation_count, 1U);
   const auto apply_count = applier.apply_count;
   CHECK_EQ(service.update({&update, 1U}),
            ConfigurationTransactionStatus::persistence_outcome_unknown);
@@ -458,6 +477,13 @@ TEST_CASE("a late write failure retains runtime settings until a fresh repositor
 TEST_CASE("unreadable configuration uses validated safe defaults without claiming persistence") {
   ConfigurationRegistry settings = registry();
   FakeConfigurationStorage storage;
+  ConfigurationRepository first(settings, storage);
+  FakeApplier initial;
+  ConfigurationService original(settings, first, initial);
+  CHECK_EQ(original.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
+  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
+  CHECK_EQ(original.update({&update, 1U}), ConfigurationTransactionStatus::applied);
+  storage.write_count = 0U;
   storage.fail_reads = true;
   ConfigurationRepository repository(settings, storage);
   FakeApplier applier;
@@ -468,4 +494,13 @@ TEST_CASE("unreadable configuration uses validated safe defaults without claimin
   CHECK_EQ(storage.write_count, 0U);
   CHECK(service.current() != nullptr);
   CHECK_EQ(service.current()->generation, 0U);
+  storage.fail_reads = false;
+  CHECK_EQ(service.update({&update, 1U}),
+           ConfigurationTransactionStatus::persistence_outcome_unknown);
+  CHECK_EQ(storage.write_count, 0U);
+  ConfigurationRepository after(settings, storage);
+  CHECK_EQ(after.load(), ConfigurationLoadStatus::valid);
+  if (after.current() != nullptr) {
+    CHECK_EQ(after.current()->generation, 2U);
+  }
 }

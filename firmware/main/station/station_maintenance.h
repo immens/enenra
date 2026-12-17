@@ -15,17 +15,16 @@ namespace enenra::station {
 /// Coordinates one Web maintenance request on the station task.
 class StationMaintenance final {
  public:
-  void take_request(std::span<core::ISensorDriver* const> discovered_drivers,
-                    core::SystemControlAction system_action,
-                    std::span<core::ISensorDriver* const> running_drivers,
+  void take_request(bool acquisition_allowed, std::span<core::ISensorDriver* const> running_drivers,
                     core::SignificantEventRing& events, core::MonotonicTimeMs now_ms) noexcept;
   void publish_progress(std::span<core::ISensorDriver* const> running_drivers,
                         core::SignificantEventRing& events, core::MonotonicTimeMs now_ms) noexcept;
-  void publish_diagnostics(std::span<core::ISensorDriver* const> discovered_drivers,
+  void publish_diagnostics(std::span<core::ISensorDriver* const> running_drivers,
                            core::MonotonicTimeMs now_ms) noexcept;
   void observe_driver_change(const core::MaintenanceDiagnostic& before,
                              const core::MaintenanceDiagnostic& after) noexcept;
 
+  void invalidate_diagnostics() noexcept { diagnostics_dirty_ = true; }
   [[nodiscard]] bool active() const noexcept { return active_; }
 
  private:

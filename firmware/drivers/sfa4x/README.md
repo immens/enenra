@@ -22,9 +22,10 @@ unlisted variants from it. The official stop helper waits 700 ms, whereas the da
 25 ms execution. A conservative 700 ms non-blocking settling bound resolves that discrepancy for
 idle-only serial reads. No upstream source code is copied or linked.
 
-Probe verifies a CRC-valid nonzero 48-bit serial in idle mode. A serial-command NACK may mean the
-device is still measuring after an MCU-only reset, so the provider stops continuous mode once,
-waits 700 ms, and retries. Probe never tests concentration quality. Recovery likewise stops only
+Probe verifies a CRC-valid nonzero 48-bit serial in idle mode. After a serial-command NACK or
+ambiguous adapter response, the provider stops continuous mode once, waits 700 ms and retries. The
+device may still be measuring after an MCU-only reset. Probe never tests concentration quality.
+Recovery likewise stops only
 this device, waits, rechecks the same serial, and restarts continuous measurement. I2C General
 Call reset is forbidden because the sensor bus has other devices.
 

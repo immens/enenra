@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "enenra/core/utf8.h"
 #include "enenra/json/json.h"
 
 namespace enenra::json {
@@ -46,7 +47,8 @@ ReadStatus Reader::string(const std::span<std::uint8_t> output, const std::size_
   while (position_ < body_.size()) {
     const std::uint8_t value = body_[position_++];
     if (value == '"') {
-      return ReadStatus::ok;
+      return core::is_valid_utf8(output.first(output_size)) ? ReadStatus::ok
+                                                            : ReadStatus::malformed;
     }
     if (value < 0x20U) {
       return ReadStatus::malformed;
@@ -204,66 +206,52 @@ bool Reader::number(double& output) noexcept {
   return true;
 }
 
-// This is one bounded iterative JSON-value state machine; splitting its transitions across helper
-// calls would obscure depth ownership without reducing the parser's real complexity.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool Reader::skip_value() noexcept {
-  skip_space();
-  if (position_ >= body_.size()) {
-    return false;
-  }
-  if (body_[position_] == '"') {
+bool Reader::skip_primitive() noexcept {
+  if (next_is('"')) {
     return skip_string();
   }
-  if (body_[position_] == 't') {
-    return literal("true");
-  }
-  if (body_[position_] == 'f') {
-    return literal("false");
-  }
-  if (body_[position_] == 'n') {
-    return literal("null");
-  }
-  if (body_[position_] != '{' && body_[position_] != '[') {
-    std::size_t end{};
-    if (!scan_number(end)) {
-      return false;
-    }
-    position_ = end;
+  if (literal("true") || literal("false") || literal("null")) {
     return true;
   }
+  std::size_t end{};
+  if (!scan_number(end)) {
+    return false;
+  }
+  position_ = end;
+  return true;
+}
 
+bool Reader::skip_value() noexcept {
+  // A closer is legal immediately after opening a container or after a complete
+  // value. Following a comma, an object must start with a key and an array with a value.
   std::array<std::uint8_t, 16> closers{};
   std::size_t depth{};
-  while (position_ < body_.size()) {
-    const std::uint8_t value = body_[position_];
-    if (value == '"') {
-      if (!skip_string()) {
+  while (true) {
+    if (depth != 0U && closers[depth - 1U] == '}' && (!skip_string() || !consume(':'))) {
+      return false;
+    }
+    if (next_is('{') || next_is('[')) {
+      if (depth == closers.size()) {
         return false;
       }
-      continue;
-    }
-    if (value == '{' || value == '[') {
-      if (depth >= closers.size()) {
-        return false;
+      const std::uint8_t closer = body_[position_++] == '{' ? '}' : ']';
+      if (!consume(closer)) {
+        closers[depth++] = closer;
+        continue;
       }
-      closers[depth++] = value == '{' ? '}' : ']';
-      ++position_;
-      continue;
+    } else if (!skip_primitive()) {
+      return false;
     }
-    if (value == '}' || value == ']') {
-      if (depth == 0U || closers[depth - 1U] != value) {
-        return false;
-      }
-      ++position_;
-      if (--depth == 0U) {
-        return true;
-      }
-      continue;
+    while (depth != 0U && consume(closers[depth - 1U])) {
+      --depth;
     }
-    ++position_;
+    if (depth == 0U) {
+      return true;
+    }
+    if (!consume(',')) {
+      return false;
+    }
   }
-  return false;
 }
 
 bool Reader::consume_raw(const std::uint8_t expected) noexcept {
@@ -414,39 +402,25 @@ ReadStatus Reader::escape(const std::span<std::uint8_t> output, const std::size_
                                                             : ReadStatus::capacity_exceeded;
 }
 
-// Kept as one lexical state machine so escape and cursor transitions remain locally auditable.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool Reader::skip_string() noexcept {
-  if (!consume_raw('"')) {
+  if (!consume('"')) {
     return false;
   }
-  bool escaped = false;
+  const auto start = position_;
   while (position_ < body_.size()) {
-    const std::uint8_t value = body_[position_++];
-    if (escaped) {
-      if (value == 'u') {
-        if (body_.size() - position_ < 4U) {
-          return false;
-        }
-        for (std::size_t index = 0U; index < 4U; ++index) {
-          const std::uint8_t digit = body_[position_++];
-          const bool hexadecimal = (digit >= '0' && digit <= '9') ||
-                                   (digit >= 'a' && digit <= 'f') || (digit >= 'A' && digit <= 'F');
-          if (!hexadecimal) {
-            return false;
-          }
-        }
-      } else if (value != '"' && value != '\\' && value != '/' && value != 'b' && value != 'f' &&
-                 value != 'n' && value != 'r' && value != 't') {
+    const auto value = body_[position_++];
+    if (value == '"') {
+      return core::is_valid_utf8(body_.subspan(start, position_ - start - 1U));
+    }
+    if (value < 0x20U) {
+      return false;
+    }
+    if (value == '\\') {
+      std::array<std::uint8_t, 4> scalar{};
+      std::size_t size{};
+      if (escape(scalar, scalar.size(), size) != ReadStatus::ok) {
         return false;
       }
-      escaped = false;
-    } else if (value == '\\') {
-      escaped = true;
-    } else if (value == '"') {
-      return true;
-    } else if (value < 0x20U) {
-      return false;
     }
   }
   return false;

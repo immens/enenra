@@ -516,6 +516,23 @@ TEST_CASE("WTHR-008 WeatherAPI classifies errors and preserves the UTC monthly q
   CHECK_EQ(protocol->profile().forecast_retention_ms, 86'400'000U);
 }
 
+TEST_CASE("Open-Meteo validates the whole value of unknown fields") {
+  for (const auto* extra : {"[1,]", "[0 1]", "{\"x\":[true,]}", "{1:2}", "{\"a\" 2}", "{\"a\":}",
+                            "[1e]", "[false true]", "\"\\ud800\"", "\"\xff\""}) {
+    auto payload = forecast_payload();
+    payload.insert(1, std::string{"\"extra\":"} + extra + ",");
+    std::vector<std::uint8_t> bytes(payload.begin(), payload.end());
+    weather::WeatherData data{};
+    CHECK_FALSE(open_meteo().decode(bytes, kCodecRequest, data) ==
+                weather::ForecastCodecStatus::ok);
+  }
+  auto payload = forecast_payload();
+  payload.insert(1, R"("extra":[{},null,[],{"x":"\ud83d\ude00","y":-2e+3}],)");
+  std::vector<std::uint8_t> bytes(payload.begin(), payload.end());
+  weather::WeatherData data{};
+  CHECK_EQ(open_meteo().decode(bytes, kCodecRequest, data), weather::ForecastCodecStatus::ok);
+}
+
 TEST_CASE("Open-Meteo parser accepts the fixed current and six-hour response") {
   std::string payload = forecast_payload();
   std::vector<std::uint8_t> bytes(payload.begin(), payload.end());

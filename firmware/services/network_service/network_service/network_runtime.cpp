@@ -73,11 +73,17 @@ CaptiveConfigurationStatus make_captive_access_configuration(
     code /= 10U;
   }
   CaptiveAccessConfiguration generated{};
-  if (!generated.ssid.assign({ssid.data(), ssid.size()}) ||
-      !generated.passphrase.assign({passphrase.data(), passphrase.size()})) {
+  const bool assigned = generated.ssid.assign({ssid.data(), ssid.size()}) &&
+                        generated.passphrase.assign({passphrase.data(), passphrase.size()});
+  volatile char* bytes = passphrase.data();
+  for (std::size_t index = 0U; index < passphrase.size(); ++index) {
+    bytes[index] = 0;
+  }
+  if (!assigned) {
     return CaptiveConfigurationStatus::entropy_unavailable;
   }
   output = generated;
+  generated.passphrase.clear_sensitive();
   return CaptiveConfigurationStatus::ok;
 }
 
@@ -91,7 +97,6 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
   }
 
   const DeviceNetworkNames names = make_device_network_names(mac_suffix);
-  accepted_ = accepted;
   device_names_ = names;
   const NetworkRuntimeResult initialization = platform_result(platform_.initialize(names));
   if (!initialization.succeeded()) {
@@ -100,6 +105,7 @@ NetworkRuntimeResult NetworkRuntime::initialize(const StationNetworkConfiguratio
     return initialization;
   }
 
+  accepted_ = accepted;
   initialized_ = true;
   mac_suffix_ = mac_suffix;
   if (!accepted_.credentials.configured()) {
@@ -131,6 +137,7 @@ NetworkRuntimeResult NetworkRuntime::activate_captive(const core::MonotonicTimeM
     // Configure the protected AP before a running radio can advertise it.
     const auto stopped = platform_result(platform_.stop_station());
     if (!stopped.succeeded()) {
+      generated.passphrase.clear_sensitive();
       return stopped;
     }
   }
@@ -142,6 +149,7 @@ NetworkRuntimeResult NetworkRuntime::activate_captive(const core::MonotonicTimeM
     snapshot_.last_failure = NetworkPlatformFailure::none;
     snapshot_.last_platform_detail = 0U;
   }
+  generated.passphrase.clear_sensitive();
   if (resume_station) {
     reconnect_deadline_ms_ = kNoDeadline;
     retry_profile_start_ = false;
@@ -162,6 +170,7 @@ NetworkRuntimeResult NetworkRuntime::confirmed_stop_captive() noexcept {
   const NetworkRuntimeResult result = platform_result(platform_.stop_captive());
   if (result.succeeded()) {
     captive_transition_.confirmed_stop();
+    captive_configuration_.passphrase.clear_sensitive();
     captive_configuration_ = {};
     captive_configuration_present_ = false;
     snapshot_.captive_client_count = 0U;
@@ -220,7 +229,7 @@ NetworkRuntimeResult NetworkRuntime::complete_candidate(
   }
   if (commit_succeeded) {
     accepted_ = candidate_;
-    candidate_present_ = false;
+    clear_candidate();
     static_cast<void>(captive_transition_.candidate_committed(now_ms));
     snapshot_.station_state = NetworkStationState::connected;
     snapshot_.reconnect_attempt_count = 0U;
@@ -230,7 +239,7 @@ NetworkRuntimeResult NetworkRuntime::complete_candidate(
   }
 
   static_cast<void>(captive_transition_.candidate_commit_failed());
-  candidate_present_ = false;
+  clear_candidate();
   snapshot_.last_failure = NetworkPlatformFailure::commit_failed;
   if (!start_accepted_station(now_ms)) {
     refresh_snapshot();
@@ -257,12 +266,13 @@ void NetworkRuntime::service(const core::MonotonicTimeMs now_ms) noexcept {
   const CaptiveTransitionState previous_captive_state = captive_transition_.state();
   if (captive_transition_.service(now_ms)) {
     if (previous_captive_state == CaptiveTransitionState::candidate_connecting) {
-      candidate_present_ = false;
+      clear_candidate();
       snapshot_.last_failure = NetworkPlatformFailure::timed_out;
       static_cast<void>(start_accepted_station(now_ms));
     } else if (previous_captive_state == CaptiveTransitionState::successful_handover) {
       const NetworkRuntimeResult result = platform_result(platform_.stop_captive());
       if (result.succeeded()) {
+        captive_configuration_.passphrase.clear_sensitive();
         captive_configuration_ = {};
         captive_configuration_present_ = false;
         snapshot_.captive_client_count = 0U;
@@ -442,12 +452,18 @@ void NetworkRuntime::process_event(const NetworkPlatformEvent& event,
   }
 }
 
+void NetworkRuntime::clear_candidate() noexcept {
+  candidate_.credentials.passphrase.clear_sensitive();
+  candidate_ = {};
+  candidate_present_ = false;
+}
+
 void NetworkRuntime::fail_candidate(const core::MonotonicTimeMs now_ms,
                                     const CandidateFailure failure,
                                     const NetworkPlatformFailure platform_failure,
                                     const std::uint32_t detail) noexcept {
   static_cast<void>(captive_transition_.platform_rejected(failure));
-  candidate_present_ = false;
+  clear_candidate();
   snapshot_.last_failure = platform_failure;
   snapshot_.last_platform_detail = detail;
   static_cast<void>(start_accepted_station(now_ms));

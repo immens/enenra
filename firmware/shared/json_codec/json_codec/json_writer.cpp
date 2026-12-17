@@ -1,6 +1,8 @@
 #include <array>
+#include <cmath>
 #include <cstdio>
 
+#include "enenra/core/utf8.h"
 #include "enenra/json/json.h"
 
 namespace enenra::json {
@@ -26,6 +28,10 @@ bool Writer::append(const std::string_view value) noexcept {
 }
 
 bool Writer::quoted(const std::string_view value) noexcept {
+  if (!core::is_valid_utf8({reinterpret_cast<const std::uint8_t*>(value.data()), value.size()})) {
+    valid_ = false;
+    return false;
+  }
   if (!append("\"")) {
     return false;
   }
@@ -54,6 +60,10 @@ bool Writer::signed_value(const std::int64_t value) noexcept {
 }
 
 bool Writer::float_value(const float value) noexcept {
+  if (!std::isfinite(value)) {
+    valid_ = false;
+    return false;
+  }
   std::array<char, 24> encoded{};
   const int length =
       std::snprintf(encoded.data(), encoded.size(), "%.9g", static_cast<double>(value));

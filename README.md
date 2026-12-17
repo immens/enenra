@@ -46,6 +46,7 @@ station and checks that still need hardware.
 
 - ESP-IDF release declared in [the firmware manifest](firmware/main/idf_component.yml)
 - target `esp32s3`
+- Node.js and npm for embedded Web assets. Use the [Web manifest](firmware/web/package.json) engine range.
 - native `idf.py` only; PlatformIO is not a project frontend
 - C++20 for project-owned code, with exceptions and RTTI disabled
 

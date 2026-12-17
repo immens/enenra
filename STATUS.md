@@ -1,15 +1,15 @@
 # Project status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Latest target evidence
 
-The [independent network and fault icons](docs/WORK_HISTORY.md#independent-panel-status-icons)
-and [revised assessment](docs/WORK_HISTORY.md#panel-assessment-hierarchy) are running
-on the bench. LAN confirmed the ordinary image, unchanged Web assets, Automatic
-Night–High at revision 49 and six matching inventory entries. All six drivers returned
-fresh readings. Time was valid and MQTT connected. Weather became fresh on the
-third scheduled request after two HTTP 200 timeouts.
+The ordinary build with the [inventory write correction](docs/WORK_HISTORY.md#inventory-write-uncertainty)
+is running on the bench. The ELF digest matched after the USB app-only deployment.
+Settings stayed at revision 49 and inventory generation 1 matched all six devices. All six drivers
+reported fresh readings after warm-up with zero acquisition errors. MQTT publication
+advanced and SNTP synchronized. Weather recovered on the third scheduled request after
+two HTTP 200 timeouts. This was a short connected check.
 The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
 
 All 14 [UI review items](PLAN.md#ui-review) are closed. The owner confirmed the
@@ -36,15 +36,22 @@ The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser
 
 ## Publication on hold
 
-The ordinary ESP32-S3 build passed from a clean source tree without Git metadata using
-ESP-IDF 6.1.1. Its 1,845,216-byte image differed from the previous build only in the UTC
-build stamp, ELF hash and image integrity fields. No hardware was flashed.
+An earlier clean export built without Git metadata on ESP-IDF 6.1.1.
 
 The [GPL-3.0-only notice](README.md#license) and [disclaimer](DISCLAIMER.md) are in place.
 The [license text](LICENSE) matches GitHub's GPLv3 template byte for byte. Documentation checks
 passed. The [provider review](PLAN.md#publication) is paused. Updates still use USB.
 
 ## Next action
+
+The [physical inventory change and interrupted storage checks](PLAN.md#current-work-queue)
+remain deferred. Late write faults have been exercised on the host.
+
+The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
+[18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
+[dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
+are included. Local password recovery and the Cuba schedule still await
+[target checks](PLAN.md#current-work-queue).
 
 Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, paging and recovery.
 The [physical brightness checks](PLAN.md#display-settings) remain open.

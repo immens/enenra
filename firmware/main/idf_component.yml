@@ -12,4 +12,11 @@ dependencies:
     path: components/display/lcd_touch/esp_lcd_touch_ft6336u
     version: 262d0b6ee0388c3322b36b602a65f71ed6c5594f
   lvgl/lvgl:
-    version: "==9.6.0~1"
+    version: "==9.6.1"
+
+# ST7796 and FT6336U request 0.*. Their package_manager entry points are unchanged in 1.4.1.
+overrides:
+  - espressif/cmake_utilities:
+      with:
+        espressif/cmake_utilities:
+          version: "==1.4.1"

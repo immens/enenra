@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 
 import { MutationHttpError, mutateMaintenance } from './api';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
 import {
   ascReferenceDescription, identifierLabel, maintenanceOperationLabel, maintenanceStateLabel, maintenanceSubmissionStateLabel,
@@ -40,7 +40,7 @@ const requestFailureText = (reason: unknown) => {
   }
   switch (reason.statusCode) {
     case 400: return 'The maintenance request was malformed. Refresh and try again.';
-    case 401: return 'The system password is incorrect.';
+    case 401: return 'The device password is incorrect.';
     case 409: return 'Another maintenance operation is already in progress.';
     case 429: return `Too many attempts. Try again in ${reason.retryAfterSeconds ?? 1} seconds.`;
     case 503: return 'Maintenance control is temporarily unavailable. Review system health.';
@@ -87,7 +87,7 @@ const deviceContext = (device: MaintenanceDeviceDiagnostic) =>
 export function MaintenancePanel({
   maintenance, authority, onMaintenanceRefresh,
 }: MaintenancePanelProps) {
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useDevicePassword(authority);
   const [validationFailure, setValidationFailure] = useState<string>();
   const command = useObservedOperation(
     async (signal) => (await onMaintenanceRefresh(signal))?.control,

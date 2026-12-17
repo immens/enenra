@@ -59,7 +59,7 @@ class WeatherProvider final : public weather::IWeatherProvider {
   void publish(const WorkerResult& result) noexcept;
   void capture_worker_diagnostics() noexcept;
   [[nodiscard]] std::uint32_t active_generation() const noexcept;
-  void set_active_generation(std::uint32_t generation) noexcept;
+  void invalidate_command() noexcept;
   [[nodiscard]] bool request_current(const WorkerCommand& command) const noexcept;
   [[nodiscard]] esp_err_t transfer(const WorkerCommand& command,
                                    const weather::IForecastProtocol& protocol,
@@ -88,11 +88,9 @@ class WeatherProvider final : public weather::IWeatherProvider {
   std::uint64_t request_deadline_ms_{};
   StaticTask_t task_storage_{};
   std::array<StackType_t, kWorkerStackBytes> task_stack_{};
-  StaticQueue_t command_queue_storage_{};
+  WorkerCommand pending_command_{};  ///< Protected by state_lock_, zero generation means empty.
   StaticQueue_t result_queue_storage_{};
-  std::array<std::uint8_t, sizeof(WorkerCommand)> command_storage_{};
   std::array<std::uint8_t, sizeof(WorkerResult)> result_storage_{};
-  QueueHandle_t command_queue_{};
   QueueHandle_t result_queue_{};
   TaskHandle_t task_{};
   mutable portMUX_TYPE state_lock_ = portMUX_INITIALIZER_UNLOCKED;

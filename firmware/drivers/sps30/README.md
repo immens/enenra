@@ -6,8 +6,10 @@ decoding, one-second data-ready polling, all ten particulate outputs, the maximu
 reads the non-clearing CRC-protected Device Status Register once per 60 seconds and once when recovery
 starts. It retains fan, laser, and fan-speed fault bits separately from acquisition state; a failed
 background status transaction neither increments acquisition errors nor changes lifecycle or metrics.
-It implements the common
-provider/driver contracts and reuses the shared Sensirion word codec; no SPS30-specific type is
+The driver retains the last confirmed status after a read error. SPEED degrades otherwise valid
+readings. FAN or LASER invalidates all ten outputs, including the last frame with its original
+timestamp. A clean register allows recovery on the next validated frame. No command clears a fault.
+The driver implements the common provider/driver contracts and reuses the shared Sensirion word codec; no SPS30-specific type is
 exposed above the component boundary.
 
 The protocol implementation is project-owned and independently checked against the official

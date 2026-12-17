@@ -1,21 +1,53 @@
 #include "esp_wifi_platform.h"
 
+#include <sys/time.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 
+#include "enenra/core/host_address.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
+#include "esp_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
+#include "mbedtls/platform_util.h"
 #include "mdns.h"
 #include "nvs_flash.h"
+
+namespace {
+// One SDK SNTP client. Deinit synchronously stops lwIP before the slot is cleared.
+struct SntpReply {
+  timeval utc{};
+  std::int64_t received_us{};
+  bool pending{};
+};
+portMUX_TYPE reply_lock = portMUX_INITIALIZER_UNLOCKED;
+SntpReply pending_reply{};
+
+SntpReply take_sntp_reply() noexcept {
+  taskENTER_CRITICAL(&reply_lock);
+  const auto reply = pending_reply;
+  pending_reply = {};
+  taskEXIT_CRITICAL(&reply_lock);
+  return reply;
+}
+}  // namespace
+
+// Override the SDK weak hook before it sets POSIX time. Never write the clock on the TCP/IP task.
+extern "C" void sntp_sync_time(struct timeval* tv) {
+  const auto received = esp_timer_get_time();
+  taskENTER_CRITICAL(&reply_lock);
+  pending_reply = {*tv, received, true};
+  taskEXIT_CRITICAL(&reply_lock);
+}
 
 namespace enenra::station {
 namespace {
@@ -195,10 +227,6 @@ network::NetworkPlatformResult EspWifiPlatform::initialize(
     status = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, event_handler, this,
                                                  &ip_event_instance_);
   }
-  if (status == ESP_OK) {
-    status = esp_event_handler_instance_register(NETIF_SNTP_EVENT, ESP_EVENT_ANY_ID, event_handler,
-                                                 this, &sntp_event_instance_);
-  }
   if (status != ESP_OK) {
     shutdown();
     return failure(network::NetworkPlatformStatus::initialization_failed, status);
@@ -222,8 +250,6 @@ network::NetworkPlatformResult EspWifiPlatform::start_captive(
   wifi_config_t wifi_configuration{};
   std::copy(configuration.ssid.view().begin(), configuration.ssid.view().end(),
             wifi_configuration.ap.ssid);
-  std::copy(configuration.passphrase.view().begin(), configuration.passphrase.view().end(),
-            wifi_configuration.ap.password);
   wifi_configuration.ap.ssid_len = static_cast<std::uint8_t>(configuration.ssid.size());
   wifi_configuration.ap.channel = 0U;
   wifi_configuration.ap.authmode = WIFI_AUTH_WPA2_PSK;
@@ -235,7 +261,10 @@ network::NetworkPlatformResult EspWifiPlatform::start_captive(
   if (!result.succeeded()) {
     return result;
   }
+  std::copy(configuration.passphrase.view().begin(), configuration.passphrase.view().end(),
+            wifi_configuration.ap.password);
   const esp_err_t status = esp_wifi_set_config(WIFI_IF_AP, &wifi_configuration);
+  mbedtls_platform_zeroize(wifi_configuration.ap.password, sizeof(wifi_configuration.ap.password));
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
   }
@@ -334,6 +363,8 @@ network::NetworkPlatformResult EspWifiPlatform::start_station(
   wifi_configuration.sta.failure_retry_cnt = 0U;
 
   esp_err_t status = esp_wifi_set_config(WIFI_IF_STA, &wifi_configuration);
+  mbedtls_platform_zeroize(wifi_configuration.sta.password,
+                           sizeof(wifi_configuration.sta.password));
   if (status != ESP_OK) {
     return failure(network::NetworkPlatformStatus::command_failed, status);
   }
@@ -385,17 +416,45 @@ network::NetworkPlatformResult EspWifiPlatform::connect_station() noexcept {
                           : failure(network::NetworkPlatformStatus::command_failed, status);
 }
 
+void EspWifiPlatform::service_sntp() noexcept {
+  const auto reply = take_sntp_reply();
+  const auto now_us = esp_timer_get_time();
+  const auto now_ms = static_cast<core::MonotonicTimeMs>(now_us) / 1'000U;
+  esp_err_t detail = ESP_ERR_TIMEOUT;
+  std::int64_t applied{};
+  if (reply.pending && sntp_initialized_) {
+    detail = ESP_ERR_INVALID_ARG;
+    const bool success = network::apply_sntp_candidate(
+        reply.utc.tv_sec, reply.utc.tv_usec, now_us - reply.received_us,
+        [&](std::int64_t seconds, std::int64_t micros) {
+          const timeval utc{.tv_sec = seconds, .tv_usec = static_cast<suseconds_t>(micros)};
+          applied = seconds;
+          detail = ESP_FAIL;
+          return settimeofday(&utc, nullptr) == 0;
+        });
+    if (success) {
+      detail = ESP_OK;
+    }
+  }
+  taskENTER_CRITICAL(&event_lock_);
+  if ((reply.pending && sntp_initialized_) ||
+      (sntp_first_reply_deadline_ms_ != 0U && now_ms >= sntp_first_reply_deadline_ms_)) {
+    sntp_first_reply_deadline_ms_ = 0U;
+    sntp_state_ = detail == ESP_OK ? network::SntpSynchronizationState::synchronized
+                                   : network::SntpSynchronizationState::failed;
+    if (detail == ESP_OK) {
+      last_sntp_success_unix_seconds_ = applied;
+    }
+    last_sntp_failure_detail_ = static_cast<std::uint32_t>(detail);
+    ++sntp_event_revision_;
+  }
+  taskEXIT_CRITICAL(&event_lock_);
+}
+
 bool EspWifiPlatform::poll_event(network::NetworkPlatformEvent& event) noexcept {
   captive_dns_responder_.service();
-  const auto now_ms = static_cast<core::MonotonicTimeMs>(esp_timer_get_time()) / 1'000U;
   taskENTER_CRITICAL(&event_lock_);
   if (event_size_ == 0U) {
-    if (sntp_first_reply_deadline_ms_ != 0U && now_ms >= sntp_first_reply_deadline_ms_) {
-      sntp_first_reply_deadline_ms_ = 0U;
-      sntp_state_ = network::SntpSynchronizationState::failed;
-      last_sntp_failure_detail_ = static_cast<std::uint32_t>(ESP_ERR_TIMEOUT);
-      ++sntp_event_revision_;
-    }
     taskEXIT_CRITICAL(&event_lock_);
     return false;
   }
@@ -507,7 +566,12 @@ void EspWifiPlatform::configure_sntp(const network::StationNetworkProfile& profi
   const network::SntpSelection selection = network::select_sntp_servers(profile);
   if (selection.tier == network::SntpSourceTier::explicit_configuration) {
     for (const network::SntpServerName& server : selection.configured_servers) {
-      static_cast<void>(active_sntp_servers_.push_back(server));
+      core::HostAddress address{};
+      network::SntpServerName normalized{};
+      if (core::parse_host_address(server.view(), address) &&
+          normalized.assign(address.normalized(server.view()))) {
+        static_cast<void>(active_sntp_servers_.push_back(normalized));
+      }
     }
   } else {
     network::SntpServerName server{};
@@ -547,6 +611,7 @@ void EspWifiPlatform::stop_sntp() noexcept {
   if (sntp_initialized_) {
     esp_netif_sntp_deinit();
   }
+  static_cast<void>(take_sntp_reply());
   taskENTER_CRITICAL(&event_lock_);
   sntp_initialized_ = false;
   sntp_state_ = network::SntpSynchronizationState::inactive;
@@ -608,11 +673,6 @@ void EspWifiPlatform::enqueue(network::NetworkPlatformEvent event) noexcept {
 void EspWifiPlatform::shutdown() noexcept {
   stop_sntp();
   captive_dns_responder_.stop();
-  if (sntp_event_instance_ != nullptr) {
-    static_cast<void>(esp_event_handler_instance_unregister(NETIF_SNTP_EVENT, ESP_EVENT_ANY_ID,
-                                                            sntp_event_instance_));
-    sntp_event_instance_ = nullptr;
-  }
   if (wifi_event_instance_ != nullptr) {
     static_cast<void>(
         esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_instance_));
@@ -709,15 +769,6 @@ void EspWifiPlatform::event_handler(void* const argument, const esp_event_base_t
     log_station_ip_lost();
     self.enqueue({.id = network::NetworkPlatformEventId::station_ip_lost,
                   .failure = network::NetworkPlatformFailure::ip_configuration_rejected});
-  } else if (event_base == NETIF_SNTP_EVENT && event_id == NETIF_SNTP_TIME_SYNC) {
-    const auto& synchronized = *static_cast<esp_netif_sntp_time_sync_t*>(event_data);
-    taskENTER_CRITICAL(&self.event_lock_);
-    self.sntp_first_reply_deadline_ms_ = 0U;
-    self.sntp_state_ = network::SntpSynchronizationState::synchronized;
-    self.last_sntp_success_unix_seconds_ = synchronized.tv.tv_sec;
-    self.last_sntp_failure_detail_ = 0U;
-    ++self.sntp_event_revision_;
-    taskEXIT_CRITICAL(&self.event_lock_);
   }
 }
 

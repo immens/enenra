@@ -1,9 +1,11 @@
+import { byteLength } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { searchLocations, type GeocodingResult } from './api';
 import { BrightnessFields, brightnessError, brightnessVisible, isBrightness } from './BrightnessFields';
 import { useConfigurationTransaction } from './configurationTransaction';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
@@ -19,20 +21,6 @@ interface DevicePreferencesFormProps {
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onConfigurationChanged: () => void;
-}
-
-interface GeocodingResult {
-  id: number;
-  name: string;
-  latitude: number;
-  longitude: number;
-  timezone?: string;
-  admin1?: string;
-  country?: string;
-}
-
-interface GeocodingResponse {
-  results?: GeocodingResult[];
 }
 
 const labels: Record<string, string> = {
@@ -93,9 +81,11 @@ export function DevicePreferencesForm({
   const [suggestedTimeZone, setSuggestedTimeZone] = useState<string>();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocodingResult[]>([]);
+  const searchRequest = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => searchRequest.current?.abort(), []);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState<string>();
-  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -138,8 +128,14 @@ export function DevicePreferencesForm({
   if (locationAvailable && coordinatesValid && numericLongitude !== activeLocation.longitude) {
     updates['system.location.longitude'] = numericLongitude;
   }
+  const invalidText = settings.find((candidate) => {
+    const value = updates[candidate.key];
+    if (candidate.type !== 'utf8' || typeof value !== 'string') return false;
+    const size = byteLength(value);
+    return size < candidate.minimum_size || size > candidate.maximum_size;
+  });
   const dirty = Object.keys(updates).length !== 0;
-  const disabled = busy || authority === 'failed_closed' || authority === 'starting';
+  const disabled = busy || (authority !== 'configured' && authority !== 'open');
 
   const update = (key: string, value: ConfigurationMutationValue) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -152,29 +148,28 @@ export function DevicePreferencesForm({
       setSearchError('Enter at least two characters.');
       return;
     }
+    const request = new AbortController();
+    searchRequest.current?.abort();
+    searchRequest.current = request;
     setSearchBusy(true);
+    setResults([]);
     setSearchError(undefined);
     try {
       const language = (navigator.language.split('-')[0] || 'en').toLowerCase();
-      const endpoint = new URL('https://geocoding-api.open-meteo.com/v1/search');
-      endpoint.searchParams.set('name', normalized);
-      endpoint.searchParams.set('count', '5');
-      endpoint.searchParams.set('language', language);
-      endpoint.searchParams.set('format', 'json');
-      const response = await fetch(endpoint, {
-        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json() as GeocodingResponse;
-      setResults(payload.results ?? []);
-      if (!payload.results?.length) setSearchError('No matching locations found.');
+      const matches = await searchLocations(normalized, language, request.signal);
+      if (request.signal.aborted) return;
+      setResults(matches);
+      if (!matches.length) setSearchError('No matching locations found.');
     } catch (reason) {
-      setResults([]);
-      setSearchError(reason instanceof Error
-        ? `Location search failed (${reason.message}). Manual entry remains available.`
-        : 'Location search failed. Manual entry remains available.');
+      if (request.signal.aborted) return;
+      setSearchError(reason instanceof Error && reason.name === 'TimeoutError'
+        ? 'Location search timed out. Enter coordinates manually or try again.'
+        : 'Location search failed. Enter coordinates manually or try again.');
     } finally {
-      setSearchBusy(false);
+      if (searchRequest.current === request) {
+        searchRequest.current = null;
+        setSearchBusy(false);
+      }
     }
   };
 
@@ -188,7 +183,7 @@ export function DevicePreferencesForm({
 
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!dirty || disabled || !locationValid || brightnessIssue) return;
+    if (!dirty || disabled || invalidText || !locationValid || brightnessIssue) return;
     await submitConfiguration({
       ...(authority === 'configured' ? { owner_password: ownerPassword } : {}),
       updates,
@@ -224,8 +219,11 @@ export function DevicePreferencesForm({
               }}
               placeholder="City or postal code" disabled={searchBusy} />
           </label>
-          <button class="d-btn d-btn-soft" type="button" onClick={() => void search()} disabled={searchBusy}>
-            {searchBusy ? 'Searching…' : 'Search'}
+          <button class="d-btn d-btn-soft" type="button" onClick={() => {
+            if (searchBusy) searchRequest.current?.abort();
+            else void search();
+          }}>
+            {searchBusy ? 'Cancel search' : 'Search'}
           </button>
           {searchError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{searchError}</div>}
           {results.length !== 0 && <ul class="d-list m-0 p-0">
@@ -304,7 +302,6 @@ export function DevicePreferencesForm({
             </button>)}
           {candidate.type === 'utf8' && candidate.key !== 'system.time_zone' && <input class="d-input w-full"
             value={String(draft[candidate.key] ?? '')}
-            minlength={candidate.minimum_size}
             maxlength={candidate.maximum_size}
             onInput={(event) => update(candidate.key, event.currentTarget.value)}
             disabled={disabled}
@@ -315,7 +312,10 @@ export function DevicePreferencesForm({
         <PasswordInput value={ownerPassword} onValue={(value) => { setOwnerPassword(value); clearResult(); }} maxLength={64}
           autoComplete="current-password" required={dirty} disabled={disabled} />
       </label>}
-      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !locationValid || !!brightnessIssue}>
+      {invalidText && <p class="text-sm text-error" role="alert">
+        {labels[invalidText.key] ?? identifierLabel(invalidText.key)} must contain {invalidText.minimum_size}–{invalidText.maximum_size} UTF-8 bytes.
+      </p>}
+      <button class="d-btn d-btn-primary" type="submit" disabled={disabled || !dirty || !!invalidText || !locationValid || !!brightnessIssue}>
         {busy ? 'Applying settings…' : 'Apply preference changes'}
       </button>
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}

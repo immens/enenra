@@ -12,6 +12,21 @@ namespace {
 
 }  // namespace
 
+bool local_calendar(const WallClockSnapshot& clock, std::tm& calendar) noexcept {
+  if (clock.validity != WallClockValidity::valid || clock.time_zone.view().empty()) {
+    return false;
+  }
+  auto timestamp = static_cast<std::time_t>(clock.utc_unix_seconds);
+  // tzdb 2026f skips Cuba's November 2026 rollback. The recurring rule catches up
+  // on 2027-03-14 at 05:00 UTC. Convert directly to avoid crossing that transition.
+  if (timestamp >= 1'793'509'200 && timestamp < 1'805'000'400 &&
+      (clock.time_zone.view() == "America/Havana" || clock.time_zone.view() == "Cuba")) {
+    timestamp -= 4LL * 3'600;
+    return gmtime_r(&timestamp, &calendar) != nullptr;
+  }
+  return localtime_r(&timestamp, &calendar) != nullptr;
+}
+
 TimeZoneApplyStatus WallClockService::apply_time_zone(const std::string_view iana_name) noexcept {
   const TimeZoneLookup lookup = lookup_time_zone(iana_name);
   if (!lookup.found) {
@@ -71,16 +86,16 @@ bool WallClockService::observe_synchronization(
 }
 
 bool WallClockService::observe_failure(const WallClockSynchronizationFailure& failure) noexcept {
-  if (failure.source == WallClockSource::none ||
-      (last_result_ == WallClockSynchronizationResult::failed &&
-       last_attempt_source_ == failure.source && last_detail_ == failure.detail)) {
+  if (failure.source == WallClockSource::none) {
     return false;
   }
+  const bool changed = last_result_ != WallClockSynchronizationResult::failed ||
+                       last_attempt_source_ != failure.source || last_detail_ != failure.detail;
   last_result_ = WallClockSynchronizationResult::failed;
   last_attempt_source_ = failure.source;
   last_attempt_ms_ = failure.observed_ms;
   last_detail_ = failure.detail;
-  return true;
+  return changed;
 }
 
 WallClockSnapshot WallClockService::snapshot(const core::MonotonicTimeMs now_ms) const noexcept {

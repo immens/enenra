@@ -42,6 +42,13 @@ class Waveshare29318Display final {
   /// Station-task-only path for NET-007. Credentials never enter the diagnostic queue.
   void publish_bootstrap(const network::NetworkBootstrapPresentationSnapshot& source,
                          const network::OptionalIpv4Address& address) noexcept;
+  [[nodiscard]] bool take_password_recovery() noexcept {
+    return password_requested_.exchange(false, std::memory_order_relaxed);
+  }
+  void finish_password_recovery(bool succeeded) noexcept {
+    password_result_.store(succeeded ? Recovery::succeeded : Recovery::failed,
+                           std::memory_order_relaxed);
+  }
   [[nodiscard]] bool take_storage_retry() noexcept;
   [[nodiscard]] presentation::WifiSetupAction take_wifi_setup_action() noexcept;
   void finish_wifi_setup(presentation::WifiSetupResult result) noexcept;
@@ -76,6 +83,9 @@ class Waveshare29318Display final {
   presentation::DisplayBootstrapView bootstrap_incoming_{};
   std::atomic_bool diagnostics_requested_;
   std::atomic<TaskHandle_t> gui_task_;
+  enum class Recovery : std::uint8_t { none, succeeded, failed };
+  std::atomic_bool password_requested_;
+  std::atomic<Recovery> password_result_;
   std::atomic_bool storage_retry_requested_;
   std::atomic<presentation::WifiSetupAction> wifi_setup_action_;
   std::atomic<presentation::WifiSetupResult> wifi_setup_result_;

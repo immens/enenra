@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+readonly project_root
 readonly firmware_root="${project_root}/firmware"
 readonly managed_components="${firmware_root}/managed_components"
 

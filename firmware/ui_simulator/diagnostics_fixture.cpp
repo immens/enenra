@@ -454,6 +454,46 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
     return false;
   }
 
+  ui.show_page(presentation::DisplayPage::system);
+  const auto open_password = [&]() {
+    if (!click("Services")) {
+      return false;
+    }
+    lv_obj_update_layout(root);
+    if (!fits(root) || !click("Device password")) {
+      return false;
+    }
+    lv_obj_update_layout(root);
+    return fits(root) && !click("Remove password");
+  };
+  const auto hold = [&](std::uint32_t duration, bool lost) {
+    auto* entry = button(root, "Hold for 3 seconds");
+    if (entry == nullptr) {
+      return false;
+    }
+    lv_obj_send_event(entry, LV_EVENT_PRESSED, nullptr);
+    test_tick += duration;
+    lv_obj_send_event(entry, lost ? LV_EVENT_PRESS_LOST : LV_EVENT_CLICKED, nullptr);
+    return true;
+  };
+  if (!open_password() || !hold(2'999, false) || click("Remove password") || !hold(3'000, true) ||
+      click("Remove password") || !hold(3'000, false) || ui.take_password_recovery() ||
+      !click(kBack) || !open_password()) {
+    return false;
+  }
+  for (const bool success : {false, true}) {
+    if (!hold(3'000, false) || !click("Remove password") || click("Remove password") ||
+        click(kBack) || !ui.take_password_recovery() || ui.take_password_recovery()) {
+      return false;
+    }
+    ui.finish_password_recovery(success);
+    lv_obj_update_layout(root);
+    if (!fits(root) || !displays(root, success ? "not password-protected" : "Could not remove") ||
+        !click(kBack) || (!success && !open_password())) {
+      return false;
+    }
+  }
+
   presentation::DisplayDiagnosticsView storage{};
   diagnostics_fixture("storage-fault", storage);
   ui.show_page(presentation::DisplayPage::status);

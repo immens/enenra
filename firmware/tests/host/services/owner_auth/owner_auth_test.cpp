@@ -222,6 +222,37 @@ TEST_CASE("initial creation validates exact UTF-8 bytes and persists no plaintex
            auth::OwnerCredentialOperationStatus::invalid_new_password);
 }
 
+TEST_CASE("local recovery opens authority only after a successful verifier erase") {
+  FakeStorage storage;
+  FakeCrypto crypto;
+  auth::OwnerCredentialService service{storage, crypto};
+  CHECK_EQ(service.erase_for_local_recovery().status,
+           auth::OwnerCredentialOperationStatus::not_initialized);
+  CHECK_EQ(service.initialize().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(service.create(bytes("abcdefgh")).status, auth::OwnerCredentialOperationStatus::ok);
+  storage.erase_status = auth::OwnerCredentialStorageStatus::io_error;
+  CHECK_EQ(service.erase_for_local_recovery().status,
+           auth::OwnerCredentialOperationStatus::storage_error);
+  CHECK(storage.present);
+  CHECK_EQ(service.authorize({}, 1U).status,
+           auth::OwnerCredentialOperationStatus::authentication_failed);
+  storage.erase_status = auth::OwnerCredentialStorageStatus::write_uncertain;
+  CHECK_EQ(service.erase_for_local_recovery().status,
+           auth::OwnerCredentialOperationStatus::storage_error);
+  CHECK_EQ(service.authorize(bytes("abcdefgh"), 2U).status,
+           auth::OwnerCredentialOperationStatus::failed_closed);
+  storage.erase_status = auth::OwnerCredentialStorageStatus::ok;
+  CHECK_EQ(service.erase_for_local_recovery().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_FALSE(storage.present);
+  const auto snapshot = service.snapshot(2U);
+  CHECK_EQ(snapshot.consecutive_failures, 0U);
+  CHECK_EQ(auth::owner_credential_health(snapshot).authority,
+           core::AuthenticationAuthorityState::open);
+  CHECK_EQ(service.authorize({}, 2U).status, auth::OwnerCredentialOperationStatus::authorized);
+  CHECK_EQ(service.erase_for_local_recovery().status, auth::OwnerCredentialOperationStatus::ok);
+  CHECK_EQ(storage.erase_count, 3U);
+}
+
 TEST_CASE("persisted verifier reloads and malformed state fails closed") {
   FakeStorage storage;
   FakeCrypto crypto;

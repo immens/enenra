@@ -44,7 +44,7 @@ template <std::size_t Capacity>
 void age(DisplayText<Capacity>& output, const core::MonotonicTimeMs now,
          const core::MonotonicTimeMs then) noexcept {
   const auto elapsed = core::monotonic_elapsed(now, then);
-  if (then == 0 || elapsed == std::numeric_limits<core::MonotonicTimeMs>::max()) {
+  if (elapsed == std::numeric_limits<core::MonotonicTimeMs>::max()) {
     text(output, "Not available");
   } else if (elapsed < 60'000U) {
     format(output, "%" PRIu64 " s ago", elapsed / 1'000U);
@@ -119,15 +119,12 @@ void project_time(const time::WallClockSnapshot& input, DisplayDiagnosticsView& 
   text(output.clock, "Not synchronized");
   text(output.date_zone, input.time_zone.view());
   human(output.time_sync, time::to_string(input.last_result));
-  if (input.validity == time::WallClockValidity::valid) {
-    const auto timestamp = static_cast<std::time_t>(input.utc_unix_seconds);
-    std::tm calendar{};
-    if (localtime_r(&timestamp, &calendar) != nullptr) {
-      format(output.clock, "%02d:%02d", calendar.tm_hour, calendar.tm_min);
-      format(output.date_zone, "%04d-%02d-%02d / %.*s", calendar.tm_year + 1900,
-             calendar.tm_mon + 1, calendar.tm_mday, static_cast<int>(input.time_zone.view().size()),
-             input.time_zone.view().data());
-    }
+  std::tm calendar{};
+  if (time::local_calendar(input, calendar)) {
+    format(output.clock, "%02d:%02d", calendar.tm_hour, calendar.tm_min);
+    format(output.date_zone, "%04d-%02d-%02d / %.*s", calendar.tm_year + 1900, calendar.tm_mon + 1,
+           calendar.tm_mday, static_cast<int>(input.time_zone.view().size()),
+           input.time_zone.view().data());
   }
 }
 
@@ -213,7 +210,11 @@ void project_device(const core::StationDeviceSnapshot& input, const core::Monoto
   format(output.identity, "0x%012" PRIX64 " / I2C 0x%02X", input.identity.instance_id,
          input.identity.address);
   human(output.state, core::to_string(input.health.state));
-  age(output.age, now, input.health.last_success_ms);
+  if (input.health.has_success) {
+    age(output.age, now, input.health.last_success_ms);
+  } else {
+    text(output.age, "Not available");
+  }
   output.fault = display_device_fault(input);
   if (output.fault && input.health.state == core::DriverState::operational) {
     text(output.state, "Hardware fault");

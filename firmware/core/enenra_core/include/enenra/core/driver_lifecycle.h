@@ -57,6 +57,7 @@ class DriverLifecycle final {
   OperationError last_acquisition_error_{};
   MonotonicTimeMs last_acquisition_error_ms_{};
   bool has_acquisition_error_{};
+  bool has_success_{};
   std::uint8_t recovery_cycle_{};
 };
 

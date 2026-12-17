@@ -26,7 +26,7 @@ WebStatusApiStatus stream_mqtt_diagnostics_json(const mqtt::PublisherDiagnostics
                                         : writer.append("null"));
   encoded = encoded && writer.append(",\"age_ms\":");
   encoded = encoded &&
-            (has_publication
+            (has_publication && now_ms >= snapshot.last_publish_ms
                  ? writer.unsigned_value(core::monotonic_elapsed(now_ms, snapshot.last_publish_ms))
                  : writer.append("null"));
   encoded = encoded && writer.append("},\"counters\":{\"connections\":") &&

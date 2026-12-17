@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -92,6 +93,18 @@ struct Capture {
   return {.context = &capture, .write = capture_chunk};
 }
 
+TEST_CASE("JSON writer rejects non-finite numbers before emitting a token") {
+  for (const float value :
+       {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()}) {
+    Capture capture{};
+    enenra::json::Writer writer{{.context = &capture, .write = capture_chunk}};
+    CHECK_FALSE(writer.float_value(value));
+    CHECK_FALSE(writer.finish());
+    CHECK(capture.body.empty());
+  }
+}
+
 TEST_CASE("diagnostics overview preserves independently available sections") {
   core::StationSnapshot station{};
   station.attention.evaluated_at_ms = 31U;
@@ -130,7 +143,7 @@ TEST_CASE("diagnostics overview preserves independently available sections") {
         std::string::npos);
   CHECK(starting.body.find("\"maintenance\":{\"state\":\"startup\",\"captured_ms\":0") !=
         std::string::npos);
-  Capture rejecting{.accepted_chunks = 2U};
+  Capture rejecting{.body = {}, .accepted_chunks = 2U};
   CHECK_EQ(web::stream_diagnostics_overview_json(overview, sink(rejecting)),
            web::WebStatusApiStatus::write_failed);
   CHECK_EQ(rejecting.chunk_count, 2U);
@@ -258,6 +271,28 @@ constexpr std::array<core::SourceCapabilityDescriptor, 2> kInventoryCapabilities
 
 [[nodiscard]] std::string_view decoded_text(const std::span<const std::uint8_t> bytes) noexcept {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+}
+
+TEST_CASE("JSON text rejects invalid UTF-8 but round-trips an escaped NUL") {
+  Capture capture{};
+  enenra::json::Writer invalid{{.context = &capture, .write = capture_chunk}};
+  CHECK_FALSE(invalid.quoted("\xFF"));
+  CHECK_FALSE(invalid.finish());
+  CHECK(capture.body.empty());
+
+  std::string malformed{"\"\xFF\""};
+  enenra::json::Reader bad{mutable_bytes(malformed)};
+  std::span<const std::uint8_t> decoded{};
+  CHECK_EQ(bad.in_place_string(3U, decoded), enenra::json::ReadStatus::malformed);
+
+  constexpr std::string_view text{"a\0b", 3U};
+  enenra::json::Writer writer{{.context = &capture, .write = capture_chunk}};
+  CHECK(writer.quoted(text));
+  CHECK(writer.finish());
+  enenra::json::Reader reader{mutable_bytes(capture.body)};
+  CHECK_EQ(reader.in_place_string(3U, decoded), enenra::json::ReadStatus::ok);
+  CHECK(reader.complete());
+  CHECK_EQ(decoded_text(decoded), text);
 }
 
 struct CredentialStorage final : auth::IOwnerCredentialStorage {
@@ -612,6 +647,7 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   };
   core::DriverDiagnosticSnapshot health{};
   health.state = core::DriverState::degraded;
+  health.has_success = true;
   health.last_success_ms = 900U;
   health.last_error = core::operation_error(core::OperationStatus::nack,
                                             core::OperationContext::measurement, 0x108U);
@@ -652,6 +688,10 @@ TEST_CASE("station JSON preserves current status health quality units and freshn
   Capture devices;
   CHECK_EQ(web::stream_station_devices_json(model, 1'050U, sink(devices)),
            web::WebStatusApiStatus::ok);
+  CHECK(devices.body.find(R"("last_success_ms":null,"last_success_age_ms":null)") !=
+        std::string::npos);
+  CHECK(devices.body.find(R"("last_success_ms":900,"last_success_age_ms":150)") !=
+        std::string::npos);
   CHECK(devices.body.find("Test \\\"Lab\\\"") != std::string::npos);
   CHECK(devices.body.find("\"acquisition_error_count\":7") != std::string::npos);
   CHECK(devices.body.find("\"last_acquisition_error\":{\"status\":\"timeout\","
@@ -813,6 +853,11 @@ TEST_CASE(
   diagnostics.publication_failure_count = 1U;
 
   Capture capture;
+  Capture reversed;
+  CHECK_EQ(web::stream_mqtt_diagnostics_json(diagnostics, 9'999U, sink(reversed)),
+           web::WebStatusApiStatus::ok);
+  CHECK(reversed.body.find(R"("generation":42,"timestamp_ms":10000,"age_ms":null)") !=
+        std::string::npos);
   CHECK_EQ(web::stream_mqtt_diagnostics_json(diagnostics, 12'000U, sink(capture)),
            web::WebStatusApiStatus::ok);
   CHECK(capture.body.find("\"enabled\":true,\"state\":\"connected\"") != std::string::npos);
@@ -1896,6 +1941,10 @@ TEST_CASE("inventory control parser rejects malformed duplicate and unsafe numer
     web::ParsedInventoryControlRequest parsed{};
     return web::parse_inventory_control_request(mutable_bytes(text), parsed);
   };
+  CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":2,"proposal_id":0})"),
+           web::InventoryControlParseStatus::invalid_value);
+  CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":2,"proposal_id":41})"),
+           web::InventoryControlParseStatus::ok);
   CHECK_EQ(parse(R"({"expected_generation":1,"client_request_id":2})"),
            web::InventoryControlParseStatus::ok);
   CHECK_EQ(parse(R"({"expected_generation":1,"expected_generation":2,"client_request_id":3})"),
@@ -1976,7 +2025,9 @@ TEST_CASE("inventory proposal decision requires its authoritative base generatio
     core::SystemControl control;
     CHECK_EQ(control.request_rescan(), core::SystemControlStatus::ok);
     CHECK_EQ(control.begin_rescan(), core::SystemControlStatus::ok);
-    CHECK_EQ(control.complete_rescan(proposal, &authoritative), core::SystemControlStatus::ok);
+    CHECK_EQ(
+        control.complete_rescan(proposal, &authoritative, {.completed_ms = 10, .proposal_id = 41}),
+        core::SystemControlStatus::ok);
     return control;
   };
 
@@ -1991,6 +2042,10 @@ TEST_CASE("inventory proposal decision requires its authoritative base generatio
            web::InventoryControlExecutionStatus::generation_conflict);
   CHECK_EQ(accept_control.snapshot().state, core::SystemControlState::awaiting_rescan_decision);
   accept.expected_generation = authoritative.generation;
+  accept.proposal_id = 40;
+  CHECK_EQ(web::execute_inventory_control_request(accept_control, &authoritative, accept),
+           web::InventoryControlExecutionStatus::invalid_state);
+  accept.proposal_id = 41;
   CHECK_EQ(web::execute_inventory_control_request(accept_control, &authoritative, accept),
            web::InventoryControlExecutionStatus::accepted);
   CHECK_EQ(accept_control.snapshot().state, core::SystemControlState::accept_requested);
@@ -2000,7 +2055,7 @@ TEST_CASE("inventory proposal decision requires its authoritative base generatio
   reject.command = web::InventoryControlCommand::reject;
   CHECK_EQ(web::execute_inventory_control_request(reject_control, &authoritative, reject),
            web::InventoryControlExecutionStatus::accepted);
-  CHECK_EQ(reject_control.snapshot().state, core::SystemControlState::restart_required);
+  CHECK_EQ(reject_control.snapshot().state, core::SystemControlState::idle);
   CHECK_FALSE(reject_control.snapshot().has_proposal);
 }
 
@@ -2547,7 +2602,8 @@ TEST_CASE("inventory diagnostics JSON exposes proposal authority and unavailable
   core::SystemControl control;
   CHECK_EQ(control.request_rescan(), core::SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), core::SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(proposal, &accepted), core::SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposal, &accepted, {.completed_ms = 10, .proposal_id = 41}),
+           core::SystemControlStatus::ok);
   core::InventoryDiagnosticsSnapshot snapshot{};
   CHECK_EQ(core::build_inventory_diagnostics_snapshot(
                {.captured_ms = 6'000U,

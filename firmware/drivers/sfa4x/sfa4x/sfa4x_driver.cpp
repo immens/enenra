@@ -321,8 +321,7 @@ core::ProbeResult Sfa4xProvider::step_probe(core::II2cBus& bus,
     const auto command = phase_ == Phase::stop ? sfa4x::kStopCommand : sfa4x::kSerialCommand;
     const core::IoResult io = bus.write(endpoint_.address, sensirion::command_bytes(command));
     if (io.status != core::IoStatus::ok) {
-      if (phase_ == Phase::serial_command && io.status == core::IoStatus::nack &&
-          !stop_attempted_) {
+      if (phase_ == Phase::serial_command && io.possible_nack() && !stop_attempted_) {
         phase_ = Phase::stop;
         result_.next_action_ms = now_ms;
         return result_;
@@ -341,7 +340,7 @@ core::ProbeResult Sfa4xProvider::step_probe(core::II2cBus& bus,
   }
   std::array<std::uint8_t, 9> frame{};
   const core::IoResult io = bus.read(endpoint_.address, frame);
-  if (io.status == core::IoStatus::nack && !stop_attempted_) {
+  if (io.possible_nack() && !stop_attempted_) {
     phase_ = Phase::stop;
     result_.next_action_ms = now_ms;
     return result_;

@@ -50,7 +50,7 @@ NetworkConfigurationStartResult NetworkConfigurationTransaction::start(
             .operation_id = snapshot_.operation_id};
   }
   const core::ConfigurationSnapshot* const active = configuration_->current();
-  if (active == nullptr) {
+  if (active == nullptr || !configuration_->writable()) {
     return {.status = NetworkConfigurationStartStatus::configuration_unavailable,
             .operation_id = snapshot_.operation_id};
   }

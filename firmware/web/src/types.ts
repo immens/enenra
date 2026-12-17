@@ -60,7 +60,7 @@ export interface StationDevice {
   bus: number;
   address: number;
   state: DriverState;
-  last_success_ms: number;
+  last_success_ms: number | null;
   last_success_age_ms: number | null;
   last_error: { status: string; context: string; io_operation: IoOperation; detail: number };
   consecutive_errors: number;
@@ -486,6 +486,8 @@ export interface InventoryDiagnosticsResponse {
     state: SystemControlState;
     last_status: SystemControlStatus;
     base_generation: number | null;
+    proposal_id: number;
+    expires_ms: number;
     has_proposal: boolean;
     proposed_devices: number;
   };
@@ -512,6 +514,7 @@ export interface InventoryDiagnosticsResponse {
 export type InventoryControlCommand = 'rescan' | 'accept' | 'reject';
 
 export interface InventoryControlRequest {
+  proposal_id?: number;
   expected_generation: number;
   client_request_id: number;
   owner_password?: string;

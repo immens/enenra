@@ -54,7 +54,9 @@ class EspMqttPlatform final : public mqtt::IMqttPlatform {
   };
   static void worker_entry(void* argument) noexcept;
   void worker_loop() noexcept;
-  void apply_control(Control next) noexcept;
+  void post_control(Control& command) noexcept;
+  [[nodiscard]] bool take_control(Control& command) noexcept;
+  void apply_control(Control& next) noexcept;
   void publish_pending() noexcept;
   [[nodiscard]] mqtt::PlatformResult worker_start() noexcept;
   [[nodiscard]] bool worker_stop(bool graceful) noexcept;
@@ -84,11 +86,11 @@ class EspMqttPlatform final : public mqtt::IMqttPlatform {
   esp_transport_handle_t transport_{};
   StaticTask_t task_storage_{};
   std::array<StackType_t, kWorkerStackBytes> task_stack_{};
-  StaticQueue_t control_queue_storage_{};
+  // A generation of zero denotes an empty slot. Receive and erase under the same lock.
+  Control pending_control_{};
+  portMUX_TYPE control_lock_ = portMUX_INITIALIZER_UNLOCKED;
   StaticQueue_t ack_queue_storage_{};
-  std::array<std::uint8_t, sizeof(Control)> control_storage_{};
   std::array<std::uint8_t, sizeof(int) * kEventCapacity> ack_storage_{};
-  QueueHandle_t control_queue_{};
   QueueHandle_t ack_queue_{};
   TaskHandle_t task_{};
   std::atomic<std::uint32_t> generation_;

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   fetchInventoryControlOperation, MutationHttpError, mutateInventoryControl,
 } from './api';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
+import { startVisiblePoll } from './visiblePoll';
 import { identifierLabel } from './presentation';
 import { type RetainedReceipt, useRetainedOperation } from './useRetainedOperation';
 import type {
@@ -13,6 +14,7 @@ import type {
 
 interface InventoryControlPanelProps {
   inventory: InventoryDiagnosticsResponse;
+  uptimeMs?: number;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
   onInventoryRefresh: (signal?: AbortSignal) => Promise<InventoryDiagnosticsResponse | undefined>;
 }
@@ -71,7 +73,7 @@ const requestFailureText = (reason: unknown) => {
   }
   switch (reason.statusCode) {
     case 400: return 'The inventory request was malformed. Refresh and try again.';
-    case 401: return 'The system password is incorrect.';
+    case 401: return 'The device password is incorrect.';
     case 409: return 'Another inventory operation is already in progress.';
     case 429: return `Too many attempts. Try again in ${reason.retryAfterSeconds ?? 1} seconds.`;
     case 503: return 'Inventory control is temporarily unavailable. Review system health.';
@@ -96,7 +98,7 @@ const acceptedText = (command: InventoryControlCommand) => {
   switch (command) {
     case 'rescan': return 'Rescan started. Measurements pause while the complete hardware set is rebuilt.';
     case 'accept': return 'Saving the proposal. Waiting for Enenra to confirm the inventory.';
-    case 'reject': return 'Current inventory kept. Enenra will restart and restore the accepted topology.';
+    case 'reject': return 'Current inventory kept. Measurements continue.';
   }
 };
 
@@ -163,9 +165,9 @@ const recoverAfterObserverReset = (
 };
 
 export function InventoryControlPanel({
-  inventory, authority, onInventoryRefresh,
+  inventory, authority, uptimeMs, onInventoryRefresh,
 }: InventoryControlPanelProps) {
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useDevicePassword(authority);
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [watchingRescan, setWatchingRescan] = useState(false);
@@ -229,9 +231,17 @@ export function InventoryControlPanel({
             setMessage(acceptedText(current.command));
             if (current.command === 'rescan') {
               rescanWatchStarted.current = performance.now();
-              rescanWatchCapturedMs.current = inventory.captured_ms ?? 0;
+              rescanWatchCapturedMs.current = context.previousCaptureMs ?? 0;
               setWatchingRescan(true);
               return 'retain';
+            }
+            if (current.command === 'reject') {
+              const latest = await refresh.current(signal);
+              if (signal.aborted) return;
+              if (latest?.repository?.generation === context.expectedGeneration &&
+                  latest.control?.state === 'idle' && !latest.control.has_proposal) return 'done';
+              setMessage('Checking the current inventory…');
+              return;
             }
             if (current.command === 'accept') {
               const latest = await refresh.current(signal);
@@ -256,11 +266,34 @@ export function InventoryControlPanel({
   });
   const generation = inventory.repository?.generation ?? undefined;
   const controlState = inventory.control?.state;
-  const proposalReady = inventory.control?.has_proposal === true &&
+  const proposalId = inventory.control?.proposal_id;
+  const proposalReady = inventory.control?.has_proposal === true && !!proposalId &&
     controlState === 'awaiting_rescan_decision';
   const busy = pending.busy || watchingRescan;
   const authorizationReady = authority === 'open' || (authority === 'configured' && password !== '');
   const canRescan = generation !== undefined && controlState === 'idle' && !busy && authorizationReady;
+
+  const expiresMs = inventory.control?.expires_ms;
+  useEffect(() => {
+    if (!proposalReady || !expiresMs) return;
+    const remaining = expiresMs - Math.max(uptimeMs ?? 0, inventory.captured_ms ?? 0);
+    const deadline = performance.now() + Math.max(0, remaining) + 500;
+    let attempts = 0;
+    const poll = startVisiblePoll(async (signal) => {
+      const delay = deadline - performance.now();
+      if (delay > 0) return delay;
+      const updated = await refresh.current(signal);
+      if (signal.aborted) return;
+      if (updated?.control?.state === 'idle') {
+        setMessage('No pending proposal. The accepted inventory is in use.');
+        return;
+      }
+      if (updated && updated.control?.proposal_id !== proposalId) return;
+      if (++attempts < 4) return 1_500;
+      setFailure('Could not confirm proposal expiry. Refresh diagnostics before deciding.');
+    }, { abortWhenHidden: true });
+    return poll.stop;
+  }, [proposalId, expiresMs, proposalReady, uptimeMs, inventory.captured_ms]);
 
   useEffect(() => {
     if (!watchingRescan) return;
@@ -273,12 +306,12 @@ export function InventoryControlPanel({
     if (controlState === 'restart_required') {
       savePendingOperation();
       setWatchingRescan(false);
-      setMessage('Rescan found no inventory change. Enenra is restarting the sensor topology.');
+      setMessage('Enenra needs to restart. Check the inventory after it reconnects.');
       return;
     }
-    if (rescanWatchCapturedMs.current > 0 &&
-        inventory.captured_ms !== null &&
-        inventory.captured_ms < rescanWatchCapturedMs.current &&
+    if (inventory.captured_ms !== null &&
+        inventory.captured_ms > rescanWatchCapturedMs.current &&
+        inventory.control?.last_status === 'unchanged' &&
         controlState === 'idle' && inventory.control?.has_proposal === false) {
       savePendingOperation();
       setWatchingRescan(false);
@@ -322,6 +355,7 @@ export function InventoryControlPanel({
       previousCaptureMs: inventory.captured_ms || undefined }, (clientRequestId, signal) =>
       mutateInventoryControl(command, {
         expected_generation: generation,
+        ...(command === 'rescan' ? {} : { proposal_id: proposalId }),
         client_request_id: clientRequestId,
         ...(password === '' ? {} : { owner_password: password }),
       }, signal), (reason) => reason instanceof MutationHttpError);
@@ -330,7 +364,7 @@ export function InventoryControlPanel({
   return <section class="grid gap-4 border-t border-base-300 bg-base-300 p-5" aria-label="Inventory controls">
     <div>
       <strong>Inventory control</strong>
-      <p>A rescan pauses measurements and rebuilds the complete observed set. Nothing becomes authoritative until you explicitly accept the proposal.</p>
+      <p>Measurements pause during the scan. Matched sensors resume while you review any changes.</p>
     </div>
     {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">
       Device password

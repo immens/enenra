@@ -87,6 +87,8 @@ class EspI2cMasterBus final {
 /// physical bus.
 class EspI2cBus final : public core::II2cBus {
  public:
+  [[nodiscard]] core::MonotonicTimeMs completed_ms(
+      core::MonotonicTimeMs dispatch_ms) const noexcept override;
   EspI2cBus(I2cBusHardwareProfile hardware, std::span<const I2cEndpointProfile> profiles) noexcept;
 
   [[nodiscard]] bool initialize() noexcept;

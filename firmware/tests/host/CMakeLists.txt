@@ -85,6 +85,7 @@ add_library(json_codec_host STATIC ${json_codec_sources})
 target_include_directories(json_codec_host PUBLIC
     ../../shared/json_codec/include
 )
+target_link_libraries(json_codec_host PRIVATE enenra_core_host)
 enenra_configure_host_target(json_codec_host)
 
 file(GLOB mqtt_telemetry_sources CONFIGURE_DEPENDS

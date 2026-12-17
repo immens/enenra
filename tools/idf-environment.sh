@@ -20,5 +20,5 @@ activate_pinned_idf() {
             [A-Z0-9_]*) export "${key}=${value}" ;;
         esac
     done <<< "${activation_environment}"
-    export PATH="${IDF_PATH}/tools:${idf_tool_path}:${PATH}"
+    export PATH="${IDF_PATH}/tools:${idf_tool_path:+${idf_tool_path}:}${PATH}"
 }

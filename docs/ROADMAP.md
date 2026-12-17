@@ -69,10 +69,8 @@ fixed installation/integration configuration may be promoted. Measurements, filt
 adaptive algorithm state, and maintenance progress are not planned persistent data. Reopening that boundary would
 require a new product decision rather than an implementation convenience.
 
-- Replace the PoC SGP30 profile with an SGP41 profile, including VOC/NOx Gas Index processing, cadence,
-  temperature/humidity input, lifecycle, evaluator semantics, and source preference.
-- Add manual SPS30/SEN5x fan cleaning or automatic-cleaning interval control only if continuous internal
-  manufacturer cleaning proves insufficient for the selected operating/power profile.
+- Retain automatic-cleaning interval control and SEN5x fan cleaning for later evaluation.
+  Manual SPS30 fan cleaning is implemented under `SPS30-008` and `MAINT-011`.
 - Add opt-in manufacturer self-tests only as explicit assembly/service diagnostics with exact duration,
   acquisition interruption, result interpretation, and recovery behavior.
 - Add fixed ASC enablement/interval or other sensor configuration only for a concrete product need, with
@@ -85,11 +83,11 @@ require a new product decision rather than an implementation convenience.
 The following sensor families were named during requirements and hardware discussions. They are an
 evaluation register, not a production BOM, promised support matrix, or accepted source-priority order:
 
-- **SGP41** — intended successor to the PoC SGP30, evaluated with the manufacturer VOC/NOx algorithms
-  and canonical temperature/humidity inputs rather than by preserving the SGP30 eCO2/TVOC contract.
-- **VEML7700** — connected candidate local-system ambient-light peripheral for display/night behavior. It
-  remains outside environmental inventory, canonical metrics, and assessment; implementation requires an
-  explicit automatic-brightness policy and populated-I2C1 evidence.
+- **SGP40 and SGP41** already supply Gas Index measurements and feed Room condition
+  under `SGP4X-001` and `DEC-171`. A final hardware choice between gas sensors remains separate.
+- **VEML7700** already provides local ambient light for automatic brightness under `LIGHT-001`.
+  It remains outside environmental inventory and assessment. Final optical checks are tracked in
+  [Display settings](../PLAN.md#display-settings).
 - **SFA30** — SFA40 measurement is promoted by `SFA4X-001`–`SFA4X-005`; a distinct SFA30 protocol still
   requires separate evidence and acceptance. HCHO assessment is no longer roadmap scope: `DEC-194` and
   `AQI-021` own its versioned profile. HCHO is never a generic VOC or whole-room
@@ -188,8 +186,8 @@ and `otadata`. The current firmware has no OTA client. The development version i
 
 ### Operations and later architecture
 
-- **Q-SENS-FUT-001:** SGP40/SGP41 measurement and Room-condition support is promoted by `DEC-171` into
-  `SGP41-DRIVER-01`; only later evidence-justified maintenance remains deferred.
+- **Q-SENS-FUT-001:** Only additional SGP4x maintenance remains deferred.
+  The former `SGP41-DRIVER-01` work is covered by the [sensor requirements](SRS.md) under `SGP4X-001` onward.
 - **Q-CFG-004:** whether configuration import/export/backup is needed and how compatibility and secrets are handled.
 - **Q-UI-005:** whether later releases need runtime localization and how locale formatting remains separate from contract units.
 - **Q-OPS-001:** support-bundle content and privacy.

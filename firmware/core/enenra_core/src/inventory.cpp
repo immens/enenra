@@ -5,6 +5,7 @@
 
 #include "enenra/binary/blob_cursor.h"
 #include "enenra/core/crc32.h"
+#include "enenra/core/utf8.h"
 
 namespace enenra::core {
 namespace {
@@ -22,6 +23,12 @@ constexpr std::array<std::uint8_t, 4> kInventoryMagic{'A', 'Q', 'I', 'I'};
   return (CapabilityMask{1} << count) - 1U;
 }
 
+[[nodiscard]] bool valid_text(const std::string_view text) noexcept {
+  return !text.empty() &&
+         is_valid_utf8({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()},
+                       Utf8NulPolicy::reject);
+}
+
 [[nodiscard]] bool valid_serial(const ManufacturerSerial& serial) noexcept {
   switch (serial.format) {
     case ManufacturerSerialFormat::none:
@@ -31,14 +38,15 @@ constexpr std::array<std::uint8_t, 4> kInventoryMagic{'A', 'Q', 'I', 'I'};
     case ManufacturerSerialFormat::text:
       return serial.text_length > 0U &&
              serial.text_length <= ManufacturerSerial::kMaximumTextLength &&
-             serial.numeric_value == 0U;
+             serial.numeric_value == 0U &&
+             valid_text({serial.text_value.data(), serial.text_length});
   }
   return false;
 }
 
 [[nodiscard]] bool valid_device(const InventoryDevice& device) noexcept {
-  return !device.driver_type.view().empty() && !device.manufacturer.view().empty() &&
-         !device.model.view().empty() && valid_serial(device.manufacturer_serial) &&
+  return valid_text(device.driver_type.view()) && valid_text(device.manufacturer.view()) &&
+         valid_text(device.model.view()) && valid_serial(device.manufacturer_serial) &&
          device.instance_id != 0U && (device.capabilities & ~known_capability_mask()) == 0U;
 }
 
@@ -409,20 +417,29 @@ InventoryCommitStatus InventoryRepository::commit(const AcceptedInventory& candi
   }
   const InventoryStorageResult write =
       storage_->write_slot(target_slot, {scratch_.bytes.data(), scratch_.size});
-  const std::uint32_t write_detail = write.detail;
   const InventoryLoadStatus verified = load();
   if (verified == InventoryLoadStatus::valid && current_.generation == expected_generation &&
       equivalent_inventory(current_, candidate, false)) {
     return InventoryCommitStatus::committed;
   }
   if (last_storage_detail_ == 0U) {
-    last_storage_detail_ = write_detail;
+    last_storage_detail_ = write.detail;
   }
-  if (verified != InventoryLoadStatus::valid &&
-      (verified != InventoryLoadStatus::absent || expected_generation > 1U)) {
-    return InventoryCommitStatus::verification_unavailable;
+  const bool previous_base =
+      (verified == InventoryLoadStatus::absent && expected_generation == 1U) ||
+      (verified == InventoryLoadStatus::valid && current_.generation == expected_generation - 1U);
+  if (write.status == InventoryWriteStatus::rejected && previous_base) {
+    return InventoryCommitStatus::storage_error;
   }
-  return InventoryCommitStatus::storage_error;
+
+  // A stale slot index can hide a completed write until NVS is initialized again.
+  if (verified == InventoryLoadStatus::valid || verified == InventoryLoadStatus::absent) {
+    load_status_ = InventoryLoadStatus::storage_error;
+    current_ = {};
+    current_slot_ = kNoInventoryIndex;
+    encoded_size_ = 0U;
+  }
+  return InventoryCommitStatus::verification_unavailable;
 }
 
 const AcceptedInventory* InventoryRepository::current() const noexcept {

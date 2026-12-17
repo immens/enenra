@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
 import { attentionActionLabel, attentionFactorLabel } from './presentation';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import type {
   AttentionAction, AttentionFactor, ConfigurationResponse, EvaluatorAttentionProfile,
   SystemHealthResponse,
@@ -138,8 +138,8 @@ function NumberFields({ title, labels, values, step, disabled, onValue }: Number
     <legend class="d-fieldset-legend">{title}</legend>
     <div class={`grid gap-3 ${columns}`}>
       {values.map((value, index) => <label class="grid gap-1.5 text-sm text-base-content/80" key={labels[index]}>{labels[index]}
-        <input class="d-input w-full" type="number" step={step} value={String(value)} disabled={disabled}
-          onInput={(event) => onValue(index, Number(event.currentTarget.value))} />
+        <input class="d-input w-full" type="number" step={step} value={Number.isFinite(value) ? value : ''} disabled={disabled}
+          onInput={(event) => onValue(index, event.currentTarget.valueAsNumber)} />
       </label>)}
     </div>
   </fieldset>;
@@ -153,7 +153,7 @@ export function EvaluatorProfileSettingsForm({
   const active = isProfile(setting?.active) ? setting.active : undefined;
   const factory = isProfile(setting?.default) ? setting.default : undefined;
   const [draft, setDraft] = useState<EvaluatorAttentionProfile>();
-  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
   const { busy, submit: submitConfiguration, message, failure, clearResult, setMessage } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -166,7 +166,7 @@ export function EvaluatorProfileSettingsForm({
   const dirty = useMemo(() => active !== undefined && draft !== undefined &&
     activeProfileJson !== JSON.stringify(draft), [activeProfileJson, draft]);
   const valid = draft !== undefined && validProfile(draft);
-  const disabled = busy || authority === 'failed_closed' || authority === 'starting';
+  const disabled = busy || (authority !== 'configured' && authority !== 'open');
 
   if (setting === undefined || active === undefined || factory === undefined || draft === undefined) {
     const loading = active !== undefined && factory !== undefined;
@@ -307,17 +307,17 @@ export function EvaluatorProfileSettingsForm({
         </label>
         <label class="grid gap-1.5 text-sm text-base-content/80">Worsening dwell · seconds
           <input class="d-input w-full" type="number" min="0" max="3600" step="1"
-            value={String(draft.worsening_dwell_seconds)} disabled={disabled}
+            value={Number.isFinite(draft.worsening_dwell_seconds) ? draft.worsening_dwell_seconds : ''} disabled={disabled}
             onInput={(event) => {
-              setDraft({ ...draft, worsening_dwell_seconds: Number(event.currentTarget.value) });
+              setDraft({ ...draft, worsening_dwell_seconds: event.currentTarget.valueAsNumber });
               clearResult();
             }} />
         </label>
         <label class="grid gap-1.5 text-sm text-base-content/80">Recovery dwell · seconds
           <input class="d-input w-full" type="number" min="0" max="3600" step="1"
-            value={String(draft.recovery_dwell_seconds)} disabled={disabled}
+            value={Number.isFinite(draft.recovery_dwell_seconds) ? draft.recovery_dwell_seconds : ''} disabled={disabled}
             onInput={(event) => {
-              setDraft({ ...draft, recovery_dwell_seconds: Number(event.currentTarget.value) });
+              setDraft({ ...draft, recovery_dwell_seconds: event.currentTarget.valueAsNumber });
               clearResult();
             }} />
         </label>

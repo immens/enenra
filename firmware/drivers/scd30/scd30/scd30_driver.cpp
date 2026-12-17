@@ -155,8 +155,8 @@ core::DriverInputResult Scd30Driver::update_input(const core::DriverInputUpdate&
   }
   const core::IoResult io = write_start_measurement(pressure_hpa);
   if (io.status == core::IoStatus::ok) {
-    next_action_ms_ =
-        std::max(next_action_ms_, core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    next_action_ms_ = std::max(next_action_ms_, core::monotonic_deadline_after(
+                                                    bus_->completed_ms(now_ms), kCommandDelayMs));
   }
   return pressure_input_.finish(io, pressure_hpa, update, now_ms, descriptor, next_action_ms_);
 }
@@ -178,7 +178,7 @@ core::DriverOperationResult Scd30Driver::start(const core::MonotonicTimeMs now_m
   }
   lifecycle_.initializing();
   phase_ = Phase::startup_interval_response;
-  next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+  next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
   return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
 }
 
@@ -313,7 +313,7 @@ core::DriverOperationResult Scd30Driver::service_normal(
       return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_ready_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::normal_ready_response) {
@@ -346,7 +346,7 @@ core::DriverOperationResult Scd30Driver::service_normal(
       return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_measurement_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
 
@@ -401,7 +401,7 @@ core::DriverOperationResult Scd30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::recovery_reset_wait;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kSoftResetDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kSoftResetDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_reset_wait) {
@@ -416,7 +416,7 @@ core::DriverOperationResult Scd30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_firmware_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_firmware_response) {
@@ -448,7 +448,7 @@ core::DriverOperationResult Scd30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_serial_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_serial_response) {
@@ -479,7 +479,7 @@ core::DriverOperationResult Scd30Driver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::recovery_interval_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_interval_response) {
@@ -677,7 +677,8 @@ core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::firmware_response;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kCommandDelayMs));
   }
   if (phase_ == Phase::firmware_response) {
     std::array<std::uint8_t, 3> frame{};
@@ -704,7 +705,8 @@ core::ProbeResult Scd30Provider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kCommandDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 48> frame{};

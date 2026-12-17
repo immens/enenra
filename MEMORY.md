@@ -40,6 +40,9 @@ Follow the [recording rules](docs/README.md#recording-rules) when updating this 
   [Architecture](docs/ARCHITECTURE.md) or [Network Runtime](docs/NETWORK_RUNTIME.md), and exposed
   response fields in the [Web API](docs/WEB_API.md). Read the exact current schema in source.
 
+- **DISC-019, rescan, NVS write timeout.** See the [rescan contract](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow)
+  and [slot visibility after restart](docs/WORK_HISTORY.md#inventory-write-uncertainty).
+
 ## Build, target, and evidence
 
 - **NFR-008/009, TEST-020, heap, stack, JSONL.** Use [build and monitor comparisons](CONTRIBUTING.md#build-and-monitor-comparisons)

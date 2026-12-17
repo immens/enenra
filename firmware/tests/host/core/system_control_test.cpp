@@ -21,6 +21,7 @@ using enenra::core::InventoryRepository;
 using enenra::core::InventoryStorageReadResult;
 using enenra::core::InventoryStorageResult;
 using enenra::core::InventoryStorageStatus;
+using enenra::core::InventoryWriteStatus;
 using enenra::core::ManufacturerSerial;
 using enenra::core::SourceCapabilityDescriptor;
 using enenra::core::SystemControl;
@@ -80,13 +81,13 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
   [[nodiscard]] InventoryStorageResult write_slot(
       const std::size_t slot, const std::span<const std::uint8_t> bytes) noexcept override {
     if (fail_writes_ || slot >= slots_.size() || bytes.size() > slots_[slot].bytes.size()) {
-      return {.status = InventoryStorageStatus::io_error, .detail = 0x1001U};
+      return {.status = InventoryWriteStatus::rejected, .detail = 0x1001U};
     }
     slots_[slot] = {};
     std::copy(bytes.begin(), bytes.end(), slots_[slot].bytes.begin());
     slots_[slot].size = bytes.size();
     present_[slot] = true;
-    return {.status = InventoryStorageStatus::ok};
+    return {.status = InventoryWriteStatus::ok};
   }
 
   void fail_writes(const bool fail) noexcept { fail_writes_ = fail; }
@@ -119,7 +120,9 @@ TEST_CASE("rescan proposal remains non-authoritative until explicit acceptance")
   CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
   CHECK_EQ(control.action(), SystemControlAction::perform_rescan);
   CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current(),
+                                   {.completed_ms = 10, .proposal_id = 41}),
+           SystemControlStatus::ok);
   CHECK_EQ(control.action(), SystemControlAction::none);
   CHECK_EQ(control.snapshot().state, SystemControlState::awaiting_rescan_decision);
   CHECK(control.snapshot().has_proposal);
@@ -148,7 +151,7 @@ TEST_CASE("rescan proposal remains non-authoritative until explicit acceptance")
   CHECK(enenra::core::equivalent_inventory(*repository.current(), proposed, false));
 }
 
-TEST_CASE("rescan rejection preserves accepted inventory and requests topology restore") {
+TEST_CASE("rescan rejection and expiry preserve accepted inventory and acquisition") {
   constexpr std::array accepted_identities{identity("fake_a", 1, 0x40)};
   constexpr std::array proposed_identities{identity("fake_a", 2, 0x40)};
   const AcceptedInventory accepted = inventory_with(accepted_identities);
@@ -166,9 +169,26 @@ TEST_CASE("rescan rejection preserves accepted inventory and requests topology r
   SystemControl control;
   CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current(),
+                                   {.completed_ms = 10, .proposal_id = 41}),
+           SystemControlStatus::ok);
+  CHECK(control.acquisition_allowed());
+  CHECK_FALSE(control.expire_proposal(300'009));
+  CHECK(control.expire_proposal(300'010));
+  CHECK_EQ(control.action(), SystemControlAction::none);
+  CHECK(control.acquisition_allowed());
+  CHECK(control.proposal() == nullptr);
+  CHECK_EQ(control.request_accept(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
+  CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
+  CHECK_FALSE(control.acquisition_allowed());
+  CHECK_EQ(control.complete_rescan(proposed, repository.current(),
+                                   {.completed_ms = 310'000, .proposal_id = 42}),
+           SystemControlStatus::ok);
+  CHECK_EQ(control.snapshot().proposal_id, 42);
   CHECK_EQ(control.request_reject(), SystemControlStatus::ok);
-  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK_EQ(control.action(), SystemControlAction::none);
+  CHECK(control.acquisition_allowed());
   CHECK_FALSE(control.snapshot().has_proposal);
   CHECK(enenra::core::equivalent_inventory(*repository.current(), accepted, false));
 }
@@ -189,8 +209,11 @@ TEST_CASE("unchanged rescan needs no decision and restores the runtime") {
   SystemControl control;
   CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(accepted, repository.current()), SystemControlStatus::unchanged);
-  CHECK_EQ(control.action(), SystemControlAction::restart);
+  CHECK_EQ(control.complete_rescan(accepted, repository.current(),
+                                   {.completed_ms = 10, .proposal_id = 41}),
+           SystemControlStatus::unchanged);
+  CHECK_EQ(control.action(), SystemControlAction::none);
+  CHECK(control.acquisition_allowed());
   CHECK_FALSE(control.snapshot().has_proposal);
   CHECK_EQ(control.snapshot().matched_count, 1);
 }
@@ -213,19 +236,27 @@ TEST_CASE("failed proposal commit remains reviewable and preserves previous auth
   SystemControl control;
   CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(proposed, repository.current()), SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposed, repository.current(),
+                                   {.completed_ms = 10, .proposal_id = 41}),
+           SystemControlStatus::ok);
   CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
   CHECK(control.proposal() != nullptr);
   if (control.proposal() == nullptr) {
     return;
   }
 
+  const auto pending = control.snapshot();
   storage.fail_writes(true);
   const InventoryCommitStatus commit = repository.commit(*control.proposal());
   CHECK_EQ(commit, InventoryCommitStatus::storage_error);
   CHECK_EQ(control.complete_accept(commit), SystemControlStatus::storage_error);
   CHECK_EQ(control.snapshot().state, SystemControlState::awaiting_rescan_decision);
   CHECK(control.snapshot().has_proposal);
+  CHECK_EQ(control.snapshot().proposal_id, pending.proposal_id);
+  CHECK_EQ(control.snapshot().base_generation, pending.base_generation);
+  CHECK_EQ(control.snapshot().expires_ms, pending.expires_ms);
+  CHECK_EQ(control.request_reject(), SystemControlStatus::ok);
+  CHECK_EQ(control.action(), SystemControlAction::none);
   CHECK(repository.current() != nullptr);
   if (repository.current() == nullptr) {
     return;

@@ -22,6 +22,17 @@ void secure_zero(const std::span<std::uint8_t> bytes) noexcept {
   }
 }
 
+// Both the decoded candidate and its serialized copy can contain credentials.
+struct ClearStaging {
+  ConfigurationSnapshot& candidate;
+  std::span<std::uint8_t> bytes;
+
+  ~ClearStaging() {
+    candidate.clear();
+    secure_zero(bytes);
+  }
+};
+
 [[nodiscard]] bool valid_enumerated_descriptor(const SettingDescriptor& descriptor) noexcept {
   if (descriptor.minimum_size != 1U || descriptor.maximum_size != 1U ||
       descriptor.default_value.size() != 1U || descriptor.allowed_values.empty()) {
@@ -344,6 +355,7 @@ ConfigurationCodecStatus decode_configuration(const std::span<const std::uint8_t
 }
 
 ConfigurationLoadStatus ConfigurationRepository::load() noexcept {
+  const ClearStaging cleanup{candidate_, scratch_.bytes};
   scratch_ = {};
   const ConfigurationStorageReadResult read = storage_->read(scratch_.bytes);
   last_storage_detail_ = read.detail;
@@ -379,6 +391,9 @@ ConfigurationCommitStatus ConfigurationRepository::commit(
   if (write_uncertain_) {
     return ConfigurationCommitStatus::write_uncertain;
   }
+  if (!writable()) {
+    return ConfigurationCommitStatus::storage_error;
+  }
   if (registry_->validate(candidate) != ConfigurationValidationStatus::ok) {
     return ConfigurationCommitStatus::invalid_candidate;
   }
@@ -387,6 +402,7 @@ ConfigurationCommitStatus ConfigurationRepository::commit(
   if (generation == std::numeric_limits<std::uint64_t>::max()) {
     return ConfigurationCommitStatus::generation_exhausted;
   }
+  const ClearStaging cleanup{candidate_, scratch_.bytes};
   candidate_ = candidate;
   candidate_.generation = generation + 1U;
   if (encode_configuration(candidate_, scratch_) != ConfigurationCodecStatus::ok) {
@@ -418,6 +434,7 @@ ConfigurationInitializeStatus ConfigurationService::initialize() noexcept {
     if (!initialized_) {
       return ConfigurationInitializeStatus::apply_failed;
     }
+    applier_->finish(&active_);
     return ConfigurationInitializeStatus::ready_stored;
   }
   if (registry_->defaults(active_) != ConfigurationValidationStatus::ok) {
@@ -428,8 +445,10 @@ ConfigurationInitializeStatus ConfigurationService::initialize() noexcept {
     if (!initialized_) {
       return ConfigurationInitializeStatus::apply_failed;
     }
+    applier_->finish(&active_);
     return ConfigurationInitializeStatus::ready_safe_defaults;
   }
+  const ClearStaging cleanup{candidate_, {}};
   candidate_ = active_;
   candidate_.generation = 1U;
   if (!applier_->apply(candidate_)) {
@@ -441,9 +460,11 @@ ConfigurationInitializeStatus ConfigurationService::initialize() noexcept {
       initialized_ = false;
       return ConfigurationInitializeStatus::apply_failed;
     }
+    applier_->finish(&active_);
     return ConfigurationInitializeStatus::ready_safe_defaults;
   }
   active_ = *repository_->current();
+  applier_->finish(&active_);
   return ConfigurationInitializeStatus::ready_defaults_persisted;
 }
 
@@ -452,10 +473,10 @@ ConfigurationTransactionStatus ConfigurationService::update(
   if (!initialized_ || updates.empty()) {
     return ConfigurationTransactionStatus::invalid_update;
   }
-  if (repository_->write_uncertain()) {
+  if (!repository_->writable()) {
     return ConfigurationTransactionStatus::persistence_outcome_unknown;
   }
-  candidate_.clear();
+  const ClearStaging cleanup{candidate_, {}};
   candidate_.generation = active_.generation;
   for (std::size_t index = 0U; index < updates.size(); ++index) {
     for (std::size_t prior = 0U; prior < index; ++prior) {
@@ -485,7 +506,9 @@ ConfigurationTransactionStatus ConfigurationService::update(
   }
   const ConfigurationCommitStatus commit = repository_->commit(candidate_);
   if (commit != ConfigurationCommitStatus::committed) {
-    if (!applier_->apply(active_)) {
+    const bool restored = applier_->apply(active_);
+    applier_->finish(nullptr);
+    if (!restored) {
       return ConfigurationTransactionStatus::rollback_failed;
     }
     return commit == ConfigurationCommitStatus::write_uncertain
@@ -493,6 +516,7 @@ ConfigurationTransactionStatus ConfigurationService::update(
                : ConfigurationTransactionStatus::persistence_failed_rolled_back;
   }
   active_ = *repository_->current();
+  applier_->finish(&active_);
   return ConfigurationTransactionStatus::applied;
 }
 

@@ -395,7 +395,7 @@ struct BufferedResponse {
   const bool available = state.has_configuration;
   const auto generation = available ? state.latest_configuration.generation : 0U;
   const WebEntityTag entity = configuration_entity_tag(generation);
-  const bool unchanged = request_matches(request, entity);
+  const bool unchanged = available && generation != 0U && request_matches(request, entity);
   auto& capture = state.snapshots->request_configuration;
   const bool captured =
       unchanged || !available ||

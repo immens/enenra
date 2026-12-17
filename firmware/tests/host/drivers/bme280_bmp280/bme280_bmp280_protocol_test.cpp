@@ -68,6 +68,30 @@ TEST_CASE("Bosch parser reproduces the datasheet temperature and pressure vector
   CHECK_FALSE(measurement.has_humidity);
 }
 
+TEST_CASE("Bosch compensation bounds raw codes and extreme calibration products") {
+  using namespace enenra::sensors::bme280_bmp280;
+  Calibration trim{.t1 = 1'000, .t2 = 100, .t3 = 10, .p1 = 36'000};
+  RawMeasurement raw{.pressure = 415'148, .temperature = 0xFFFFF};
+  Measurement measurement{};
+  for (const auto variant : {Variant::bmp280, Variant::bme280}) {
+    CHECK_EQ(compensate(raw, trim, variant, measurement), DecodeStatus::ok);
+    CHECK_EQ(measurement.temperature_centi_celsius, 135);
+  }
+  trim.t2 = -32'768;
+  trim.t3 = -32'768;
+  CHECK_EQ(compensate(raw, trim, Variant::bmp280, measurement), DecodeStatus::invalid_measurement);
+  raw.temperature = 0;
+  trim.t1 = 65'535;
+  trim.t3 = 32'767;
+  CHECK_EQ(compensate(raw, trim, Variant::bmp280, measurement), DecodeStatus::invalid_measurement);
+  trim = {.t1 = 1, .p1 = 65'535, .p2 = -32'768};
+  CHECK_EQ(compensate(raw, trim, Variant::bmp280, measurement), DecodeStatus::invalid_measurement);
+  trim = {.t1 = 1, .p1 = 1, .p9 = 32'767};
+  CHECK_EQ(compensate(raw, trim, Variant::bmp280, measurement), DecodeStatus::invalid_measurement);
+  raw.temperature = 0x100000;
+  CHECK_EQ(compensate(raw, trim, Variant::bmp280, measurement), DecodeStatus::invalid_measurement);
+}
+
 TEST_CASE("Bosch humidity calibration uses the packed signed fields") {
   using namespace enenra::sensors::bme280_bmp280;
   Calibration calibration{};

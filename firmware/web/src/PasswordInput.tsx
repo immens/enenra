@@ -1,4 +1,13 @@
-import { useEffect, useState } from 'preact/hooks';
+import { byteLength } from './settingsValidation';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import type { SystemHealthResponse } from './types';
+
+// A local recovery may withdraw the prompt while a draft is still open.
+export function useDevicePassword(authority?: SystemHealthResponse['subsystems']['authentication']['authority']) {
+  const [password, setPassword] = useState('');
+  useLayoutEffect(() => setPassword(''), [authority]);
+  return [authority === 'configured' ? password : '', setPassword] as const;
+}
 
 interface PasswordInputProps {
   name?: string;
@@ -23,7 +32,16 @@ export function PasswordInput({
 
   return <span class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
     <input class="d-input w-full" name={name} value={value}
+      ref={(input) => {
+        if (input && autoComplete === 'current-password' && maxLength) {
+          input.setCustomValidity(byteLength(input.value) > maxLength ? `Use at most ${maxLength} UTF-8 bytes.` : '');
+        }
+      }}
       onInput={(event) => {
+        if (autoComplete === 'current-password' && maxLength) {
+          event.currentTarget.setCustomValidity(byteLength(event.currentTarget.value) > maxLength
+            ? `Use at most ${maxLength} UTF-8 bytes.` : '');
+        }
         onEdit?.();
         onValue?.(event.currentTarget.value);
       }}

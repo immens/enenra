@@ -2,7 +2,9 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
+source "${project_root}/tools/require-ripgrep.sh"
 source "${project_root}/tools/idf-environment.sh"
 verbose=false
 analysis_log=""

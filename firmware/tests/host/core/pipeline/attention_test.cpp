@@ -180,6 +180,20 @@ TEST_CASE("attention evaluator classifies particulate boundaries provisionally")
   }
 }
 
+TEST_CASE("invalid particulate frames withdraw a previously dominant room factor immediately") {
+  AttentionEvaluator evaluator{{.co2_enabled = true,
+                                .voc_enabled = false,
+                                .comfort_enabled = true,
+                                .particulate_enabled = true}};
+  auto sample = particulate_inputs(100.0F, 200.0F, 100);
+  CHECK_EQ(evaluator.evaluate(sample, 100).overall.level, ConditionLevel::very_poor);
+  sample.pm2_5.quality = MetricQuality::invalid;
+  sample.pm10.quality = MetricQuality::invalid;
+  const auto excluded = evaluator.evaluate(sample, 101);
+  CHECK_FALSE(excluded.particulate.has_level);
+  CHECK_EQ(excluded.overall.level, ConditionLevel::good);
+}
+
 TEST_CASE("particulate window becomes valid after 300 seconds and resets after a fresh gap") {
   AttentionEvaluator evaluator{{.co2_enabled = true,
                                 .voc_enabled = false,
@@ -196,7 +210,14 @@ TEST_CASE("particulate window becomes valid after 300 seconds and resets after a
   CHECK_EQ(ready.particulate.quality, MetricQuality::valid);
   CHECK_EQ(ready.particulate.reason, QualityReason::none);
 
-  const auto reset = evaluator.evaluate(particulate_inputs(12.0F, 30.0F, 303'001), 303'001);
+  const auto duplicate = evaluator.evaluate(particulate_inputs(9'000.0F, 30.0F, 299'000), 299'001);
+  CHECK_EQ(duplicate.particulate.level, ConditionLevel::good);
+  const auto boundary = evaluator.evaluate(particulate_inputs(12.0F, 30.0F, 302'000), 302'000);
+  CHECK_EQ(boundary.particulate.quality, MetricQuality::valid);
+  auto backward = evaluator;
+  const auto earlier = backward.evaluate(particulate_inputs(12.0F, 30.0F, 301'999), 302'001);
+  CHECK_EQ(earlier.particulate.reason, QualityReason::warming_window);
+  const auto reset = evaluator.evaluate(particulate_inputs(12.0F, 30.0F, 305'001), 305'001);
   CHECK_EQ(reset.particulate.quality, MetricQuality::degraded);
   CHECK_EQ(reset.particulate.reason, QualityReason::warming_window);
 }

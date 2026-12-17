@@ -78,7 +78,7 @@ auth::OwnerCredentialStorageResult NvsOwnerCredentialStorage::erase() noexcept {
     status = nvs_commit(handle_);
   }
   return {.status = status == ESP_OK ? auth::OwnerCredentialStorageStatus::ok
-                                     : auth::OwnerCredentialStorageStatus::io_error,
+                                     : auth::OwnerCredentialStorageStatus::write_uncertain,
           .detail = detail(status)};
 }
 

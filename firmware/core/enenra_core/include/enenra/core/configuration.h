@@ -261,7 +261,10 @@ class ConfigurationRepository final {
   [[nodiscard]] const ConfigurationSnapshot* current() const noexcept;
   [[nodiscard]] ConfigurationLoadStatus load_status() const noexcept { return load_status_; }
   [[nodiscard]] std::uint32_t last_storage_detail() const noexcept { return last_storage_detail_; }
-  [[nodiscard]] bool write_uncertain() const noexcept { return write_uncertain_; }
+  [[nodiscard]] bool writable() const noexcept {
+    return !write_uncertain_ && (load_status_ == ConfigurationLoadStatus::valid ||
+                                 load_status_ == ConfigurationLoadStatus::absent);
+  }
 
  private:
   const ConfigurationRegistry* registry_{};
@@ -277,6 +280,9 @@ class ConfigurationRepository final {
 class IConfigurationApplier {
  public:
   virtual ~IConfigurationApplier() = default;
+  /// Publish irreversible effects only for the selected generation. Null discards staged data.
+  virtual void finish(const ConfigurationSnapshot* /*selected*/) noexcept {}
+  /// Validate and apply reversible changes. A failed commit calls apply with the old snapshot.
   [[nodiscard]] virtual bool apply(const ConfigurationSnapshot& snapshot) noexcept = 0;
 };
 
@@ -304,14 +310,14 @@ enum class ConfigurationTransactionStatus : std::uint8_t {
 [[nodiscard]] std::string_view to_string(ConfigurationLoadStatus status) noexcept;
 [[nodiscard]] std::string_view to_string(ConfigurationInitializeStatus status) noexcept;
 
-/// Applies a complete validated live generation before committing it. On persistence failure it
-/// reapplies the previous complete generation so active and committed authority remain aligned.
+/// Stages reversible changes before persistence and activates the authoritative generation.
 class ConfigurationService final {
  public:
   ConfigurationService(const ConfigurationRegistry& registry, ConfigurationRepository& repository,
                        IConfigurationApplier& applier) noexcept
       : registry_(&registry), repository_(&repository), applier_(&applier) {}
 
+  [[nodiscard]] bool writable() const noexcept { return initialized_ && repository_->writable(); }
   [[nodiscard]] ConfigurationInitializeStatus initialize() noexcept;
   [[nodiscard]] ConfigurationTransactionStatus update(
       std::span<const SettingUpdate> updates) noexcept;

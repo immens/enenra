@@ -147,7 +147,7 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
   }
 
   generation_ = generation_ == std::numeric_limits<std::uint32_t>::max() ? 1U : generation_ + 1U;
-  const ForecastRequest request{
+  ForecastRequest request{
       .query = {.latitude_e6 = configuration_.location.latitude_e6,
                 .longitude_e6 = configuration_.location.longitude_e6,
                 .reference_utc_seconds = wall_clock.utc_unix_seconds},
@@ -155,7 +155,9 @@ void WeatherService::service(const core::MonotonicTimeMs now_ms, const bool netw
       .provider = configuration_.provider,
       .generation = generation_,
   };
-  if (!provider_->start(request)) {
+  const bool started = provider_->start(request);
+  request.api_key.clear_sensitive();
+  if (!started) {
     last_result_ = ProviderResultStatus::busy;
     last_detail_ = 0U;
     transport_error_ = {};

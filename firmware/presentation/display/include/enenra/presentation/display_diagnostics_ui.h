@@ -23,11 +23,13 @@ class DisplayDiagnosticsUi final {
   void refresh_bootstrap() noexcept;
   [[nodiscard]] WifiSetupAction take_wifi_setup_action() noexcept;
   void finish_wifi_setup(WifiSetupResult result, bool network_visible) noexcept;
+  [[nodiscard]] bool take_password_recovery() noexcept;
+  void finish_password_recovery(bool succeeded) noexcept;
   void open_storage_recovery() noexcept;
   [[nodiscard]] bool take_storage_retry() noexcept;
   [[nodiscard]] bool details_open() const noexcept { return detail_ != Detail::none; }
   [[nodiscard]] bool idle_return_blocked() const noexcept {
-    return wifi_pending_ || storage_retry_ || detail_ == Detail::wifi_start ||
+    return password_pending_ || wifi_pending_ || storage_retry_ || detail_ == Detail::wifi_start ||
            detail_ == Detail::wifi_stop;
   }
 
@@ -42,6 +44,7 @@ class DisplayDiagnosticsUi final {
     bootstrap,
     wifi_start,
     wifi_stop,
+    password,
     storage
   };
   static constexpr std::size_t kPageRows = 4;
@@ -55,6 +58,9 @@ class DisplayDiagnosticsUi final {
   static void open_wifi_stop(lv_event_t* event) noexcept;
   static void confirm_wifi_setup(lv_event_t* event) noexcept;
   static void open_recovery(lv_event_t* event) noexcept;
+  static void open_password(lv_event_t* event) noexcept;
+  static void hold_password(lv_event_t* event) noexcept;
+  static void confirm_password(lv_event_t* event) noexcept;
   static void request_retry(lv_event_t* event) noexcept;
   static void turn_page(lv_event_t* event) noexcept;
   static void select_device_view(lv_event_t* event) noexcept;
@@ -86,6 +92,10 @@ class DisplayDiagnosticsUi final {
   std::size_t fault_index_{};
   bool device_diagnostics_{};
   bool storage_retry_{};
+  bool password_requested_{};
+  bool password_pending_{};
+  bool holding_{};
+  std::uint32_t hold_started_{};
   WifiSetupAction wifi_action_{};
   WifiSetupResult wifi_result_{};
   bool wifi_pending_{};

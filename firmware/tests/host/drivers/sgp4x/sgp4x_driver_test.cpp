@@ -32,6 +32,7 @@ class SensorBus final : public core::II2cBus {
   std::uint32_t writes{};
   std::uint32_t reads{};
   std::uint32_t off_attempts{};
+  core::IoStatus unsupported{core::IoStatus::nack};
   bool heater{};
   bool conditioning{};
   bool bad_crc{};
@@ -60,7 +61,7 @@ class SensorBus final : public core::II2cBus {
     if ((model == sgp4x::Model::sgp40 &&
          (command == sgp4x::kConditioningCommand || command == sgp4x::kSgp41MeasurementCommand)) ||
         (model == sgp4x::Model::sgp41 && command == sgp4x::kSgp40MeasurementCommand)) {
-      return {core::IoStatus::nack, 0x108, core::IoOperation::write};
+      return {unsupported, 0x108, core::IoOperation::write};
     }
     if (bytes.size() == last_measurement.size()) {
       for (std::size_t index = 0; index < bytes.size(); ++index) {
@@ -239,6 +240,16 @@ TEST_CASE("SGP4X-001 identity does not require an algorithm-usable model respons
       CHECK_FALSE(fixture.bus.heater);
     }
   }
+}
+
+TEST_CASE("SGP40 fallback still requires a positive response after ambiguous I/O") {
+  for (auto status :
+       {core::IoStatus::invalid_response, core::IoStatus::bus_error, core::IoStatus::timeout}) {
+    Fixture fixture;
+    fixture.bus.unsupported = status;
+    CHECK_EQ(fixture.identify(sgp4x::Model::sgp40), status == core::IoStatus::invalid_response);
+  }
+  CHECK_EQ(core::map_io_status(core::IoStatus::invalid_response), core::OperationStatus::bus_error);
 }
 
 TEST_CASE("SGP4X-001 positive family identification leaves the heater off") {

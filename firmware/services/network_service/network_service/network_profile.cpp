@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include "enenra/core/host_address.h"
+
 namespace enenra::network {
 namespace {
 
@@ -46,40 +48,6 @@ constexpr std::array<core::MonotonicTimeMs, 7> kReconnectDelaysMs{
   return (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z');
 }
 
-[[nodiscard]] bool parse_ipv4_address_impl(const std::string_view text,
-                                           Ipv4Address& output) noexcept {
-  std::array<std::uint8_t, 4> octets{};
-  std::size_t octet_index = 0U;
-  std::uint16_t value = 0U;
-  std::size_t digits = 0U;
-
-  for (std::size_t index = 0U; index <= text.size(); ++index) {
-    const char character = index == text.size() ? '.' : text[index];
-    if (character == '.') {
-      if (digits == 0U || octet_index >= octets.size()) {
-        return false;
-      }
-      octets[octet_index++] = static_cast<std::uint8_t>(value);
-      value = 0U;
-      digits = 0U;
-      continue;
-    }
-    if (!ascii_digit(character) || digits == 3U) {
-      return false;
-    }
-    value = static_cast<std::uint16_t>((value * 10U) + static_cast<std::uint16_t>(character - '0'));
-    if (value > 255U) {
-      return false;
-    }
-    ++digits;
-  }
-  if (octet_index != octets.size()) {
-    return false;
-  }
-  output.octets = octets;
-  return true;
-}
-
 [[nodiscard]] bool valid_dns_hostname(const std::string_view text) noexcept {
   if (text.empty()) {
     return false;
@@ -109,17 +77,20 @@ constexpr std::array<core::MonotonicTimeMs, 7> kReconnectDelaysMs{
 }
 
 [[nodiscard]] bool valid_sntp_server(const std::string_view server) noexcept {
-  Ipv4Address literal{};
-  if (parse_ipv4_address_impl(server, literal)) {
-    return is_unicast(literal);
-  }
-  return valid_dns_hostname(server);
+  core::HostAddress host{};
+  return core::parse_host_address(server, host) &&
+         (host.numeric ? is_unicast(Ipv4Address{host.octets}) : valid_dns_hostname(server));
 }
 
 }  // namespace
 
 bool parse_ipv4_address(const std::string_view text, Ipv4Address& output) noexcept {
-  return parse_ipv4_address_impl(text, output);
+  core::HostAddress host{};
+  if (!core::parse_host_address(text, host) || !host.numeric) {
+    return false;
+  }
+  output.octets = host.octets;
+  return true;
 }
 
 NetworkProfileStatus validate_static_ipv4_profile(const StaticIpv4Profile& profile) noexcept {

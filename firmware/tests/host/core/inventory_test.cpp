@@ -28,6 +28,7 @@ using enenra::core::InventoryRepository;
 using enenra::core::InventoryStorageReadResult;
 using enenra::core::InventoryStorageResult;
 using enenra::core::InventoryStorageStatus;
+using enenra::core::InventoryWriteStatus;
 using enenra::core::ManufacturerSerial;
 using enenra::core::SourceCapabilityDescriptor;
 using enenra::core::ValueType;
@@ -73,6 +74,9 @@ enum class WriteBehavior : std::uint8_t {
   fail_before_atomic_write,
   commit_then_report_error,
   commit_then_fail_readback,
+  timeout_before_write,
+  timeout_after_hidden_write,
+  success_after_hidden_write,
 };
 
 class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
@@ -98,20 +102,25 @@ class FakeInventoryStorage final : public enenra::core::IInventoryStorage {
   [[nodiscard]] InventoryStorageResult write_slot(
       const std::size_t slot, const std::span<const std::uint8_t> bytes) noexcept override {
     if (slot >= slots_.size() || bytes.size() > slots_[slot].bytes.size()) {
-      return {.status = InventoryStorageStatus::io_error, .detail = 0xBAD1U};
+      return {.status = InventoryWriteStatus::rejected, .detail = 0xBAD1U};
     }
     if (write_behavior_ == WriteBehavior::fail_before_atomic_write) {
-      return {.status = InventoryStorageStatus::io_error, .detail = 0x1001U};
+      return {.status = InventoryWriteStatus::rejected, .detail = 0x1001U};
+    }
+    if (write_behavior_ == WriteBehavior::timeout_before_write) {
+      return {.status = InventoryWriteStatus::uncertain, .detail = 0x1004U};
     }
     slots_[slot] = {};
     std::copy(bytes.begin(), bytes.end(), slots_[slot].bytes.begin());
     slots_[slot].size = bytes.size();
-    present_[slot] = true;
+    present_[slot] = write_behavior_ != WriteBehavior::timeout_after_hidden_write &&
+                     write_behavior_ != WriteBehavior::success_after_hidden_write;
     fail_readback_ = write_behavior_ == WriteBehavior::commit_then_fail_readback;
-    if (write_behavior_ == WriteBehavior::commit_then_report_error) {
-      return {.status = InventoryStorageStatus::io_error, .detail = 0x1002U};
+    if (write_behavior_ == WriteBehavior::commit_then_report_error ||
+        write_behavior_ == WriteBehavior::timeout_after_hidden_write) {
+      return {.status = InventoryWriteStatus::uncertain, .detail = 0x1002U};
     }
-    return {.status = InventoryStorageStatus::ok};
+    return {.status = InventoryWriteStatus::ok};
   }
 
   void set_write_behavior(const WriteBehavior behavior) noexcept { write_behavior_ = behavior; }
@@ -142,6 +151,16 @@ void rewrite_crc(InventoryBlob& blob) noexcept {
 TEST_CASE("shared IEEE CRC32 matches the standard check value") {
   constexpr std::array<std::uint8_t, 9> input{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
   CHECK_EQ(enenra::core::crc32_ieee(input), 0xCBF4'3926U);
+}
+
+TEST_CASE("inventory rejects malformed UTF-8 and embedded NUL in device text") {
+  for (const auto model : {std::string_view{"X\xff", 2}, std::string_view{"X\0Y", 3}}) {
+    auto item = identity("fake_a", 1, 0x40);
+    item.model = model;
+    AcceptedInventory inventory{};
+    CHECK_EQ(enenra::core::append_inventory_device(inventory, item, kTemperatureCapability),
+             InventoryBuildStatus::invalid_identity);
+  }
 }
 
 TEST_CASE("accepted inventory codec preserves complete bounded identity") {
@@ -248,7 +267,35 @@ TEST_CASE("replacement interruption preserves the old or complete new generation
   CHECK_EQ(rebooted_new.current()->generation, 2);
 }
 
-TEST_CASE("REC-001: unreadable acceptance verification restarts without repeating the write") {
+TEST_CASE("a rejected write cannot reopen a decision on an older fallback generation") {
+  constexpr std::array first{identity("fake_a", 1, 0x40)};
+  constexpr std::array second{identity("fake_a", 2, 0x40)};
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  CHECK_EQ(repository.commit(inventory_with(first)), InventoryCommitStatus::committed);
+  CHECK_EQ(repository.commit(inventory_with(second)), InventoryCommitStatus::committed);
+  storage.set_present(1, false);
+  storage.set_write_behavior(WriteBehavior::fail_before_atomic_write);
+  CHECK_EQ(repository.commit(inventory_with(first)),
+           InventoryCommitStatus::verification_unavailable);
+  CHECK(repository.current() == nullptr);
+}
+
+TEST_CASE("first enrollment cannot retry an uncertain write on apparent absence") {
+  constexpr std::array identities{identity("fake_a", 1, 0x40)};
+  FakeInventoryStorage storage;
+  InventoryRepository repository(storage);
+  CHECK_EQ(repository.load(), InventoryLoadStatus::absent);
+  storage.set_write_behavior(WriteBehavior::timeout_after_hidden_write);
+  CHECK_EQ(repository.commit(inventory_with(identities)),
+           InventoryCommitStatus::verification_unavailable);
+  CHECK_EQ(repository.load_status(), InventoryLoadStatus::storage_error);
+  CHECK_EQ(repository.commit(inventory_with(identities)),
+           InventoryCommitStatus::no_authoritative_base);
+}
+
+TEST_CASE("REC-001: unverified acceptance restarts without repeating the write") {
   using enenra::core::SystemControl;
   using enenra::core::SystemControlAction;
   using enenra::core::SystemControlStatus;
@@ -262,7 +309,8 @@ TEST_CASE("REC-001: unreadable acceptance verification restarts without repeatin
   SystemControl control;
   CHECK_EQ(control.request_rescan(), SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(inventory_with(new_identities), repository.current()),
+  CHECK_EQ(control.complete_rescan(inventory_with(new_identities), repository.current(),
+                                   {.completed_ms = 10, .proposal_id = 41}),
            SystemControlStatus::ok);
   CHECK_EQ(control.request_accept(), SystemControlStatus::ok);
   const auto* proposal = control.proposal_for_commit(repository.current());
@@ -270,24 +318,50 @@ TEST_CASE("REC-001: unreadable acceptance verification restarts without repeatin
   if (proposal == nullptr) {
     return;
   }
-  storage.set_write_behavior(WriteBehavior::commit_then_fail_readback);
+  std::uint32_t detail{};
+  bool written = true;
+  SUBCASE("readback fails") {
+    storage.set_write_behavior(WriteBehavior::commit_then_fail_readback);
+    detail = 0x1003U;
+  }
+  SUBCASE("timeout before programming leaves the previous generation visible") {
+    storage.set_write_behavior(WriteBehavior::timeout_before_write);
+    detail = 0x1004U;
+    written = false;
+  }
+  SUBCASE("timeout after programming hides the new generation until restart") {
+    storage.set_write_behavior(WriteBehavior::timeout_after_hidden_write);
+    detail = 0x1002U;
+  }
+  SUBCASE("reported success still requires a visible matching record") {
+    storage.set_write_behavior(WriteBehavior::success_after_hidden_write);
+  }
   const auto result = repository.commit(*proposal);
   CHECK_EQ(result, InventoryCommitStatus::verification_unavailable);
-  CHECK_EQ(repository.last_storage_detail(), 0x1003U);
+  CHECK_EQ(repository.last_storage_detail(), detail);
+  CHECK_EQ(repository.encoded_size(), 0U);
+  CHECK_EQ(repository.load_status(), InventoryLoadStatus::storage_error);
+  CHECK_EQ(repository.commit(*proposal), InventoryCommitStatus::no_authoritative_base);
   CHECK(repository.current() == nullptr);
   CHECK_EQ(control.complete_accept(result), SystemControlStatus::storage_error);
   CHECK_EQ(control.action(), SystemControlAction::restart);
   CHECK(control.proposal() == nullptr);
 
+  CHECK_EQ(control.request_reject(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.request_accept(), SystemControlStatus::invalid_state);
+  CHECK_EQ(control.action(), SystemControlAction::restart);
+
   storage.restore_reads();
+  storage.set_present(1, written);
   InventoryRepository rebooted(storage);
   CHECK_EQ(rebooted.load(), InventoryLoadStatus::valid);
   CHECK(rebooted.current() != nullptr);
   if (rebooted.current() == nullptr) {
     return;
   }
-  CHECK_EQ(rebooted.current()->generation, 2U);
-  CHECK(equivalent_inventory(*rebooted.current(), inventory_with(new_identities), false));
+  CHECK_EQ(rebooted.current()->generation, written ? 2U : 1U);
+  CHECK(equivalent_inventory(*rebooted.current(),
+                             inventory_with(written ? new_identities : old_identities), false));
 }
 
 TEST_CASE("a corrupt newest slot falls back to the previous complete generation") {
@@ -439,7 +513,8 @@ TEST_CASE("inventory diagnostics validate a complete non-authoritative rescan pr
   enenra::core::SystemControl control;
   CHECK_EQ(control.request_rescan(), enenra::core::SystemControlStatus::ok);
   CHECK_EQ(control.begin_rescan(), enenra::core::SystemControlStatus::ok);
-  CHECK_EQ(control.complete_rescan(proposal, &accepted), enenra::core::SystemControlStatus::ok);
+  CHECK_EQ(control.complete_rescan(proposal, &accepted, {.completed_ms = 10, .proposal_id = 41}),
+           enenra::core::SystemControlStatus::ok);
 
   enenra::core::InventoryDiagnosticsSnapshot snapshot{};
   CHECK_EQ(enenra::core::build_inventory_diagnostics_snapshot(

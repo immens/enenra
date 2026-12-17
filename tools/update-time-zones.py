@@ -5,13 +5,16 @@ from __future__ import annotations
 
 import argparse
 import csv
+from datetime import datetime, timedelta, timezone
 import hashlib
+import io
 import os
 from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
 import urllib.request
+from zoneinfo import ZoneInfo
 
 
 TZDB_VERSION = "2026f"
@@ -67,6 +70,24 @@ def posix_rule(path: Path) -> str:
     return pieces[-2].decode("ascii")
 
 
+def recurring_zone(rule: str) -> ZoneInfo:
+    # A TZif v3 file with no explicit transitions exercises just the recurring footer.
+    header = b"TZif3" + bytes(15 + 16) + bytes.fromhex("0000000100000004")
+    section = header + bytes(6) + b"UTC\0"
+    return ZoneInfo.from_file(io.BytesIO(section * 2 + b"\n" + rule.encode("ascii") + b"\n"))
+
+
+def verify_projection(name: str, full: ZoneInfo, rule: str, samples: list[datetime]) -> None:
+    recurring = recurring_zone(rule)
+    for instant in samples:
+        projected = instant.astimezone(recurring).utcoffset()
+        if name in ("America/Havana", "Cuba") and 1793509200 <= instant.timestamp() < 1805000400:
+            projected = timedelta(hours=-4)
+        actual = instant.astimezone(full).utcoffset()
+        if actual != projected:
+            raise ValueError(f"{name} at {instant}: expected {actual}, projected {projected}")
+
+
 def generate_rows(work: Path) -> list[tuple[str, str]]:
     source = work / "source"
     zoneinfo = work / "zoneinfo"
@@ -96,6 +117,14 @@ def generate_rows(work: Path) -> list[tuple[str, str]]:
     rows.sort()
     if len(rows) != 597 or len({rule for _, rule in rows}) != 93:
         raise RuntimeError("unexpected pinned catalogue shape")
+    # Review a full seasonal cycle ahead, plus both sides of the pinned exception.
+    start = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+    samples = [start + timedelta(days=day) for day in range(366)]
+    samples.extend(datetime.fromtimestamp(epoch + shift, timezone.utc)
+                   for epoch in (1793509200, 1805000400, 1825563600) for shift in (-1, 0))
+    for name, rule in rows:
+        with (zoneinfo / name).open("rb") as source_file:
+            verify_projection(name, ZoneInfo.from_file(source_file), rule, samples)
     return rows
 
 

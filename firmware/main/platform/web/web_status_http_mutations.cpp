@@ -538,7 +538,8 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
   }
   ParsedInventoryControlRequest parsed{};
   const InventoryControlParseStatus parsed_status = parse_inventory_control_request(body, parsed);
-  if (parsed_status != InventoryControlParseStatus::ok) {
+  if (parsed_status != InventoryControlParseStatus::ok ||
+      (command == InventoryControlCommand::rescan) != (parsed.proposal_id == 0U)) {
     ESP_LOGW(kLogTag, "event=inventory_control.request_rejected command=%s reason=%s",
              to_string(command), to_string(parsed_status));
     return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
@@ -556,7 +557,7 @@ void log_owner_password_rejected(const OwnerPasswordTransaction transaction,
     return send_status_json(request, kHttpServiceUnavailable, kStatusTemporarilyUnavailable, 1U);
   }
   const InventoryControlSubmitResult submitted = state.inventory_control_mailbox.submit(
-      command, parsed.expected_generation, parsed.client_request_id);
+      command, parsed.expected_generation, parsed.client_request_id, parsed.proposal_id);
   if (submitted.status != InventoryControlSubmitStatus::accepted) {
     give(state.inventory_control_mutex);
     ESP_LOGW(kLogTag,

@@ -9,6 +9,7 @@
 #include <limits>
 #include <string_view>
 
+#include "enenra/core/bounded_text.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_transition.h"
 
@@ -19,7 +20,7 @@ inline constexpr std::size_t kMaximumPlatformEventsPerService = 8U;
 inline constexpr std::uint8_t kMaximumCaptiveClientCount = 2U;
 
 using CaptiveSsid = BoundedNetworkText<13>;
-using CaptivePassphrase = BoundedNetworkText<kCaptivePassphraseLength>;
+using CaptivePassphrase = core::BoundedText<kCaptivePassphraseLength>;
 
 struct CaptiveAccessConfiguration {
   CaptiveSsid ssid{};
@@ -71,6 +72,23 @@ struct NetworkPlatformEvent {
   std::uint32_t station_attempt{};
   core::MonotonicTimeMs observed_ms{};
 };
+
+/// Validate the decoded lwIP era before a station-task UTC write. Account for time spent
+/// waiting in the TCP/IP handoff. The writer accepts Unix seconds and fractional microseconds.
+template <typename WriteClock>
+[[nodiscard]] bool apply_sntp_candidate(std::int64_t seconds, std::int64_t fraction_us,
+                                        std::int64_t elapsed_us, WriteClock write_clock) noexcept {
+  // ESP-IDF 6.1.1 uses signed 32-bit seconds relative to the 2036 NTP rollover.
+  constexpr std::int64_t kLastSecond = 2'085'978'496LL + 2'147'483'647LL;
+  constexpr std::int64_t kUs = 1'000'000;
+  if (seconds < 946'684'800 || seconds > kLastSecond || fraction_us < 0 || fraction_us >= kUs ||
+      elapsed_us < 0) {
+    return false;
+  }
+  fraction_us += elapsed_us % kUs;
+  seconds += (elapsed_us / kUs) + (fraction_us / kUs);
+  return seconds <= kLastSecond && write_clock(seconds, fraction_us % kUs);
+}
 
 enum class SntpSynchronizationState : std::uint8_t {
   inactive,
@@ -242,6 +260,7 @@ class NetworkRuntime final {
   [[nodiscard]] bool start_accepted_station(core::MonotonicTimeMs now_ms) noexcept;
   void resume_station_start(core::MonotonicTimeMs now_ms) noexcept;
   void process_event(const NetworkPlatformEvent& event, core::MonotonicTimeMs now_ms) noexcept;
+  void clear_candidate() noexcept;
   void fail_candidate(core::MonotonicTimeMs now_ms, CandidateFailure failure,
                       NetworkPlatformFailure platform_failure, std::uint32_t detail) noexcept;
   void schedule_reconnect(core::MonotonicTimeMs now_ms, NetworkPlatformFailure failure,

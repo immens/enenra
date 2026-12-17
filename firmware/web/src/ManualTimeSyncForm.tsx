@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   fetchManualTimeOperation, MutationHttpError, synchronizeManualTime,
 } from './api';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { operationObservationMessage, useObservedOperation, type OperationProgress } from './useObservedOperation';
 import { manualTimeStatusLabel, timeSourceLabel } from './presentation';
 import type {
@@ -25,7 +25,7 @@ const requestFailureText = (reason: unknown) => {
   }
   switch (reason.statusCode) {
     case 400: return 'The browser supplied an invalid time. Check its clock and try again.';
-    case 401: return 'The system password is incorrect.';
+    case 401: return 'The device password is incorrect.';
     case 409: return 'Another time synchronization is already in progress.';
     case 429: return `Too many attempts. Try again in ${reason.retryAfterSeconds ?? 1} seconds.`;
     case 503: return 'System-time control is temporarily unavailable. Review diagnostics.';
@@ -74,7 +74,7 @@ const formattedTime = (time: SystemTimeResponse | undefined, elapsedSeconds: num
 export function ManualTimeSyncForm({
   time, authority, onTimeChanged,
 }: ManualTimeSyncFormProps) {
-  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
   const [failure, setFailure] = useState<string>();
   const command = useObservedOperation(
     async (signal) => (await fetchManualTimeOperation(signal)).value,

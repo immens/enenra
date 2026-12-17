@@ -4,6 +4,7 @@
 /// @brief Shared UTC wall-clock and system-time-zone contract.
 
 #include <cstdint>
+#include <ctime>
 #include <string_view>
 
 #include "enenra/core/bounded_text.h"
@@ -81,6 +82,10 @@ struct WallClockSnapshot {
   core::MonotonicTimeMs last_attempt_age_ms{};
   std::uint32_t last_detail{};
 };
+
+/// Projects the active station zone into civil date/time fields for display and scheduling.
+/// Call with a current snapshot on the task that applies the platform time zone.
+[[nodiscard]] bool local_calendar(const WallClockSnapshot& clock, std::tm& calendar) noexcept;
 
 struct WallClockSynchronizationObservation {
   WallClockSource source{WallClockSource::none};

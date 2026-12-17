@@ -44,11 +44,9 @@ bool EspMqttPlatform::initialize() noexcept {
   if (task_ != nullptr) {
     return true;
   }
-  control_queue_ =
-      xQueueCreateStatic(1U, sizeof(Control), control_storage_.data(), &control_queue_storage_);
   ack_queue_ =
       xQueueCreateStatic(kEventCapacity, sizeof(int), ack_storage_.data(), &ack_queue_storage_);
-  if (control_queue_ == nullptr || ack_queue_ == nullptr) {
+  if (ack_queue_ == nullptr) {
     return false;
   }
   task_ = xTaskCreateStaticPinnedToCore(worker_entry, "mqtt_owner", kWorkerStackBytes, this, 4U,
@@ -68,10 +66,11 @@ mqtt::PlatformResult EspMqttPlatform::start(const mqtt::ConnectionParameters& pa
       (!parameters.password.empty() && parameters.username.empty()) ||
       !command.broker_host.assign(parameters.broker_host) ||
       !command.username.assign(parameters.username) ||
-      !command.password.assign(parameters.password) ||
       !command.client_id.assign(parameters.client_id) ||
       !command.state_topic.assign(parameters.state_topic) ||
-      !command.availability_topic.assign(parameters.availability_topic)) {
+      !command.availability_topic.assign(parameters.availability_topic) ||
+      !command.password.assign(parameters.password)) {
+    command.username.clear_sensitive();
     return {.status = mqtt::PlatformStatus::invalid_configuration};
   }
   command.generation = generation_.load() == std::numeric_limits<std::uint32_t>::max()
@@ -83,8 +82,7 @@ mqtt::PlatformResult EspMqttPlatform::start(const mqtt::ConnectionParameters& pa
   command.reconnect_timeout_ms = parameters.reconnect_timeout_ms;
   command.enabled = true;
   command.graceful = true;
-  static_cast<void>(xQueueOverwrite(control_queue_, &command));
-  xTaskNotifyGive(task_);
+  post_control(command);
   return {};
 }
 
@@ -113,6 +111,9 @@ mqtt::PlatformResult EspMqttPlatform::worker_start() noexcept {
   configuration.outbox.limit = kOutboxLimitBytes;
 
   client_ = esp_mqtt_client_init(&configuration);
+  // ESP-MQTT owns its credential copy after init returns, including during reconnect.
+  control_.password.clear_sensitive();
+  control_.username.clear_sensitive();
   if (client_ == nullptr) {
     clear_client();
     return {.status = mqtt::PlatformStatus::unavailable};
@@ -139,8 +140,7 @@ mqtt::PlatformResult EspMqttPlatform::stop(const bool graceful) noexcept {
                            : generation_.load() + 1U;
   generation_.store(command.generation);
   command.graceful = graceful;
-  static_cast<void>(xQueueOverwrite(control_queue_, &command));
-  xTaskNotifyGive(task_);
+  post_control(command);
   return {};
 }
 
@@ -334,6 +334,28 @@ core::RecurringTaskDiagnosticsSnapshot EspMqttPlatform::diagnostics() const noex
   return result;
 }
 
+void EspMqttPlatform::post_control(Control& command) noexcept {
+  taskENTER_CRITICAL(&control_lock_);
+  pending_control_ = command;
+  taskEXIT_CRITICAL(&control_lock_);
+  command.password.clear_sensitive();
+  command.username.clear_sensitive();
+  xTaskNotifyGive(task_);
+}
+
+bool EspMqttPlatform::take_control(Control& command) noexcept {
+  taskENTER_CRITICAL(&control_lock_);
+  const bool pending = pending_control_.generation != 0U;
+  if (pending) {
+    command = pending_control_;
+    pending_control_.password.clear_sensitive();
+    pending_control_.username.clear_sensitive();
+    pending_control_.generation = 0U;
+  }
+  taskEXIT_CRITICAL(&control_lock_);
+  return pending;
+}
+
 void EspMqttPlatform::worker_loop() noexcept {
   Control next{};
   for (;;) {
@@ -344,21 +366,23 @@ void EspMqttPlatform::worker_loop() noexcept {
     effective_priority_.store(static_cast<std::uint8_t>(uxTaskPriorityGet(nullptr)));
     diagnostics_available_.store(true);
     static_cast<void>(ulTaskNotifyTake(pdTRUE, portMAX_DELAY));
-    if (xQueueReceive(control_queue_, &next, 0U) == pdPASS) {
+    if (take_control(next)) {
       apply_control(next);
     }
     publish_pending();
   }
 }
 
-void EspMqttPlatform::apply_control(Control next) noexcept {
+void EspMqttPlatform::apply_control(Control& next) noexcept {
   while (!worker_stop(next.graceful)) {
     // The SDK remains the sole transport owner. A stalled resolver/client may delay teardown,
     // but not station work. Coalesce newer control requests instead of accumulating history.
     vTaskDelay(pdMS_TO_TICKS(100U));
-    static_cast<void>(xQueueReceive(control_queue_, &next, 0U));
+    static_cast<void>(take_control(next));
   }
   control_ = next;
+  next.password.clear_sensitive();
+  next.username.clear_sensitive();
   if (stop_failure_detail_ != 0U) {
     enqueue_event({.id = mqtt::PlatformEventId::stop_failed, .detail = stop_failure_detail_});
     stop_failure_detail_ = 0U;
@@ -368,6 +392,9 @@ void EspMqttPlatform::apply_control(Control next) noexcept {
     if (!result.succeeded()) {
       enqueue_event({.id = mqtt::PlatformEventId::error, .detail = result.detail});
     }
+  } else {
+    control_.password.clear_sensitive();
+    control_.username.clear_sensitive();
   }
 }
 

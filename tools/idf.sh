@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
 readonly firmware_root="${project_root}/firmware"
 source "${project_root}/tools/idf-environment.sh"
 readonly expected_idf_version="ESP-IDF v${enenra_sdk_version}"

@@ -224,6 +224,21 @@ void DisplayDiagnosticsUi::build() noexcept {
     build_wifi_confirmation();
   } else if (detail_ == Detail::storage) {
     build_storage_recovery();
+  } else if (detail_ == Detail::password) {
+    set_label_text(title_, "Device password");
+    auto* box = panel(body_);
+    heading_ =
+        label(box, "Anyone with Web access will be able to change settings.", tokens::kWarning);
+    static_cast<void>(label(box,
+                            "Wi-Fi, settings and devices stay saved. Hold for 3 seconds, "
+                            "release, then confirm."));
+    holding_ = false;
+    auto* hold = control(body_, "Hold for 3 seconds", 300, hold_password, this);
+    lv_obj_set_press_lock(hold, false);
+    lv_obj_add_event_cb(hold, hold_password, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(hold, hold_password, LV_EVENT_PRESS_LOST, this);
+    recovery_button_ = control(body_, "Remove password", 300, confirm_password, this);
+    state(recovery_button_, LV_STATE_DISABLED, true);
   } else if (root) {
     build_root();
   } else {
@@ -243,6 +258,7 @@ void DisplayDiagnosticsUi::build() noexcept {
         field(box, "Provider");
         field(box, "MQTT");
         field(box, "Web");
+        static_cast<void>(control(body_, "Device password", 300, open_password, this));
         break;
       case Detail::resources:
         set_label_text(title_, "Resources");
@@ -266,6 +282,7 @@ void DisplayDiagnosticsUi::build() noexcept {
       case Detail::bootstrap:
       case Detail::wifi_start:
       case Detail::wifi_stop:
+      case Detail::password:
       case Detail::storage:
       case Detail::none:
         break;
@@ -409,6 +426,55 @@ void DisplayDiagnosticsUi::finish_wifi_setup(const WifiSetupResult result,
   if (network_visible && (detail_ == Detail::wifi_start || detail_ == Detail::wifi_stop)) {
     render_wifi_confirmation();
   }
+}
+
+void DisplayDiagnosticsUi::open_password(lv_event_t* event) noexcept {
+  auto& self = *static_cast<DisplayDiagnosticsUi*>(lv_event_get_user_data(event));
+  self.detail_ = Detail::password;
+  self.build();
+}
+
+void DisplayDiagnosticsUi::hold_password(lv_event_t* event) noexcept {
+  auto& self = *static_cast<DisplayDiagnosticsUi*>(lv_event_get_user_data(event));
+  if (lv_event_get_code(event) == LV_EVENT_PRESSED) {
+    self.holding_ = true;
+    self.hold_started_ = lv_tick_get();
+    return;
+  }
+  // CLICKED is delivered on release. Losing the press cancels the entire interval.
+  if (std::exchange(self.holding_, false) && lv_event_get_code(event) == LV_EVENT_CLICKED &&
+      lv_tick_elaps(self.hold_started_) >= 3'000U) {
+    auto* hold = lv_event_get_target_obj(event);
+    state(hold, LV_STATE_DISABLED, true);
+    set_label_text(lv_obj_get_child(hold, 0), "Hold complete");
+    state(self.recovery_button_, LV_STATE_DISABLED, false);
+  }
+}
+
+void DisplayDiagnosticsUi::confirm_password(lv_event_t* event) noexcept {
+  auto& self = *static_cast<DisplayDiagnosticsUi*>(lv_event_get_user_data(event));
+  if (lv_obj_has_state(self.recovery_button_, LV_STATE_DISABLED)) {
+    return;
+  }
+  state(self.recovery_button_, LV_STATE_DISABLED, true);
+  state(self.back_, LV_STATE_DISABLED, true);
+  self.password_pending_ = true;
+  self.password_requested_ = true;
+  set_label_text(self.heading_, "Removing password...");
+}
+
+bool DisplayDiagnosticsUi::take_password_recovery() noexcept {
+  return std::exchange(password_requested_, false);
+}
+
+void DisplayDiagnosticsUi::finish_password_recovery(const bool succeeded) noexcept {
+  if (!std::exchange(password_pending_, false) || detail_ != Detail::password) {
+    return;
+  }
+  state(back_, LV_STATE_DISABLED, false);
+  set_label_text(heading_, succeeded ? "Device changes are not password-protected. Set a new "
+                                       "password on the Web."
+                                     : "Could not remove password. Go back and try again.");
 }
 
 void DisplayDiagnosticsUi::build_storage_recovery() noexcept {
@@ -698,6 +764,7 @@ void DisplayDiagnosticsUi::render_details() noexcept {
     case Detail::bootstrap:
     case Detail::wifi_start:
     case Detail::wifi_stop:
+    case Detail::password:
     case Detail::none:
       break;
     case Detail::storage:

@@ -81,6 +81,16 @@ static_assert(CONFIG_ENENRA_CAPACITY_SPS30_SOURCES == kCapabilities.size());
 static_assert(CONFIG_ENENRA_CAPACITY_SPS30_INPUTS == 0);
 #endif
 
+void apply_device_status(core::Metric& metric, const std::uint32_t faults) noexcept {
+  if ((faults & (sps30::kDeviceStatusFanError | sps30::kDeviceStatusLaserError)) != 0U) {
+    metric.quality = core::MetricQuality::invalid;
+    metric.reason = core::QualityReason::input_invalid;
+  } else if (faults != 0U && metric.quality == core::MetricQuality::valid) {
+    metric.quality = core::MetricQuality::degraded;
+    metric.reason = core::QualityReason::input_degraded;
+  }
+}
+
 [[nodiscard]] core::Metric raw_metric(const core::CapabilityId capability, const float value,
                                       const core::MonotonicTimeMs now_ms,
                                       const core::MetricQuality quality,
@@ -319,7 +329,6 @@ void Sps30Driver::reset_instance() noexcept {
   measurement_progress_ms_ = 0;
   next_device_status_ms_ = 0;
   accuracy_not_guaranteed_mask_ = 0;
-  reported_device_fault_mask_ = 0;
   reprobe_mode_ = false;
   device_status_read_failed_ = false;
   device_status_ = {};
@@ -483,9 +492,6 @@ core::DriverOperationResult Sps30Driver::complete_device_status_read(
   device_status_.checked_ms = now_ms;
   device_status_.last_read_error = error;
   device_status_.available = error.status == core::OperationStatus::ok;
-  device_status_.raw_status = error.status == core::OperationStatus::ok ? raw_status : 0U;
-  device_status_.fault_mask =
-      error.status == core::OperationStatus::ok ? raw_status & sps30::kKnownDeviceFaultMask : 0U;
   next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kDeviceStatusIntervalMs);
   phase_ = recovery ? Phase::recovery_stop : Phase::normal_poll;
   next_action_ms_ = now_ms;
@@ -502,10 +508,15 @@ core::DriverOperationResult Sps30Driver::complete_device_status_read(
   }
 
   device_status_read_failed_ = false;
-  if (device_status_.fault_mask == 0U) {
-    reported_device_fault_mask_ = 0U;
-  } else if (device_status_.fault_mask != reported_device_fault_mask_) {
-    reported_device_fault_mask_ = device_status_.fault_mask;
+  const auto previous = device_status_.fault_mask;
+  device_status_.raw_status = raw_status;
+  device_status_.fault_mask = raw_status & sps30::kKnownDeviceFaultMask;
+  if (device_status_.fault_mask != 0U && device_status_.fault_mask != previous) {
+    // Withdraw a still-fresh sample immediately. Only a new frame can restore its quality.
+    for (auto& metric : metrics_.values()) {
+      apply_device_status(metric, device_status_.fault_mask);
+    }
+    result.metrics = metrics_.values();
     static_cast<void>(result.events.push_back(
         core::diagnostic_event(now_ms, core::DiagnosticEventId::device_fault,
                                core::OperationError{.status = core::OperationStatus::device_fault,
@@ -663,9 +674,10 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
     } else if (accuracy_not_guaranteed) {
       reason = core::QualityReason::accuracy_not_guaranteed;
     }
-    static_cast<void>(
-        metrics_.push_back(raw_metric(kCapabilities[index].capability, measurement.values[index],
-                                      now_ms, quality, reason, identity_.instance_id)));
+    auto metric = raw_metric(kCapabilities[index].capability, measurement.values[index], now_ms,
+                             quality, reason, identity_.instance_id);
+    apply_device_status(metric, device_status_.fault_mask);
+    static_cast<void>(metrics_.push_back(metric));
   }
   core::DriverOperationResult result{.status = core::OperationStatus::ok,
                                      .next_action_ms = next_action_ms_,

@@ -90,7 +90,7 @@ core::ProbeResult Probe::model_command(core::II2cBus& bus,
     if (off.status != core::IoStatus::ok) {
       return finish(core::map_io_status(off.status), off);
     }
-    if (io.status == core::IoStatus::nack && model_ == Model::sgp41) {
+    if (io.possible_nack() && model_ == Model::sgp41) {
       model_ = Model::sgp40;
       result_.next_action_ms = core::monotonic_deadline_after(now_ms, kShutdownSettleMs);
       return result_;
@@ -120,7 +120,7 @@ core::ProbeResult Probe::model_read(core::II2cBus& bus,
   if (off.status != core::IoStatus::ok) {
     return finish(core::map_io_status(off.status), off);
   }
-  if (io.status == core::IoStatus::nack && model_ == Model::sgp41) {
+  if (io.possible_nack() && model_ == Model::sgp41) {
     model_ = Model::sgp40;
     phase_ = Phase::model_command;
     result_.next_action_ms = core::monotonic_deadline_after(now_ms, kShutdownSettleMs);

@@ -13,20 +13,6 @@ constexpr core::MonotonicTimeMs kRetryMs = 30'000;
 // Conservative bench margin: two integration periods plus Vishay's 2.5 ms wake-up time.
 constexpr core::MonotonicTimeMs kSettlingMs = 203;
 
-[[nodiscard]] core::OperationStatus io_status(const core::IoStatus status) noexcept {
-  switch (status) {
-    case core::IoStatus::ok:
-      return core::OperationStatus::ok;
-    case core::IoStatus::nack:
-      return core::OperationStatus::nack;
-    case core::IoStatus::timeout:
-      return core::OperationStatus::timeout;
-    case core::IoStatus::bus_error:
-      return core::OperationStatus::bus_error;
-  }
-  return core::OperationStatus::bus_error;
-}
-
 [[nodiscard]] float lux(const std::uint16_t raw) noexcept {
   const float linear = static_cast<float>(raw) * kLuxPerCount;
   if (linear <= 1'000.0F) {
@@ -88,7 +74,7 @@ void Veml7700::service(core::II2cBus& bus, const core::MonotonicTimeMs now_ms) n
       writing ? bus.write(kAddress, command)
               : bus.write_read(kAddress, std::span<const std::uint8_t>{command}.first(1), response);
   if (result.status != core::IoStatus::ok) {
-    fail(core::operation_error(io_status(result.status), context, result.detail,
+    fail(core::operation_error(core::map_io_status(result.status), context, result.detail,
                                writing ? core::IoOperation::write : core::IoOperation::write_read),
          now_ms);
     return;

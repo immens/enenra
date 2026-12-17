@@ -1,4 +1,5 @@
 #include <array>
+#include <atomic>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -502,5 +503,61 @@ void stop_status_server() noexcept {
 }
 
 bool status_server_running() noexcept { return target_state.server != nullptr; }
+
+LocalRecovery service_local_recovery(auth::OwnerCredentialService& credentials,
+                                     const bool requested) noexcept {
+  // While running, the HTTP task alone reads or changes the live verifier. Queue
+  // one operation alongside those transactions, never a concurrent NVS erase.
+  static std::atomic<LocalRecovery> result{LocalRecovery::idle};
+  static core::MonotonicTimeMs deadline{};
+  auto current = result.load();
+  // Allow one six-session batch at five seconds per request plus dispatch time.
+  // Never reuse a cancelled slot until the old callback has acknowledged it.
+  if (current == LocalRecovery::pending && http_detail::monotonic_ms() >= deadline &&
+      result.compare_exchange_strong(current, LocalRecovery::expired)) {
+    return LocalRecovery::failed;
+  }
+  if (current == LocalRecovery::expired) {
+    return requested ? LocalRecovery::failed : LocalRecovery::idle;
+  }
+  if (current == LocalRecovery::succeeded || current == LocalRecovery::failed) {
+    result.store(LocalRecovery::idle);
+    return current;
+  }
+  if (!requested || current != LocalRecovery::idle) {
+    return current;
+  }
+  if (!status_server_running()) {
+    return credentials.erase_for_local_recovery().status == auth::OwnerCredentialOperationStatus::ok
+               ? LocalRecovery::succeeded
+               : LocalRecovery::failed;
+  }
+  deadline = core::monotonic_deadline_after(http_detail::monotonic_ms(), 35'000U);
+  result.store(LocalRecovery::pending);
+  const auto recover = [](void*) {
+    auto expected = LocalRecovery::pending;
+    if (!result.compare_exchange_strong(expected, LocalRecovery::executing)) {
+      if (expected == LocalRecovery::expired) {
+        result.store(LocalRecovery::idle);
+      }
+      return;
+    }
+    if (http_detail::monotonic_ms() >= deadline || target_state.owner_credentials == nullptr) {
+      result.store(LocalRecovery::failed);
+      return;
+    }
+    const auto erased = target_state.owner_credentials->erase_for_local_recovery();
+    // An uncertain erase also changes authority, to failed_closed.
+    ++target_state.authentication_revision;
+    result.store(erased.status == auth::OwnerCredentialOperationStatus::ok
+                     ? LocalRecovery::succeeded
+                     : LocalRecovery::failed);
+  };
+  if (httpd_queue_work(target_state.server, recover, nullptr) != ESP_OK) {
+    result.store(LocalRecovery::idle);
+    return LocalRecovery::failed;
+  }
+  return LocalRecovery::pending;
+}
 
 }  // namespace enenra::web

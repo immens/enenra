@@ -1,6 +1,9 @@
 #include "enenra/time/system_time.h"
 
 #include <cstdint>
+#include <cstdlib>
+#include <ctime>
+#include <string>
 #include <string_view>
 
 #include "doctest/doctest.h"
@@ -35,6 +38,39 @@ class FakePlatform final : public enenra::time::IWallClockPlatform {
 };
 
 }  // namespace
+
+TEST_CASE("Havana skips the 2026 rollback and resumes the recurring rule in 2027") {
+  using namespace enenra::time;
+  const char* const previous = std::getenv("TZ");
+  const std::string saved = previous == nullptr ? "" : previous;
+  WallClockSnapshot clock{};
+  std::tm calendar{};
+  CHECK_FALSE(local_calendar(clock, calendar));
+  clock.validity = WallClockValidity::valid;
+  CHECK_FALSE(local_calendar(clock, calendar));
+  for (const auto* zone : {"America/Havana", "Cuba", "Etc/UTC"}) {
+    CHECK(clock.time_zone.assign(zone));
+    CHECK_EQ(setenv("TZ", lookup_time_zone(zone).posix_rule.data(), 1), 0);
+    tzset();
+    const bool utc = clock.time_zone.view() == "Etc/UTC";
+    for (const auto boundary : {1'793'509'200, 1'805'000'400, 1'825'563'600}) {
+      clock.utc_unix_seconds = boundary - 1;
+      CHECK(local_calendar(clock, calendar));
+      CHECK_EQ(calendar.tm_hour, utc ? 4 : 0);
+      CHECK_EQ(calendar.tm_min, 59);
+      clock.utc_unix_seconds = boundary;
+      CHECK(local_calendar(clock, calendar));
+      CHECK_EQ(calendar.tm_hour, utc ? 5 : (boundary == 1'825'563'600 ? 0 : 1));
+      CHECK_EQ(calendar.tm_min, 0);
+    }
+    clock.utc_unix_seconds = 1'797'483'600 - 3'601;
+    CHECK(local_calendar(clock, calendar));
+    CHECK_EQ(calendar.tm_mday, utc ? 17 : 16);
+    CHECK_EQ(calendar.tm_hour, utc ? 3 : 23);
+  }
+  CHECK_EQ(previous == nullptr ? unsetenv("TZ") : setenv("TZ", saved.c_str(), 1), 0);
+  tzset();
+}
 
 TEST_CASE("pinned catalogue resolves canonical names and backward aliases") {
   using enenra::time::lookup_time_zone;
@@ -110,6 +146,7 @@ TEST_CASE("wall-clock state keeps valid time across a later synchronization fail
       .detail = 42U,
       .observed_ms = 5'000,
   }));
+  CHECK_EQ(service.snapshot(5'500).last_attempt_age_ms, 500U);
 }
 
 TEST_CASE("platform failure does not replace the active time-zone name") {

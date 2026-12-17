@@ -40,6 +40,12 @@ struct CanonicalResult {
 
 class Aggregator {
  public:
+  /// Release all bindings and previous selections before registering the new driver set.
+  void clear() noexcept {
+    source_count_ = 0;
+    selected_sources_.fill(0);
+    last_selected_sources_.fill(0);
+  }
   [[nodiscard]] AggregatorStatus add_source(const SourceCapabilityDescriptor& descriptor,
                                             std::uint64_t source_instance_id,
                                             SourcePreferenceRank preference_rank) noexcept;

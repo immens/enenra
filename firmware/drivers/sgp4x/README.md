@@ -64,8 +64,9 @@ parentheses style warning for this generated upstream C; ASan/UBSan remain enabl
 ## Runtime sequence and timing boundary
 
 Discovery and recovery share the same private positive probe: heater off, serial, model-specific
-command/CRC response, heater off, completion delay. SGP40 fallback requires a NACK from the SGP41
-command/response and then a positive SGP40 response; CRC or unrelated bus failure is not model evidence.
+command/CRC response, heater off, completion delay. A NACK or ambiguous adapter response to the SGP41
+command or read permits a single fallback. Identification still requires a positive SGP40 response.
+CRC or unrelated bus failures do not identify a model.
 Failed recovery never adopts a different serial/model silently.
 
 Startup sends heater-off and waits five milliseconds. SGP41 then conditions for nominally nine seconds;

@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
 readonly simulator_root="${project_root}/firmware/ui_simulator"
 readonly build_directory="${project_root}/build-display-simulator"
 readonly lvgl_source="${project_root}/firmware/managed_components/lvgl__lvgl"

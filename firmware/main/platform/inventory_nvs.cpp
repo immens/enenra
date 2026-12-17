@@ -49,15 +49,19 @@ core::InventoryStorageResult NvsInventoryStorage::write_slot(
     const std::size_t slot, const std::span<const std::uint8_t> bytes) noexcept {
   const char* const key = slot_key(slot);
   if (handle_ == 0U || key == nullptr || bytes.empty()) {
-    return {.status = core::InventoryStorageStatus::io_error,
+    return {.status = core::InventoryWriteStatus::rejected,
             .detail = static_cast<std::uint32_t>(ESP_ERR_INVALID_ARG)};
   }
   esp_err_t status = nvs_set_blob(handle_, key, bytes.data(), bytes.size());
+  // Capacity errors precede publication of the blob index. A flash error may follow it.
+  if (status == ESP_ERR_NVS_NOT_ENOUGH_SPACE || status == ESP_ERR_NVS_VALUE_TOO_LONG) {
+    return {.status = core::InventoryWriteStatus::rejected, .detail = detail(status)};
+  }
   if (status == ESP_OK) {
     status = nvs_commit(handle_);
   }
-  return {.status = status == ESP_OK ? core::InventoryStorageStatus::ok
-                                     : core::InventoryStorageStatus::io_error,
+  return {.status = status == ESP_OK ? core::InventoryWriteStatus::ok
+                                     : core::InventoryWriteStatus::uncertain,
           .detail = detail(status)};
 }
 

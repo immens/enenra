@@ -10,6 +10,7 @@ void DriverLifecycle::configure(const DriverTimingProfile& profile) noexcept {
   profile_ = profile;
   state_ = DriverState::unavailable;
   last_success_ms_ = 0;
+  has_success_ = false;
   last_error_ = {};
   consecutive_errors_ = 0;
   acquisition_error_count_ = 0;
@@ -36,6 +37,7 @@ void DriverLifecycle::initializing() noexcept {
 void DriverLifecycle::initialization_measurement_accepted(const MonotonicTimeMs now_ms) noexcept {
   state_ = DriverState::initializing;
   last_success_ms_ = now_ms;
+  has_success_ = true;
   last_error_ = {};
   consecutive_errors_ = 0;
 }
@@ -45,6 +47,7 @@ void DriverLifecycle::unavailable() noexcept { state_ = DriverState::unavailable
 void DriverLifecycle::measurement_accepted(const MonotonicTimeMs now_ms) noexcept {
   state_ = DriverState::operational;
   last_success_ms_ = now_ms;
+  has_success_ = true;
   last_error_ = {};
   consecutive_errors_ = 0;
 }
@@ -122,6 +125,7 @@ DriverDiagnosticSnapshot DriverLifecycle::diagnostics() const noexcept {
       .last_acquisition_error = last_acquisition_error_,
       .last_acquisition_error_ms = last_acquisition_error_ms_,
       .has_acquisition_error = has_acquisition_error_,
+      .has_success = has_success_,
       .recovery_cycle = recovery_cycle_,
   };
 }

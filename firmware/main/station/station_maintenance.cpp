@@ -105,11 +105,10 @@ void log_maintenance_unavailable(const web::MaintenanceSubmissionRequest& reques
 
 }  // namespace
 
-void StationMaintenance::take_request(
-    const std::span<core::ISensorDriver* const> discovered_drivers,
-    const core::SystemControlAction system_action,
-    const std::span<core::ISensorDriver* const> running_drivers, core::SignificantEventRing& events,
-    const core::MonotonicTimeMs now_ms) noexcept {
+void StationMaintenance::take_request(const bool acquisition_allowed,
+                                      const std::span<core::ISensorDriver* const> running_drivers,
+                                      core::SignificantEventRing& events,
+                                      const core::MonotonicTimeMs now_ms) noexcept {
   web::MaintenanceSubmissionRequest request{};
   if (!web::take_maintenance_request(request)) {
     return;
@@ -117,8 +116,8 @@ void StationMaintenance::take_request(
   diagnostics_dirty_ = true;
   auto status = core::OperationStatus::busy;
   if (!active_) {
-    status = system_action == core::SystemControlAction::none
-                 ? core::request_maintenance(discovered_drivers, request.instance_id,
+    status = acquisition_allowed
+                 ? core::request_maintenance(running_drivers, request.instance_id,
                                              request.operation, now_ms, request.parameters)
                  : core::OperationStatus::invalid_state;
   }
@@ -185,12 +184,12 @@ void StationMaintenance::observe_driver_change(const core::MaintenanceDiagnostic
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void StationMaintenance::publish_diagnostics(
-    const std::span<core::ISensorDriver* const> discovered_drivers,
+    const std::span<core::ISensorDriver* const> running_drivers,
     const core::MonotonicTimeMs now_ms) noexcept {
   if (!diagnostics_dirty_) {
     return;
   }
-  const auto status = core::build_maintenance_diagnostics(discovered_drivers, now_ms, diagnostics_);
+  const auto status = core::build_maintenance_diagnostics(running_drivers, now_ms, diagnostics_);
   diagnostics_dirty_ = !web::publish_maintenance_diagnostics(
       status == core::MaintenanceDiagnosticsStatus::ok ? &diagnostics_ : nullptr);
   if (status != core::MaintenanceDiagnosticsStatus::ok) {

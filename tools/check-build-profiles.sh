@@ -2,7 +2,9 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
+source "${project_root}/tools/require-ripgrep.sh"
 readonly firmware_root="${project_root}/firmware"
 readonly mode="${1:-auto}"
 readonly default_build_directory="${project_root}/build-profile-default"
@@ -210,8 +212,13 @@ if [[ "${mode}" != measure ]] && ordinary_matches; then
     enabled_build="${ordinary}"
 fi
 if [[ "${mode}" != measure ]] && profile_cache_valid; then
+    # The stamp covers profile composition. Ninja owns source and header freshness.
+    if [[ "${mode}" != built || "${enabled_build}" != "${ordinary}" ]]; then
+        "${project_root}/tools/idf.sh" -B "${enabled_build}" build
+    fi
+    "${project_root}/tools/idf.sh" -B "${no_sensors_build_directory}" build
     assert_profile_contract
-    echo "Reused validated driver exclusion evidence."
+    echo "Validated driver exclusion with the existing profile configuration."
     exit 0
 fi
 

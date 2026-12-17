@@ -110,11 +110,13 @@ class FakePlatform final : public mqtt::IMqttPlatform {
       .driver_type = "scd4x",
       .manufacturer = "Sensirion",
       .model = "SCD41",
+      .bus_id = 0U,
       .address = 0x62U,
       .instance_id = 0x1234U,
   };
   core::DriverDiagnosticSnapshot health{};
   health.state = core::DriverState::operational;
+  health.has_success = true;
   health.last_success_ms = 950U;
   CHECK(result.devices.push_back({.identity = driver, .health = health}));
   return result;
@@ -134,6 +136,44 @@ TEST_CASE("MQTT configuration defaults are disabled and decode without hidden st
   CHECK_EQ(decoded.broker_port, 1883U);
   CHECK(decoded.password.empty());
   CHECK_EQ(mqtt::publish_interval_ms(decoded.publish_interval), 60'000U);
+}
+
+TEST_CASE("MQTT settings normalize stored decimal IPv4 and reject malformed numeric hosts") {
+  core::ConfigurationRegistry registry;
+  CHECK_EQ(mqtt::register_mqtt_configuration(registry), core::ConfigurationRegistryStatus::ok);
+  core::ConfigurationSnapshot defaults;
+  CHECK_EQ(registry.defaults(defaults), core::ConfigurationValidationStatus::ok);
+  for (std::string_view host : {"192.168.1.010", "999.999.999.999", "broker.local"}) {
+    core::ConfigurationSnapshot candidate;
+    for (const auto& entry : defaults.entries.values()) {
+      const auto bytes =
+          entry.id == core::SettingId::mqtt_broker_host
+              ? std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(host.data()),
+                                              host.size()}
+              : defaults.value(entry);
+      CHECK(candidate.append(entry.id, entry.type, bytes));
+    }
+    if (host == "999.999.999.999") {
+      CHECK_NE(registry.validate(candidate), core::ConfigurationValidationStatus::ok);
+    } else {
+      mqtt::MqttConfiguration decoded{};
+      CHECK_EQ(mqtt::read_mqtt_configuration(candidate, decoded), mqtt::ConfigurationStatus::ok);
+      CHECK_EQ(decoded.broker_host.view(),
+               host == "broker.local" ? "broker.local" : "192.168.1.10");
+    }
+  }
+}
+
+TEST_CASE("MQTT device age is nullable only before success or on time reversal") {
+  auto model = station_snapshot();
+  auto& health = model.devices[0].health;
+  health = {};
+  mqtt::MqttPayloadStorage storage{};
+  CHECK_EQ(mqtt::encode_state_json(model, identity(), 1050U, {}, storage), mqtt::EncodeStatus::ok);
+  CHECK(storage.view().find(R"("last_success_ms":null,"age_ms":null)") != std::string_view::npos);
+  health.has_success = true;
+  CHECK_EQ(mqtt::encode_state_json(model, identity(), 1050U, {}, storage), mqtt::EncodeStatus::ok);
+  CHECK(storage.view().find(R"("last_success_ms":0,"age_ms":1050)") != std::string_view::npos);
 }
 
 TEST_CASE("MQTT identity and state JSON use the exact stable contract") {

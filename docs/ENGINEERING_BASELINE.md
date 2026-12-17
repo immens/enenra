@@ -110,7 +110,8 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints
   Kconfig, CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
   The driver and protected-storage checks share dependency lock and component manifest inputs.
-  Reuse validated exclusion evidence while its inputs match. On refresh, configure a separate reference
+  Reuse matching profile configurations. Run the incremental build before checking exclusion and
+  protected storage so Ninja also evaluates source and header changes. On refresh, configure a separate reference
   from checked-in defaults. Reuse the ordinary build when resolved configuration, compile commands and
   toolchain flags match. Otherwise build the isolated reference. `check.sh full --clean` exercises every
   maintained build from a clean state. Profile `measure` always uses isolated clean builds and separates image delta from
@@ -201,8 +202,9 @@ shared production-library compilation and common warning/runtime policy.
 Host tests use the vendored doctest v2.5.3 single header under `firmware/tests/host/third_party/`. It is an MIT-
 licensed, host-only build dependency: CMake performs no network access, the checked-in header and license
 have recorded SHA-256 values, and no ESP-IDF component includes or links it. The common host main is built
-once and linked into the sixteen current CTest executables; both normal and ASan/UBSan profiles use the same
-registrations and compile with exceptions and RTTI disabled.
+once and linked into the host test executables. Normal and ASan/UBSan profiles use the same
+CTest registrations and compile with exceptions and RTTI disabled. Count executables, registered tests
+and individual doctest cases separately.
 
 The selection was measured on the current macOS host with AppleClang 21, C++20, a Debug build,
 `-fno-exceptions -fno-rtti`, Unix Makefiles, one representative failing value comparison, and one build
@@ -308,8 +310,10 @@ measured decision, hash/license review, and the full repository gate.
   incorrectly turn a storage fault into first-enrollment absence. Only first enrollment, accepted
   replacement, and explicit domain erase write inventory; measurements, logs, trends, and diagnostic
   events never do.
-- `ProjectNvsPartition` exclusively initializes, deinitializes, and erases `enenra_data`; inventory and
-  configuration adapters require its ready state before opening a namespace. The ordinary development
+- The application uses `ProjectNvsPartition` to initialize and deinitialize `enenra_data`.
+  Inventory and configuration adapters require its ready state before opening a namespace.
+  The ESP-IDF bootloader owns the GPIO8 factory reset and erases the entire project partition
+  before application startup (CFG-006). The ordinary development
   profile uses explicit plaintext initialization. The positive `ENENRA_STORAGE_HMAC_PROTECTION` profile
   selects one key ID in range 0..5, verifies that the corresponding block is populated, `HMAC_UP`, and
   read-protected, derives a transient ESP-IDF XTS configuration, securely initializes only the project
@@ -341,9 +345,11 @@ measured decision, hash/license review, and the full repository gate.
   once from the validated product profile and persisted. Corrupt, incompatible, or unreadable state uses
   validated safe defaults while reporting a storage fault and is never silently erased; development
   hardware requires an explicit project-configuration erase/reinitialization after an incompatible change.
-  A live update validates and applies a complete candidate before writing it; a failed write reapplies the
-  prior active generation. Weather consumes committed settings so a failed write leaves its active
-  acquisition and cache intact. Configuration writes occur only on first initialization or an explicit accepted
+  A live update requires a validated stored generation or confirmed absence. An uncertain write blocks
+  further changes until startup reconciles the stored record. The service validates the full candidate
+  and applies reversible time-zone changes before persistence. A failed write restores the prior zone.
+  Brightness, the evaluator, MQTT and weather consume only the selected generation, preserving active
+  windows, connections and cached data on rollback. Writes occur only on first initialization or an explicit accepted
   change. Secret client reads expose only configured/unconfigured state; internal decoding uses caller-owned
   fixed storage. Until a release compatibility baseline is explicitly accepted, deliberate development-schema
   changes use a direct schema bump plus explicit project-data reinitialization; do not add aliases, fallback reads,
@@ -389,7 +395,9 @@ measured decision, hash/license review, and the full repository gate.
   deduplicated const pools plus 16-bit offsets occupy about 12.5 KiB flash and zero persistent RAM.
   Lookup is binary and occurs only at initialization or an explicit configuration transaction.
 - The official IANA archives, URLs, and SHA-256 values are pinned by `tools/update-time-zones.py`. That
-  explicit networked maintenance command regenerates the reviewed CSV; ordinary offline builds run only
+  explicit maintenance command checks the projected offsets against compiled TZif at UTC noon
+  for 366 days starting on the update date and at the Cuba transition boundaries before writing
+  the reviewed CSV. Ordinary offline builds run only
   `tools/generate-time-zone-table.py` through CMake. `tzcode` is not a target dependency or Git submodule.
 
 ## Diagnostics
@@ -462,8 +470,8 @@ measured decision, hash/license review, and the full repository gate.
   the complete enabled registry through both LAN and captive access, but it does not own validation or
   persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
   authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The implemented Web slice pins Preact, uPlot, TypeScript, Vite and `@preact/preset-vite` in the
-  Web manifest. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
+- The Web manifest pins Preact, uPlot, TypeScript and Vite. Vite uses the automatic JSX runtime
+  with `jsxImportSource` set to `preact` in `tsconfig.json`. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
   and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
   deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
   builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime

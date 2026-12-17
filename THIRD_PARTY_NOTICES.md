@@ -74,12 +74,12 @@ their notices and source obligations for each [binary release](docs/ROADMAP.md#o
   [`firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI`](firmware/drivers/bme280_bmp280/LICENSE-BOSCH-SENSORAPI).
 - **Copyright:** Copyright (c) 2020 Bosch Sensortec GmbH. All rights reserved.
 
-## Espressif mDNS 1.15.1
+## Espressif mDNS 1.16.1
 
 - **Use:** runtime responder for stable local hostname discovery.
-- **Source:** <https://github.com/espressif/esp-protocols/tree/587888b46aa6a6fd31d69144a6d36079b7adcbb0/components/mdns>
+- **Source:** <https://github.com/espressif/esp-protocols/tree/890f820c0d7768fe561adc9d3e39591a160d86b6/components/mdns>
 - **Pin:** `firmware/main/platform/network/idf_component.yml` and `firmware/dependencies.lock` select
-  exactly 1.15.1 from the Espressif Component Registry.
+  exactly 1.16.1 from the Espressif Component Registry.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
   component manager; upstream source is not committed.
 - **License:** Apache License 2.0; the resolved component includes its `LICENSE`, and the same terms are
@@ -87,13 +87,13 @@ their notices and source obligations for each [binary release](docs/ROADMAP.md#o
 - **Copyright:** Espressif Systems (Shanghai) CO LTD; per-file years and notices remain in the resolved
   component source.
 
-## Espressif ESP-MQTT 1.1.0
+## Espressif ESP-MQTT 1.2.0
 
 - **Use:** MQTT 3.1.1 client, QoS/retained publication, Last Will, target task, and bounded-outbox runtime
   behind Enenra's project-owned telemetry adapter.
-- **Source:** <https://github.com/espressif/esp-mqtt/tree/1a1e5788a5cf57a0f44a3c6c061407f6c9be1026>
+- **Source:** <https://github.com/espressif/esp-mqtt/tree/b520bf48cd1753b2192e15491099d8ecadc16320>
 - **Pin:** `firmware/main/platform/mqtt_adapter/idf_component.yml` and
-  `firmware/dependencies.lock` select exactly 1.1.0 from the Espressif Component Registry; the lock file
+  `firmware/dependencies.lock` select exactly 1.2.0 from the Espressif Component Registry; the lock file
   also records the resolved component hash.
 - **Location:** resolved into the ignored `firmware/managed_components/` directory by the ESP-IDF
   component manager; upstream source is not committed.
@@ -124,17 +124,26 @@ their notices and source obligations for each [binary release](docs/ROADMAP.md#o
 - **License:** Apache License 2.0; the resolved component carries its upstream license and per-file
   notices.
 
-## LVGL 9.6.0 and Espressif LVGL port 2.9.3
+## LVGL 9.6.1 and Espressif LVGL port 2.9.3
 
 - **Use:** embedded GUI runtime plus ESP-IDF display, touch, timer, locking, and task integration for the
   selected Waveshare 29318 local UI. LVGL types remain inside the presentation/target boundary.
-- **Sources:** <https://github.com/lvgl/lvgl/tree/60b614c23c816ca5edc5f2840c9945eff7da0ad4> and
+- **Sources:** <https://github.com/lvgl/lvgl/tree/a57f5f6880774798fed780267f0c7f7ed28e4973> and
   <https://github.com/espressif/esp-bsp/tree/5ab09d5dce729c48297fd62beb820808db54765d/components/esp_lvgl_port>.
-- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly LVGL 9.6.0~1
+- **Pin:** `firmware/main/idf_component.yml` and `firmware/dependencies.lock` select exactly LVGL 9.6.1
   and `esp_lvgl_port` 2.9.3 from the Espressif Component Registry.
 - **Location:** resolved into ignored `firmware/managed_components/`; upstream source is not committed.
-- **License:** both components use MIT terms; their resolved source distributions retain the required
-  license texts and copyright notices.
+- **License:** LVGL uses the MIT License. Espressif's `esp_lvgl_port` uses the Apache License 2.0.
+  Their resolved distributions retain the upstream license texts and copyright notices.
+
+## Espressif touch interface and build utilities
+
+- **Runtime:** [esp_lcd_touch 1.2.1](https://components.espressif.com/components/espressif/esp_lcd_touch/versions/1.2.1)
+  supplies the common touch interface used by the FT6336U driver and LVGL port.
+- **Build:** [cmake_utilities 1.4.1](https://components.espressif.com/components/espressif/cmake_utilities/versions/1.4.1)
+  supplies component build helpers. The main manifest overrides both display components' 0.x ranges.
+- **Pin and license:** `firmware/dependencies.lock` selects both packages. Each resolved package
+  in `firmware/managed_components/` includes the Apache License 2.0 in `license.txt`.
 
 ## Montserrat display font subsets
 
@@ -173,12 +182,12 @@ their notices and source obligations for each [binary release](docs/ROADMAP.md#o
 
 - **Use:** development/build-only TypeScript checking and deterministic client bundling; these packages do
   not become ESP-IDF APIs or project runtime services.
-- **Pins:** `@preact/preset-vite` 2.10.6, TypeScript 7.0.2, and Vite 8.4.2 are exact direct development
+- **Pins:** TypeScript 7.0.2 and Vite 8.4.4 are exact direct development
   dependencies in `firmware/web/package.json`. The lock file fixes the complete npm graph, including
-  Rolldown 1.4.0 and source-map-js 1.3.0.
-- **Sources and terms:** [@preact/preset-vite](https://github.com/preactjs/preset-vite/tree/2.10.6)
-  and [Vite](https://github.com/vitejs/vite/tree/v8.4.2) use MIT terms. The resolved transitive releases
-  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.4.0) and
+  Rolldown 1.5.1, Nano ID 6.0.2 and source-map-js 1.3.0.
+- **Sources and terms:** [Nano ID](https://github.com/ai/nanoid/tree/6.0.2)
+  and [Vite](https://github.com/vitejs/vite/tree/v8.4.4) use MIT terms. The resolved transitive releases
+  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.5.1) and
   [source-map-js](https://github.com/7rulnik/source-map-js/tree/v1.3.0) use MIT and BSD-3-Clause, respectively.
   [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code

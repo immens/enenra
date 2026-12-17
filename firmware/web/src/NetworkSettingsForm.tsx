@@ -1,3 +1,4 @@
+import { byteLength, unicastIpv4, validHost } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 
@@ -6,7 +7,7 @@ import {
   MutationHttpError,
 } from './api';
 import type { OperationIdentity } from './operationReceipt';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import { type RetainedReceipt, useRetainedOperation } from './useRetainedOperation';
 import type {
@@ -141,8 +142,8 @@ export function NetworkSettingsForm({
   const [gateway, setGateway] = useState('');
   const [dnsServers, setDnsServers] = useState('');
   const [sntpServers, setSntpServers] = useState('');
-  const [credentialsOwnerPassword, setCredentialsOwnerPassword] = useState('');
-  const [profileOwnerPassword, setProfileOwnerPassword] = useState('');
+  const [credentialsOwnerPassword, setCredentialsOwnerPassword] = useDevicePassword(authority);
+  const [profileOwnerPassword, setProfileOwnerPassword] = useDevicePassword(authority);
   const [operation, setOperation] = useState<NetworkConfigurationOperationResponse>();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
@@ -247,9 +248,14 @@ export function NetworkSettingsForm({
     return pending.start(change, send, (reason) => reason instanceof MutationHttpError);
   };
 
+  const passphraseSize = byteLength(passphrase);
+  const credentialsIssue = byteLength(ssid) > 32 ? 'Network name must fit in 32 UTF-8 bytes.'
+    : passphrase && (passphraseSize < 8 || passphraseSize > 63)
+      ? 'Wi-Fi passphrase must contain 8–63 UTF-8 bytes.' : '';
+
   const submitCredentials = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (changesDisabled) return;
+    if (changesDisabled || credentialsIssue) return;
     const payload = {
       expected_revision: configuration.revision,
       ...(authority === 'configured' ? { owner_password: credentialsOwnerPassword } : {}),
@@ -266,7 +272,22 @@ export function NetworkSettingsForm({
     if (changesDisabled) return;
     const dns = endpointList(dnsServers);
     const sntp = endpointList(sntpServers);
-    if (dns.length > 2) {
+    if (assignment === 'static') {
+      const field = !unicastIpv4(address) ? 'Station address'
+        : gateway && !unicastIpv4(gateway) ? 'Gateway'
+        : dns.some((entry) => !unicastIpv4(entry)) ? 'DNS server' : undefined;
+      if (field) {
+        setActiveChange('profile');
+        setFailure(`${field} must be a unicast IPv4 address with four decimal octets from 0 to 255.`);
+        return;
+      }
+    }
+    if (sntp.some((entry) => !validHost(entry, true))) {
+      setActiveChange('profile');
+      setFailure('Each SNTP server must be a DNS name or a decimal unicast IPv4 address (up to 253 characters).');
+      return;
+    }
+    if (assignment === 'static' && dns.length > 2) {
       setActiveChange('profile');
       setFailure('At most two DNS servers may be configured.');
       return;
@@ -337,7 +358,7 @@ export function NetworkSettingsForm({
           </label>
           <label class="grid gap-1.5 text-sm text-base-content/80">New Wi-Fi passphrase
             <PasswordInput value={passphrase} onEdit={beginDraftEdit} onValue={setPassphrase}
-              minLength={8} maxLength={63} autoComplete="new-password" required disabled={busy} />
+              maxLength={63} autoComplete="new-password" required disabled={busy} />
           </label>
           <label class="flex cursor-pointer items-center gap-3">
             <input class="d-checkbox d-checkbox-sm" checked={hidden} onChange={(event) => {
@@ -352,7 +373,8 @@ export function NetworkSettingsForm({
             onValue={setCredentialsOwnerPassword} maxLength={64} autoComplete="current-password"
             required disabled={busy} />
         </label>}
-        <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled}>
+        {credentialsIssue && <p role="alert" class="text-sm text-error">{credentialsIssue}</p>}
+        <button class="d-btn d-btn-primary" type="submit" disabled={changesDisabled || !!credentialsIssue}>
           {pending.submitting && activeChange === 'credentials'
             ? 'Submitting…'
             : busy && activeChange === 'credentials'

@@ -8,6 +8,7 @@
 #include <span>
 #include <string_view>
 
+#include "enenra/core/host_address.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_configuration_transaction.h"
 #include "enenra/network/network_profile.h"
@@ -15,6 +16,29 @@
 #include "enenra/network/network_transition.h"
 
 namespace {
+
+TEST_CASE("TIME-002 checks the decoded SNTP era before writing and reports failed writes") {
+  using enenra::network::apply_sntp_candidate;
+  int writes = 0;
+  auto write = [&](std::int64_t seconds, std::int64_t us) {
+    ++writes;
+    CHECK_EQ(seconds, 946'684'801);
+    CHECK_EQ(us, 12);
+    return true;
+  };
+  CHECK_FALSE(apply_sntp_candidate(946'684'799, 999'999, 1, write));
+  CHECK_FALSE(apply_sntp_candidate(4'233'462'144, 0, 0, write));
+  CHECK_FALSE(apply_sntp_candidate(4'233'462'143, 999'999, 1, write));
+  CHECK_FALSE(apply_sntp_candidate(946'684'800, -1, 0, write));
+  CHECK_FALSE(apply_sntp_candidate(946'684'800, 1'000'000, 0, write));
+  CHECK_EQ(writes, 0);
+  CHECK(apply_sntp_candidate(946'684'800, 999'999, 13, write));
+  CHECK_FALSE(apply_sntp_candidate(4'233'462'143, 999'999, 0, [&](auto, auto) {
+    ++writes;
+    return false;
+  }));
+  CHECK_EQ(writes, 2);
+}
 
 using enenra::network::CandidateFailure;
 using enenra::network::CandidateStartStatus;
@@ -407,6 +431,31 @@ TEST_CASE("a variable network generation rolls back after persistence failure") 
            ConfigurationTransactionStatus::persistence_failed_rolled_back);
   CHECK_EQ(applier.applied.credentials.ssid.view(), initial_ssid);
   CHECK_EQ(service.current()->generation, 2U);
+}
+
+TEST_CASE("a failed configuration read blocks the network trial before radio work") {
+  ConfigurationRegistry registry;
+  CHECK_EQ(enenra::network::register_network_configuration(registry),
+           ConfigurationRegistryStatus::ok);
+  FakeConfigurationStorage storage;
+  storage.present = true;
+  storage.size = storage.bytes.size() + 1U;
+  ConfigurationRepository repository(registry, storage);
+  NetworkConfigurationApplier applier;
+  ConfigurationService configuration(registry, repository, applier);
+  CHECK_EQ(configuration.initialize(), ConfigurationInitializeStatus::ready_safe_defaults);
+
+  FakeNetworkPlatform platform;
+  FakeNetworkEntropy entropy;
+  entropy.values[0] = 42U;
+  NetworkRuntime runtime(platform, entropy);
+  CHECK_EQ(runtime.initialize({}, 0x010203U).status, NetworkRuntimeStatus::ok);
+  NetworkConfigurationTransaction transaction(runtime, configuration);
+  const auto candidate = configured_station("replacement", "replacement-password");
+  CHECK_EQ(transaction.start(candidate, {.expected_generation = 0U, .now_ms = 1'000U}).status,
+           enenra::network::NetworkConfigurationStartStatus::configuration_unavailable);
+  CHECK_EQ(platform.start_station_count, 0U);
+  CHECK_EQ(storage.write_count, 0U);
 }
 
 TEST_CASE("network transaction rejects invalid stale and concurrent starts before persistence") {
@@ -1005,6 +1054,23 @@ TEST_CASE("static IPv4 validates the host subnet gateway and DNS generation") {
       profile.static_ipv4.dns_servers.push_back(Ipv4Address::from_octets(224, 0, 0, 1)));
   CHECK_EQ(enenra::network::validate_network_profile(profile),
            NetworkProfileStatus::invalid_dns_server);
+}
+
+TEST_CASE("numeric endpoints use decimal IPv4 before resolver handoff") {
+  enenra::core::HostAddress host{};
+  constexpr std::string_view padded{"192.168.001.010"};
+  CHECK(enenra::core::parse_host_address(padded, host));
+  CHECK_EQ(host.normalized(padded), "192.168.1.10");
+  enenra::network::Ipv4Address address{};
+  CHECK(enenra::network::parse_ipv4_address(padded, address));
+  CHECK_EQ(address.octets, host.octets);
+  CHECK(enenra::network::validate_sntp_server_name(padded));
+  CHECK(enenra::network::validate_sntp_server_name("0.pool.ntp.org"));
+  CHECK(enenra::network::validate_sntp_server_name("0x10.example"));
+  for (auto invalid :
+       {"999.999.999.999", "1.2.3", "1..2.3", "127.1", "1.2.3.4.", "0xC0.168.1.1", "0Xc0a80101"}) {
+    CHECK_FALSE(enenra::network::validate_sntp_server_name(invalid));
+  }
 }
 
 TEST_CASE("SNTP endpoints are bounded hostnames or unicast IPv4 literals") {

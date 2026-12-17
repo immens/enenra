@@ -28,6 +28,12 @@ class DisplayUi final {
   [[nodiscard]] bool diagnostics_requested() const noexcept {
     return diagnostics_active() || !view_.has_model;
   }
+  [[nodiscard]] bool take_password_recovery() noexcept {
+    return diagnostics_.take_password_recovery();
+  }
+  void finish_password_recovery(bool succeeded) noexcept {
+    diagnostics_.finish_password_recovery(succeeded);
+  }
   [[nodiscard]] bool take_storage_retry() noexcept { return diagnostics_.take_storage_retry(); }
   [[nodiscard]] WifiSetupAction take_wifi_setup_action() noexcept {
     return diagnostics_.take_wifi_setup_action();

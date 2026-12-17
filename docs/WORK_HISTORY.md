@@ -2,7 +2,283 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-18
+
+### Inventory continuity and audit bench checks
+
+The six owner decisions from [external verification](#external-audit-verification) are
+in SRS 0.180 and [DEC-242/243](DECISIONS.md#inventory-rescan-dec-242). Changes cover
+SCD4x reference limits (007), SPS30 status and immediate PM withdrawal (009), rescan
+continuity (056) and validation before SNTP clock updates (105). PM gap tests cover
+3,000 and 3,001 ms, repeated and backward timestamps (042). Weather still validates
+activation atomically (114). These last two retain their runtime behavior.
+
+All 15 full checks passed on ESP-IDF 6.1.1, including 39/39 host tests in both modes.
+Ordinary, protected-storage and no-sensor images measured 1,874,160 (+1,200),
+1,883,472 and 1,785,456 bytes respectively. Chromium at 390 and 1280 px exercised
+unchanged, keep, stale decision and expiry with retry using simulated HTTP responses.
+The linked SNTP hook and successful live synchronization were verified.
+
+The authorized ESP32-S3 trial used app-only USB writes. Temporary image `d0ae3ce4cd6b`
+ran an unchanged scan, then substituted an empty proposal after discovery while keeping
+the six devices attached and blocking persistence. The second scan finished at 35,981 ms.
+The proposal was pending at 334,927 ms and gone by 336,642 ms (deadline 335,981).
+All six drivers recovered through normal warm-up while the proposal was pending.
+In 60 LAN samples during that wait, snapshot generations advanced from 1,661 to
+12,530 and last published generations from 1,383 to 11,255. Panel updates continued. A third scan followed by
+explicit rejection at 367,002 ms also returned to idle at generation 1 without a reboot.
+The largest observed scan gap was 1,342 ms. One LAN poll failed during startup and
+one around the third scan. This did not test a physical swap or a live inventory commit.
+
+- 025. The production I2C adapter with simulated SDK calls unwound a failed second add.
+  Also forcing removal to fail left one device and bus after repeated shutdown. No
+  active transaction at removal was established on the sequential startup path.
+- 067. Required PSRAM was present. The configured SDK aborts on persistent chip init
+  failure in `cpu_start.c` before application entry. Returning from `app_main` deletes
+  its task. A hardware failure and repeated boot were not induced.
+- 090. Two same-profile Wi-Fi trials delivered disconnect and stop with the old tag
+  before start, association and IP with the new tag. Both confirmed. Rare delayed
+  events remain possible.
+- 095. Holding the inventory receipt lock in the HTTP task for 4,193 ms and cancelling
+  gave 115 missed attempts and zero deliveries. Generation advanced from 2,228 to
+  2,338 with at most 100 ms between loop steps in those windows. No socket fault.
+- 116. Delaying MQTT close by eight seconds allowed two retries. Acquisition continued
+  and publication resumed by 102 seconds uptime. A permanent stall remains untested.
+- 146. With display consumption paused for 35 seconds, 63 projections with history
+  took 63,078 µs total (0.18% elapsed), 1,969 µs maximum. Consumption resumed.
+  This covers a present snapshot and an absent consumer, without crashing LVGL.
+
+After restoration the running ELF SHA-256 matched the ordinary build (`b55b52c284dd…`).
+At 137 seconds all six drivers were operational with successful readings at most
+1,169 ms old and zero acquisition errors. Inventory generation 1 matched six devices,
+settings revision remained 49, weather was ready, SNTP valid and MQTT connected
+with publication advancing from generation 324 to 5,074. Minimum station task stack
+remaining was 3,740 bytes. One local hostname lookup failed and the retry succeeded.
+This was a short check. No real calibration, password recovery or settings reset ran.
+
+### Inventory write uncertainty
+
+For 062, host probes compiled the pinned NVS storage, page and index sources with
+8 × 4 KiB RAM pages, one-way programming and injected write errors. A sweep varied
+page placement and failed one write before or after programming the third 996-byte
+record. In 202 of 10,350 injected cases the visible generation changed from 2 to 3
+on storage reinitialization. This count describes the artificial matrix only. The
+targeted old-index removal failure did not produce that transition.
+
+A separate probe used Enenra's InventoryRepository, SystemControl and six distinct
+driver families per record with a thin adapter over SDK Storage. Write slot 0, slot 1,
+then 50 updates of an unrelated uint32 key, then slot 0 again. On the eleventh write
+of the last operation (four bytes at partition offset 4,136), return ESP_ERR_TIMEOUT.
+A timeout before programming retained generation 2 after reinitialization. A timeout
+after programming exposed 2, allowed Reject after storage_error, then selected 3 on
+reinitialization. Normal success selected 3 both times. The generic flash driver waits
+for completion after programming. No physical timeout was induced.
+
+The [rescan contract](ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow) now
+distinguishes rejection from uncertain writes. Repeated the probe with the production
+NVS adapter, a host shim for the C API and the pinned SDK storage implementation.
+Both timeouts closed the proposal, blocked another decision and requested restart.
+Reload selected 2 before programming and 3 after. Injected space and length errors
+kept generation 2 reviewable. A matching record verified after success and after an
+injected commit error. The slot format, write count and initial enrollment policy
+are unchanged. Physical fault checks remain deferred.
+
+The 15-stage full gate passed. The final inventory suite passed 22 cases and 286
+assertions both normally and with sanitizers, including fallback to a different
+generation and preservation of the proposal deadline on rejection. Image sizes were
+1,874,304 bytes ordinary (+144 from the bench image), 1,883,600 protected and
+1,785,584 without sensors.
+
+An app-only USB deployment verified the written image and the running ordinary ELF
+digest `3d7106a14f2a…`. Settings remained at revision 49 and generation 1 matched all six
+devices. At 130 seconds all six drivers were operational with successful readings at
+most 1,921 ms old and zero acquisition errors. SNTP synchronized and MQTT publication
+advanced from generation 1,428 to 13,990 without a disconnect or publication failure.
+After two HTTP 200 timeouts, the third scheduled WeatherAPI request produced fresh
+weather by 428 seconds without intervention. No physical inventory change or
+interruption of the NVS write was attempted.
+
 ## 2026-12-17
+
+### Dependency updates beyond declared ranges
+
+The [initial review](#december-dependency-refresh) covered only versions within the declared
+ranges. At the owner's request, the DEC-180 follow-up checked newer stable releases and lockfiles.
+No global tooling, device settings or SDK-managed source files were edited by hand.
+
+- All seven Registry component hashes match their latest release and installed copies.
+  Component Manager 3.1.2 resolves [cmake_utilities](https://components.espressif.com/components/espressif/cmake_utilities/versions/1.4.1)
+  1.4.1 through a main manifest override. Both original LCD requests remain 0.x in the lock.
+  The three CMake entry files used by ST7796 and FT6336U match 0.5.3 byte for byte.
+  Relinker remains off. The pinned FT6336U component tree matches upstream.
+- Vite uses the project's existing Preact JSX configuration. Forcing the preset's entire
+  dependency tree to latest failed at the CommonJS import of ESM-only estree-walker.
+  Removing the preset takes the Web lock from 165 to 98 packages and removes the
+  [css-what chain](#web-build-advisories). The preset's automatic Prefresh and DevTools
+  injection no longer run in a manual Vite dev server. The project ships the production bundle.
+- PostCSS uses [Nano ID](https://github.com/ai/nanoid/releases/tag/6.0.2) 6.0.2 through
+  the non-secure ID helper. The Node range reflects Nano ID and Rolldown requirements.
+  All 92 independently resolved Web entries and the icon renderer match npm latest.
+  Six other entries are inside the optional Tailwind 4.3.5 WASM archive. Verified the tarball
+  integrity and package versions. npm overrides cannot replace its bundled wasi-threads 1.2.3,
+  wasm-runtime 1.2.2, wasm-util 0.10.3 or tslib 2.8.1. Recheck on the next Tailwind release.
+- The Sensirion C source, header and license already match upstream tag 3.2.2 by Git blob ID.
+  The header's internal version text still says 3.2.0. ESP-IDF 6.1.1 and IANA 2026f are current.
+
+Clean installs, TypeScript, fixture scripts and bundling passed on Node 22.13.0 and 26.15.0.
+The delivered files matched the preceding Chromium-tested build byte for byte. Compressed
+arrays matched before and after within each Node version. Their gzip bytes differ between Node
+versions, so compare embedded binaries with the same Node toolchain.
+All 15 full-gate stages passed, including 39/39 host tests in each mode. Image sizes remained
+1,872,960 B ordinary, 1,882,208 B protected and 1,784,288 B without sensors. No deployment.
+
+### External audit follow-up
+
+Implemented the 18 changes selected from the [verification](#external-audit-verification).
+
+- 010, 017. SCD30 and SCD4x start command delays after bus completion. Host fakes added
+  three milliseconds of transfer time. ESP-IDF 6.1.1 can report a NACK and a hardware
+  timeout identically. Keep the operation and native code, report an ambiguous bus failure
+  and require positive identification on the bounded SGP4x and SFA4x fallback paths.
+- 030, 032. The iterative JSON reader checks skipped values, separators, keys and escapes
+  within the existing depth bound. Text boundaries check UTF-8. JSON escapes embedded NUL
+  while inventory identifiers used as C strings reject it.
+- 059, 063. CFG-005 safe defaults after an invalid or unreadable record cannot overwrite
+  storage or start a network trial. Revision zero cannot yield a 304. A simulated read
+  error preserved generation two. An oversized record prevented station startup for a trial and
+  caused zero writes. Tests cover failed and uncertain writes without activating
+  pending settings. Station code defers MQTT and evaluator changes until selection.
+- 093, 123, 124. Normalize stored decimal IPv4 for lwIP. Reject ambiguous numeric hosts,
+  including short and hexadecimal forms. A previously accepted malformed host can now cause
+  a read-only safe-default startup. No migration or erase is performed. Settings submissions
+  wait for a known access mode and text limits count UTF-8 bytes.
+- 097, 104, 137. Web, MQTT and display distinguish a missing first success from time zero.
+  Repeated synchronization failures update the latest attempt. Future samples show STALE
+  without an elapsed count.
+- 115. Clear transient configuration and connection copies after use, cancellation or failure.
+  Single-slot MQTT and weather commands use task notifications and clear the protected copy
+  on consumption. Active settings and SDK-owned copies still support reconnects.
+- 156, 158, 162, 172, 190. Profile cache hits still invoke incremental builds. Empty and
+  populated activation paths passed. Ninja includes all three generators, time-zone input
+  and Web npm configuration in the image stamp. Both host translation units passed the extra
+  initializer warnings. Notices distinguish LVGL, its port, the touch interface and build utilities.
+
+The full local gate passed before dependency updates. Ordinary image 1,868,560 B
+(previously 1,865,888 B). Target timing, NVS fault behavior, physical captive access and
+live worker cancellation remain unverified. No deployment or change to station settings.
+
+### December dependency refresh
+
+The owner requested current compatible versions during the [follow-up](#external-audit-follow-up).
+The DEC-180 review used the Registry manifests, resolved sources and npm metadata.
+
+- Update [mDNS](https://github.com/espressif/esp-protocols/blob/mdns-v1.16.1/components/mdns/CHANGELOG.md)
+  1.15.1 → 1.16.1 for interface and multicast lifecycle handling. Browsing stays off.
+  Update [ESP-MQTT](https://github.com/espressif/esp-mqtt/blob/v1.2.0/CHANGELOG.md)
+  1.1.0 → 1.2.0 for reconnect shutdown and outbox accounting. The adapter retains MQTT 3.1.1,
+  handles the existing events and uses the SDK's synchronous copies of connection parameters.
+- Update [LVGL](https://github.com/lvgl/lvgl/releases/tag/v9.6.1) 9.6.0~1 → 9.6.1 within
+  the port's supported range. Retain the current port, ST7796 and touch components.
+  The FT6336U tree matches upstream. Both LCD components require cmake_utilities 0.x,
+  so this pass initially retained 0.5.3. The [subsequent update](#dependency-updates-beyond-declared-ranges) supersedes this choice.
+- Update [Vite](https://github.com/vitejs/vite/releases/tag/v8.4.4) 8.4.2 → 8.4.4
+  with Rolldown 1.5.1. A separate compatible refresh of 18 development packages
+  (Babel 7, browser data, resolution and plugin utilities) produced byte-identical assets
+  and embedded C++ against that Vite build. Preact and uPlot remain current. The
+  [css-what constraint](#web-build-advisories) remained until the preset was removed.
+- Retain [ESP-IDF](https://github.com/espressif/esp-idf/releases/tag/v6.1.1) 6.1.1,
+  IANA 2026f, doctest, Bosch, icon tooling and the reviewed Sensirion import.
+  Sensirion 3.2.2 still has the [previously assessed](audits/DEPENDENCY_REVIEW_2026-12-08.md)
+  C++ header difference. No global tool installation or fresh review of every bundled SDK
+  submodule, advisory, font or artwork source. Keep the routine review date.
+
+Full check passed with the refreshed components and again with the final npm lock.
+Both normal and ASan/UBSan runs passed 39/39 including the separate network trial regression.
+Chromium fixtures at 390 and 1280 px covered UTF-8 limits, numeric hosts and delayed access mode.
+Requests were intercepted locally. SDL smoke passed with 42,520 B carousel usage.
+
+The ordinary image is 1,872,960 B (+4,400 B after dependencies, +7,072 B overall).
+Protected storage is 1,882,208 B and no sensors is 1,784,288 B. The last lock change rebuilt
+both profile binaries with their existing configuration stamps, preserving all three sizes.
+All three Ninja rules include the generator inputs. Registry hashes match the component lock.
+Repeat mDNS, MQTT disconnect/reconnect, display and touch checks on an authorized target.
+
+### External audit verification
+
+Reviewed all 64 items marked for verification on the working tree after the
+[19 corrections](#external-audit-corrections). The review identified [18 changes](#external-audit-follow-up), 33 items to
+retain, [six product decisions and seven platform checks](#inventory-continuity-and-audit-bench-checks).
+The latter led to the [inventory write correction](#inventory-write-uncertainty).
+
+Both existing host builds passed 39/39 tests each. TypeScript, three Web fixture scripts,
+isolated Chromium forms and extended SDL scenarios ran locally. Temporary host probes
+reproduced revision reuse after failed reads (059), inconsistent IPv4 parsing with pinned
+lwIP (093), device ages before first success (097) and stale attempt timestamps (104).
+The inventory divergence (062) required a simulated missing slot after a late write error.
+The later SDK probe is recorded [above](#inventory-write-uncertainty). Package checks found an incorrect MIT attribution
+for Apache-2.0 esp_lvgl_port 2.9.3 (190). No firmware, release files or station settings changed.
+
+### External audit corrections
+
+The owner selected 19 consolidated review items for local implementation, including
+the [Web dependency review](#web-build-advisories).
+
+- 001, 029, 171 and 174. Bosch temperature compensation widens products before scaling and
+  validates temperature before pressure. Corrupt pressure coefficients can also overflow
+  64-bit products, so these are checked at the existing sampling cadence. The datasheet
+  vector and the synthetic 20-bit maximum (1.35 °C) passed with UBSan. JSON rejects non-finite
+  numbers before writing a token. The DNS test includes its algorithm dependency and the
+  ordinary build excludes diagnostic-only helpers.
+- 071. System → Services → Device password implements SEC-009. The existing ESP-IDF 6.1.1
+  `httpd_queue_work` hands the erase to the sole live credential owner. One slot admits a
+  confirmed request for up to 35 seconds, allowing six five-second request budgets and dispatch.
+  Expiry cancels queued work before it can erase. A running erase owns its result. Only the
+  `enenra_auth` owner key is removed. An uncertain erase closes mutation authority pending
+  local retry. Host fixtures covered configured and malformed records, failed and uncertain
+  erasure, retry, open authority and throttle reset. SDL covered early release, lost press,
+  Back, separate confirmation, duplicate taps and both outcomes across 16 scenarios.
+  A temporary host fixture ran the adapter with a simulated queue and clock. It verified
+  rejection, 30-second admission, expiry on either task, late callback cancellation,
+  error publication and the server-off path.
+- 102, 157. The [pinned winter exception](audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md#havana-projection-limit)
+  now feeds the clock, date and brightness schedule. The official archive regeneration compared
+  all 597 names with full TZif over 366 noon samples and six transition instants per name.
+  The CSV was byte-identical. Host tests exercised both names, UTC and the 2027 rollback.
+- 120, 122 and 135. Chromium fixtures at 390 and 1280 px exercised location selection,
+  malformed replies, cancellation, manual coordinates, blank numeric drafts and explicit zeros.
+  The phone fixture also exercised timeout, a 401 response and an open Settings tab across
+  HTTP 304 and local recovery. The persistent warning returned and a pending password was
+  omitted from the next request. Responses were intercepted without station access.
+- 150, 152, 157 and 176. Shell checks require working PCRE2 ripgrep. Negative fixtures cover
+  absence and an unsupported binary. The gate checks both sides of the Git index. Shell root
+  discovery preserves command failure before declaring the result read-only.
+- 066, 084, 098, 183 and 189. Corrected bootloader reset ownership, HTTP capacity and startup
+  states, promoted sensor functionality and the distinction between CTest and doctest counts.
+
+All 15 full-gate stages passed, including 39 CTest registrations in each host profile,
+Clang-Tidy and the protected and driver profiles. After the final browser draft change,
+the repeated Web build was byte-identical (103,345 bytes embedded) and the ordinary
+and all-tag diagnostic builds passed. The ordinary image is 1,865,888 bytes, up 2,448
+from the [previous panel image](#independent-panel-status-icons). The diagnostic image
+is 1,946,848 bytes. Physical input, recovery under six-session load and the target
+civil-time library still need bench verification. No station was accessed.
+
+### Web build advisories
+
+The triggered DEC-180 review on 2026-12-17 (151) covered four advisories in the Web build graph.
+The lock advances ISC-licensed [semver](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)
+from 6.3.1 to 6.3.2 within both Babel ranges. No runtime package or distributed notice changed.
+
+Three advisories affect css-what 6.2.2 and list 8.1.0 as the first patched version
+([2xp8](https://github.com/advisories/GHSA-2xp8-p559-r942),
+[4x64](https://github.com/advisories/GHSA-4x64-245j-54h4),
+[9j36](https://github.com/advisories/GHSA-9j36-46c5-8qff)).
+The installed Preact preset 2.10.6 brings vite-prerender-plugin 0.5.15, node-html-parser
+6.1.13 and css-select 5.2.2. The last requires `^6.1.0`. No compatible patch was available.
+Retain the locked version until the parent chain supports a fix. The preset's prerender
+plugin is disabled in this build. No device input feeds that tool. After the patch,
+`npm audit` reported five moderate dependency entries rooted in those three advisories.
+`npm audit --omit=dev` reported zero. The scheduled full dependency review remains due.
 
 ### Independent panel status icons
 

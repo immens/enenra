@@ -43,6 +43,12 @@ its portal UI.
   current exception is the volatile captive passphrase in an explicitly selected local `network` DEBUG
   build under `NET-007`; no Web route can request or return it.
 
+The server allows six open HTTP sessions (NET-008). At capacity ESP-IDF can close the
+least recently used session to admit another connection. A client may see a transport
+failure before any handler runs. A busy operation or an unavailable snapshot has its
+own HTTP response once a request reaches the handler. Connection saturation alone
+does not guarantee a JSON error, `429` or `503`.
+
 The implemented read routes return `200` with JSON, `304` for an exact entity-tag match, and `503`
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health/driver-input copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
@@ -165,8 +171,9 @@ and does not configure, calibrate, or invoke maintenance on a sensor.
 until the station task publishes a coherent snapshot. A ready response contains:
 
 - monotonic `captured_ms` plus repository load status, nullable accepted generation, and numeric storage detail;
-- current system-control state/status, nullable authoritative base generation, proposal flag, and proposed-device
-  count;
+- current system-control state/status, nullable authoritative base generation, proposal flag and device count.
+  `proposal_id` is a fresh positive JSON-safe integer and `expires_ms` is the monotonic deadline.
+  Both fields are zero without a proposal.
 - an observation kind of `current_discovery` or `rescan_proposal`, nullable reconciliation status, and complete
   accepted/observed/matched/missing/replaced/additional counts;
 - `accepted[]`, where every record contains the authoritative expected identity, nullable
@@ -186,7 +193,7 @@ until the owning inventory service accepts it. The HTTP task copies the self-con
 the existing short station mutex and neither re-runs reconciliation nor calls discovery, storage, or
 `SystemControl`. This read route cannot start, accept, reject, or persist a rescan.
 The station retries the latest inventory snapshot if the bounded copy misses its lock deadline, including
-while acquisition waits for the owner's decision. A late bulk read cannot overwrite a more recent inventory
+while acquisition continues during the owner's decision. A late bulk read cannot overwrite a more recent inventory
 read published by the browser's rescan observer.
 
 ## Implemented current-station representation
@@ -266,7 +273,9 @@ Availability means a level exists and can include a provisional result with reas
 The Web client reads this on entry to Diagnostics and on Refresh.
 
 The Diagnostics overview returns `devices[]` with identity, lifecycle, last successful reading time,
-acquisition errors and `device_status`. The status field is present for every driver:
+acquisition errors and `device_status`. Both `last_success_ms` and `last_success_age_ms` are null
+before the first accepted acquisition. A success at zero is valid. An age is null if its timestamp
+is later than the observation. The status field is present for every driver:
 
 | Field | Type and meaning |
 |---|---|
@@ -274,10 +283,12 @@ acquisition errors and `device_status`. The status field is present for every dr
 | `available` | Whether the most recent attempted status read produced a valid register snapshot. |
 | `checked_ms`, `age_ms` | Monotonic time and request-time age of the last attempt, or `null` before any attempt/when unsupported. |
 | `last_error` | Typed `status`, `context`, `io_operation`, and native numeric `detail` for the status path itself. |
-| `raw_status`, `fault_mask` | Complete decoded register and the driver-known hardware-fault subset; both are unsigned integers and zero when unavailable or unsupported. |
+| `raw_status`, `fault_mask` | Complete decoded register and the driver-known hardware-fault subset; both retain the last successful values after a failed read and start at zero. |
 
 At present SPS30 is the only supported runtime hardware-status source. `supported=false` is not a device fault and
-does not imply missing diagnostics: ordinary acquisition/lifecycle evidence remains available for every driver.
+ordinary acquisition and lifecycle evidence remains available for every driver.
+A confirmed SPEED warning degrades otherwise valid PM. LASER or FAN invalidates PM immediately.
+Only a new measurement after a clean status reading can restore valid quality.
 
 ## Implemented configuration representation
 
@@ -384,7 +395,7 @@ second reset endpoint.
 only when the published startup/system state changes; `uptime_ms` is sampled from target monotonic time at
 request serialization. `status` is `starting`, `healthy`, `degraded`, or `failed`; `issue` is the stable
 worst actionable reason, currently one of `none`, `project_storage_unavailable`,
-`configuration_unavailable`, `configuration_safe_defaults`, `inventory_unavailable`,
+`configuration_unavailable`, `configuration_safe_defaults`, `authentication_unavailable`, `inventory_unavailable`,
 `inventory_mismatch`, or `station_unavailable`.
 
 `subsystems` has these fixed members:
@@ -393,11 +404,16 @@ worst actionable reason, currently one of `none`, `project_storage_unavailable`,
 |---|---|
 | `project_storage` | Symbolic status plus bounded adapter-native `detail`; no partition contents or key material. |
 | `configuration` | Status, exact initialization outcome or `null`, repository load result, active generation, and bounded storage detail. A usable in-RAM default generation does not hide a rejected stored record: `ready_safe_defaults` remains degraded with `configuration_safe_defaults`. |
-| `authentication` | Secret-free status, `open`/`configured`/`failed_closed` authority, and bounded storage/crypto details. The target projects current authorization-service state at request time so a successful password transaction immediately changes this representation. |
+| `authentication` | Secret-free status, `starting`/`open`/`configured`/`failed_closed` authority, and bounded storage/crypto details. The target projects current authorization-service state at request time so a successful password transaction immediately changes this representation. |
 | `inventory` | Status, load/reconciliation result, accepted generation, storage detail, and accepted/found/matched/missing/replaced/additional counts. It carries no encoded inventory record. |
 | `station` | Startup status only. The Diagnostics overview carries device lifecycle and errors. |
 
-Failed project storage outranks dependent configuration/inventory/station failures. A blocking subsystem
+The initial snapshot can represent authentication as `starting`. The target initializes
+the credential service before HTTP startup. A live read projects an absent verifier as
+`open`, a valid one as `configured`, and an uninitialized or failed service as `failed_closed`.
+Other subsystems may still make the overall status `starting`.
+
+Failed project storage outranks dependent configuration, authentication, inventory and station failures. A blocking subsystem
 failure outranks a degraded but usable configuration or inventory; otherwise configuration fallback
 outranks an inventory mismatch. The Web Status page renders every non-healthy summary as a prominent
 system alert above the independent environmental recommendation. It explains the exact configuration
@@ -595,8 +611,8 @@ Each response updates its own panel. Closing details aborts the active detail re
 reads match ESP-IDF's synchronous HTTP task. Weather and system health retain their independent polls.
 Accepted user-initiated inventory and manual-time operations poll only
 their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
-refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state, or post-restart
-idle snapshot with the unchanged authoritative generation is observed; otherwise the UI reports the 30-second bound.
+refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state or a newer
+idle snapshot with status `unchanged` is observed. The UI reports a timeout after 30 seconds.
 Its non-secret session correlation survives station-task admission so a missed transient restart state or browser
 reload can still reconcile the authoritative result. Manual time uses its separate 15-second observation bound.
 Inventory observation also has a 15-second monotonic bound, including failed reads and restart reconciliation.
@@ -604,7 +620,7 @@ Inventory observation also has a 15-second monotonic bound, including failed rea
 ## Implemented inventory-control transactions
 
 `POST /api/inventory/rescan`, `POST /api/inventory/accept`, and `POST /api/inventory/reject` use the common
-mutation guard and accept at most 512 bytes. Their single exact request schema is:
+mutation guard and accept at most 512 bytes. A rescan takes this body.
 
 ```json
 {
@@ -618,7 +634,10 @@ mutation guard and accept at most 512 bytes. Their single exact request schema i
 applicable, and within the lossless JSON integer range; unknown, duplicate, missing, malformed, trailing, and
 over-capacity values are rejected before authorization. `expected_generation` is the complete authoritative
 generation rendered by Diagnostics. Rescan compares it with the current repository generation. Accept and reject
-also compare it with the proposal's retained base generation, so a stale page cannot decide a different proposal.
+require the additional field `proposal_id` from the displayed control snapshot. Rescan rejects that
+field. The station compares both generation and proposal ID after checking the five-minute monotonic
+expiry. A mismatched proposal on the same base returns `invalid_state`. No browser timer authorizes
+a decision. The visible panel rechecks expiry with up to four reads, including transient failures.
 
 After authorization the HTTP task reserves one fixed depth-one mailbox and responds with
 `202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}` before releasing the command. A failed
@@ -654,8 +673,10 @@ with `Retry-After: 1` before admitting an inventory operation.
 Diagnostics shows Rescan only for an authoritative idle generation and shows Accept/Keep-current only for a complete
 proposal awaiting decision. It explains measurement pause and restart effects, clears the system-password draft after
 every transmitted attempt, and keeps only non-secret correlation metadata in browser session storage so a reload can
-resume observation. The admission observer is intentionally volatile and resets on the restart caused by a completed
-decision or unchanged rescan. If a request already has its `202` receipt and the observer disappears, the client
+resume observation. Matched accepted devices resume acquisition after discovery. A rejection or expiry
+discards the proposal without a restart or storage write. After acceptance the device restarts for a verified replacement or an uncertain write.
+Only a definite write rejection with the previous generation verified keeps the decision open.
+The admission observer is volatile and resets on restart. If a request already has its `202` receipt and the observer disappears, the client
 refreshes the authoritative inventory: an advanced generation confirms acceptance, the unchanged idle generation
 confirms Keep-current, and a complete proposal confirms rescan. Ambiguous combinations remain explicit failures rather
 than inferred success. The client observes acceptance through verification or restart. If a valid old generation
@@ -706,8 +727,7 @@ Each device includes `automatic_calibration`: `supported`, nullable boolean `ena
 `checked_ms`, `last_error`, `minimum_reference_ppm`, `maximum_reference_ppm`, `preparation_ms`, and
 `reference_schedule` (`unavailable`, `daily_reference`, `weekly_reference`). Null means unknown, not
 disabled. This record describes a last confirmed setting, never factory-calibration provenance.
-SCD30 FRC references are 400–2000 ppm. SCD4x exposes the nonzero uint16 command domain (1–65535 ppm),
-not a claim that every reference in that encoding range has guaranteed metrological suitability.
+SCD30 FRC references are 400–2000 ppm. SCD4x accepts 1–40000 ppm as a product limit.
 The operator must choose a valid independently known reference in the intended application range.
 
 FRC remains `accepted` during 120-second SCD30 / 180-second SCD4x preparation with live acquisition;
@@ -917,8 +937,9 @@ The HTTP task authorizes the complete request, reserves one fixed depth-one mail
 `202 {"status":"accepted","request_id":<n>,"client_request_id":<n>}`, and only then releases the
 owned decoded values to the station task. If that response cannot be sent, the reservation is cancelled
 and no configuration mutation occurs. Only the station task calls the configuration service. It checks
-the expected revision, validates the complete candidate, applies it, persists it, and reapplies the former
-generation if persistence fails. When a Web publication mutex is busy, the station retains the executed
+the expected revision, validates the complete candidate and applies reversible time-zone changes.
+On persistence failure it restores the prior zone. MQTT, brightness and evaluator changes take
+effect only after commit. When a Web publication mutex is busy, the station retains the executed
 result and retries delivery. An applied receipt follows publication of the active configuration and health.
 
 `GET /api/configuration-operation` is public, secret-free, non-cacheable, and returns the latest bounded
@@ -957,7 +978,11 @@ and refreshes the active configuration after success or a revision conflict.
 
 An unconfirmed NVS write reports `persistence_outcome_unknown` for both ordinary and network
 settings. Further configuration writes are refused until restart, when storage is reconciled and the
-stored revision is loaded.
+stored revision is loaded. A read error or invalid, corrupt or incompatible stored configuration
+also leaves safe defaults read-only with revision zero. An ordinary update against that revision
+reports `persistence_outcome_unknown`. A network trial is rejected before radio work with
+`configuration_unavailable`. A conditional GET never returns 304 for revision zero.
+Restart to retry a transient read. Incompatible schemas require explicit reinitialization under CFG-005.
 
 The client shall not split one coherent settings page into one mutation per field. Network changes that
 may remove the access path, owner-password replacement, firmware update, maintenance/destructive
@@ -992,8 +1017,11 @@ passphrase authorizes AP association only and is never accepted as an owner-pass
 
 The fixed-capacity verifier codec, NVS adapter, SDK cryptography adapter, volatile throttle, two password
 routes, and password-entry UI are implemented. `GET /api/diagnostics/system` exposes only the current
-authority (`open`, `configured`, or `failed_closed`) and numeric storage/crypto error details. Local
-password-only recovery remains a separate later slice.
+authority and numeric storage/crypto error details. The local System → Services → Device password
+action changes the system-health entity tag and shows the warning on the panel on success.
+Visible Web pages revalidate once per second while access is protected or failed closed.
+The warning appears on the next successful health read. A storage error with uncertain erase
+outcome leaves remote changes disabled pending recovery.
 
 ## Trend-history representation
 
@@ -1162,8 +1190,10 @@ and shows the effective cadence and last result without invoking provider work.
 There is currently no local-display weather page.
 
 The Device preferences block obtains location suggestions directly from
-`https://geocoding-api.open-meteo.com` in the browser. Manual shared-label/coordinate entry remains
-available; selection only prefills the draft, and a returned time-zone suggestion requires a separate
+`https://geocoding-api.open-meteo.com` in the browser. The search accepts at most five results with
+a numeric ID, a name, valid WGS84 coordinates and optional text fields. Users can cancel a search.
+The ten-second deadline covers the response body. Manual coordinates remain available after errors
+or cancellation. Selection only prefills the draft. A returned time-zone suggestion requires a separate
 explicit action before it joins the same authorized atomic configuration mutation. The asset response CSP
 permits outbound Fetch only to the device origin and that exact Geocoding origin; browser geolocation and
 downloaded executable/UI assets are not used.

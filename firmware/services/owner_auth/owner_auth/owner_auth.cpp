@@ -187,12 +187,19 @@ OwnerCredentialOperationResult OwnerCredentialService::erase_for_local_recovery(
   }
   const OwnerCredentialStorageResult erased = storage_->erase();
   storage_detail_ = erased.detail;
+  // NVS may have removed the blob index before reporting a chunk erase failure.
+  if (erased.status == OwnerCredentialStorageStatus::write_uncertain) {
+    clear_record();
+    state_ = OwnerCredentialState::failed_closed;
+    load_ = OwnerCredentialLoadStatus::storage_error;
+  }
   if (erased.status != OwnerCredentialStorageStatus::ok) {
     return {.status = OwnerCredentialOperationStatus::storage_error, .detail = erased.detail};
   }
   clear_record();
   reset_throttle();
   state_ = OwnerCredentialState::unset;
+  crypto_detail_ = 0U;
   load_ = OwnerCredentialLoadStatus::absent;
   return {.status = OwnerCredentialOperationStatus::ok};
 }

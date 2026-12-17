@@ -146,6 +146,10 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
 
 void format_age(const core::MonotonicTimeMs now_ms, const core::MonotonicTimeMs timestamp_ms,
                 DisplayText<16>& output) noexcept {
+  if (timestamp_ms > now_ms) {
+    copy_text(output, "STALE");
+    return;
+  }
   constexpr core::MonotonicTimeMs kSecondsPerMinute = 60U;
   constexpr core::MonotonicTimeMs kSecondsPerHour = 60U * kSecondsPerMinute;
   const core::MonotonicTimeMs age_seconds = core::monotonic_elapsed(now_ms, timestamp_ms) / 1'000U;

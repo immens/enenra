@@ -17,6 +17,7 @@ constexpr std::uint64_t kMaximumJsonSafeInteger = 9'007'199'254'740'991ULL;
 
 enum class Field : std::uint8_t {
   expected_generation,
+  proposal_id,
   client_request_id,
   owner_password,
   invalid,
@@ -25,6 +26,9 @@ enum class Field : std::uint8_t {
 [[nodiscard]] Field classify_field(const std::string_view name) noexcept {
   if (name == "expected_generation") {
     return Field::expected_generation;
+  }
+  if (name == "proposal_id") {
+    return Field::proposal_id;
   }
   if (name == "client_request_id") {
     return Field::client_request_id;
@@ -52,6 +56,11 @@ enum class Field : std::uint8_t {
     case Field::expected_generation:
       return reader.unsigned_value(output.expected_generation) &&
                      output.expected_generation <= kMaximumJsonSafeInteger
+                 ? InventoryControlParseStatus::ok
+                 : InventoryControlParseStatus::invalid_value;
+    case Field::proposal_id:
+      return reader.unsigned_value(output.proposal_id) && output.proposal_id != 0U &&
+                     output.proposal_id <= kMaximumJsonSafeInteger
                  ? InventoryControlParseStatus::ok
                  : InventoryControlParseStatus::invalid_value;
     case Field::client_request_id:
@@ -113,7 +122,8 @@ InventoryControlParseStatus parse_inventory_control_request(
   }
   constexpr std::uint8_t required =
       field_bit(Field::expected_generation) | field_bit(Field::client_request_id);
-  constexpr std::uint8_t allowed = required | field_bit(Field::owner_password);
+  constexpr std::uint8_t allowed =
+      required | field_bit(Field::owner_password) | field_bit(Field::proposal_id);
   return reader.complete() && (fields & required) == required && (fields & ~allowed) == 0U
              ? InventoryControlParseStatus::ok
              : InventoryControlParseStatus::invalid_schema;
@@ -121,7 +131,7 @@ InventoryControlParseStatus parse_inventory_control_request(
 
 InventoryControlSubmitResult InventoryControlMailbox::submit(
     const InventoryControlCommand command, const std::uint64_t expected_generation,
-    const std::uint64_t client_request_id) noexcept {
+    const std::uint64_t client_request_id, const std::uint64_t proposal_id) noexcept {
   if (client_request_id == 0U || pending_.occupied() ||
       snapshot_.state == InventoryControlSubmissionState::queued) {
     return {.status = InventoryControlSubmitStatus::busy, .request_id = snapshot_.request_id};
@@ -131,7 +141,8 @@ InventoryControlSubmitResult InventoryControlMailbox::submit(
   pending = {.command = command,
              .request_id = request_id,
              .expected_generation = expected_generation,
-             .client_request_id = client_request_id};
+             .client_request_id = client_request_id,
+             .proposal_id = proposal_id};
   snapshot_ = {.command = command,
                .state = InventoryControlSubmissionState::queued,
                .status = InventoryControlExecutionStatus::none,
@@ -153,6 +164,9 @@ InventoryControlExecutionStatus execute_inventory_control_request(
         request.command == InventoryControlCommand::reject) &&
        snapshot.base_generation != request.expected_generation)) {
     return InventoryControlExecutionStatus::generation_conflict;
+  }
+  if (request.proposal_id != snapshot.proposal_id) {
+    return InventoryControlExecutionStatus::invalid_state;
   }
   core::SystemControlStatus status = core::SystemControlStatus::invalid_state;
   switch (request.command) {

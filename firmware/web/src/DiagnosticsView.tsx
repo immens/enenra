@@ -407,7 +407,9 @@ export function DiagnosticsView({
               {mqtt?.session_usable ? 'usable' : 'not usable'}</dd></div>
             <div><dt>Last publication</dt><dd>{mqtt?.last_publication.generation === null || !mqtt
               ? 'none'
-              : `generation ${mqtt.last_publication.generation} · ${interval(mqtt.last_publication.age_ms ?? 0)} ago`}</dd></div>
+              : mqtt.last_publication.age_ms === null
+                ? `generation ${mqtt.last_publication.generation} · age unavailable`
+                : `generation ${mqtt.last_publication.generation} · ${interval(mqtt.last_publication.age_ms)} ago`}</dd></div>
             <div><dt>Connections / disconnects</dt><dd>{mqtt?.counters.connections ?? 0} / {' '}
               {mqtt?.counters.disconnects ?? 0}</dd></div>
             <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>
@@ -615,13 +617,13 @@ export function DiagnosticsView({
                 </section>)}
               </div>
               {inventory.control?.has_proposal && <small class="mt-3 block text-sm leading-snug text-base-content/60">
-                This complete rescan proposal is not authoritative until explicitly accepted.
+                This proposal expires five minutes after the scan. Accepting it saves the full inventory and restarts Enenra.
               </small>}
               {inventory.observation?.kind === 'current_discovery' &&
                 <small class="block border-t border-base-300 px-5 py-4 text-sm leading-snug text-base-content/60">
                   Normal startup checks accepted hardware only. Use Rescan hardware to discover additional compiled devices.
                 </small>}
-              <InventoryControlPanel inventory={inventory}
+              <InventoryControlPanel inventory={inventory} uptimeMs={platform?.uptime_ms}
                 authority={system?.subsystems.authentication.authority}
                 onInventoryRefresh={onInventoryRefresh} />
             </>}

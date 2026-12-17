@@ -16,6 +16,19 @@ constexpr DriverTimingProfile kProfile{
     .failed_reprobe_ms = 300000,
 };
 
+TEST_CASE("a measurement at boot is distinct from no successful acquisition") {
+  DriverLifecycle lifecycle;
+  lifecycle.configure(kProfile);
+  CHECK_FALSE(lifecycle.diagnostics().has_success);
+  lifecycle.initialization_measurement_accepted(0U);
+  CHECK(lifecycle.diagnostics().has_success);
+  CHECK_EQ(lifecycle.diagnostics().last_success_ms, 0U);
+  lifecycle.configure(kProfile);
+  CHECK_FALSE(lifecycle.diagnostics().has_success);
+  lifecycle.measurement_accepted(0U);
+  CHECK(lifecycle.diagnostics().has_success);
+}
+
 TEST_CASE("driver lifecycle applies one bounded recovery policy") {
   DriverLifecycle lifecycle;
   lifecycle.configure(kProfile);

@@ -183,8 +183,8 @@ core::DriverInputResult Scd4xDriver::update_input(const core::DriverInputUpdate&
   }
   const core::IoResult io = write_ambient_pressure(pressure_hpa);
   if (io.status == core::IoStatus::ok) {
-    next_action_ms_ =
-        std::max(next_action_ms_, core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    next_action_ms_ = std::max(next_action_ms_, core::monotonic_deadline_after(
+                                                    bus_->completed_ms(now_ms), kCommandDelayMs));
   }
   return pressure_input_.finish(io, pressure_hpa, update, now_ms, descriptor, next_action_ms_);
 }
@@ -358,7 +358,7 @@ core::DriverOperationResult Scd4xDriver::service_normal(
       return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_ready_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
 
@@ -394,7 +394,7 @@ core::DriverOperationResult Scd4xDriver::service_normal(
       return acquisition_error(error, now_ms);
     }
     phase_ = Phase::normal_measurement_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
 
@@ -418,13 +418,13 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
   if (phase_ == Phase::recovery_wait) {
     static_cast<void>(write_command(kWakeUpCommand));
     phase_ = Phase::recovery_stop;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kWakeUpDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kWakeUpDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_stop) {
     static_cast<void>(write_command(kStopPeriodicMeasurementCommand));
     phase_ = Phase::recovery_reinit;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kStopDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kStopDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::recovery_reinit) {
@@ -435,7 +435,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = reprobe_mode_ ? Phase::reprobe_variant_command : Phase::recovery_start;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kReinitDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kReinitDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_variant_command) {
@@ -445,7 +445,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_variant_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_variant_response) {
@@ -477,7 +477,7 @@ core::DriverOperationResult Scd4xDriver::service_recovery(
       return fail_recovery(error, now_ms);
     }
     phase_ = Phase::reprobe_serial_response;
-    next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
+    next_action_ms_ = core::monotonic_deadline_after(bus_->completed_ms(now_ms), kCommandDelayMs);
     return {.status = core::OperationStatus::pending, .next_action_ms = next_action_ms_};
   }
   if (phase_ == Phase::reprobe_serial_response) {
@@ -664,12 +664,14 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
   if (phase_ == Phase::wake) {
     static_cast<void>(write_command(bus, kWakeUpCommand));
     phase_ = Phase::stop;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kWakeUpDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kWakeUpDelayMs));
   }
   if (phase_ == Phase::stop) {
     static_cast<void>(write_command(bus, kStopPeriodicMeasurementCommand));
     phase_ = Phase::reinit;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kStopDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kStopDelayMs));
   }
   if (phase_ == Phase::reinit) {
     const core::OperationStatus status = write_command(bus, kReinitCommand);
@@ -677,7 +679,8 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_command;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kReinitDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kReinitDelayMs));
   }
   if (phase_ == Phase::variant_command) {
     const core::OperationStatus status = write_command(bus, kGetSensorVariantCommand);
@@ -685,7 +688,8 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::variant_response;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kCommandDelayMs));
   }
   if (phase_ == Phase::variant_response) {
     std::array<std::uint8_t, 3> frame{};
@@ -711,7 +715,8 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::serial_response;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kCommandDelayMs));
   }
   if (phase_ == Phase::serial_response) {
     std::array<std::uint8_t, 9> frame{};
@@ -744,7 +749,8 @@ core::ProbeResult Scd4xProvider::step_probe(core::II2cBus& bus,
       return result_.finish(core::ProbeState::failed, status);
     }
     phase_ = Phase::asc_response;
-    return result_.wait_until(core::monotonic_deadline_after(now_ms, kCommandDelayMs));
+    return result_.wait_until(
+        core::monotonic_deadline_after(bus.completed_ms(now_ms), kCommandDelayMs));
   }
   if (phase_ == Phase::asc_response) {
     std::array<std::uint8_t, 3> frame{};

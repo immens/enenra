@@ -35,7 +35,8 @@ if [[ ",${diagnostic_tags}," == *,all,* && "${diagnostic_tags}" != "all" ]]; the
     exit 2
 fi
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
 readonly diagnostic_profile="${diagnostic_tags//,/-}"
 readonly diagnostic_build_directory="${project_root}/build-debug-${diagnostic_profile}"
 readonly diagnostic_config="${diagnostic_build_directory}/sdkconfig"

@@ -103,8 +103,15 @@ struct InventoryStorageReadResult {
   std::uint32_t detail{};
 };
 
+/// Only a rejected write guarantees the candidate cannot appear after storage reinitialization.
+enum class InventoryWriteStatus : std::uint8_t {
+  ok,
+  rejected,
+  uncertain,
+};
+
 struct InventoryStorageResult {
-  InventoryStorageStatus status{InventoryStorageStatus::io_error};
+  InventoryWriteStatus status{InventoryWriteStatus::uncertain};
   std::uint32_t detail{};
 };
 

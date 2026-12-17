@@ -66,6 +66,10 @@ with manufacturer-specific persistence/rollback warnings and fake-only implement
 manual `fan_cleaning` полностью принят в `DEC-155` и `MAINT-011`; вопрос остаётся открытым только для остальных
 команд SPS30 и остальных maintained sensor families.
 
+Для SPS30 согласовано влияние флагов на качество PM ([DEC-243](DECISIONS.md#measurement-and-service-contracts-dec-243)).
+Остаётся определить, как подтвердить восстановление вентилятора после FAN. Этот бит сам
+не сбрасывается. Разрешения на автоматическую очистку регистра пока нет.
+
 ## P0 — connected security и bootstrap
 
 48. **Q-SEC-003.** Какой конкретный ESP32-S3 eFuse key block резервируем для device-unique `HMAC_UP` key

@@ -72,7 +72,10 @@ AggregatorStatus Aggregator::ingest(const Metric& raw_metric) noexcept {
   if (!metric_value_is_valid_for_capability(raw_metric.capability, raw_metric.value)) {
     return AggregatorStatus::invalid_value;
   }
-  if (!is_current(raw_metric.quality)) {
+  // A positive source fault supersedes the last good sample even within its freshness window.
+  const bool fault = raw_metric.quality == MetricQuality::invalid &&
+                     raw_metric.reason == QualityReason::input_invalid;
+  if (!is_current(raw_metric.quality) && !fault) {
     return AggregatorStatus::invalid_quality;
   }
   if (source->has_metric && raw_metric.timestamp_ms < source->last_metric.timestamp_ms) {
@@ -128,15 +131,19 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
   if (selected == nullptr) {
     const SourceSlot* const previous =
         find_source(capability, last_selected_sources_[capability_index]);
-    if (previous != nullptr && previous->has_metric) {
-      Metric historical = previous->last_metric;
+    const auto* fallback = previous != nullptr ? previous : preferred_source;
+    if (fallback != nullptr && fallback->has_metric &&
+        (previous != nullptr || fallback->last_metric.quality == MetricQuality::invalid)) {
+      Metric historical = fallback->last_metric;
       historical.kind = MetricKind::canonical;
       const MonotonicTimeMs age = monotonic_elapsed(now_ms, historical.timestamp_ms);
-      historical.quality = age > previous->descriptor.freshness_ms ? MetricQuality::stale
-                                                                   : MetricQuality::unavailable;
-      historical.reason = age > previous->descriptor.freshness_ms
-                              ? QualityReason::input_stale
-                              : QualityReason::input_unavailable;
+      if (age > fallback->descriptor.freshness_ms) {
+        historical.quality = MetricQuality::stale;
+        historical.reason = QualityReason::input_stale;
+      } else if (historical.quality != MetricQuality::invalid) {
+        historical.quality = MetricQuality::unavailable;
+        historical.reason = QualityReason::input_unavailable;
+      }
       return CanonicalResult{
           .metric = historical,
           .source_changed = previous_source != 0U,

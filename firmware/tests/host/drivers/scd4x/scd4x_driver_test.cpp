@@ -27,6 +27,12 @@ constexpr std::uint64_t kSerialNumber = 0x1234ABCDEF01ULL;
 
 class ScriptedI2cBus final : public enenra::core::II2cBus {
  public:
+  enenra::core::MonotonicTimeMs transfer_ms{};
+  enenra::core::MonotonicTimeMs completed_ms(
+      enenra::core::MonotonicTimeMs dispatch_ms) const noexcept override {
+    return enenra::core::monotonic_deadline_after(dispatch_ms, transfer_ms);
+  }
+
   enum class Kind : std::uint8_t { write, read };
 
   struct Step {
@@ -207,6 +213,18 @@ class ScriptedI2cBus final : public enenra::core::II2cBus {
   return driver.service(pending.next_action_ms);
 }
 
+TEST_CASE("Scd4x probe waits after command completion") {
+  ScriptedI2cBus bus;
+  bus.transfer_ms = 3U;
+  CHECK(append_identity(bus));
+  enenra::sensors::Scd4xProvider provider;
+  auto result = provider.begin_probe({0, 0x62}, 0);
+  result = provider.step_probe(bus, result.next_action_ms);
+  CHECK_EQ(result.next_action_ms, 33U);
+  CHECK_EQ(provider.step_probe(bus, 32U).next_action_ms, 33U);
+  CHECK_EQ(provider.step_probe(bus, 33U).next_action_ms, 536U);
+}
+
 TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   enenra::sensors::Scd4xProvider provider;
   ScriptedI2cBus bus;
@@ -242,6 +260,8 @@ TEST_CASE("SCD4x provider exposes SCD41 identity, capabilities, and timing") {
   CHECK_EQ(unsupported_result.status, enenra::core::OperationStatus::unsupported);
   CHECK_EQ(unsupported_result.state, enenra::core::DriverInputState::rejected);
   CHECK_EQ(driver->maintenance_operations().size(), 3);
+  CHECK_EQ(driver->diagnostics().automatic_calibration.minimum_reference_ppm, 1);
+  CHECK_EQ(driver->diagnostics().automatic_calibration.maximum_reference_ppm, 40'000);
   CHECK_EQ(driver->maintain(enenra::core::MaintenanceOperation::forced_recalibration, 0),
            enenra::core::OperationStatus::not_ready);
 

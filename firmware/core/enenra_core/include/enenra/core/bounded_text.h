@@ -30,6 +30,16 @@ class BoundedText final {
     return true;
   }
 
+  /// Erase the full backing store, including bytes beyond the current logical length.
+  void clear_sensitive() noexcept {
+    volatile char* bytes = storage_.data();
+    for (std::size_t index = 0U; index < storage_.size(); ++index) {
+      bytes[index] = 0;
+    }
+    length_ = 0U;
+  }
+
+  [[nodiscard]] constexpr bool empty() const noexcept { return length_ == 0U; }
   [[nodiscard]] constexpr std::string_view view() const noexcept {
     return {storage_.data(), length_};
   }

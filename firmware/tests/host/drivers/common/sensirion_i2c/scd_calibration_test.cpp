@@ -15,7 +15,7 @@ using enenra::sensors::ScdCalibrationProfile;
 namespace wire = enenra::sensors::sensirion;
 constexpr ScdCalibrationProfile kScd30{0x5306, 0x5306, 0x5204, 0, 0, 0, 0, 16, 400, 2'000, 120'000};
 constexpr ScdCalibrationProfile kScd4x{0x2313, 0x2416, 0x362f, 0x3f86, 0x21b1, 0x3615,
-                                       0x3632, 6,      1,      65'535, 180'000};
+                                       0x3632, 6,      1,      40'000, 180'000};
 
 // A sensor fake, not a sequence-blind always-success transport: getters and setters differ by
 // wire length; persist/reinit simulate EEPROM, including loss of volatile settings.
@@ -155,6 +155,21 @@ TEST_CASE("MAINT-012 ASC changes persist once and unchanged values never write N
       CHECK_EQ(bus.count(0x3615), profile->persist != 0 && requested == 0 ? 1 : 0);
       calibration.sample_accepted(bus.now + 5'000);
       CHECK_EQ(calibration.diagnostic().state, MaintenanceState::succeeded);
+    }
+  }
+}
+
+TEST_CASE("MAINT-012 accepts only references within each sensor profile") {
+  for (const auto* profile : {&kScd30, &kScd4x}) {
+    for (const auto limit : {profile->minimum_reference_ppm, profile->maximum_reference_ppm}) {
+      ScdCalibration calibration{*profile};
+      calibration.reset();
+      const auto operation = MaintenanceOperation::forced_recalibration;
+      const auto below = static_cast<std::uint16_t>(profile->minimum_reference_ppm - 1);
+      const auto above = static_cast<std::uint16_t>(profile->maximum_reference_ppm + 1);
+      CHECK_EQ(calibration.begin(operation, {below, true}, 10), OperationStatus::invalid_argument);
+      CHECK_EQ(calibration.begin(operation, {above, true}, 10), OperationStatus::invalid_argument);
+      CHECK_EQ(calibration.begin(operation, {limit, true}, 10), OperationStatus::pending);
     }
   }
 }

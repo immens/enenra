@@ -711,6 +711,13 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
   if (wifi_action != presentation::WifiSetupAction::none) {
     self->wifi_setup_action_.store(wifi_action, std::memory_order_relaxed);
   }
+  const auto recovery = self->password_result_.exchange(Recovery::none, std::memory_order_relaxed);
+  if (recovery != Recovery::none) {
+    self->ui_.finish_password_recovery(recovery == Recovery::succeeded);
+  }
+  if (self->ui_.take_password_recovery()) {
+    self->password_requested_.store(true, std::memory_order_relaxed);
+  }
   self->ui_.service();
   if (self->ui_.take_storage_retry()) {
     self->storage_retry_requested_.store(true, std::memory_order_relaxed);

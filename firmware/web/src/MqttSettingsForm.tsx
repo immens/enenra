@@ -1,8 +1,9 @@
+import { byteLength, validHost } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
 import { useConfigurationTransaction } from './configurationTransaction';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput, useDevicePassword } from './PasswordInput';
 import { identifierLabel } from './presentation';
 import type {
   ConfigurationMutationValue, ConfigurationResponse, ConfigurationSetting, SystemHealthResponse,
@@ -50,7 +51,7 @@ export function MqttSettingsForm({
   const [interval, setInterval] = useState(active.interval);
   const [newPassword, setNewPassword] = useState('');
   const [clearPassword, setClearPassword] = useState(false);
-  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -74,14 +75,18 @@ export function MqttSettingsForm({
   if (newPassword.length !== 0) updates['mqtt.password'] = newPassword;
   else if (clearPassword) updates['mqtt.password'] = '';
   const dirty = Object.keys(updates).length !== 0;
-  const disabled = busy || authority === 'failed_closed' || authority === 'starting';
+  const disabled = busy || (authority !== 'configured' && authority !== 'open');
   const parsedPort = Number.parseInt(port, 10);
   const portValid = /^\d{1,5}$/.test(port) && parsedPort >= 1 && parsedPort <= 65_535;
   const passwordWillExist = newPassword.length !== 0 ||
     (active.passwordConfigured && !clearPassword);
-  const brokerValid = !enabled || host.trim().length !== 0;
+  const brokerValid = host ? validHost(host) : !enabled;
+  const sizeIssue = usernameSetting && byteLength(username) > usernameSetting.maximum_size
+    ? `Broker username must fit in ${usernameSetting.maximum_size} UTF-8 bytes.`
+    : passwordSetting && byteLength(newPassword) > passwordSetting.maximum_size
+      ? `Broker password must fit in ${passwordSetting.maximum_size} UTF-8 bytes.` : '';
   const credentialsValid = !passwordWillExist || username.length !== 0;
-  const valid = portValid && brokerValid && credentialsValid;
+  const valid = !sizeIssue && portValid && brokerValid && credentialsValid;
 
   const submit = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -149,7 +154,8 @@ export function MqttSettingsForm({
           </option>)}
         </select>
       </label>}
-      {!brokerValid && <div class="d-alert d-alert-soft d-alert-error">A broker host is required while MQTT is enabled.</div>}
+      {sizeIssue && <div role="alert" class="d-alert d-alert-soft d-alert-error">{sizeIssue}</div>}
+      {!brokerValid && <div class="d-alert d-alert-soft d-alert-error">Enter a DNS name or a decimal IPv4 address for the broker.</div>}
       {!portValid && <div class="d-alert d-alert-soft d-alert-error">Broker port must be between 1 and 65535.</div>}
       {!credentialsValid && <div class="d-alert d-alert-soft d-alert-error">A broker password requires a username.</div>}
       {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation

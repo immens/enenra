@@ -258,7 +258,9 @@ export function App() {
         if (signal.aborted) return;
         if (!update.unchanged && update.value) {
           setSystemHealth(update.value);
-          systemHealthPollDelay.current = update.value.status === 'starting' ? 1_000 : 30_000;
+          // A physical recovery can reopen mutations on any visible page.
+          const protectedAccess = update.value.subsystems.authentication.authority !== 'open';
+          systemHealthPollDelay.current = update.value.status === 'starting' || protectedAccess ? 1_000 : 30_000;
         }
         systemHealthEtag.current = update.etag;
         failures = 0;

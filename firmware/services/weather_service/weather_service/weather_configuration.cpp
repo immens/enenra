@@ -100,7 +100,9 @@ constexpr auto kYandexKeyDescriptor = key_descriptor(kProviderChoices[2]);
 
 [[nodiscard]] bool valid_complete_weather(const core::ConfigurationSnapshot& snapshot) noexcept {
   WeatherConfiguration configuration{};
-  return read_weather_configuration(snapshot, configuration);
+  const bool valid = read_weather_configuration(snapshot, configuration);
+  configuration.api_key.clear_sensitive();
+  return valid;
 }
 
 }  // namespace
@@ -183,6 +185,7 @@ bool read_weather_configuration(const core::ConfigurationSnapshot& snapshot,
     }
   }
   output = decoded;
+  decoded.api_key.clear_sensitive();
   return true;
 }
 

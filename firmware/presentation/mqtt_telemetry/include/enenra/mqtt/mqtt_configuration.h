@@ -20,20 +20,7 @@ inline constexpr std::size_t kMaximumPasswordBytes = 256U;
 using BrokerHost = core::BoundedText<kMaximumBrokerHostBytes>;
 using Username = core::BoundedText<kMaximumUsernameBytes>;
 
-/// Self-owned NUL-terminated secret text with a 16-bit length for the accepted 256-byte bound.
-class Password final {
- public:
-  [[nodiscard]] bool assign(std::string_view value) noexcept;
-  [[nodiscard]] std::string_view view() const noexcept { return {storage_.data(), size_}; }
-  [[nodiscard]] const char* c_str() const noexcept { return storage_.data(); }
-  [[nodiscard]] bool empty() const noexcept { return size_ == 0U; }
-
-  friend bool operator==(const Password&, const Password&) noexcept = default;
-
- private:
-  std::array<char, kMaximumPasswordBytes + 1U> storage_{};
-  std::uint16_t size_{};
-};
+using Password = core::BoundedText<kMaximumPasswordBytes>;
 
 enum class PublishInterval : std::uint8_t {
   seconds_15,

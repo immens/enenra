@@ -419,6 +419,8 @@ TEST_CASE("display projection withdraws stale numeric value") {
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].value.data()}, "--");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
            "STALE 19s");
+  DisplayMainProjector::project(&model, 500U, nullptr, view);
+  CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[0].state.data()}, "STALE");
   CHECK_EQ(view.metrics_for(MetricGroup::gases)[0].quality_mark,
            enenra::presentation::DisplayQualityMark::stale);
 }

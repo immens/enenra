@@ -2,7 +2,9 @@
 
 set -euo pipefail
 
-readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly project_root
+source "${project_root}/tools/require-ripgrep.sh"
 mode="quick"
 verbose=false
 metrics=false
@@ -150,6 +152,7 @@ run_step "Formatting" "${project_root}/tools/check-format.sh"
 run_step "Embedded policy" "${project_root}/tools/check-embedded.sh"
 run_step "Context policy" "${project_root}/tools/check-context.sh"
 run_step "Patch whitespace" git -C "${project_root}" diff --check
+run_step "Staged whitespace" git -C "${project_root}" diff --cached --check
 
 if [[ "${mode}" == full ]]; then
     run_step "Tool portability" python3 "${project_root}/tools/check-tool-portability.py"

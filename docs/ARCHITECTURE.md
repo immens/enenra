@@ -1,6 +1,6 @@
 # Sensor station architecture
 
-Last updated: 2026-12-13
+Last updated: 2026-12-18
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
@@ -170,7 +170,9 @@ reviewable CSV snapshot. Every normal build deterministically compiles that snap
 const name/rule catalogue; it performs no network access, includes backward aliases, and uses binary lookup
 only when configuration is applied. The target adapter copies the selected rule into bounded temporary
 storage before calling `setenv("TZ", ...)` and `tzset()`. The POSIX footer represents recurring rules.
-Historical and one-off transitions live in the complete TZif. Web formats UTC with the selected
+The shared local calendar applies the [2026f Cuba exception](audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md#havana-projection-limit)
+to both names before projecting panel time, date and brightness schedules. The exception changes
+neither UTC nor the process-wide rule. Web formats UTC with the selected
 IANA name through the browser's `Intl.DateTimeFormat`, whose time-zone data is supplied by the client.
 
 Configuration initialization applies the time zone before network startup. During active development, the
@@ -358,7 +360,14 @@ complete proposed record is accepted atomically; rejection retains the previous 
 
 ### Controlled rescan and physical reset flow
 
-The runtime control path deliberately has one executor and three short user-visible rescan flows. Its explicit states
+[DEC-242](DECISIONS.md#inventory-rescan-dec-242) replaces the wait with acquisition on the
+accepted, matched subset and a five-minute proposal lifetime. The scan reuses the same
+provider-owned instances. Preserve the proposal by value and restore the accepted profile
+using its own endpoints and identity checks before rebuilding active driver bindings.
+A full scan can stop at the first device in a family, skipping a still-present accepted
+device at a later address. Keep proposal-only identities out of measurements and maintenance.
+
+The station task owns all four rescan outcomes. Its explicit states
 are not a second scheduler: they distinguish a request waiting for the station task, an I2C/NVS operation
 owned by that task, a proposal waiting for a local decision, and a required restart. This prevents a
 display callback from blocking on I2C/NVS and makes it impossible to use a newly found device before its
@@ -370,21 +379,21 @@ to the station task; the existing station loop remains the sole executor:
 
 | User flow | What the station task does | Persistent effect |
 |---|---|---|
-| Rescan, no difference | Stop acquisition, scan all compiled providers, compare with authority, restart | None |
-| Rescan, difference found | Keep the complete proposal and diff in RAM, then wait | None until acceptance |
+| Rescan, no difference | Scan compiled providers and resume matched accepted drivers | None |
+| Rescan, difference found | Resume matched accepted drivers and keep a RAM proposal for five minutes | None until acceptance |
 | Accept proposal | Recheck the authoritative generation, atomically write and verify the proposal, restart | Replace complete accepted inventory |
-| Reject proposal | Discard the RAM proposal and restart | None |
+| Reject or expire proposal | Discard the RAM proposal and continue acquisition | None |
 
-A verified write failure with a valid previous record returns to the decision. If readback cannot establish
-an authoritative record, control reports the storage fault and restarts through ordinary inventory loading.
-Only normal boot selection or recovery can establish authority after that restart. There is no write replay.
+A matching generation and complete candidate on readback confirm acceptance even after a late
+write error. Only a definite rejection with the previous generation still valid permits another
+decision. A flash timeout can hide a programmed index until NVS reinitializes. If the result is
+uncertain, control clears the proposal, reports the fault and restarts for ordinary slot selection
+without replaying the write. First enrollment still stops in setup if verification fails.
 
-There is intentionally no generic command bus, dynamically allocated transaction, additional RTOS task,
-or live topology-reconfiguration framework. The small explicit state is needed only because a rescan may
-pause for a human accept/reject decision. Restart then reconstructs one coherent topology through the
-normal startup path.
-
-While acquisition is paused, the station retries both the Web acquisition withdrawal and the latest complete
+The station clears the driver input graph and source selections in place. It reuses the accepted
+startup path to register matches, reset assessment windows and start drivers. The evaluator
+registrations depend on the accepted profile and remain fixed. The station retries both the Web
+acquisition withdrawal and the latest complete
 inventory diagnostics until the Web adapter has copied them. Status, driver-input and maintenance copies are
 withdrawn together under the same short lock. The complete proposal remains available for a decision even if
 the first publication attempt finds that lock busy.
@@ -396,23 +405,20 @@ flowchart TD
     quiesce --> scan[Probe all compiled providers]
     scan --> proposal[Keep complete proposal and diff in RAM only]
     proposal --> changed{Inventory changed?}
-    changed -- no --> restartOld[Restart and reconstruct accepted topology]
-    changed -- yes --> decision{Local accept or reject}
-    decision -- reject --> restartOld
-    decision -- accept --> guard[Verify authoritative generation still equals scan base]
+    changed -- no --> active[Resume matched accepted drivers]
+    changed -- yes --> resume[Resume matched accepted drivers]
+    resume --> decision{Decision within five minutes?}
+    decision -- reject or expire --> keep[Drop proposal and continue acquisition]
+    decision -- accept --> guard[Verify proposal ID and authoritative generation]
     guard --> commit[InventoryRepository atomically writes and verifies complete proposal]
-    commit -- verified old generation --> decision
+    commit -- rejected and previous generation verified --> decision
     commit -- authority unavailable --> restartVerify[Restart and load authoritative storage]
     commit -- success --> restartNew[Restart and construct topology from new authority]
 ```
 
-Restart is the bounded topology-reconstruction mechanism after a rescan result. Providers own one static
-driver instance and the aggregator/input/evaluator graphs are intentionally immutable during ordinary
-operation; restart reuses the already verified startup path instead of adding reset methods to every
-component and risking a partially rebuilt graph. Rescan is an explicit infrequent maintenance operation,
-not ordinary recovery. Reject and an unchanged result never write inventory. Accept first
-checks that the authoritative generation has not changed, then commits the complete proposal through the
-existing A/B repository; a failed commit leaves the RAM proposal available for retry or rejection.
+The decision deadline starts after full discovery. The station checks it after dequeuing a command.
+A definite rejection keeps the original deadline. A fatal discovery
+or reconstruction failure returns through startup. An unchanged scan, rejection or expiry writes nothing.
 
 Factory reset is deliberately outside the application and runtime command mailbox. Before application startup,
 the pinned ESP-IDF bootloader enables the internal pull-up on dedicated GPIO8 and requires one continuous
@@ -792,7 +798,8 @@ RGB, VEML7700, history, aggregation, and sensor service remain in the station ta
 
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's
 DNS/socket/TLS/HTTP/parse path is one explicit exception: a static CPU0/priority-4 worker exclusively owns its
-ESP-TLS handle and incremental SDK HTTP parser, exchanging one generation-tagged request/result through fixed queues. Station
+ESP-TLS handle and incremental SDK HTTP parser, exchanging a generation-tagged request through a locked single slot and the result through a fixed queue.
+The weather and MQTT workers erase transferred credentials under the same lock as slot consumption. Station
 `start`/`poll`/`cancel` calls never perform transport or parsing; cancellation invalidates the generation and stale
 results are discarded. Connection establishment is one native step bounded by the complete remaining 15-second
 request deadline because the pinned asynchronous connector cannot safely resume after a short `select()` timeout;
@@ -1089,7 +1096,9 @@ status read, raw register, known fault mask, and its own typed read error. Only 
 runtime-safe hardware status register: its driver reads the non-clearing register every 60 seconds in
 Measurement-Mode and when recovery starts. The periodic path is diagnostic work, not acquisition: a failed read
 does not replace a measurement result, increment acquisition counters, change lifecycle, alter metrics, or start
-recovery. Other drivers report the capability unsupported; their ordinary data/status paths already feed typed
+recovery. A failed read retains the last confirmed mask. A positive SPEED warning limits otherwise
+valid PM to degraded. A FAN or LASER fault invalidates even the most recent fresh frame and
+prevents its use in room assessment. Other drivers report the capability unsupported; their ordinary data/status paths already feed typed
 acquisition diagnostics, while production or disruptive self-test commands are not part of startup, acquisition,
 or automatic recovery.
 
@@ -1294,7 +1303,7 @@ second sensor pipeline or a new owner of station truth:
   snapshot is current context rather than proof of liveness; consumers combine it with availability and its
   generation/time/freshness projection. Commands and Home Assistant Discovery are outside this profile;
 - the target composition implements that boundary as a project-owned allocation-free `MqttTelemetry`
-  state machine plus a private `EspMqttPlatform` adapter over pinned official ESP-MQTT 1.1.0. The former
+  state machine plus a private `EspMqttPlatform` adapter over pinned official ESP-MQTT 1.2.0. The former
   owns validation, full-MAC identity, JSON projection, pacing, transition coalescing, reconnect policy, and
   bounded diagnostics; the latter owns the component client/task/outbox, MQTT 3.1.1 session, retained
   publish operations, Last Will, and conversion of target events/errors. Two statically owned 12 KiB
@@ -1324,7 +1333,7 @@ second sensor pipeline or a new owner of station truth:
   accepted and observed sets: a controlled rescan changes the copied control state while discovery is in
   progress, then replaces the observation with the complete proposal after discovery. The Web adapter takes a
   short value copy and streams it without re-running reconciliation or gaining inventory-control authority;
-- one depth-one inventory-control mailbox carries only command, authoritative base generation, and correlation
+- one depth-one inventory-control mailbox carries command, authoritative base generation, proposal ID and correlation
   metadata from guarded Web handlers to the station task. A separate secret-free observer reports admission;
   `SystemControl` still owns the sole proposal and the station task still owns discovery, persistence, and restart.
   Because restart clears that observer, the bundled client reconciles an identified request only against the complete
@@ -1516,7 +1525,10 @@ replacement. No ordinary remote route clears a verifier or deliberately restores
 A malformed record fails closed. Local diagnostics may clear only the
 verifier after a continuous three-second local confirmation followed by a second explicit confirmation;
 network, configuration, profile, and inventory state remain intact and the open-authority warning returns.
-Factory reset also clears it. This path discloses no old secret and creates no remote recovery backdoor. A
+The panel entry is System → Services → Device password. The GUI hands off one confirmed
+request. The station uses ESP-IDF's existing HTTP work queue to serialize the erase with
+password transactions and advance the system-health entity tag on success. Without a running
+HTTP server, the station owns the verifier directly. Factory reset also clears it. A
 build without accepted local input relies on owner-controlled project-data erase/reflash. The captive
 eight-digit WPA2 passphrase is unrelated volatile AP-association PoP and does not become Web mutation
 authority after association.
@@ -1556,8 +1568,9 @@ can finish. Failures use capped exponential backoff. After a complete model exis
 fixed history catalogue and bounded short trends. Opening a 24-hour accordion row requests one series.
 The active series refreshes at five-minute intervals, cancels superseded or closed requests,
 and resumes on visibility. The same route provides a bounded newest-suffix projection.
-System health polls at 1 Hz only while starting and every 30 seconds afterward, independently from station
-polling, with its own entity validation and backoff. The Diagnostics overview polls at a ten-second cadence
+Visible pages revalidate system health at 1 Hz during startup and while a local password
+recovery could reopen access. With open authority the interval returns to 30 seconds.
+This poll keeps its own entity validation and backoff. The Diagnostics overview polls at a ten-second cadence
 while visible, includes live sensor device rows, and retains the last read on transport failure.
 Its larger detail reads start on disclosure
 or local reload. Assessment diagnostics streams the six evaluator domains from the existing stable Web
@@ -1628,7 +1641,9 @@ validated product defaults. An absent record persists defaults as generation one
 or unreadable configuration remains a reported storage fault and is not silently overwritten. That
 condition is retained in the independent `SystemHealthSnapshot` even though a usable safe-default
 configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
-update rebuilds, validates and applies a complete snapshot before persistence. The transaction distinguishes
+update requires known storage state. The applier prepares a complete snapshot and applies the reversible
+time zone before persistence. Its completion hook activates the selected brightness, evaluator and MQTT
+configuration once, or discards staging on rollback. The transaction distinguishes
 confirmed rollback, unresolved persistence and failed rollback. The ordinary development profile uses plaintext
 project storage. The clean unconfigured/DHCP default enters captive access.
 
@@ -1643,8 +1658,8 @@ that set stable. Compile-time driver flags bound what the firmware can support; 
 the visible product composition. A newly discovered but unaccepted identity therefore cannot reflow the
 layout, while a missing accepted device remains represented through its model health slot.
 
-The local display exposes approved Wi-Fi recovery, non-destructive storage retry, and physical factory-reset
-guidance. Web owns configuration editing, inventory decisions and maintenance transactions, including over
+The local display offers Wi-Fi and password recovery, a non-destructive storage retry and physical
+factory-reset guidance. Web owns configuration editing, inventory decisions and maintenance transactions, including over
 captive access. Web owns shared brightness preferences under `UI-024`, `UI-041` and `CFG-014`.
 The RGB subscriber uses the startup sequence in
 `UI-025` and does not indicate ordinary publication activity.

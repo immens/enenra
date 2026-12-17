@@ -6,6 +6,7 @@
 #include "driver/gpio.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 namespace enenra::station {
 namespace {
@@ -21,15 +22,16 @@ constexpr char kLogTag[] = "station";
   if (status == ESP_ERR_TIMEOUT) {
     return {core::IoStatus::timeout, detail, operation};
   }
-  if (status == ESP_ERR_NOT_FOUND || status == ESP_ERR_INVALID_RESPONSE) {
-    return {core::IoStatus::nack, detail, operation};
+  // IDF 6.1.1 folds hardware timeouts and NACKs into the same synchronous result.
+  if (status == ESP_ERR_INVALID_RESPONSE) {
+    return {core::IoStatus::invalid_response, detail, operation};
   }
   return {core::IoStatus::bus_error, detail, operation};
 }
 
 static_assert(map_esp_result(ESP_ERR_TIMEOUT).status == core::IoStatus::timeout);
-static_assert(map_esp_result(ESP_ERR_NOT_FOUND).status == core::IoStatus::nack);
-static_assert(map_esp_result(ESP_ERR_INVALID_RESPONSE).status == core::IoStatus::nack);
+static_assert(map_esp_result(ESP_ERR_NOT_FOUND).status == core::IoStatus::bus_error);
+static_assert(map_esp_result(ESP_ERR_INVALID_RESPONSE).status == core::IoStatus::invalid_response);
 static_assert(map_esp_result(ESP_FAIL).detail == static_cast<std::uint32_t>(ESP_FAIL));
 
 }  // namespace
@@ -45,19 +47,21 @@ core::IoResult EspI2cEndpoint::write(const std::span<const std::uint8_t> bytes) 
 
 core::IoResult EspI2cEndpoint::write(const std::uint8_t address,
                                      const std::span<const std::uint8_t> bytes) noexcept {
-  return address == address_ ? write(bytes) : core::IoResult{core::IoStatus::nack};
+  return address == address_ ? write(bytes)
+                             : map_esp_result(ESP_ERR_INVALID_ARG, core::IoOperation::write);
 }
 
 core::IoResult EspI2cEndpoint::read(const std::uint8_t address,
                                     const std::span<std::uint8_t> bytes) noexcept {
-  return address == address_ ? read(bytes) : core::IoResult{core::IoStatus::nack};
+  return address == address_ ? read(bytes)
+                             : map_esp_result(ESP_ERR_INVALID_ARG, core::IoOperation::read);
 }
 
 core::IoResult EspI2cEndpoint::write_read(const std::uint8_t address,
                                           const std::span<const std::uint8_t> write_bytes,
                                           const std::span<std::uint8_t> read_bytes) noexcept {
   return address == address_ ? write_read(write_bytes, read_bytes)
-                             : core::IoResult{core::IoStatus::nack};
+                             : map_esp_result(ESP_ERR_INVALID_ARG, core::IoOperation::write_read);
 }
 
 core::IoResult EspI2cEndpoint::read(const std::span<std::uint8_t> bytes) const noexcept {
@@ -152,6 +156,13 @@ void EspI2cMasterBus::shutdown() noexcept {
              esp_err_to_name(status));
   }
   bus_ = nullptr;
+}
+
+core::MonotonicTimeMs EspI2cBus::completed_ms(
+    const core::MonotonicTimeMs dispatch_ms) const noexcept {
+  const auto us = static_cast<std::uint64_t>(esp_timer_get_time());
+  const auto completed = (us + 999U) / 1'000U;
+  return completed > dispatch_ms ? completed : dispatch_ms;
 }
 
 EspI2cBus::EspI2cBus(const I2cBusHardwareProfile hardware,
