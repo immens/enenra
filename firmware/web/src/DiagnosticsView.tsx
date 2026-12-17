@@ -1,5 +1,5 @@
 import type {
-  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse, ConditionLevel,
+  AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
   InventoryDiagnosticDevice, InventoryDiagnosticsResponse, MaintenanceDiagnosticsResponse,
   MqttDiagnosticsResponse, NetworkDiagnosticsResponse, PlatformDiagnosticsResponse,
@@ -19,7 +19,6 @@ import {
   timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
   weatherResultDetailLabel, weatherTransportErrorLabel,
 } from './presentation';
-import type { DiagnosticStateTone } from './presentation';
 import {
   diagnosticBadgeClass, driverBadgeClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
 } from './ui';
@@ -55,16 +54,12 @@ const assessmentDomains = [
   ['nox', 'NOx'], ['formaldehyde', 'Formaldehyde'], ['comfort', 'Comfort'],
 ] as const;
 
-const assessmentTones: Record<ConditionLevel, DiagnosticStateTone> = {
-  good: 'healthy', fair: 'warning', poor: 'failure', very_poor: 'failure',
-};
-
 function AssessmentDiagnostics({ assessment, loading }: {
   assessment?: AssessmentDiagnosticsResponse;
   loading: boolean;
 }) {
   return <section class="d-card d-card-border bg-base-200 p-5" aria-labelledby="assessment-heading">
-    <h3 id="assessment-heading">Room-condition assessment</h3>
+    <h2 id="assessment-heading" class="text-lg">Room-condition assessment</h2>
     {assessment?.state === 'ready' ? <dl class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {assessmentDomains.map(([id, label]) => {
         const condition = assessment.domains[id];
@@ -72,7 +67,7 @@ function AssessmentDiagnostics({ assessment, loading }: {
         return <div class="grid content-start gap-1 rounded-box bg-base-300 p-3" key={id}>
           <dt class="font-semibold">{label}</dt>
           <dd class="grid justify-items-start gap-1 text-left">
-            <span class={diagnosticBadgeClass(level === null ? 'neutral' : assessmentTones[level])}>
+            <span class="d-badge d-badge-soft" data-condition={level}>
               {conditionLevelLabel(level, 'Unavailable')}
             </span>
             {level !== null && level !== 'good' && condition.factor !== 'none' &&
@@ -345,7 +340,6 @@ export function DiagnosticsView({
               {ioOperationLabel(light.last_failure.error.operation)} · {interval(light.last_failure.age_ms)} ago
             </dd></div>}
           </dl>
-          <p class="mt-3 text-sm text-base-content/60">System peripheral only. Automatic brightness is not enabled.</p>
         </article>
         <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
           <p class="text-sm font-medium text-base-content/70">System</p>
@@ -453,7 +447,7 @@ export function DiagnosticsView({
           <small>Boot-lifetime volatile evidence</small>
         </div>
         {!devices?.length && <div class="d-alert d-alert-soft">No live sensor diagnostics available.</div>}
-        {!!devices?.length && <div class="d-list">
+        {!!devices?.length && <div class="d-list [&_small]:text-sm">
           {devices.map((device) => <div class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,auto)]" key={`health-${device.instance}`}>
             <div class="min-w-0 [&_small]:mt-1 [&_small]:block [&_small]:break-words">
               <strong>{device.model}</strong>

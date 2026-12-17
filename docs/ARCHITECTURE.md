@@ -680,7 +680,9 @@ For later room changes, count the absolute differences across channels in quarte
 Allow 500 ms plus 5 ms per quarter step, rounded to the nearest 10 ms tick and capped at 1.2 s.
 The projector eases this shared count and apportions it across channels. Elapsed monotonic time
 selects the current frame even after a late wake. Retargeting continues from the current base.
-Maintenance pulse edges and live brightness changes each take 400 ms on independent clocks.
+Maintenance pulse edges and ordinary RGB brightness changes take 400 ms on independent
+clocks. Longer ambient fades use 40 ms interpolation steps to bound the cubic easing
+calculation to 100 steps. Signal timing and the RMT refresh cadence stay unchanged.
 A brightness change interpolates the palette entries before the live room fade and pulse
 are evaluated. It preserves the current phase, including full black and the pauses between
 pulses. Startup blends whole codes at the current breath phase. See `DEC-225` and `DEC-237`.
@@ -736,12 +738,17 @@ and diagnostic views retain separate copy budgets.
 `EnvironmentSummarySelector` first reduces one complete `StationSnapshot` to presentation alternatives without
 changing canonical-source selection: measured CO2 precedes eCO2, VOC Index precedes tVOC, while PM2.5/PM10, NOx,
 temperature, and humidity remain independent. `DisplayMainProjector` then creates one fixed, LVGL-independent view
-containing overall condition, exceptional factor/action/device-health text, catalogue-derived cards, and at most 36
+containing overall condition, dominant factor, a status line, catalogue-derived cards, and at most 36
 existing five-minute trend points per supported series. Gas and particle traces are local to each reading
 cell. The GUI reuses the previous projection to update only changed labels and styles. It rewrites
 chart series when they change or become visible. Status group cards are passive. The projection
 creates no history, threshold, or product identity field.
 The main object tree deliberately omits persistent station branding and redundant healthy-state labels.
+At the existing 500 ms display service cadence the station projects local time, network state
+and the shared weather snapshot into the status line. The main projection checks the same
+fault predicate as Devices before the queue copy. Its flag is independent of the network icon
+and temperature. This adds no station calls from LVGL and leaves the full
+diagnostic projection demand-driven. Web owns the visible advice (`DEC-241`).
 
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
 FT6336U system-I2C touch controller, shared SPI bus, backlight GPIO, LVGL port, and verified
@@ -756,10 +763,12 @@ coalesce successive sensor arrivals. It suppresses an unchanged result and overw
 static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
 station-owned mutation against HTTP reads. The adapter turns the backlight on only after the UI tree and one-shot
-runtime observation are created. At most twice a second the station passes one shared
-position to both outputs (`DEC-237`). Each of the three intervals between adjacent
-levels has 1,000 steps. The RGB projector updates on the station task. The LCD adapter
-maps the position to its own perceptual scale and publishes the target atomically.
+runtime observation are created. At most twice a second the station passes a position
+and fade duration to both outputs ([DEC-237](DECISIONS.md#brightness-modes-dec-237)).
+Only distinct light samples advance the confirmation interval. Each of the three intervals
+between adjacent levels has 1,000 steps. The RGB projector updates on the station task.
+The LCD adapter publishes the pair atomically on position changes. LVGL applies the
+panel calibration and uses an 800 ms transition unless the ambient policy supplies a duration.
 Only scheduled mode needs valid local time. The GUI uses the
 existing LVGL timer and a single replaceable animation to drive GPIO18 through LEDC without
 invalidating pixels. A PWM failure restores the original full-brightness GPIO output.

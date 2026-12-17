@@ -84,6 +84,8 @@ bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
   lv_obj_get_coords(object, &bounds);
   if (bounds.x1 < limits.x1 || bounds.y1 < limits.y1 || bounds.x2 > limits.x2 ||
       bounds.y2 > limits.y2) {
+    std::fprintf(stderr, "Object (%d,%d)-(%d,%d) exceeds (%d,%d)-(%d,%d).\n", bounds.x1, bounds.y1,
+                 bounds.x2, bounds.y2, limits.x1, limits.y1, limits.x2, limits.y2);
     return false;
   }
   for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
@@ -92,6 +94,35 @@ bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
     }
   }
   return true;
+}
+
+// Screen bounds alone cannot detect two adjacent status items covering each other.
+bool status_row_fits(lv_obj_t* screen, const lv_image_dsc_t* network, bool fault) {
+  lv_obj_update_layout(screen);
+  std::array<lv_area_t, 5> items{};
+  bool has_network = false;
+  bool has_fault = false;
+  std::size_t count{};
+  for (std::uint32_t i = 0; i < lv_obj_get_child_count(screen); ++i) {
+    auto* child = lv_obj_get_child(screen, static_cast<std::int32_t>(i));
+    lv_area_t box{};
+    lv_obj_get_coords(child, &box);
+    if (lv_obj_is_hidden(child) || box.y1 > 14 || box.y2 < 14) {
+      continue;
+    }
+    if (count == items.size()) {
+      return false;
+    }
+    for (std::size_t j = 0; j < count; ++j) {
+      if (box.x1 <= items[j].x2 && box.x2 >= items[j].x1) {
+        return false;
+      }
+    }
+    has_network |= matches(child, network);
+    has_fault |= matches(child, &ui::icons::kDeviceWarning24);
+    items[count++] = box;
+  }
+  return has_network && has_fault == fault && fits(screen);
 }
 
 struct Pointer {
@@ -154,11 +185,43 @@ bool verify_status_labels(presentation::DisplayUi& ui, presentation::DisplayMain
   lv_display_remove_event_cb_with_user_data(display, count_invalidation, &invalidations);
   const bool changed_was_rendered =
       invalidations > unchanged_invalidations && displays(lv_screen_active(), "643");
+  const auto weather = view.bar;
+  view.bar = {};
+  view.bar.network = presentation::DisplayNetwork::setup;
+  ui.update(view);
+  auto* screen = lv_screen_active();
+  if (!status_row_fits(screen, &ui::icons::kNetworkSetup24, false) || !displays(screen, "--:--") ||
+      displays(screen, "-4°C") || displays(screen, "Wi-Fi setup")) {
+    return false;
+  }
+  // The widest time and temperature must leave both icons visible.
+  view.bar = weather;
+  text(view.bar.clock, "00:00");
+  text(view.bar.temperature, "-140°C");
+  view.bar.device_fault = true;
+  view.bar.network = presentation::DisplayNetwork::offline;
+  ui.update(view);
+  if (!status_row_fits(screen, &ui::icons::kNetworkOffline24, true) ||
+      !displays(screen, "-140°C")) {
+    return false;
+  }
+  view.bar.network = presentation::DisplayNetwork::setup;
+  ui.update(view);
+  if (!status_row_fits(screen, &ui::icons::kNetworkSetup24, true)) {
+    return false;
+  }
+  view.bar = weather;
+  text(view.bar.clock, "23:59");
+  ui.update(view);
+  if (!status_row_fits(screen, &ui::icons::kNetworkConnected24, false) ||
+      !displays(screen, "23:59") || !displays(screen, "-4°C")) {
+    return false;
+  }
   ui.show_page(presentation::DisplayPage::system);
   text(value, "648");
   ui.update(view);
   ui.show_page(presentation::DisplayPage::status);
-  const bool rebuilt = displays(lv_screen_active(), "648");
+  const bool rebuilt = displays(lv_screen_active(), "648") && displays(lv_screen_active(), "23:59");
   if (unchanged_invalidations != 0 || !changed_was_rendered || !rebuilt) {
     std::fprintf(stderr, "Status labels: unchanged invalidations=%u, changed=%d, rebuilt=%d\n",
                  unchanged_invalidations, static_cast<int>(changed_was_rendered),
@@ -227,9 +290,11 @@ void diagnostics_fixture(const std::string_view scenario,
   sps30.reading_count = metrics.size();
   for (std::size_t index = 0; index < metrics.size(); ++index) {
     auto& reading = out.readings[sps30.first_reading + index];
-    static_cast<void>(std::snprintf(
-        reading.data(), reading.size(), "%s: %s", metrics[index],
-        scenario == "device-fault" ? "--\nStale / 4 min ago" : "8.0\nValid / 2 s ago"));
+    const char* sample = index < 4U ? "8.0 ug/m3" : index == 9U ? "1.1 um" : "1140.2 #/cm3";
+    static_cast<void>(
+        std::snprintf(reading.data(), reading.size(), "%s: %s\n%s", metrics[index],
+                      scenario == "device-fault" ? "--" : sample,
+                      scenario == "device-fault" ? "Stale / 4 min ago" : "Valid / 2 s ago"));
   }
   if (scenario == "device-fault") {
     text(out.description, "SPS30 is unavailable.\nOther readings remain active.");
@@ -478,6 +543,8 @@ bool verify_navigation(presentation::DisplayUi& ui,
     }
   }
   presentation::DisplayDiagnosticsView long_labels = view;
+  text(long_labels.mqtt, "Connection failed");
+  text(long_labels.weather, "Ready");
   text(long_labels.date_zone, "2026-12-04 / America/Argentina/Buenos_Aires");
   text(long_labels.ssid, "A 32-byte Wi-Fi name for Enenra!");
   text(long_labels.network_description,
@@ -491,14 +558,17 @@ bool verify_navigation(presentation::DisplayUi& ui,
     lv_display_add_event_cb(display, count_invalidation, LV_EVENT_INVALIDATE_AREA, &invalidations);
     ui.update_diagnostics(long_labels);
     lv_display_remove_event_cb_with_user_data(display, count_invalidation, &invalidations);
-    if (invalidations != 0 || !fits_page()) {
-      std::fputs("Diagnostic root layout or unchanged redraw failed.\n", stderr);
+    if (invalidations != 0 || !fits_page() ||
+        (page == presentation::DisplayPage::system && !displays(root, "Weather, MQTT, Web"))) {
+      std::fprintf(stderr, "Root %u failed layout or unchanged redraw (%u invalidations).\n",
+                   static_cast<unsigned>(page), invalidations);
       lv_indev_delete(input);
       return false;
     }
   }
   for (const auto name : {"time", "services", "resources", "about"}) {
-    if (!show_fixture_page(ui, long_labels, name) || !fits_page()) {
+    if (!show_fixture_page(ui, long_labels, name) || !fits_page() ||
+        (std::string_view{name} == "services" && !displays(root, "Connection failed"))) {
       std::fprintf(stderr, "%s layout exceeded its fixed viewport.\n", name);
       lv_indev_delete(input);
       return false;

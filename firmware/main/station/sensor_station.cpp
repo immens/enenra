@@ -37,6 +37,7 @@
 #include "enenra/network/network_runtime.h"
 #include "enenra/platform/platform_diagnostics.h"
 #include "enenra/presentation/brightness.h"
+#include "enenra/presentation/display_main_projector.h"
 #include "enenra/presentation/rgb_led.h"
 #include "enenra/time/system_time.h"
 #include "enenra/time/time_configuration.h"
@@ -951,8 +952,9 @@ struct StationRuntime {
   StationMaintenance maintenance{};
   EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
   Waveshare29318Display display{};
+  presentation::DisplayStatusBar status_bar{};
   presentation::BrightnessPolicy brightness{};
-  core::MonotonicTimeMs next_brightness_ms{};
+  core::MonotonicTimeMs next_display_service_ms{};
 #if CONFIG_ENENRA_DRIVER_VEML7700
   EspI2cEndpoint light_endpoint{};
   peripherals::Veml7700 light{};
@@ -1922,24 +1924,25 @@ std::optional<std::uint16_t> local_minute(const time::WallClockSnapshot& clock) 
   return static_cast<std::uint16_t>((calendar.tm_hour * 60) + calendar.tm_min);
 }
 
-void service_brightness(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  if (now_ms < runtime.next_brightness_ms) {
+void service_display_outputs(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+  if (now_ms < runtime.next_display_service_ms) {
     return;
   }
-  runtime.next_brightness_ms = core::monotonic_deadline_after(now_ms, 500U);
+  runtime.next_display_service_ms = core::monotonic_deadline_after(now_ms, 500U);
   const auto& settings = runtime.brightness_settings;
-  std::optional<std::uint16_t> minute;
-  if (settings.mode == presentation::BrightnessMode::scheduled) {
-    minute = local_minute(runtime.wall_clock.snapshot(now_ms));
-  }
+  const auto minute = local_minute(runtime.wall_clock.snapshot(now_ms));
+  const auto& network = runtime.network_runtime;
+  runtime.status_bar = presentation::DisplayMainProjector::status_bar(
+      minute, network.snapshot().station_state == network::NetworkStationState::connected,
+      network.bootstrap_presentation().applicable(), runtime.weather_snapshot);
 #if CONFIG_ENENRA_DRIVER_VEML7700
   const auto& light = runtime.light.snapshot();
 #else
   const core::AmbientLightSnapshot light{};
 #endif
-  const auto position = runtime.brightness.target(settings, light, now_ms, minute);
-  runtime.display.set_brightness(position);
-  runtime.rgb_output.set_brightness_level(position, now_ms);
+  const auto target = runtime.brightness.target(settings, light, now_ms, minute);
+  runtime.display.set_brightness(target);
+  runtime.rgb_output.set_brightness_level(target, now_ms);
 }
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
@@ -2770,7 +2773,7 @@ void run_sensor_station() noexcept {
     runtime.system_health.configuration.storage_detail =
         runtime.configuration_storage.initialization_detail();
   }
-  service_brightness(runtime, monotonic_ms());
+  service_display_outputs(runtime, monotonic_ms());
   static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
   if (!configuration_healthy) {
     runtime.rgb_faults.storage = true;
@@ -2833,7 +2836,7 @@ void run_sensor_station() noexcept {
       }
       publish_display_diagnostics(runtime, service_ms);
       service_ambient_light(runtime, service_ms);
-      service_brightness(runtime, service_ms);
+      service_display_outputs(runtime, service_ms);
       runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     }
     return;
@@ -2854,7 +2857,7 @@ void run_sensor_station() noexcept {
                                      runtime.system_control.action(), running_drivers,
                                      runtime.significant_events, now_ms);
     service_ambient_light(runtime, now_ms);
-    service_brightness(runtime, now_ms);
+    service_display_outputs(runtime, now_ms);
     runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
     if (!service_system_control(runtime, now_ms)) {
       continue;
@@ -2921,7 +2924,8 @@ void run_sensor_station() noexcept {
     }
     web::publish_status(runtime.station_model.current());
     runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults, runtime.station_model.current());
-    runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history);
+    runtime.display.publish(runtime.station_model.current(), now_ms, &runtime.trend_history,
+                            runtime.status_bar);
 
     if (acquisition.accepted_measurement) {
       log_canonical_metric(runtime.co2.metric, now_ms, runtime.cycle_id);

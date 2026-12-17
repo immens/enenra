@@ -11,9 +11,8 @@ LAN and its captive Wi-Fi network. The [SRS](docs/SRS.md) covers both interfaces
 
 ## Users
 
-- **Room viewer.** Someone at home or in an office glances at the station to see the current room
-  condition, what is driving it, and whether there is a suggested action. They can do this
-  without knowing which sensors are installed.
+- **Room viewer.** At home or in an office, a glance should tell you whether the room
+  needs attention and why, even if you don't know which sensors are installed.
 - **Owner or maintainer.** A DIY builder checks the source, age and quality of a reading,
   configures the station, manages sensors and runs maintenance from the web app.
   The owner may also be the room viewer.
@@ -24,10 +23,9 @@ Enenra is an experimental, non-certified DIY monitor. Indoor measurements contin
 Wi-Fi or external services. Readings and advice are for information only. See the
 [product notice](README.md) and SRS `PROD-010`.
 
-The station calls its overall result **Room condition**. Its level comes from the worst current
-participating assessment. The station identifies the dominant reason, such as particulate levels
-or excess humidity, and selects the corresponding action. Both interfaces present that result
-(`AQI-001` through `AQI-009`).
+**Room condition** shows the worst current rating among participating checks. Both screens
+show the main cause, such as excess humidity or particulate levels. The web app also shows
+what the evaluator recommends for that cause (`AQI-001` through `AQI-009`).
 
 ## Operating Context
 
@@ -42,21 +40,25 @@ or excess humidity, and selects the corresponding action. Both interfaces presen
 
 ## Product Principles
 
-- Lead with Room condition, the dominant reason, and the evaluator’s suggested action. Put
+- Lead with Room condition and the dominant reason. Keep the evaluator’s advice in Web. Put
   measurement age, quality, and source within reach of the person investigating a reading.
+- Keep time on the left of the panel. Center outdoor weather and put connectivity on the right.
+  When a device needs attention, keep its name and fault in one message.
 - Keep room conditions and equipment health independently visible. A fallback sensor can supply a
   current value while the accepted sensor’s fault remains visible. For a stale reading, show a dash
   with an age cue on the summary and the last value with its age if shown in details.
 - Preserve the same meanings on both interfaces. Label estimated equivalent CO₂ distinctly from
   measured CO₂. Use the [shared tokens](firmware/presentation/design_tokens/tokens.json) and
   [icon catalogue](firmware/presentation/icons/catalog.json) when representing states.
+  Match [assessment colors](docs/DECISIONS.md#assessment-colors-dec-240) across text and charts.
+  Reserve turquoise for controls and service status.
 
 ## Accessibility & Inclusion
 
 Pair color with a label, icon, or pattern that distinguishes environmental attention from device
-or data faults. Check the summary at about 1.5 m. For details and touch interaction, use an
-eye-to-screen distance of up to 50 cm. Minimum
-glyph x-heights are 4 mm for primary values and 2.5 mm for secondary text. Touch targets are at
+or data faults. Check Room condition and the reason at about 1.5 m. Check readings,
+units, quality, age, details and touch at up to 50 cm. Use the type sizes in [UI-027](docs/SRS.md)
+for each viewing distance. Touch targets are at
 least 9 × 9 mm. Text contrast minima are 4.5:1 for ordinary text and 3:1 for large text. Verify
 physical readability on the selected panel (`UI-026` and `UI-027`).
 

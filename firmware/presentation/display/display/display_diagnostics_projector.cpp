@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <ctime>
 
+#include "display_device_health.h"
 #include "display_metric_format.h"
 
 namespace enenra::presentation {
@@ -213,12 +214,8 @@ void project_device(const core::StationDeviceSnapshot& input, const core::Monoto
          input.identity.address);
   human(output.state, core::to_string(input.health.state));
   age(output.age, now, input.health.last_success_ms);
-  const bool hardware_fault =
-      input.health.device_status.available && input.health.device_status.fault_mask != 0;
-  output.fault = input.health.state == core::DriverState::failed ||
-                 input.health.state == core::DriverState::degraded ||
-                 input.health.state == core::DriverState::unavailable || hardware_fault;
-  if (hardware_fault && input.health.state == core::DriverState::operational) {
+  output.fault = display_device_fault(input);
+  if (output.fault && input.health.state == core::DriverState::operational) {
     text(output.state, "Hardware fault");
   }
   output.tone = DisplayTone::progress;

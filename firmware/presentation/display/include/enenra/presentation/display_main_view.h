@@ -9,6 +9,7 @@
 #include <span>
 
 #include "enenra/presentation/metric_presentation.h"
+#include "enenra/weather/weather_condition.h"
 
 namespace enenra::presentation {
 
@@ -43,7 +44,7 @@ struct DisplayMetricLine {
   DisplayTone tone{DisplayTone::neutral};
   DisplayQualityMark quality_mark{DisplayQualityMark::none};
   bool visible{};
-  bool attention{};
+  DisplayTone emphasis{DisplayTone::neutral};
 
   [[nodiscard]] bool operator==(const DisplayMetricLine&) const noexcept = default;
 };
@@ -72,18 +73,28 @@ struct DisplaySummaryCard {
   [[nodiscard]] bool operator==(const DisplaySummaryCard&) const noexcept = default;
 };
 
+enum class DisplayNetwork : std::uint8_t { none, connected, offline, setup };
+
+/// Device attention, network state and fresh weather can appear together.
+struct DisplayStatusBar {
+  DisplayText<6> clock{"--:--"};
+  DisplayText<8> temperature{};  // "-150°C" plus the terminator in UTF-8.
+  weather::WeatherCondition condition{};
+  DisplayNetwork network{};
+  bool device_fault{};
+  bool operator==(const DisplayStatusBar&) const noexcept = default;
+};
+
 /// Complete latest-only value copied across the station/GUI task boundary.
 struct DisplayMainView {
   DisplayText<16> overall{};
   DisplayText<32> factor{};
-  DisplayText<96> action{};
-  DisplayText<64> hardware{};
+  DisplayStatusBar bar{};
   std::array<DisplaySummaryCard, static_cast<std::size_t>(MetricGroup::count)> cards{};
   std::array<DisplayMetricLine, kSummaryMetricCapacity> metric_lines{};
   std::array<DisplayTrendSeries, kSummaryMetricCapacity> trend_series{};
   DisplayTone overall_tone{DisplayTone::neutral};
   bool has_model{};
-  bool has_hardware_alert{};
 
   /// Group spans borrow this value's contiguous storage; no pointer survives a queue copy.
   [[nodiscard]] std::span<DisplayMetricLine> metrics_for(MetricGroup group) noexcept {

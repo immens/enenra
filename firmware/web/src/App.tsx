@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import {
   fetchConfiguration, fetchDiagnosticEvents, fetchDiagnosticsOverview, fetchDriverInputDiagnostics,
@@ -17,20 +17,13 @@ import { SettingsView } from './SettingsView';
 import { startVisiblePoll } from './visiblePoll';
 import { WeatherPanel } from './WeatherPanel';
 import { useWeatherClock, type ReceivedWeather } from './weatherClock';
-import { StatusSummary } from './StatusSummary';
+import { StatusSummary, useSummaryTrends } from './StatusSummary';
 import type {
-  ConditionLevel, ConfigurationResponse, DiagnosticEventsResponse, DiagnosticsOverviewResponse,
+  ConfigurationResponse, DiagnosticEventsResponse, DiagnosticsOverviewResponse,
   DriverInputDiagnosticsResponse, HistoryResponse, InventoryDiagnosticsResponse,
   MaintenanceDiagnosticsResponse, PlatformDiagnosticsResponse, StationResponse,
   SystemHealthResponse, SystemTimeResponse, TimeZoneCatalogResponse,
 } from './types';
-
-const conditionHeadingClasses: Record<ConditionLevel, string> = {
-  good: 'text-success',
-  fair: 'text-warning',
-  poor: 'text-error',
-  very_poor: 'text-error',
-};
 
 const metricOrder = [
   'carbon_dioxide', 'pm_mass_concentration_2_5', 'pm_mass_concentration_10',
@@ -102,7 +95,8 @@ export function App() {
   const [inventoryDiagnostics, setInventoryDiagnostics] = useState<InventoryDiagnosticsResponse>();
   const [maintenanceDiagnostics, setMaintenanceDiagnostics] =
     useState<MaintenanceDiagnosticsResponse>();
-  const [stationReadFailed, setStationReadFailed] = useState(false);
+  const [connection, setConnection] = useState<'checking' | 'connected' | 'failed'>('checking');
+  const stationReadFailed = connection === 'failed';
   const [configurationError, setConfigurationError] = useState<string>();
   const [settingsTimeError, setSettingsTimeError] = useState<string>();
   const [overviewError, setOverviewError] = useState<string>();
@@ -150,14 +144,17 @@ export function App() {
         if (update.value) setStationSample({ value: update.value, receivedAt: new Date() });
         stationEtag.current = update.etag;
         failures = 0;
-        setStationReadFailed(false);
+        setConnection('connected');
       } catch {
         if (signal.aborted) return;
         ++failures;
-        setStationReadFailed(true);
+        setConnection('failed');
       }
       return Math.min(30_000, 1_000 * 2 ** Math.min(5, failures));
-    }, { enabled: () => stationVisible.current });
+    }, {
+      enabled: () => stationVisible.current,
+      onVisible: () => { if (stationVisible.current) setConnection('checking'); },
+    });
     updateStationPolling.current = poll.refresh;
     return () => {
       updateStationPolling.current = undefined;
@@ -404,12 +401,12 @@ export function App() {
   }, [page, selectedTrendId, station?.state, historyRetry]);
 
   const readyStation = station?.state === 'ready';
-  const lastReceived = stationReadFailed && readyStation;
+  const summaryTrends = useSummaryTrends(station, historyCatalog, showsStation && readyStation);
+  const lastReceived = connection !== 'connected' && readyStation;
   const attention = station?.attention;
   const conditionAvailable = attention?.overall.available;
   const conditionLevel = conditionAvailable ? attention?.overall.level : null;
-  const conditionHeadingClass = lastReceived ? 'text-base-content/70'
-    : conditionLevel ? conditionHeadingClasses[conditionLevel] : '';
+  const activeLevel = showsStation && readyStation && !lastReceived ? conditionLevel : null;
   const conditionReason = conditionAvailable && attention?.factor && attention.factor !== 'none'
     ? attentionReasonLabel(attention.factor) : undefined;
   const conditionTitle = lastReceived && conditionAvailable
@@ -423,20 +420,34 @@ export function App() {
     configurationEtag.current = undefined;
     setConfigurationRefresh((value) => value + 1);
   };
+  const [section, setSection] = useState<string>();
   const openPage = (destination: typeof page) => {
+    setSection(undefined);
+    if (destination === 'status' && !showsStation) setConnection('checking');
     setPage(destination);
     window.scrollTo(0, 0);
   };
   const openSection = (destination: 'diagnostics' | 'settings', id: string) => {
     setPage(destination);
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const target = document.getElementById(id);
-        target?.scrollIntoView({ block: 'start' });
-        target?.focus({ preventScroll: true });
-      });
-    });
+    setSection(id);
   };
+  useLayoutEffect(() => {
+    if (!section) return;
+    // The Wi-Fi form is inserted above Device password when configuration arrives.
+    const clear = () => setSection(undefined);
+    if (section === 'owner-password' && !configuration && !configurationError) {
+      document.addEventListener('pointerdown', clear, true);
+      document.addEventListener('focusin', clear, true);
+      return () => {
+        document.removeEventListener('pointerdown', clear, true);
+        document.removeEventListener('focusin', clear, true);
+      };
+    }
+    const target = document.getElementById(section);
+    target?.scrollIntoView({ block: 'start' });
+    target?.focus({ preventScroll: true });
+    clear();
+  }, [section, configuration, configurationError]);
   const refreshInventoryDiagnostics = useCallback(async (signal?: AbortSignal) => {
     const publish = beginInventoryRead();
     try {
@@ -466,8 +477,8 @@ export function App() {
     </div>
     <header class="mt-4 mb-5 flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
       <div>
-        <h1 class={`text-[clamp(2rem,7vw,4rem)] font-semibold leading-tight tracking-tight ${
-          page === 'status' && readyStation ? conditionHeadingClass : ''}`}>
+        <h1 data-condition={activeLevel} class={`text-[clamp(2rem,7vw,4rem)] font-semibold leading-tight tracking-tight ${
+          showsStation && lastReceived ? 'text-base-content/70' : ''}`}>
           {page === 'status' ? (readyStation
             ? conditionLevelLabel(conditionLevel, 'Unavailable')
             : 'Room condition') : page === 'diagnostics' ? 'Diagnostics' : 'Settings'}
@@ -478,8 +489,8 @@ export function App() {
       </div>
       {showsStation && <div role="status" class={stationReadFailed
         ? 'd-badge d-badge-soft d-badge-warning gap-2'
-        : station ? 'd-badge d-badge-soft d-badge-success gap-2' : 'd-badge d-badge-soft gap-2'}>
-        {stationReadFailed ? 'Retrying connection' : station ? 'Connected' : 'Connecting'}
+        : connection === 'connected' ? 'd-badge d-badge-soft d-badge-success gap-2' : 'd-badge d-badge-soft gap-2'}>
+        {stationReadFailed ? 'Retrying connection' : connection === 'connected' ? 'Connected' : station ? 'Updating' : 'Connecting'}
       </div>}
     </header>
 
@@ -522,12 +533,12 @@ export function App() {
     </section>}
 
     {readyStation && (!conditionAvailable || conditionReason || attention?.action !== 'none') &&
-    <section class={`d-alert d-alert-soft mt-3 mb-4 block py-2 ${lastReceived ? '' : 'd-alert-warning'}`}>
+    <section data-condition={activeLevel} class={`d-alert d-alert-soft mt-3 mb-4 block py-2 ${lastReceived || activeLevel ? '' : 'd-alert-warning'}`}>
       {conditionTitle && <strong class="block text-[0.9375rem] leading-[1.35]">{conditionTitle}</strong>}
       {conditionMessage && <p class={`text-[0.8125rem] ${conditionTitle ? 'mt-0.5' : ''}`}>{conditionMessage}</p>}
     </section>}
 
-    {readyStation && <StatusSummary station={station} catalog={historyCatalog} lastReceived={lastReceived}
+    {readyStation && <StatusSummary station={station} catalog={historyCatalog} summary={summaryTrends} lastReceived={lastReceived}
       onOpenSensorDiagnostics={() => openSection('diagnostics', 'sensor-acquisition')} />}
 
     {weather && <WeatherPanel weather={weather} refreshFailed={weatherReadFailed} />}

@@ -45,6 +45,14 @@
   dd { margin: 0; text-align: right; }
 }
 
+[data-condition="good"] { --condition: var(--en-color-condition-good); }
+[data-condition="fair"] { --condition: var(--en-color-warning); }
+[data-condition="poor"] { --condition: var(--en-color-condition-poor); }
+[data-condition="very_poor"] { --condition: var(--en-color-failure); }
+[data-condition] { color: var(--condition); }
+.d-badge[data-condition] { --badge-color: var(--condition); }
+.d-alert[data-condition] { --alert-color: var(--condition); }
+
 .section-nav {
   @apply flex flex-wrap gap-x-6 border-b border-base-200;
 }

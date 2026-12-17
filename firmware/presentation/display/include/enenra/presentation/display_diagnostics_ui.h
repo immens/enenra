@@ -18,7 +18,7 @@ enum class DisplayPage : std::uint8_t { status, system, network, devices };
 class DisplayDiagnosticsUi final {
  public:
   void create(lv_obj_t* root, DisplayPage page, const DisplayDiagnosticsView* view,
-              const DisplayBootstrapView& bootstrap) noexcept;
+              const DisplayBootstrapView& bootstrap, const std::array<lv_obj_t*, 4>& dots) noexcept;
   void update(const DisplayDiagnosticsView& view) noexcept;
   void refresh_bootstrap() noexcept;
   [[nodiscard]] WifiSetupAction take_wifi_setup_action() noexcept;
@@ -91,6 +91,7 @@ class DisplayDiagnosticsUi final {
   bool wifi_pending_{};
   lv_obj_t* title_{};
   lv_obj_t* back_{};
+  std::array<lv_obj_t*, 4> dots_{};
   lv_obj_t* body_{};
   lv_obj_t* heading_{};
   lv_obj_t* description_{};

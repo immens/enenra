@@ -20,6 +20,8 @@ The September device probe records the API at that date. For a current MQTT obse
 - [Web API audit](WEB_API_AUDIT_2026-11-25.md) — browser latency baseline, contract gaps, and migration options.
 - [UI review follow-up](UI_REVIEW_FOLLOWUP_2026-12-04.md) — Impeccable and Unslop findings, Devices verification,
   and display prototype measurements.
+- [Web and display review](UI_REVIEW_2026-12-16.md) — Ponytail and Impeccable findings for owner review
+  in Russian, browser reproductions, LVGL scenarios and outstanding physical checks.
 - [December architecture audit](../WORK_HISTORY.md#2026-12-06) — publication and inventory recovery, shared
   mutation intake, profile evidence, code removal and ordinary target smoke.
 - [Follow-up audit](../WORK_HISTORY.md#follow-up-audit-of-untouched-subsystems) — weather cadence, local

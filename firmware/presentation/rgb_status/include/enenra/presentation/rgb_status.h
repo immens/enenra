@@ -54,7 +54,7 @@ struct RgbStatusFrame {
 /// accepted RGB semantics. It retains no pointer into StationModel and performs no device I/O.
 class RgbStatusProjector final {
  public:
-  void set_brightness_level(BrightnessPosition position, core::MonotonicTimeMs now_ms) noexcept;
+  void set_brightness_level(BrightnessTarget target, core::MonotonicTimeMs now_ms) noexcept;
   void update(const core::StationSnapshot* snapshot, RgbSystemFaults system_faults,
               core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] bool room_ready(core::MonotonicTimeMs now_ms) const noexcept {
@@ -99,6 +99,7 @@ class RgbStatusProjector final {
   std::array<RgbChannels, 7> brightness_from_{};
   std::uint16_t startup_from_{};
   std::uint16_t brightness_level_{2000U};
+  std::uint16_t brightness_fade_ms_{};
   core::MonotonicTimeMs brightness_ms_{std::numeric_limits<core::MonotonicTimeMs>::max()};
   core::MonotonicTimeMs startup_started_ms_{};
   core::MonotonicTimeMs base_transition_started_ms_{};

@@ -1144,9 +1144,16 @@ even when the two room colors rounded to unchanged physical codes.
 
 Fixed defaults to High. Scheduled defaults to Night at 23:00 and High at 07:00 local time.
 Day applies until the clock is set. Automatic uses the same endpoints as bounds, ignoring
-the clock. Interpolate through the intermediate pairs on a logarithmic light scale from
-0 to 1,000 lx, with a one-percent deadband except at the endpoints. Saturation selects the
-upper bound. Missing or stale light holds the last usable fraction, initially halfway.
+the clock. The previous 1,000 lx ceiling left the panel too dim around 50 lx. Map
+0–200 lx logarithmically through the intermediate pairs. Saturation selects the upper
+bound. Keep the VEML7700 conversion independent of this indoor response.
+
+Use the first valid sample immediately. Ignore changes below three percentage points of
+the light fraction except at the endpoints. Require fresh readings on the brighter side
+for 2 s before fading up over 2 s. Require 5 s on the darker side before fading down
+over 4 s so a passing shadow has no effect. These delays also apply at the endpoints.
+A reversal starts a new wait. Missing or stale light cancels the wait and holds the last
+accepted fraction, initially halfway. The curve and timing are fixed in firmware.
 Only explicit preference changes are stored. Room evaluation and sampling are unchanged.
 
 ### Project license and warranty (`DEC-238`)
@@ -1160,6 +1167,47 @@ liability provisions of sections 15–17. These apply to the extent permitted by
 
 Third-party terms and weather service access remain separate. Decide terms for PCB and enclosure
 design files when those files are introduced. Binary distribution and OTA remain deferred.
+
+### Reading distances (`DEC-239`)
+
+Apply the physical type targets in DEC-094 to the room-level glance hierarchy. Judge measurement
+labels, wide numbers, units, quality, age and diagnostic detail at 50 cm under UI-027.
+The [font preflight](WORK_HISTORY.md#panel-readability-preflight) put the former uniform
+secondary minimum at 17 px of lowercase x-height. On the 320 × 480 panel this would require
+roughly 32 px Montserrat even for units, crowding out the eight readings and their trends.
+Keep the summary together, increase supporting text where it fits and test the actual reading
+tasks on hardware. Record failures and measured sizes. Touch and contrast minima still apply.
+
+### Assessment colors (`DEC-240`)
+
+Use the [shared palette](../firmware/presentation/design_tokens/tokens.json) for Web and LCD.
+Good is green (`#6BD89A`), Fair gold (`#F3BD65`), Poor orange (`#FF9A68`) and Very poor red
+(`#F07878`). Turquoise remains a service and control accent. Previously Good used that accent,
+and Poor and Very poor shared red in text. On LCD, using sensor quality for the line could
+make a reliable but poorly rated reading look good. Use its current assessment for the single
+trace. On Web, each five-minute mean can differ from the current assessment because the
+evaluator uses its own window and transition delay. Preserve that distinction and the existing
+RGB indicator mapping.
+
+### Panel Status line (`DEC-241`)
+
+On the 320 × 480 display the two-line recommendation crowded the readings. The owner
+selected the prototype with a fixed local clock, an outdoor or status slot and more space
+between rows and columns. Keep the assessment and cause visible at a glance. Specific
+advice remains in Web, including any conditions on ventilation. This updates the action
+and reading tasks in `DEC-231` and `DEC-239`. The two reading distances still apply.
+
+On Status the assessment itself identifies the room condition. Omit the redundant caption
+so longer assessments retain the same large, bold type. Use the assessment color for
+the level and lighter, neutral text for its cause. Enlarge the clock and weather together.
+
+The earlier text notice displaced both the weather and network status. Keep the clock
+on the left, fresh weather centered and the network icon on the right. Show a separate
+warning triangle for a device fault, including during setup or fallback. Setup replaces
+the connection icon while active. A right swipe opens Devices, where the summary shows
+the affected count and links to the first fault even when its row is on a later page.
+Keep credentials on Network and the weather provider under System → Services.
+Release attribution remains open under `WTHR-012`.
 
 ## Open decisions
 

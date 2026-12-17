@@ -23,11 +23,13 @@ the [SRS](SRS.md), with rationale in [Decisions](DECISIONS.md). See the
 
 ## P1 — локальный UI
 
-The fixed-screen display is implemented. The remaining questions concern physical-panel acceptance
-and unsettled display preferences.
+The fixed-screen display is implemented. [DEC-239](DECISIONS.md#reading-distances-dec-239) sets
+the text roles for Q-UI-003. [DEC-241](DECISIONS.md#panel-status-line-dec-241) settles the
+Status line and keeps advice in Web. The [bench reading checks](WORK_HISTORY.md#panel-status-line)
+passed at both distances. Night-mode verification remains open under TEST-026.
 
 17. **Q-UI-001.** Main и system/diagnostics, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). Физический дисплей использует фиксированные экраны (`DEC-202`). Согласованы список и детали Devices (`DEC-205`), тренды в ячейках Gases (`DEC-206`) и просмотр деталей измерений через Devices → Readings (`DEC-207`). Компоновка остальных экранов и читаемость подлежат проверке на панели.
-19. **Q-UI-003.** Общая environmental/device/action semantics между human-facing outputs уже обязательна, и color-only encoding запрещён (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`. Остаются final icon placement, physical readability, exact colors, categories, short texts, typography и другие display-specific visual tokens для каждого quality/attention state.
+19. **Q-UI-003.** Общая семантика состояний обязательна, одного цвета недостаточно (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`, цвета четырёх оценок Web и LCD в [DEC-240](DECISIONS.md#assessment-colors-dec-240). Остаются размещение значков, читаемость на панели, цвета остальных состояний, категории, короткие тексты и типографика.
 21. **Q-UI-006.** Defaults and light-loss behavior are settled in `DEC-237`. Confirm the RGB Dim night default with the final diffuser under `TEST-026`.
 
 ## P1 — конфигурация и хранение

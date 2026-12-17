@@ -39,9 +39,9 @@ type IntervalDirection = -1 | 1;
 
 function historyColors(palette: CSSStyleDeclaration): Record<ConditionLevel | 'neutral', string> {
   return {
-    good: palette.getPropertyValue('--en-color-chart-good').trim(),
+    good: palette.getPropertyValue('--en-color-condition-good').trim(),
     fair: palette.getPropertyValue('--en-color-warning').trim(),
-    poor: palette.getPropertyValue('--en-color-chart-poor').trim(),
+    poor: palette.getPropertyValue('--en-color-condition-poor').trim(),
     very_poor: palette.getPropertyValue('--en-color-failure').trim(),
     neutral: palette.getPropertyValue('--en-color-chart-axis').trim(),
   };
@@ -369,7 +369,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
           {value ? <>
             <p class="text-sm font-medium">Mean {historyNumber.format(value.mean)} {unitLabel(unit)}</p>
             <p class="text-base-content/70">{historyNumber.format(value.min)}–{historyNumber.format(value.max)} {unitLabel(unit)} · {value.count} {value.count === 1 ? 'sample' : 'samples'}</p>
-            {pointBand && <p>Current profile band · {conditionLevelLabel(pointBand)}</p>}
+            {pointBand && <p>Current profile band · <span data-condition={pointBand}>{conditionLevelLabel(pointBand)}</span></p>}
             {pointIcon && <p class="flex items-center gap-1 text-warning">
               <Icon name={pointIcon} class="size-4" />{metricStatusLabel(value.quality, value.reason)}
             </p>}

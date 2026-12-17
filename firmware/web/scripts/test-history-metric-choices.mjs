@@ -122,6 +122,13 @@ console.log('Web fixture passed (full ring, suffix, gaps, quality, flat pressure
 
 const emptyVoc = { series: { buckets: [{ value: null }] } };
 const filledCo2 = { series: { buckets: [{ value: valid }] } };
+assert.equal(summary.summaryTrendHasLine(emptyVoc), false);
+assert.equal(summary.summaryTrendHasLine(filledCo2), false);
+for (const values of [[valid, null, valid], [null, valid, valid], [valid, valid, null]]) {
+  const series = { buckets: values.map(value => ({ value })) };
+  assert.equal(summary.summaryTrendHasLine({ series }),
+    summary.historyTrendRuns(values.map(value => value?.mean ?? null)).length > 0);
+}
 assert.deepEqual(summary.summaryFirstPointIds({ voc_index: emptyVoc, carbon_dioxide: filledCo2 }, []), []);
 assert.deepEqual(summary.summaryFirstPointIds({ voc_index: emptyVoc, carbon_dioxide: filledCo2 },
   ['voc_index', 'carbon_dioxide', 'formaldehyde']), ['voc_index']);

@@ -333,7 +333,7 @@ export function InventoryControlPanel({
       <p>A rescan pauses measurements and rebuilds the complete observed set. Nothing becomes authoritative until you explicitly accept the proposal.</p>
     </div>
     {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">
-      System password
+      Device password
       <PasswordInput value={password} maxLength={64} autoComplete="current-password"
         disabled={busy} onValue={setPassword}
         onEdit={() => { setMessage(undefined); setFailure(undefined); }} />

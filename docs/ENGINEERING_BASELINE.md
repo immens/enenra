@@ -624,8 +624,8 @@ measured decision, hash/license review, and the full repository gate.
   The API can stream one selected complete series or its newest suffix without changing the stored ring;
   a query-free request is the compact fixed catalogue. Ordinary Status loads one full-day metric only after
   a current model and catalogue exist.
-- Verify the summary at about 1.5 m and details and touch at the 50 cm viewing limit, with 4/2.5 mm glyph
-  x-height, 9 mm square touch targets, and 4.5:1 ordinary/3:1 large-text contrast verified on the selected
+- Verify the room summary at about 1.5 m and readings, details and touch at the 50 cm viewing limit.
+  Check UI-027 type targets, 9 mm square touch targets and 4.5:1 ordinary/3:1 large-text contrast on the selected
   display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
   as current and fallback data cannot suppress accepted-device health faults.
 - USB/UART diagnostics are a temporary hardware-development surface, not the final local UI and not a substitute for presentation contracts.

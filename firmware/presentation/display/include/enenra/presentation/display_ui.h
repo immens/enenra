@@ -66,8 +66,9 @@ class DisplayUi final {
   void populate_page(DisplayPage page) noexcept;
   static void on_gesture(lv_event_t* event) noexcept;
   static void open_recovery(lv_event_t* event) noexcept;
-  void create_position_cue() noexcept;
+  void create_position_cue(std::array<lv_obj_t*, 4>* dots = nullptr) noexcept;
   [[nodiscard]] std::span<MetricObjects> metric_objects(MetricGroup group) noexcept;
+  void update_status_bar(const DisplayStatusBar& bar) noexcept;
   void update_condition(const DisplayMainView& view) noexcept;
   void update_card(std::size_t index, const DisplayMainView& view) noexcept;
   static void update_trend(MetricObjects& objects, const DisplayTrendSeries& trend) noexcept;
@@ -83,10 +84,13 @@ class DisplayUi final {
   DisplayBootstrapView bootstrap_{};
   const DisplayDiagnosticsView* diagnostics_view_{};
   lv_obj_t* overall_{};
-  lv_obj_t* condition_caption_{};
   lv_obj_t* factor_{};
-  lv_obj_t* action_{};
-  lv_obj_t* hardware_{};
+  lv_obj_t* storage_reason_{};
+  lv_obj_t* clock_{};
+  lv_obj_t* temperature_{};
+  lv_obj_t* network_icon_{};
+  lv_obj_t* fault_icon_{};
+  lv_obj_t* weather_icon_{};
   lv_obj_t* recovery_{};
   lv_obj_t* content_{};
   std::array<CardObjects, static_cast<std::size_t>(MetricGroup::count)> cards_{};

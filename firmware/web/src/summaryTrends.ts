@@ -45,6 +45,13 @@ export function summaryTrendData(history?: HistoryResponse) {
   return { buckets, points };
 }
 
+export function summaryTrendHasLine(history?: HistoryResponse): boolean {
+  const buckets = history?.series?.buckets;
+  return buckets?.some((bucket, index) =>
+    index > Math.max(0, buckets.length - summaryTrendBuckets) &&
+    bucket.value !== null && buckets[index - 1].value !== null) ?? false;
+}
+
 export function historyTrendRuns(values: readonly (number | null)[]): [number, number][] {
   const runs: [number, number][] = [];
   let start = 0;

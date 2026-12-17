@@ -1,18 +1,21 @@
 # Project status
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Latest target evidence
 
-The [ordinary shared brightness image](docs/WORK_HISTORY.md#independent-rgb-timing) is on
-the bench after an authorized project-data reset for schema 12. LAN verified the image,
-Web assets, six re-enrolled sensors and fresh readings. MQTT publication, SNTP and
-weather recovered after commissioning. The [brightness trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints)
-restored Automatic Night–High at revision 49. The owner confirmed smooth automatic
-adjustment with both the full and Low–Medium ranges and distinguished all four
-levels on the LCD and green indicator. VEML7700
-[returned from saturation](docs/WORK_HISTORY.md#veml7700-saturation-and-recovery)
-on the next acquisition in all three trials, with no errors or settings changes.
+The [independent network and fault icons](docs/WORK_HISTORY.md#independent-panel-status-icons)
+and [revised assessment](docs/WORK_HISTORY.md#panel-assessment-hierarchy) are running
+on the bench. LAN confirmed the ordinary image, unchanged Web assets, Automatic
+Night–High at revision 49 and six matching inventory entries. All six drivers returned
+fresh readings. Time was valid and MQTT connected. Weather became fresh on the
+third scheduled request after two HTTP 200 timeouts.
+The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
+
+All 14 [UI review items](PLAN.md#ui-review) are closed. The owner confirmed the
+[earlier layout](docs/WORK_HISTORY.md#panel-status-line) at both reading distances
+and the inset Back control. The new sizes and concurrent icon states passed LVGL checks.
+Physical readability still needs confirmation on the revised layout.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
 Captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
@@ -43,12 +46,9 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
-All 14 [artwork SVGs](brand/README.md) match the approved logo, favicon and cover
-exports. Web assets are unchanged.
-Resume [Web and touchscreen review](PLAN.md#resume-here).
+Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, paging and recovery.
 The [physical brightness checks](PLAN.md#display-settings) remain open.
 Nighttime RGB acceptance awaits the diffuser.
-The [physical check of details and touch controls](PLAN.md#final-display-ui-01) at 50 cm is pending.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 
 ## Target authorization

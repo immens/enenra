@@ -16,11 +16,59 @@ namespace enenra::presentation {
 namespace {
 
 constexpr std::int32_t kCardWidth = 304;
-constexpr std::int32_t kMetricRowHeight = 57;
-constexpr std::int32_t kCardHeaderHeight = 20;
+constexpr std::int32_t kMetricRowHeight = 66;
+constexpr std::int32_t kCardHeaderHeight = 25;
 constexpr std::array<const lv_image_dsc_t*, static_cast<std::size_t>(MetricGroup::count)>
     kCardIcons{&ui::icons::kMetricVoc24, &ui::icons::kMetricParticulate24,
                &ui::icons::kGroupComfort24, nullptr};
+
+[[nodiscard]] const lv_image_dsc_t* weather_icon(
+    const weather::WeatherCondition condition) noexcept {
+  using Condition = weather::WeatherCondition;
+  switch (condition) {
+    case Condition::unknown:
+      return nullptr;
+    case Condition::clear:
+      return &ui::icons::kWeatherClear28;
+    case Condition::partly_cloudy:
+      return &ui::icons::kWeatherPartlyCloudy28;
+    case Condition::cloudy:
+      return &ui::icons::kWeatherCloudy28;
+    case Condition::overcast:
+      return &ui::icons::kWeatherOvercast28;
+    case Condition::fog:
+      return &ui::icons::kWeatherFog28;
+    case Condition::drizzle:
+      return &ui::icons::kWeatherDrizzle28;
+    case Condition::rain:
+      return &ui::icons::kWeatherRain28;
+    case Condition::showers:
+      return &ui::icons::kWeatherShowers28;
+    case Condition::snow:
+      return &ui::icons::kWeatherSnow28;
+    case Condition::snow_showers:
+      return &ui::icons::kWeatherSnowShowers28;
+    case Condition::sleet:
+      return &ui::icons::kWeatherSleet28;
+    case Condition::freezing_rain:
+      return &ui::icons::kWeatherFreezingRain28;
+    case Condition::hail:
+      return &ui::icons::kWeatherHail28;
+    case Condition::thunderstorm:
+      return &ui::icons::kWeatherThunderstorm28;
+    case Condition::haze:
+      return &ui::icons::kWeatherHaze28;
+    case Condition::dust:
+      return &ui::icons::kWeatherDust28;
+    case Condition::sandstorm:
+      return &ui::icons::kWeatherSandstorm28;
+    case Condition::smoke:
+      return &ui::icons::kWeatherSmoke28;
+    case Condition::smog:
+      return &ui::icons::kWeatherSmog28;
+  }
+  return nullptr;
+}
 
 [[nodiscard]] const lv_image_dsc_t* quality_icon(const DisplayQualityMark mark) noexcept {
   switch (mark) {
@@ -50,11 +98,12 @@ constexpr std::array<const lv_image_dsc_t*, static_cast<std::size_t>(MetricGroup
 [[nodiscard]] constexpr lv_color_t tone_color(const DisplayTone tone) noexcept {
   switch (tone) {
     case DisplayTone::good:
-      return color(ui::tokens::kAccent);
+      return color(ui::tokens::kConditionGood);
     case DisplayTone::fair:
     case DisplayTone::warning:
       return color(ui::tokens::kWarning);
     case DisplayTone::poor:
+      return color(ui::tokens::kConditionPoor);
     case DisplayTone::very_poor:
     case DisplayTone::failure:
       return color(ui::tokens::kFailure);
@@ -141,41 +190,46 @@ bool DisplayUi::create(lv_display_t* const display, const DisplayMainView& initi
 
 bool DisplayUi::create_main() noexcept {
   overall_ = lv_label_create(screen_);
-  condition_caption_ = lv_label_create(screen_);
   factor_ = lv_label_create(screen_);
-  action_ = lv_label_create(screen_);
-  hardware_ = lv_label_create(screen_);
-  if (overall_ == nullptr || condition_caption_ == nullptr || factor_ == nullptr ||
-      action_ == nullptr || hardware_ == nullptr) {
+  storage_reason_ = lv_label_create(screen_);
+  clock_ = lv_label_create(screen_);
+  temperature_ = lv_label_create(screen_);
+  network_icon_ = lv_image_create(screen_);
+  fault_icon_ = lv_image_create(screen_);
+  weather_icon_ = lv_image_create(screen_);
+  if (overall_ == nullptr || factor_ == nullptr || storage_reason_ == nullptr ||
+      clock_ == nullptr || temperature_ == nullptr || network_icon_ == nullptr ||
+      fault_icon_ == nullptr || weather_icon_ == nullptr) {
     lv_obj_delete(screen_);
     screen_ = nullptr;
     return false;
   }
   configure_label(overall_, color(ui::tokens::kText), &enenra_status_heading_font);
-  lv_obj_set_pos(overall_, 9, 0);
+  lv_obj_set_pos(overall_, 10, 24);
   lv_obj_set_width(overall_, 302);
   lv_label_set_long_mode(overall_, LV_LABEL_LONG_CLIP);
-  configure_label(condition_caption_, color(ui::tokens::kMuted), &lv_font_montserrat_18);
-  lv_label_set_text_static(condition_caption_, "Room condition");
-  lv_obj_align(condition_caption_, LV_ALIGN_TOP_RIGHT, -10, 14);
 
   configure_label(factor_, color(ui::tokens::kText), &enenra_status_text_font);
   lv_obj_set_style_text_letter_space(factor_, -1, LV_PART_MAIN);
-  lv_obj_set_pos(factor_, 9, 46);
+  lv_obj_set_pos(factor_, 11, 76);
   lv_obj_set_width(factor_, 302);
   lv_label_set_long_mode(factor_, LV_LABEL_LONG_CLIP);
 
-  configure_label(action_, color(ui::tokens::kTextSecondary), &enenra_status_text_font);
-  lv_obj_set_style_text_letter_space(action_, -1, LV_PART_MAIN);
-  lv_obj_set_style_text_line_space(action_, -8, LV_PART_MAIN);
-  lv_obj_set_pos(action_, 9, 82);
-  lv_obj_set_size(action_, 302, 62);
-  lv_label_set_long_mode(action_, LV_LABEL_LONG_WRAP);
+  configure_label(clock_, color(ui::tokens::kTextSecondary), &lv_font_montserrat_24);
+  lv_obj_set_pos(clock_, 12, 0);
+  configure_label(temperature_, color(ui::tokens::kTextSecondary), &lv_font_montserrat_24);
+  lv_obj_set_style_image_recolor_opa(network_icon_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_image_set_src(fault_icon_, &ui::icons::kDeviceWarning24);
+  lv_obj_set_style_image_recolor(fault_icon_, color(ui::tokens::kFailure), LV_PART_MAIN);
+  lv_obj_set_style_image_recolor_opa(fault_icon_, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_align(fault_icon_, LV_ALIGN_TOP_RIGHT, -44, 3);
+  lv_obj_set_style_image_recolor(weather_icon_, color(ui::tokens::kTextSecondary), LV_PART_MAIN);
+  lv_obj_set_style_image_recolor_opa(weather_icon_, LV_OPA_COVER, LV_PART_MAIN);
 
-  configure_label(hardware_, color(ui::tokens::kFailure), &lv_font_montserrat_14);
-  lv_obj_set_pos(hardware_, 9, 446);
-  lv_obj_set_width(hardware_, 302);
-  lv_label_set_long_mode(hardware_, LV_LABEL_LONG_CLIP);
+  configure_label(storage_reason_, color(ui::tokens::kTextSecondary), &lv_font_montserrat_14);
+  lv_obj_set_pos(storage_reason_, 10, 116);
+  lv_obj_set_width(storage_reason_, 300);
+  lv_label_set_long_mode(storage_reason_, LV_LABEL_LONG_WRAP);
 
   content_ = lv_obj_create(screen_);
   if (content_ == nullptr) {
@@ -184,11 +238,11 @@ bool DisplayUi::create_main() noexcept {
     return false;
   }
   make_plain(content_);
-  lv_obj_set_pos(content_, 0, 146);
-  lv_obj_set_size(content_, 320, 319);
+  lv_obj_set_pos(content_, 0, 116);
+  lv_obj_set_size(content_, 320, 353);
   lv_obj_set_style_bg_opa(content_, LV_OPA_TRANSP, LV_PART_MAIN);
   lv_obj_set_style_pad_hor(content_, 8, LV_PART_MAIN);
-  lv_obj_set_style_pad_row(content_, 5, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(content_, 7, LV_PART_MAIN);
   lv_obj_set_flex_flow(content_, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_scrollable(content_, false);
 
@@ -207,7 +261,7 @@ bool DisplayUi::create_main() noexcept {
   lv_obj_set_style_bg_opa(recovery_, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_radius(recovery_, 10, LV_PART_MAIN);
   lv_obj_set_size(recovery_, 300, 62);
-  lv_obj_set_pos(recovery_, 10, 116);
+  lv_obj_set_pos(recovery_, 10, 164);
   auto* recovery_label = lv_label_create(recovery_);
   configure_label(recovery_label, color(ui::tokens::kText), &lv_font_montserrat_18);
   lv_label_set_text_static(recovery_label, "Storage recovery");
@@ -230,12 +284,18 @@ lv_obj_t* DisplayUi::create_root() noexcept {
   return root;
 }
 
-void DisplayUi::create_position_cue() noexcept {
+void DisplayUi::create_position_cue(std::array<lv_obj_t*, 4>* dots) noexcept {
   constexpr std::array<std::int32_t, 4> offsets{-16, -5, 6, 17};
   for (std::size_t index = 0; index < offsets.size(); ++index) {
     const bool active = index == static_cast<std::size_t>(page_);
     const std::int32_t diameter = active ? 7 : 4;
     auto* dot = lv_obj_create(screen_);
+    if (dot == nullptr) {
+      break;
+    }
+    if (dots != nullptr) {
+      (*dots)[index] = dot;
+    }
     make_plain(dot);
     lv_obj_set_clickable(dot, false);
     lv_obj_set_scrollable(dot, false);
@@ -268,10 +328,12 @@ void DisplayUi::populate_page(const DisplayPage page) noexcept {
       return;
     }
     update(view_);
+    create_position_cue();
   } else {
-    diagnostics_.create(screen_, page, diagnostics_view_, bootstrap_);
+    std::array<lv_obj_t*, 4> dots{};
+    create_position_cue(&dots);
+    diagnostics_.create(screen_, page, diagnostics_view_, bootstrap_, dots);
   }
-  create_position_cue();
 }
 
 void DisplayUi::on_gesture(lv_event_t* event) noexcept {
@@ -415,7 +477,7 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
     }
     configure_label(lines[line].label, color(ui::tokens::kTextSecondary), &lv_font_montserrat_18);
     configure_label(lines[line].value, color(ui::tokens::kText), &enenra_status_value_font);
-    configure_label(lines[line].unit, color(ui::tokens::kMuted), &lv_font_montserrat_14);
+    configure_label(lines[line].unit, color(ui::tokens::kMuted), &lv_font_montserrat_18);
     configure_label(lines[line].state, color(ui::tokens::kMuted), &lv_font_montserrat_14);
     lv_label_set_long_mode(lines[line].label, LV_LABEL_LONG_CLIP);
     lv_label_set_long_mode(lines[line].value, LV_LABEL_LONG_CLIP);
@@ -463,31 +525,55 @@ void DisplayUi::update(const DisplayMainView& view) noexcept {
     }
   }
   update_condition(view);
-  update_label(hardware_, view_.hardware, view.hardware);
-  set_hidden(hardware_, !view.has_hardware_alert);
+  update_status_bar(view.bar);
   for (std::size_t index = 0U; index < cards_.size(); ++index) {
     update_card(index, view);
   }
   view_ = view;
 }
 
+void DisplayUi::update_status_bar(const DisplayStatusBar& bar) noexcept {
+  if (view_.bar == bar && lv_label_get_text(clock_) == view_.bar.clock.data()) {
+    return;
+  }
+  update_label(clock_, view_.bar.clock, bar.clock);
+  update_label(temperature_, view_.bar.temperature, bar.temperature);
+  const auto* icon = weather_icon(bar.condition);
+  set_hidden(weather_icon_, icon == nullptr);
+  lv_obj_align(temperature_, LV_ALIGN_TOP_MID, icon == nullptr ? 0 : 16, 0);
+  if (icon != nullptr) {
+    const auto width = text_width(bar.temperature.data(), &lv_font_montserrat_24);
+    lv_image_set_src(weather_icon_, icon);
+    lv_obj_align(weather_icon_, LV_ALIGN_TOP_MID, -(width + 4) / 2, 1);
+  }
+
+  set_hidden(fault_icon_, !bar.device_fault);
+  set_hidden(network_icon_, bar.network == DisplayNetwork::none);
+  const auto* network = &ui::icons::kNetworkConnected24;
+  auto tint = color(ui::tokens::kMuted);
+  switch (bar.network) {
+    case DisplayNetwork::none:
+    case DisplayNetwork::connected:
+      break;
+    case DisplayNetwork::offline:
+      network = &ui::icons::kNetworkOffline24;
+      tint = color(ui::tokens::kWarning);
+      break;
+    case DisplayNetwork::setup:
+      network = &ui::icons::kNetworkSetup24;
+      tint = color(ui::tokens::kSecondary);
+      break;
+  }
+  lv_image_set_src(network_icon_, network);
+  lv_obj_set_style_image_recolor(network_icon_, tint, LV_PART_MAIN);
+  lv_obj_align(network_icon_, LV_ALIGN_TOP_RIGHT, -12, 3);
+}
+
 void DisplayUi::update_condition(const DisplayMainView& view) noexcept {
   const bool storage_blocked = !view.has_model && diagnostics_view_ != nullptr &&
                                diagnostics_view_->storage_blocker[0] != '\0';
   set_hidden(recovery_, !storage_blocked);
-  const bool wide_heading = text_width(view.overall.data(), &enenra_status_heading_font) > 149;
-  set_hidden(condition_caption_, storage_blocked || !view.has_model || wide_heading);
-  const auto* action_font = &enenra_status_text_font;
-  if (storage_blocked) {
-    action_font = &lv_font_montserrat_14;
-  } else if (text_width(view.action.data(), action_font, -1) > 302) {
-    action_font = &lv_font_montserrat_24;
-  }
-  update_font(action_, action_font);
-  const auto line_space = storage_blocked ? 0 : -8;
-  if (lv_obj_get_style_text_line_space(action_, LV_PART_MAIN) != line_space) {
-    lv_obj_set_style_text_line_space(action_, line_space, LV_PART_MAIN);
-  }
+  set_hidden(storage_reason_, !storage_blocked);
   if (storage_blocked) {
     static constexpr char kStorageUnavailable[] = "Storage unavailable";
     static constexpr char kMeasurementsUnavailable[] = "No readings";
@@ -499,11 +585,12 @@ void DisplayUi::update_condition(const DisplayMainView& view) noexcept {
       lv_label_set_text_static(factor_, kMeasurementsUnavailable);
     }
     update_text_color(overall_, color(ui::tokens::kWarning));
-    if (std::string_view{lv_label_get_text(action_)} != diagnostics_view_->storage_blocker.data()) {
-      lv_label_set_text(action_, diagnostics_view_->storage_blocker.data());
+    if (std::string_view{lv_label_get_text(storage_reason_)} !=
+        diagnostics_view_->storage_blocker.data()) {
+      lv_label_set_text(storage_reason_, diagnostics_view_->storage_blocker.data());
     }
   } else {
-    update_font(overall_, wide_heading ? &enenra_status_text_font : &enenra_status_heading_font);
+    update_font(overall_, &enenra_status_heading_font);
     const auto factor_spacing =
         text_width(view.factor.data(), &enenra_status_text_font, -1) > 302 ? -2 : -1;
     if (lv_obj_get_style_text_letter_space(factor_, LV_PART_MAIN) != factor_spacing) {
@@ -515,7 +602,6 @@ void DisplayUi::update_condition(const DisplayMainView& view) noexcept {
                     : &enenra_status_text_font);
     update_label(overall_, view_.overall, view.overall);
     update_label(factor_, view_.factor, view.factor);
-    update_label(action_, view_.action, view.action);
     update_text_color(overall_, tone_color(view.overall_tone));
   }
 }
@@ -542,8 +628,9 @@ void DisplayUi::update_card(const std::size_t index, const DisplayMainView& view
   lv_obj_set_height(objects.panel, height);
   const auto metrics = view.metrics_for(card.group);
   const bool show_condition = card.tone != DisplayTone::good && card.condition[0] != '\0' &&
-                              std::none_of(metrics.begin(), metrics.end(),
-                                           [](const auto& metric) { return metric.attention; });
+                              std::none_of(metrics.begin(), metrics.end(), [](const auto& metric) {
+                                return metric.emphasis != DisplayTone::neutral;
+                              });
   update_text_color(objects.condition, tone_color(card.tone));
   set_hidden(objects.condition, !show_condition);
   const auto trends = view.trends_for(card.group);
@@ -597,22 +684,22 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   }
   const auto quality_color = tone_color(metric.tone);
   update_text_color(objects.state, quality_color);
-  update_text_color(objects.value,
-                    color(metric.attention ? ui::tokens::kWarning : ui::tokens::kText));
-  update_text_color(objects.label,
-                    color(metric.attention ? ui::tokens::kWarning : ui::tokens::kTextSecondary));
+  const bool emphasized = metric.emphasis != DisplayTone::neutral;
+  const auto emphasis = tone_color(metric.emphasis);
+  update_text_color(objects.value, emphasized ? emphasis : color(ui::tokens::kText));
+  update_text_color(objects.label, emphasized ? emphasis : color(ui::tokens::kTextSecondary));
 
-  const auto column_width = layout.visible_count == 1U ? 284 : 140;
+  const auto column_width = layout.visible_count == 1U ? 284 : 134;
   const auto column_x = layout.visible_count == 1U
                             ? 10
-                            : 10 + (static_cast<std::int32_t>(layout.visible_index % 2U) * 149);
+                            : 6 + (static_cast<std::int32_t>(layout.visible_index % 2U) * 158);
   const auto row_y =
       kCardHeaderHeight + (static_cast<std::int32_t>(layout.visible_index / 2U) * kMetricRowHeight);
   if (objects.chart != nullptr) {
-    lv_obj_set_pos(objects.chart, column_x, row_y + 51);
+    lv_obj_set_pos(objects.chart, column_x, row_y + 59);
     lv_obj_set_size(objects.chart, column_width, 6);
   }
-  const auto unit_width = text_width(metric.unit.data(), &lv_font_montserrat_14);
+  const auto unit_width = text_width(metric.unit.data(), &lv_font_montserrat_18);
   const auto label_width = column_width - unit_width - 8;
   const auto* label_font = &lv_font_montserrat_18;
   if (text_width(metric.label.data(), label_font, -1) > label_width) {
@@ -637,7 +724,7 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   constexpr std::int32_t kQualityWidth = 16;
   constexpr std::int32_t kQualityGap = 9;
   const auto value_width = column_width - kQualityWidth - kQualityGap;
-  lv_obj_set_pos(objects.quality, column_x + column_width - kQualityWidth, row_y + 23);
+  lv_obj_set_pos(objects.quality, column_x + column_width - kQualityWidth, row_y + 29);
   const auto* value_font = &enenra_status_value_font;
   if (text_width(metric.value.data(), value_font) > value_width) {
     value_font = &enenra_status_text_font;
@@ -646,11 +733,11 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
     value_font = &lv_font_montserrat_24;
   }
   update_font(objects.value, value_font);
-  lv_obj_set_pos(objects.value, column_x, row_y + 14);
-  lv_obj_set_size(objects.value, value_width, kMetricRowHeight - 14);
-  lv_obj_set_pos(objects.unit, column_x + column_width - unit_width, row_y + 2);
+  lv_obj_set_pos(objects.value, column_x, row_y + 18);
+  lv_obj_set_size(objects.value, value_width, kMetricRowHeight - 18);
+  lv_obj_set_pos(objects.unit, column_x + column_width - unit_width, row_y);
   lv_obj_set_width(objects.unit, unit_width);
-  lv_obj_set_pos(objects.state, column_x, row_y + 30);
+  lv_obj_set_pos(objects.state, column_x, row_y + 37);
   lv_obj_set_width(objects.state, value_width);
 }
 

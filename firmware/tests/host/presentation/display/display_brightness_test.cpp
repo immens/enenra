@@ -21,20 +21,20 @@ constexpr std::array<std::uint16_t, 4> kLcd{100, 300, 600, 1000};
 TEST_CASE("Fixed and scheduled LCD levels ignore light and use local half-open intervals") {
   BrightnessPolicy policy;
   BrightnessSettings settings;
-  CHECK(policy.target(settings, {}, 0U, 0U).map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, 0U).position.map(kLcd) == 1000U);
   settings.fixed = BrightnessLevel::low;
-  CHECK(policy.target(settings, {}, 0U, 0U).map(kLcd) == 300U);
+  CHECK(policy.target(settings, {}, 0U, 0U).position.map(kLcd) == 300U);
   settings.mode = BrightnessMode::scheduled;
-  CHECK(policy.target(settings, {}, 0U, std::nullopt).map(kLcd) == 1000U);
-  CHECK(policy.target(settings, {}, 0U, 1379U).map(kLcd) == 1000U);
-  CHECK(policy.target(settings, {}, 0U, 1380U).map(kLcd) == 100U);
-  CHECK(policy.target(settings, {}, 0U, 0U).map(kLcd) == 100U);
-  CHECK(policy.target(settings, {}, 0U, 419U).map(kLcd) == 100U);
-  CHECK(policy.target(settings, {}, 0U, 420U).map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, std::nullopt).position.map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, 1379U).position.map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, 1380U).position.map(kLcd) == 100U);
+  CHECK(policy.target(settings, {}, 0U, 0U).position.map(kLcd) == 100U);
+  CHECK(policy.target(settings, {}, 0U, 419U).position.map(kLcd) == 100U);
+  CHECK(policy.target(settings, {}, 0U, 420U).position.map(kLcd) == 1000U);
   settings.night_start = 60U;
-  CHECK(policy.target(settings, {}, 0U, 59U).map(kLcd) == 1000U);
-  CHECK(policy.target(settings, {}, 0U, 60U).map(kLcd) == 100U);
-  CHECK(policy.target(settings, {}, 0U, 420U).map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, 59U).position.map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, 60U).position.map(kLcd) == 100U);
+  CHECK(policy.target(settings, {}, 0U, 420U).position.map(kLcd) == 1000U);
 }
 
 TEST_CASE("Auto LCD spans intermediate targets within shared limits, even at midnight") {
@@ -43,60 +43,103 @@ TEST_CASE("Auto LCD spans intermediate targets within shared limits, even at mid
                               .fixed = BrightnessLevel::night,
                               .day = BrightnessLevel::medium,
                               .night = BrightnessLevel::low};
-  AmbientLightSnapshot light{.state = AmbientLightState::operational, .has_sample = true};
-  CHECK(policy.target(settings, light, 0U, std::nullopt).map(kLcd) == 300U);
-  light.illuminance_lux = 10.0F;
-  const auto indoor = policy.target(settings, light, 0U, 0U).map(kLcd);
+  AmbientLightSnapshot light{
+      .state = AmbientLightState::operational, .has_sample = true, .illuminance_lux = 10.0F};
+  const auto indoor = policy.target(settings, light, 0U, 0U).position.map(kLcd);
   CHECK(indoor > 300U);
   CHECK(indoor < 600U);
-  light.illuminance_lux = 10.1F;
-  CHECK(policy.target(settings, light, 0U, 720U).map(kLcd) == indoor);
-  light.illuminance_lux = 100.0F;
-  CHECK(policy.target(settings, light, 0U, 0U).map(kLcd) > indoor);
+  light.illuminance_lux = 11.0F;
+  for (auto t : {1000U, 2000U, 3000U, 4000U}) {
+    light.sampled_ms = t;
+    CHECK(policy.target(settings, light, t, 720U).position.map(kLcd) == indoor);
+  }
   light.saturated = true;
-  CHECK(policy.target(settings, light, 0U, 0U).map(kLcd) == 600U);
+  light.sampled_ms = 5000U;
+  CHECK(policy.target(settings, light, 5000U, 0U).position.map(kLcd) == indoor);
+  CHECK(policy.target(settings, light, 7000U, 0U).position.map(kLcd) == indoor);
+  light.sampled_ms = 7000U;
+  CHECK(policy.target(settings, light, 7000U, 0U).position.map(kLcd) == 600U);
+}
+
+TEST_CASE("Indoor light ignores a passing shadow, then dims slowly and brightens sooner") {
+  BrightnessPolicy policy;
+  const BrightnessSettings settings{.mode = BrightnessMode::automatic};
+  const auto sample = [&](unsigned t, float lux) {
+    return policy.target(settings,
+                         {.state = AmbientLightState::operational,
+                          .has_sample = true,
+                          .illuminance_lux = lux,
+                          .sampled_ms = t},
+                         t, std::nullopt);
+  };
+  const auto indoor = sample(0U, 50.0F).position;
+  CHECK(indoor.map(kLcd) == 689U);
+  CHECK(sample(1000U, 0.0F).position == indoor);
+  CHECK(sample(3000U, 1.0F).position == indoor);
+  CHECK(sample(4000U, 50.0F).position == indoor);
+  CHECK(sample(5000U, 0.0F).position == indoor);
+  CHECK(sample(7000U, 0.0F).position == indoor);
+  CHECK(sample(9999U, 0.0F).position == indoor);
+  const auto dark = sample(10000U, 0.0F);
+  CHECK(dark.position == BrightnessLevel::night);
+  CHECK(dark.fade_ms == 4000U);
+  CHECK(sample(11000U, 200.0F).position == BrightnessLevel::night);
+  CHECK(sample(12999U, 200.0F).position == BrightnessLevel::night);
+  const auto bright = sample(13000U, 200.0F);
+  CHECK(bright.position == BrightnessLevel::high);
+  CHECK(bright.fade_ms == 2000U);
 }
 
 TEST_CASE("Missing light is distinct from darkness and retains the last auto target") {
   BrightnessPolicy policy;
   BrightnessSettings settings{.mode = BrightnessMode::automatic};
-  CHECK(policy.target(settings, {}, 0U, std::nullopt).map(kLcd) == 450U);
+  CHECK(policy.target(settings, {}, 0U, std::nullopt).position.map(kLcd) == 450U);
   AmbientLightSnapshot light{
       .state = AmbientLightState::operational, .has_sample = true, .illuminance_lux = 1500.0F};
-  CHECK(policy.target(settings, light, 0U, std::nullopt).map(kLcd) == 1000U);
+  CHECK(policy.target(settings, light, 0U, std::nullopt).position.map(kLcd) == 1000U);
   light.illuminance_lux = 0.0F;
-  CHECK(policy.target(settings, light, 3001U, std::nullopt).map(kLcd) == 1000U);
-  light.sampled_ms = 3001U;
+  const auto read = [&](unsigned t) {
+    light.sampled_ms = t;
+    return policy.target(settings, light, t, std::nullopt).position.map(kLcd);
+  };
+  CHECK(read(1000U) == 1000U);
+  CHECK(policy.target(settings, light, 4001U, std::nullopt).position.map(kLcd) == 1000U);
+  CHECK(read(6000U) == 1000U);
   light.state = AmbientLightState::unavailable;
-  CHECK(policy.target(settings, light, 3001U, std::nullopt).map(kLcd) == 1000U);
+  CHECK(read(7000U) == 1000U);
   light.state = AmbientLightState::operational;
-  CHECK(policy.target(settings, light, 3001U, std::nullopt).map(kLcd) == 100U);
+  CHECK(read(8000U) == 1000U);
+  CHECK(read(11000U) == 1000U);
+  CHECK(read(13000U) == 100U);
   light.illuminance_lux = std::numeric_limits<float>::quiet_NaN();
-  CHECK(policy.target(settings, light, 3001U, std::nullopt).map(kLcd) == 100U);
+  CHECK(read(14000U) == 100U);
   settings.night = BrightnessLevel::low;
-  CHECK(policy.target(settings, {}, 3002U, std::nullopt).map(kLcd) == 300U);
+  CHECK(policy.target(settings, {}, 15000U, std::nullopt).position.map(kLcd) == 300U);
 }
 
 TEST_CASE("One continuous position is independent of each output's calibration") {
   BrightnessPolicy policy;
   BrightnessSettings settings{.mode = BrightnessMode::automatic};
-  auto target = policy.target(settings, {}, 0U, std::nullopt);
+  auto target = policy.target(settings, {}, 0U, std::nullopt).position;
   CHECK(target == BrightnessPosition(1500U));
   CHECK(target.map(kLcd) == 450U);
   AmbientLightSnapshot light{.state = AmbientLightState::operational, .has_sample = true};
-  CHECK(policy.target(settings, light, 0U, 720U) == BrightnessLevel::night);
+  CHECK(policy.target(settings, light, 0U, 720U).position == BrightnessLevel::night);
   light.illuminance_lux = 100.0F;
-  target = policy.target(settings, light, 0U, 0U);
-  CHECK(target == BrightnessPosition(2004U));
-  CHECK(policy.target(settings, {}, 5000U, 0U) == target);
+  light.sampled_ms = 1000U;
+  CHECK(policy.target(settings, light, 1000U, 0U).position == BrightnessLevel::night);
+  light.sampled_ms = 3000U;
+  target = policy.target(settings, light, 3000U, 0U).position;
+  CHECK(target == BrightnessPosition(2610U));
+  CHECK(policy.target(settings, {}, 5000U, 0U).position == target);
   settings.mode = BrightnessMode::scheduled;
-  CHECK(policy.target(settings, {}, 5000U, 0U) == BrightnessLevel::night);
-  CHECK(policy.target(settings, {}, 5000U, std::nullopt) == BrightnessLevel::high);
+  CHECK(policy.target(settings, {}, 5000U, 0U).position == BrightnessLevel::night);
+  CHECK(policy.target(settings, {}, 5000U, std::nullopt).position == BrightnessLevel::high);
   settings.mode = BrightnessMode::fixed;
   for (const auto level : {BrightnessLevel::night, BrightnessLevel::low, BrightnessLevel::medium,
                            BrightnessLevel::high}) {
     settings.fixed = level;
-    CHECK(policy.target(settings, {}, 5000U, 0U) == level);
+    CHECK(policy.target(settings, {}, 5000U, 0U).position == level);
     CHECK(BrightnessPosition(level).map(kLcd) == kLcd[static_cast<unsigned>(level)]);
   }
 }

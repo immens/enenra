@@ -6,22 +6,15 @@ import { Icon } from './Icon';
 import { SummarySparkline } from './HistoryChart';
 import { conditionLevelLabel, driverStateLabel, metricLabel, metricStatusLabel,
   qualityIconName, unitLabel, metricGroupLabels } from './presentation';
-import { summaryFirstPointIds, summaryTrendBuckets, summaryTrendHasSamples,
+import { summaryFirstPointIds, summaryTrendBuckets, summaryTrendHasSamples, summaryTrendHasLine,
   summaryTrendMetrics, summaryTrendRefreshMs } from './summaryTrends';
 import { hasCurrentReading } from './historyMetricChoices';
-import type { ConditionLevel, HistoryResponse, MetricGroup, StationMetric, StationResponse } from './types';
+import type { HistoryResponse, MetricGroup, StationMetric, StationResponse } from './types';
 
 const groupIcons: Partial<Record<MetricGroup, IconName>> = {
   gases: 'metric.voc',
   particles: 'metric.particulate',
   microclimate: 'metric.temperature',
-};
-
-const conditionClasses: Record<ConditionLevel, string> = {
-  good: 'd-badge d-badge-soft d-badge-success',
-  fair: 'd-badge d-badge-soft d-badge-warning',
-  poor: 'd-badge d-badge-soft d-badge-warning',
-  very_poor: 'd-badge d-badge-soft d-badge-error',
 };
 
 function ReadingQualityHint({ icon, label, text }: {
@@ -71,29 +64,38 @@ function readingValue(metric?: StationMetric): string {
   return metric.value.toFixed(metric.id === 'temperature' || metric.id === 'relative_humidity' || metric.value < 100 ? 1 : 0);
 }
 
-export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiagnostics }: {
-  station: StationResponse; catalog?: HistoryResponse; lastReceived: boolean;
-  onOpenSensorDiagnostics: () => void;
-}) {
+// App owns the bounded cache across navigation. Only visible Status does I/O.
+export function useSummaryTrends(station: StationResponse | undefined, catalog: HistoryResponse | undefined,
+  active: boolean) {
   const [trends, setTrends] = useState<Record<string, HistoryResponse>>({});
   const [failed, setFailed] = useState<string[]>([]);
   const cache = useRef(new Map<string, { etag?: string; refreshAt: number }>());
-  const choices = station.summary ?? [];
-  const trendKey = summaryTrendMetrics(choices, catalog).join(',');
+  const poll = useRef<ReturnType<typeof startVisiblePoll> | undefined>(undefined);
+  const trendKey = summaryTrendMetrics(station?.summary ?? null, catalog).join(',');
   const trendIds = useMemo(() => trendKey ? trendKey.split(',') : [], [trendKey]);
-  const readyKey = trendIds.filter((id) => station.metrics.some((metric) =>
+  const readyKey = trendIds.filter((id) => station?.metrics.some((metric) =>
     metric.id === id && hasCurrentReading(metric))).join(',');
 
   useEffect(() => {
-    const firstPoints = new Set(summaryFirstPointIds(trends, readyKey ? readyKey.split(',') : []));
     for (const id of cache.current.keys()) if (!trendIds.includes(id)) cache.current.delete(id);
     setTrends((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => trendIds.includes(id))));
     setFailed((previous) => previous.filter((id) => trendIds.includes(id)));
-    return startVisiblePoll(async (signal) => {
+  }, [trendIds]);
+
+  useEffect(() => {
+    for (const id of summaryFirstPointIds(trends, readyKey ? readyKey.split(',') : [])) {
+      const entry = cache.current.get(id);
+      if (entry) entry.refreshAt = 0;
+    }
+  }, [readyKey]);
+
+  useEffect(() => {
+    if (!active || !trendIds.length) return;
+    poll.current = startVisiblePoll(async (signal) => {
       for (const id of trendIds) {
         if (signal.aborted) return;
         const previous = cache.current.get(id);
-        if (previous && previous.refreshAt > performance.now() && !firstPoints.has(id)) continue;
+        if (previous && previous.refreshAt > performance.now()) continue;
         try {
           const update = await fetchHistory(id, summaryTrendBuckets, previous?.etag, signal);
           if (signal.aborted) return;
@@ -105,18 +107,33 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
           cache.current.set(id, { etag: previous?.etag, refreshAt: performance.now() + summaryTrendRefreshMs });
           setFailed((previous) => [...new Set([...previous, id])]);
         }
-        firstPoints.delete(id);
       }
-      if (trendIds.length > 0) {
-        const next = Math.min(...trendIds.map((id) => cache.current.get(id)!.refreshAt));
-        return Math.max(1, next - performance.now());
-      }
+      const next = Math.min(...trendIds.map((id) => cache.current.get(id)!.refreshAt));
+      return Math.max(1, next - performance.now());
     }, {
       abortWhenHidden: true,
       onVisible: () => { for (const entry of cache.current.values()) entry.refreshAt = 0; },
-    }).stop;
-  }, [trendIds, readyKey]);
+    });
+    return poll.current.stop;
+  }, [active, trendIds, readyKey]);
 
+  const retry = (id: string) => {
+    const entry = cache.current.get(id);
+    if (!entry || !failed.includes(id)) return;
+    entry.refreshAt = 0;
+    setFailed((previous) => previous.filter((value) => value !== id));
+    poll.current?.refresh();
+  };
+  return { trendIds, trends, failed, retry };
+}
+
+export function StatusSummary({ station, catalog, summary, lastReceived, onOpenSensorDiagnostics }: {
+  station: StationResponse; catalog?: HistoryResponse; lastReceived: boolean;
+  summary: ReturnType<typeof useSummaryTrends>;
+  onOpenSensorDiagnostics: () => void;
+}) {
+  const { trends, failed, trendIds, retry } = summary;
+  const choices = station.summary ?? [];
   const faults = station.faults;
   const dominantFactor = !lastReceived && station.attention?.overall.available ? station.attention.factor : 'none';
   const visibleGroups = (Object.keys(metricGroupLabels) as MetricGroup[]).flatMap((group) => {
@@ -156,7 +173,7 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
                 const assessment = metric?.assessment;
                 const assessed = assessment?.available && metric && (metric.quality === 'valid' || metric.quality === 'degraded');
                 const emphasis = assessed && dominantFactor !== 'none' && assessment.factor === dominantFactor
-                  ? 'text-warning' : '';
+                  ? assessment.level : null;
                 const quality = metric?.quality ?? 'unavailable';
                 const reason = metric?.reason ?? 'input_unavailable';
                 const assessmentWarming = assessment?.reason === 'warming_window' && reason !== 'warming_window';
@@ -176,18 +193,18 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
                   @max-[27rem]:py-3 @max-[27rem]:first:border-t-0 @max-[27rem]:first:pt-0 @max-[27rem]:last:pb-0">
                   <div class="flex min-h-6 flex-wrap items-center gap-1 self-start text-sm max-sm:text-xs max-[360px]:gap-x-0.5
                     @max-[27rem]:col-start-1 @max-[27rem]:min-h-0">
-                    <h4 class={`max-[360px]:text-[0.6875rem] ${emphasis}`}>{label}</h4>
+                    <h4 data-condition={emphasis} class="max-[360px]:text-[0.6875rem]">{label}</h4>
                     {qualityIcon && hint && <ReadingQualityHint icon={qualityIcon} label={label} text={hint} />}
-                    {assessed && assessment.level && <span class={`${conditionClasses[assessment.level]} d-badge-sm
-                      ms-auto max-sm:h-4 max-sm:px-1 max-[360px]:border-0 max-[360px]:px-0.5`}
+                    {assessed && assessment.level && <span data-condition={assessment.level} class="d-badge d-badge-soft d-badge-sm
+                      ms-auto max-sm:h-4 max-sm:px-1 max-[360px]:border-0 max-[360px]:px-0.5"
                       title="Room-condition profile assessment, including its window and transition delay">{conditionLevelLabel(assessment.level)}</span>}
                     {choice.proxy && <span class="d-badge d-badge-soft d-badge-info d-badge-sm max-sm:h-4 max-sm:px-1">Proxy</span>}
                   </div>
                   <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 self-start tabular-nums
                     max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-1
                     @max-[27rem]:col-start-1">
-                    <strong class={`text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2 ${emphasis}
-                      @max-[27rem]:text-3xl`}>{readingValue(metric)}</strong>
+                    <strong data-condition={emphasis} class="text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2
+                      @max-[27rem]:text-3xl">{readingValue(metric)}</strong>
                     <span class="text-sm text-base-content/70 max-sm:text-xs">{unit ? unitLabel(unit) : ''}</span>
                     {metric?.age_ms != null && <span class="ms-auto text-right text-xs text-base-content/70 max-sm:max-w-[9ch]">
                       {`${Math.round(metric.age_ms / 1000)} s ${lastReceived ? 'old at receipt' : 'ago'}`}
@@ -196,11 +213,16 @@ export function StatusSummary({ station, catalog, lastReceived, onOpenSensorDiag
                   {trendIds.includes(choice.metric) && <div class="relative h-[72px]
                     @max-[27rem]:col-start-2 @max-[27rem]:row-[1/span_2] @max-[27rem]:self-center">
                     <SummarySparkline history={trend} metricId={choice.metric} />
-                    {!hasPoints && <p class="pointer-events-none absolute inset-0 grid place-items-center text-center text-xs text-base-content/70">{trendFailed
-                      ? 'Trend temporarily unavailable' : trend ? 'Waiting for history samples' : 'Loading trend…'}</p>}
-                    {trendFailed && hasPoints &&
-                      <p class="pointer-events-none absolute top-0 right-0 bg-base-200 px-1 text-xs text-warning"
-                        aria-label="Trend refresh failed · showing previous data">Previous trend</p>}
+                    {!summaryTrendHasLine(trend) && !trendFailed &&
+                      <p class="pointer-events-none absolute inset-0 grid place-items-center text-center text-xs text-base-content/70">
+                        {hasPoints ? 'Collecting trend' : trend ? 'Waiting for history samples' : 'Loading trend…'}
+                      </p>}
+                    {trendFailed && <button type="button" onClick={() => retry(choice.metric)}
+                      class="absolute inset-0 m-auto h-fit min-h-11 w-fit rounded-md bg-base-200 px-2 text-xs text-warning"
+                      aria-label={`${hasPoints ? 'Previous trend. ' : ''}Retry ${label} trend`}>
+                      {hasPoints && <span class="block">Previous trend</span>}
+                      <span class="underline">Retry trend</span>
+                    </button>}
                   </div>}
                 </section>;
               })}

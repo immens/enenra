@@ -30,9 +30,10 @@ class Waveshare29318Display final {
   [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
                                 int touch_timeout_ms) noexcept;
   /// Station publishes the shared level. Only the GUI drives PWM.
-  void set_brightness(presentation::BrightnessPosition position) noexcept;
+  void set_brightness(presentation::BrightnessTarget target) noexcept;
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
-               const history::TrendHistoryService* history) noexcept;
+               const history::TrendHistoryService* history,
+               const presentation::DisplayStatusBar& bar = {}) noexcept;
   /// Station-task-only request check; the GUI requests low-rate snapshots only while visible.
   [[nodiscard]] bool diagnostics_due(core::MonotonicTimeMs now_ms) const noexcept;
   [[nodiscard]] core::RecurringTaskDiagnosticsSnapshot task_diagnostics() const noexcept;
@@ -82,7 +83,8 @@ class Waveshare29318Display final {
   alignas(alignof(presentation::DisplayMainView))
       std::array<std::uint8_t, sizeof(presentation::DisplayMainView)> update_queue_storage_{};
   presentation::DisplayUi ui_{};
-  std::atomic<std::uint16_t> requested_brightness_{1000U};
+  std::atomic<presentation::BrightnessTarget> requested_brightness_{
+      presentation::BrightnessTarget{.position = presentation::BrightnessLevel::high}};
   std::uint16_t current_brightness_{};
   std::uint16_t target_brightness_{1000U};
   bool pwm_ready_{};

@@ -162,97 +162,117 @@
     "weather.clear": {
       "source": "weather/wi-day-sunny.svg",
       "sha256": "1dd025f7c0e891a628c575ed9b97a20bccdca7ee630041ab3a207523bbff6b00",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.partly_cloudy": {
       "source": "weather/wi-day-cloudy.svg",
       "sha256": "5a7d99fd7f316b3eec46624df414a36c212f1067ee0b02943d68f0ec0ab68910",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.cloudy": {
       "source": "weather/wi-cloud.svg",
       "sha256": "cb5e7af71c58c981ccb6dab212700b104b909ca54f34d84304b5caaeec89515b",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.overcast": {
       "source": "weather/wi-cloudy.svg",
       "sha256": "571cef0545b87794c78cdc1a13da4c1011f88c3c23fb308d27932fb33fdbbeea",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.fog": {
       "source": "weather/wi-fog.svg",
       "sha256": "80f225af4bed4acaca2604dcbc6aac5f078fe286890bd97cebb23278dc138cc5",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.drizzle": {
       "source": "weather/wi-sprinkle.svg",
       "sha256": "82af77373374946ad72ba19bc8ab36a4ff0f71995471281e7797a26f8e36aba9",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.rain": {
       "source": "weather/wi-rain.svg",
       "sha256": "9cfadbeb849500e135cba50dcb812d4084a5ee91d0652c1a5a20929693884c28",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.showers": {
       "source": "weather/wi-showers.svg",
       "sha256": "cf4316913d3a9604a55e9b70c2de9a534922695f2cc8117f1fad18829a89a7e2",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.snow": {
       "source": "weather/wi-snow.svg",
       "sha256": "8401a01fff4cf40a6d78a79f2d4bfc8645fd74b4fc793efa16a4c2369132fe9c",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.snow_showers": {
       "source": "weather/wi-snow.svg",
       "sha256": "8401a01fff4cf40a6d78a79f2d4bfc8645fd74b4fc793efa16a4c2369132fe9c",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.sleet": {
       "source": "weather/wi-sleet.svg",
       "sha256": "beddfdcefd04461a03b26bf0acd552584185bacd84fe5b663591f0e70951bdc8",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.freezing_rain": {
       "source": "weather/wi-rain.svg",
       "sha256": "9cfadbeb849500e135cba50dcb812d4084a5ee91d0652c1a5a20929693884c28",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.hail": {
       "source": "weather/wi-hail.svg",
       "sha256": "ff45a373e4ea53b28c7f25b4422ea510041667042b3b7860e3c679bfed66affb",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.thunderstorm": {
       "source": "weather/wi-thunderstorm.svg",
       "sha256": "5714873e99b82a9938f89f8c06eda575a4255264cb6d15c9c454bf7ed6f41543",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.haze": {
       "source": "weather/wi-day-haze.svg",
       "sha256": "4cb0d341256c40d41e90b82eec43c203bd1646d80a63d87969442ce7326f537a",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.dust": {
       "source": "weather/wi-dust.svg",
       "sha256": "eddf38d1b806c67d0e510ff83291a7128b768bc98a2c3999b4246f32d0f6a8d2",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.sandstorm": {
       "source": "weather/wi-sandstorm.svg",
       "sha256": "4af64df55b53c84ac09e3edaf07ae9b7341813061fb5c6f1f441f369c6111096",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.smoke": {
       "source": "weather/wi-smoke.svg",
       "sha256": "b9b81a4e36c2e01ba217109530c9d40924a8c72d21e5800708968ed0c6132a68",
-      "display_sizes": []
+      "display_sizes": [28]
     },
     "weather.smog": {
       "source": "weather/wi-smog.svg",
       "sha256": "386e2abec931bcf8094f99c6756fbab7fba0a5f0b87b4f0835bf12122db15f98",
-      "display_sizes": []
+      "display_sizes": [28]
+    },
+    "network.connected": {
+      "source": "mdi/wifi.svg",
+      "sha256": "fb30fbd73ba3d5a795e931fb579b70c644c695ee7bcf189b6ce52c4bdd88e801",
+      "display_sizes": [24]
+    },
+    "network.offline": {
+      "source": "mdi/wifi-off.svg",
+      "sha256": "7687cd55f73f1b58b4775b4d6c775fc86dbcdc91fdcdbf9ee558017017e7b79c",
+      "display_sizes": [24]
+    },
+    "network.setup": {
+      "source": "mdi/access-point.svg",
+      "sha256": "4493a03b6b3d227a3995646b87857babc25dc1f7eba2ce5b42add4783b90605e",
+      "display_sizes": [24]
+    },
+    "device.warning": {
+      "source": "mdi/alert-outline.svg",
+      "sha256": "fa0782b3955ba16bd1e1c212e23b0138e085bd845a26c1504cedd71ba1a72e0a",
+      "display_sizes": [24]
     }
   }
 }

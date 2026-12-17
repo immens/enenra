@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "enenra/core/metric.h"
+#include "enenra/weather/weather_condition.h"
 #include "enenra/weather/weather_configuration.h"
 
 namespace enenra::weather {
@@ -69,29 +70,6 @@ enum class ProviderPollStatus : std::uint8_t {
   idle,
   pending,
   complete,
-};
-
-enum class WeatherCondition : std::uint8_t {
-  unknown,
-  clear,
-  partly_cloudy,
-  cloudy,
-  overcast,
-  fog,
-  drizzle,
-  rain,
-  showers,
-  snow,
-  snow_showers,
-  sleet,
-  freezing_rain,
-  hail,
-  thunderstorm,
-  haze,
-  dust,
-  sandstorm,
-  smoke,
-  smog,
 };
 
 enum class WeatherOrigin : std::uint8_t { unknown, observation, model, mixed };

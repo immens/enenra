@@ -12,8 +12,8 @@
 namespace {
 
 using enenra::presentation::DisplayMainView;
-using enenra::presentation::DisplayQualityMark;
 using enenra::presentation::DisplayMetricLine;
+using enenra::presentation::DisplayQualityMark;
 using enenra::presentation::DisplaySummaryCard;
 using enenra::presentation::DisplayText;
 using enenra::presentation::DisplayTone;
@@ -73,7 +73,10 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   view.overall_tone = DisplayTone::fair;
   text(view.overall, "Fair");
   text(view.factor, "High humidity");
-  text(view.action, "Dry the air. Find\nmoisture sources.");
+  text(view.bar.clock, "18:42");
+  view.bar.network = enenra::presentation::DisplayNetwork::connected;
+  text(view.bar.temperature, "-4°C");
+  view.bar.condition = enenra::weather::WeatherCondition::cloudy;
 
   card(view.cards[0], MetricGroup::gases, "Gases", "Good", DisplayTone::good);
   metric(view.metrics_for(static_cast<MetricGroup>(0))[0], "CO2", "642", "ppm", "LIVE");
@@ -96,12 +99,12 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   trend(view.trends_for(static_cast<MetricGroup>(1))[0],
         {180, 190, 210, 250, 390, 610, 420, 300, 260, 230, 210, 200}, DisplayTone::good);
   trend(view.trends_for(static_cast<MetricGroup>(1))[1],
-        {230, 250, 280, 320, 450, 690, 500, 380, 330, 290, 270, 250}, DisplayTone::progress);
+        {230, 250, 280, 320, 450, 690, 500, 380, 330, 290, 270, 250}, DisplayTone::good);
   card(view.cards[2], MetricGroup::microclimate, "Microclimate", "Fair", DisplayTone::fair);
   metric(view.metrics_for(static_cast<MetricGroup>(2))[0], "TEMP", "24.6", "C", "LIVE");
   metric(view.metrics_for(static_cast<MetricGroup>(2))[1], "HUMIDITY", "63.4", "%", "LIVE",
          DisplayTone::fair);
-  view.metrics_for(MetricGroup::microclimate)[1].attention = true;
+  view.metrics_for(MetricGroup::microclimate)[1].emphasis = DisplayTone::fair;
   return view;
 }
 
@@ -111,7 +114,8 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   return lv_obj_get_child_by_type(gases, 0, &lv_chart_class);
 }
 
-[[nodiscard]] bool verify_stable_reading(enenra::presentation::DisplayUi& ui, DisplayMainView view) {
+[[nodiscard]] bool verify_stable_reading(enenra::presentation::DisplayUi& ui,
+                                         DisplayMainView view) {
   const auto* content = lv_obj_get_child_by_type(lv_screen_active(), 0, &lv_obj_class);
   const auto* gases = lv_obj_get_child_by_type(content, 0, &lv_obj_class);
   const auto* quality = lv_obj_get_child_by_type(gases, 1, &lv_image_class);
@@ -204,9 +208,12 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   if (scenario == "warming") {
     text(view.overall, "Warming");
     text(view.factor, "VOC learning");
-    text(view.action, "Provisional values.");
+    text(view.bar.temperature, "-42°C");
+    view.bar.condition = enenra::weather::WeatherCondition::snow;
     view.overall_tone = DisplayTone::progress;
     text(view.cards[0].condition, "WARMING");
+    view.metrics_for(MetricGroup::microclimate)[1].emphasis = DisplayTone::neutral;
+    view.trends_for(MetricGroup::gases)[1].tone = DisplayTone::neutral;
     view.cards[0].tone = DisplayTone::progress;
     text(view.metrics_for(static_cast<MetricGroup>(0))[1].state, "WARMING");
     view.metrics_for(MetricGroup::gases)[1].quality_mark = DisplayQualityMark::warming;
@@ -215,10 +222,16 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   }
   if (scenario == "degraded") {
     text(view.factor, "High formaldehyde");
-    text(view.action, "Cut sources. Air out\nif outdoor air is OK.");
+    text(view.bar.temperature, "35°C");
+    view.bar.condition = enenra::weather::WeatherCondition::clear;
     text(view.metrics_for(MetricGroup::gases)[3].value, "46.8");
-    view.metrics_for(MetricGroup::gases)[3].attention = true;
-    view.metrics_for(MetricGroup::microclimate)[1].attention = false;
+    text(view.overall, "Poor");
+    view.overall_tone = DisplayTone::poor;
+    text(view.cards[0].condition, "Poor");
+    view.cards[0].tone = DisplayTone::poor;
+    view.metrics_for(MetricGroup::gases)[3].emphasis = DisplayTone::poor;
+    view.trends_for(MetricGroup::gases)[3].tone = DisplayTone::poor;
+    view.metrics_for(MetricGroup::microclimate)[1].emphasis = DisplayTone::neutral;
     text(view.metrics_for(MetricGroup::microclimate)[1].value, "42.5");
     view.cards[2].tone = DisplayTone::good;
     text(view.metrics_for(static_cast<MetricGroup>(1))[0].state, "LIMITED");
@@ -231,6 +244,7 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "STALE 19s");
     view.metrics_for(MetricGroup::gases)[0].quality_mark = DisplayQualityMark::stale;
+    view.trends_for(MetricGroup::gases)[0].tone = DisplayTone::neutral;
     view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::warning;
     view.trends_for(static_cast<MetricGroup>(0))[0].points.back() = DisplayTrendSeries::kGap;
     return;
@@ -238,27 +252,40 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   if (scenario == "unavailable") {
     text(view.overall, "Unavailable");
     text(view.factor, "No CO2 source");
-    view.action.fill('\0');
+    view.bar = {};
     view.overall_tone = DisplayTone::warning;
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "UNAVAILABLE");
     view.metrics_for(MetricGroup::gases)[0].quality_mark = DisplayQualityMark::unavailable;
+    view.trends_for(MetricGroup::gases)[0].tone = DisplayTone::neutral;
+    view.metrics_for(MetricGroup::microclimate)[1].emphasis = DisplayTone::neutral;
     view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::failure;
+    return;
+  }
+  if (scenario == "captive" || scenario == "unconfigured" || scenario == "handover") {
+    view.bar.network = enenra::presentation::DisplayNetwork::setup;
     return;
   }
   if (scenario == "fallback") {
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].label, "eCO2");
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "701");
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "PROXY");
-    view.has_hardware_alert = true;
-    text(view.hardware, "! SCD4x unavailable; showing eCO2");
+    view.bar.device_fault = true;
     return;
   }
   if (scenario == "device-fault") {
-    view.has_hardware_alert = true;
-    text(view.hardware, "! SPS30 hardware fault");
+    view.bar.device_fault = true;
+    for (auto& metric : view.metrics_for(MetricGroup::particles)) {
+      metric.quality_mark = DisplayQualityMark::unavailable;
+      metric.tone = DisplayTone::failure;
+      text(metric.value, "--");
+    }
+    for (auto& series : view.trends_for(MetricGroup::particles)) {
+      series.tone = DisplayTone::neutral;
+    }
     return;
   }
+  view.bar.network = enenra::presentation::DisplayNetwork::offline;
 }
 
 [[nodiscard]] Arguments parse_arguments(const int count, char** const values) {

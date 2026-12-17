@@ -241,7 +241,10 @@ groups wrap responsively instead of dropping readings. Physical source identity 
 and stock daisyUI cards/badges. Sparklines, including temperature and humidity, request
 only selected supported IDs with `buckets=36`, sequentially, at entry
 and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
-work. Returning to the browser tab revalidates the rendered series immediately with their ETags.
+work. In-app navigation retains selected suffixes, validators and deadlines in memory.
+Returning to the browser tab revalidates the rendered series immediately with their ETags.
+An explicit retry after a failed read makes only that series due. An isolated sample keeps
+the collecting message until two adjacent samples can form a line.
 Gaps are null. Adjacent sampled intervals share one monotone curve, and limited-quality intervals use
 a dashed stroke. Color uses the selected metric's current profile bands. Current readings and assessments continue independently if
 history fails. Compact plots omit grid lines.
@@ -571,7 +574,8 @@ page suspends scheduling new polls but lets an already accepted short read finis
 TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
 Each API read has a ten-second total deadline through body consumption; a stalled read is aborted and the
 ordinary retry/refresh flow becomes usable again. Visibility changes do not cancel healthy in-flight reads.
-The browser displays connection and model readiness independently. When a status read fails, it labels
+The browser displays connection and model readiness independently. On returning to Status the previous
+snapshot is marked as such until a successful read or 304. When a status read fails, it labels
 the retained condition, measurements, and advice as belonging to the last received snapshot. Its receipt
 time comes from the browser and stays unchanged on a `304`, which confirms connectivity.
 SSE, WebSocket, and long-polling are outside this release because

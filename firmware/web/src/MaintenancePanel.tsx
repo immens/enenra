@@ -154,7 +154,7 @@ export function MaintenancePanel({
     <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={expert} disabled={command.busy || serverBusy}
       onChange={(event) => setExpert(event.currentTarget.checked)} /> Show expert calibration controls</label>
     {authority === 'configured' && capableDevices.length !== 0 && <label class="grid gap-1.5 text-sm text-base-content/80">
-      System password
+      Device password
       <PasswordInput value={password} maxLength={64} autoComplete="current-password"
         disabled={command.busy || serverBusy} onValue={setPassword}
         onEdit={() => { command.reset(); setValidationFailure(undefined); }} />

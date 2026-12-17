@@ -33,4 +33,10 @@ class BrightnessPosition final {
   std::uint16_t position_;
 };
 
+/// Zero uses the output's usual startup, manual or scheduled transition.
+struct BrightnessTarget {
+  BrightnessPosition position;
+  std::uint16_t fade_ms{};
+};
+
 }  // namespace enenra::presentation

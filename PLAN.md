@@ -1,11 +1,14 @@
 # Delivery plan
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Resume here
 
-Phase 7. The [artwork](brand/README.md) is final. Resume [`UI-REVIEW`](#current-work-queue).
-[Publication](#publication) is on hold.
+Phase 7. Continue [panel acceptance](#final-display-ui-01). [Publication](#publication) is on hold.
+
+### UI-REVIEW
+
+All 14 [findings](docs/audits/UI_REVIEW_2026-12-16.md) closed. [Bench verification](docs/WORK_HISTORY.md#web-and-panel-audit-follow-up) and [owner checks](docs/WORK_HISTORY.md#panel-status-line) recorded.
 
 ### PUBLICATION
 
@@ -15,14 +18,9 @@ Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
 ### DISPLAY-SETTINGS
 
-The [independent RGB timing](docs/WORK_HISTORY.md#independent-rgb-timing) build passed
-combined checks and USB verification under UI-024/025/031/041/042, LIGHT-003–005,
-CFG-001–005/014 and DEC-237. The approved project-data reset is complete.
+The owner liked the [indoor response](docs/WORK_HISTORY.md#indoor-automatic-brightness).
 
-The [fixed and automatic trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints)
-verified Automatic Night–High across a power-on reset. The owner confirmed smooth
-automatic adjustment and distinguished all four levels on the LCD and green indicator.
-[Full-scale recovery](docs/WORK_HISTORY.md#veml7700-saturation-and-recovery) passed.
+Continue [DEC-237 trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints). Preserve settings and inventory.
 
 1. Verify startup without a bright flash, local schedule across midnight, missing and restored
    sensor data and absence of writes on automatic transitions.
@@ -31,26 +29,25 @@ automatic adjustment and distinguished all four levels on the LCD and green indi
 
 ### FINAL-DISPLAY-UI-01
 
-Resume TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplification). Preserve settings
-and inventory. At 50 cm from the panel, read the details and use the inset Back arrow and paging chevrons. Resolve the
-[text size gap](docs/WORK_HISTORY.md#panel-readability-preflight) under UI-027. Record remaining
+Resume TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplification).
+Reading distances and Back passed before the [heading update](docs/WORK_HISTORY.md#panel-assessment-hierarchy).
+Confirm the revised assessment and cause at 1.5 m. At 50 cm check the
+[network and fault icons](docs/WORK_HISTORY.md#independent-panel-status-icons),
+the swipe to Devices and paging. Record remaining
 [panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification)
 by build, including controlled recovery and night mode. Close when all PROD-012 journeys pass.
 
 ## Current work queue
 
-Follow the selected row into the source. Look up `Q-*` in [Open Questions](docs/OPEN_QUESTIONS.md),
-`DEC-*` in [Decisions](docs/DECISIONS.md) and test IDs in [acceptance](docs/SRS.md#15-verification-and-acceptance).
-Reuse applicable evidence.
+[Open Questions](docs/OPEN_QUESTIONS.md) · [Decisions](docs/DECISIONS.md) · [Acceptance](docs/SRS.md#15-verification-and-acceptance)
 
 | Task | Next action or blocker |
 |---|---|
-| UI-REVIEW | Compare both interfaces with the [brief](PRODUCT.md). Separate missing behavior from pending verification. |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
-| WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
+| WEATHER-CONFORMANCE-01 | Investigate recurring [HTTP 200 timeouts](docs/WORK_HISTORY.md#independent-panel-status-icons). Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | DISPLAY-SETTINGS | Resolve Q-UI-006 and verify [display brightness](#display-settings) before night-mode acceptance. |
 | Q-CFG-002 | Reconcile the enabled [settings registry](docs/SRS.md#91-configuration) with shipped defaults, limits, visibility and application rules. Settle remaining gaps. |
 | INVENTORY-UI | Clarify whether rescan needs panel access. Reconcile [UI-021, UI-041](docs/SRS.md#8-local-user-interface) with conflicting [Web and panel ownership](docs/ARCHITECTURE.md#current-endpoint-and-deferred-boundaries) before changing controls. |

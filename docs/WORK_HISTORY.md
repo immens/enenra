@@ -2,6 +2,164 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-17
+
+### Independent panel status icons
+
+After comparing the [larger text bar](#panel-assessment-hierarchy) with an icon-only
+variant, the owner chose separate network and device indications (UI-016/040, DEC-241).
+Status no longer ranks faults or formats a device message. Both pages use the same
+fault predicate. The Devices summary identifies the first affected device and opens
+it directly, including from later list pages. Network retains setup instructions.
+
+Host tests verified fresh and stale weather, offline and setup states, a fault during
+fallback, recovery and a hardware fault with operational readings. All 16 SDL scenarios
+passed. A temporary LVGL sweep checked 31,687 layouts including all minutes, integer
+temperatures from −150 to 100 °C with each weather state, network and fault combinations,
+levels and causes. The smallest horizontal gap between bar objects was 4 px. The widest
+heading used 293 of 302 px and the widest cause used 301. No string needed abbreviation.
+The copied view shrank from 1,598 to 1,568 bytes. Root carousel use in the valid scenario
+was 42,520 of 65,536 bytes including the additional warning icon.
+
+All 14 check stages passed. Removing notice formatting saved 240 bytes relative to the
+larger text bar. The ordinary app is 1,863,440 bytes, up 3,744 bytes since the indoor
+brightness build. USB wrote only the application. LAN matched ELF `268b058b201a…`,
+revision 49, all six inventory entries and the four unchanged Web assets.
+All six drivers were operational at 124 s. After two timeouts following HTTP 200,
+the scheduled third request returned fresh weather at 425 s without a restart or
+settings change. At 432 s time was valid, MQTT connected and all six drivers had
+successful readings within 1.1 s. The [timeout investigation](../PLAN.md#current-work-queue)
+remains open. Icon combinations were tested in LVGL without forcing hardware failures.
+
+### Panel assessment hierarchy
+
+Removed the redundant Room condition caption under UI-038. Its 149 px cutoff had
+reduced longer assessments to the same size as the cause. Compared three LVGL variants
+at 320 × 480. The owner selected the colored Montserrat Bold 48 assessment and light
+32 px cause. Reading rows retain their positions. No font was added.
+
+All 16 SDL smoke scenarios and focused Clang-Tidy passed. In the valid scenario
+root carousel use fell from 42,680 to 42,288 bytes. The ordinary image shrank by
+256 bytes to 1,859,440 bytes. USB and LAN verified this interim build before the
+owner requested a larger status bar.
+
+Increased clock and temperature from 18 to 24 px, weather icons from 24 to 28 px
+and network and fault icons from 20 to 24 px. Notices use 24 or 18 px. A temporary
+LVGL check exercised 6,664 layouts, including all 1,440 times, unset time, 251 integer
+temperatures with all 20 weather states, Wi-Fi and device messages, levels and causes.
+The longest heading and cause used 293 and 301 of 302 px. No abbreviation was needed.
+The simulator retains overlap checks for a wide time with a long fault or temperature.
+
+The 16 scenarios passed again. Regenerating stale icon headers for the analysis build
+cleared the missing-symbol errors in focused Clang-Tidy. The Web double build passed.
+The larger icon masks added 4,240 bytes, bringing the ordinary app to 1,863,680 bytes.
+After the app-only USB flash, LAN matched ELF `43cb2018248e…`, all four Web assets,
+settings revision 49 and the six accepted devices. At 126 s all six had successful
+reads within two seconds. Local time was valid, weather fresh and MQTT connected.
+
+### Indoor automatic brightness
+
+At 58.6 lx before the update VEML7700 reported no errors. The owner found the panel
+dim and noticed brief shadows. Changed [DEC-237](DECISIONS.md#brightness-modes-dec-237)
+under UI-024 without changing lux conversion, preferences or mode defaults.
+At 50 lx with Night–High bounds the calculated LCD PWM duty rises from 26% to 47%.
+This is a control value. Panel luminance was not measured.
+
+Host tests exercised passing shadows, sustained changes in both directions, sample reuse,
+deadband, endpoints, loss and recovery. RGB tests checked monotonic fades, repeated
+targets and room transitions with identical physical codes.
+
+All 14 check stages passed. The ordinary app grew by 368 bytes to 1,859,696 bytes.
+USB wrote only the app. LAN matched ELF `f344eda21de2…`, Automatic Night–High at
+revision 49, all six inventory entries and all four unchanged Web assets.
+Across 24 LAN observations VEML7700 returned 55.9–57.3 lx without errors.
+The owner liked the result. Individual shadow durations were not reported.
+At 124 s all six drivers were operational with successful readings within 1.2 s.
+Time was valid, MQTT connected and weather fresh. The API does not measure optical output.
+
+### Panel Status line
+
+Compared left and right weather placement in the 320 × 480 LVGL simulator. A centered
+clock separated the device model from the reason. [DEC-241](DECISIONS.md#panel-status-line-dec-241)
+keeps time on the left, weather centered and Wi-Fi on the right. A notice has a single label
+and an MDI icon. The selected weather source remains in System → Services. Web retains advice.
+Row pitch increased from 57 to 66 px and the column gap from 9 to 24 px.
+
+Host cases cover invalid time, missing fields, stale data and fault priority. All 16 simulator
+scenarios passed after correcting a one-pixel overflow. Setup, weather return, clock changes,
+screen rebuild, recovery and Back were exercised. Root carousel use reached 42,680 of 65,536
+bytes in SDL. The copied main view shrank from 1,712 to 1,598 bytes.
+
+All 14 check stages passed. The ordinary image grew by 13,456 bytes to 1,859,328 bytes
+including the compiled weather and connectivity glyphs. USB wrote the application only.
+LAN matched ELF `0233c2ba6cf2…`, settings revision 49, all six accepted devices and the
+four built Web assets. Only the shared SVG sprite and its generated JavaScript lookup
+changed in the Web bundle. At 134 seconds all six drivers were operational with successful
+reads within two seconds. Time was valid and MQTT connected.
+
+The first two weather requests timed out after HTTP 200. No fresh current record was
+available. The scheduled third request succeeded without a settings change or restart.
+At 442 seconds the API returned fresh freezing rain and −0.3 °C. All six drivers were
+operational. This verifies recovery on this boot. The timeout cause remains unresolved.
+
+The owner saw the left clock and right Wi-Fi icon, read the assessment and cause at 1.5 m
+and labels and units at 50 cm, and confirmed comfortable Back access in Devices. This
+closes 1.2.2 and 2.2.2, completing all 14 Ponytail and Impeccable findings. The remaining
+TEST-026 scenarios are separate. The owner removed Daybreak without a scan.
+
+## 2026-12-16
+
+### Assessment palette
+
+[DEC-240](DECISIONS.md#assessment-colors-dec-240) aligns the four assessment colors. In
+Chromium at 390 and 1440 px, test responses exercised every level. Both chart canvases,
+the point readout, headings, badges, highlighted reading and Diagnostics used the expected
+colors. Connected stayed turquoise. The LCD projector test changed all four levels with
+the same cached samples and retained the limited-accuracy dash flag and gap. All 16 LVGL
+scenarios passed. The full 14-stage check passed. The ordinary image grew by 112 bytes to
+1,845,872 bytes. The browser test bundle matched the embedded assets.
+
+After USB app-only deployment, LAN matched the running ELF digest (`00fe8268c5fb…`), all
+four Web assets, settings at revision 49 and six inventory entries. On the station, Chromium
+confirmed the Fair heading and highlighted value were both gold and Connected was turquoise.
+Returning from Diagnostics and Settings repeated none of the eight compact chart reads.
+At 133 seconds all six drivers were operational. The oldest successful read was 2.4 seconds
+old, time was valid, MQTT was connected and weather was ready.
+
+### Web and panel audit follow-up
+
+[UI-REVIEW](../PLAN.md#ui-review) covers the [December 16 findings](audits/UI_REVIEW_2026-12-16.md).
+Chromium used the bundled client and local responses at 320, 390, 768 and 1440 px. No form
+was submitted. On mobile a 750 ms configuration delay left Device password at y=80 after load.
+Failure, manual destination change and leaving Settings also passed. Expert retained the
+unsaved brightness selection. Impeccable signals fell from 26 to 9 at 390 px and 23 to 6 at
+1440 px. The placeholder contrast, 11.2 px sensor text and skipped heading signals cleared.
+
+Under WEB-011/012, switching away and back added zero suffix reads after the initial eight.
+The retained snapshot showed Updating until a 304. Simulated background and return triggered
+eight conditional reads. After one injected 503, Retry fetched only the failed series.
+Eight isolated samples kept eight collecting messages without drawing points. With virtual
+time, all eight plots gained lines after the next five-minute refresh without a reload. Disclosure,
+keyboard steps and touch controls still worked on the 24-hour chart (HIST-008).
+
+All 16 SDL/LVGL scenarios passed. System lists the three services and leaves their individual
+states in the detail view. Details hide root dots. Back retains its 62 px square touch area
+and moves from 10 to 18 px off both edges. Units and diagnostic labels now use Montserrat 18
+in place of 14. The long network fixture initially overflowed by two pixels. Reducing the field
+gap restored fit. [DEC-239](DECISIONS.md#reading-distances-dec-239) keeps both physical reading
+tasks and bezel clearance open for TEST-026. Synthetic coverage does not verify physical touch.
+
+The full gate passed all 14 stages. The ordinary image grew by 544 bytes to 1,845,760 bytes.
+USB app-only deployment verified the write. LAN matched the running ELF digest, all four Web
+assets, settings at revision 49 and the six accepted devices. On the station, Chromium confirmed
+eight initial mini-chart reads, zero repeated reads through Diagnostics and Settings, 14 px
+sensor details, Automatic mode and no page errors. The owner deferred physical checks 1.2.2
+and 2.2.2.
+
+The first weather response timed out after HTTP 200. The scheduled retry succeeded. At
+128 seconds of uptime all six drivers were operational with successful readings under one
+second old and no acquisition errors. Time was valid, MQTT usable and weather ready.
+
 ## 2026-12-13
 
 ### Fixed and automatic brightness endpoints

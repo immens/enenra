@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string_view>
 
+#include "display_device_health.h"
 #include "display_metric_format.h"
 #include "enenra/presentation/environment_summary.h"
 
@@ -258,9 +259,6 @@ struct TrendProjection {
   }
   trend.points = previous.points;
   trend.accuracy_limited = previous.accuracy_limited;
-  if (trend.accuracy_limited) {
-    trend.tone = DisplayTone::warning;
-  }
   return true;
 }
 
@@ -282,7 +280,6 @@ void project_trends(const history::TrendHistoryService& service,
     }
     auto& trend = output.trends_for(group)[line];
     trend.capability = choice.capability;
-    trend.tone = output.metrics_for(group)[line].tone;
     trend.visible = true;
     if (same_history_view != nullptr &&
         reuse_trend(same_history_view->trends_for(group)[line], trend)) {
@@ -315,7 +312,6 @@ void project_trends(const history::TrendHistoryService& service,
       trend.points[left_gap + point] = normalize_trend_value(aggregate.mean, projection.domain);
       if (aggregate.worst_quality == core::MetricQuality::degraded) {
         trend.accuracy_limited = true;
-        trend.tone = DisplayTone::warning;
       }
     }
   }
@@ -335,52 +331,6 @@ void project_trends(const history::TrendHistoryService& service,
       break;
   }
   return "Other";
-}
-
-[[nodiscard]] constexpr unsigned driver_state_rank(const core::DriverState state) noexcept {
-  switch (state) {
-    case core::DriverState::operational:
-      return 0U;
-    case core::DriverState::detected:
-      return 1U;
-    case core::DriverState::initializing:
-      return 2U;
-    case core::DriverState::degraded:
-      return 3U;
-    case core::DriverState::failed:
-    case core::DriverState::unavailable:
-      return 4U;
-  }
-  return 4U;
-}
-
-void project_hardware(const core::StationSnapshot& snapshot, DisplayMainView& output) noexcept {
-  const core::StationDeviceSnapshot* worst{};
-  unsigned worst_rank{};
-  for (const core::StationDeviceSnapshot& device : snapshot.devices.values()) {
-    const bool device_fault =
-        device.health.device_status.available && device.health.device_status.fault_mask != 0U;
-    const unsigned rank = device_fault ? 5U : driver_state_rank(device.health.state);
-    if (rank > worst_rank) {
-      worst = &device;
-      worst_rank = rank;
-    }
-  }
-  if (worst == nullptr || worst_rank < 3U) {
-    return;
-  }
-  output.has_hardware_alert = true;
-  const int model_length =
-      static_cast<int>(std::min<std::size_t>(worst->identity.model.size(), 24U));
-  if (worst->health.device_status.available && worst->health.device_status.fault_mask != 0U) {
-    format_text(output.hardware, "! %.*s hardware fault", model_length,
-                worst->identity.model.data());  // NOLINT(bugprone-suspicious-stringview-data-usage)
-    return;
-  }
-  const std::string_view state = core::to_string(worst->health.state);
-  format_text(output.hardware, "! %.*s %.*s", model_length,
-              worst->identity.model.data(),  // NOLINT(bugprone-suspicious-stringview-data-usage)
-              static_cast<int>(state.size()), state.data());
 }
 
 [[nodiscard]] constexpr const char* factor_text(const core::FactorId factor) noexcept {
@@ -413,40 +363,11 @@ void project_hardware(const core::StationSnapshot& snapshot, DisplayMainView& ou
   return "";
 }
 
-// Panel copy fits the two-line alert. Conditional ventilation stays visible for each such action.
-[[nodiscard]] constexpr std::string_view panel_action(const core::ActionId action) noexcept {
-  using core::ActionId;
-  switch (action) {
-    case ActionId::none:
-      return {};
-    case ActionId::improve_ventilation_if_outdoor_air_allows:
-      return "Air out if outdoor\nair is OK.";
-    case ActionId::reduce_particle_sources:
-      return "Cut particle sources.";
-    case ActionId::reduce_voc_sources_and_ventilate_if_outdoor_air_allows:
-    case ActionId::reduce_combustion_sources_and_ventilate_if_outdoor_air_allows:
-    case ActionId::reduce_formaldehyde_sources_and_ventilate_if_outdoor_air_allows:
-      return "Cut sources. Air out\nif outdoor air is OK.";
-    case ActionId::warm_room:
-      return "Warm the room.";
-    case ActionId::cool_room:
-      return "Cool the room.";
-    case ActionId::increase_humidity_cautiously:
-      return "Humidify carefully.\nAvoid condensation.";
-    case ActionId::reduce_humidity:
-      return "Dry the air. Find\nmoisture sources.";
-  }
-  return {};
-}
-
 void clear_view(DisplayMainView& output) noexcept {
   output.overall.fill('\0');
   output.factor.fill('\0');
-  output.action.fill('\0');
-  output.hardware.fill('\0');
   output.overall_tone = DisplayTone::neutral;
   output.has_model = false;
-  output.has_hardware_alert = false;
   for (std::size_t index = 0; index < output.cards.size(); ++index) {
     auto& card = output.cards[index];
     card.group = static_cast<MetricGroup>(index);
@@ -465,12 +386,41 @@ void clear_view(DisplayMainView& output) noexcept {
 
 }  // namespace
 
+DisplayStatusBar DisplayMainProjector::status_bar(
+    const std::optional<std::uint16_t> minute, const bool connected, const bool setup_active,
+    const weather::WeatherSnapshot& forecast) noexcept {
+  DisplayStatusBar bar{};
+  if (minute.has_value()) {
+    format_text(bar.clock, "%02u:%02u", *minute / 60U, *minute % 60U);
+  }
+  bar.network = connected ? DisplayNetwork::connected : DisplayNetwork::offline;
+  if (setup_active) {
+    bar.network = DisplayNetwork::setup;
+  }
+  const auto& current = forecast.data.current;
+  if (forecast.profile == nullptr || forecast.profile->name.empty() ||
+      (forecast.state != weather::WeatherServiceState::ready &&
+       forecast.state != weather::WeatherServiceState::fetching) ||
+      forecast.current_freshness != weather::WeatherFreshness::fresh ||
+      !weather::has_field(current.fields, weather::WeatherField::air_temperature) ||
+      !std::isfinite(current.air_temperature_c)) {
+    return bar;
+  }
+  format_text(bar.temperature, "%ld°C", std::lround(current.air_temperature_c));
+  if (weather::has_field(current.fields, weather::WeatherField::condition)) {
+    bar.condition = current.condition;
+  }
+  return bar;
+}
+
 void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
                                    const core::MonotonicTimeMs now_ms,
                                    const history::TrendHistoryService* const history,
                                    DisplayMainView& output,
-                                   const DisplayMainView* const same_history_view) noexcept {
+                                   const DisplayMainView* const same_history_view,
+                                   const DisplayStatusBar& bar) noexcept {
   clear_view(output);
+  output.bar = bar;
 
   if (snapshot == nullptr) {
     copy_text(output.overall, "Starting");
@@ -493,19 +443,24 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
     project_metric(choice, now_ms, metric);
     card.visible = true;
     const auto* assessment = reading_assessment(snapshot->attention, choice.capability);
-    if (assessment != nullptr && assessment->has_level && core::is_current(assessment->quality) &&
-        choice.metric != nullptr && core::is_current(choice.metric->quality)) {
-      if (assessments[index] == nullptr || assessment->level > assessments[index]->level) {
-        assessments[index] = assessment;
-      }
-      metric.attention = assessment->factor != core::FactorId::none &&
-                         assessment->factor == snapshot->attention.dominant_factor;
-      if (metric.quality_mark == DisplayQualityMark::none &&
-          (assessment->reason == core::QualityReason::warming_up ||
-           assessment->reason == core::QualityReason::warming_window)) {
-        metric.quality_mark = DisplayQualityMark::warming;
-        metric.tone = DisplayTone::progress;
-      }
+    if (assessment == nullptr || !assessment->has_level || !core::is_current(assessment->quality) ||
+        choice.metric == nullptr || !core::is_current(choice.metric->quality)) {
+      continue;
+    }
+    if (assessments[index] == nullptr || assessment->level > assessments[index]->level) {
+      assessments[index] = assessment;
+    }
+    const auto tone = condition_tone(assessment->level);
+    output.trends_for(group)[line].tone = tone;
+    if (assessment->factor != core::FactorId::none &&
+        assessment->factor == snapshot->attention.dominant_factor) {
+      metric.emphasis = tone;
+    }
+    if (metric.quality_mark == DisplayQualityMark::none &&
+        (assessment->reason == core::QualityReason::warming_up ||
+         assessment->reason == core::QualityReason::warming_window)) {
+      metric.quality_mark = DisplayQualityMark::warming;
+      metric.tone = DisplayTone::progress;
     }
   }
   for (std::size_t index = 0; index < output.cards.size(); ++index) {
@@ -530,10 +485,8 @@ void DisplayMainProjector::project(const core::StationSnapshot* const snapshot,
   if (snapshot->attention.dominant_factor != core::FactorId::none) {
     copy_text(output.factor, factor_text(snapshot->attention.dominant_factor));
   }
-  if (snapshot->attention.primary_action != core::ActionId::none) {
-    copy_text(output.action, panel_action(snapshot->attention.primary_action));
-  }
-  project_hardware(*snapshot, output);
+  const auto devices = snapshot->devices.values();
+  output.bar.device_fault = std::any_of(devices.begin(), devices.end(), display_device_fault);
 }
 
 }  // namespace enenra::presentation

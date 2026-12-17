@@ -144,7 +144,7 @@ export function ManualTimeSyncForm({
       <span>{time?.validity === 'valid'
         ? `Source: ${timeSourceLabel(time.source)}` : 'Not synchronized'}</span>
     </div>
-    {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">System password
+    {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password
       <PasswordInput value={ownerPassword} onValue={setOwnerPassword} maxLength={64}
         autoComplete="current-password" required disabled={command.busy} />
     </label>}

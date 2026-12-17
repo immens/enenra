@@ -119,9 +119,9 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
   return true;
 }
 
-void RgbStatusOutput::set_brightness_level(const BrightnessPosition level,
+void RgbStatusOutput::set_brightness_level(const BrightnessTarget target,
                                            const core::MonotonicTimeMs now_ms) noexcept {
-  projector_.set_brightness_level(level, now_ms);
+  projector_.set_brightness_level(target, now_ms);
 }
 
 void RgbStatusOutput::service(const core::MonotonicTimeMs now_ms, const RgbSystemFaults faults,

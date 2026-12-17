@@ -280,6 +280,50 @@ void expect(StationSnapshot& snapshot, const CapabilityId capability) {
 
 }  // namespace
 
+TEST_CASE("Status separates the clock, setup and connection from fresh outdoor data") {
+  using namespace enenra::weather;
+  WeatherSnapshot weather{};
+  const auto initial = DisplayMainProjector::status_bar(std::nullopt, true, false, weather);
+  CHECK_EQ(std::string_view{initial.clock.data()}, "--:--");
+  CHECK_EQ(initial.temperature.front(), '\0');
+  WeatherProfile profile{};
+  profile.name = "WeatherAPI.com";
+  weather.profile = &profile;
+  weather.state = WeatherServiceState::ready;
+  weather.current_freshness = WeatherFreshness::fresh;
+  auto& current = weather.data.current;
+  current.air_temperature_c = -4.4F;
+  current.condition = WeatherCondition::snow;
+  const auto bar = [&] { return DisplayMainProjector::status_bar(65U, true, false, weather); };
+  CHECK_EQ(bar().temperature.front(), '\0');
+  current.fields = field_bit(WeatherField::air_temperature);
+  CHECK_EQ(bar().condition, WeatherCondition::unknown);
+  current.fields |= field_bit(WeatherField::condition);
+  const auto fresh = bar();
+  CHECK_EQ(std::string_view{fresh.clock.data()}, "01:05");
+  CHECK_EQ(std::string_view{fresh.temperature.data()}, "-4°C");
+  CHECK_EQ(fresh.condition, WeatherCondition::snow);
+  const auto offline = DisplayMainProjector::status_bar(0U, false, false, weather);
+  CHECK_EQ(std::string_view{offline.clock.data()}, "00:00");
+  CHECK_EQ(offline.network, enenra::presentation::DisplayNetwork::offline);
+  CHECK_EQ(offline.temperature, fresh.temperature);
+  CHECK_EQ(offline.condition, fresh.condition);
+  for (const bool connected : {true, false}) {
+    const auto setup = DisplayMainProjector::status_bar(0U, connected, true, weather);
+    CHECK_EQ(setup.temperature, fresh.temperature);
+    CHECK_EQ(setup.condition, fresh.condition);
+    CHECK_EQ(setup.network, enenra::presentation::DisplayNetwork::setup);
+  }
+  weather.state = WeatherServiceState::provider_failed;
+  CHECK_EQ(bar().temperature.front(), '\0');
+  weather.state = WeatherServiceState::ready;
+  for (const auto age : {WeatherFreshness::stale, WeatherFreshness::expired}) {
+    weather.current_freshness = age;
+    CHECK_EQ(bar().temperature.front(), '\0');
+    CHECK_EQ(bar().condition, WeatherCondition::unknown);
+  }
+}
+
 TEST_CASE("display projection supplies a useful startup state without StationModel") {
   DisplayMainView view{};
   DisplayMainProjector::project(nullptr, 0U, nullptr, view);
@@ -322,14 +366,29 @@ TEST_CASE("display projection labels eCO2 fallback honestly and keeps device fau
   CHECK(model.devices.push_back(device));
 
   DisplayMainView view{};
-  DisplayMainProjector::project(&model, 2'000U, nullptr, view);
+  enenra::presentation::DisplayStatusBar bar{};
+  bar.clock = {"12:34"};
+  bar.network = enenra::presentation::DisplayNetwork::setup;
+  bar.temperature = {"-4°C"};
+  bar.condition = enenra::weather::WeatherCondition::rain;
+  DisplayMainProjector::project(&model, 2'000U, nullptr, view, nullptr, bar);
 
   CHECK_EQ(std::string_view{view.cards[0].title.data()}, "Gases");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].label.data()}, "eCO2");
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
            "PROXY");
-  CHECK(view.has_hardware_alert);
-  CHECK_EQ(std::string_view{view.hardware.data()}, "! SCD4x unavailable");
+  CHECK(view.bar.device_fault);
+  CHECK_EQ(view.bar.network, bar.network);
+  CHECK_EQ(view.bar.clock, bar.clock);
+  CHECK_EQ(view.bar.condition, bar.condition);
+  CHECK_EQ(view.bar.temperature, bar.temperature);
+  model.devices[0].health.state = DriverState::operational;
+  DisplayMainProjector::project(&model, 3'000U, nullptr, view, nullptr, bar);
+  CHECK_FALSE(view.bar.device_fault);
+  model.devices[0].health.device_status.available = true;
+  model.devices[0].health.device_status.fault_mask = 1U;
+  DisplayMainProjector::project(&model, 4'000U, nullptr, view, nullptr, bar);
+  CHECK(view.bar.device_fault);
 }
 
 TEST_CASE("display projection retains warm-up numeric value with explicit state") {
@@ -380,9 +439,9 @@ TEST_CASE("UI-040 display includes independent formaldehyde and keeps copied gro
   CHECK_EQ(std::string_view{gas[3].label.data()}, "HCHO");
   CHECK_EQ(std::string_view{gas[3].value.data()}, "12.3");
   CHECK_EQ(std::string_view{view.cards[0].condition.data()}, "Poor");
-  CHECK(gas[3].attention);
-  CHECK_FALSE(gas[0].attention);
-  CHECK_EQ(std::string_view{view.action.data()}, "Cut sources. Air out\nif outdoor air is OK.");
+  CHECK_EQ(gas[3].emphasis, DisplayTone::poor);
+  CHECK_EQ(gas[0].emphasis, DisplayTone::neutral);
+  CHECK_EQ(std::string_view{view.factor.data()}, "High formaldehyde");
   DisplayMainView copy = view;
   copy.metrics_for(MetricGroup::gases)[3].value[0] = '9';
   CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[3].value.data()}, "12.3");
@@ -464,13 +523,31 @@ TEST_CASE("display projects independent trend gaps and limited quality from comm
   CHECK(particles[0].accuracy_limited);
   CHECK_EQ(particles[0].points[particles[0].points.size() - 2U],
            enenra::presentation::DisplayTrendSeries::kGap);
-  CHECK_EQ(particles[0].tone, DisplayTone::warning);
+  CHECK_EQ(particles[0].tone, DisplayTone::neutral);
 
   DisplayMainView reused{};
   model.canonical_metrics[0].value = enenra::core::MetricValue::from_float(900.0F);
   DisplayMainProjector::project(&model, model.created_at_ms, &history, reused, &view);
   CHECK_EQ(reused.trend_series, view.trend_series);
   CHECK_NE(reused.metric_lines, view.metric_lines);
+
+  // The assessment can change while the previous, limited history is still reusable.
+  model.attention.dominant_factor = FactorId::pm2_5;
+  const auto check_tone = [&](ConditionLevel level, DisplayTone expected) {
+    model.attention.pm2_5 = condition(level, FactorId::pm2_5);
+    model.attention.pm2_5.contributor_mask =
+        enenra::core::capability_bit(CapabilityId::pm_mass_concentration_2_5);
+    DisplayMainProjector::project(&model, model.created_at_ms, &history, reused, &view);
+    const auto& trend = reused.trends_for(MetricGroup::particles)[0];
+    CHECK_EQ(trend.points, particles[0].points);
+    CHECK(trend.accuracy_limited);
+    CHECK_EQ(trend.tone, expected);
+    CHECK_EQ(reused.metrics_for(MetricGroup::particles)[0].emphasis, expected);
+  };
+  check_tone(ConditionLevel::good, DisplayTone::good);
+  check_tone(ConditionLevel::fair, DisplayTone::fair);
+  check_tone(ConditionLevel::poor, DisplayTone::poor);
+  check_tone(ConditionLevel::very_poor, DisplayTone::very_poor);
 
   // A different metric in the same card position must read its own historical samples.
   model.canonical_metrics[0] = model.canonical_metrics[2];

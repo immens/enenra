@@ -128,8 +128,10 @@ constexpr std::uint8_t startup_intensity(const std::uint8_t intensity,
   }
   // Half linear, half smoothstep. Keep motion at both ends even with very few codes.
   // At most 120 ticks and 765 steps, so the scaled numerator fits in 32 bits.
-  const unsigned n = static_cast<unsigned>(duration_ms / kAnimationStepMs);
-  const unsigned t = static_cast<unsigned>(elapsed_ms / kAnimationStepMs);
+  // Long ambient fades (2 or 4 s) use 40 ms ticks to stay within that bound.
+  const auto tick = duration_ms > kFirstBaseFadeMs ? 40U : kAnimationStepMs;
+  const unsigned n = static_cast<unsigned>(duration_ms / tick);
+  const unsigned t = static_cast<unsigned>(elapsed_ms / tick);
   const unsigned weight = t * (n * n + t * (3U * n - 2U * t));
   const unsigned scale = 2U * n * n * n;
   unsigned remaining = distance(from, to);
@@ -212,12 +214,12 @@ RgbChannels RgbStatusProjector::color_at(const RgbStatusColor color,
                                          const core::MonotonicTimeMs now_ms) const noexcept {
   const auto target = palette(color, brightness_level_);
   return fade(brightness_from_[static_cast<std::size_t>(color)], target,
-              core::monotonic_elapsed(now_ms, brightness_ms_), kBrightnessFadeMs);
+              core::monotonic_elapsed(now_ms, brightness_ms_), brightness_fade_ms_);
 }
 
-void RgbStatusProjector::set_brightness_level(const BrightnessPosition position,
+void RgbStatusProjector::set_brightness_level(const BrightnessTarget target,
                                               const core::MonotonicTimeMs now_ms) noexcept {
-  const auto level = position.map({0, 500, 1000, 2000});
+  const auto level = target.position.map({0, 500, 1000, 2000});
   if (level == brightness_level_) {
     return;
   }
@@ -227,6 +229,7 @@ void RgbStatusProjector::set_brightness_level(const BrightnessPosition position,
       brightness_from_[i] = color_at(static_cast<RgbStatusColor>(i), now_ms);
     }
     startup_from_ = brightness_level_;
+    brightness_fade_ms_ = target.fade_ms == 0U ? kBrightnessFadeMs : target.fade_ms;
     brightness_ms_ = now_ms;
   }
   brightness_level_ = level;
@@ -329,7 +332,7 @@ RgbStatusFrame RgbStatusProjector::frame(const core::MonotonicTimeMs now_ms) con
   const auto elapsed = core::monotonic_elapsed(now_ms, brightness_ms_);
   // The pattern owns its deadlines. Do not wake solely to redraw an unchanged
   // whole code or a deliberate blackout when the ambient sample changes.
-  if (elapsed < kBrightnessFadeMs && target.quarters != RgbChannels{} &&
+  if (elapsed < brightness_fade_ms_ && target.quarters != RgbChannels{} &&
       target.quarters != palette(target.color, brightness_level_)) {
     target.next_transition_ms =
         std::min(target.next_transition_ms, next_frame_deadline(now_ms, elapsed));
@@ -412,7 +415,7 @@ RgbStatusFrame RgbStatusProjector::startup_frame(
   const auto age = core::monotonic_elapsed(now_ms, brightness_ms_);
   const auto blue =
       fade({.blue = startup_intensity(intensity, startup_from_)},
-           {.blue = startup_intensity(intensity, brightness_level_)}, age, kBrightnessFadeMs)
+           {.blue = startup_intensity(intensity, brightness_level_)}, age, brightness_fade_ms_)
           .blue;
   return {
       .color = RgbStatusColor::startup_blue,

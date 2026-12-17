@@ -51,6 +51,7 @@ add_executable(enenra-display-simulator
 target_include_directories(enenra-display-simulator PRIVATE
     "${project_root}/firmware/presentation/display/include"
     "${project_root}/firmware/presentation/environment_summary/include"
+    "${project_root}/firmware/services/weather_service/include"
     "${project_root}/firmware/core/enenra_core/include"
     "${token_output}/include"
 )

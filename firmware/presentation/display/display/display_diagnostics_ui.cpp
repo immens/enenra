@@ -16,10 +16,11 @@ namespace {
 namespace tokens = ui::tokens;
 
 constexpr std::int32_t kInset = 10;
+constexpr std::int32_t kBackInset = 18;
 constexpr std::int32_t kControlHeight = 62;
 constexpr std::int32_t kGap = 6;
-constexpr std::int32_t kDetailTop = kInset + kControlHeight + kGap;
-constexpr std::int32_t kTitleLeft = kInset + kControlHeight + 12;
+constexpr std::int32_t kDetailTop = kBackInset + kControlHeight + kGap;
+constexpr std::int32_t kTitleLeft = kBackInset + kControlHeight + 12;
 
 void set_label_text(lv_obj_t* label, const char* text) noexcept {
   if (std::strcmp(lv_label_get_text(label), text) != 0) {
@@ -156,7 +157,9 @@ void hidden(lv_obj_t* object, const bool hide) noexcept {
 
 void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
                                   const DisplayDiagnosticsView* view,
-                                  const DisplayBootstrapView& bootstrap) noexcept {
+                                  const DisplayBootstrapView& bootstrap,
+                                  const std::array<lv_obj_t*, 4>& dots) noexcept {
+  dots_ = dots;
   page_ = page;
   detail_ = Detail::none;
   device_page_ = 0;
@@ -165,7 +168,7 @@ void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
   bootstrap_ = &bootstrap;
   title_ = label(root, "", tokens::kText, &lv_font_montserrat_24);
   back_ = navigation(root, ui::icons::kNavigationBack32, kControlHeight, back, this);
-  lv_obj_set_pos(back_, kInset, kInset);
+  lv_obj_set_pos(back_, kBackInset, kBackInset);
   body_ = lv_obj_create(root);
   plain(body_, tokens::kCanvas);
   lv_obj_set_width(body_, 320);
@@ -175,15 +178,15 @@ void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
   lv_obj_set_scrollable(body_, false);
   device_state_ = nullptr;
   if (page == DisplayPage::devices) {
-    device_state_ = label(root, "", tokens::kMuted, &lv_font_montserrat_14);
+    device_state_ = label(root, "", tokens::kMuted);
     lv_obj_set_width(device_state_, 320 - kTitleLeft - kInset);
-    lv_obj_set_pos(device_state_, kTitleLeft, 45);
+    lv_obj_set_pos(device_state_, kTitleLeft, 50);
   }
   build();
 }
 
 void DisplayDiagnosticsUi::field(lv_obj_t* parent, const char* name) noexcept {
-  static_cast<void>(label(parent, name, tokens::kMuted, &lv_font_montserrat_14));
+  static_cast<void>(label(parent, name, tokens::kMuted));
   values_[value_count_++] = label(parent, "Not available");
 }
 
@@ -200,11 +203,16 @@ void DisplayDiagnosticsUi::build() noexcept {
   recovery_button_ = nullptr;
   const bool root = detail_ == Detail::none;
   hidden(back_, root);
+  for (auto* dot : dots_) {
+    if (dot != nullptr) {
+      hidden(dot, !root);
+    }
+  }
   const auto top = root ? 54 : kDetailTop;
   lv_obj_set_pos(body_, 0, top);
-  lv_obj_set_height(body_, 464 - top);
+  lv_obj_set_height(body_, (root ? 464 : 472) - top);
   const auto left = root ? kInset : kTitleLeft;
-  lv_obj_align(title_, LV_ALIGN_TOP_LEFT, left, root ? 12 : 26);
+  lv_obj_align(title_, LV_ALIGN_TOP_LEFT, left, root ? 12 : 34);
   lv_obj_set_width(title_, 320 - left - kInset);
   constexpr std::array<const char*, 4> titles{"Status", "System", "Network", "Devices"};
   set_label_text(title_, titles[static_cast<std::size_t>(page_)]);
@@ -288,6 +296,7 @@ void DisplayDiagnosticsUi::build_root() noexcept {
     }
   } else {
     box = panel(body_);
+    lv_obj_set_style_pad_row(box, 5, LV_PART_MAIN);
     field(box, "Network");
     field(box, "Station IP address");
     field(box, "Station hostname");
@@ -446,7 +455,7 @@ bool DisplayDiagnosticsUi::take_storage_retry() noexcept {
 void DisplayDiagnosticsUi::build_devices() noexcept {
   const bool listing = detail_ == Detail::none;
   if (!listing) {
-    lv_obj_align(title_, LV_ALIGN_TOP_LEFT, kTitleLeft, 14);
+    lv_obj_align(title_, LV_ALIGN_TOP_LEFT, kTitleLeft, 20);
   }
   hidden(device_state_, listing);
   if (listing) {
@@ -461,7 +470,7 @@ void DisplayDiagnosticsUi::build_devices() noexcept {
       lv_obj_set_style_text_color(arrow, color(tokens::kTextSecondary), LV_PART_MAIN);
       lv_obj_align(device_labels_[index], LV_ALIGN_TOP_LEFT, 12, 9);
       lv_label_set_long_mode(device_labels_[index], LV_LABEL_LONG_CLIP);
-      auto* status = label(entry, "", tokens::kMuted, &lv_font_montserrat_14);
+      auto* status = label(entry, "", tokens::kMuted);
       lv_obj_set_width(status, lv_pct(83));
       lv_obj_align(status, LV_ALIGN_BOTTOM_LEFT, 12, -9);
       lv_label_set_long_mode(status, LV_LABEL_LONG_CLIP);
@@ -641,7 +650,7 @@ void DisplayDiagnosticsUi::render_root() noexcept {
     set_label_text(description_, view.description.data());
     hidden(description_, view.description[0] == '\0');
     constexpr std::array<const char*, 4> names{"Time", "Services", "Resources", "About"};
-    const std::array<const char*, 4> summaries{view.clock.data(), view.weather.data(),
+    const std::array<const char*, 4> summaries{view.clock.data(), "Weather, MQTT, Web",
                                                view.uptime.data(), view.firmware.data()};
     for (std::size_t index = 0; index < names.size(); ++index) {
       set_pair(system_labels_[index], names[index], summaries[index]);

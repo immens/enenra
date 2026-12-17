@@ -114,7 +114,7 @@ TEST_CASE("RGB projection maps each environmental attention level to a transitio
     projector.update(&model, {}, 7'000U);
     CHECK_EQ(projector.frame(8'200U).color, test_case.color);
     CHECK_NE(projector.frame(8'200U).sample(), RgbChannels{});
-    projector.set_brightness_level(BrightnessLevel::night, 8'200U);
+    projector.set_brightness_level({.position = BrightnessLevel::night}, 8'200U);
     CHECK_EQ(projector.frame(8'600U).color, test_case.color);
     CHECK_NE(projector.frame(8'600U).sample(), RgbChannels{});
   }
@@ -167,7 +167,7 @@ TEST_CASE("Every room fade advances monotonically through fractional colors at a
           continue;
         }
         RgbStatusProjector projector;
-        projector.set_brightness_level(brightness, 0U);
+        projector.set_brightness_level({.position = brightness}, 0U);
         auto model = snapshot(from);
         projector.update(&model, {}, 0U);
         const auto start = projector.frame(8'000U).quarters;
@@ -369,7 +369,7 @@ TEST_CASE("Minimum brightness preserves a fault signal") {
   const auto model = snapshot(ConditionLevel::good, DriverState::failed);
   projector.update(&model, {}, 0U);
   const auto visible = projector.frame(8'000U).quarters;
-  projector.set_brightness_level(BrightnessLevel::night, 8'000U);
+  projector.set_brightness_level({.position = BrightnessLevel::night}, 8'000U);
   CHECK_EQ(projector.frame(8'000U).quarters, visible);
   CHECK_EQ(projector.frame(9'500U).sample(), RgbChannels{.red = 4U, .blue = 4U});
 }
@@ -383,17 +383,17 @@ TEST_CASE("RGB brightness levels select direct calibrated output before interpol
   CHECK_EQ(bright.frame(8'200U).sample(), RgbChannels{.red = 20U});
 
   RgbStatusProjector normal;
-  normal.set_brightness_level(BrightnessLevel::medium, 0U);
+  normal.set_brightness_level({.position = BrightnessLevel::medium}, 0U);
   normal.update(nullptr, {}, 0U);
   normal.update(&model, {}, 7'000U);
   CHECK_EQ(normal.frame(8'200U).sample(), RgbChannels{.red = 11U});
 
   RgbStatusProjector dim;
-  dim.set_brightness_level(BrightnessLevel::night, 0U);
+  dim.set_brightness_level({.position = BrightnessLevel::night}, 0U);
   dim.update(nullptr, {}, 0U);
   dim.update(&model, {}, 7'000U);
   CHECK_EQ(dim.frame(8'200U).sample(), RgbChannels{.red = 4U});
-  dim.set_brightness_level(BrightnessLevel::low, 8'200U);
+  dim.set_brightness_level({.position = BrightnessLevel::low}, 8'200U);
   CHECK_EQ(dim.frame(8'600U).sample(), RgbChannels{.red = 8U});
 }
 
@@ -401,11 +401,11 @@ TEST_CASE("A live brightness change preserves the startup and double-pulse clock
   RgbStatusProjector projector;
   const auto model = snapshot(ConditionLevel::good, DriverState::failed);
   projector.update(&model, {}, 0U);
-  projector.set_brightness_level(BrightnessLevel::medium, 1'600U);
+  projector.set_brightness_level({.position = BrightnessLevel::medium}, 1'600U);
   CHECK_EQ(projector.frame(1'600U).sample(), RgbChannels{.blue = 48U});
   CHECK_EQ(projector.frame(4'800U).sample(), RgbChannels{.blue = 24U});
   CHECK_EQ(projector.frame(7'600U).sample(), RgbChannels{.green = 8U});
-  projector.set_brightness_level(BrightnessLevel::night, 8'000U);
+  projector.set_brightness_level({.position = BrightnessLevel::night}, 8'000U);
   CHECK_EQ(projector.frame(8'000U).sample(), RgbChannels{.red = 10U, .blue = 10U});
   CHECK_EQ(projector.frame(8'700U).sample(), RgbChannels{.green = 3U});
   CHECK_EQ(projector.frame(9'500U).sample(), RgbChannels{.red = 4U, .blue = 4U});
@@ -416,9 +416,33 @@ TEST_CASE("Automatic brightness settles on interpolated whole codes without stea
   RgbStatusProjector projector;
   const auto model = snapshot(ConditionLevel::good, DriverState::operational);
   projector.update(&model, {}, 0U);
-  projector.set_brightness_level(enenra::presentation::BrightnessPosition(2500U), 9000U);
+  projector.set_brightness_level({.position = enenra::presentation::BrightnessPosition(2500U)},
+                                 9000U);
   CHECK_EQ(projector.frame(9500U).sample(), RgbChannels{.green = 11U});
   CHECK_FALSE(projector.frame(9500U).fractional());
+}
+
+TEST_CASE("Long ambient fades stay monotone and settle without restarting on repeated targets") {
+  RgbStatusProjector rgb;
+  const auto model = snapshot(ConditionLevel::good);
+  rgb.update(&model, {}, 0U);
+  rgb.set_brightness_level({.position = BrightnessLevel::night, .fade_ms = 4000U}, 8000U);
+  auto previous = rgb.frame(8000U).quarters.green;
+  CHECK(previous == 56U);
+  for (unsigned t = 8010U; t <= 12000U; t += 10U) {
+    const auto green = rgb.frame(t).quarters.green;
+    CHECK(green <= previous);
+    CHECK(previous - green <= 1);
+    previous = green;
+    if (t == 10000U) {
+      CHECK(green == 34U);
+      rgb.set_brightness_level({.position = BrightnessLevel::night}, t);
+    }
+  }
+  CHECK(previous == 12U);
+  rgb.set_brightness_level({.position = BrightnessLevel::high, .fade_ms = 2000U}, 12000U);
+  CHECK(rgb.frame(13000U).quarters.green == 34U);
+  CHECK(rgb.frame(14000U).quarters.green == 56U);
 }
 
 TEST_CASE("Ambient updates with identical endpoint codes preserve the entire room fade") {
@@ -427,13 +451,15 @@ TEST_CASE("Ambient updates with identical endpoint codes preserve the entire roo
   const BrightnessSettings settings{.mode = BrightnessMode::automatic};
   enenra::core::AmbientLightSnapshot light{.state = enenra::core::AmbientLightState::operational,
                                            .has_sample = true,
-                                           .illuminance_lux = 100.0F,
-                                           .sampled_ms = 9'000U};
-  const auto initial = policy.target(settings, light, 9'000U, std::nullopt);
-  light.illuminance_lux = 110.0F;
+                                           .illuminance_lux = 195.0F,
+                                           .sampled_ms = 7'000U};
+  const auto initial = policy.target(settings, light, 7'000U, std::nullopt);
+  light.illuminance_lux = 200.0F;
+  light.sampled_ms = 8'000U;
+  CHECK(policy.target(settings, light, 8'000U, std::nullopt).position == initial.position);
   light.sampled_ms = 10'000U;
   const auto next = policy.target(settings, light, 10'000U, std::nullopt);
-  CHECK(initial != next);
+  CHECK(initial.position != next.position);
   RgbStatusProjector rgb;
   rgb.set_brightness_level(initial, 0U);
   auto model = snapshot(ConditionLevel::good);
@@ -458,7 +484,7 @@ TEST_CASE("Brightness follows both ends of a live transition and preserves inter
   model.attention.overall.level = ConditionLevel::very_poor;
   rgb.update(&model, {}, 8'000U);
   const auto initial = rgb.frame(8'100U).quarters;
-  rgb.set_brightness_level(BrightnessLevel::night, 8'100U);
+  rgb.set_brightness_level({.position = BrightnessLevel::night}, 8'100U);
   CHECK(rgb.frame(8'100U).quarters == initial);
   const auto midway = rgb.frame(8'500U).quarters;
   CHECK(midway.red > 0);
@@ -475,7 +501,7 @@ TEST_CASE("Live dimming uses quarter codes, retargets continuously and settles w
   RgbStatusProjector rgb;
   const auto model = snapshot(ConditionLevel::good);
   rgb.update(&model, {}, 0U);
-  rgb.set_brightness_level(BrightnessLevel::night, 8'000U);
+  rgb.set_brightness_level({.position = BrightnessLevel::night}, 8'000U);
   auto previous = rgb.frame(8'000U).quarters.green;
   bool fractional = false;
   for (auto t = 8'010U; t <= 8'200U; t += 10U) {
@@ -486,9 +512,9 @@ TEST_CASE("Live dimming uses quarter codes, retargets continuously and settles w
     previous = frame.quarters.green;
   }
   CHECK(fractional);
-  rgb.set_brightness_level(BrightnessLevel::high, 8'200U);
+  rgb.set_brightness_level({.position = BrightnessLevel::high}, 8'200U);
   CHECK(rgb.frame(8'200U).quarters.green == previous);
-  rgb.set_brightness_level(BrightnessLevel::high, 8'300U);
+  rgb.set_brightness_level({.position = BrightnessLevel::high}, 8'300U);
   const auto steady = rgb.frame(8'600U);
   CHECK(steady.sample() == RgbChannels{.green = 14U});
   CHECK_FALSE(steady.fractional());
@@ -504,7 +530,7 @@ TEST_CASE("Brightness cannot fill a dark interval or shorten the gap in a fault 
     link.update(nullptr, {.connection = true}, 9'000U);
     for (auto t = 0U; t < 1'000U; t += 10U) {
       if (t == change) {
-        link.set_brightness_level(BrightnessLevel::night, 9'000U + t);
+        link.set_brightness_level({.position = BrightnessLevel::night}, 9'000U + t);
       }
       if (t >= 600U) {
         CHECK(link.frame(9'000U + t).quarters == RgbChannels{});
@@ -513,9 +539,9 @@ TEST_CASE("Brightness cannot fill a dark interval or shorten the gap in a fault 
     }
   }
   rgb.update(nullptr, {.storage = true}, 9'000U);
-  rgb.set_brightness_level(BrightnessLevel::medium, 9'300U);
+  rgb.set_brightness_level({.position = BrightnessLevel::medium}, 9'300U);
   CHECK(rgb.frame(9'400U).quarters.green == 0U);
-  rgb.set_brightness_level(BrightnessLevel::night, 10'000U);
+  rgb.set_brightness_level({.position = BrightnessLevel::night}, 10'000U);
   for (auto t = 10'100U; t < 10'500U; t += 10U) {
     const auto room = rgb.frame(t).quarters;
     CHECK(room.red == 0U);
@@ -529,7 +555,7 @@ TEST_CASE("A live startup adjustment keeps the complete zero tail and uses whole
   RgbStatusProjector rgb;
   rgb.update(nullptr, {}, 0U);
   const auto reference = rgb;
-  rgb.set_brightness_level(BrightnessLevel::night, 2'700U);
+  rgb.set_brightness_level({.position = BrightnessLevel::night}, 2'700U);
   for (auto t = 2'700U; t <= 3'200U; t += 10U) {
     CHECK_FALSE(rgb.frame(t).fractional());
     if (reference.frame(t).quarters == RgbChannels{}) {

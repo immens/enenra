@@ -43,6 +43,8 @@ constexpr ledc_mode_t kPwmMode = LEDC_LOW_SPEED_MODE;
 constexpr ledc_channel_t kPwmChannel = LEDC_CHANNEL_0;
 constexpr ledc_timer_bit_t kPwmResolution = LEDC_TIMER_12_BIT;
 
+constexpr std::array<std::uint16_t, 4> kBacklightLevels{100, 300, 600, 1000};
+
 // Interpolate in perceptual space. A quadratic curve keeps low brightness steps small.
 constexpr std::uint32_t backlight_duty(const std::uint32_t value) noexcept {
   constexpr std::uint32_t kPeriod = 1U << kPwmResolution;
@@ -232,7 +234,8 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
                                     const core::MonotonicTimeMs now_ms,
-                                    const history::TrendHistoryService* const history) noexcept {
+                                    const history::TrendHistoryService* const history,
+                                    const presentation::DisplayStatusBar& bar) noexcept {
   if (update_queue_ == nullptr) {
     return;
   }
@@ -246,8 +249,8 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
   const auto* previous = storage.has_last_published && revision == storage.history_revision
                              ? &storage.last_published
                              : nullptr;
-  presentation::DisplayMainProjector::project(snapshot, now_ms, history, storage.outgoing,
-                                              previous);
+  presentation::DisplayMainProjector::project(snapshot, now_ms, history, storage.outgoing, previous,
+                                              bar);
   storage.history_revision = revision;
   if (g_display_projection_storage.has_last_published &&
       g_display_projection_storage.outgoing == g_display_projection_storage.last_published) {
@@ -511,7 +514,8 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   if (ui_ready && view_timer != nullptr) {
     lv_refr_now(display_);
     if (pwm_ready_) {
-      target_brightness_ = requested_brightness_.load(std::memory_order_relaxed);
+      target_brightness_ =
+          requested_brightness_.load(std::memory_order_relaxed).position.map(kBacklightLevels);
       apply_brightness(this, target_brightness_);
     } else {
       static_cast<void>(gpio_set_level(kLcdBacklight, 1));
@@ -559,13 +563,16 @@ void Waveshare29318Display::backlight_fallback(const esp_err_t error) noexcept {
   ESP_LOGE(kLogTag, "event=display.pwm_failed error=%s", esp_err_to_name(error));
 }
 
-void Waveshare29318Display::set_brightness(
-    const presentation::BrightnessPosition position) noexcept {
-  requested_brightness_.store(position.map({100, 300, 600, 1000}), std::memory_order_relaxed);
+void Waveshare29318Display::set_brightness(const presentation::BrightnessTarget target) noexcept {
+  // Retain the fade until LVGL sees the new position, even across repeated station polls.
+  if (requested_brightness_.load(std::memory_order_relaxed).position != target.position) {
+    requested_brightness_.store(target, std::memory_order_relaxed);
+  }
 }
 
 void Waveshare29318Display::update_backlight() noexcept {
-  const auto target = requested_brightness_.load(std::memory_order_relaxed);
+  const auto request = requested_brightness_.load(std::memory_order_relaxed);
+  const auto target = request.position.map(kBacklightLevels);
   if (!pwm_ready_ || target == target_brightness_) {
     return;
   }
@@ -576,7 +583,7 @@ void Waveshare29318Display::update_backlight() noexcept {
   lv_anim_set_var(&fade, this);
   lv_anim_set_exec_cb(&fade, apply_brightness);
   lv_anim_set_values(&fade, current_brightness_, target);
-  lv_anim_set_duration(&fade, 800U);
+  lv_anim_set_duration(&fade, request.fade_ms == 0U ? 800U : request.fade_ms);
   lv_anim_set_path_cb(&fade, lv_anim_path_ease_in_out);
   if (lv_anim_start(&fade) == nullptr) {
     apply_brightness(this, target);

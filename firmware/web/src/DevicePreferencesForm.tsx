@@ -213,9 +213,9 @@ export function DevicePreferencesForm({
           <h4>Location</h4>
           <p>Used for weather. Brightness schedules use the device time zone. Search runs in this browser.</p>
         </div>
-        <div class="d-card d-card-border grid gap-3 bg-base-300 p-4">
+        <div class="grid gap-3">
           <label class="grid gap-1.5 text-sm text-base-content/80">Find a location
-            <input class="d-input w-full" value={query} onInput={(event) => setQuery(event.currentTarget.value)}
+            <input class="d-input w-full placeholder:text-base-content/70" value={query} onInput={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
