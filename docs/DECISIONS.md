@@ -1143,7 +1143,9 @@ even when the two room colors rounded to unchanged physical codes.
 | High | 1000 | Bright |
 
 Fixed defaults to High. Scheduled defaults to Night at 23:00 and High at 07:00 local time.
-Day applies until the clock is set. Automatic uses the same endpoints as bounds, ignoring
+Use the configured night level while local time is unavailable to avoid a bright start
+in a dark room. Apply the schedule as soon as local time is valid.
+Automatic uses the same endpoints as bounds, ignoring
 the clock. The previous 1,000 lx ceiling left the panel too dim around 50 lx. Map
 0–200 lx logarithmically through the intermediate pairs. Saturation selects the upper
 bound. Keep the VEML7700 conversion independent of this indoor response.

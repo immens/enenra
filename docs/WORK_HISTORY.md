@@ -2,7 +2,158 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-19
+
+### Cold start brightness
+
+On the [segmented LCD build](#segmented-lcd-transition-trial), the station reported
+power-on after each manual power cycle. The owner observed no flash in Automatic
+or on two Fixed Night starts, and smooth brightening on two Fixed High starts.
+All three Scheduled starts reached the daytime level. SNTP synchronized about
+31, 33 and 35 s after startup. On the third run the owner watched the clock appear
+and saw smooth brightening begin immediately. The wait was before the clock appeared.
+The configured night level applies until then. No optical timing was recorded.
+The cause of the synchronization delay remains unconfirmed.
+
+The final readback matched all six original brightness settings, including Automatic
+mode. All six accepted devices matched. No firmware or clock configuration changes.
+
 ## 2026-12-18
+
+### Fixed and Scheduled USB resets
+
+On the [segmented LCD build](#segmented-lcd-transition-trial), the owner saw no flash
+on two Fixed Night resets and smooth brightening on both Fixed High resets.
+With a temporary daytime schedule, the station reported unavailable time before SNTP
+synchronized about 35 s after each of two resets. A further reset synchronized in
+about 5.6 s. The owner saw dim startup followed by brightening as the time appeared
+on both a slow and a fast synchronization. These observations cover USB reset only.
+
+Readback confirmed restoration of all six brightness settings including Automatic mode.
+All six accepted devices matched. No firmware or clock configuration changes.
+
+### Segmented LCD transition trial
+
+After the [hardware split](#lcd-backlight-extraction), leave startup, RGB, ambient
+confirmation and LCD endpoints unchanged. During ordinary transitions the existing GUI
+timer runs at 40 ms instead of 100 ms. Blend linear and smoothstep progress equally
+before quadratic duty conversion. Reuse the pinned LEDC gradient primitive, with up to
+four scale candidates per segment. Retry early callbacks after one 5 ms GUI tick.
+No new task, allocation, sensor reads or persistent writes.
+
+A temporary host harness with simulated LEDC checked 901 startup levels, every pair of
+calibrated-range integer levels, 16,218 transitions, timer wrap, reversal, early retry,
+stall and fallback. For full-range 800 ms, 2 s and 4 s sweeps, the shortest programmed
+segments were 31.6, 34 and 35 ms respectively. These are command timings only.
+Quick checks, focused Clang-Tidy and the ordinary build passed. USB app-only flash
+matched ELF `14dbe74315a6` (1,877,456 B, +256 B over the extraction). Automatic mode,
+settings revision 51 and all six inventory matches survived.
+The owner reported no visible issues in Automatic mode during brightening, dimming,
+direction changes, small adjustments in dim light or page navigation. LCD and RGB
+appeared coordinated. Their relative timing was not measured.
+
+### LCD backlight extraction
+
+Under UI-024 and DEC-237, moved GPIO18, LEDC, duty conversion, startup timing and GPIO
+fallback into `LcdBacklight`. The display still owns the first-frame handshake, level
+mapping and normal LVGL animation. No additional polling, task or allocation.
+
+An isolated host harness exercised the actual adapter with simulated hardware calls.
+All 901 startup levels reached the calibrated endpoint within register limits. Early
+writes were suppressed until the deadline. Initialization, ramp and runtime failures
+preserved the fallback paths. Clang-Tidy and the ordinary build passed. The image grew
+from 1,877,072 to 1,877,200 B (+128 B). No flash or new physical acceptance.
+
+### First automatic backlight target
+
+On Reset the owner saw a dim start, a pause and an abrupt increase with the
+[initial ramp](#lcd-startup-ramp). The station published the Automatic midpoint before
+starting VEML7700 acquisition. At 31 lx the response curve would move LCD duty from
+about 20% to 35%. The actual startup lux and PWM waveform were not captured.
+
+Automatic now runs up to six ready setup steps before panel initialization. The existing
+ST7796 reset and sleep-out delays cover the 203 ms integration wait. The station tries
+the due sample, then releases the GUI fade. A missing or early sample keeps the midpoint.
+The first failure stops setup and normal retry scheduling continues. No extra task,
+sleep or persistent state. Fixed and Scheduled keep their existing targets.
+
+Quick checks, focused Clang-Tidy and the ordinary build passed. Host regressions cover
+settling, failed identification and subsequent recovery. The image grew by 272 B to
+1,876,288 B. The owner still saw the pause and abrupt increase on this image.
+
+### Backlight timing
+
+Temporary RAM tracing on the board recorded a single 586/1000 target. LVGL drove duty
+from 1 to 165 to 1,155 of 4,096 counts with 280 and 310 ms gaps. The final duty was 1,407.
+The pause occurred inside one transition with no change in ambient target.
+
+An independent ESP-IDF 6.1.1 `esp_timer` one-shot at 10 ms still showed 278 and 281 ms
+gaps during startup. The trace rules out a purely GUI-local delay. Removed this experiment.
+The SDK `ledc_fade` example ramps duty linearly in whole PWM cycles. At 5 kHz and 1,407 steps
+the default time helper would quantize 800 ms to two cycles per step (about 563 ms).
+Postponing the LVGL animation until after station initialization still left a 301 ms gap.
+
+Use one autonomous `ledc_set_fade` gradient at startup. Choose the smallest scale that
+fits the 10-bit step count, put the division remainder in the starting duty and round
+the number of cycles per step. Across LCD levels 100–1,000 this gives 711–887 ms.
+An independent register trace read duties 68, 532 and 1,016 at 1,149, 1,429 and 1,719 ms
+after boot, consistent with two counts per six PWM periods even across long sampling gaps.
+The last duty reached 1,416. These are register samples, not an optical measurement.
+Temporary traces were removed. Normal brightness changes keep the existing LVGL curve.
+
+A temporary host harness compiled the production calculation with simulated LEDC calls.
+All 901 perceptual levels reached the exact endpoint within register limits. The monotonic
+handoff deadline followed the last step. Quick checks and focused Clang-Tidy passed.
+USB app-only deployment matched ELF `aa4d72ca8264` (1,877,072 B, +1,056 B from the
+weather diagnostics image). Automatic mode, settings revision 51 and all six inventory
+matches survived. VEML7700 returned 30.1 lx without errors. The owner confirmed a smooth
+Automatic startup on both Reset and cold power-on after several seconds without power.
+
+### Weather startup evidence
+
+The previous image (`3d7106a14f2a`) reported WeatherAPI ready after 13.5 h and a weather
+worker stack minimum of 2,116 B free out of 6,144 B. This gives no evidence of worker
+stack exhaustion. The TCP/IP task was not measured. The last success had replaced the
+[two HTTP 200 timeouts](#inventory-write-uncertainty), so the cause remains open.
+
+ELF `303d99b7605f` retains three completed attempts in RAM across recovery.
+Only [the exact startup query](WEB_API.md#external-weather-representation) includes the evidence.
+A simulated incomplete response
+distinguished repeated waits from a delayed read. Weather service, HTTP response and
+Web status host tests, the flagged Clang-Tidy unit recheck and the quick gate passed.
+The image grew from 1,874,224 to 1,876,016 B. Transfer deadlines and retries stayed unchanged.
+
+USB app-only deployment matched the ELF digest and preserved settings revision 51 and
+inventory generation 1 with six matches. The previous cold boot had fresh weather by 36.5 s.
+After deployment, WeatherAPI succeeded at 36.6 s on the first attempt. HTTP 200 completed
+in 1,520 ms with 35,908 body bytes, 53 waits and a maximum read gap of 22 ms. Both current
+weather and six forecast records were fresh. Ordinary and nonmatching queries omitted
+the evidence. The retry failure did not recur.
+
+At 125 s all six drivers were operational with zero acquisition errors. SNTP was valid and
+MQTT publications advanced without disconnects or failures. Minimum free/configured stack
+bytes were 2,100/6,144 for weather, 2,024/6,144 for Web, 3,740/8,192 for station,
+3,852/6,144 for MQTT and 2,500/7,680 for GUI. Internal heap had 118,543 B free and a
+38,912 B largest block. The SDK regional low sum was 55,584 B. This is a short check only.
+
+### LCD startup ramp
+
+The previous first-frame path applied its target immediately. The LCD now starts PWM
+at zero before settings load. Its allocation now precedes the display initialization
+heap delta. The first GUI tick starts the existing 800 ms LVGL fade (UI-024, DEC-237).
+A temporary host test exercised the adapter methods with the simulator's LVGL and
+simulated PWM writes. High previously jumped to 4,096 counts. With a simulated
+1.1 s delay before the first GUI tick, the new ramp still started at zero.
+All four levels and the automatic midpoint rose monotonically from zero to 41, 369,
+1,475, 4,096 and 829 counts respectively. A mid-ramp change to Night continued from
+207 to 41. The display host suite, focused Clang-Tidy and ordinary build passed
+(1,874,224 bytes, −80). The test cannot establish the electrical state
+before firmware takes over GPIO18 or confirm the cause of the reported flash.
+
+The Scheduled fallback now selects the configured night level for both outputs.
+Host tests reproduced the previous day fallback and passed after the change, including
+non-default levels, clock acquisition, loss and recovery. The Web hint was checked in
+all three modes. The ordinary image size stayed unchanged.
 
 ### Inventory continuity and audit bench checks
 

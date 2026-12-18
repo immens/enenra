@@ -30,6 +30,20 @@ void Veml7700::start(const core::MonotonicTimeMs now_ms) noexcept {
   next_action_ms_ = now_ms;
 }
 
+void Veml7700::start_conversion(core::II2cBus& bus,
+                                core::MonotonicTimeMs (&now_ms)() noexcept) noexcept {
+  start(now_ms());
+  // Each successful setup transaction advances one phase. Never spin on a retry or wait.
+  while (phase_ != Phase::sample) {
+    const auto previous = phase_;
+    const auto now = now_ms();
+    service(bus, now);
+    if (phase_ <= previous || next_action_ms_ > now) {
+      return;
+    }
+  }
+}
+
 void Veml7700::fail(const core::OperationError error, const core::MonotonicTimeMs now_ms) noexcept {
   snapshot_.state = core::AmbientLightState::unavailable;
   snapshot_.last_error = error;

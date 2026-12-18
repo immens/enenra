@@ -1,15 +1,15 @@
 # Project status
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## Latest target evidence
 
-The ordinary build with the [inventory write correction](docs/WORK_HISTORY.md#inventory-write-uncertainty)
-is running on the bench. The ELF digest matched after the USB app-only deployment.
-Settings stayed at revision 49 and inventory generation 1 matched all six devices. All six drivers
-reported fresh readings after warm-up with zero acquisition errors. MQTT publication
-advanced and SNTP synchronized. Weather recovered on the third scheduled request after
-two HTTP 200 timeouts. This was a short connected check.
+The [segmented LCD trial](docs/WORK_HISTORY.md#segmented-lcd-transition-trial) is deployed.
+The ELF digest matched and Automatic mode, settings and all six inventory matches survived.
+
+The [weather diagnostics build](docs/WORK_HISTORY.md#weather-startup-evidence) passed a short
+connected check. All six drivers reported fresh readings after warm-up with zero acquisition
+errors. MQTT publication advanced and SNTP synchronized. WeatherAPI succeeded on its first attempt.
 The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
 
 All 14 [UI review items](PLAN.md#ui-review) are closed. The owner confirmed the
@@ -44,6 +44,11 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
+[USB reset](docs/WORK_HISTORY.md#fixed-and-scheduled-usb-resets) and
+[cold startup](docs/WORK_HISTORY.md#cold-start-brightness) checks are complete.
+Continue [display trials](PLAN.md#display-settings) with schedule boundaries and sensor recovery.
+[Capture startup evidence](PLAN.md#weather-conformance-01) if the earlier timeouts recur.
+
 The [physical inventory change and interrupted storage checks](PLAN.md#current-work-queue)
 remain deferred. Late write faults have been exercised on the host.
 
@@ -54,7 +59,6 @@ are included. Local password recovery and the Cuba schedule still await
 [target checks](PLAN.md#current-work-queue).
 
 Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, paging and recovery.
-The [physical brightness checks](PLAN.md#display-settings) remain open.
 Nighttime RGB acceptance awaits the diffuser.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 

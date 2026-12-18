@@ -14,6 +14,9 @@ class Veml7700 final {
  public:
   static constexpr std::uint8_t kAddress = 0x10;
   void start(core::MonotonicTimeMs now_ms) noexcept;
+  /// Run only the immediately ready boot steps so integration can overlap panel setup.
+  /// Stop at the first failure or settling deadline. Resume with service() as usual.
+  void start_conversion(core::II2cBus& bus, core::MonotonicTimeMs (&now_ms)() noexcept) noexcept;
   void service(core::II2cBus& bus, core::MonotonicTimeMs now_ms) noexcept;
   [[nodiscard]] core::MonotonicTimeMs next_action_ms() const noexcept { return next_action_ms_; }
   [[nodiscard]] const core::AmbientLightSnapshot& snapshot() const noexcept { return snapshot_; }

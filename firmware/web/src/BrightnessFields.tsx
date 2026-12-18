@@ -58,7 +58,7 @@ export function BrightnessFields({ settings, draft, disabled, update, error }: P
     </div>
     {select('brightness.mode', 'Mode', modes)}
     {mode === 'scheduled' && <>
-      <small>Uses device local time. Day levels apply until the clock is set.
+      <small>Uses the night level until the device has valid local time.
         {settings.find(item => item.key === 'brightness.mode')?.options.includes('automatic') &&
           ' Night and day levels also set the limits for automatic brightness.'}</small>
       <div class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">

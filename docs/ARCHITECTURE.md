@@ -768,16 +768,28 @@ The station task projects into external fixed storage after history ingestion at
 coalesce successive sensor arrivals. It suppresses an unchanged result and overwrites one depth-one
 static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
-station-owned mutation against HTTP reads. The adapter turns the backlight on only after the UI tree and one-shot
-runtime observation are created. At most twice a second the station passes a position
+station-owned mutation against HTTP reads.
+
+The station initializes the LCD backlight at zero duty before loading preferences.
+During normal operation, at most twice a second the station passes a position
 and fade duration to both outputs ([DEC-237](DECISIONS.md#brightness-modes-dec-237)).
 Only distinct light samples advance the confirmation interval. Each of the three intervals
 between adjacent levels has 1,000 steps. The RGB projector updates on the station task.
-The LCD adapter publishes the pair atomically on position changes. LVGL applies the
-panel calibration and uses an 800 ms transition unless the ambient policy supplies a duration.
-Only scheduled mode needs valid local time. The GUI uses the
-existing LVGL timer and a single replaceable animation to drive GPIO18 through LEDC without
-invalidating pixels. A PWM failure restores the original full-brightness GPIO output.
+The LCD adapter publishes the pair atomically on position changes. In Automatic mode
+VEML7700 integration overlaps panel setup. After the first frame the station selects the
+first settled sample or the midpoint fallback before starting the LCD fade.
+Scheduled mode selects the configured night level whenever local time is unavailable.
+
+The private [LcdBacklight](../firmware/main/platform/display/lcd_backlight.h) adapter owns
+GPIO18, the LEDC channel, the quadratic conversion from perceptual level to duty and the
+hardware startup ramp. It has no LVGL or panel dependency. The display adapter signals the
+first frame and starts the autonomous ramp from the GUI task once the station releases it.
+New requests wait for the programmed gradient to end on the monotonic clock. For subsequent
+transitions or a rejected ramp, the [LCD trial](../firmware/main/platform/display/lcd_transition.h)
+samples a perceptual curve on the GUI timer. LEDC interpolates duty between samples.
+A target change starts from the completed segment. The default duration is 800 ms.
+Ambient adjustments supply their own duration. A rejected segment falls back to a direct
+PWM sample. A PWM failure restores full-brightness GPIO output after the first frame.
 
 Recurring touch reads stay in the LVGL task and occur only while the active-low touch interrupt is asserted.
 The project-owned input callback converts transient I2C failures into bounded diagnostics instead of using

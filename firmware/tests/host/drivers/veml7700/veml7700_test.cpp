@@ -56,6 +56,49 @@ void initialize(peripherals::Veml7700& driver, Bus& bus, core::MonotonicTimeMs n
   CHECK_FALSE(driver.snapshot().has_sample);
 }
 
+core::MonotonicTimeMs clock_ms{};
+core::MonotonicTimeMs advancing_clock() noexcept { return clock_ms++; }
+
+TEST_CASE("LIGHT-002 boot setup waits for the settled sample") {
+  Bus bus;
+  peripherals::Veml7700 driver;
+  clock_ms = 100;
+  driver.start_conversion(bus, advancing_clock);
+  CHECK_EQ(bus.calls, 6);
+  CHECK_EQ(bus.writes, 3);
+  CHECK(driver.snapshot().identified);
+  CHECK_FALSE(driver.snapshot().has_sample);
+  const auto deadline = driver.next_action_ms();
+  CHECK_EQ(deadline, clock_ms - 1 + 203);
+  driver.service(bus, deadline - 1);
+  CHECK_EQ(bus.calls, 6);
+  driver.service(bus, deadline);
+  CHECK_EQ(bus.calls, 7);
+  CHECK_EQ(driver.snapshot().sampled_ms, deadline);
+  CHECK_EQ(driver.snapshot().state, core::AmbientLightState::operational);
+}
+
+TEST_CASE("LIGHT-004 boot setup stops on failure and retries through service") {
+  Bus bus;
+  bus.result = {core::IoStatus::nack, 17};
+  peripherals::Veml7700 driver;
+  clock_ms = 100;
+  driver.start_conversion(bus, advancing_clock);
+  CHECK_EQ(bus.calls, 1);
+  CHECK_EQ(bus.writes, 0);
+  CHECK_EQ(driver.snapshot().last_failure.detail, 17);
+  CHECK_EQ(driver.snapshot().state, core::AmbientLightState::unavailable);
+  const auto retry = driver.next_action_ms();
+  bus.result = {};
+  driver.service(bus, retry - 1);
+  CHECK_EQ(bus.calls, 1);
+  for (unsigned step = 0; step < 7; ++step) {
+    driver.service(bus, driver.next_action_ms());
+  }
+  CHECK_EQ(driver.snapshot().state, core::AmbientLightState::operational);
+  CHECK_EQ(driver.snapshot().error_count, 1);
+}
+
 TEST_CASE("LIGHT-002 positive ID, little-endian configuration and settled first sample") {
   Bus bus;
   peripherals::Veml7700 driver;

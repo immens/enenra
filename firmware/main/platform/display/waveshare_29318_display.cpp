@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "driver/gpio.h"
-#include "driver/ledc.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_master.h"
 #include "enenra/presentation/display_main_projector.h"
@@ -38,19 +37,8 @@ constexpr gpio_num_t kSdCs = GPIO_NUM_38;
 constexpr gpio_num_t kLcdCs = GPIO_NUM_39;
 constexpr gpio_num_t kLcdDc = GPIO_NUM_41;
 constexpr gpio_num_t kLcdReset = GPIO_NUM_40;
-constexpr gpio_num_t kLcdBacklight = GPIO_NUM_18;
-constexpr ledc_mode_t kPwmMode = LEDC_LOW_SPEED_MODE;
-constexpr ledc_channel_t kPwmChannel = LEDC_CHANNEL_0;
-constexpr ledc_timer_bit_t kPwmResolution = LEDC_TIMER_12_BIT;
-
 constexpr std::array<std::uint16_t, 4> kBacklightLevels{100, 300, 600, 1000};
 
-// Interpolate in perceptual space. A quadratic curve keeps low brightness steps small.
-constexpr std::uint32_t backlight_duty(const std::uint32_t value) noexcept {
-  constexpr std::uint32_t kPeriod = 1U << kPwmResolution;
-  return std::max<std::uint32_t>(1U, (value * value * kPeriod + 500'000U) / 1'000'000U);
-}
-static_assert(backlight_duty(100U) == 41U && backlight_duty(1000U) == 4096U);
 constexpr gpio_num_t kTouchInterrupt = GPIO_NUM_17;
 constexpr gpio_num_t kTouchReset = GPIO_NUM_16;
 constexpr std::uint16_t kWidth = 320;
@@ -60,6 +48,7 @@ constexpr int kLcdSpiMode = 3;
 constexpr std::uint32_t kPixelClockHz = 40'000'000;
 constexpr std::uint32_t kGuiTaskStackBytes = 7'680;
 constexpr std::int8_t kGuiTaskCore = 1;
+constexpr std::uint32_t kGuiTickMs = 5U;
 constexpr std::uint32_t kViewPollMs = 100;
 constexpr core::MonotonicTimeMs kMinimumProjectionIntervalMs = 500U;
 constexpr std::size_t kDrawBufferPixels = kWidth * kDrawBufferRows;
@@ -193,7 +182,6 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
     ESP_LOGE(kLogTag, "event=display.safe_gpio_failed");
     return false;
   }
-  initialize_backlight();
   update_queue_ = xQueueCreateStatic(1U, sizeof(presentation::DisplayMainView),
                                      update_queue_storage_.data(), &update_queue_control_);
   if (update_queue_ == nullptr) {
@@ -465,7 +453,7 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   port_config.task_stack = kGuiTaskStackBytes;
   port_config.task_affinity = kGuiTaskCore;
   port_config.task_max_sleep_ms = 500;
-  port_config.timer_period_ms = 5;
+  port_config.timer_period_ms = kGuiTickMs;
   const esp_err_t port_status = lvgl_port_init(&port_config);
   if (port_status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=display.lvgl_port_initialization_failed status=%s",
@@ -513,13 +501,7 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
       ui_ready ? lv_timer_create(apply_pending_view, kViewPollMs, this) : nullptr;
   if (ui_ready && view_timer != nullptr) {
     lv_refr_now(display_);
-    if (pwm_ready_) {
-      target_brightness_ =
-          requested_brightness_.load(std::memory_order_relaxed).position.map(kBacklightLevels);
-      apply_brightness(this, target_brightness_);
-    } else {
-      static_cast<void>(gpio_set_level(kLcdBacklight, 1));
-    }
+    backlight_.first_frame_ready();
   }
   lvgl_port_unlock();
 
@@ -530,39 +512,6 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   return true;
 }
 
-void Waveshare29318Display::initialize_backlight() noexcept {
-  ledc_timer_config_t timer{};
-  timer.speed_mode = kPwmMode;
-  timer.timer_num = LEDC_TIMER_0;
-  timer.duty_resolution = kPwmResolution;
-  timer.freq_hz = 5'000U;
-  timer.clk_cfg = LEDC_AUTO_CLK;
-  esp_err_t result = ledc_timer_config(&timer);
-  if (result == ESP_OK) {
-    ledc_channel_config_t channel{};
-    channel.speed_mode = kPwmMode;
-    channel.channel = kPwmChannel;
-    channel.timer_sel = timer.timer_num;
-    channel.gpio_num = kLcdBacklight;
-    // LEDC owns the pin from startup. Keep it dark until the first frame is ready.
-    channel.duty = 0U;
-    result = ledc_channel_config(&channel);
-  }
-  if (result != ESP_OK) {
-    backlight_fallback(result);
-    return;
-  }
-  pwm_ready_ = true;
-}
-
-void Waveshare29318Display::backlight_fallback(const esp_err_t error) noexcept {
-  pwm_ready_ = false;
-  static_cast<void>(gpio_reset_pin(kLcdBacklight));
-  static_cast<void>(gpio_set_level(kLcdBacklight, current_brightness_ == 0U ? 0U : 1U));
-  static_cast<void>(gpio_set_direction(kLcdBacklight, GPIO_MODE_OUTPUT));
-  ESP_LOGE(kLogTag, "event=display.pwm_failed error=%s", esp_err_to_name(error));
-}
-
 void Waveshare29318Display::set_brightness(const presentation::BrightnessTarget target) noexcept {
   // Retain the fade until LVGL sees the new position, even across repeated station polls.
   if (requested_brightness_.load(std::memory_order_relaxed).position != target.position) {
@@ -570,42 +519,34 @@ void Waveshare29318Display::set_brightness(const presentation::BrightnessTarget 
   }
 }
 
-void Waveshare29318Display::update_backlight() noexcept {
+void Waveshare29318Display::update_backlight(lv_timer_t* const timer) noexcept {
+  if (!backlight_started_.load(std::memory_order_acquire)) {
+    return;
+  }
   const auto request = requested_brightness_.load(std::memory_order_relaxed);
   const auto target = request.position.map(kBacklightLevels);
-  if (!pwm_ready_ || target == target_brightness_) {
+  const auto current = backlight_.level();
+  const bool active = transition_.active();
+  if (!active && target == current) {
     return;
   }
-  target_brightness_ = target;
-  // LVGL replaces a running animation with the same object and callback on a new sample.
-  lv_anim_t fade{};
-  lv_anim_init(&fade);
-  lv_anim_set_var(&fade, this);
-  lv_anim_set_exec_cb(&fade, apply_brightness);
-  lv_anim_set_values(&fade, current_brightness_, target);
-  lv_anim_set_duration(&fade, request.fade_ms == 0U ? 800U : request.fade_ms);
-  lv_anim_set_path_cb(&fade, lv_anim_path_ease_in_out);
-  if (lv_anim_start(&fade) == nullptr) {
-    apply_brightness(this, target);
-  }
-}
-
-void Waveshare29318Display::apply_brightness(void* const context,
-                                             const std::int32_t value) noexcept {
-  auto& self = *static_cast<Waveshare29318Display*>(context);
-  if (!self.pwm_ready_ || self.current_brightness_ == value) {
+  if (!backlight_.can_update()) {
+    // The GUI clock is quantized. Retry an early tick without skipping a segment.
+    if (active) {
+      lv_timer_set_period(timer, kGuiTickMs);
+    }
     return;
   }
-  self.current_brightness_ = static_cast<std::uint16_t>(value);
-  const auto duty = backlight_duty(self.current_brightness_);
-  // The GUI is the only writer. IDF's combined call requires the hardware fade service.
-  auto result = ledc_set_duty(kPwmMode, kPwmChannel, duty);
-  if (result == ESP_OK) {
-    result = ledc_update_duty(kPwmMode, kPwmChannel);
+  if (!active && current == 0U && backlight_.start_ramp(target)) {
+    return;
   }
-  if (result != ESP_OK) {
-    self.backlight_fallback(result);
+  const auto duration = request.fade_ms == 0U ? LcdBacklight::kDefaultFadeMs : request.fade_ms;
+  const auto next = transition_.next({.from = current, .to = target, .duration_ms = duration},
+                                     LcdBacklight::kSegmentMs, lv_tick_get());
+  if (!backlight_.fade_to(next) || next == target) {
+    transition_ = {};
   }
+  lv_timer_set_period(timer, transition_.active() ? LcdBacklight::kSegmentMs : kViewPollMs);
 }
 
 void IRAM_ATTR
@@ -688,7 +629,7 @@ void Waveshare29318Display::apply_pending_view(lv_timer_t* const timer) noexcept
   if (self == nullptr || self->update_queue_ == nullptr) {
     return;
   }
-  self->update_backlight();
+  self->update_backlight(timer);
   if (self->gui_task_.load(std::memory_order_relaxed) == nullptr) {
     self->gui_task_.store(xTaskGetCurrentTaskHandle(), std::memory_order_relaxed);
   }

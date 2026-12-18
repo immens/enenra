@@ -1,11 +1,19 @@
 # Delivery plan
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## Resume here
 
-The [inventory write correction](docs/WORK_HISTORY.md#inventory-write-uncertainty) is deployed.
-Resume [panel acceptance](#final-display-ui-01) when ready. [Publication](#publication) remains paused.
+Continue [display trials](#display-settings) with schedule boundaries and ambient sensor recovery.
+
+### WEATHER-CONFORMANCE-01
+
+The [instrumented startup](docs/WORK_HISTORY.md#weather-startup-evidence) succeeded on the
+first attempt. On recurrence of [HTTP 200 timeouts](docs/WORK_HISTORY.md#inventory-write-uncertainty),
+capture [the first three results](docs/WEB_API.md#external-weather-representation) and
+`/api/diagnostics/platform` before reboot or provider changes. Compare byte progress,
+poll gaps and stack with success under WTHR-008/013, NFR-009 and TEST-007.
+Keep the 15 s deadline and existing retry policy.
 
 ### UI-REVIEW
 
@@ -19,11 +27,9 @@ Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
 ### DISPLAY-SETTINGS
 
-The owner liked the [indoor response](docs/WORK_HISTORY.md#indoor-automatic-brightness).
-
 Continue [DEC-237 trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints).
 
-1. Verify startup without a bright flash, local schedule across midnight and the [Havana exception](docs/WORK_HISTORY.md#external-audit-corrections), missing and restored
+1. Verify the local schedule across midnight and the [Havana exception](docs/WORK_HISTORY.md#external-audit-corrections), missing and restored
    sensor data and absence of writes on automatic transitions.
 2. Check minimum LCD readability and room-state recognition and comfort at 3 and 5 m with
    the intended diffuser (TEST-026, Q-UI-006). Tune the RGB mapping if needed.
@@ -44,14 +50,14 @@ by build, including controlled recovery and night mode. Close when all PROD-012 
 
 | Task | Next action or blocker |
 |---|---|
+| DISPLAY-SETTINGS | Continue [display trials](#display-settings) and resolve Q-UI-006. |
+| WEATHER-CONFORMANCE-01 | Investigate [startup retries](#resume-here). Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | INVENTORY-TARGET | When ready, test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Include interrupted storage in TEST-022. |
 | LOCAL-RECOVERY | On a disposable test profile with owner approval, verify SEC-009 hold, cancellation, confirmation and warning under load, then confirm settings and inventory survive restart (TEST-006). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
-| WEATHER-CONFORMANCE-01 | Investigate recurring [HTTP 200 timeouts](docs/WORK_HISTORY.md#independent-panel-status-icons). Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
-| DISPLAY-SETTINGS | Resolve Q-UI-006 and verify [display brightness](#display-settings) before night-mode acceptance. |
 | Q-CFG-002 | Reconcile the enabled [settings registry](docs/SRS.md#91-configuration) with shipped defaults, limits, visibility and application rules. Settle remaining gaps. |
 | INVENTORY-UI | Clarify whether rescan needs panel access. Reconcile [UI-021, UI-041](docs/SRS.md#8-local-user-interface) with conflicting [Web and panel ownership](docs/ARCHITECTURE.md#current-endpoint-and-deferred-boundaries) before changing controls. |
 | Q-MAINT-001 | Settle [SPS30 FAN recovery and further commands](docs/OPEN_QUESTIONS.md#p1--maintenance-and-local-recovery-controls). |

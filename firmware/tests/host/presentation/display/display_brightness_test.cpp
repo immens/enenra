@@ -25,7 +25,7 @@ TEST_CASE("Fixed and scheduled LCD levels ignore light and use local half-open i
   settings.fixed = BrightnessLevel::low;
   CHECK(policy.target(settings, {}, 0U, 0U).position.map(kLcd) == 300U);
   settings.mode = BrightnessMode::scheduled;
-  CHECK(policy.target(settings, {}, 0U, std::nullopt).position.map(kLcd) == 1000U);
+  CHECK(policy.target(settings, {}, 0U, std::nullopt).position.map(kLcd) == 100U);
   CHECK(policy.target(settings, {}, 0U, 1379U).position.map(kLcd) == 1000U);
   CHECK(policy.target(settings, {}, 0U, 1380U).position.map(kLcd) == 100U);
   CHECK(policy.target(settings, {}, 0U, 0U).position.map(kLcd) == 100U);
@@ -35,6 +35,18 @@ TEST_CASE("Fixed and scheduled LCD levels ignore light and use local half-open i
   CHECK(policy.target(settings, {}, 0U, 59U).position.map(kLcd) == 1000U);
   CHECK(policy.target(settings, {}, 0U, 60U).position.map(kLcd) == 100U);
   CHECK(policy.target(settings, {}, 0U, 420U).position.map(kLcd) == 1000U);
+}
+
+TEST_CASE("Scheduled brightness uses the configured night level until local time is valid") {
+  BrightnessPolicy policy;
+  const BrightnessSettings settings{.mode = BrightnessMode::scheduled,
+                                    .day = BrightnessLevel::medium,
+                                    .night = BrightnessLevel::low};
+  CHECK(policy.target(settings, {}, 0U, std::nullopt).position == settings.night);
+  CHECK(policy.target(settings, {}, 500U, 720U).position == settings.day);
+  CHECK(policy.target(settings, {}, 1000U, std::nullopt).position == settings.night);
+  CHECK(policy.target(settings, {}, 1500U, 1'440U).position == settings.night);
+  CHECK(policy.target(settings, {}, 2000U, 0U).position == settings.night);
 }
 
 TEST_CASE("Auto LCD spans intermediate targets within shared limits, even at midnight") {
@@ -134,7 +146,7 @@ TEST_CASE("One continuous position is independent of each output's calibration")
   CHECK(policy.target(settings, {}, 5000U, 0U).position == target);
   settings.mode = BrightnessMode::scheduled;
   CHECK(policy.target(settings, {}, 5000U, 0U).position == BrightnessLevel::night);
-  CHECK(policy.target(settings, {}, 5000U, std::nullopt).position == BrightnessLevel::high);
+  CHECK(policy.target(settings, {}, 5000U, std::nullopt).position == BrightnessLevel::night);
   settings.mode = BrightnessMode::fixed;
   for (const auto level : {BrightnessLevel::night, BrightnessLevel::low, BrightnessLevel::medium,
                            BrightnessLevel::high}) {

@@ -9,7 +9,7 @@ namespace {
 bool night_active(const BrightnessSettings& settings,
                   const std::optional<std::uint16_t> minute) noexcept {
   if (!minute || *minute >= 1'440U) {
-    return false;
+    return true;
   }
   const bool after_start = *minute >= settings.night_start;
   const bool before_end = *minute < settings.night_end;

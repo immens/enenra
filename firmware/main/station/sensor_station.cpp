@@ -1940,6 +1940,18 @@ void log_identified(const core::ISensorDriver& driver) noexcept {
            static_cast<unsigned>(driver.capabilities().size()));
 }
 
+void apply_brightness(StationRuntime& runtime, const core::MonotonicTimeMs now_ms,
+                      const std::optional<std::uint16_t> minute) noexcept {
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  const auto& light = runtime.light.snapshot();
+#else
+  const core::AmbientLightSnapshot light{};
+#endif
+  const auto target = runtime.brightness.target(runtime.brightness_settings, light, now_ms, minute);
+  runtime.display.set_brightness(target);
+  runtime.rgb_output.set_brightness_level(target, now_ms);
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void initialize_local_peripherals(StationRuntime& runtime) noexcept {
@@ -1953,12 +1965,28 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
     ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
              profile::kSystemI2cBusHardware.controller);
   }
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  const bool automatic =
+      runtime.brightness_settings.mode == presentation::BrightnessMode::automatic;
+  if (automatic) {
+    runtime.light.start_conversion(runtime.light_endpoint, monotonic_ms);
+  } else {
+    runtime.light.start(monotonic_ms());
+  }
+#endif
   static_cast<void>(
       runtime.display.initialize(system_bus_ready ? runtime.system_bus.native_handle() : nullptr,
                                  profile::kTouchTransactionTimeoutMs));
 #if CONFIG_ENENRA_DRIVER_VEML7700
-  runtime.light.start(monotonic_ms());
+  // The ST7796 reset and sleep-out delays cover the ALS settling time. A faster
+  // panel or missing sensor keeps the midpoint until a normal service step succeeds.
+  if (automatic) {
+    const auto now_ms = monotonic_ms();
+    runtime.light.service(runtime.light_endpoint, now_ms);
+    apply_brightness(runtime, now_ms, std::nullopt);
+  }
 #endif
+  runtime.display.start_backlight();
 }
 
 std::optional<std::uint16_t> local_minute(const time::WallClockSnapshot& clock) noexcept {
@@ -1985,32 +2013,19 @@ void service_display_outputs(StationRuntime& runtime, const core::MonotonicTimeM
     }
     runtime.display.finish_password_recovery(succeeded);
   }
-  const auto& settings = runtime.brightness_settings;
   const auto minute = local_minute(runtime.wall_clock.snapshot(now_ms));
   const auto& network = runtime.network_runtime;
   runtime.status_bar = presentation::DisplayMainProjector::status_bar(
       minute, network.snapshot().station_state == network::NetworkStationState::connected,
       network.bootstrap_presentation().applicable(), runtime.weather_snapshot);
-#if CONFIG_ENENRA_DRIVER_VEML7700
-  const auto& light = runtime.light.snapshot();
-#else
-  const core::AmbientLightSnapshot light{};
-#endif
-  const auto target = runtime.brightness.target(settings, light, now_ms, minute);
-  runtime.display.set_brightness(target);
-  runtime.rgb_output.set_brightness_level(target, now_ms);
+  apply_brightness(runtime, now_ms, minute);
 }
 
+#if CONFIG_ENENRA_DRIVER_VEML7700
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-#if CONFIG_ENENRA_DRIVER_VEML7700
-  if (now_ms < runtime.light.next_action_ms()) {
-    return;
-  }
-  const auto errors = runtime.light.snapshot().error_count;
-  runtime.light.service(runtime.light_endpoint, now_ms);
-  const auto& snapshot = runtime.light.snapshot();
+void publish_ambient_light(const core::AmbientLightSnapshot& snapshot,
+                           const std::uint32_t errors) noexcept {
   web::publish_ambient_light(snapshot);
   if (snapshot.error_count != errors) {
     const auto status = core::to_string(snapshot.last_error.status);
@@ -2020,6 +2035,17 @@ void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs 
              static_cast<int>(status.size()), status.data(), static_cast<int>(context.size()),
              context.data(), snapshot.last_error.detail);
   }
+}
+#endif
+
+void service_ambient_light(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  if (now_ms < runtime.light.next_action_ms()) {
+    return;
+  }
+  const auto errors = runtime.light.snapshot().error_count;
+  runtime.light.service(runtime.light_endpoint, now_ms);
+  publish_ambient_light(runtime.light.snapshot(), errors);
 #else
   static_cast<void>(runtime);
   static_cast<void>(now_ms);
@@ -2722,6 +2748,7 @@ void run_sensor_station() noexcept {
     return;
   }
   static StationRuntime runtime;
+  runtime.display.initialize_backlight();
   if (!runtime.weather_provider.initialize()) {
     ESP_LOGE(kStationLogTag,
              "event=weather.worker_initialization_failed status=resource_unavailable");
@@ -2851,6 +2878,9 @@ void run_sensor_station() noexcept {
   if (!network_ready || !start_web_status(runtime, monotonic_ms())) {
     ESP_LOGE(kStationLogTag, "event=web_status.start_failed");
   }
+#if CONFIG_ENENRA_DRIVER_VEML7700
+  publish_ambient_light(runtime.light.snapshot(), 0U);
+#endif
 
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "

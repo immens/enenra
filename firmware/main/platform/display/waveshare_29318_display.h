@@ -21,16 +21,22 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "platform/display/lcd_backlight.h"
+#include "platform/display/lcd_transition.h"
 
 namespace enenra::station {
 
 /// Owns module-specific controller I/O while presentation owns the platform-neutral LVGL tree.
 class Waveshare29318Display final {
  public:
+  /// Claim the active-high backlight at zero duty before loading station settings.
+  void initialize_backlight() noexcept { backlight_.initialize(); }
   [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
                                 int touch_timeout_ms) noexcept;
   /// Station publishes the shared level. Only the GUI drives PWM.
   void set_brightness(presentation::BrightnessTarget target) noexcept;
+  /// Release the first fade after the station has selected its startup target.
+  void start_backlight() noexcept { backlight_started_.store(true, std::memory_order_release); }
   void publish(const core::StationSnapshot* snapshot, core::MonotonicTimeMs now_ms,
                const history::TrendHistoryService* history,
                const presentation::DisplayStatusBar& bar = {}) noexcept;
@@ -58,10 +64,7 @@ class Waveshare29318Display final {
   [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus,
                                       int timeout_ms) noexcept;
   [[nodiscard]] bool initialize_lvgl(bool touch_ready) noexcept;
-  void initialize_backlight() noexcept;
-  void update_backlight() noexcept;
-  void backlight_fallback(esp_err_t error) noexcept;
-  static void apply_brightness(void* context, std::int32_t value) noexcept;
+  void update_backlight(lv_timer_t* timer) noexcept;
   static void handle_touch_interrupt(esp_lcd_touch_handle_t touch) noexcept;
   static void read_touch(lv_indev_t* input, lv_indev_data_t* data) noexcept;
   static void apply_pending_view(lv_timer_t* timer) noexcept;
@@ -95,9 +98,9 @@ class Waveshare29318Display final {
   presentation::DisplayUi ui_{};
   std::atomic<presentation::BrightnessTarget> requested_brightness_{
       presentation::BrightnessTarget{.position = presentation::BrightnessLevel::high}};
-  std::uint16_t current_brightness_{};
-  std::uint16_t target_brightness_{1000U};
-  bool pwm_ready_{};
+  LcdBacklight backlight_{};
+  LcdTransition transition_{};
+  std::atomic_bool backlight_started_;
   std::uint16_t last_touch_x_{};
   std::uint16_t last_touch_y_{};
   std::uint32_t touch_error_count_{};

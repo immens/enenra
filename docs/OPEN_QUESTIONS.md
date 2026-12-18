@@ -30,7 +30,7 @@ passed at both distances. Night-mode verification remains open under TEST-026.
 
 17. **Q-UI-001.** Main и system/diagnostics, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). Физический дисплей использует фиксированные экраны (`DEC-202`). Согласованы список и детали Devices (`DEC-205`), тренды в ячейках Gases (`DEC-206`) и просмотр деталей измерений через Devices → Readings (`DEC-207`). Компоновка остальных экранов и читаемость подлежат проверке на панели.
 19. **Q-UI-003.** Общая семантика состояний обязательна, одного цвета недостаточно (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`, цвета четырёх оценок Web и LCD в [DEC-240](DECISIONS.md#assessment-colors-dec-240). Остаются размещение значков, читаемость на панели, цвета остальных состояний, категории, короткие тексты и типографика.
-21. **Q-UI-006.** Defaults and light-loss behavior are settled in `DEC-237`. Confirm the RGB Dim night default with the final diffuser under `TEST-026`.
+21. **Q-UI-006.** Defaults, the night level without valid local time in Scheduled mode and light-loss behavior are settled in `DEC-237`. Confirm the RGB Dim night default with the final diffuser under `TEST-026`.
 
 ## P1 — конфигурация и хранение
 
