@@ -14,6 +14,27 @@ void ForecastHttpResponse::reset(const std::span<std::uint8_t> payload) noexcept
   parser_.data = this;
 }
 
+bool ForecastHttpResponse::receive(const std::span<const char> bytes,
+                                   const std::uint32_t elapsed_ms,
+                                   weather::TransferProgress& progress) noexcept {
+  const auto offset = weather::TransferProgress::offset_ms(elapsed_ms);
+  if (progress.first_byte_ms == weather::TransferProgress::kAbsentMs) {
+    progress.first_byte_ms = offset;
+  }
+  progress.last_byte_ms = offset;
+  progress.socket_bytes_since_http = 0U;
+  progress.received_bytes += static_cast<std::uint32_t>(
+      std::min<std::size_t>(bytes.size(), UINT32_MAX - progress.received_bytes));
+  const bool valid = feed(bytes);
+  if (headers_received_ && progress.headers_complete_ms == weather::TransferProgress::kAbsentMs) {
+    progress.headers_complete_ms = offset;
+  }
+  if (size_ != 0U && progress.first_body_ms == weather::TransferProgress::kAbsentMs) {
+    progress.first_body_ms = offset;
+  }
+  return valid;
+}
+
 bool ForecastHttpResponse::feed(const std::span<const char> bytes) noexcept {
   if (complete_ || oversized()) {
     return false;
@@ -94,6 +115,7 @@ void ForecastHttpResponse::finish_header() noexcept {
 int ForecastHttpResponse::headers_complete(http_parser* const parser) noexcept {
   auto& self = *static_cast<ForecastHttpResponse*>(parser->data);
   self.finish_header();
+  self.headers_received_ = true;
   if (parser->content_length != UINT64_MAX && parser->content_length > self.payload_.size()) {
     self.overflow_bytes_ =
         static_cast<std::uint32_t>(std::min<std::uint64_t>(parser->content_length, UINT32_MAX));

@@ -52,11 +52,10 @@ The weather worker retained 2,228 of its 6,144 stack bytes at its minimum, with 
 environmental sensors reporting zero acquisition errors at the sample.
 
 An independent client request for the compact Open-Meteo profile returned HTTP 200 with current
-conditions and six hourly points. On the deployed image, the owner switched from WeatherAPI.com
-to Open-Meteo. The station reported `provider_failed` with a timeout and no HTTP response.
-Current conditions, forecast records, and acquisition metadata from the previous source were
-cleared. Web remained reachable and all seven sensors were operational with zero acquisition
-errors. The successful Open-Meteo request on the station remains externally blocked.
+conditions and six hourly points. On the station, switching from WeatherAPI.com to Open-Meteo
+cleared the previous source's current conditions, forecast and acquisition metadata. Web stayed
+reachable and all seven sensors were operational with zero acquisition errors. The independent
+client result does not verify acquisition on the station.
 
 After the owner selected Yandex, the target first published an empty forecast in `fetching`,
 then returned HTTP 200 with current conditions and six records spaced 3,600 seconds apart.

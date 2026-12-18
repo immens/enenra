@@ -420,7 +420,7 @@ const weatherFreshnessLabels: Record<WeatherFreshness, string> = {
   expired: 'Expired',
 };
 
-const espHttpDetailLabels: Partial<Record<number, string>> = {
+const espTransportDetailLabels: Partial<Record<number, string>> = {
   0x7001: 'Too many HTTP redirects',
   0x7002: 'HTTP connection could not be opened',
   0x7003: 'HTTP request data could not be sent',
@@ -433,15 +433,16 @@ const espHttpDetailLabels: Partial<Record<number, string>> = {
   0x700a: 'HTTP byte range was rejected',
   0x700b: 'HTTP response timed out',
   0x700c: 'HTTP response was incomplete',
+  0x801d: 'TLS response could not be read',
 };
 
 export const weatherResultDetailLabel = (status: WeatherResultStatus, detail: number) => {
   if (detail === 0) return undefined;
   const code = `0x${detail.toString(16).toUpperCase()}`;
-  const httpLabel = espHttpDetailLabels[detail];
-  if (httpLabel !== undefined) return `${httpLabel} (${code})`;
+  const transportLabel = espTransportDetailLabels[detail];
+  if (transportLabel !== undefined) return `${transportLabel} (${code})`;
   if (status === 'dns_failed') return `Hostname lookup failed (${code})`;
-  if (status === 'tls_failed') return `TLS setup or handshake failed (${code})`;
+  if (status === 'tls_failed') return `TLS operation failed (${code})`;
   if (status === 'timeout') return `Network operation timed out (${code})`;
   return `Platform error ${code}`;
 };

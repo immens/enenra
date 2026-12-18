@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <span>
 
+#include "enenra/weather/weather.h"
 #include "http_parser.h"
 
 namespace enenra::station {
@@ -18,6 +19,9 @@ class ForecastHttpResponse final {
  public:
   void reset(std::span<std::uint8_t> payload) noexcept;
   [[nodiscard]] bool feed(std::span<const char> bytes) noexcept;
+  /// Record a positive TLS read, even if parsing this fragment fails.
+  [[nodiscard]] bool receive(std::span<const char> bytes, std::uint32_t elapsed_ms,
+                             weather::TransferProgress& progress) noexcept;
   [[nodiscard]] bool finish() noexcept;
   [[nodiscard]] bool complete() const noexcept { return complete_; }
   [[nodiscard]] bool oversized() const noexcept { return overflow_bytes_ != 0U; }
@@ -51,6 +55,7 @@ class ForecastHttpResponse final {
   std::uint32_t content_length_{UINT32_MAX};
   bool reading_value_{};
   bool header_truncated_{};
+  bool headers_received_{};
   bool complete_{};
 };
 

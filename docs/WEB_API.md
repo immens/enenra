@@ -1097,15 +1097,29 @@ the first three completed provider results in order, even after recovery or data
 or a change of enabled state, provider, key or location clears it. Changing the refresh interval
 preserves it. Reading the list never starts a request.
 
-Each entry includes `status`, `http_status` (zero until observed), `body_bytes` accepted by the
-parser, nullable fixed `content_length` and `complete` for HTTP framing independently of decoding.
+Each entry includes `status`, `http_status` (zero until observed), `received_bytes` passed from
+TLS to the HTTP parser including headers and chunk framing, `body_bytes` accepted as payload,
+nullable fixed `content_length` and `complete` for HTTP framing independently of decoding.
 Times are milliseconds from the start of the transfer deadline before TLS initialization.
 `sent_ms` marks the end of sending. `first_byte_ms` and `last_byte_ms` cover successful TLS reads
-including headers. `elapsed_ms` includes response processing. Missing timestamps are null.
-`read_waits` counts would-block delays. `max_poll_gap_ms` measures the longest interval between
+including headers. `headers_complete_ms` marks the read that completed the header block,
+even for chunked responses. `first_body_ms` marks the first accepted payload byte.
+Both can occur in the same read. `elapsed_ms` includes response processing. Missing timestamps
+are null. A status code alone does not establish that the headers arrived in full.
+`read_waits` counts would-block delays. Expiring the request deadline clears any transient
+socket errno from these waits. `max_poll_gap_ms` measures the longest interval between
 read checks, including the first read after sending and the last wait before timeout. Repeated
 short waits can leave the body unchanged for much longer. `minimum_free_stack_bytes` is the
 worker's lifetime minimum free stack sampled at completion, or null if unmeasured.
+
+Socket counters start after the request is sent. `socket_bytes` counts ciphertext delivered
+to the TLS library, excluding the handshake (null when observation is unavailable).
+`socket_last_byte_ms` is the latest positive socket read. `socket_bytes_since_http` counts
+socket bytes since the last fragment reached HTTP, or since sending if none arrived.
+`socket_waits` counts socket reads returning WANT_READ. `socket_want_bytes` is the requested
+length if the last socket read returned WANT_READ, otherwise zero. These counters cannot
+locate packet loss or distinguish a silent peer from a path failure. No buffers are logged.
+Within-request timestamps saturate at 65,534 ms. Total `elapsed_ms` stays full width.
 
 | Top-level field | Shape and semantics |
 |---|---|

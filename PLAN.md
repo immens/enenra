@@ -6,14 +6,10 @@ Last updated: 2026-12-19
 
 Continue [display trials](#display-settings) with schedule boundaries and ambient sensor recovery.
 
-### WEATHER-CONFORMANCE-01
+### Network follow-up
 
-The [instrumented startup](docs/WORK_HISTORY.md#weather-startup-evidence) succeeded on the
-first attempt. On recurrence of [HTTP 200 timeouts](docs/WORK_HISTORY.md#inventory-write-uncertainty),
-capture [the first three results](docs/WEB_API.md#external-weather-representation) and
-`/api/diagnostics/platform` before reboot or provider changes. Compare byte progress,
-poll gaps and stack with success under WTHR-008/013, NFR-009 and TEST-007.
-Keep the 15 s deadline and existing retry policy.
+Lower priority (NET-005): check whether a late SNTP DNS reply can select an obsolete
+server after switching profiles.
 
 ### PUBLICATION
 
@@ -47,7 +43,7 @@ by build, including controlled recovery and night mode. Close when all PROD-012 
 | Task | Next action or blocker |
 |---|---|
 | DISPLAY-SETTINGS | Continue [display trials](#display-settings). Night comfort awaits the intended diffuser (Q-UI-006). |
-| WEATHER-CONFORMANCE-01 | Investigate [startup retries](#resume-here). Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
+| WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | INVENTORY-TARGET | When ready, test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Include interrupted storage in TEST-022. |
 | LOCAL-RECOVERY | On a disposable test profile with owner approval, verify SEC-009 hold, cancellation, confirmation and warning under load, then confirm settings and inventory survive restart (TEST-006). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |

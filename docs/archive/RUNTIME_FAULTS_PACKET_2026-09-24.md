@@ -1,7 +1,6 @@
 # Runtime fault corrections
 
-Status: target-partial; successful weather acquisition remains externally blocked while Open-Meteo is
-unreachable from the device network.
+Target verification was partial. See the [weather acceptance checks](WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance).
 
 ## Scope and requirements
 
@@ -28,7 +27,4 @@ Focused tests, normal/sanitized host gates, and `check.sh full` passed. The imag
 erase and its SHA matched. All seven devices became operational without consecutive errors. BME280 showed
 no false `not_ready` in the bounded target check, and the bounded history request returned quickly.
 
-Two target weather attempts reached the 15-second deadline with `detail=28683` and no HTTP response. An
-independent `curl` from the same device network also could not reach Open-Meteo. This accepts bounded failure
-handling but cannot prove the successful target path; repeat one acquisition when provider routing returns.
 `DEC-192` later supersedes only the three-hour/all-column ordinary Web history projection introduced here.

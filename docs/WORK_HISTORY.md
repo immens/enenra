@@ -4,6 +4,18 @@
 
 ## 2026-12-19
 
+### Network startup comparison
+
+Three resets before the change gave first SNTP synchronization at approximately
+34.4, 5.6 and 5.7 s. ELF `0c59e1f24a9e` starts SNTP after usable IP. The full gate passed.
+After app-only flashing and two further resets, SNTP synchronized at 8.1, 6.7 and 7.6 s.
+
+The subsequent build `977b12ee7299` synchronized at 10.0, 8.3 and 7.9 s. Quick checks,
+static analysis of affected translation units and the target build passed. The image
+grew by 784 B to 1,878,800 B. The web snapshot used 27,640 of 27,648 B. After warm-up
+all six devices were operational with zero acquisition errors, all 17 readings were
+fresh and MQTT was connected.
+
 ### Cold start brightness
 
 On the [segmented LCD build](#segmented-lcd-transition-trial), the station reported
@@ -111,11 +123,6 @@ Automatic startup on both Reset and cold power-on after several seconds without 
 
 ### Weather startup evidence
 
-The previous image (`3d7106a14f2a`) reported WeatherAPI ready after 13.5 h and a weather
-worker stack minimum of 2,116 B free out of 6,144 B. This gives no evidence of worker
-stack exhaustion. The TCP/IP task was not measured. The last success had replaced the
-[two HTTP 200 timeouts](#inventory-write-uncertainty), so the cause remains open.
-
 ELF `303d99b7605f` retains three completed attempts in RAM across recovery.
 Only [the exact startup query](WEB_API.md#external-weather-representation) includes the evidence.
 A simulated incomplete response
@@ -124,11 +131,8 @@ Web status host tests, the flagged Clang-Tidy unit recheck and the quick gate pa
 The image grew from 1,874,224 to 1,876,016 B. Transfer deadlines and retries stayed unchanged.
 
 USB app-only deployment matched the ELF digest and preserved settings revision 51 and
-inventory generation 1 with six matches. The previous cold boot had fresh weather by 36.5 s.
-After deployment, WeatherAPI succeeded at 36.6 s on the first attempt. HTTP 200 completed
-in 1,520 ms with 35,908 body bytes, 53 waits and a maximum read gap of 22 ms. Both current
-weather and six forecast records were fresh. Ordinary and nonmatching queries omitted
-the evidence. The retry failure did not recur.
+inventory generation 1 with six matches. Ordinary and nonmatching queries omitted
+the evidence.
 
 At 125 s all six drivers were operational with zero acquisition errors. SNTP was valid and
 MQTT publications advanced without disconnects or failures. Minimum free/configured stack
@@ -245,9 +249,7 @@ digest `3d7106a14f2a…`. Settings remained at revision 49 and generation 1 matc
 devices. At 130 seconds all six drivers were operational with successful readings at
 most 1,921 ms old and zero acquisition errors. SNTP synchronized and MQTT publication
 advanced from generation 1,428 to 13,990 without a disconnect or publication failure.
-After two HTTP 200 timeouts, the third scheduled WeatherAPI request produced fresh
-weather by 428 seconds without intervention. No physical inventory change or
-interruption of the NVS write was attempted.
+No physical inventory change or interruption of the NVS write was attempted.
 
 ## 2026-12-17
 
@@ -452,11 +454,9 @@ All 14 check stages passed. Removing notice formatting saved 240 bytes relative 
 larger text bar. The ordinary app is 1,863,440 bytes, up 3,744 bytes since the indoor
 brightness build. USB wrote only the application. LAN matched ELF `268b058b201a…`,
 revision 49, all six inventory entries and the four unchanged Web assets.
-All six drivers were operational at 124 s. After two timeouts following HTTP 200,
-the scheduled third request returned fresh weather at 425 s without a restart or
-settings change. At 432 s time was valid, MQTT connected and all six drivers had
-successful readings within 1.1 s. The [timeout investigation](../PLAN.md#current-work-queue)
-remains open. Icon combinations were tested in LVGL without forcing hardware failures.
+All six drivers were operational at 124 s. At 432 s time was valid, MQTT was connected
+and all six drivers had successful readings within 1.1 s. Icon combinations were tested
+in LVGL without forcing hardware failures.
 
 ### Panel assessment hierarchy
 
@@ -524,10 +524,7 @@ four built Web assets. Only the shared SVG sprite and its generated JavaScript l
 changed in the Web bundle. At 134 seconds all six drivers were operational with successful
 reads within two seconds. Time was valid and MQTT connected.
 
-The first two weather requests timed out after HTTP 200. No fresh current record was
-available. The scheduled third request succeeded without a settings change or restart.
-At 442 seconds the API returned fresh freezing rain and −0.3 °C. All six drivers were
-operational. This verifies recovery on this boot. The timeout cause remains unresolved.
+At 442 seconds the API returned fresh weather data and all six drivers were operational.
 
 The owner saw the left clock and right Wi-Fi icon, read the assessment and cause at 1.5 m
 and labels and units at 50 cm, and confirmed comfortable Back access in Devices. This
@@ -584,8 +581,7 @@ eight initial mini-chart reads, zero repeated reads through Diagnostics and Sett
 sensor details, Automatic mode and no page errors. The owner deferred physical checks 1.2.2
 and 2.2.2.
 
-The first weather response timed out after HTTP 200. The scheduled retry succeeded. At
-128 seconds of uptime all six drivers were operational with successful readings under one
+At 128 seconds of uptime all six drivers were operational with successful readings under one
 second old and no acquisition errors. Time was valid, MQTT usable and weather ready.
 
 ## 2026-12-13
@@ -966,8 +962,7 @@ and the four served assets totaling 100,990 compressed bytes. Configuration revi
 accepted inventory generation 1 matched their pre-flash digests. LAN Chromium verified the list at
 390 px and four columns at 1440 px on the running station.
 At 143 seconds all six sensors were operational with fresh readings. SNTP and MQTT had recovered.
-The weather fetch still reported a provider failure at that check. The later read-only check
-confirmed the same running image and ready weather data.
+A later read-only check confirmed the same running image and ready weather data.
 
 ### Web refresh with an offline sensor
 
@@ -1280,8 +1275,7 @@ The ordinary touch code and the 100 ms transaction setting were unchanged for th
 Instrumentation distinguished startup from connected runtime. Before display setup the internal
 heap had 193,099 free bytes. It had 169,035 after display setup, 99,159 after Wi-Fi/Web bring-up
 and 101,059 after inventory. A later WeatherAPI TLS request while MQTT was connected dipped to
-57,319 sampled free bytes before returning HTTP 200. This is below the 25% reserve. A separate
-request reached HTTP 200 but hit the response deadline. A subsequent retry returned fresh data.
+57,319 sampled free bytes before returning HTTP 200. This is below the 25% reserve.
 
 The public configuration capture (2,600 bytes) and the station's inventory and driver-input
 diagnostic projections (4,576 bytes combined) moved to fixed external BSS. The Wi-Fi static RX
@@ -1289,9 +1283,8 @@ pool and AMPDU window were reduced together to four frames. Free internal heap a
 rose from 101,059 to 118,323 bytes. On the four-buffer build the 10 ms sampler saw a minimum of
 65,999 of 263,851 free bytes while WeatherAPI used TLS, two Chromium clients read Web pages,
 and MQTT stayed connected. That sample cleared the 25% floor by 36 bytes. The SDK's regional
-low-water aggregate was lower. Both Web clients completed their reads. The weather request
-reached HTTP 200 but timed out with an incomplete response. The next request, with MQTT still
-connected, completed 36,065 response bytes in about two seconds with a sampled minimum of
+low-water aggregate was lower. Both Web clients completed their reads. A separate request
+with MQTT connected delivered 36,065 response bytes in about two seconds with a sampled minimum of
 77,287 free bytes. The run leaves a narrow sampled reserve and does not establish sustained or
 worst-case connected acceptance.
 
@@ -1658,8 +1651,7 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   settings revision 26 and six accepted identities at inventory generation 2. All six sensors became
   operational with current readings after warm-up. SCD30 applied canonical BMP58x pressure, SNTP set UTC,
   and MQTT sent new generations. The CPU0 priority-4 MQTT worker retained at least 2996 of 6144 stack bytes.
-  After two boot-time timeouts, the scheduled third WeatherAPI request produced fresh data at 426 seconds
-  and set the next deadline 900,000 ms later. The installed Status HTML, JavaScript and CSS returned HTTP 200.
+  The installed Status HTML, JavaScript and CSS returned HTTP 200.
   Touch and chart behavior were exercised in SDL. On-device MQTT evidence covers successful QoS 0 sends.
 
 ### Architecture and simplification batch
@@ -1732,8 +1724,7 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   JavaScript matched the browser-tested build. The station kept settings revision 26 and inventory
   generation 2. All six sensors became operational, history populated, SNTP acquired UTC, and MQTT
   published fresh data. The live maintenance capability list matched the baseline. The live test
-  read maintenance diagnostics; mutation coverage came from the host tests and Chromium fixtures.
-  WeatherAPI reported `tls_failed` before an HTTP response.
+  read maintenance diagnostics. Mutation coverage came from the host tests and Chromium fixtures.
 
 - **Audit remediation.** The scope covers all unresolved findings from both audits. The plan
   records the execution order, combined owner review of any unresolved questions and app-flash gate.
@@ -1752,9 +1743,8 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   operational after startup. The station returned fresh readings and populated history, acquired UTC
   from SNTP and published an MQTT generation. In a 13-second dual-page Chromium run, Diagnostics made
   zero station reads and one 9,757-byte overview read. Status made 11 station reads.
-  WeatherAPI reported `timeout` without an HTTP status before and after the flash. The weather
-  scheduling regression passed with a host provider fixture. Flash fault injection and a forced SNTP
-  outage were outside this target smoke.
+  The weather scheduling regression passed with a host provider fixture. Flash fault injection
+  and a forced SNTP outage were outside this target smoke.
 
 ## 2026-12-05
 

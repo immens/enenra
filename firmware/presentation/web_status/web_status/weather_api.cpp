@@ -74,20 +74,29 @@ using JsonWriter = json::Writer;
 
 bool append_attempt(JsonWriter& writer, const weather::StartupAttempt& attempt) noexcept {
   const auto& t = attempt.transfer;
-  const auto optional = [&writer](std::uint32_t value) {
-    return nullable_unsigned(writer, value != weather::TransferProgress::kAbsent, value);
+  const auto optional = [&writer](auto value) {
+    return nullable_unsigned(writer, value != std::numeric_limits<decltype(value)>::max(), value);
   };
   return writer.append("{\"status\":") && writer.quoted(weather::to_string(attempt.status)) &&
          writer.append(",\"http_status\":") && writer.unsigned_value(attempt.http_status) &&
          writer.append(",\"elapsed_ms\":") && optional(t.elapsed_ms) &&
          writer.append(",\"sent_ms\":") && optional(t.sent_ms) &&
          writer.append(",\"first_byte_ms\":") && optional(t.first_byte_ms) &&
+         writer.append(",\"headers_complete_ms\":") && optional(t.headers_complete_ms) &&
+         writer.append(",\"first_body_ms\":") && optional(t.first_body_ms) &&
          writer.append(",\"last_byte_ms\":") && optional(t.last_byte_ms) &&
-         writer.append(",\"max_poll_gap_ms\":") && writer.unsigned_value(t.max_poll_gap_ms) &&
-         writer.append(",\"read_waits\":") && writer.unsigned_value(t.read_waits) &&
-         writer.append(",\"body_bytes\":") && writer.unsigned_value(t.body_bytes) &&
-         writer.append(",\"content_length\":") && optional(t.content_length) &&
-         writer.append(",\"complete\":") && writer.append(t.complete ? "true" : "false") &&
+         writer.append(",\"socket_bytes\":") && optional(t.socket_bytes) &&
+         writer.append(",\"socket_last_byte_ms\":") && optional(t.socket_last_byte_ms) &&
+         writer.append(",\"socket_bytes_since_http\":") &&
+         writer.unsigned_value(t.socket_bytes_since_http) && writer.append(",\"socket_waits\":") &&
+         writer.unsigned_value(t.socket_waits) && writer.append(",\"socket_want_bytes\":") &&
+         writer.unsigned_value(t.socket_want_bytes) && writer.append(",\"max_poll_gap_ms\":") &&
+         writer.unsigned_value(t.max_poll_gap_ms) && writer.append(",\"read_waits\":") &&
+         writer.unsigned_value(t.read_waits) && writer.append(",\"received_bytes\":") &&
+         writer.unsigned_value(t.received_bytes) && writer.append(",\"body_bytes\":") &&
+         writer.unsigned_value(t.body_bytes) && writer.append(",\"content_length\":") &&
+         optional(t.content_length) && writer.append(",\"complete\":") &&
+         writer.append(t.complete ? "true" : "false") &&
          writer.append(",\"minimum_free_stack_bytes\":") && optional(t.minimum_free_stack_bytes) &&
          writer.append("}");
 }

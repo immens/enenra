@@ -61,10 +61,9 @@ class WeatherProvider final : public weather::IWeatherProvider {
   [[nodiscard]] std::uint32_t active_generation() const noexcept;
   void invalidate_command() noexcept;
   [[nodiscard]] bool request_current(const WorkerCommand& command) const noexcept;
-  [[nodiscard]] esp_err_t transfer(const WorkerCommand& command,
-                                   const weather::IForecastProtocol& protocol,
-                                   std::string_view path, std::string_view body,
-                                   weather::TransferProgress& progress) noexcept;
+  [[nodiscard]] esp_err_t connect_and_send(const WorkerCommand& command,
+                                           const weather::IForecastProtocol& protocol,
+                                           std::string_view path, std::string_view body) noexcept;
   [[nodiscard]] esp_err_t send_request(const WorkerCommand& command,
                                        const weather::IForecastProtocol& protocol,
                                        std::string_view path, std::string_view body) noexcept;

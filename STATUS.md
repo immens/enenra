@@ -4,12 +4,10 @@ Last updated: 2026-12-19
 
 ## Latest target evidence
 
-The [segmented LCD trial](docs/WORK_HISTORY.md#segmented-lcd-transition-trial) is deployed.
-The ELF digest matched and Automatic mode, settings and all six inventory matches survived.
+The [network startup build](docs/WORK_HISTORY.md#network-startup-comparison) is deployed.
+Settings survived. All six devices matched and all 17 readings were fresh after warm-up.
+MQTT was connected and SNTP synchronized.
 
-The [weather diagnostics build](docs/WORK_HISTORY.md#weather-startup-evidence) passed a short
-connected check. All six drivers reported fresh readings after warm-up with zero acquisition
-errors. MQTT publication advanced and SNTP synchronized. WeatherAPI succeeded on its first attempt.
 The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
 
 The [UI review](docs/audits/UI_REVIEW_2026-12-16.md) closed all 14 items.
@@ -25,9 +23,9 @@ reload. While SFA40 was disconnected, the tile hid the current value and kept it
 [SFA40 returned](docs/WORK_HISTORY.md#sfa40-return-after-reconnection) on its scheduled retry and
 resumed live formaldehyde readings.
 
-An [earlier bench run](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
-recorded a weather timeout and recovery under network load. Peak allocation needs, stack
-headroom and sustained operation remain open under the [revised resource criteria](docs/WORK_HISTORY.md#workload-based-resource-acceptance).
+The [connected load test](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up)
+measured internal heap use. Peak allocation needs, stack headroom and sustained operation
+remain open under the [revised resource criteria](docs/WORK_HISTORY.md#workload-based-resource-acceptance).
 The [UTF-8 password checks](docs/WORK_HISTORY.md#review-of-hard-limits) passed local browser
 tests. The deployed settings were left intact.
 
@@ -47,7 +45,6 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 [USB reset](docs/WORK_HISTORY.md#fixed-and-scheduled-usb-resets) and
 [cold startup](docs/WORK_HISTORY.md#cold-start-brightness) checks are complete.
 Continue [display trials](PLAN.md#display-settings) with schedule boundaries and sensor recovery.
-[Capture startup evidence](PLAN.md#weather-conformance-01) if the earlier timeouts recur.
 
 The [physical inventory change and interrupted storage checks](PLAN.md#current-work-queue)
 remain deferred. Late write faults have been exercised on the host.

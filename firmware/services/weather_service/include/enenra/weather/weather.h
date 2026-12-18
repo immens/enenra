@@ -198,16 +198,30 @@ struct TransportError {
 /// Relative to the worker's request deadline origin. No request or response content.
 struct TransferProgress {
   static constexpr std::uint32_t kAbsent = std::numeric_limits<std::uint32_t>::max();
+  static constexpr std::uint16_t kAbsentMs = std::numeric_limits<std::uint16_t>::max();
+  /// Offsets inside a 15 s transfer. Keep the final elapsed time full width for overruns.
+  [[nodiscard]] static constexpr std::uint16_t offset_ms(std::uint64_t ms) noexcept {
+    return ms < kAbsentMs ? static_cast<std::uint16_t>(ms) : kAbsentMs - 1U;
+  }
   std::uint32_t elapsed_ms{kAbsent};
-  std::uint32_t sent_ms{kAbsent};
-  std::uint32_t first_byte_ms{kAbsent};
-  std::uint32_t last_byte_ms{kAbsent};
+  std::uint16_t sent_ms{kAbsentMs};
+  std::uint16_t first_byte_ms{kAbsentMs};
+  std::uint16_t headers_complete_ms{kAbsentMs};
+  std::uint16_t first_body_ms{kAbsentMs};
+  std::uint16_t last_byte_ms{kAbsentMs};
+  std::uint16_t socket_last_byte_ms{kAbsentMs};
   /// Between TLS read attempts, including retries without new data.
   std::uint32_t max_poll_gap_ms{};
   std::uint32_t read_waits{};
+  std::uint32_t received_bytes{};  ///< Plain HTTP bytes including headers and chunk framing.
   std::uint32_t body_bytes{};
   std::uint32_t content_length{kAbsent};
   std::uint32_t minimum_free_stack_bytes{kAbsent};
+  /// Ciphertext reads after sending, excluding connection setup. Absent without observation.
+  std::uint32_t socket_bytes{kAbsent};
+  std::uint32_t socket_bytes_since_http{};
+  std::uint16_t socket_waits{};
+  std::uint16_t socket_want_bytes{};
   bool complete{};
 };
 

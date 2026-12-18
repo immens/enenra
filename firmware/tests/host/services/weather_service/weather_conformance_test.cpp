@@ -153,12 +153,20 @@ TEST_CASE("Weather startup evidence survives recovery and resets with the source
                       .transfer = {.elapsed_ms = 15000U,
                                    .sent_ms = 300U,
                                    .first_byte_ms = 420U,
+                                   .headers_complete_ms = 440U,
+                                   .first_body_ms = 450U,
                                    .last_byte_ms = 700U,
+                                   .socket_last_byte_ms = 725U,
                                    .max_poll_gap_ms = 12U,
                                    .read_waits = 1400U,
+                                   .received_bytes = bytes + 300U,
                                    .body_bytes = bytes,
                                    .content_length = 36065U,
-                                   .minimum_free_stack_bytes = 2100U}};
+                                   .minimum_free_stack_bytes = 2100U,
+                                   .socket_bytes = bytes + 900U,
+                                   .socket_bytes_since_http = 480U,
+                                   .socket_waits = 1399U,
+                                   .socket_want_bytes = 100U}};
     now += 15000U;
     service.service(now, true, clock_at(now));
     now = service.next_action_ms();
@@ -178,6 +186,13 @@ TEST_CASE("Weather startup evidence survives recovery and resets with the source
   const auto json = web_response(ready, true);
   CHECK(includes(json, R"("startup_attempts":[{"status":"timeout","http_status":200)"));
   CHECK(includes(json, R"("body_bytes":16384,"content_length":36065,"complete":false)"));
+  CHECK(includes(json, R"("headers_complete_ms":440,"first_body_ms":450)"));
+  CHECK(includes(json, R"("headers_complete_ms":null,"first_body_ms":null)"));
+  CHECK(includes(json, R"("received_bytes":16684,"body_bytes":16384)"));
+  CHECK(includes(json, R"("socket_bytes":17284,"socket_last_byte_ms":725)"));
+  CHECK(includes(json,
+                 R"("socket_bytes_since_http":480,"socket_waits":1399,"socket_want_bytes":100)"));
+  CHECK(includes(json, R"("socket_bytes":null,"socket_last_byte_ms":null)"));
   CHECK(includes(json, R"("minimum_free_stack_bytes":2100)"));
   CHECK(includes(json, R"("max_poll_gap_ms":12,"read_waits":1400)"));
   CHECK(includes(json, R"("minimum_free_stack_bytes":null)"));

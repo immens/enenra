@@ -12,7 +12,9 @@
 #include "esp_http_client.h"
 #include "esp_timer.h"
 #include "esp_tls_errors.h"
+#include "mbedtls/net_sockets.h"
 #include "mbedtls/platform_util.h"
+#include "mbedtls/ssl.h"
 
 namespace enenra::station {
 namespace {
@@ -26,6 +28,47 @@ constexpr TickType_t kWorkerRetryDelayTicks = pdMS_TO_TICKS(10U);
 [[nodiscard]] std::uint64_t monotonic_ms() noexcept {
   return static_cast<std::uint64_t>(esp_timer_get_time()) / 1'000U;
 }
+
+// ESP-TLS owns the descriptor. Keep its nonblocking mbedTLS callbacks and observe
+// only read counts after the request, without inspecting the encrypted buffer.
+struct ResponseSocket {
+  weather::TransferProgress& progress;
+  std::uint64_t start_ms;
+  mbedtls_net_context net{-1};
+
+  void observe(esp_tls_t* client) noexcept {
+    auto* ssl = static_cast<mbedtls_ssl_context*>(esp_tls_get_ssl_context(client));
+    if (ssl == nullptr || esp_tls_get_conn_sockfd(client, &net.fd) != ESP_OK || net.fd < 0) {
+      return;
+    }
+    progress.socket_bytes = 0U;
+    mbedtls_ssl_set_bio(ssl, this, send, receive, nullptr);
+  }
+
+  static int send(void* context, const unsigned char* data, std::size_t size) noexcept {
+    return mbedtls_net_send(&static_cast<ResponseSocket*>(context)->net, data, size);
+  }
+
+  static int receive(void* context, unsigned char* data, std::size_t size) noexcept {
+    auto& socket = *static_cast<ResponseSocket*>(context);
+    const int count = mbedtls_net_recv(&socket.net, data, size);
+    auto& progress = socket.progress;
+    progress.socket_want_bytes = 0U;
+    if (count > 0) {
+      progress.socket_bytes += static_cast<std::uint32_t>(count);
+      progress.socket_bytes_since_http += static_cast<std::uint32_t>(count);
+      progress.socket_last_byte_ms = weather::TransferProgress::offset_ms(
+          core::monotonic_elapsed(monotonic_ms(), socket.start_ms));
+    } else if (count == MBEDTLS_ERR_SSL_WANT_READ) {
+      if (progress.socket_waits != UINT16_MAX) {
+        ++progress.socket_waits;
+      }
+      progress.socket_want_bytes =
+          static_cast<std::uint16_t>(std::min<std::size_t>(size, UINT16_MAX));
+    }
+    return count;
+  }
+};
 
 }  // namespace
 
@@ -170,7 +213,13 @@ void WeatherProvider::execute(const WorkerCommand& command) noexcept {
   }
 
   auto& progress = result.transfer;
-  esp_err_t status = transfer(command, *protocol, path, {body.data(), body_size}, progress);
+  // The callback context lives through complete(), including ESP-TLS teardown.
+  ResponseSocket socket{progress, request_deadline_ms_ - kRequestDeadlineMs};
+  esp_err_t status = connect_and_send(command, *protocol, path, {body.data(), body_size});
+  if (status == ESP_OK) {
+    socket.observe(client_);
+    status = receive(command, progress);
+  }
   if (!request_current(command)) {
     status = ESP_ERR_HTTP_READ_TIMEOUT;
   }
@@ -214,10 +263,10 @@ esp_err_t WeatherProvider::send(const WorkerCommand& command,
   return request_current(command) ? ESP_OK : ESP_ERR_HTTP_READ_TIMEOUT;
 }
 
-esp_err_t WeatherProvider::transfer(const WorkerCommand& command,
-                                    const weather::IForecastProtocol& protocol,
-                                    const std::string_view path, const std::string_view body,
-                                    weather::TransferProgress& progress) noexcept {
+esp_err_t WeatherProvider::connect_and_send(const WorkerCommand& command,
+                                            const weather::IForecastProtocol& protocol,
+                                            const std::string_view path,
+                                            const std::string_view body) noexcept {
   esp_tls_cfg_t configuration{};
   configuration.crt_bundle_attach = esp_crt_bundle_attach;
   // In the pinned ESP-TLS async connector, select() mutates its stored fd_sets. Returning from a
@@ -241,8 +290,7 @@ esp_err_t WeatherProvider::transfer(const WorkerCommand& command,
   if (connected < 0) {
     return ESP_ERR_HTTP_CONNECT;
   }
-  const auto status = send_request(command, protocol, path, body);
-  return status == ESP_OK ? receive(command, progress) : status;
+  return send_request(command, protocol, path, body);
 }
 
 esp_err_t WeatherProvider::send_request(const WorkerCommand& command,
@@ -318,9 +366,10 @@ esp_err_t WeatherProvider::send_query_key(const WorkerCommand& command,
 
 esp_err_t WeatherProvider::receive(const WorkerCommand& command,
                                    weather::TransferProgress& progress) noexcept {
-  progress.sent_ms = elapsed_ms();
-  auto previous = progress.sent_ms;
+  auto previous = elapsed_ms();
+  progress.sent_ms = weather::TransferProgress::offset_ms(previous);
   while (request_current(command)) {
+    errno = 0;
     const int count = static_cast<int>(
         esp_tls_conn_read(client_, receive_buffer_.data(), receive_buffer_.size()));
     const auto now = elapsed_ms();
@@ -330,11 +379,8 @@ esp_err_t WeatherProvider::receive(const WorkerCommand& command,
       return ESP_ERR_HTTP_READ_TIMEOUT;
     }
     if (count > 0) {
-      if (progress.first_byte_ms == weather::TransferProgress::kAbsent) {
-        progress.first_byte_ms = now;
-      }
-      progress.last_byte_ms = now;
-      if (!response_.feed({receive_buffer_.data(), static_cast<std::size_t>(count)})) {
+      if (!response_.receive({receive_buffer_.data(), static_cast<std::size_t>(count)}, now,
+                             progress)) {
         return ESP_ERR_HTTP_INCOMPLETE_DATA;
       }
       if (response_.complete()) {
@@ -343,7 +389,7 @@ esp_err_t WeatherProvider::receive(const WorkerCommand& command,
     } else if (count == 0) {
       return response_.finish() ? ESP_OK : ESP_ERR_HTTP_INCOMPLETE_DATA;
     } else if (!would_block(count)) {
-      return ESP_ERR_HTTP_FETCH_HEADER;
+      return ESP_ERR_MBEDTLS_SSL_READ_FAILED;
     } else {
       ++progress.read_waits;
       vTaskDelay(kWorkerRetryDelayTicks);
@@ -430,7 +476,8 @@ weather::ProviderResultStatus WeatherProvider::classify_transport_error(
     detail = static_cast<std::uint32_t>(status);
     return weather::ProviderResultStatus::payload_invalid;
   }
-  const int socket_error = errno;
+  // A retry that exhausted our deadline is not a terminal socket failure.
+  const int socket_error = status == ESP_ERR_HTTP_READ_TIMEOUT ? 0 : errno;
   int tls_code{};
   int tls_flags{};
   esp_tls_error_handle_t error_handle{};

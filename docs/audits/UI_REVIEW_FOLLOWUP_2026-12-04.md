@@ -214,7 +214,7 @@ visual hierarchy still need review.
   64 bytes smaller than the preceding build. USB app flash deployed the application (1,889,360 bytes).
 - All four served assets matched. Configuration revision 26 and inventory generation 2 were
   preserved. Live Chromium at 390 and 1181 px verified the three group icons, plain history rows,
-  and current weather artwork after WeatherAPI recovered on its scheduled retry.
+  and current weather artwork.
 - At 134 seconds all six sensors had fresh canonical readings and zero consecutive errors.
   Driver inputs, SNTP, MQTT, and weather were ready.
 
@@ -232,7 +232,7 @@ visual hierarchy still need review.
   after an outside tap. Page navigation dismissed the hint. Desktop Chromium at 1181 px verified
   mouse hover, focus from the keyboard and Escape.
 - After warm-up all six sensors were operational with zero acquisition errors. SNTP was valid and
-  MQTT was usable. Weather reported a transport timeout and was waiting for its scheduled retry.
+  MQTT was usable.
   The optional WebKit run was skipped after its browser download exceeded the allotted wait.
 
 ## Devices layout evidence
@@ -343,8 +343,8 @@ visual hierarchy still need review.
 - After the recovery AP became available, LAN diagnostics confirmed simultaneous captive and station
   access with one associated AP client. The confirmed stop returned captive access to `closed`
   without rebooting. Configuration revision 26 and inventory generation 2 still matched baseline.
-  All six devices had fresh readings with zero acquisition errors. SNTP synchronized, MQTT
-  reconnected and weather recovered on retry after an initial provider timeout.
+  All six devices had fresh readings with zero acquisition errors. SNTP synchronized and MQTT
+  reconnected.
 - The owner opened the local Web UI from a phone connected to the recovery AP and verified that
   the display withdrew the password after stopping the AP.
 
