@@ -99,6 +99,10 @@ int ForecastHttpResponse::headers_complete(http_parser* const parser) noexcept {
         static_cast<std::uint32_t>(std::min<std::uint64_t>(parser->content_length, UINT32_MAX));
     return -1;
   }
+  // The parser counts this down while processing the body.
+  if (parser->content_length != UINT64_MAX) {
+    self.content_length_ = static_cast<std::uint32_t>(parser->content_length);
+  }
   // One final response only; no informational chains or protocol upgrade for this fixed GET
   // endpoint.
   return parser->status_code < 200U || parser->upgrade != 0U ? -1 : 0;

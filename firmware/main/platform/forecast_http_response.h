@@ -24,6 +24,8 @@ class ForecastHttpResponse final {
   /// Advertised body size or a lower bound observed on overflow, saturated to uint32_t.
   [[nodiscard]] std::uint32_t overflow_bytes() const noexcept { return overflow_bytes_; }
   [[nodiscard]] std::size_t size() const noexcept { return size_; }
+  /// Original fixed length, or UINT32_MAX when unknown or rejected as oversized.
+  [[nodiscard]] std::uint32_t content_length() const noexcept { return content_length_; }
   [[nodiscard]] std::uint16_t status() const noexcept { return parser_.status_code; }
   [[nodiscard]] std::uint32_t retry_after_seconds() const noexcept { return retry_after_; }
 
@@ -46,6 +48,7 @@ class ForecastHttpResponse final {
   std::size_t size_{};
   std::uint32_t retry_after_{};
   std::uint32_t overflow_bytes_{};
+  std::uint32_t content_length_{UINT32_MAX};
   bool reading_value_{};
   bool header_truncated_{};
   bool complete_{};

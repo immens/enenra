@@ -516,8 +516,12 @@ struct BufferedResponse {
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;
   }
+  const char* query{};
+  std::size_t length{};
+  const bool startup = httpd_req_get_url_query_str_ptr(request, &query, &length) == ESP_OK &&
+                       std::string_view{query, length} == "startup=1";
   const WebStatusApiStatus status = stream_weather_json(
-      state.snapshots->request_weather, {.context = request, .write = response_chunk});
+      state.snapshots->request_weather, {.context = request, .write = response_chunk}, startup);
   return finish_json(request, status == WebStatusApiStatus::ok);
 }
 

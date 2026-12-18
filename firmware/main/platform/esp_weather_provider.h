@@ -63,7 +63,8 @@ class WeatherProvider final : public weather::IWeatherProvider {
   [[nodiscard]] bool request_current(const WorkerCommand& command) const noexcept;
   [[nodiscard]] esp_err_t transfer(const WorkerCommand& command,
                                    const weather::IForecastProtocol& protocol,
-                                   std::string_view path, std::string_view body) noexcept;
+                                   std::string_view path, std::string_view body,
+                                   weather::TransferProgress& progress) noexcept;
   [[nodiscard]] esp_err_t send_request(const WorkerCommand& command,
                                        const weather::IForecastProtocol& protocol,
                                        std::string_view path, std::string_view body) noexcept;
@@ -73,7 +74,9 @@ class WeatherProvider final : public weather::IWeatherProvider {
                                          std::string_view body) noexcept;
   [[nodiscard]] esp_err_t send_query_key(const WorkerCommand& command,
                                          std::string_view parameter) noexcept;
-  [[nodiscard]] esp_err_t receive(const WorkerCommand& command) noexcept;
+  [[nodiscard]] esp_err_t receive(const WorkerCommand& command,
+                                  weather::TransferProgress& progress) noexcept;
+  [[nodiscard]] std::uint32_t elapsed_ms() const noexcept;
   [[nodiscard]] esp_err_t send(const WorkerCommand& command, std::string_view bytes) noexcept;
   void complete(esp_err_t status, const weather::IForecastProtocol& protocol,
                 const weather::ForecastQuery& query, WorkerResult& result) noexcept;

@@ -25,6 +25,7 @@ TEST_CASE("WTHR-013 bounded HTTP framing accepts fragmented fixed and chunked re
   response.reset(payload);
   CHECK(fragmented(response, "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"));
   CHECK(response.complete());
+  CHECK_EQ(response.content_length(), 3U);
   CHECK_EQ(response.size(), 3U);
   response.reset(payload);
   CHECK(fragmented(response,
@@ -33,6 +34,7 @@ TEST_CASE("WTHR-013 bounded HTTP framing accepts fragmented fixed and chunked re
   CHECK(response.complete());
   CHECK_EQ(response.retry_after_seconds(), 120U);
   CHECK_EQ(response.status(), 429U);
+  CHECK_EQ(response.content_length(), UINT32_MAX);
   CHECK_EQ(response.size(), 3U);
 }
 
@@ -61,9 +63,13 @@ TEST_CASE("WTHR-013 truncated response is never a successful acquisition") {
   ForecastHttpResponse response;
   response.reset(payload);
   CHECK(fragmented(response, "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab"));
+  CHECK_EQ(response.content_length(), 3U);
+  CHECK_EQ(response.size(), 2U);
+  CHECK_FALSE(response.complete());
   CHECK_FALSE(response.finish());
   response.reset(payload);
   CHECK(fragmented(response, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabc"));
+  CHECK_EQ(response.content_length(), UINT32_MAX);
   CHECK_FALSE(response.complete());
   CHECK(response.finish());
 }

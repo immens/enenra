@@ -169,17 +169,28 @@ void WeatherProvider::execute(const WorkerCommand& command) noexcept {
     return;
   }
 
-  esp_err_t status = transfer(command, *protocol, path, {body.data(), body_size});
-  capture_worker_diagnostics();
+  auto& progress = result.transfer;
+  esp_err_t status = transfer(command, *protocol, path, {body.data(), body_size}, progress);
   if (!request_current(command)) {
     status = ESP_ERR_HTTP_READ_TIMEOUT;
   }
   complete(status, *protocol, command.query, result);
+  capture_worker_diagnostics();
+  progress.minimum_free_stack_bytes = minimum_free_stack_bytes_;
+  progress.body_bytes = static_cast<std::uint32_t>(response_.size());
+  progress.content_length = response_.content_length();
+  progress.complete = response_.complete();
+  progress.elapsed_ms = elapsed_ms();
   if (result.status == weather::ProviderResultStatus::success && !request_current(command)) {
     result.status = weather::ProviderResultStatus::timeout;
     result.detail = static_cast<std::uint32_t>(ESP_ERR_HTTP_READ_TIMEOUT);
   }
   publish(result);
+}
+
+std::uint32_t WeatherProvider::elapsed_ms() const noexcept {
+  const auto start = request_deadline_ms_ - kRequestDeadlineMs;
+  return static_cast<std::uint32_t>(core::monotonic_elapsed(monotonic_ms(), start));
 }
 
 bool WeatherProvider::request_current(const WorkerCommand& command) const noexcept {
@@ -205,8 +216,8 @@ esp_err_t WeatherProvider::send(const WorkerCommand& command,
 
 esp_err_t WeatherProvider::transfer(const WorkerCommand& command,
                                     const weather::IForecastProtocol& protocol,
-                                    const std::string_view path,
-                                    const std::string_view body) noexcept {
+                                    const std::string_view path, const std::string_view body,
+                                    weather::TransferProgress& progress) noexcept {
   esp_tls_cfg_t configuration{};
   configuration.crt_bundle_attach = esp_crt_bundle_attach;
   // In the pinned ESP-TLS async connector, select() mutates its stored fd_sets. Returning from a
@@ -231,7 +242,7 @@ esp_err_t WeatherProvider::transfer(const WorkerCommand& command,
     return ESP_ERR_HTTP_CONNECT;
   }
   const auto status = send_request(command, protocol, path, body);
-  return status == ESP_OK ? receive(command) : status;
+  return status == ESP_OK ? receive(command, progress) : status;
 }
 
 esp_err_t WeatherProvider::send_request(const WorkerCommand& command,
@@ -305,14 +316,24 @@ esp_err_t WeatherProvider::send_query_key(const WorkerCommand& command,
   return status;
 }
 
-esp_err_t WeatherProvider::receive(const WorkerCommand& command) noexcept {
+esp_err_t WeatherProvider::receive(const WorkerCommand& command,
+                                   weather::TransferProgress& progress) noexcept {
+  progress.sent_ms = elapsed_ms();
+  auto previous = progress.sent_ms;
   while (request_current(command)) {
     const int count = static_cast<int>(
         esp_tls_conn_read(client_, receive_buffer_.data(), receive_buffer_.size()));
+    const auto now = elapsed_ms();
+    progress.max_poll_gap_ms = std::max(progress.max_poll_gap_ms, now - previous);
+    previous = now;
     if (!request_current(command)) {
       return ESP_ERR_HTTP_READ_TIMEOUT;
     }
     if (count > 0) {
+      if (progress.first_byte_ms == weather::TransferProgress::kAbsent) {
+        progress.first_byte_ms = now;
+      }
+      progress.last_byte_ms = now;
       if (!response_.feed({receive_buffer_.data(), static_cast<std::size_t>(count)})) {
         return ESP_ERR_HTTP_INCOMPLETE_DATA;
       }
@@ -324,9 +345,11 @@ esp_err_t WeatherProvider::receive(const WorkerCommand& command) noexcept {
     } else if (!would_block(count)) {
       return ESP_ERR_HTTP_FETCH_HEADER;
     } else {
+      ++progress.read_waits;
       vTaskDelay(kWorkerRetryDelayTicks);
     }
   }
+  progress.max_poll_gap_ms = std::max(progress.max_poll_gap_ms, elapsed_ms() - previous);
   return ESP_ERR_HTTP_READ_TIMEOUT;
 }
 

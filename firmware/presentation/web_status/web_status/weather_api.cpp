@@ -72,6 +72,38 @@ using JsonWriter = json::Writer;
   return present ? writer.unsigned_value(value) : writer.append("null");
 }
 
+bool append_attempt(JsonWriter& writer, const weather::StartupAttempt& attempt) noexcept {
+  const auto& t = attempt.transfer;
+  const auto optional = [&writer](std::uint32_t value) {
+    return nullable_unsigned(writer, value != weather::TransferProgress::kAbsent, value);
+  };
+  return writer.append("{\"status\":") && writer.quoted(weather::to_string(attempt.status)) &&
+         writer.append(",\"http_status\":") && writer.unsigned_value(attempt.http_status) &&
+         writer.append(",\"elapsed_ms\":") && optional(t.elapsed_ms) &&
+         writer.append(",\"sent_ms\":") && optional(t.sent_ms) &&
+         writer.append(",\"first_byte_ms\":") && optional(t.first_byte_ms) &&
+         writer.append(",\"last_byte_ms\":") && optional(t.last_byte_ms) &&
+         writer.append(",\"max_poll_gap_ms\":") && writer.unsigned_value(t.max_poll_gap_ms) &&
+         writer.append(",\"read_waits\":") && writer.unsigned_value(t.read_waits) &&
+         writer.append(",\"body_bytes\":") && writer.unsigned_value(t.body_bytes) &&
+         writer.append(",\"content_length\":") && optional(t.content_length) &&
+         writer.append(",\"complete\":") && writer.append(t.complete ? "true" : "false") &&
+         writer.append(",\"minimum_free_stack_bytes\":") && optional(t.minimum_free_stack_bytes) &&
+         writer.append("}");
+}
+
+bool append_startup(JsonWriter& writer, const weather::StartupAttempts& attempts) noexcept {
+  if (!writer.append(",\"startup_attempts\":[")) {
+    return false;
+  }
+  for (std::size_t i = 0; i < attempts.size(); ++i) {
+    if ((i != 0 && !writer.append(",")) || !append_attempt(writer, attempts[i])) {
+      return false;
+    }
+  }
+  return writer.append("]");
+}
+
 [[nodiscard]] bool append_fields(JsonWriter& writer, const weather::WeatherFields fields) noexcept {
   if (!writer.append("[")) {
     return false;
@@ -238,7 +270,8 @@ template <typename Record>
 }  // namespace
 
 WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
-                                       const JsonChunkSink sink) noexcept {
+                                       const JsonChunkSink sink,
+                                       const bool include_startup) noexcept {
   JsonWriter writer{sink};
   const bool acquired = snapshot.acquired_utc_seconds > 0;
   const bool encoded =
@@ -287,8 +320,9 @@ WebStatusApiStatus stream_weather_json(const weather::WeatherSnapshot& snapshot,
           writer, snapshot.next_action_ms != std::numeric_limits<core::MonotonicTimeMs>::max(),
           snapshot.next_action_ms) &&
       writer.append("},\"current\":") && append_current(writer, snapshot) &&
-      writer.append(",\"forecast\":") && append_forecast(writer, snapshot) && writer.append("}") &&
-      writer.finish();
+      writer.append(",\"forecast\":") && append_forecast(writer, snapshot) &&
+      (!include_startup || append_startup(writer, snapshot.startup_attempts)) &&
+      writer.append("}") && writer.finish();
   return encoded ? WebStatusApiStatus::ok : WebStatusApiStatus::write_failed;
 }
 

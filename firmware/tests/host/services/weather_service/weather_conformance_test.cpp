@@ -121,14 +121,14 @@ weather::ProviderResult decode_response(const Fixture& fixture,
   return result;
 }
 
-std::string web_response(const weather::WeatherSnapshot& snapshot) {
+std::string web_response(const weather::WeatherSnapshot& snapshot, bool startup = false) {
   std::string body;
   const web::JsonChunkSink sink{.context = &body,
                                 .write = [](void* context, const std::string_view chunk) noexcept {
                                   static_cast<std::string*>(context)->append(chunk);
                                   return true;
                                 }};
-  CHECK_EQ(web::stream_weather_json(snapshot, sink), web::WebStatusApiStatus::ok);
+  CHECK_EQ(web::stream_weather_json(snapshot, sink, startup), web::WebStatusApiStatus::ok);
   return body;
 }
 
@@ -136,6 +136,65 @@ bool includes(const std::string_view text, const std::string_view part) {
   return text.find(part) != std::string_view::npos;
 }
 }  // namespace
+
+TEST_CASE("Weather startup evidence survives recovery and resets with the source") {
+  const auto& fixture = kFixtures[1];
+  ForecastMailbox mailbox;
+  weather::WeatherStorage storage;
+  weather::WeatherService service{mailbox, storage};
+  auto configuration = configuration_for(fixture);
+  CHECK(service.apply_configuration(configuration, kStartMs));
+  auto now = kStartMs;
+  for (const auto bytes : {8192U, 16384U}) {
+    service.service(now, true, clock_at(now));
+    mailbox.result = {.status = weather::ProviderResultStatus::timeout,
+                      .http_status = 200U,
+                      .generation = mailbox.last_request.generation,
+                      .transfer = {.elapsed_ms = 15000U,
+                                   .sent_ms = 300U,
+                                   .first_byte_ms = 420U,
+                                   .last_byte_ms = 700U,
+                                   .max_poll_gap_ms = 12U,
+                                   .read_waits = 1400U,
+                                   .body_bytes = bytes,
+                                   .content_length = 36065U,
+                                   .minimum_free_stack_bytes = 2100U}};
+    now += 15000U;
+    service.service(now, true, clock_at(now));
+    now = service.next_action_ms();
+  }
+  service.service(now, true, clock_at(now));
+  mailbox.result = decode_response(fixture, mailbox.last_request, true, true);
+  mailbox.result.transfer.complete = true;
+  service.service(now + 100U, true, clock_at(now + 100U));
+  const auto ready = service.snapshot(now + 100U);
+  CHECK_EQ(ready.last_result, weather::ProviderResultStatus::success);
+  CHECK_EQ(ready.startup_attempts.size(), 3U);
+  if (ready.startup_attempts.size() != 3U) return;
+  CHECK_EQ(ready.startup_attempts[0].transfer.body_bytes, 8192U);
+  CHECK_EQ(ready.startup_attempts[1].transfer.body_bytes, 16384U);
+  CHECK(ready.startup_attempts[2].transfer.complete);
+  CHECK_FALSE(includes(web_response(ready), "startup_attempts"));
+  const auto json = web_response(ready, true);
+  CHECK(includes(json, R"("startup_attempts":[{"status":"timeout","http_status":200)"));
+  CHECK(includes(json, R"("body_bytes":16384,"content_length":36065,"complete":false)"));
+  CHECK(includes(json, R"("minimum_free_stack_bytes":2100)"));
+  CHECK(includes(json, R"("max_poll_gap_ms":12,"read_waits":1400)"));
+  CHECK(includes(json, R"("minimum_free_stack_bytes":null)"));
+  CHECK_FALSE(includes(json, fixture.key));
+
+  now = service.next_action_ms();
+  service.service(now, true, clock_at(now));
+  mailbox.result = {.status = weather::ProviderResultStatus::connection_failed,
+                    .generation = mailbox.last_request.generation};
+  service.service(now + 100U, true, clock_at(now + 100U));
+  CHECK_EQ(service.snapshot(now + 100U).last_result,
+           weather::ProviderResultStatus::connection_failed);
+  CHECK_EQ(service.snapshot(now + 100U).startup_attempts[0].transfer.body_bytes, 8192U);
+  ++configuration.location.latitude_e6;
+  CHECK(service.apply_configuration(configuration, now + 200U));
+  CHECK(includes(web_response(service.snapshot(now + 200U), true), R"("startup_attempts":[])"));
+}
 
 TEST_CASE("WTHR-007 WTHR-009 WTHR-014 equivalent weather responses retain meaning through Web") {
   using weather::WeatherField;
@@ -258,6 +317,7 @@ TEST_CASE("WTHR-018 a late decoded response cannot appear under another provider
     CHECK_EQ(waiting.provider_id, selected.provider);
     CHECK_EQ(waiting.data.current.fields, 0U);
     CHECK_EQ(waiting.data.forecast_count, 0U);
+    CHECK(waiting.startup_attempts.empty());
     CHECK(includes(web_response(waiting), "\"records\":[]"));
 
     mailbox.result = decode_response(selected, mailbox.last_request, true, true);

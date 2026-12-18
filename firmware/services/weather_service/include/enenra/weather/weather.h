@@ -195,6 +195,31 @@ struct TransportError {
   std::int32_t socket_errno{};        ///< Observed errno; may be from a nonblocking retry.
 };
 
+/// Relative to the worker's request deadline origin. No request or response content.
+struct TransferProgress {
+  static constexpr std::uint32_t kAbsent = std::numeric_limits<std::uint32_t>::max();
+  std::uint32_t elapsed_ms{kAbsent};
+  std::uint32_t sent_ms{kAbsent};
+  std::uint32_t first_byte_ms{kAbsent};
+  std::uint32_t last_byte_ms{kAbsent};
+  /// Between TLS read attempts, including retries without new data.
+  std::uint32_t max_poll_gap_ms{};
+  std::uint32_t read_waits{};
+  std::uint32_t body_bytes{};
+  std::uint32_t content_length{kAbsent};
+  std::uint32_t minimum_free_stack_bytes{kAbsent};
+  bool complete{};
+};
+
+struct StartupAttempt {
+  TransferProgress transfer{};
+  ProviderResultStatus status{};
+  std::uint16_t http_status{};
+};
+
+/// Keep two startup failures and the following retry visible even after recovery.
+using StartupAttempts = core::BoundedVector<StartupAttempt, 3>;
+
 struct ProviderResult {
   WeatherData data{};
   ProviderResultStatus status{ProviderResultStatus::none};
@@ -203,12 +228,14 @@ struct ProviderResult {
   std::uint32_t retry_after_seconds{};
   std::uint16_t http_status{};
   std::uint32_t generation{};
+  TransferProgress transfer{};
 };
 
 /// Caller-owned volatile cache and mailbox receive scratch, placed in PSRAM on target.
 struct WeatherStorage {
   WeatherData data{};
   ProviderResult provider_scratch{};
+  StartupAttempts startup_attempts{};
 };
 
 class IWeatherProvider {
@@ -223,6 +250,7 @@ class IWeatherProvider {
 
 struct WeatherSnapshot {
   WeatherData data{};
+  StartupAttempts startup_attempts{};
   const WeatherProfile* profile{};
   ProviderId provider_id{};
   location::LocationConfiguration location{};

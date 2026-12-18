@@ -78,6 +78,7 @@ bool WeatherService::apply_configuration(const WeatherConfiguration& configurati
     request_pending_ = false;
   }
   clear_data();
+  storage_->startup_attempts.clear();
   consecutive_failures_ = 0U;
   last_result_ = ProviderResultStatus::none;
   last_detail_ = 0U;
@@ -199,6 +200,7 @@ core::MonotonicTimeMs WeatherService::effective_refresh_ms() const noexcept {
 WeatherSnapshot WeatherService::snapshot(const core::MonotonicTimeMs now_ms) const noexcept {
   WeatherSnapshot result{};
   result.data = storage_->data;
+  result.startup_attempts = storage_->startup_attempts;
   result.profile = profile_;
   result.provider_id = configuration_.provider;
   result.location = configuration_.location;
@@ -301,15 +303,18 @@ void WeatherService::expire_data(const core::MonotonicTimeMs now_ms,
 void WeatherService::process_result(const ProviderResult& result,
                                     const core::MonotonicTimeMs now_ms,
                                     const time::WallClockSnapshot& wall_clock) noexcept {
-  last_result_ = result.status;
+  last_result_ = result.status == ProviderResultStatus::success && !has_usable_weather(result.data)
+                     ? ProviderResultStatus::payload_invalid
+                     : result.status;
+  auto& attempts = storage_->startup_attempts;
+  if (attempts.size() < StartupAttempts::capacity()) {
+    static_cast<void>(attempts.push_back({result.transfer, last_result_, result.http_status}));
+  }
   last_detail_ = result.detail;
   transport_error_ = result.transport_error;
   last_http_status_ = result.http_status;
   retry_after_seconds_ = result.retry_after_seconds;
-  if (result.status != ProviderResultStatus::success || !has_usable_weather(result.data)) {
-    if (result.status == ProviderResultStatus::success) {
-      last_result_ = ProviderResultStatus::payload_invalid;
-    }
+  if (last_result_ != ProviderResultStatus::success) {
     schedule_failure(now_ms);
     return;
   }
