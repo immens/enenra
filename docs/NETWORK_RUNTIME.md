@@ -116,7 +116,10 @@ The target adapter:
 - resolves numeric SNTP entries as four decimal octets and strips leading zeros before lwIP.
   MQTT uses the same decimal rule. Malformed numeric endpoints fail validation.
 - configures ESP-IDF SNTP from the complete explicit list, or from `pool.ntp.org` only when that list is
-  empty; DHCP option 42 is disabled and never participates in time-source selection;
+  empty. DHCP option 42 is disabled. Shutdown clears the previous server names and addresses
+  because lwIP retains those slots across stop. The station task starts the client once per
+  profile after the runtime accepts a usable station IP. An ordinary reconnect before the
+  first reply rearms the diagnostic window and leaves the SDK retry schedule intact;
 - owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
   synchronizing/synchronized/failed state, last successful Unix time, and initialization error into the
   target-neutral runtime snapshot;

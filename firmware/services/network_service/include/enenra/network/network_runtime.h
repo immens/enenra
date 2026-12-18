@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "enenra/core/bounded_text.h"
+#include "enenra/core/metric.h"
 #include "enenra/network/network_configuration.h"
 #include "enenra/network/network_transition.h"
 
@@ -150,6 +151,34 @@ enum class NetworkStationState : std::uint8_t {
   connected,
   reconnect_wait,
   fault,
+};
+
+/// Start once per profile. Reconnecting rearms the diagnostic window but leaves
+/// the SDK's outstanding DNS lookup, retry and periodic synchronization intact.
+class SntpFirstReply final {
+ public:
+  enum class Action : std::uint8_t { none, start, timeout };
+
+  [[nodiscard]] Action service(NetworkStationState link, SntpSynchronizationState sync,
+                               core::MonotonicTimeMs now_ms) noexcept {
+    if (link != NetworkStationState::connected || sync != SntpSynchronizationState::synchronizing) {
+      deadline_ms_ = 0U;
+      return Action::none;
+    }
+    if (deadline_ms_ == 0U) {
+      deadline_ms_ = core::monotonic_deadline_after(now_ms, 60'000U);
+      if (!started_) {
+        started_ = true;
+        return Action::start;
+      }
+      return Action::none;
+    }
+    return now_ms >= deadline_ms_ ? Action::timeout : Action::none;
+  }
+
+ private:
+  core::MonotonicTimeMs deadline_ms_{};
+  bool started_{};
 };
 
 enum class NetworkRuntimeStatus : std::uint8_t {

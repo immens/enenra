@@ -17,6 +17,28 @@
 
 namespace {
 
+TEST_CASE("NET-005 SNTP starts once on usable IP and rearms only before the first reply") {
+  using enenra::network::SntpFirstReply;
+  using Action = SntpFirstReply::Action;
+  using Link = enenra::network::NetworkStationState;
+  using Sync = enenra::network::SntpSynchronizationState;
+  SntpFirstReply window;
+  CHECK_EQ(window.service(Link::connecting, Sync::synchronizing, 0), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::inactive, 100), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 1000), Action::start);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 1500), Action::none);
+  CHECK_EQ(window.service(Link::reconnect_wait, Sync::synchronizing, 2000), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 3000), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 62999), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 63000), Action::timeout);
+  CHECK_EQ(window.service(Link::connected, Sync::failed, 63001), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronized, 64000), Action::none);
+  CHECK_EQ(window.service(Link::reconnect_wait, Sync::synchronized, 65000), Action::none);
+  CHECK_EQ(window.service(Link::connected, Sync::synchronized, 66000), Action::none);
+  window = {};
+  CHECK_EQ(window.service(Link::connected, Sync::synchronizing, 67000), Action::start);
+}
+
 TEST_CASE("TIME-002 checks the decoded SNTP era before writing and reports failed writes") {
   using enenra::network::apply_sntp_candidate;
   int writes = 0;

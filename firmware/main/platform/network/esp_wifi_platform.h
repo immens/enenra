@@ -40,8 +40,8 @@ class EspWifiPlatform final : public network::INetworkPlatform {
       std::uint32_t station_attempt) noexcept override;
   [[nodiscard]] network::NetworkPlatformResult stop_station() noexcept override;
   [[nodiscard]] network::NetworkPlatformResult connect_station() noexcept override;
-  /// Apply a pending lwIP reply on the station task before processing manual time requests.
-  void service_sntp() noexcept;
+  /// Start after the runtime accepts an IP and apply replies before manual time requests.
+  void service_sntp(network::NetworkStationState link) noexcept;
   [[nodiscard]] bool poll_event(network::NetworkPlatformEvent& event) noexcept override;
   [[nodiscard]] network::NetworkPlatformDiagnostics diagnostics() const noexcept override;
 
@@ -80,7 +80,7 @@ class EspWifiPlatform final : public network::INetworkPlatform {
   network::SntpServerList active_sntp_servers_{};
   network::SntpSourceTier sntp_source_{network::SntpSourceTier::firmware_default};
   network::SntpSynchronizationState sntp_state_{network::SntpSynchronizationState::inactive};
-  core::MonotonicTimeMs sntp_first_reply_deadline_ms_{};
+  network::SntpFirstReply first_reply_{};
   std::int64_t last_sntp_success_unix_seconds_{};
   std::uint32_t last_sntp_failure_detail_{};
   std::uint32_t sntp_event_revision_{};

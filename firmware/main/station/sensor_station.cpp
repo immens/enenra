@@ -1200,7 +1200,7 @@ void publish_network_bootstrap(StationRuntime& runtime) noexcept {
 // static complexity reported for this bounded function.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void service_system_time(StationRuntime& runtime, const core::MonotonicTimeMs now_ms) noexcept {
-  runtime.network_platform.service_sntp();
+  runtime.network_platform.service_sntp(runtime.network_runtime.snapshot().station_state);
   const auto network_state = runtime.network_platform.diagnostics();
   bool changed = false;
   bool manual_processed = false;
