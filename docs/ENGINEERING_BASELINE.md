@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-13
+Last updated: 2026-12-18
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -24,7 +24,7 @@ current needs. See the SRS for this release and the roadmap for deferred feature
 
 The detailed and mechanically checked rules live in `CODING_STANDARD.md`. SRS `NFR-008` through
 `NFR-014` and `NFR-016` define resource acceptance. `MEAS-005` and `UI-018`/`UI-019` define publication
-and presentation timing. Adapter blocking and watchdog bounds remain under `Q-NFR-006`.
+and presentation timing. The [work queue](../PLAN.md#current-work-queue) tracks blocking and watchdog bounds (`Q-NFR-006`).
 
 ## Engineering outcome priority
 
@@ -40,13 +40,10 @@ Correctness, clarity, and measured efficiency are the outcomes, in that order:
    affect a budget or decision. When behaviorally equivalent forms differ in resource cost, prefer the
    lower-cost form unless the alternative has a concrete maintainability benefit worth that cost.
 
-SOLID, design patterns, static analysis, and size reports are tools for reaching these outcomes. None is a
-standalone reason to refactor working code or create an abstraction. Evidence depth is proportional to the
-cost and risk of the decision: a new seam needs a current variation point; a resource proposal first needs
-a bounded estimate of storage, cadence/work, ownership/stack, and dependency closure; an exact resource
-claim needs a reproducible measurement only when the estimate is close to a budget, uncertain/nonlinear,
-physically observable, or part of final acceptance. A readability claim must make the contract or flow
-materially easier to review.
+Use abstractions for current needs. Estimate storage, stack, work per update, cadence and
+dependencies when they could materially affect an MCU path. Measure uncertain, nonlinear,
+budget-sensitive or physically observable effects and provide required acceptance evidence.
+Routine edits with no credible resource impact need no separate analysis.
 
 ## Embedded design principles
 
@@ -443,7 +440,7 @@ measured decision, hash/license review, and the full repository gate.
   hardware profiles, wiring, and evidence. The current render path uses a CPU1/priority-4 GUI task with a
   7,680-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
   65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
-  renderer-state placement remain measured target work under `Q-HW-002`.
+  renderer-state placement remain [target work](../PLAN.md#current-work-queue) under `Q-HW-002`.
 - Product current-state output adapters are `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
@@ -654,12 +651,12 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Dependencies and reproducibility
 
-- **Mandatory official-component gate:** before applicable ESP32 platform, protocol, driver, UI-runtime,
-  storage, security, or build-infrastructure implementation, inspect the relevant official Espressif
-  Component Registry entries and the exact pinned ESP-IDF source/examples. The active task packet records
-  the exact candidates and `use`/`adapt`/`reject` result before production code begins. A missing or
-  post-hoc entry is a workflow failure. Broader manufacturer and third-party search remains proportional
-  to the likelihood and consequence of an established alternative.
+- Before committing to complex infrastructure, security protocols or a major dependency,
+  compare relevant established solutions. Check the pinned SDK and official registry where
+  applicable. Evaluate behavior, failure handling, blocking, memory, ownership, testability,
+  maintenance, security, licensing and target cost in proportion to the risk. Record material
+  trade-offs and exact sources with the owning component or decision. For routine work, use
+  judgment and reuse current evidence. No separate search report is needed.
 - The firmware manifest owns the exact ESP-IDF release. Its selection and matching tools advance
   through the scheduled dependency review (`DEC-180`, `DEC-217`).
 - `THIRD_PARTY_NOTICES.md` is the repository-wide attribution register. Adding, removing, or updating
@@ -684,27 +681,9 @@ measured decision, hash/license review, and the full repository gate.
 - Project workflows shared across tools use the open Agent Skills `SKILL.md` format under `.agents/skills/` without
   host-specific metadata. They provide progressive task routing and cannot override `AGENTS.md`, the SRS, or accepted
   decisions. Copied third-party skill material follows the normal source-pin, license, and notice policy.
-- Before substantively implementing reusable infrastructure or a protocol for which an established
-  implementation could reasonably exist, perform a bounded existing-component assessment. This includes
-  serializers/parsers, cryptography, compression, protocol codecs, hardware drivers, UI/runtime
-  facilities, and build tooling; it does not include local product policy, a one-use value transformation,
-  or a trivial adapter around an already selected API.
-- Search in this order: the pinned language/toolchain and ESP-IDF graph; official Espressif components and
-  maintained upstream/manufacturer repositories; then mature maintained third-party components. Prefer
-  the original maintained repository over a repackaged registry entry when it provides better source,
-  history, tests, examples, and license evidence. A registry listing or official publisher is evidence of
-  provenance, not automatic evidence of project fitness.
-- Complete the assessment before choosing project-owned implementation. Record the strongest relevant
-  candidates, exact reviewed versions/sources, and a concise use/adapt/reject result in the active task
-  packet. Evaluate required behavior and edge cases, standards compliance, bounded-memory/allocation and
-  blocking model, stack and dependency closure, error propagation/cancellation, streaming and input
-  ownership, host testability, maintenance state, security exposure, license/attribution, reproducible
-  pinning, and optional-feature exclusion. Estimate target cost before creating measurement variants.
-- Reuse is not a goal by itself. Select an existing component when it reduces correctness or lifecycle
-  risk without violating project contracts. A narrow project-owned implementation is acceptable when the
-  strongest candidate has a concrete material mismatch; record that mismatch and test the behavior that
-  justified ownership. Do not wrap most of an unsuitable component merely to claim reuse, and do not
-  introduce a dependency whose closure and adapter are less cohesive than the required implementation.
+- Prefer an existing component where it reduces lifecycle or correctness risk. A small local
+  implementation can be clearer when an adapter would cost more than the work it replaces.
+  Keep pinning, attribution, optional exclusion and security requirements in either case.
 - Review a sensor manufacturer's maintained source repository alongside current product documentation
   whenever one exists, and pin the exact audited revision in the driver README. Prefer the source
   repository to a repackaged component-registry entry because it exposes history, tests, examples,
@@ -722,10 +701,11 @@ measured decision, hash/license review, and the full repository gate.
 
 ### Scheduled dependency maintenance (`DEC-180`)
 
-Use the dated checkpoint in `docs/audits/README.md` every 30 days during active work or when
-resuming after that date. Review earlier on a phase/release boundary, a dependency or exposure-changing
-configuration change, or a relevant upstream security advisory. No idle-project background job is implied.
-Routine checks/builds remain reproducible and do not query the network for latest versions.
+Keep the [review checkpoint](audits/README.md#dependency-review-checkpoint) on a 30-day cadence
+during active work. When work resumes after the due date, keep the review in the queue alongside
+unrelated tasks. Review relevant changes earlier for exposure, security advisories, dependency
+changes, phase boundaries and releases. Expedite material reliability and security risks.
+Routine builds use the pinned versions without network checks for updates.
 
 The review covers the exact ESP-IDF release and bundled forks/submodules; managed components; incorporated
 manufacturer/display sources and algorithms; Web runtime and build packages; pinned host tools; and generated

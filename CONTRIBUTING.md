@@ -23,27 +23,17 @@ when recording a decision, verification result, or handoff.
 
 ### Assess existing components before implementing infrastructure
 
-Complete the [existing-component assessment](docs/ENGINEERING_BASELINE.md#dependencies-and-reproducibility)
-before implementing reusable platform, protocol, driver, UI-runtime, storage, security or build infrastructure.
-Check the pinned ESP-IDF sources/examples and relevant official Component Registry entries first, then
-manufacturer and mature third-party alternatives where relevant.
-
-The active task packet must name the strongest relevant candidates and exact reviewed versions/sources,
-then record `use`, `adapt`, or `reject` with the material reason. Check behavior and edge cases, allocation
-and blocking, error propagation, streaming/ownership, target dependency cost, testability, maintenance,
-security, license, pinning, and optional-build exclusion. Official provenance does not waive this fitness
-review, and the existence of a component does not require adopting it. If project-owned code is selected,
-state the concrete gap it fills and test that behavior. Tiny local transformations and trivial adapters do
-not require a ceremonial search.
+Use the [component assessment](docs/ENGINEERING_BASELINE.md#dependencies-and-reproducibility)
+for complex infrastructure, security protocols and substantial dependencies. For routine changes,
+limit research to the decision at hand. Keep the required
+driver source checks and third-party notices.
 
 ### Keep dependencies maintained
 
-When selecting the next task, check the [dependency review checkpoint](docs/audits/README.md). Follow the
-[scheduled maintenance policy](docs/ENGINEERING_BASELINE.md#scheduled-dependency-maintenance-dec-180): review
-every 30 days during active work and on earlier security/exposure/release triggers; update in small validated
-batches. Record reviewed scope and deferrals. Normal builds neither search for updates nor change pins.
-After an idle period, the owner only needs to resume work; the contributor performs the due review before
-selecting another ordinary feature slice.
+Treat [scheduled maintenance](docs/ENGINEERING_BASELINE.md#scheduled-dependency-maintenance-dec-180)
+as its own [tracked task](docs/audits/README.md#dependency-review-checkpoint). A routine due date
+does not block unrelated work. Prioritize material security or reliability findings and respect
+release checks. Normal builds use pinned versions without searching for updates.
 
 ## Source changes
 
@@ -85,7 +75,7 @@ synthetic test vectors are not owner-environment disclosures.
   bytes, dependency closure, operations per update, update cadence, and ownership/stack changes. Measure
   only when that bound could affect a budget or design choice, is uncertain/nonlinear, changes physical
   behavior, or is required for final acceptance.
-- Add or update host tests, requirement traceability, decisions, and handoff documents in the same change.
+- Update affected tests and contracts with the change. Follow the [recording rules](docs/README.md#recording-rules).
 
 Put domain tests in `firmware/tests/host/core/` and optional driver tests in
 `firmware/tests/host/drivers/<family>/`. Share helpers only when another test uses them.
@@ -109,9 +99,10 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
 The quick and full gates check whitespace in both unstaged and staged changes.
 
-Choose checks by what could break (`DEC-220`). A focused pass is enough for a local change. Reuse
-results for unchanged inputs. After a failure, retry the failing case, then any checks affected by
-the fix. Skip a separate `quick` when running `full`.
+Choose the smallest checks that cover credible failures. These are defaults. Preserve explicit
+acceptance, safety and release requirements. Reuse passing evidence while inputs hold. Retry the
+failing case first. Skip a separate `quick` when running `full`. Keep lasting tests for important
+behavior, tricky cases and real regressions. A one-off check can suffice for a minor edit.
 
 | Change | Ordinary verification |
 |---|---|
@@ -355,9 +346,9 @@ python3 tools/analyze-evidence.py report .evidence/before.json .evidence/after.j
 ## Context health and recurring audit
 
 `./tools/check-context.sh` warns when live documents approach or exceed their word budgets.
-Broken local links, completed tasks in the queue, multiple active tasks and an implementation
-snapshot in `MEMORY.md` still fail the check. It covers tracked and non-ignored working-tree
-Markdown outside `docs/archive/`. Run the read-only report when reviewing context.
+Missing local file targets and a current implementation snapshot heading in `MEMORY.md` fail the
+check. The link scan covers tracked and non-ignored working-tree Markdown outside `docs/archive/`.
+It does not check heading anchors. Review the queue for usefulness at handoff.
 
 ```sh
 ./tools/check-context.sh audit
@@ -367,9 +358,8 @@ The report lists word and byte counts, the size of the default reading list, the
 documents, lines over 300 columns and repeated paragraphs after whitespace normalization.
 Review long rows and duplicates by hand. Tables and safety warnings may need them.
 
-Use the [DEC-132 workflow](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow) to review authority,
-contradictions, routing and archiving decisions. Record material reviews with their baseline and results
-in `docs/archive/`.
+Use the [context review](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow) when routing
+or authority changes. Resolve stale or conflicting guidance at its source.
 
 For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
 all project-owned call sites through DEBUG. The isolated diagnostic image enables per-tag control only to

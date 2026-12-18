@@ -65,5 +65,5 @@ physical readability on the selected panel (`UI-026` and `UI-027`).
 At night the LCD can glow faintly. The RGB indicator carries the room state across the room.
 Check recognition and comfort at 3–5 m with the intended diffuser (`UI-031`).
 
-Exact screen layout, final artwork, and physical verification of night visibility remain open in
-[the UI questions](docs/OPEN_QUESTIONS.md) (`Q-UI-001`, `Q-UI-003`, and `Q-UI-006`).
+See [UI choices](docs/OPEN_QUESTIONS.md) for layout and artwork (`Q-UI-001`, `Q-UI-003`).
+The [display trials](PLAN.md#display-settings) track night visibility with the diffuser (`Q-UI-006`).

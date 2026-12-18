@@ -25,55 +25,62 @@ by ID, component or symptom. Follow its source links and verify current claims i
 
 ## Authority
 
-The SRS owns product requirements. Decisions explain accepted choices and the engineering baseline owns
-implementation constraints. Plans, status, memory, archives and discussions route work and evidence.
-If a question could change hardware, interfaces, stored data, security or acceptance, check the exact
-`Q-*` and surface any unanswered part before implementation. Incorporate accepted product answers into
-the SRS, decisions and open-question record.
+The owner sets the direction of Enenra. Favor a reliable, usable station that is easy to maintain.
+The [SRS](docs/SRS.md) owns product behavior and acceptance. [Decisions](docs/DECISIONS.md)
+explain past choices. Check the original reason and current evidence before carrying one forward.
+
+### Owner's Enenra test station
+
+For the current task, the lead has standing permission on the owner's identified test
+station. Honor any narrower instruction, including an active observation run.
+
+- Run builds and tests, read diagnostics and logs, and commit locally within scope.
+- Give advance notice before a necessary firmware flash, restart or temporary setting
+  change. Explain visible effects and loss of volatile history. Preserve stored data,
+  restore temporary settings and verify the result. No repeat approval is needed.
+- Require explicit approval for erasure, calibration, irreversible actions, publication
+  or managing networks. This permission does not extend to other devices.
+
+### Working with the owner
+
+- Handle routine implementation directly. Within the request, revise internal algorithms, limits,
+  APIs, module boundaries and earlier technical choices when behavior, compatibility, architectural
+  principles and reliability hold. Try reversible alternatives within existing permissions and
+  remove unsuccessful experiments.
+- For a meaningful engineering choice, normally give a short heads-up before committing to a path.
+  Explain the effect, recommendation, best alternative and risk in plain language. Leave room for
+  input while independent work continues. Routine work needs no announcement or approval. If the
+  owner wants to discuss a choice, pause that part and evaluate suggestions on their merits.
+- Agree changes to product features, significant UX, hardware or cost, public compatibility,
+  stored-data migration, security, licensing, publication, architectural principles and project
+  governance with the owner. Check relevant [open questions](docs/OPEN_QUESTIONS.md).
+  Honor earlier approval. Resolve only the affected decision before proceeding with that part.
+  Irreversible actions and device access stay within explicit authorization.
+- Prepare physical checks and alternatives. Report measurements separately from owner judgments
+  about comfort, readability and feel. Leave unobserved behavior and subjective acceptance open.
 
 ### Challenge the direction
 
-Speak up without waiting for a review request when a choice risks taking the project off course.
-Apply the same scrutiny to your own earlier recommendations. Flag speculative complexity,
-solutions to unverified problems, disproportionate cost, and rules that distract from the
-station's goals. Point out simpler or technically stronger alternatives. Separate evidence
-from assumptions, explain the consequence and recommend a concrete next step. Check what
-actually blocks progress before suggesting a change in priorities.
-
-### Reconsider project constraints
-
-Follow applicable rules without routine commentary. Use judgment even with these instructions.
-Would you give materially different advice or recommend a substantially better solution without
-a project constraint? If so, or if it conflicts with the request, raise it before narrowing the
-answer or acting. Check whether the original reason still holds. Cite the source, explain the
-trade-off and recommend what to change or keep. Never silently substitute another goal.
-
-Adjust internal limits independently when behavior, compatibility, architecture and reliability
-are preserved. Obtain owner agreement for changes to supported behavior, requirements, project
-rules or accepted design decisions. Honor prior approval. Enforce the underlying requirement.
-Before fixing a current value in a rule or test, identify what would break if it changed.
-Document non-obvious limits at their source.
+Question your own recommendations and the owner's ideas alike. Flag a constraint when it would
+materially change the advice or conflict with the goal. Explain its source, cost and a better
+option before narrowing the request. Suggest removing unnecessary features with their consequences.
+Keep speculative complexity out of the implementation. Document consequential limits where they
+arise, including what would fail if they changed. Enforce the underlying requirement in tests.
 
 ## Execution workflow
 
-1. Keep the queue current under the [recording rules](docs/README.md#recording-rules).
-   Before substantive implementation, expand only the active task using the
-   [Plan template](PLAN.md#task-packet-template) and link it from Status. Mark progress in place.
-   Small local fixes can use the existing task. Read-only discussions need no task.
-   Follow the [periodic dependency schedule](docs/audits/README.md) under `DEC-180`.
-2. Before implementing reusable infrastructure, inspect the pinned ESP-IDF sources/examples and relevant
-   official Component Registry entries. Follow the [adoption criteria](CONTRIBUTING.md#assess-existing-components-before-implementing-infrastructure)
-   and record `use`/`adapt`/`reject` with concrete fit or mismatch. Project-only orchestration and small local
-   transformations with no plausible established facility are exempt.
-3. Implement the smallest coherent slice. Update traceability and stale documents. Choose the smallest
-   [check covering the change](CONTRIBUTING.md#required-checks). Reuse passing results while inputs hold.
-   Retry the failing case first.
-4. Keep tool output bounded. Use native scheduling for independent work and preserve full failure logs.
-   Follow the [portability and context checks](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow)
-   under `DEC-131`/`DEC-132`. Use the narrowest search that resolves the question.
+1. Use the goal and acceptance criteria for routine work. Use the [Plan template](PLAN.md#task-packet-template)
+   for complex, risky, extended or handed-off work when it helps. Discussions stay read-only.
+2. Scale [component research](CONTRIBUTING.md#assess-existing-components-before-implementing-infrastructure)
+   to the decision. Track [scheduled maintenance](docs/audits/README.md#dependency-review-checkpoint)
+   separately from feature work.
+3. Make the smallest coherent change and choose [checks by risk](CONTRIBUTING.md#required-checks).
+   Reuse applicable evidence. Retry the failing case first.
+4. Keep searches and output focused. Preserve failure logs and follow the
+   [portability and context checks](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow).
 
-If delegating to a local model, pass exactly one Plan packet. Require changed files, checks, unresolved
-assumptions, risks and handoff. Review the result against the SRS.
+Delegate when the gain justifies coordination. Give a bounded scope, constraints and acceptance
+criteria. Review the result and retain responsibility for integration and remaining risks.
 
 ## Engineering guardrails
 
@@ -83,8 +90,8 @@ assumptions, risks and handoff. Review the result against the SRS.
 - Drivers acquire and validate, the aggregator selects canonical sources, evaluators derive results,
   and presentation consumes complete contracts. Cross-sensor compensation uses declared canonical or
   derived inputs. Drivers neither call other drivers nor choose provenance.
-- Follow `ARCH-017`: correctness, then clarity, then measured MCU efficiency. Estimate operation bounds,
-  cadence, storage, stack and dependencies before measuring a changed MCU path.
+- Follow `ARCH-017` on correctness, clarity and MCU efficiency. Estimate material resource effects
+  and measure when the trade-off, uncertainty or physical behavior warrants it.
 - Follow the [coding standard](docs/CODING_STANDARD.md) for fixed capacity, ownership, composition,
   public headers, monotonic ordering and positive Kconfig exclusion. Public core APIs remain host-testable.
 - Use only native ESP-IDF through `./tools/idf.sh`. The firmware manifest selects the exact SDK/toolchain.
@@ -99,18 +106,26 @@ assumptions, risks and handoff. Review the result against the SRS.
 
 ## Repository and handoff
 
-Preserve user edits. Use `apply_patch` and non-destructive Git commands. Commit, push or history changes
-require owner instruction. Follow the [documentation language rule](docs/CODING_STANDARD.md#code-and-api-documentation).
+Use `apply_patch` and non-destructive Git commands. Unless the owner requests otherwise, the lead
+commits completed work locally after the relevant checks pass, without asking each time. Include
+only the task's own changes. Preserve unrelated work and existing staging. Ask before committing
+if ownership is unclear or edits cannot be separated safely.
+
+After checks pass, the lead may push the task's commits to a new or existing non-primary
+branch of the project repository without asking. Respect any local-only instruction.
+Primary branches include `main`, `master`, the remote's default branch and any others
+the owner designates as primary. Pushes to primary branches, force-pushes and history
+rewrites require explicit owner instruction.
+
+Follow the [documentation language rule](docs/CODING_STANDARD.md#code-and-api-documentation).
 Owner discussions and review notes may be in Russian.
 
-For substantive changes, give the net line change and comparable image size when available.
-Explain material growth or removed behavior. Break down by area on request or for significant growth.
-Use existing measurements. Do not build solely to fill the report.
+Keep the handoff short. Explain what changed and why, relevant checks, limitations and the next
+step if any. Include net lines and comparable image size for substantive changes when available.
+Explain material growth or removed behavior. Use existing measurements.
 
-Before finishing or pausing project work, update **both PLAN.md and STATUS.md** in place.
-Replace the previous checkpoint. Plan owns pending steps and blockers. Status gives the current
-verified state and links to the next step. Record details once under the
-[recording rules](docs/README.md#recording-rules). Group routine passes in one line.
+At handoff or pause, check [Plan](PLAN.md) and [Status](STATUS.md) for accuracy. Edit only what
+changed under the [recording rules](docs/README.md#recording-rules).
 
 For macOS sandbox restrictions on the ESP-IDF configure and loopback host test, use the narrow
 host approvals described in [Required checks](CONTRIBUTING.md#required-checks).

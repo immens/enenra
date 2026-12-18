@@ -555,7 +555,8 @@ old, time was valid, MQTT was connected and weather was ready.
 
 ### Web and panel audit follow-up
 
-[UI-REVIEW](../PLAN.md#ui-review) covers the [December 16 findings](audits/UI_REVIEW_2026-12-16.md).
+The [December 16 review](audits/UI_REVIEW_2026-12-16.md) records the original 14 findings.
+The [panel acceptance plan](../PLAN.md#final-display-ui-01) tracks the remaining physical checks.
 Chromium used the bundled client and local responses at 320, 390, 768 and 1440 px. No form
 was submitted. On mobile a 750 ms configuration delay left Device password at y=80 after load.
 Failure, manual destination change and leaving Settings also passed. Expert retained the

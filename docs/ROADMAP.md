@@ -2,7 +2,7 @@
 
 Status: non-normative candidate scope
 
-Last updated: 2026-12-13
+Last updated: 2026-12-18
 
 These proposals are deferred. To adopt one, select a release and define its requirements
 and acceptance criteria in `SRS.md`.
@@ -15,7 +15,9 @@ The station-owned Room condition remains the current product assessment. A later
 separate GO IAQS and/or pollutant-specific WHO AQG projections only after `Q-REF-001` selects exact
 published revisions, scopes, time bases, coverage/quality rules, verification evidence, and publication
 terms. Natural compatibility is useful, but neither reference is a hardware target or permission to
-relabel an approximate/partial result. The research basis is recorded in
+relabel an approximate/partial result. For GO IAQS choose Starter, Ultimate or a supported real-time
+score. For WHO AQG select pollutants and guideline or interim targets. Check attribution, name use and
+revision policy before publication. The research basis is recorded in
 [`research/INDOOR_ENVIRONMENT_ASSESSMENT.md`](research/INDOOR_ENVIRONMENT_ASSESSMENT.md).
 
 ## Deferred enclosure lighting
@@ -207,10 +209,6 @@ and `otadata`. The current firmware has no OTA client. The development version i
 
 ## Promotion rule
 
-For any roadmap milestone:
-
-1. select the exact outcome and release boundary;
-2. answer only the questions applicable to that outcome;
-3. add or revise normative SRS requirements and measurable checks;
-4. update decisions, memory, plan, status, and traceability;
-5. then create implementation task packets.
+Agree the intended outcome and release boundary with the owner. Settle the relevant choices,
+update the SRS and measurable checks, and keep the affected records current under the
+[recording rules](README.md#recording-rules).

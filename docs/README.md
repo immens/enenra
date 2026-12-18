@@ -6,10 +6,11 @@ Use [agent routing](../AGENTS.md#request-and-context-routing) to choose the sect
 
 ## Document precedence
 
-The [SRS](SRS.md) is the sole normative product specification. [Decisions](DECISIONS.md) explain accepted
-choices, and the [engineering baseline](ENGINEERING_BASELINE.md) defines implementation constraints.
-An unanswered [open question](OPEN_QUESTIONS.md) requires an accepted answer before changing the affected
-contract. The [roadmap](ROADMAP.md) contains deferred candidates.
+The [SRS](SRS.md) owns product behavior and acceptance. The [engineering baseline](ENGINEERING_BASELINE.md)
+owns engineering constraints. [Decisions](DECISIONS.md) record rationale. Follow the
+[decision boundaries](../AGENTS.md#authority) when revisiting a choice. Only an unresolved
+[owner question](OPEN_QUESTIONS.md) affecting the proposed change needs an answer before that
+part proceeds. Deferred candidates belong in the [roadmap](ROADMAP.md).
 
 ## Where to look
 
@@ -26,31 +27,23 @@ contract. The [roadmap](ROADMAP.md) contains deferred candidates.
 
 ### Recording rules
 
-Historical measurements describe the builds tested at the time. The history groups related
-changes by task. Use decision IDs and verification headings to locate the supporting evidence.
-
-Record each detail once and link to it by stable ID or heading. Before handoff or pause, update
-both Plan and Status in place. Replace superseded text. Leave the next step clear.
+Record each fact once. At pause or handoff, check that another contributor can resume.
+Update only records whose content changed. A routine change can leave every planning file untouched.
 
 | What changed | Where to record it |
 |---|---|
-| Work to resume | Plan holds one checkpoint, one detailed active task and the full queue of known unfinished work in scope, including blocked tasks and decisions. |
-| Current state | Status names the latest verified state, relevant limits and standing permissions. Link to the next step in Plan and to evidence. Remove obsolete runs. |
-| Milestone or significant measurement | Work History holds the result, affected IDs, tested build or environment, method and limits. Link existing evidence. |
-| Accepted product behavior | SRS for requirements, Decisions for choices and rationale, Open Questions for unresolved scope |
-| Public or implementation contract | Affected Architecture, Web API, Network Runtime or driver integration sections |
-| Engineering, tooling or dependency policy | Engineering baseline, affected contributor commands, attribution and pin sources |
-| Search terms | Memory indexes terms and IDs with links to their owners. |
+| Pending work, priority, next step or blocker | List all open work in [Plan](../PLAN.md), including blocked tasks. Give enough detail to resume each task. |
+| Verified results | Separate local checks from station results in [Status](../STATUS.md) and link to the next task. |
+| Reusable finding, experiment or milestone | [Work History](WORK_HISTORY.md) keeps the relevant build, method, result and limits. Git covers ordinary edits. |
+| Product behavior or acceptance | Update the [SRS](SRS.md) and retire answered owner questions. Keep stable IDs. |
+| Significant choice or non-obvious trade-off | Explain why in [Decisions](DECISIONS.md). Mark superseded choices and link their replacement. |
+| Implementation or interface | Update the affected guide or source. Move incidental implementation detail out of touched requirements as they evolve, preserving product limits and compatibility. |
+| Search terms | Index recurring terms and links in [Memory](../MEMORY.md). |
 
-When a requirement, decision or finding changes the work, update the affected queue row immediately.
-Add a row for each new independent outcome. Give its ID, next action or blocker and a link with
-the relevant requirement, question or evidence ID. Keep deferred candidates in Roadmap.
-On pause, preserve unfinished steps. On completion, keep any follow-ups in the queue, remove the
-finished row and replace the checkpoint with the last confirmed step and where to resume.
-
-Group routine successful checks in one line with the relevant result. Give detail when a failure,
-measurement or limitation affects a decision or acceptance. Distinguish fixture, bench and deployed
-results. Skip standalone history entries for routine edits. Consult dated evidence as needed.
+Keep a next action or blocker for each pending outcome, with a link or ID where useful.
+Close finished queue rows, keep follow-ups and replace stale checkpoints. Put waiting measurements
+and physical trials in Plan. Reserve Open Questions for owner choices. Report routine checks
+together and distinguish simulation, hardware observation and human acceptance.
 
 ## Requirement language
 

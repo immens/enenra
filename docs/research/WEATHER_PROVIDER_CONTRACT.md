@@ -73,10 +73,8 @@ from the requested scope. Each owner supplies their own key; no shared project k
 
 ## Ordered implementation slices and traceability
 
-All slices require their own active packet before code changes, with scope, exact sources, component decisions,
-MCU cost estimate, acceptance and handoff. `quick` is the gate for this documentation task; code slices use
-focused tests followed by the applicable full gate. Successful host fixtures do not establish target/network
-success, and flashing remains a separate explicit owner action.
+This historical sequence records the original plan. Use the [current process](../../CONTRIBUTING.md#required-checks)
+for new changes. Host fixtures cannot establish target or network behavior.
 
 | Task / dependency | Requirements | Deliverable and observable acceptance |
 |---|---|---|
@@ -87,10 +85,8 @@ success, and flashing remains a separate explicit owner action.
 | `WEATHER-YANDEX-01`, after selection | `WTHR-007` through `019`; `TEST-007` | Admit the actual Smart Home endpoint/schema using official docs/integration and a pinned reference; do not substitute commercial REST fields. Implement owner-key access, limited capabilities, condition mapping, quota-aware scheduling and attribution. Test missing extended fields and partial/error envelopes. Retention wording is a publication review item, not a development blocker |
 | `WEATHER-CONFORMANCE-01`, after all three adapters | `WTHR-001` through `019`; `TEST-007` | Run the same normalized-result/UI suite across all adapters and synthetic future-provider cases. Verify switching during DNS/read/parse, one worker/one cache, bounded request count/deadline, effective expiry, secrets and attribution. Full gate plus explicit resource and live/target evidence before declaring the complete feature verified |
 
-Before transport/auth/parser infrastructure changes, inspect the exact pinned ESP-IDF 6.0.3 sources/examples
-and official Espressif registry candidates. Record `use`/`adapt`/`reject` with boundedness, allocation,
-cancellation, TLS/auth, parsing, license and testability reasons in the active packet. Reuse the existing
-worker/codec/secret-registry facilities when they fit. No new infrastructure library is selected by this note.
+For transport, authentication or parser changes follow the [current assessment criteria](../ENGINEERING_BASELINE.md#dependencies-and-reproducibility).
+Reuse existing worker, codec and secret registry facilities when they fit.
 
 Minimum fixture scenarios: full response; absent versus zero values; forecast-only/current-only; unknown code;
 rain and snow probabilities without total probability; km-to-m and m/s-to-km/h conversion; UTC/local midnight

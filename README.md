@@ -36,11 +36,12 @@ and limitations of liability apply to the extent permitted by law. See sections 
 
 ## AI-first development
 
-The maintainer sets the goals, makes design decisions and checks the physical station.
-AI agents help turn requirements into code, tests and documentation. They also review changes
-and challenge assumptions. The [decision log](docs/DECISIONS.md) explains why the design changed.
-The [verification record](docs/WORK_HISTORY.md) distinguishes host tests, measurements on the
-station and checks that still need hardware.
+The maintainer sets product goals, decides [product and design boundaries](AGENTS.md#authority)
+and evaluates the physical station.
+AI agents can revise internal designs and try reversible alternatives within those goals.
+They share meaningful technical choices early so the maintainer can weigh in. The
+[decision log](docs/DECISIONS.md) explains significant choices. The [verification record](docs/WORK_HISTORY.md)
+distinguishes local tests, station measurements and checks still awaiting hardware or owner feedback.
 
 ## Toolchain
 

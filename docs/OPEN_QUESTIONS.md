@@ -1,20 +1,16 @@
 # Open product questions
 
-Applicable unanswered questions for the connected standalone iteration. Accepted answers belong in
-the [SRS](SRS.md), with rationale in [Decisions](DECISIONS.md). See the
-[resolved-question index](archive/RESOLVED_QUESTIONS_2026-12-08.md) for historical answers and the
-[roadmap](ROADMAP.md) for deferred scope.
+Owner decisions for the connected standalone iteration. Block only work that depends on an
+unanswered choice. The [queue](../PLAN.md#current-work-queue) tracks investigations and physical
+checks, including those still carrying historical question IDs. See the [SRS](SRS.md) for accepted
+behavior, [Decisions](DECISIONS.md) for rationale, the [historical index](archive/RESOLVED_QUESTIONS_2026-12-08.md)
+for earlier answers and the [roadmap](ROADMAP.md) for deferred choices.
 
-## Приоритеты
-
-- **P0** — без ответа нельзя зафиксировать PoC или начать затрагиваемую реализацию без существенного риска переделки.
-- **P1** — нужен до реализации соответствующей подсистемы или до интеграционного тестирования.
+P0 blocks the affected release or irreversible step. P1 needs a choice before committing to the
+affected behavior or hardware.
 
 ## P1 — аппаратные параметры реализации
 
-12. **Q-HW-002.** Core acquisition/aggregation/evaluation/persistence/`StationModel` correctness уже не может зависеть от PSRAM (`DEC-090`). Для выбранных Waveshare 29318 и LVGL 9 остаётся определить bounded размещение framebuffer, partial draw/DMA buffers, assets и renderer state между 8 MiB PSRAM и internal RAM.
-13. **Q-HW-005.** Для единственной sensor I2C-шины приняты SDA=GPIO5 и SCL=GPIO6. SCD30 endpoint profile закрыт в `DEC-073`: 50 kHz, 200 ms clock-stretch wait и 250 ms transaction timeout только для `0x61`. Остаётся выбрать default endpoint timing и pull-up policy. Текущие модули питаются от 5 V через собственные стабилизаторы и могут иметь разные локальные подтяжки, поэтому точное эквивалентное сопротивление, ёмкость и длина временной breadboard-комбинации не должны становиться product constants; нужны пропорциональные критерии 3.3 V electrical compatibility и populated-bus acceptance.
-14. **Q-HW-008.** Какую software bus-recovery sequence реализовать; аппаратный reset/power-cycle отдельных сенсоров текущим стендом не предусмотрен.
 15. **Q-HW-015.** Какой current-limited load switch/eFuse, номинальный предел, downstream capacitance,
     output discharge и fault/PG indication использовать для default-off питания выбранного дисплейного модуля?
     Waveshare 29318 не выводит отдельное питание microSD, поэтому внешний carrier может изолировать только весь
@@ -23,34 +19,22 @@ the [SRS](SRS.md), with rationale in [Decisions](DECISIONS.md). See the
 
 ## P1 — локальный UI
 
-The fixed-screen display is implemented. [DEC-239](DECISIONS.md#reading-distances-dec-239) sets
-the text roles for Q-UI-003. [DEC-241](DECISIONS.md#panel-status-line-dec-241) settles the
-Status line and keeps advice in Web. The [bench reading checks](WORK_HISTORY.md#panel-status-line)
-passed at both distances. Night-mode verification remains open under TEST-026.
-
-17. **Q-UI-001.** Main и system/diagnostics, inventory-derived expected-domain layout, viewer/maintainer roles, five primary journeys, progressive disclosure и secret-free network-status content уже приняты (`DEC-092`, `DEC-099`, `DEC-122`). Физический дисплей использует фиксированные экраны (`DEC-202`). Согласованы список и детали Devices (`DEC-205`), тренды в ячейках Gases (`DEC-206`) и просмотр деталей измерений через Devices → Readings (`DEC-207`). Компоновка остальных экранов и читаемость подлежат проверке на панели.
-19. **Q-UI-003.** Общая семантика состояний обязательна, одного цвета недостаточно (`DEC-092`, `DEC-099`). Источники пиктограмм и общий каталог приняты в `UI-039`/`DEC-196`, цвета четырёх оценок Web и LCD в [DEC-240](DECISIONS.md#assessment-colors-dec-240). Остаются размещение значков, читаемость на панели, цвета остальных состояний, категории, короткие тексты и типографика.
-21. **Q-UI-006.** Defaults, the night level without valid local time in Scheduled mode and light-loss behavior are settled in `DEC-237`. Confirm the RGB Dim night default with the final diffuser under `TEST-026`.
+- **Q-UI-001.** Which remaining panel layouts should ship?
+- **INVENTORY-UI.** Should the panel offer rescan and approval of a changed sensor set,
+  or should those actions stay in Web?
+  Reconcile `UI-021` and `UI-041` with [current ownership](ARCHITECTURE.md#current-endpoint-and-deferred-boundaries)
+  before changing access.
+- **Q-UI-003.** Which remaining icons, status colors, category labels and text sizes work for the
+  owner on the panel? Preserve the [reading distances](DECISIONS.md#reading-distances-dec-239),
+  [assessment colors](DECISIONS.md#assessment-colors-dec-240) and [Status decisions](DECISIONS.md#panel-status-line-dec-241).
+  See [physical trials](../PLAN.md#final-display-ui-01).
 
 ## P1 — конфигурация и хранение
 
-27. **Q-CFG-002.** Каков оставшийся реестр реально включённых runtime settings с exact defaults, range,
-mutability, sensitivity, restart requirement и ordinary/expert disclosure? Один presentation-independent
-registry редактируется через LAN/captive Web; локальный дисплей читает применимые значения, а inventory остаётся отдельным persistent
-system state. Один Personal network profile уже зафиксирован в `DEC-121` и реализован в `NET-CONFIG-01`; остаются Web, MQTT,
-timezone/time и display. Профиль оценки описан в `DEC-156` с изменениями по `DEC-219`.
-The RGB pixel count is settled as a build-time hardware choice of 1, 3 or 5 (`DEC-228`).
-Build-time source preference, GPIO/bus mappings, compiled components, fixed capacities и protocol/hardware safety limits
-настройками не являются. Shared LCD and RGB levels, modes and defaults are settled in `DEC-237`
-and `CFG-014`. Manual wall-clock synchronization уже определена как отдельная non-persistent authorized operation
-(`DEC-157`, `TIME-004`), а не setting. `system.time_zone` уже принят как ordinary/non-secret/live
-IANA identifier до 64 UTF-8 bytes с default `Etc/UTC`; generated POSIX rule не хранится (`DEC-140`).
-Common location уже зафиксирован как ordinary/non-secret/live `system.location.latitude`,
-`system.location.longitude`. По умолчанию обе координаты не заданы (`DEC-222`).
-Weather configuration now also includes provider selection and provider-scoped write-only API keys;
-the refresh choices remain 15m/30m/1h/3h with default 1h (`DEC-195`, `WTHR-005`/`018`).
-Geocoding suggestion не может применяться без явного подтверждения
-(`DEC-137`, `DEC-140`).
+- **Q-CFG-002.** Which remaining settings, defaults or expert controls need a product change
+  after the [settings comparison](../PLAN.md#current-work-queue)? Keep settled behavior in
+  the [configuration requirements](SRS.md#91-configuration), including the approved brightness
+  modes and user-adjustable evaluation profile.
 
 ## P1 — maintenance and local recovery controls
 
@@ -81,29 +65,9 @@ adapter уже умеет только проверить и использов�
 production provisioning, сохранение реальных credentials и release claim, но не compile-only проверку
 защищённой ветки.
 
-## P1 — внешние индексы и рекомендации
-
-**Q-SGP4X-002 — resolved.** The owner accepted PM2.5, PM10, CO2, NOx Index, VOC Index, tVOC,
-then the existing comfort order; combustion-source reduction with the outdoor-air caveat for NOx;
-and index bands in the existing expert profile with common transition delays. See `DEC-173`.
-
-51. **Q-REF-001.** Какие auxiliary external projections вообще реализуем и в каком точном виде? Для GO
-IAQS нужно выбрать published revision, `Starter`/`Ultimate` limits, real-time Score или явно разрешённую
-комбинацию, обязательное pollutant coverage, units, time bases, completeness/quality rules и verification
-vectors. Для WHO AQG нужно выбрать document revision, конкретные pollutants, guideline/interim targets,
-averaging periods и coverage rules; единого WHO AQI не существует. Для обоих до публикации отдельно
-проверяются attribution, copyright/trademark/name-use и update policy. Текущее наличие PM2.5 и measured
-CO2 не считается реализацией или соответствием. Вопрос не блокирует station-owned Room condition
-(`DEC-112`, `REF-001` through `REF-005`).
-
 ## P1 — надёжность и приёмка
 
-34. **Q-NFR-006.** Максимальное время блокировки I2C/UI/storage операций и watchdog deadlines?
-
-35. **Q-NFR-011.** What observation window and workload are sufficient for sustained operation
-on the actual assembly? Revisit the former 72-hour minimum using measured recovery cycles,
-publication gaps and heap/stack trends. Identify which bench evidence still applies after
-assembly changes. Record the rationale with `NFR-011` and `TEST-020` as evidence becomes available.
-The resource criteria from `Q-NFR-005` were revised in `DEC-234`. Use the measured heap and
-task-stack data from `DIAG-015` and `DIAG-020` to assess the selected workload under `NFR-009`
-and `NFR-016`.
+**Q-NFR-011.** What observation window and workload suffice for sustained operation on the
+actual assembly? Agree the release criterion using measured recovery cycles, publication gaps,
+heap and stack trends. Identify which earlier evidence still applies after assembly changes
+(`NFR-011`, `TEST-020`).

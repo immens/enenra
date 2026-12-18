@@ -2,11 +2,12 @@
 
 Status: accepted
 
-Last updated: 2026-08-19
+Last updated: 2026-12-18
 
 These rules apply to project code in `firmware/{core,shared,services,presentation,drivers,main}/`.
 Host tests may use desktop libraries if production interfaces stay independent of them. Product
-behavior remains governed by `SRS.md`; release reserves and acceptance evidence are fixed by `DEC-090`.
+behavior and resource acceptance follow the [current SRS](SRS.md#14-non-functional-requirements)
+and [workload criteria](DECISIONS.md#size-resources-for-the-supported-workload-dec-234).
 
 ## Resource ownership
 
@@ -54,8 +55,9 @@ Apply this order when principles or implementations compete:
 Do not refactor merely to demonstrate SOLID, a pattern, a preferred syntax, or a tool metric. Every new
 abstraction or indirection must solve a current requirement or replaceable seam and justify its code,
 memory, dispatch, and cognitive cost. Conversely, do not keep obscure or fragile code for a trivial size
-win. When two implementations are equally correct and reviewable, measure them and keep the simpler,
-lower-cost result. Record a deliberate clarity-versus-resource trade-off when neither dominates.
+win. Compare resource use when it can affect the decision. Explain material trade-offs.
+Split, merge or move internals when that simplifies maintenance while preserving ownership,
+dependency direction, build exclusion and public behavior. File and layer counts are incidental.
 
 ## Design and polymorphism
 

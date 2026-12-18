@@ -27,7 +27,7 @@ Follow the [recording rules](docs/README.md#recording-rules) when updating this 
 - **BMP58x, pressure, SCD30, I2C, inventory.** Check the relevant driver requirements and
   [hardware profile](docs/HARDWARE_POC.md) for supported hardware, and current target observations
   for installed or active sensors.
-- **Q-HW-005, Q-HW-008.** Check the [open questions](docs/OPEN_QUESTIONS.md) for
+- **Q-HW-005, Q-HW-008.** Check REQ-I2C-01 in the [work queue](PLAN.md#current-work-queue) for
   physical acceptance and final bus constraints before assuming the bench configuration is final.
 
 ## Configuration, storage, and network

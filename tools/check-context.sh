@@ -56,24 +56,5 @@ elif [[ $? -ne 1 ]]; then
     exit 1
 fi
 
-current_queue="$(awk '
-    /^## Current work queue$/ { in_queue = 1; next }
-    /^## / && in_queue { exit }
-    in_queue { print }
-' "${project_root}/PLAN.md")"
-
-if printf '%s\n' "${current_queue}" | rg -q '\|[[:space:]]*`?complete(d)?`?[[:space:]]*\|'; then
-    echo "PLAN.md current work queue contains a completed task; move completion evidence to docs/archive/." >&2
-    exit 1
-elif [[ $? -ne 1 ]]; then
-    exit 1
-fi
-
-in_progress_count="$(printf '%s\n' "${current_queue}" | rg -c '\|[[:space:]]*`?in_progress`?[[:space:]]*\|' || [[ $? -eq 1 ]])"
-if (( in_progress_count > 1 )); then
-    echo "PLAN.md current work queue has ${in_progress_count} in-progress tasks; exactly one bounded task is allowed." >&2
-    exit 1
-fi
-
 python3 "${project_root}/tools/context-audit.py" "${mode}"
 echo "Live context policy passed (${mode})."

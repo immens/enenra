@@ -12,10 +12,10 @@ connected check. All six drivers reported fresh readings after warm-up with zero
 errors. MQTT publication advanced and SNTP synchronized. WeatherAPI succeeded on its first attempt.
 The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
 
-All 14 [UI review items](PLAN.md#ui-review) are closed. The owner confirmed the
-[earlier layout](docs/WORK_HISTORY.md#panel-status-line) at both reading distances
-and the inset Back control. The new sizes and concurrent icon states passed LVGL checks.
-Physical readability still needs confirmation on the revised layout.
+The [UI review](docs/audits/UI_REVIEW_2026-12-16.md) closed all 14 items.
+[Bench checks](docs/WORK_HISTORY.md#web-and-panel-audit-follow-up) and [owner feedback](docs/WORK_HISTORY.md#panel-status-line)
+cover the earlier layout at both distances and the inset Back control. New sizes and concurrent
+icon states passed LVGL checks. Readability of the revised layout awaits owner confirmation.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
 Captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
