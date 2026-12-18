@@ -8,6 +8,8 @@ The [network startup build](docs/WORK_HISTORY.md#network-startup-comparison) is 
 Settings survived. All six devices matched and all 17 readings were fresh after warm-up.
 MQTT was connected and SNTP synchronized.
 
+### Earlier checks and their limits
+
 The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic-brightness) responded indoors.
 
 The [UI review](docs/audits/UI_REVIEW_2026-12-16.md) closed all 14 items.
@@ -32,6 +34,15 @@ tests. The deployed settings were left intact.
 The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
 The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser.
 
+### Audit follow-up
+
+The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
+[18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
+[dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
+are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write-uncertainty)
+were reproduced on the host. A physical sensor change, interrupted storage write,
+local password recovery and the Cuba schedule still await [device checks](PLAN.md#current-work-queue).
+
 ## Publication on hold
 
 An earlier clean export built without Git metadata on ESP-IDF 6.1.1.
@@ -45,15 +56,6 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 [USB reset](docs/WORK_HISTORY.md#fixed-and-scheduled-usb-resets) and
 [cold startup](docs/WORK_HISTORY.md#cold-start-brightness) checks are complete.
 Continue [display trials](PLAN.md#display-settings) with schedule boundaries and sensor recovery.
-
-The [physical inventory change and interrupted storage checks](PLAN.md#current-work-queue)
-remain deferred. Late write faults have been exercised on the host.
-
-The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
-[18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
-[dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
-are included. Local password recovery and the Cuba schedule still await
-[target checks](PLAN.md#current-work-queue).
 
 Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, paging and recovery.
 Nighttime RGB acceptance awaits the diffuser.

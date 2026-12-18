@@ -28,38 +28,23 @@ and presentation timing. The [work queue](../PLAN.md#current-work-queue) tracks 
 
 ## Engineering outcome priority
 
-Correctness, clarity, and measured efficiency are the outcomes, in that order:
+Apply [the coding standard's priorities](CODING_STANDARD.md#engineering-outcome-order)
+to each design choice. Preserve behavior and failure handling first. Prefer the
+clearest design that meets the device budget. Between equally maintainable options,
+choose the one that costs less on the MCU.
 
-1. **Correct:** satisfy the accepted SRS behavior, ownership/lifetime contracts, failure semantics, and
-   acceptance checks. An optimization or cleanup may not silently weaken them.
-2. **Clear:** keep responsibilities cohesive, ownership and bounds explicit, names consistent, and the
-   control/data flow direct enough to review. Beauty means low accidental complexity and a small honest
-   surface, not the maximum number of patterns, classes, or layers.
-3. **Efficient:** keep flash, RAM, stack, runtime work, and indirect dispatch appropriate for the MCU and
-   estimate material trade-offs before paying for target variants, then measure where the estimate can
-   affect a budget or decision. When behaviorally equivalent forms differ in resource cost, prefer the
-   lower-cost form unless the alternative has a concrete maintainability benefit worth that cost.
-
-Use abstractions for current needs. Estimate storage, stack, work per update, cadence and
-dependencies when they could materially affect an MCU path. Measure uncertain, nonlinear,
-budget-sensitive or physically observable effects and provide required acceptance evidence.
-Routine edits with no credible resource impact need no separate analysis.
+Estimate material changes in flash, RAM, stack, work per update, cadence and dependencies.
+Measure uncertain, nonlinear, budget-sensitive or physically observable effects and provide
+required acceptance evidence. Routine edits with no credible resource impact need no
+separate analysis.
 
 ## Embedded design principles
 
-- Apply SOLID at public subsystem boundaries under the outcome priority above. Responsibility, extension,
-  substitution, interface segregation, and dependency direction are review obligations under SRS
-  `ARCH-016`; they are not a checklist and do not justify speculative framework layers.
-- Prefer composition and value semantics. Use runtime polymorphism only for a stable replaceable contract
-  such as a sensor provider/driver, evaluator, or platform adapter; registrations and objects remain
-  statically owned and fixed-capacity.
-- Use interface inheritance by default. Concrete polymorphic implementations are leaves, and shared
-  implementation inheritance requires a documented invariant and measured benefit. Deep concrete class
-  hierarchies, RTTI-based capability discovery, and heap-owned polymorphism are not accepted.
-- Preserve identical ownership, lifetime, status, capacity, and timing semantics across production
-  implementations and fakes. Hardware-independent behavior is exercised through common conformance tests.
-- Keep test seams behind the same public contracts used by production consumers. Internal helpers are not
-  promoted into public API solely to make a unit test convenient.
+Apply `ARCH-016` at real subsystem boundaries. Follow the [design rules](CODING_STANDARD.md#design-and-polymorphism)
+for composition, substitution and interface ownership. Use shared conformance tests for
+hardware-independent behavior. Fakes must preserve the production contract, including
+capacity, lifetime, timing and failure semantics. Keep test access behind the same interfaces
+used in production.
 
 ## Source organization and build profiles
 
@@ -736,21 +721,16 @@ choices; calendar passage neither applies updates nor waives unresolved question
 
 ## Developer and agent workflow
 
-Before expanding a change, check whether deleting or reusing existing code solves the problem.
-Keep related fixes together when they share a cause and a check. Decide on independent features
-separately. When an experiment ends, retain evidence and remove temporary production paths without
-a continuing use. Prefer checks driven by known risks and field use. Scheduled dependency reviews
-and required validation still apply.
+First consider removing or reusing code. Group fixes that share a cause and a check.
+Decide on independent features separately. Remove temporary production paths after
+experiments and keep [reproducible evidence](../CONTRIBUTING.md#required-checks).
 
-Ease of performing the correct operation is a P0 engineering concern for people, cloud agents, and open
-local models. Required workflows shall be discoverable in the repository and use one staged validation
-entry point. Independent work inside a tool shall use its native parallel scheduler by default when output
-is deterministic, host resource use is reasonable, and no shared mutable state or dependency ordering makes
-concurrency unsafe. Dependent outer stages remain ordered; constrained hosts receive a local worker-limit
-override rather than a checked-in machine-specific count. Do not introduce a second parallel task runner.
-A new quality tool is accepted only when it adds distinct actionable signal or materially simplifies work
-at low setup, execution, suppression, and maintenance cost. CI shall invoke the same checked-in gate used
-locally.
+Use one check command for contributors, agents and CI.
+Use the underlying tool's native parallel scheduler for independent, deterministic
+work within host capacity. Order stages that share mutable state or depend on earlier
+results. Keep worker limits local to constrained hosts. Avoid a second scheduler.
+Add a quality tool only for distinct, actionable findings or a simpler workflow
+with low setup and maintenance costs.
 
 `./tools/clean.sh` is the sole repository cleanup entry point. `--dry-run` lists its targets. Cleanup
 removes the maintained build trees, SDK migration backups identified by their name and nested project cache,
@@ -792,24 +772,11 @@ Review document ownership, conflicting instructions and context size at phase bo
 authority or routing changes, after repeated routing or context failures and before release.
 Use the audit report to locate unnecessary growth.
 
-The aggregate `tools/check.sh` gate implements that policy by emitting one status line per successful stage.
-On failure it preserves the complete temporary log and prints its last 120 lines. Use `--verbose` to stream
-native output, or invoke a focused `tools/check-*.sh` command while diagnosing. `--metrics` adds per-stage
-and total elapsed time. Focused
-Clang-Tidy is also concise by default because its runner otherwise emits one complete command per
-translation unit.
-
-Choose [verification by scope](../CONTRIBUTING.md#required-checks) under `DEC-220`.
-The direct `check-host.sh` and non-interactive `idf.sh` wrappers use the same bounded-success/full-failure
-contract. `--verbose` streams native output; `idf.sh` always streams monitor/menuconfig/debugger/help/version
-actions. Ordinary host checks and target builds are incremental. `check.sh full` is incremental as well and invokes
-fingerprinted extra profiles only when their relevant contract inputs changed. The complete clean contract is
-`check.sh full --clean`, whose first stage removes maintained generated outputs.
-
-Operational commands and contributor rules are owned by [`CONTRIBUTING.md`](../CONTRIBUTING.md); agent
-startup and task routing are owned by [`AGENTS.md`](../AGENTS.md). The root `.editorconfig`, `.clang-format`,
-and `.gitignore` own editor, C/C++, and generated/local-file policy respectively. Repeating those details
-here would create a second workflow contract.
+The [contributor guide](../CONTRIBUTING.md#required-checks) owns commands, incremental
+and clean build procedures, available checks and failure logs. The
+[agent guide](../AGENTS.md) covers decision boundaries and handoff. Keep editor,
+formatting and generated-file settings in `.editorconfig`, `.clang-format` and
+`.gitignore` respectively.
 
 ## Canonical build frontend
 

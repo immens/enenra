@@ -1,8 +1,9 @@
 # Project documentation
 
-Use [agent routing](../AGENTS.md#request-and-context-routing) to choose the sections relevant to the task.
-[Status](../STATUS.md) reports the verified state. [Plan](../PLAN.md) holds pending work.
-[Memory](../MEMORY.md) is a searchable index for cold starts.
+Start with the question you need to answer. [Plan](../PLAN.md#current-work-queue)
+lists pending work. [Status](../STATUS.md) distinguishes local results from the deployed
+build. For prior decisions, look up the component, symptom or ID in [Memory](../MEMORY.md)
+and follow its evidence links.
 
 ## Document precedence
 
@@ -16,9 +17,9 @@ part proceeds. Deferred candidates belong in the [roadmap](ROADMAP.md).
 
 | Topic | Source |
 |---|---|
-| Product and user experience | [Product brief](../PRODUCT.md), [SRS](SRS.md), [safety and use disclaimer](../DISCLAIMER.md) |
+| Product and user experience | [Product brief](../PRODUCT.md), [SRS](SRS.md), agreed mockups where applicable, [safety and use disclaimer](../DISCLAIMER.md) |
 | Runtime structure and ownership | [Architecture](ARCHITECTURE.md), [firmware source map](../firmware/README.md) |
-| Web contracts and network lifecycle | [Private API](WEB_API.md), [Network Runtime](NETWORK_RUNTIME.md) |
+| Web, access control and network lifecycle | [SRS](SRS.md) requirements `WEB-*`, `NET-*` and `SEC-*`, [Private API](WEB_API.md), [Network Runtime](NETWORK_RUNTIME.md) |
 | Hardware and drivers | [Reference hardware](HARDWARE_POC.md), [driver integration](DRIVER_INTEGRATION.md) |
 | Implementation and validation | [Coding standard](CODING_STANDARD.md), [Contributor guide](../CONTRIBUTING.md) |
 | Dependency policy, review and attribution | [Engineering baseline](ENGINEERING_BASELINE.md#dependencies-and-reproducibility), [audit checkpoint](audits/README.md), [third-party notices](../THIRD_PARTY_NOTICES.md) |
@@ -27,8 +28,8 @@ part proceeds. Deferred candidates belong in the [roadmap](ROADMAP.md).
 
 ### Recording rules
 
-Record each fact once. At pause or handoff, check that another contributor can resume.
-Update only records whose content changed. A routine change can leave every planning file untouched.
+Keep Plan and Status current enough for someone else to resume the work.
+Record each fact once and link to it elsewhere. Update only what changed.
 
 | What changed | Where to record it |
 |---|---|
@@ -40,10 +41,9 @@ Update only records whose content changed. A routine change can leave every plan
 | Implementation or interface | Update the affected guide or source. Move incidental implementation detail out of touched requirements as they evolve, preserving product limits and compatibility. |
 | Search terms | Index recurring terms and links in [Memory](../MEMORY.md). |
 
-Keep a next action or blocker for each pending outcome, with a link or ID where useful.
-Close finished queue rows, keep follow-ups and replace stale checkpoints. Put waiting measurements
-and physical trials in Plan. Reserve Open Questions for owner choices. Report routine checks
-together and distinguish simulation, hardware observation and human acceptance.
+Keep the next step or blocker with each task in Plan, including measurements and hardware
+trials. Retire completed tasks and stale checkpoints. Use [Open Questions](OPEN_QUESTIONS.md)
+only for decisions the owner needs to make.
 
 ## Requirement language
 

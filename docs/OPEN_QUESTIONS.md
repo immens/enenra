@@ -1,73 +1,99 @@
 # Open product questions
 
-Owner decisions for the connected standalone iteration. Block only work that depends on an
-unanswered choice. The [queue](../PLAN.md#current-work-queue) tracks investigations and physical
-checks, including those still carrying historical question IDs. See the [SRS](SRS.md) for accepted
-behavior, [Decisions](DECISIONS.md) for rationale, the [historical index](archive/RESOLVED_QUESTIONS_2026-12-08.md)
-for earlier answers and the [roadmap](ROADMAP.md) for deferred choices.
+До решения владельца откладывается только работа, которая зависит от ответа.
+**P0** блокирует соответствующий выпуск или необратимый шаг. **P1** требует выбора до изменения
+поведения станции или конструкции.
 
-P0 blocks the affected release or irreversible step. P1 needs a choice before committing to the
-affected behavior or hardware.
-
-## P1 — аппаратные параметры реализации
-
-15. **Q-HW-015.** Какой current-limited load switch/eFuse, номинальный предел, downstream capacitance,
-    output discharge и fault/PG indication использовать для default-off питания выбранного дисплейного модуля?
-    Waveshare 29318 не выводит отдельное питание microSD, поэтому внешний carrier может изолировать только весь
-    модуль. Выбор выполняется после измерения startup/steady/peak тока исправных LCD, максимальной подсветки, touch
-    и карты; отказ карты не должен просаживать остальную станцию (`HW-029`, `TEST-029`).
-
-## P1 — локальный UI
-
-- **Q-UI-001.** Which remaining panel layouts should ship?
-- **INVENTORY-UI.** Should the panel offer rescan and approval of a changed sensor set,
-  or should those actions stay in Web?
-  Reconcile `UI-021` and `UI-041` with [current ownership](ARCHITECTURE.md#current-endpoint-and-deferred-boundaries)
-  before changing access.
-- **Q-UI-003.** Which remaining icons, status colors, category labels and text sizes work for the
-  owner on the panel? Preserve the [reading distances](DECISIONS.md#reading-distances-dec-239),
-  [assessment colors](DECISIONS.md#assessment-colors-dec-240) and [Status decisions](DECISIONS.md#panel-status-line-dec-241).
-  See [physical trials](../PLAN.md#final-display-ui-01).
-
-## P1 — конфигурация и хранение
-
-- **Q-CFG-002.** Which remaining settings, defaults or expert controls need a product change
-  after the [settings comparison](../PLAN.md#current-work-queue)? Keep settled behavior in
-  the [configuration requirements](SRS.md#91-configuration), including the approved brightness
-  modes and user-adjustable evaluation profile.
-
-## P1 — maintenance and local recovery controls
-
-30. **Q-MAINT-001.** Какие конкретные настройки и операции каждого maintained sensor family разрешаются владельцу?
-Для каждой manufacturer command нужен explicit allowlist и классификация read-only/volatile/persistent,
-non-disruptive/disruptive/destructive, calibration/factory-oriented; допустимые lifecycle states; acquisition
-exclusion; timeout/progress/result; authorization/confirmation; write-endurance и reset effects. Наличие команды в
-datasheet или vendor library само по себе не делает её безопасной product feature. `DEC-152` уже ограничивает
-persistence редкими explicit fixed integration/configuration values через project NVS и запрещает measurements,
-filter state, learned baselines, algorithm state и maintenance progress; это не является разрешением конкретной
-команды. `DEC-178`/`MAINT-012` explicitly accepts SCD30/SCD4x expert ASC/FRC and SCD4x full sensor reset,
-with manufacturer-specific persistence/rollback warnings and fake-only implementation validation. SPS30
-manual `fan_cleaning` полностью принят в `DEC-155` и `MAINT-011`; вопрос остаётся открытым только для остальных
-команд SPS30 и остальных maintained sensor families.
-
-Для SPS30 согласовано влияние флагов на качество PM ([DEC-243](DECISIONS.md#measurement-and-service-contracts-dec-243)).
-Остаётся определить, как подтвердить восстановление вентилятора после FAN. Этот бит сам
-не сбрасывается. Разрешения на автоматическую очистку регистра пока нет.
+Измерения и проверки на устройстве перечислены в [плане](../PLAN.md#current-work-queue).
+У некоторых остался прежний номер вопроса. Принятые требования смотри в
+[спецификации](SRS.md), обоснования в [журнале решений](DECISIONS.md).
+См. также [ранее закрытые вопросы](archive/RESOLVED_QUESTIONS_2026-12-08.md) и
+[отложенные идеи](ROADMAP.md).
 
 ## P0 — connected security и bootstrap
 
-48. **Q-SEC-003.** Какой конкретный ESP32-S3 eFuse key block резервируем для device-unique `HMAC_UP` key
-и как выглядит owner-run provisioning/acceptance procedure: проверка свободного блока, генерация и
-необратимая запись, подтверждение purpose/read-protection без раскрытия key material, очистка plaintext
-`enenra_data`, первый encrypted enrollment, reboot/readback и passive external-flash evidence? Runtime
-adapter уже умеет только проверить и использовать заранее записанный key и fail-closed при несовпадении;
-никакой build/boot/test/factory-reset flow не должен автоматически писать eFuse. Ответ блокирует
-production provisioning, сохранение реальных credentials и release claim, но не compile-only проверку
-защищённой ветки.
+**Q-SEC-003. Какой блок eFuse зарезервировать под уникальный ключ устройства и как владелец подтвердит готовность защищённого хранилища?**
+
+До решения отложены подготовка серийного устройства, сохранение реальных учётных данных
+и подтверждение готовности к выпуску. Сборку защищённого профиля можно проверять отдельно.
+
+В процедуре приёмки нужно учесть свободный блок ESP32-S3, генерацию и необратимую запись
+ключа владельцем, проверку назначения `HMAC_UP` и защиты от чтения без раскрытия ключа,
+удаление открытых данных `enenra_data`, первичную запись с шифрованием, чтение после
+перезагрузки и независимое подтверждение по содержимому внешней флеш-памяти.
+
+Прошивка работает только с заранее подготовленным ключом и при несоответствии блокирует
+доступ. Автоматическая запись eFuse при сборке, запуске, тестировании или сбросе запрещена.
+См. [требования к защите данных](SRS.md#12-security-and-privacy).
+
+## P1 — аппаратные параметры реализации
+
+**Q-HW-015. Как защитить питание дисплейного модуля при отказе карты памяти?**
+
+У Waveshare 29318 питание microSD отдельно не выведено. Плата-носитель может отключать
+только модуль целиком. В норме после подачи питания этот выход выключен. Отказ карты
+не должен вызывать просадку питания остальной станции.
+
+Сначала нужны измерения пускового, рабочего и пикового тока исправного модуля с экраном
+на максимальной яркости, сенсорным вводом и картой. По результатам предстоит выбрать
+силовой ключ с ограничением тока или электронный предохранитель, порог тока, ёмкость
+после ключа, разряд выхода и индикацию неисправности и готовности питания (`FAULT`/`PG`).
+См. [HW-029](SRS.md#53-presentation-hardware-usb-and-indicators) и [TEST-029](SRS.md#15-verification-and-acceptance).
+
+## P1 — локальный UI
+
+- **Q-UI-001.** Какие из оставшихся вариантов компоновки экранов включить в выпуск?
+- **INVENTORY-UI.** Должны ли повторный поиск датчиков и подтверждение нового состава быть
+  доступны с панели или остаться только в Web? До изменения доступа сверить `UI-021`
+  и `UI-041` с [текущим распределением функций](ARCHITECTURE.md#current-endpoint-and-deferred-boundaries).
+- **Q-UI-003.** Какие значки, цвета состояний, названия категорий и размеры текста подходят
+  по итогам [проверки на панели](../PLAN.md#final-display-ui-01)? Сохранить согласованные
+  [расстояния чтения](DECISIONS.md#reading-distances-dec-239),
+  [цвета оценки](DECISIONS.md#assessment-colors-dec-240) и
+  [решения для экрана Status](DECISIONS.md#panel-status-line-dec-241).
+
+## P1 — конфигурация и хранение
+
+**Q-CFG-002.** Какие настройки, значения по умолчанию или экспертные функции требуют
+изменения после [сверки реестра](../PLAN.md#current-work-queue)?
+Принятые режимы яркости и настраиваемый профиль оценки уже описаны в
+[требованиях к конфигурации](SRS.md#91-configuration).
+
+## P1 — maintenance and local recovery controls
+
+**Q-MAINT-001. Какие ещё настройки и операции разрешить владельцу для каждого семейства датчиков?**
+
+Для SPS30 отдельно нужно решить, как подтвердить восстановление вентилятора после ошибки
+`FAN`. Флаг сам не сбрасывается. Разрешения на автоматическую очистку регистра нет.
+Влияние флагов на качество измерений PM уже согласовано в
+[DEC-243](DECISIONS.md#measurement-and-service-contracts-dec-243).
+
+Уже приняты ручная очистка вентилятора SPS30 (`fan_cleaning`, `DEC-155`, `MAINT-011`),
+экспертные ASC и FRC для SCD30 и SCD4x и полный сброс SCD4x (`DEC-178`, `MAINT-012`).
+Для последних операций сохраняются предупреждения о записи и возможности отката
+с учётом модели датчика. Реализация проверена на имитаторах.
+См. [условия обслуживания](SRS.md#103-calibration-and-maintenance).
+
+Для каждой команды нужно отдельное разрешение. Наличие команды в документации или
+библиотеке производителя само по себе её не даёт. До включения команды в список
+разрешённых нужно ответить на три вопроса.
+
+- Команда только читает данные, меняет их временно или записывает в постоянную память?
+- Прерывает ли она измерения и может ли привести к потере данных или настроек?
+- Относится ли операция к калибровке или заводскому обслуживанию?
+
+Указать допустимые состояния датчика, порядок блокировки опроса, тайм-аут, отображение
+хода и результата, права доступа, подтверждение, ресурс записи и последствия сброса.
+
+По `DEC-152` в NVS проекта допускаются редкие явные записи фиксированных параметров
+интеграции и конфигурации. Измерения, состояние фильтров и алгоритмов, накопленные
+базовые значения и ход обслуживания сохранять нельзя.
 
 ## P1 — надёжность и приёмка
 
-**Q-NFR-011.** What observation window and workload suffice for sustained operation on the
-actual assembly? Agree the release criterion using measured recovery cycles, publication gaps,
-heap and stack trends. Identify which earlier evidence still applies after assembly changes
-(`NFR-011`, `TEST-020`).
+**Q-NFR-011. Как долго и под какой нагрузкой проверять собранную станцию?**
+
+Длительность ещё не согласована. Выбрать её по наблюдаемым циклам восстановления,
+пропускам публикаций и динамике свободной памяти и стека. Уточнить, какие прежние
+измерения применимы после изменений сборки. См. [NFR-011](SRS.md#14-non-functional-requirements)
+и [TEST-020](SRS.md#15-verification-and-acceptance).

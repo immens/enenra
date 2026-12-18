@@ -17,9 +17,9 @@ third-party material only if you copy or distribute their content.
 
 ## Before changing code
 
-Follow [request and context routing](AGENTS.md#request-and-context-routing) to locate the active work,
-durable memory, and applicable requirements. Use the [recording rules](docs/README.md#recording-rules)
-when recording a decision, verification result, or handoff.
+Identify the behavior, its owner and the failure case to check. Use the
+[documentation index](docs/README.md#where-to-look) for the applicable requirements,
+contracts and evidence. Follow the [decision boundaries](AGENTS.md#authority).
 
 ### Assess existing components before implementing infrastructure
 
@@ -37,45 +37,20 @@ release checks. Normal builds use pinned versions without searching for updates.
 
 ## Source changes
 
-For browser observers and target HTTP routes, follow the
-[observation and ownership checklist](docs/CODING_STANDARD.md#web-observation-and-http-ownership).
+Follow the [coding standard](docs/CODING_STANDARD.md).
 
-Do not copy owner-specific deployment or host-environment values into documentation, fixtures, status, or
-handoffs. Replace real SSIDs, credentials, IP/MAC identities, serial-port paths, host paths, and live
-configuration with typed placeholders or secret-free outcome summaries. Product constants and explicitly
-synthetic test vectors are not owner-environment disclosures.
+| Change | Check before review |
+|---|---|
+| Module boundary or shared helper | Trace callers and [ownership](docs/CODING_STANDARD.md#sharing-code). Preserve independent build profiles and keep private types local. |
+| Firmware data or control flow | Check [fixed capacities and lifetimes](docs/CODING_STANDARD.md#resource-ownership), timing, error recovery and [host testability](docs/ENGINEERING_BASELINE.md#host-testable-core). |
+| New component | Follow the [source layout](docs/CODING_STANDARD.md#source-layout). Keep mandatory services in every profile. |
+| Optional sensor family | Follow [driver integration](docs/DRIVER_INTEGRATION.md). Verify [build-time exclusion](docs/CODING_STANDARD.md#build-time-features) with `./tools/check-build-profiles.sh`. A profile delta includes dependencies. |
+| Resource-sensitive change | Estimate the [MCU impact](docs/ENGINEERING_BASELINE.md#engineering-outcome-priority) before building variants. Measure where it affects a budget, hardware behavior or design choice. |
+| Browser observer or HTTP route | Check [polling and ownership](docs/CODING_STANDARD.md#web-observation-and-http-ownership) and update the [Web API](docs/WEB_API.md) for changed contracts. |
 
-- Follow the architecture boundaries and resource rules in `docs/SRS.md` and
-  `docs/CODING_STANDARD.md`.
-- Optimize for correctness, clear/cohesive design, and measured MCU efficiency, in that order. SOLID,
-  patterns, analyzer counts, and size numbers are evidence and review tools, not goals by themselves. Do
-  not add an abstraction or accept a resource cost merely to satisfy a stylistic rule; do not trade away
-  behavior or testability for a cosmetic size win.
-- Apply MCU-appropriate SOLID at real subsystem seams: prefer composition and value types, depend on
-  narrow project-owned interfaces for replaceable/hardware behavior, preserve contract semantics in
-  fakes, and keep concrete polymorphic implementations `final`. Do not add RTTI, heap-owned polymorphism,
-  deep implementation hierarchies, or abstractions with no current variation point.
-- Keep firmware-owned code and build inputs below `firmware/`: domain contracts in `firmware/core/`, narrow
-  shared infrastructure in `firmware/shared/`, mandatory services in `firmware/services/`, projections in
-  `firmware/presentation/`, optional sensor components and driver-only helpers in `firmware/drivers/`, product
-  composition in `firmware/main/station/`, and private ESP-IDF adapters in `firmware/main/platform/`.
-- Use `.h` for headers and `.cpp` for implementations. Keep private driver headers beside their sources;
-  expose only genuine cross-component contracts through `include/`.
-- Use fixed-capacity storage and explicit status handling. Production code may not introduce dynamic
-  allocation or an unbounded task, queue, loop, retry, registry, or history.
-- Add a positive Kconfig option only for a sensor-driver family and prove
-  that disabling it removes its code from the target graph. Do not add functional inclusion flags for
-  mandatory product services.
-- Use concise sensor-family component names under `firmware/drivers/`. Use the `enenra` project prefix for global C++
-  namespaces, public include paths, mandatory core names, and Kconfig symbols, but do not repeat it in
-  sensor-component names or log tags.
-- Evaluate driver feature size through `./tools/check-build-profiles.sh`; do not call the complete
-  enabled-versus-disabled image delta the size of one driver.
-- Before creating target variants for a resource hypothesis, estimate its order of magnitude from static
-  bytes, dependency closure, operations per update, update cadence, and ownership/stack changes. Measure
-  only when that bound could affect a budget or design choice, is uncertain/nonlinear, changes physical
-  behavior, or is required for final acceptance.
-- Update affected tests and contracts with the change. Follow the [recording rules](docs/README.md#recording-rules).
+Update affected contracts and tests together. Follow the [recording rules](docs/README.md#recording-rules).
+Keep personal deployment details out of source, fixtures, logs shared with others and handoffs.
+Use synthetic examples and scrub evidence under the [engineering baseline](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow).
 
 Put domain tests in `firmware/tests/host/core/` and optional driver tests in
 `firmware/tests/host/drivers/<family>/`. Share helpers only when another test uses them.
@@ -99,10 +74,20 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
 The quick and full gates check whitespace in both unstaged and staged changes.
 
-Choose the smallest checks that cover credible failures. These are defaults. Preserve explicit
-acceptance, safety and release requirements. Reuse passing evidence while inputs hold. Retry the
-failing case first. Skip a separate `quick` when running `full`. Keep lasting tests for important
-behavior, tricky cases and real regressions. A one-off check can suffice for a minor edit.
+Test likely failures and meet all acceptance, safety and release requirements. Reuse passing
+results if the inputs haven't changed. Retry the failing case first. A full run includes quick checks.
+
+For a real regression or a fragile behavior, keep a test that another contributor can
+run from a clean checkout. Exercise the shipped code through its normal interface.
+Where practical, show that the test fails for the original reason and passes with the fix.
+For example, after a failed write, check the state after reopening storage as well as
+the immediate return value.
+
+If you keep an experimental design, move its important cases into the test suite
+and discard obsolete prototypes.
+If only the device can demonstrate the outcome, record the procedure, observations
+and remaining uncertainty. A one-off check is enough for a minor edit with no
+lasting behavior change.
 
 | Change | Ordinary verification |
 |---|---|
@@ -158,16 +143,8 @@ See the [simulator guide](firmware/ui_simulator/README.md) for pages, example fa
 to test layout and input. Verify color, clipping, touch mapping,
 flush behavior, resource placement and readability on the physical panel.
 
-Repository tooling follows `DEC-131`: independent work uses the pinned tool's native parallel scheduler
-when deterministic and safe, while dependency-bearing stages remain ordered. Successful automation returns
-a bounded result/resource summary; verbose compiler/test/search/package progress is opt-in diagnostic data.
-Failures preserve their status and, where practical, a complete temporary log plus a bounded visible tail.
-Constrained hosts use documented local worker overrides rather than a repository-wide job count.
-Repository-owned host tools support both macOS/BSD and Linux/GNU userlands and retain compatibility with
-the macOS system Bash 3.2 language level. Where common command-line utilities expose incompatible flags,
-use Python 3 standard-library facilities or one explicitly tested compatibility adapter rather than an
-OS-specific command. `mktemp` templates must honor `TMPDIR` and end in `XXXXXX`; the full gate checks these
-and other known portability hazards. A release still needs the complete gate exercised on both host families.
+For changes to the tools themselves, follow the [host portability and scheduling rules](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow).
+Exercise the release checks on both macOS and Linux.
 
 The default `quick` runs normal host tests, formatting, embedded and context policy, and patch
 whitespace. `full` adds tool portability, Python regressions, shell syntax, sanitizers, Clang-Tidy,
