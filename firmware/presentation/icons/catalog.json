@@ -33,6 +33,7 @@
       "source": "mdi/chevron-left.svg",
       "sha256": "63017df5d04537d76bd4f5b3147b25366abfc48ed3f6f498caae699f9179b61b",
       "display_sizes": [
+        16,
         32
       ]
     },
@@ -40,6 +41,7 @@
       "source": "mdi/chevron-right.svg",
       "sha256": "391f6b0267c48b1dbb4197cde4ab7637084a34eadb1746571809f743ef0903aa",
       "display_sizes": [
+        16,
         32
       ]
     },

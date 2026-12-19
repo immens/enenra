@@ -1203,6 +1203,13 @@ On Status the assessment itself identifies the room condition. Omit the redundan
 so longer assessments retain the same large, bold type. Use the assessment color for
 the level and lighter, neutral text for its cause. Enlarge the clock and weather together.
 
+Use the assessment color on the dominant metric's label. Keep the number and unit
+neutral because large colored digits drew attention away from the assessment on the
+panel. Keep the quality icon in a fixed position. For a stale reading, show the age
+immediately to the left of the clock icon. In Devices → Readings, color the quality
+and age line independently of the measurement so a sensor warning stays distinct
+from a room condition.
+
 The earlier text notice displaced both the weather and network status. Keep the clock
 on the left, fresh weather centered and the network icon on the right. Show a separate
 warning triangle for a device fault, including during setup or fallback. Setup replaces

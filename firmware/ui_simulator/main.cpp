@@ -7,6 +7,7 @@
 #include "SDL2/SDL.h"
 #include "diagnostics_fixture.h"
 #include "enenra/presentation/display_ui.h"
+#include "enenra/ui/design_tokens.h"
 #include "lvgl.h"
 
 namespace {
@@ -119,17 +120,47 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   const auto* content = lv_obj_get_child_by_type(lv_screen_active(), 0, &lv_obj_class);
   const auto* gases = lv_obj_get_child_by_type(content, 0, &lv_obj_class);
   const auto* quality = lv_obj_get_child_by_type(gases, 1, &lv_image_class);
+  const auto* label = lv_obj_get_child_by_type(gases, 3, &lv_label_class);
   const auto* value = lv_obj_get_child_by_type(gases, 4, &lv_label_class);
+  const auto* age = lv_obj_get_child_by_type(gases, 6, &lv_label_class);
+  const auto has_color = [](const lv_obj_t* object, std::uint32_t color) {
+    return lv_color_eq(lv_obj_get_style_text_color(object, LV_PART_MAIN), lv_color_hex(color));
+  };
+  namespace tokens = enenra::ui::tokens;
   auto& metric = view.metrics_for(MetricGroup::gases)[0];
   metric.quality_mark = DisplayQualityMark::limited;
+  metric.emphasis = DisplayTone::fair;
   text(metric.value, "111");
   ui.update(view);
   lv_obj_update_layout(lv_screen_active());
   const auto mark_x = lv_obj_get_x(quality);
+  const auto mark_y = lv_obj_get_y(quality);
+  if (!has_color(label, tokens::kWarning) || !has_color(value, tokens::kText)) {
+    return false;
+  }
   const auto value_x = lv_obj_get_x(value);
   const auto* font = lv_obj_get_style_text_font(value, LV_PART_MAIN);
   lv_point_t first{};
   lv_text_get_size(&first, metric.value.data(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  metric.emphasis = DisplayTone::neutral;
+  metric.quality_mark = DisplayQualityMark::stale;
+  text(metric.value, "--");
+  lv_point_t placeholder{};
+  lv_text_get_size(&placeholder, "--", font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  for (const auto* elapsed : {"19s", "59m", "1h", "9999h+"}) {
+    text(metric.state, elapsed);
+    ui.update(view);
+    lv_obj_update_layout(lv_screen_active());
+    lv_point_t size{};
+    lv_text_get_size(&size, lv_label_get_text(age), lv_obj_get_style_text_font(age, LV_PART_MAIN),
+                     0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (lv_obj_is_hidden(age) || lv_obj_is_hidden(quality) || mark_x != lv_obj_get_x(quality) ||
+        mark_y != lv_obj_get_y(quality) || !has_color(label, tokens::kTextSecondary) ||
+        lv_obj_get_x(age) + lv_obj_get_width(age) >= mark_x ||
+        size.x + placeholder.x >= lv_obj_get_width(age)) {
+      return false;
+    }
+  }
   metric.quality_mark = DisplayQualityMark::warming;
   text(metric.label, "eCO2");
   text(metric.value, "888");
@@ -137,7 +168,7 @@ void card(DisplaySummaryCard& output, const MetricGroup group, const char* const
   lv_obj_update_layout(lv_screen_active());
   lv_point_t second{};
   lv_text_get_size(&second, metric.value.data(), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  return !lv_obj_is_hidden(quality) && mark_x == lv_obj_get_x(quality) &&
+  return lv_obj_is_hidden(age) && !lv_obj_is_hidden(quality) && mark_x == lv_obj_get_x(quality) &&
          value_x == lv_obj_get_x(value) && first.x == second.x &&
          mark_x - value_x - lv_obj_get_width(value) >= 8;
 }
@@ -242,7 +273,7 @@ void apply_scenario(DisplayMainView& view, const std::string_view scenario) {
   }
   if (scenario == "stale") {
     text(view.metrics_for(static_cast<MetricGroup>(0))[0].value, "--");
-    text(view.metrics_for(static_cast<MetricGroup>(0))[0].state, "STALE 19s");
+    text(view.metrics_for(MetricGroup::gases)[0].state, "19s");
     view.metrics_for(MetricGroup::gases)[0].quality_mark = DisplayQualityMark::stale;
     view.trends_for(MetricGroup::gases)[0].tone = DisplayTone::neutral;
     view.metrics_for(static_cast<MetricGroup>(0))[0].tone = DisplayTone::warning;

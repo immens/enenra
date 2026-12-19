@@ -4,9 +4,18 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+The [night check](docs/WORK_HISTORY.md#night-panel-readability) passed at 50 cm.
+At 1.5 m the owner found the assessment acceptable with some effort.
+The station is back at Fixed High.
+
+The owner completed the [panel fault and recovery trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial).
+The panel distinguished a room condition from simultaneous network and device warnings.
+The display returned to live readings and cleared the warnings after the simulated faults.
+The ordinary application is back on the station with the owner's settings intact.
+
+The owner also confirmed [Status readability and Devices navigation](docs/WORK_HISTORY.md#panel-carousel-and-reading-age).
 The [brightness schedule and light recovery trial](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
-passed. The ordinary application is back on the station with Automatic mode and the
-original configuration. All six devices matched.
+passed.
 
 ### Earlier checks and their limits
 
@@ -14,8 +23,7 @@ The owner liked how [automatic brightness](docs/WORK_HISTORY.md#indoor-automatic
 
 The [UI review](docs/audits/UI_REVIEW_2026-12-16.md) closed all 14 items.
 [Bench checks](docs/WORK_HISTORY.md#web-and-panel-audit-follow-up) and [owner feedback](docs/WORK_HISTORY.md#panel-status-line)
-cover the earlier layout at both distances and the inset Back control. New sizes and concurrent
-icon states passed LVGL checks. Readability of the revised layout awaits owner confirmation.
+cover the earlier layout at both distances and the inset Back control.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
 Captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
@@ -53,8 +61,8 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
-Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, icons,
-paging and recovery. [Night visibility](PLAN.md#display-settings) awaits the diffuser.
+Continue [panel acceptance](PLAN.md#final-display-ui-01) with both Status lines visible at night.
+[RGB visibility](PLAN.md#display-settings) awaits the diffuser.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 
 ## Target authorization

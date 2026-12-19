@@ -4,8 +4,30 @@
 /// @brief Shared display labels, units and precision for physical metric formatting.
 
 #include "enenra/core/metric.h"
+#include "enenra/presentation/display_main_view.h"
 
 namespace enenra::presentation {
+
+[[nodiscard]] constexpr DisplayTone quality_tone(const core::Metric* const metric) noexcept {
+  if (metric == nullptr) {
+    return DisplayTone::neutral;
+  }
+  switch (metric->quality) {
+    case core::MetricQuality::valid:
+      return DisplayTone::neutral;
+    case core::MetricQuality::degraded:
+      return metric->reason == core::QualityReason::warming_up ||
+                     metric->reason == core::QualityReason::warming_window
+                 ? DisplayTone::progress
+                 : DisplayTone::warning;
+    case core::MetricQuality::stale:
+      return DisplayTone::warning;
+    case core::MetricQuality::invalid:
+    case core::MetricQuality::unavailable:
+      return DisplayTone::failure;
+  }
+  return DisplayTone::neutral;
+}
 
 struct MetricPresentation {
   const char* label;

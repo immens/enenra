@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <tuple>
 #include <utility>
 
 #include "enenra/ui/design_tokens.h"
@@ -158,8 +159,8 @@ void hidden(lv_obj_t* object, const bool hide) noexcept {
 void DisplayDiagnosticsUi::create(lv_obj_t* root, const DisplayPage page,
                                   const DisplayDiagnosticsView* view,
                                   const DisplayBootstrapView& bootstrap,
-                                  const std::array<lv_obj_t*, 4>& dots) noexcept {
-  dots_ = dots;
+                                  lv_obj_t* position_cue) noexcept {
+  position_cue_ = position_cue;
   page_ = page;
   detail_ = Detail::none;
   device_page_ = 0;
@@ -203,10 +204,8 @@ void DisplayDiagnosticsUi::build() noexcept {
   recovery_button_ = nullptr;
   const bool root = detail_ == Detail::none;
   hidden(back_, root);
-  for (auto* dot : dots_) {
-    if (dot != nullptr) {
-      hidden(dot, !root);
-    }
+  if (position_cue_ != nullptr) {
+    hidden(position_cue_, !root);
   }
   const auto top = root ? 54 : kDetailTop;
   lv_obj_set_pos(body_, 0, top);
@@ -568,9 +567,14 @@ void DisplayDiagnosticsUi::build_devices() noexcept {
     field(box, "Manufacturer status");
   } else {
     heading_ = label(body_, "No selected canonical readings", tokens::kMuted);
+    static_assert(2U * kPageRows <= std::tuple_size_v<decltype(values_)>);
     for (std::size_t index = 0; index < kPageRows; ++index) {
-      values_[index] = label(body_, "");
-      lv_obj_set_height(values_[index], 57);
+      auto*& measurement = values_[index];
+      auto*& detail = values_[kPageRows + index];
+      measurement = label(body_, "");
+      detail = label(body_, "", tokens::kMuted);
+      lv_obj_set_height(measurement, 22);
+      lv_obj_set_height(detail, 57 - 22 - kGap);
     }
     build_pager();
   }
@@ -672,9 +676,15 @@ void DisplayDiagnosticsUi::render_device_detail(const std::size_t count) noexcep
   const auto first_index = reading_page_ * kPageRows;
   for (std::size_t row_index = 0; row_index < kPageRows; ++row_index) {
     const auto index = first_index + row_index;
-    hidden(values_[row_index], index >= readings);
+    auto* measurement = values_[row_index];
+    auto* detail = values_[kPageRows + row_index];
+    hidden(measurement, index >= readings);
+    hidden(detail, index >= readings);
     if (index < readings) {
-      value(row_index, view_->readings[selected->first_reading + index].data());
+      const auto& reading = view_->readings[selected->first_reading + index];
+      set_label_text(measurement, reading.measurement.data());
+      set_label_text(detail, reading.detail.data());
+      set_tone(detail, reading.tone);
     }
   }
 }

@@ -40,6 +40,14 @@ struct DisplayDeviceView {
   friend bool operator==(const DisplayDeviceView&, const DisplayDeviceView&) noexcept = default;
 };
 
+/// Each reading has a neutral measurement line and an independently styled quality and age.
+struct DisplayReadingView {
+  DisplayText<56> measurement{};
+  DisplayText<48> detail{};
+  DisplayTone tone{DisplayTone::neutral};
+  friend bool operator==(const DisplayReadingView&, const DisplayReadingView&) noexcept = default;
+};
+
 /// Latest complete value copied across the station/GUI boundary; no borrowed strings or handles.
 /// Device capacity follows accepted inventory, including disabled-driver placeholders.
 struct DisplayDiagnosticsView {
@@ -71,7 +79,7 @@ struct DisplayDiagnosticsView {
   DisplayText<80> hostname{};
   DisplayTone network_tone{DisplayTone::neutral};
   std::array<DisplayDeviceView, core::kAcceptedInventoryCapacity> devices{};
-  std::array<DisplayText<112>, core::kMaximumStationCanonicalMetrics> readings{};
+  std::array<DisplayReadingView, core::kMaximumStationCanonicalMetrics> readings{};
   std::size_t device_count{};
   friend bool operator==(const DisplayDiagnosticsView&,
                          const DisplayDiagnosticsView&) noexcept = default;

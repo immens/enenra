@@ -58,27 +58,6 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
   return "Waiting";
 }
 
-[[nodiscard]] DisplayTone quality_tone(const core::Metric* const metric) noexcept {
-  if (metric == nullptr) {
-    return DisplayTone::neutral;
-  }
-  switch (metric->quality) {
-    case core::MetricQuality::valid:
-      return DisplayTone::good;
-    case core::MetricQuality::degraded:
-      return metric->reason == core::QualityReason::warming_up ||
-                     metric->reason == core::QualityReason::warming_window
-                 ? DisplayTone::progress
-                 : DisplayTone::warning;
-    case core::MetricQuality::stale:
-      return DisplayTone::warning;
-    case core::MetricQuality::invalid:
-    case core::MetricQuality::unavailable:
-      return DisplayTone::failure;
-  }
-  return DisplayTone::neutral;
-}
-
 [[nodiscard]] constexpr const char* quality_text(const core::Metric* const metric) noexcept {
   if (metric == nullptr) {
     return "WAITING";
@@ -147,20 +126,20 @@ void format_text(DisplayText<Capacity>& target, const char* const format, ...) n
 void format_age(const core::MonotonicTimeMs now_ms, const core::MonotonicTimeMs timestamp_ms,
                 DisplayText<16>& output) noexcept {
   if (timestamp_ms > now_ms) {
-    copy_text(output, "STALE");
+    output = {};
     return;
   }
   constexpr core::MonotonicTimeMs kSecondsPerMinute = 60U;
   constexpr core::MonotonicTimeMs kSecondsPerHour = 60U * kSecondsPerMinute;
   const core::MonotonicTimeMs age_seconds = core::monotonic_elapsed(now_ms, timestamp_ms) / 1'000U;
   if (age_seconds < kSecondsPerMinute) {
-    format_text(output, "STALE %llus", static_cast<unsigned long long>(age_seconds));
+    format_text(output, "%llus", static_cast<unsigned long long>(age_seconds));
   } else if (age_seconds < kSecondsPerHour) {
-    format_text(output, "STALE %llum",
-                static_cast<unsigned long long>(age_seconds / kSecondsPerMinute));
+    format_text(output, "%llum", static_cast<unsigned long long>(age_seconds / kSecondsPerMinute));
+  } else if (age_seconds / kSecondsPerHour > 9'999U) {
+    copy_text(output, "9999h+");
   } else {
-    format_text(output, "STALE %lluh",
-                static_cast<unsigned long long>(age_seconds / kSecondsPerHour));
+    format_text(output, "%lluh", static_cast<unsigned long long>(age_seconds / kSecondsPerHour));
   }
 }
 

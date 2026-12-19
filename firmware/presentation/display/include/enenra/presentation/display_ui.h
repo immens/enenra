@@ -72,7 +72,7 @@ class DisplayUi final {
   void populate_page(DisplayPage page) noexcept;
   static void on_gesture(lv_event_t* event) noexcept;
   static void open_recovery(lv_event_t* event) noexcept;
-  void create_position_cue(std::array<lv_obj_t*, 4>* dots = nullptr) noexcept;
+  lv_obj_t* create_position_cue() noexcept;
   [[nodiscard]] std::span<MetricObjects> metric_objects(MetricGroup group) noexcept;
   void update_status_bar(const DisplayStatusBar& bar) noexcept;
   void update_condition(const DisplayMainView& view) noexcept;

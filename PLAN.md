@@ -4,7 +4,7 @@ Last updated: 2026-12-20
 
 ## Resume here
 
-Continue [panel acceptance](#final-display-ui-01) with the revised Status heading and icons.
+Continue [panel acceptance](#final-display-ui-01) when Status shows a dominant cause at night.
 
 ### Network follow-up
 
@@ -20,19 +20,19 @@ Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 ### DISPLAY-SETTINGS
 
 [Schedule and light recovery](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
-passed the target trial. With the intended diffuser, check LCD readability at minimum
-brightness up close. In darkness, identify each RGB room state from 3 and 5 m without
-reading the LCD. Rate steady light and reminder pulses separately (TEST-026, Q-UI-006).
+passed the target trial. With the intended diffuser, identify each RGB room state
+in darkness from 3 and 5 m without reading the LCD. Rate steady light and reminder
+pulses separately (TEST-026, Q-UI-006).
 
 ### FINAL-DISPLAY-UI-01
 
 Resume TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplification).
-Reading distances and Back passed before the [heading update](docs/WORK_HISTORY.md#panel-assessment-hierarchy).
-Confirm the revised assessment and cause at 1.5 m. At 50 cm check the
-[network and fault icons](docs/WORK_HISTORY.md#independent-panel-status-icons),
-the swipe to Devices and paging. Record remaining
-[panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification)
-by build, including controlled recovery and night mode. Close when all PROD-012 journeys pass.
+Complete the [night check](docs/WORK_HISTORY.md#night-panel-readability) at minimum LCD
+brightness. At 1.5 m check whether both the assessment and its cause are legible at
+a glance when the second line is present. The [fault trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
+covered concurrent warnings and return to live data. Keep provisioning and controlled
+storage recovery separate in the [remaining panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification).
+Close when all PROD-012 journeys pass.
 
 ## Current work queue
 

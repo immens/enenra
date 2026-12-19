@@ -284,17 +284,38 @@ lv_obj_t* DisplayUi::create_root() noexcept {
   return root;
 }
 
-void DisplayUi::create_position_cue(std::array<lv_obj_t*, 4>* dots) noexcept {
+lv_obj_t* DisplayUi::create_position_cue() noexcept {
+  auto* cue = lv_obj_create(screen_);
+  if (cue == nullptr) {
+    return nullptr;
+  }
+  make_plain(cue);
+  lv_obj_set_clickable(cue, false);
+  lv_obj_set_scrollable(cue, false);
+  lv_obj_set_size(cue, 84, 16);
+  lv_obj_align(cue, LV_ALIGN_BOTTOM_MID, 0, 0);
+
+  // Both directions remain available even at the first and last positions.
+  const auto chevron = [cue](const lv_image_dsc_t& icon, lv_align_t align) {
+    auto* arrow = lv_image_create(cue);
+    if (arrow == nullptr) {
+      return;
+    }
+    lv_image_set_src(arrow, &icon);
+    lv_obj_set_style_image_recolor(arrow, color(ui::tokens::kMuted), LV_PART_MAIN);
+    lv_obj_set_style_image_recolor_opa(arrow, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_align(arrow, align, 0, 0);
+  };
+  chevron(ui::icons::kNavigationPrevious16, LV_ALIGN_LEFT_MID);
+  chevron(ui::icons::kNavigationNext16, LV_ALIGN_RIGHT_MID);
+
   constexpr std::array<std::int32_t, 4> offsets{-16, -5, 6, 17};
   for (std::size_t index = 0; index < offsets.size(); ++index) {
     const bool active = index == static_cast<std::size_t>(page_);
     const std::int32_t diameter = active ? 7 : 4;
-    auto* dot = lv_obj_create(screen_);
+    auto* dot = lv_obj_create(cue);
     if (dot == nullptr) {
       break;
-    }
-    if (dots != nullptr) {
-      (*dots)[index] = dot;
     }
     make_plain(dot);
     lv_obj_set_clickable(dot, false);
@@ -306,6 +327,7 @@ void DisplayUi::create_position_cue(std::array<lv_obj_t*, 4>* dots) noexcept {
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_align(dot, LV_ALIGN_BOTTOM_MID, offsets[index], active ? -4 : -6);
   }
+  return cue;
 }
 
 void DisplayUi::show_page(const DisplayPage page) noexcept {
@@ -330,9 +352,7 @@ void DisplayUi::populate_page(const DisplayPage page) noexcept {
     update(view_);
     create_position_cue();
   } else {
-    std::array<lv_obj_t*, 4> dots{};
-    create_position_cue(&dots);
-    diagnostics_.create(screen_, page, diagnostics_view_, bootstrap_, dots);
+    diagnostics_.create(screen_, page, diagnostics_view_, bootstrap_, create_position_cue());
   }
 }
 
@@ -478,7 +498,7 @@ bool DisplayUi::create_card(lv_obj_t* const screen, const std::size_t index) noe
     configure_label(lines[line].label, color(ui::tokens::kTextSecondary), &lv_font_montserrat_18);
     configure_label(lines[line].value, color(ui::tokens::kText), &enenra_status_value_font);
     configure_label(lines[line].unit, color(ui::tokens::kMuted), &lv_font_montserrat_18);
-    configure_label(lines[line].state, color(ui::tokens::kMuted), &lv_font_montserrat_14);
+    configure_label(lines[line].state, color(ui::tokens::kMuted), &lv_font_montserrat_18);
     lv_label_set_long_mode(lines[line].label, LV_LABEL_LONG_CLIP);
     lv_label_set_long_mode(lines[line].value, LV_LABEL_LONG_CLIP);
     lv_label_set_long_mode(lines[line].unit, LV_LABEL_LONG_CLIP);
@@ -684,10 +704,9 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   }
   const auto quality_color = tone_color(metric.tone);
   update_text_color(objects.state, quality_color);
-  const bool emphasized = metric.emphasis != DisplayTone::neutral;
-  const auto emphasis = tone_color(metric.emphasis);
-  update_text_color(objects.value, emphasized ? emphasis : color(ui::tokens::kText));
-  update_text_color(objects.label, emphasized ? emphasis : color(ui::tokens::kTextSecondary));
+  update_text_color(objects.label, metric.emphasis == DisplayTone::neutral
+                                       ? color(ui::tokens::kTextSecondary)
+                                       : tone_color(metric.emphasis));
 
   const auto column_width = layout.visible_count == 1U ? 284 : 134;
   const auto column_x = layout.visible_count == 1U
@@ -737,7 +756,7 @@ void DisplayUi::update_metric_line(MetricObjects& objects, const DisplayMetricLi
   lv_obj_set_size(objects.value, value_width, kMetricRowHeight - 18);
   lv_obj_set_pos(objects.unit, column_x + column_width - unit_width, row_y);
   lv_obj_set_width(objects.unit, unit_width);
-  lv_obj_set_pos(objects.state, column_x, row_y + 37);
+  lv_obj_set_pos(objects.state, column_x, row_y + 27);
   lv_obj_set_width(objects.state, value_width);
 }
 

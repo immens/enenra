@@ -91,18 +91,30 @@ TEST_CASE(
   CHECK(model.canonical_metrics.push_back(metric));
   fixture.project(&model);
   CHECK_EQ(fixture.output.devices[0].reading_count, 1U);
-  const std::string_view readings{fixture.output.readings[0].data()};
-  CHECK(readings.find("PM2.5: 1200.0 ug/m3") != std::string_view::npos);
-  CHECK(readings.find("Accuracy not guaranteed") != std::string_view::npos);
-  CHECK(readings.find("1 s ago") != std::string_view::npos);
-  model.canonical_metrics.clear();
-  metric.quality = enenra::core::MetricQuality::stale;
-  metric.reason = enenra::core::QualityReason::none;
-  CHECK(model.canonical_metrics.push_back(metric));
-  fixture.project(&model);
-  const std::string_view stale{fixture.output.readings[0].data()};
-  CHECK(stale.find("1200") == std::string_view::npos);
-  CHECK(stale.find("PM2.5: --\nStale / 1 s ago") != std::string_view::npos);
+  const auto& reading = fixture.output.readings[0];
+  CHECK_EQ(std::string_view{reading.measurement.data()}, "PM2.5: 1200.0 ug/m3");
+  CHECK_EQ(std::string_view{reading.detail.data()}, "Accuracy limited / 1 s ago");
+  CHECK_EQ(reading.tone, enenra::presentation::DisplayTone::warning);
+  using enenra::core::MetricQuality;
+  using enenra::core::QualityReason;
+  using enenra::presentation::DisplayTone;
+  const auto check_tone = [&](MetricQuality quality, QualityReason reason, DisplayTone expected) {
+    model.canonical_metrics.clear();
+    metric.quality = quality;
+    metric.reason = reason;
+    CHECK(model.canonical_metrics.push_back(metric));
+    fixture.project(&model);
+    CHECK_EQ(reading.tone, expected);
+  };
+  check_tone(MetricQuality::stale, QualityReason::none, DisplayTone::warning);
+  CHECK_EQ(std::string_view{reading.measurement.data()}, "PM2.5: --");
+  CHECK_EQ(std::string_view{reading.detail.data()}, "Stale / 1 s ago");
+  check_tone(MetricQuality::invalid, QualityReason::none, DisplayTone::failure);
+  check_tone(MetricQuality::unavailable, QualityReason::none, DisplayTone::failure);
+  check_tone(MetricQuality::degraded, QualityReason::warming_up, DisplayTone::progress);
+  check_tone(MetricQuality::degraded, QualityReason::warming_window, DisplayTone::progress);
+  check_tone(MetricQuality::valid, QualityReason::none, DisplayTone::neutral);
+  CHECK_EQ(std::string_view{reading.detail.data()}, "Valid / 1 s ago");
   fixture.project();
   CHECK_EQ(fixture.output.device_count, 0U);
   CHECK_EQ(fixture.output.devices[0].model[0], '\0');
@@ -147,7 +159,8 @@ TEST_CASE("display device paging can reach every canonical reading from an SPS30
   CHECK_EQ(sps30.first_reading, 1U);
   CHECK_EQ(sps30.reading_count, capabilities.size());
   CHECK(sps30.fault);
-  CHECK(std::string_view{fixture.output.readings[10].data()}.starts_with("PARTICLE SIZE: "));
+  const std::string_view last{fixture.output.readings[10].measurement.data()};
+  CHECK(last.starts_with("PARTICLE SIZE: "));
 }
 
 TEST_CASE("display device readings include the integer gas indices") {
@@ -176,9 +189,12 @@ TEST_CASE("display device readings include the integer gas indices") {
 
   fixture.project(&model);
   CHECK_EQ(fixture.output.devices[0].reading_count, 2U);
-  CHECK_EQ(std::string_view{fixture.output.readings[0].data()},
-           "VOC INDEX: 93 index\nValid / 1 s ago");
-  CHECK_EQ(std::string_view{fixture.output.readings[1].data()}, "NOx INDEX: --\nStale / 1 s ago");
+  const auto& readings = fixture.output.readings;
+  CHECK_EQ(std::string_view{readings[0].measurement.data()}, "VOC INDEX: 93 index");
+  CHECK_EQ(std::string_view{readings[0].detail.data()}, "Valid / 1 s ago");
+  CHECK_EQ(readings[0].tone, enenra::presentation::DisplayTone::neutral);
+  CHECK_EQ(std::string_view{readings[1].measurement.data()}, "NOx INDEX: --");
+  CHECK_EQ(std::string_view{readings[1].detail.data()}, "Stale / 1 s ago");
 }
 
 namespace {
@@ -417,10 +433,16 @@ TEST_CASE("display projection withdraws stale numeric value") {
   DisplayMainProjector::project(&model, 20'000U, nullptr, view);
 
   CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].value.data()}, "--");
-  CHECK_EQ(std::string_view{view.metrics_for(static_cast<MetricGroup>(0))[0].state.data()},
-           "STALE 19s");
-  DisplayMainProjector::project(&model, 500U, nullptr, view);
-  CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[0].state.data()}, "STALE");
+  const auto check_age = [&](const enenra::core::MonotonicTimeMs now, std::string_view expected) {
+    DisplayMainProjector::project(&model, now, nullptr, view);
+    CHECK_EQ(std::string_view{view.metrics_for(MetricGroup::gases)[0].state.data()}, expected);
+  };
+  check_age(20'000U, "19s");
+  check_age(60'999U, "59s");
+  check_age(61'000U, "1m");
+  check_age(3'601'000U, "1h");
+  check_age(36'000'001'000ULL, "9999h+");
+  check_age(500U, "");
   CHECK_EQ(view.metrics_for(MetricGroup::gases)[0].quality_mark,
            enenra::presentation::DisplayQualityMark::stale);
 }

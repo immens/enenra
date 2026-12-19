@@ -249,7 +249,7 @@ void project_device(const core::StationDeviceSnapshot& input, const core::Monoto
 std::size_t append_readings(const core::StationSnapshot& model,
                             const core::StationDeviceSnapshot& device,
                             const core::MonotonicTimeMs now,
-                            const std::span<DisplayText<112>> output) noexcept {
+                            const std::span<DisplayReadingView> output) noexcept {
   std::size_t count = 0;
   for (const auto& metric : model.canonical_metrics.values()) {
     const auto type = metric.value.type;
@@ -262,21 +262,26 @@ std::size_t append_readings(const core::StationSnapshot& model,
                          metric.quality != core::MetricQuality::unavailable;
     const auto presentation = metric_presentation(metric.capability);
     DisplayText<40> quality{};
-    human(quality, metric.reason == core::QualityReason::none ? core::to_string(metric.quality)
-                                                              : core::to_string(metric.reason));
+    if (metric.reason == core::QualityReason::accuracy_not_guaranteed) {
+      text(quality, "Accuracy limited");
+    } else {
+      human(quality, metric.reason == core::QualityReason::none ? core::to_string(metric.quality)
+                                                                : core::to_string(metric.reason));
+    }
     DisplayText<32> elapsed{};
     age(elapsed, now, metric.timestamp_ms);
     // A StationSnapshot contains unique device instances. Each metric enters at most one slice.
-    auto& caption = output[count++];
+    auto& reading = output[count++];
+    reading.tone = quality_tone(&metric);
+    format(reading.detail, "%s / %s", quality.data(), elapsed.data());
     if (current) {
       const auto value = type == core::ValueType::uint32
                              ? static_cast<double>(metric.value.uint32_value)
                              : static_cast<double>(metric.value.float32_value);
-      format(caption, "%s: %.*f %s\n%s / %s", presentation.label,
-             static_cast<int>(presentation.decimals), value, presentation.unit, quality.data(),
-             elapsed.data());
+      format(reading.measurement, "%s: %.*f %s", presentation.label,
+             static_cast<int>(presentation.decimals), value, presentation.unit);
     } else {
-      format(caption, "%s: --\n%s / %s", presentation.label, quality.data(), elapsed.data());
+      format(reading.measurement, "%s: --", presentation.label);
     }
   }
   return count;

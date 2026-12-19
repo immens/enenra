@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "SDL2/SDL.h"
+#include "enenra/ui/design_tokens.h"
 #include "enenra/ui/icons.h"
 
 namespace enenra::simulator {
@@ -60,20 +61,35 @@ bool click(const auto target) {
   return true;
 }
 
-bool displays(lv_obj_t* object, const std::string_view caption) {
+bool any_visible(lv_obj_t* object, const auto& predicate) {
   if (lv_obj_is_hidden(object)) {
     return false;
   }
-  if (lv_obj_check_type(object, &lv_label_class) &&
-      std::string_view{lv_label_get_text(object)}.find(caption) != std::string_view::npos) {
+  if (predicate(object)) {
     return true;
   }
   for (std::uint32_t index = 0; index < lv_obj_get_child_count(object); ++index) {
-    if (displays(lv_obj_get_child(object, static_cast<std::int32_t>(index)), caption)) {
+    if (any_visible(lv_obj_get_child(object, static_cast<std::int32_t>(index)), predicate)) {
       return true;
     }
   }
   return false;
+}
+
+bool displays(lv_obj_t* object, const std::string_view caption) {
+  return any_visible(object, [caption](lv_obj_t* child) {
+    return lv_obj_check_type(child, &lv_label_class) &&
+           std::string_view{lv_label_get_text(child)}.find(caption) != std::string_view::npos;
+  });
+}
+
+bool carousel_cue(lv_obj_t* root, bool visible) {
+  for (const auto* icon : {&ui::icons::kNavigationPrevious16, &ui::icons::kNavigationNext16}) {
+    if (any_visible(root, [icon](lv_obj_t* child) { return matches(child, icon); }) != visible) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
@@ -82,6 +98,11 @@ bool fits(lv_obj_t* object, const lv_area_t limits = {0, 0, 319, 479}) {
   }
   lv_area_t bounds{};
   lv_obj_get_coords(object, &bounds);
+  if (lv_obj_check_type(object, &lv_label_class) &&
+      lv_obj_get_self_height(object) > lv_obj_get_height(object)) {
+    std::fprintf(stderr, "Clipped label: %s\n", lv_label_get_text(object));
+    return false;
+  }
   if (bounds.x1 < limits.x1 || bounds.y1 < limits.y1 || bounds.x2 > limits.x2 ||
       bounds.y2 > limits.y2) {
     std::fprintf(stderr, "Object (%d,%d)-(%d,%d) exceeds (%d,%d)-(%d,%d).\n", bounds.x1, bounds.y1,
@@ -276,13 +297,13 @@ void diagnostics_fixture(const std::string_view scenario,
     device.tone = presentation::DisplayTone::good;
   }
   out.devices[0].reading_count = 2;
-  text(out.readings[0], "TEMP: 23.4 C\nValid / 2 s ago");
-  text(out.readings[1], "HUMIDITY: 48.2 %\nValid / 2 s ago");
+  out.readings[0] = {{"TEMP: 23.4 C"}, {"Valid / 2 s ago"}};
+  out.readings[1] = {{"HUMIDITY: 48.2 %"}, {"Valid / 2 s ago"}};
   auto& sgp41 = out.devices[3];
   sgp41.first_reading = 2;
   sgp41.reading_count = 2;
-  text(out.readings[2], "VOC INDEX: 93 index\nValid / 2 s ago");
-  text(out.readings[3], "NOx INDEX: 11 index\nValid / 2 s ago");
+  out.readings[2] = {{"VOC INDEX: 93 index"}, {"Valid / 2 s ago"}};
+  out.readings[3] = {{"NOx INDEX: 11 index"}, {"Valid / 2 s ago"}};
   auto& sps30 = out.devices[models.size() - 1U];
   constexpr std::array<const char*, 10> metrics{"PM1.0", "PM2.5", "PM4.0", "PM10", "NC0.5",
                                                 "NC1.0", "NC2.5", "NC4.0", "NC10", "PARTICLE SIZE"};
@@ -291,10 +312,15 @@ void diagnostics_fixture(const std::string_view scenario,
   for (std::size_t index = 0; index < metrics.size(); ++index) {
     auto& reading = out.readings[sps30.first_reading + index];
     const char* sample = index < 4U ? "8.0 ug/m3" : index == 9U ? "1.1 um" : "1140.2 #/cm3";
-    static_cast<void>(
-        std::snprintf(reading.data(), reading.size(), "%s: %s\n%s", metrics[index],
-                      scenario == "device-fault" ? "--" : sample,
-                      scenario == "device-fault" ? "Stale / 4 min ago" : "Valid / 2 s ago"));
+    static_cast<void>(std::snprintf(reading.measurement.data(), reading.measurement.size(),
+                                    "%s: %s", metrics[index],
+                                    scenario == "device-fault" ? "--" : sample));
+    text(reading.detail, scenario == "device-fault" ? "Stale / 4 min ago"
+                         : scenario == "degraded"   ? "Accuracy limited / 2 s ago"
+                                                    : "Valid / 2 s ago");
+    if (scenario == "device-fault" || scenario == "degraded") {
+      reading.tone = presentation::DisplayTone::warning;
+    }
   }
   if (scenario == "device-fault") {
     text(out.description, "SPS30 is unavailable.\nOther readings remain active.");
@@ -562,7 +588,7 @@ bool verify_navigation(presentation::DisplayUi& ui,
       lv_obj_update_layout(lv_screen_active());
       swipe(input, state, forward);
       const unsigned expected = forward ? index % 4 : (4 - index) % 4;
-      if (static_cast<unsigned>(ui.page()) != expected) {
+      if (static_cast<unsigned>(ui.page()) != expected || !carousel_cue(root, true)) {
         lv_indev_delete(input);
         return false;
       }
@@ -621,6 +647,8 @@ bool verify_navigation(presentation::DisplayUi& ui,
 
   presentation::DisplayDiagnosticsView faults{};
   diagnostics_fixture("device-fault", faults);
+  faults.readings[2] = {
+      {"VOC INDEX: 93 index"}, {"Accuracy limited / 59 s ago"}, presentation::DisplayTone::warning};
   ui.show_page(presentation::DisplayPage::devices);
   ui.update_diagnostics(faults);
   auto* healthy_device = button(root, "SHT45");
@@ -633,9 +661,24 @@ bool verify_navigation(presentation::DisplayUi& ui,
     lv_indev_delete(input);
     return false;
   }
-  if (!click("SGP41") || !displays(root, "VOC INDEX: 93 index") ||
-      !displays(root, "NOx INDEX: 11 index") || !fits_page() || !click(kBack)) {
+  const auto shows_color = [root](std::string_view caption, std::uint32_t color) {
+    return any_visible(root, [=](lv_obj_t* child) {
+      return matches(child, caption) &&
+             lv_color_eq(lv_obj_get_style_text_color(child, LV_PART_MAIN), lv_color_hex(color));
+    });
+  };
+  if (!click("SGP41") || !shows_color("VOC INDEX: 93 index", ui::tokens::kText) ||
+      !shows_color("Accuracy limited / 59 s ago", ui::tokens::kWarning) ||
+      !displays(root, "NOx INDEX: 11 index") || !fits_page() || !carousel_cue(root, false)) {
     std::fputs("Devices: integer gas readings are unreachable.\n", stderr);
+    lv_indev_delete(input);
+    return false;
+  }
+  faults.readings[2] = {{"VOC INDEX: 93 index"}, {"Valid / 1 s ago"}};
+  ui.update_diagnostics(faults);
+  if (!shows_color("Valid / 1 s ago", ui::tokens::kMuted) || !click(kBack) ||
+      !carousel_cue(root, true)) {
+    std::fputs("Devices: reading quality did not recover.\n", stderr);
     lv_indev_delete(input);
     return false;
   }

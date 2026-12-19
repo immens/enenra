@@ -4,6 +4,66 @@
 
 ## 2026-12-20
 
+### Night panel readability
+
+On the ordinary build `362418593b41`, the station ran at Fixed Night with the
+VEML7700 reporting about 0.54 lx. At 1.5 m the owner could read “Good” with
+some concentration and found that acceptable. No dominant factor was active,
+so the second line could not be assessed. At 50 cm the owner found all text
+and icons readable and navigation clear, including Devices → SCD30 → Readings
+and Back. CO2 had limited accuracy during the check.
+
+The test changed only the shared brightness level. Restoring Fixed High returned
+all public settings to their original values. The six accepted devices matched,
+all 17 readings were fresh and the station ran continuously without a restart.
+
+### Panel fault and recovery trial
+
+Two temporary applications (`96b63a8eb087`, `ded784ba9cd1`) simulated faults in
+the display's copy of the data. The owner checked eight steps, starting with live data,
+then offline Wi-Fi, limited and stale CO2, an unavailable SPS30, simultaneous network
+and SPS30 warnings with high humidity, and temperature and humidity attributed to
+SCD30 while SHT4x appeared unavailable. On return to live data the clock replaced
+the step number, the fault indicator cleared and both readings returned to SHT4x.
+This exercised presentation and navigation. The network and sensors stayed connected.
+
+The owner compared three humidity treatments and chose [label-only emphasis](DECISIONS.md#panel-status-line-dec-241).
+The stale age now precedes the fixed clock icon. Devices → Readings highlights the
+quality and age together. The host tests cover age boundaries and quality transitions.
+All 16 SDL scenarios passed, including color recovery and stale-age spacing. Peak
+carousel use stayed at 43,360 of 65,536 bytes.
+
+All 15 checks passed. The ordinary image grew by 96 bytes to 1,879,632 bytes.
+After USB app-only flashing, the running ELF matched `362418593b41`. All four Web
+assets matched the local build. The configuration revision, public settings,
+fixed brightness mode and six accepted devices matched the pre-flash state.
+At 130 s all six drivers were operational with zero acquisition errors. All 17
+readings were fresh. CO2, VOC Index and NOx Index reported limited accuracy.
+SNTP had synchronized and MQTT was connected.
+
+### Panel carousel and reading age
+
+On the [ordinary build](#brightness-schedule-and-light-recovery) with Automatic brightness,
+the owner immediately read both “Very poor” and “High VOC index” at about 1.5 m.
+At 50 cm the owner could read Status and identify the source, age and quality in Readings.
+Swiping between Status and Devices, opening a device on page two and returning with Back
+worked. The dots alone suggested an end to the carousel. The owner selected small chevrons
+on both sides of the dots over labels naming the adjacent screens.
+
+In the simulator, “Accuracy not guaranteed / 2 s ago” used 308 px in a 300 px column.
+The third line was clipped. “Accuracy limited” keeps the age on line two. The SDL check
+now detects clipped labels as well as objects outside the viewport. It reproduced the
+original failure. All 16 scenarios passed with the new caption and the passive root cue.
+Peak SDL carousel use rose from 42,576 to 43,360 bytes within the 65,536-byte budget.
+
+All 15 repository checks passed. The ordinary image grew by 736 bytes to 1,879,536
+bytes. After USB app-only flashing, the running ELF matched `8518f7ba0064`. Public settings,
+configuration revision, all six accepted devices and the four served Web assets matched
+the pre-flash state. Automatic brightness stayed enabled. At 50 cm the owner found
+the new chevrons slightly faint but acceptable. At 130 s all six drivers were operational
+with zero acquisition errors. All 17 readings were fresh, with limited accuracy flagged for
+CO2, VOC Index and NOx Index.
+
 ### Brightness schedule and light recovery
 
 Following the [USB reset](#fixed-and-scheduled-usb-resets) and [cold start](#cold-start-brightness)
