@@ -2,6 +2,36 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-20
+
+### Brightness schedule and light recovery
+
+Following the [USB reset](#fixed-and-scheduled-usb-resets) and [cold start](#cold-start-brightness)
+checks, a temporary build ran a trial before network startup on the station. It fed UTC
+timestamps to the local calendar and applied the shared LCD and RGB policy using settings
+in RAM. It left the system clock untouched and restored the process time zone.
+
+All 18 LCD PWM samples matched the schedule. The default interval selected Night at
+23:00, held it across midnight and selected High at 07:00. With a 01:00 end, both
+`America/Havana` and `Cuba` selected High at the skipped November 2026 rollback and
+the March 2027 boundary. The November 2027 rollback repeated midnight and kept Night.
+
+For Automatic, the trial seeded a bright reading and passed an unbound I2C endpoint
+to one VEML7700 sample. The driver retained the prior sample and scheduled a 30 s retry.
+All 72 PWM observations during loss and initialization stayed at 4,096. The actual
+sensor supplied a fresh reading at 30.42 s. After five seconds of confirmed lower light,
+the first observed duty change was at 36.03 s and duty settled at 91 by 39.60 s.
+Counters at the project NVS adapters recorded zero write or erase attempts throughout.
+This exercised driver recovery from a simulated bus error. It did not test a physical
+disconnect or assess optical comfort through a diffuser.
+
+All 39 host suites passed in normal and sanitized builds. The temporary changes were
+removed. The rebuilt ordinary application (`35eda18d414d`) retained its size of
+1,878,800 bytes. After flashing, the running ELF matched the build. The configuration
+revision and public settings were unchanged, and all six accepted devices matched.
+At 127 s the light sample was current and all 17 environmental readings were fresh.
+No light or sensor acquisition errors were reported. SNTP synchronized and MQTT published.
+
 ## 2026-12-19
 
 ### Network startup comparison

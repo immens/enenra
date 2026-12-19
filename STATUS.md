@@ -1,12 +1,12 @@
 # Project status
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Latest target evidence
 
-The [network startup build](docs/WORK_HISTORY.md#network-startup-comparison) is deployed.
-Settings survived. All six devices matched and all 17 readings were fresh after warm-up.
-MQTT was connected and SNTP synchronized.
+The [brightness schedule and light recovery trial](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
+passed. The ordinary application is back on the station with Automatic mode and the
+original configuration. All six devices matched.
 
 ### Earlier checks and their limits
 
@@ -40,8 +40,8 @@ The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
 [18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
 [dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
 are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write-uncertainty)
-were reproduced on the host. A physical sensor change, interrupted storage write,
-local password recovery and the Cuba schedule still await [device checks](PLAN.md#current-work-queue).
+were reproduced on the host. A physical sensor change, interrupted storage write and
+local password recovery still await [device checks](PLAN.md#current-work-queue).
 
 ## Publication on hold
 
@@ -53,12 +53,8 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
-[USB reset](docs/WORK_HISTORY.md#fixed-and-scheduled-usb-resets) and
-[cold startup](docs/WORK_HISTORY.md#cold-start-brightness) checks are complete.
-Continue [display trials](PLAN.md#display-settings) with schedule boundaries and sensor recovery.
-
-Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, paging and recovery.
-Nighttime RGB acceptance awaits the diffuser.
+Continue [panel acceptance](PLAN.md#final-display-ui-01) with the revised heading, icons,
+paging and recovery. [Night visibility](PLAN.md#display-settings) awaits the diffuser.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 
 ## Target authorization

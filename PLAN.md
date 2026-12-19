@@ -1,10 +1,10 @@
 # Delivery plan
 
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Resume here
 
-Continue [display trials](#display-settings) with schedule boundaries and ambient sensor recovery.
+Continue [panel acceptance](#final-display-ui-01) with the revised Status heading and icons.
 
 ### Network follow-up
 
@@ -19,12 +19,10 @@ Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
 ### DISPLAY-SETTINGS
 
-Continue [DEC-237 trials](docs/WORK_HISTORY.md#fixed-and-automatic-brightness-endpoints).
-
-1. Verify the local schedule across midnight and the [Havana exception](docs/WORK_HISTORY.md#external-audit-corrections), missing and restored
-   sensor data and absence of writes on automatic transitions.
-2. Check minimum LCD readability and room-state recognition and comfort at 3 and 5 m with
-   the intended diffuser (TEST-026, Q-UI-006). Tune the RGB mapping if needed.
+[Schedule and light recovery](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
+passed the target trial. With the intended diffuser, check LCD readability at minimum
+brightness up close. In darkness, identify each RGB room state from 3 and 5 m without
+reading the LCD. Rate steady light and reminder pulses separately (TEST-026, Q-UI-006).
 
 ### FINAL-DISPLAY-UI-01
 
@@ -42,7 +40,7 @@ by build, including controlled recovery and night mode. Close when all PROD-012 
 
 | Task | Next action or blocker |
 |---|---|
-| DISPLAY-SETTINGS | Continue [display trials](#display-settings). Night comfort awaits the intended diffuser (Q-UI-006). |
+| DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
 | WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | INVENTORY-TARGET | When ready, test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Include interrupted storage in TEST-022. |
 | LOCAL-RECOVERY | On a disposable test profile with owner approval, verify SEC-009 hold, cancellation, confirmation and warning under load, then confirm settings and inventory survive restart (TEST-006). |
