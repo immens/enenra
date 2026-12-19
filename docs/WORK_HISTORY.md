@@ -4,6 +4,52 @@
 
 ## 2026-12-20
 
+### Device password cancellation
+
+On ordinary build `c7cd831a4e9d` the owner opened System → Services → Device password.
+Remove password stayed disabled on entry and after a one-second press. After a
+completed hold, Back returned directly to System. Reopening the page required a
+new hold. The owner did not press Remove password.
+
+Before and after the check, diagnostics reported configured password protection,
+the same configuration revision, public settings and six accepted devices.
+The station stayed up. The SDL check also covered release at 2,999 ms, loss of
+contact and release at 3,000 ms. Only the simulator exercised removal outcomes.
+
+The SDL regression reproduced the skipped Services screen. All 16 scenarios
+passed after the fix, including re-entry with Remove password disabled. The
+ordinary image stayed at 1,879,632 bytes. After the app-only flash the running
+ELF matched `4e2654455f20`. The owner confirmed that Back returned from Device
+password to Services, then to System. Password protection, the public settings
+and the accepted inventory were unchanged.
+
+### Panel storage retry
+
+The inventory, system health and display projector host tests and the SDL storage
+scenario passed. On the station, temporary build `200b1caaf96e` returned an I/O
+error on inventory slot reads after a hardware reset. A software restart used the
+ordinary reader. This exercised the startup path before sensor discovery without
+changing the stored slots.
+
+After USB flashing, project storage remained healthy. The inventory reported
+`storage_error` with the injected detail `0x54455354`, system health reported
+`inventory_unavailable` and the station published zero metrics. The owner could
+distinguish the retry action from the physical reset instructions. One tap on
+**Restart and retry** returned the panel to Status. Diagnostics confirmed a
+software restart and a valid inventory at the original generation. All six devices
+matched. At 128 s all 17 readings were fresh. The configuration revision and public
+settings were unchanged.
+
+The temporary change was removed. The rebuilt ordinary image differed from the
+original only in its build timestamp, checksum and digests. After the app-only
+flash the running ELF matched `c7cd831a4e9d` and the original inventory loaded
+on the first hardware restart. At 134 s all six drivers were operational with
+zero acquisition errors and all 17 readings were fresh.
+
+This covers the successful local retry for a transient read error (UI-029,
+REC-006). Persistent media damage, interrupted writes, password removal and
+factory reset were outside this trial.
+
 ### Night panel readability
 
 On the ordinary build `362418593b41`, the station ran at Fixed Night with the

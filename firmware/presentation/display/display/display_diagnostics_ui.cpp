@@ -828,7 +828,13 @@ void DisplayDiagnosticsUi::select_device_view(lv_event_t* event) noexcept {
 
 void DisplayDiagnosticsUi::back(lv_event_t* event) noexcept {
   auto& self = *static_cast<DisplayDiagnosticsUi*>(lv_event_get_user_data(event));
-  self.detail_ = self.detail_ == Detail::wifi_stop ? Detail::bootstrap : Detail::none;
+  if (self.detail_ == Detail::password) {
+    self.detail_ = Detail::services;
+  } else if (self.detail_ == Detail::wifi_stop) {
+    self.detail_ = Detail::bootstrap;
+  } else {
+    self.detail_ = Detail::none;
+  }
   self.build();
 }
 

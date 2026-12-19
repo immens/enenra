@@ -30,8 +30,9 @@ Resume TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplificatio
 Complete the [night check](docs/WORK_HISTORY.md#night-panel-readability) at minimum LCD
 brightness. At 1.5 m check whether both the assessment and its cause are legible at
 a glance when the second line is present. The [fault trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
-covered concurrent warnings and return to live data. Keep provisioning and controlled
-storage recovery separate in the [remaining panel scenarios](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#combined-display-verification).
+covered concurrent warnings and return to live data. The [storage retry](docs/WORK_HISTORY.md#panel-storage-retry)
+and [local Wi-Fi recovery](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery)
+passed on the panel. Check provisioning and handover during the next planned AP session.
 Close when all PROD-012 journeys pass.
 
 ## Current work queue
@@ -43,7 +44,7 @@ Close when all PROD-012 journeys pass.
 | DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
 | WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | INVENTORY-TARGET | When ready, test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Include interrupted storage in TEST-022. |
-| LOCAL-RECOVERY | On a disposable test profile with owner approval, verify SEC-009 hold, cancellation, confirmation and warning under load, then confirm settings and inventory survive restart (TEST-006). |
+| LOCAL-RECOVERY | [Hold and cancellation](docs/WORK_HISTORY.md#device-password-cancellation) passed on the panel. With owner approval on a disposable profile, verify confirmed removal and the warning under load, then check settings and inventory after restart (SEC-009, TEST-006). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |

@@ -482,9 +482,6 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
 
   ui.show_page(presentation::DisplayPage::system);
   const auto open_password = [&]() {
-    if (!click("Services")) {
-      return false;
-    }
     lv_obj_update_layout(root);
     if (!fits(root) || !click("Device password")) {
       return false;
@@ -502,9 +499,10 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
     lv_obj_send_event(entry, lost ? LV_EVENT_PRESS_LOST : LV_EVENT_CLICKED, nullptr);
     return true;
   };
-  if (!open_password() || !hold(2'999, false) || click("Remove password") || !hold(3'000, true) ||
-      click("Remove password") || !hold(3'000, false) || ui.take_password_recovery() ||
-      !click(kBack) || !open_password()) {
+  if (!click("Services") || !open_password() || !hold(2'999, false) || click("Remove password") ||
+      !hold(3'000, true) || click("Remove password") || !hold(3'000, false) ||
+      ui.take_password_recovery() || !click(kBack) || !open_password()) {
+    std::fputs("Device password: hold cancellation or return to Services failed.\n", stderr);
     return false;
   }
   for (const bool success : {false, true}) {
@@ -518,6 +516,12 @@ bool verify_local_recovery(presentation::DisplayUi& ui,
         !click(kBack) || (!success && !open_password())) {
       return false;
     }
+  }
+
+  if (button(root, "Device password") == nullptr || !click(kBack) ||
+      button(root, "Services") == nullptr || button(root, kBack) != nullptr) {
+    std::fputs("Device password: expected Back to Services, then System.\n", stderr);
+    return false;
   }
 
   presentation::DisplayDiagnosticsView storage{};

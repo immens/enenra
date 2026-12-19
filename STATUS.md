@@ -4,6 +4,13 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+The owner verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation)
+on the panel. Password protection stayed enabled.
+
+The owner used [Restart and retry](docs/WORK_HISTORY.md#panel-storage-retry) on the
+physical panel after a simulated inventory read failure. The station recovered
+the accepted inventory and resumed measurements.
+
 The [night check](docs/WORK_HISTORY.md#night-panel-readability) passed at 50 cm.
 At 1.5 m the owner found the assessment acceptable with some effort.
 The station is back at Fixed High.
