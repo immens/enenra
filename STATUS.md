@@ -11,8 +11,9 @@ The [LAN settings check](docs/WORK_HISTORY.md#settings-registry-and-expert-draft
 that **IP and time** appears only in Expert.
 
 The [panel memory check](docs/WORK_HISTORY.md#panel-memory-and-spi-staging) confirmed
-internal SPI staging. The station is back on the ordinary build. Peak connected
-load remains open under Q-HW-002.
+internal SPI staging. [Physical navigation under Web load](docs/WORK_HISTORY.md#panel-navigation-with-six-web-connections)
+passed on the ordinary build. [DMA staging during weather TLS](docs/WORK_HISTORY.md#panel-dma-during-weather-tls)
+passed with six HTTP connections. Recovery and sustained loads remain open.
 
 The owner verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation)
 on the panel. Password protection stayed enabled.

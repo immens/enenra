@@ -4,6 +4,79 @@
 
 ## 2026-12-20
 
+### Panel DMA during weather TLS
+
+Q-HW-002. Temporary ELF `98874806dbc1` on the same six-device assembly used
+ordinary SPI staging. From 33 to 66 s it cycled the four root pages 64 times
+through the GUI task and returned to Status. The first weather request was
+deferred until 44 s. A LAN collector restarted after an early missing GUI
+stack field. Six persistent sockets then spanned the request (Platform
+samples at 35.880–72.183 s). All 180 concurrent reads in 30 rounds succeeded.
+MQTT was connected in all samples. WeatherAPI returned HTTP 200 on the first
+attempt at 52.662 s.
+
+The SPI setup probe sampled the largest internal DMA block just before and
+after each full 12,800 B TX setup. All 1,560 full strips staged in internal RAM.
+No measured setup or collected transaction result failed. The handshake window
+includes waits between calls. It and the send/read window each covered all
+four pages. Times below are first and last observed full setups per phase.
+
+| Phase | Uptime (s) | Strips | Min largest before (B) | Min largest after (B) |
+|---|---|---:|---:|---:|
+| Outside weather | 33.150–65.995 | 1,252 | 31,744 | 31,744 |
+| Connecting | 44.682–44.688 | 2 | 38,912 | 31,744 |
+| TLS handshake | 44.695–49.936 | 197 | 31,744 | 18,432 |
+| After handshake through cleanup | 49.948–52.657 | 109 | 31,744 | 18,432 |
+
+LVGL reported a peak of 27,012 / 65,536 B. The smallest sampled largest free
+pool block was 35,292 B. GUI stack headroom was 2,468 / 7,680 B at 64.898 s
+before USB reporting and unchanged afterwards. Minimum sampled internal free
+heap via Web was 62,711 B. The SDK regional low-water sum was 20,760 B.
+These measures differ from the DMA samples. This covers actual allocation
+demand on the root pages, not an absolute TLS peak, every detail page,
+recovery under load or sustained operation. Keep the existing buffers.
+
+The four instrumented files matched their original hashes after removal.
+Restored ordinary ELF `95ef123fae6e` matched the pre-trial image size of
+1,879,760 B. At 134 s all six devices were operational with 17 fresh readings,
+MQTT connected and weather fresh. Settings and accepted inventory matched
+the pre-trial snapshots.
+
+### Panel navigation with six Web connections
+
+On ordinary ELF `8b78f4e3a289` at uptime 585 s, the owner cycled the physical
+panel, opened Readings and returned normally during the [six-connection
+workload](#six-web-connections). All 55 rounds of six concurrent reads passed
+in 80.23 s with a one-second pause per round. Both Station reads reported ready
+in each round. The host summary failed after the loop due to a tuple index
+error. No latency distribution is available for this run. Seven retained
+Platform samples (rounds 1, 11, 21, 31, 41, 51 and 55) showed a largest free
+internal block of at least 31,744 B. The GUI stack low fell from 2,052 to
+1,892 B of 7,680 B and the SDK internal heap low from 41,904 to 41,324 B.
+
+After the stop signal, the corrected collector completed 78 reads in 18.15 s
+(median 290 ms, p95 440 ms, maximum 633 ms). Neither low decreased further.
+At 705 s all six devices were operational with zero acquisition errors,
+17 readings were fresh and MQTT was connected. This checks navigation under
+Web load. Peak TLS overlap, DMA allocation headroom and the on-target LVGL
+pool remain unmeasured.
+
+### Six Web connections
+
+Q-HW-002 / CONNECTED. Ordinary ELF `8b78f4e3a289`, six devices, MQTT connected.
+One LAN host opened six independent HTTP/1.1 connections using two Station reads
+and one each for Overview, System, Inventory and Platform. At uptime 140–142 s
+it reused all six sockets for three concurrent rounds with a one-second pause.
+All 18 reads completed in 51–267 ms. Station returned ready after disconnect.
+The three Platform responses showed at least 106,883 B free internal heap and
+a largest block of at least 31,744 B. The SDK low since boot was 48,880 B.
+Minimum free stack bytes were station 3,084, Web 2,684, MQTT 3,836, weather
+2,036 and GUI 2,468.
+
+The separate headless SDL navigation test sampled up to 43,296 B in the 65,536 B
+LVGL pool. This run did not exercise physical page changes, synchronize with
+weather TLS or measure DMA-capable contiguous memory at allocation time.
+
 ### SPS30 warm-up status
 
 Q-MAINT-001, [DEC-247](DECISIONS.md#sps30-status-at-warm-up-dec-247). Scripted I2C
