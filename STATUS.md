@@ -4,6 +4,10 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+An [injected station pause](docs/WORK_HISTORY.md#station-progress-while-http-responds)
+left Web reachable with the last published assessment. Progress resumed after
+the eight-second delay. Q-NFR-006 covers the missing freshness indication.
+
 The [SPS30 warm-up check](docs/WORK_HISTORY.md#sps30-warm-up-status) preceded
 the first usable particulate frame on the bench. Fault recovery passed in simulation.
 

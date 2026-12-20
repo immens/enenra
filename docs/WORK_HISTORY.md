@@ -4,6 +4,32 @@
 
 ## 2026-12-20
 
+### Station progress while HTTP responds
+
+Q-NFR-006. Temporary ELF `d5f6a5fcfbd1` yielded the station task once for
+eight seconds at uptime 46 s, before servicing the next cycle. No transaction
+or bus lock was held. The configured five-second task watchdog watches idle
+tasks. This trial let them run. It did not simulate CPU starvation or prove
+recovery from a deadlock.
+
+All 38 LAN sample rounds completed between 39.894 and 63.036 s. Thirteen
+unconditional Station responses retained generation 1955, created at 45.973 s.
+The last reported model age was 7,642 ms. PM2.5 age reached 7,999 ms with
+the snapshot's original `valid` quality. Station still said `ready` and System
+said `healthy`. Twelve conditional reads returned HTTP 304. The Web client
+treats these as successful polls and retains the old sample. The client behavior was verified in
+source only. The physical display was not checked.
+
+At 54.236 s the API reported generation 1968 with model age 32 ms. Platform
+recorded 7,990 ms maximum scheduler lateness. MQTT was connected after the
+pause. The MCU did not reset. The delay ended by construction, independently
+of any watchdog. HTTP availability alone cannot establish publication progress.
+
+The temporary delay was removed. Ordinary ELF `6a42e7278ffa` ran with unchanged
+settings and inventory. At 131 s all six devices were operational with zero
+acquisition errors, all 17 readings were fresh, MQTT was connected and SNTP
+and weather were current.
+
 ### Panel DMA during weather TLS
 
 Q-HW-002. Temporary ELF `98874806dbc1` on the same six-device assembly used
