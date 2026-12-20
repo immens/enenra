@@ -1,6 +1,6 @@
 # Sensor station architecture
 
-Last updated: 2026-12-18
+Last updated: 2026-12-20
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
@@ -763,11 +763,28 @@ orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 w
 stack. LVGL draws into two 320 by 20 RGB565 buffers in DMA-capable PSRAM and uses one
 65,536-byte allocator pool in external BSS. There is no full framebuffer. The LCD uses
 the default ESP-IDF SPI path. It stages up to 12,800 bytes of pixels in internal DMA
-memory per strip. The next ST7796 address command collects the previous transfer
-and releases its buffer before submitting another strip. See the [DMA comparison](WORK_HISTORY.md#panel-memory-and-spi-staging).
+memory per strip. When LVGL needs a pending strip, its wait callback drains
+queued SPI transfers with an empty ESP-LCD command instead of spinning on
+the completion flag. The next ST7796 address command also collects completed
+transfers. See the [DMA comparison](WORK_HISTORY.md#panel-memory-and-spi-staging).
 Before the first panel command, the adapter attempts SDSPI card initialization so an inserted card
 can safely share the bus. It releases the temporary device and deselects the card. Only display
 debugging reads a test sector. See [hardware checks](HARDWARE_POC.md).
+
+The [one-shot startup task](WORK_HISTORY.md#isolated-panel-startup) owns setup
+through the first frame. The station waits up to 1,200 ms before continuing
+to network and sensor startup. It never cancels a late task or reuses its
+storage. The adapter holds the recursive LVGL lock across display registration
+and first render. It drains the final strip before releasing the backlight.
+The station and touch ISR observe readiness with acquire semantics before
+using the queues or input handle. Late completion enables normal publication
+of current data. A failed initialization leaves the panel unavailable until
+restart. On a port init timeout the startup task suspends so a late LVGL
+notification still has a valid recipient. The port can then run without a
+registered display until reboot. A failed SPI drain suspends its caller to
+preserve DMA buffer ownership. Draining confirms completion of queued work
+only. The port ignores the return value of the panel draw call.
+
 The station task projects into external fixed storage after history ingestion at most twice per second to
 coalesce successive sensor arrivals. It suppresses an unchanged result and overwrites one depth-one
 static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
@@ -780,8 +797,9 @@ and fade duration to both outputs ([DEC-237](DECISIONS.md#brightness-modes-dec-2
 Only distinct light samples advance the confirmation interval. Each of the three intervals
 between adjacent levels has 1,000 steps. The RGB projector updates on the station task.
 The LCD adapter publishes the pair atomically on position changes. In Automatic mode
-VEML7700 integration overlaps panel setup. After the first frame the station selects the
-first settled sample or the midpoint fallback before starting the LCD fade.
+VEML7700 integration overlaps panel setup. After the bounded wait the station
+uses the first settled sample or the midpoint fallback. The GUI starts the
+LCD fade only after both first-frame completion and release by the station.
 Scheduled mode selects the configured night level whenever local time is unavailable.
 
 The private [LcdBacklight](../firmware/main/platform/display/lcd_backlight.h) adapter owns

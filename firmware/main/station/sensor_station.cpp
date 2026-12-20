@@ -1990,12 +1990,11 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
     runtime.light.start(monotonic_ms());
   }
 #endif
-  static_cast<void>(
-      runtime.display.initialize(system_bus_ready ? runtime.system_bus.native_handle() : nullptr,
-                                 profile::kTouchTransactionTimeoutMs));
+  runtime.display.start(system_bus_ready ? runtime.system_bus.native_handle() : nullptr,
+                        profile::kTouchTransactionTimeoutMs);
 #if CONFIG_ENENRA_DRIVER_VEML7700
-  // The ST7796 reset and sleep-out delays cover the ALS settling time. A faster
-  // panel or missing sensor keeps the midpoint until a normal service step succeeds.
+  // ALS integration overlaps the bounded wait for the panel. A late panel
+  // receives the latest target when its first frame is ready.
   if (automatic) {
     const auto now_ms = monotonic_ms();
     runtime.light.service(runtime.light_endpoint, now_ms);

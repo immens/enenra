@@ -31,8 +31,8 @@ class Waveshare29318Display final {
  public:
   /// Claim the active-high backlight at zero duty before loading station settings.
   void initialize_backlight() noexcept { backlight_.initialize(); }
-  [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
-                                int touch_timeout_ms) noexcept;
+  /// Start once. The bus and adapter live for the entire boot, including late panel startup.
+  void start(i2c_master_bus_handle_t system_i2c_bus, int touch_timeout_ms) noexcept;
   /// Station publishes the shared level. Only the GUI drives PWM.
   void set_brightness(presentation::BrightnessTarget target) noexcept;
   /// Release the first fade after the station has selected its startup target.
@@ -60,6 +60,10 @@ class Waveshare29318Display final {
   void finish_wifi_setup(presentation::WifiSetupResult result) noexcept;
 
  private:
+  enum class Startup : std::uint8_t { pending, ready, failed };
+  std::atomic<Startup> startup_{Startup::pending};
+  [[nodiscard]] bool initialize(i2c_master_bus_handle_t system_i2c_bus,
+                                int touch_timeout_ms) noexcept;
   [[nodiscard]] bool initialize_lcd() noexcept;
   [[nodiscard]] bool initialize_touch(i2c_master_bus_handle_t system_i2c_bus,
                                       int timeout_ms) noexcept;

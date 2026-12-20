@@ -4,6 +4,9 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+[LCD startup](docs/WORK_HISTORY.md#isolated-panel-startup) with two ten-second
+delays kept measurements and Web running. The owner verified readings and swipes.
+
 The [station watchdog](docs/WORK_HISTORY.md#station-watchdog-recovery) detected
 a stalled main task after 4.9 s and restarted the station. In a separate
 [I2C timeout trial](docs/WORK_HISTORY.md#adapter-blocking-trial), the longest
@@ -31,10 +34,9 @@ The [night check](docs/WORK_HISTORY.md#night-panel-readability) passed at 50 cm.
 At 1.5 m the owner found the assessment acceptable with some effort.
 The station is back at Fixed High.
 
-The owner completed the [panel fault and recovery trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial).
-The panel distinguished a room condition from simultaneous network and device warnings.
-The display returned to live readings and cleared the warnings after the simulated faults.
-The ordinary application is back on the station with the owner's settings intact.
+The [panel fault and recovery trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
+distinguished room conditions from simultaneous network and device warnings.
+Live readings resumed and the warnings cleared.
 
 The owner also confirmed [Status readability and Devices navigation](docs/WORK_HISTORY.md#panel-carousel-and-reading-age).
 The [brightness schedule and light recovery trial](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)

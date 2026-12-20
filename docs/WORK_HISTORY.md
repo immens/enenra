@@ -4,6 +4,49 @@
 
 ## 2026-12-20
 
+### Isolated panel startup
+
+LCD-STARTUP. On the six-sensor station, temporary ELF
+`a75a8b15fd93` delayed the startup task twice for ten seconds. Repeat with
+`vTaskDelay` under the LVGL lock just before `lvgl_port_add_disp` and once on
+entry to the first `wait_for_pixels` call. Track USB timing and poll Station
+and Platform. The trial used an 800 ms station wait. HTTP returned generation
+339 at 5.555 s, 631 at 9.458 s, 764 at 12.202 s and 1166 at 20.191 s. The
+panel task finished at tick 2102 (100 Hz) with 1,596 of 6,144 stack bytes
+remaining. The GUI task appeared in the first completed diagnostics window.
+No reset occurred. The delays model blocked waits. They do not prove survival
+of a wedged MCU SPI peripheral. ESP-IDF polling commands can still starve an
+idle task if the controller never finishes.
+
+The ordinary build allows 1,200 ms for the usual startup path, including
+the first render. This avoids flagging the roughly one second observed with
+injected sleeps subtracted. The UI-018 deadline remains five seconds. The
+owner confirmed live readings and swipes between Status and Devices on
+`238aa587fd1b` before the timeout lifetime fix. Card-present startup remains
+SD-STARTUP-01.
+
+Temporary ELF `c3d63290c0d1` used the final wait and wrapped `lv_init` at link
+time to delay the real call by 7.5 s. The port timed out after five seconds.
+At 12 s the test found `lcd_start` suspended with its notification pending.
+Station advanced from generation 417 at 6.559 s to 1186 at 21.300 s without
+the panel. No second registration, task deletion or MCU restart was needed.
+
+Compared with `d49fd07331eb`, ordinary ELF `efdae26ab145` adds 592 image
+bytes (1,881,888 B, 2,312,416 B remaining per slot) and 6,272 linked internal
+RAM bytes. The fixed startup stack accounts for 6,144 B of that increase.
+At 133 s all six sensors were operational with zero acquisition errors,
+17 readings were fresh, MQTT was connected and weather ready. Settings
+and accepted inventory matched the baseline.
+
+An initial six-connection trial lost a socket while a separate startup
+monitor also polled the station. With that monitor stopped, all 72 reads
+in 12 rounds of the [six-connection workload](#six-web-connections) used
+the same sockets at 139–156 s. Responses took 47–479 ms. Minimum sampled
+internal free heap was 100,203 B and the largest free block stayed at least
+31,744 B. The SDK low since boot was 42,624 B. Stack minima in bytes were
+4,764 station, 2,564 GUI, 2,020 Web, 2,036 weather and 3,852 MQTT. This
+short check did not establish peak overlap with TLS or sustained reserve.
+
 ### Adapter blocking trial
 
 For [DEC-249](DECISIONS.md#adapter-blocking-limits-dec-249), temporary ELF

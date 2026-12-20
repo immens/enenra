@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-18
+Last updated: 2026-12-20
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -425,7 +425,10 @@ measured decision, hash/license review, and the full repository gate.
   hardware profiles, wiring, and evidence. The current render path uses a CPU1/priority-4 GUI task with a
   7,680-byte internal stack, two 320x20 RGB565 draw buffers in PSRAM (25,600 bytes total), and LVGL's fixed
   65,536-byte pool in external BSS. Budget for [internal SPI staging](ARCHITECTURE.md#primary-display-runtime)
-  during connected load tests.
+  during connected load tests. The one-shot LCD startup task on CPU1 at priority 4
+  reserves a 6,144-byte internal stack for the lifetime of the boot. It exits after
+  successful setup. [Startup timing and memory](WORK_HISTORY.md#isolated-panel-startup)
+  cover the delay trial and ordinary build.
 - Product current-state output adapters are `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall

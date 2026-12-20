@@ -47,6 +47,8 @@ constexpr std::uint16_t kDrawBufferRows = 20;
 constexpr int kLcdSpiMode = 3;
 constexpr std::uint32_t kPixelClockHz = 40'000'000;
 constexpr std::uint32_t kGuiTaskStackBytes = 7'680;
+constexpr std::uint32_t kStartupStackBytes = 6'144;
+constexpr TickType_t kStartupWaitTicks = pdMS_TO_TICKS(1'200);
 constexpr std::int8_t kGuiTaskCore = 1;
 constexpr std::uint32_t kGuiTickMs = 5U;
 constexpr std::uint32_t kViewPollMs = 100;
@@ -104,6 +106,17 @@ struct DisplayDiagnosticsStorage {
 EXT_RAM_BSS_ATTR DisplayDiagnosticsStorage g_display_diagnostics_storage;
 static_assert(sizeof(presentation::DisplayMainView) <= 2'048U,
               "Primary display view unexpectedly exceeded its bounded copy budget");
+
+// LVGL otherwise spins on a missing DMA completion and starves the watched idle task.
+// An empty ESP-LCD command drains queued color transfers without sending any bytes.
+void wait_for_pixels(lv_display_t* display) noexcept {
+  auto* const io = static_cast<esp_lcd_panel_io_handle_t>(lv_display_get_user_data(display));
+  if (esp_lcd_panel_io_tx_param(io, -1, nullptr, 0) != ESP_OK) {
+    ESP_LOGE(kLogTag, "event=display.drain_failed");
+    // Never return a possibly DMA-owned buffer to LVGL.
+    vTaskSuspend(nullptr);
+  }
+}
 
 [[nodiscard]] bool configure_safe_pins() noexcept {
   static_cast<void>(gpio_set_level(kLcdCs, 1));
@@ -171,6 +184,44 @@ esp_err_t prepare_card_for_shared_spi() noexcept {
 
 }  // namespace
 
+// ESP-IDF logging macros expand into nested control flow.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void Waveshare29318Display::start(const i2c_master_bus_handle_t system_i2c_bus,
+                                  const int touch_timeout_ms) noexcept {
+  // The panel may be blocked inside the SDK when the station continues. Never
+  // cancel it or reuse the stack, SPI handles or buffers underneath it.
+  static StaticTask_t task{};
+  static std::array<StackType_t, kStartupStackBytes> stack{};
+  struct Arguments {
+    Waveshare29318Display* display;
+    i2c_master_bus_handle_t bus;
+    int timeout_ms;
+  };
+  static Arguments args{};
+  args = {this, system_i2c_bus, touch_timeout_ms};
+  const auto run = [](void* context) {
+    const auto& boot = *static_cast<Arguments*>(context);
+    const bool ready = boot.display->initialize(boot.bus, boot.timeout_ms);
+    boot.display->startup_.store(ready ? Startup::ready : Startup::failed,
+                                 std::memory_order_release);
+    vTaskDelete(nullptr);
+  };
+  if (xTaskCreateStaticPinnedToCore(run, "lcd_start", kStartupStackBytes, &args, 4, stack.data(),
+                                    &task, kGuiTaskCore) == nullptr) {
+    startup_.store(Startup::failed, std::memory_order_release);
+    ESP_LOGE(kLogTag, "event=display.start_task_failed");
+    return;
+  }
+  const auto started = xTaskGetTickCount();
+  while (startup_.load(std::memory_order_acquire) == Startup::pending) {
+    if (xTaskGetTickCount() - started >= kStartupWaitTicks) {
+      ESP_LOGW(kLogTag, "event=display.start_deferred");
+      return;
+    }
+    vTaskDelay(1);
+  }
+}
+
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_bus,
@@ -203,9 +254,6 @@ bool Waveshare29318Display::initialize(const i2c_master_bus_handle_t system_i2c_
   const bool lcd_ready = initialize_lcd();
   const bool touch_ready = lcd_ready && initialize_touch(system_i2c_bus, touch_timeout_ms);
   const bool lvgl_ready = lcd_ready && initialize_lvgl(touch_ready);
-  if (!lvgl_ready) {
-    bootstrap_queue_ = nullptr;
-  }
   const std::size_t internal_after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const std::size_t psram_after = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   ESP_LOGI(kLogTag,
@@ -224,7 +272,7 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
                                     const core::MonotonicTimeMs now_ms,
                                     const history::TrendHistoryService* const history,
                                     const presentation::DisplayStatusBar& bar) noexcept {
-  if (update_queue_ == nullptr) {
+  if (startup_.load(std::memory_order_acquire) != Startup::ready) {
     return;
   }
   if (snapshot != nullptr && projection_scheduled_ && now_ms < next_projection_ms_) {
@@ -252,8 +300,8 @@ void Waveshare29318Display::publish(const core::StationSnapshot* const snapshot,
 }
 
 bool Waveshare29318Display::diagnostics_due(const core::MonotonicTimeMs now_ms) const noexcept {
-  return diagnostics_queue_ != nullptr && diagnostics_requested_.load(std::memory_order_relaxed) &&
-         now_ms >= next_diagnostics_ms_;
+  return startup_.load(std::memory_order_acquire) == Startup::ready &&
+         diagnostics_requested_.load(std::memory_order_relaxed) && now_ms >= next_diagnostics_ms_;
 }
 
 core::RecurringTaskDiagnosticsSnapshot Waveshare29318Display::task_diagnostics() const noexcept {
@@ -302,7 +350,7 @@ void Waveshare29318Display::publish_diagnostics(
 void Waveshare29318Display::publish_bootstrap(
     const network::NetworkBootstrapPresentationSnapshot& source,
     const network::OptionalIpv4Address& address) noexcept {
-  if (bootstrap_queue_ == nullptr) {
+  if (startup_.load(std::memory_order_acquire) != Startup::ready) {
     return;
   }
   if (!source.applicable()) {
@@ -458,6 +506,12 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   if (port_status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=display.lvgl_port_initialization_failed status=%s",
              esp_err_to_name(port_status));
+    if (port_status == ESP_ERR_TIMEOUT) {
+      // The port can still notify its caller after a late lv_init(). Keep that
+      // task handle valid. Its stack and control block are already static.
+      startup_.store(Startup::failed, std::memory_order_release);
+      vTaskSuspend(nullptr);
+    }
     return false;
   }
 
@@ -476,16 +530,20 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
   display_config.flags.buff_dma = 1;
   display_config.flags.buff_spiram = 1;
   display_config.flags.swap_bytes = 0;
-  display_ = lvgl_port_add_disp(&display_config);
-  if (display_ == nullptr) {
-    ESP_LOGE(kLogTag, "event=display.lvgl_display_registration_failed");
-    return false;
-  }
-
-  if (!lvgl_port_lock(0)) {
+  // The port's mutex is recursive. Install the wait callback before the GUI
+  // can refresh the newly registered display.
+  if (!lvgl_port_lock(200)) {
     ESP_LOGE(kLogTag, "event=display.lvgl_lock_failed");
     return false;
   }
+  display_ = lvgl_port_add_disp(&display_config);
+  if (display_ == nullptr) {
+    lvgl_port_unlock();
+    ESP_LOGE(kLogTag, "event=display.lvgl_display_registration_failed");
+    return false;
+  }
+  lv_display_set_user_data(display_, lcd_io_);
+  lv_display_set_flush_wait_cb(display_, wait_for_pixels);
   touch_input_ = touch_ready ? lv_indev_create() : nullptr;
   if (touch_input_ != nullptr) {
     lv_indev_set_type(touch_input_, LV_INDEV_TYPE_POINTER);
@@ -501,6 +559,7 @@ bool Waveshare29318Display::initialize_lvgl(const bool touch_ready) noexcept {
       ui_ready ? lv_timer_create(apply_pending_view, kViewPollMs, this) : nullptr;
   if (ui_ready && view_timer != nullptr) {
     lv_refr_now(display_);
+    wait_for_pixels(display_);
     backlight_.first_frame_ready();
   }
   lvgl_port_unlock();
@@ -555,7 +614,8 @@ Waveshare29318Display::handle_touch_interrupt(const esp_lcd_touch_handle_t touch
     return;
   }
   auto* const self = static_cast<Waveshare29318Display*>(touch->config.user_data);
-  if (self == nullptr || self->touch_input_ == nullptr) {
+  if (self == nullptr || self->startup_.load(std::memory_order_acquire) != Startup::ready ||
+      self->touch_input_ == nullptr) {
     return;
   }
   static_cast<void>(lvgl_port_task_wake(LVGL_PORT_EVENT_TOUCH, self->touch_input_));
