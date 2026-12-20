@@ -4,6 +4,9 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+The [LAN settings check](docs/WORK_HISTORY.md#settings-registry-and-expert-drafts) confirmed
+that **IP and time** appears only in Expert.
+
 The [panel memory check](docs/WORK_HISTORY.md#panel-memory-and-spi-staging) confirmed
 internal SPI staging. The station is back on the ordinary build. Peak connected
 load remains open under Q-HW-002.

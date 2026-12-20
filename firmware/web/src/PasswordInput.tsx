@@ -2,10 +2,12 @@ import { byteLength } from './settingsValidation';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { SystemHealthResponse } from './types';
 
-// A local recovery may withdraw the prompt while a draft is still open.
-export function useDevicePassword(authority?: SystemHealthResponse['subsystems']['authentication']['authority']) {
+// A confirmation belongs to the current authority and visible set of fields.
+export function useDevicePassword(
+  authority?: SystemHealthResponse['subsystems']['authentication']['authority'], expert?: boolean,
+) {
   const [password, setPassword] = useState('');
-  useLayoutEffect(() => setPassword(''), [authority]);
+  useLayoutEffect(() => setPassword(''), [authority, expert]);
   return [authority === 'configured' ? password : '', setPassword] as const;
 }
 

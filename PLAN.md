@@ -49,8 +49,6 @@ Close when all PROD-012 journeys pass.
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
-| Q-CFG-002 | Compare the [settings registry](docs/SRS.md#91-configuration) with shipped defaults, limits, visibility and application rules. Flag [product choices](docs/OPEN_QUESTIONS.md#p1--конфигурация-и-хранение). |
-| INVENTORY-UI | Agree [panel or Web ownership](docs/OPEN_QUESTIONS.md#p1--локальный-ui) before changing rescan controls. |
 | Q-MAINT-001 | Settle [SPS30 FAN recovery and further commands](docs/OPEN_QUESTIONS.md#p1--maintenance-and-local-recovery-controls). |
 | Q-HW-002 | [Panel placement verified](docs/WORK_HISTORY.md#panel-memory-and-spi-staging). During CONNECTED, exercise page changes at peak load and verify that the internal heap can still supply a contiguous 12,800-byte DMA payload plus allocator overhead. Check GUI stack and LVGL pool headroom across pages. |
 | Q-NFR-006 | Test a stalled station task with HTTP responding. Set blocking and watchdog limits using [touch recovery evidence](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up). |

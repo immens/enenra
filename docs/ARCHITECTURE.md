@@ -342,10 +342,11 @@ compensation evidence. `AttentionEvaluator` consumes that independent canonical 
 30-minute/30-bucket window and emits `formaldehyde_condition`; it does not route HCHO through the VOC domain.
 
 The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
-presentation-independent command state for the exceptional local system/diagnostics workflow. It owns one
+presentation-independent command state for inventory changes. It owns one
 RAM-only complete rescan proposal and its reconciliation result; it does not own drivers, I2C, NVS, UI, or
-restart policy. A local adapter may request an operation, but only the serialized station task performs
-sensor shutdown, discovery, persistence, and restart. Web Diagnostics submits through one bounded
+restart policy. Only the serialized station task performs sensor shutdown, discovery,
+persistence and restart. Only Web Diagnostics offers inventory commands and proposal review.
+It submits through one bounded
 mailbox and reads secret-free operation and inventory snapshots. The product excludes periodic
 hot-plug scanning and automatic adoption relative to an existing inventory.
 
@@ -354,7 +355,7 @@ compiled providers, positively discovers the complete bounded set, atomically st
 first accepted inventory, and may continue with it without a confirmation step. A present corrupt,
 incompatible, or unreadable record is not absence and instead enters a visible recovery/setup state.
 With a valid record, normal startup exposes only provider families required by its expected identities.
-A local system/diagnostics rescan quiesces affected acquisition, temporarily exposes the full compiled
+A Web Diagnostics rescan quiesces affected acquisition, temporarily exposes the full compiled
 provider set, and presents the diff. New or replacement identities remain diagnostic-only until the
 complete proposed record is accepted atomically; rejection retains the previous topology and record.
 
@@ -1707,9 +1708,7 @@ accepted inventory registers only inventory-relevant compiled provider families.
 
 The following accepted or deferred paths remain outside the currently implemented flow:
 
-- the local display/input adapter that renders the control snapshot and submits rescan, accept, reject,
-  while explaining the separate physical boot-time factory-reset procedure;
-- the remaining setting families and restart-required generations;
+- restart-required generations if an enabled setting requires one;
 - the final common populated-bus discovery/recovery service;
 - full physical-panel acceptance of the implemented local user journeys;
 - deferred Home Assistant, network OTA, whole-station backup power, cloud relay, and long-term/persistent

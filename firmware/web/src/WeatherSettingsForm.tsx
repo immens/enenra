@@ -37,8 +37,8 @@ export function WeatherSettingsForm({
 
   const active = useMemo(() => ({
     enabled: scalar(weatherEnabled?.active) === true,
-    refresh: String(scalar(weatherRefresh?.active) ?? '1_hour'),
-    provider: String(scalar(weatherProvider?.active) ?? 'open_meteo'),
+    refresh: String(scalar(weatherRefresh?.active) ?? ''),
+    provider: String(scalar(weatherProvider?.active) ?? ''),
   }), [configuration.revision]);
 
   const [enabled, setEnabled] = useState(active.enabled);
@@ -46,7 +46,7 @@ export function WeatherSettingsForm({
   const [provider, setProvider] = useState(active.provider);
   const [apiKey, setApiKey] = useState('');
   const [clearApiKey, setClearApiKey] = useState(false);
-  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority, expert);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -63,10 +63,11 @@ export function WeatherSettingsForm({
   const selected = providers?.find((candidate) => candidate.id === provider);
   const fixedRefreshMs = selected?.fixed_refresh_ms ?? null;
   const credential = selected?.credential_key;
-  const keyConfigured = credential != null && setting(configuration, credential)?.configured === true;
+  const keySetting = credential ? setting(configuration, credential) : undefined;
+  const keyConfigured = keySetting?.configured === true;
   const keyValid = /^[ -~]*$/.test(apiKey);
   if (enabled !== active.enabled) updates['weather.enabled'] = enabled;
-  if (fixedRefreshMs === null && refresh !== active.refresh) updates['weather.refresh_interval'] = refresh;
+  if (expert && fixedRefreshMs === null && refresh !== active.refresh) updates['weather.refresh_interval'] = refresh;
   if (provider !== active.provider) updates['weather.provider'] = provider;
   if (credential && (apiKey || clearApiKey)) updates[credential] = clearApiKey ? '' : apiKey;
   const dirty = Object.keys(updates).length !== 0;
@@ -128,7 +129,7 @@ export function WeatherSettingsForm({
           <PasswordInput key={credential} value={apiKey} onValue={(value) => {
             setApiKey(value);
             clearResult();
-          }} maxLength={256} autoComplete="new-password" disabled={disabled || clearApiKey} />
+          }} maxLength={keySetting?.maximum_size} autoComplete="new-password" disabled={disabled || clearApiKey} />
         </label>
         {keyConfigured && <p class="text-sm text-base-content/70">An API key is saved for this provider.</p>}
         {keyConfigured && !enabled && <label class="flex cursor-pointer items-center gap-3">

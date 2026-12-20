@@ -66,14 +66,9 @@ const savePendingOperationReceipt = (receipt?: RetainedReceipt<NetworkChange>) =
 const setting = (configuration: ConfigurationResponse, key: string): ConfigurationSetting | undefined =>
   configuration.settings.find((candidate) => candidate.key === key);
 
-const profile = (configuration: ConfigurationResponse): NetworkIpTimeProfile => {
+const profile = (configuration: ConfigurationResponse): NetworkIpTimeProfile | undefined => {
   const value = setting(configuration, 'network.station.ip_time_profile')?.active;
-  if (typeof value === 'object' && value !== null && 'assignment' in value) return value;
-  return {
-    assignment: 'dhcp',
-    static_ipv4: { address: '0.0.0.0', prefix_length: 0, gateway: null, dns: [] },
-    sntp_servers: [],
-  };
+  return typeof value === 'object' && value !== null && 'assignment' in value ? value : undefined;
 };
 
 const endpointList = (value: string) => value
@@ -143,7 +138,7 @@ export function NetworkSettingsForm({
   const [dnsServers, setDnsServers] = useState('');
   const [sntpServers, setSntpServers] = useState('');
   const [credentialsOwnerPassword, setCredentialsOwnerPassword] = useDevicePassword(authority);
-  const [profileOwnerPassword, setProfileOwnerPassword] = useDevicePassword(authority);
+  const [profileOwnerPassword, setProfileOwnerPassword] = useDevicePassword(authority, expert);
   const [operation, setOperation] = useState<NetworkConfigurationOperationResponse>();
   const [message, setMessage] = useState<string>();
   const [failure, setFailure] = useState<string>();
@@ -214,15 +209,15 @@ export function NetworkSettingsForm({
   const activeProfile = profile(configuration);
   const activeSsid = setting(configuration, 'network.station.ssid')?.active;
   const activeHidden = setting(configuration, 'network.station.hidden')?.active;
-  const activeDnsServers = activeProfile.static_ipv4.dns.join('\n');
-  const activeSntpServers = activeProfile.sntp_servers.join('\n');
+  const activeDnsServers = activeProfile?.static_ipv4.dns.join('\n') ?? '';
+  const activeSntpServers = activeProfile?.sntp_servers.join('\n') ?? '';
   useLayoutEffect(() => setSsid(typeof activeSsid === 'string' ? activeSsid : ''), [activeSsid]);
   useLayoutEffect(() => setHidden(activeHidden === true), [activeHidden]);
-  useLayoutEffect(() => setAssignment(activeProfile.assignment), [activeProfile.assignment]);
-  useLayoutEffect(() => setAddress(activeProfile.static_ipv4.address), [activeProfile.static_ipv4.address]);
-  useLayoutEffect(() => setPrefixLength(activeProfile.static_ipv4.prefix_length || 24),
-    [activeProfile.static_ipv4.prefix_length]);
-  useLayoutEffect(() => setGateway(activeProfile.static_ipv4.gateway ?? ''), [activeProfile.static_ipv4.gateway]);
+  useLayoutEffect(() => setAssignment(activeProfile?.assignment ?? 'dhcp'), [activeProfile?.assignment]);
+  useLayoutEffect(() => setAddress(activeProfile?.static_ipv4.address ?? ''), [activeProfile?.static_ipv4.address]);
+  useLayoutEffect(() => setPrefixLength(activeProfile?.static_ipv4.prefix_length || 24),
+    [activeProfile?.static_ipv4.prefix_length]);
+  useLayoutEffect(() => setGateway(activeProfile?.static_ipv4.gateway ?? ''), [activeProfile?.static_ipv4.gateway]);
   useLayoutEffect(() => setDnsServers(activeDnsServers), [activeDnsServers]);
   useLayoutEffect(() => setSntpServers(activeSntpServers), [activeSntpServers]);
   useLayoutEffect(() => {
@@ -269,7 +264,7 @@ export function NetworkSettingsForm({
 
   const submitProfile = async (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (changesDisabled) return;
+    if (changesDisabled || !expert || !activeProfile) return;
     const dns = endpointList(dnsServers);
     const sntp = endpointList(sntpServers);
     if (assignment === 'static') {
@@ -313,8 +308,7 @@ export function NetworkSettingsForm({
 
   const busy = pending.busy;
   const changesDisabled = busy || (authority !== 'configured' && authority !== 'open');
-  const savedSsid = setting(configuration, 'network.station.ssid')?.active;
-  const hasSavedNetwork = typeof savedSsid === 'string' && savedSsid.length > 0;
+  const hasSavedNetwork = typeof activeSsid === 'string' && activeSsid.length > 0;
   const succeeded = operation?.state === 'succeeded';
   const stationIpv4 = succeeded && usableIpv4(operation.station_ipv4) ? operation.station_ipv4 : undefined;
   const mdnsName = succeeded && (stationIpv4 || hasSavedNetwork || activeChange === 'credentials') &&
@@ -385,7 +379,7 @@ export function NetworkSettingsForm({
       {result('credentials')}
     </section>
 
-    <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-profile-title">
+    {expert && activeProfile && <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-profile-title">
       <div>
         <h3 id="network-profile-title">IP and time</h3>
         <p>This change reuses the saved Wi-Fi credentials inside the device. The Wi-Fi passphrase is neither requested nor transmitted.</p>
@@ -431,15 +425,15 @@ export function NetworkSettingsForm({
           </div>
         </fieldset>}
 
-        {expert && <fieldset class="d-fieldset d-fieldset-border gap-3 p-4">
-          <legend class="d-fieldset-legend">Expert time source</legend>
+        <fieldset class="d-fieldset d-fieldset-border gap-3 p-4">
+          <legend class="d-fieldset-legend">Time source</legend>
           <label class="grid gap-1.5 text-sm text-base-content/80">SNTP servers (up to three; empty uses pool.ntp.org)
             <textarea class="d-textarea w-full" value={sntpServers} onInput={(event) => {
               beginDraftEdit();
               setSntpServers(event.currentTarget.value);
             }} rows={3} placeholder="pool.ntp.org" disabled={busy} />
           </label>
-        </fieldset>}
+        </fieldset>
 
         {authority === 'configured' && <label class="grid gap-1.5 text-sm text-base-content/80">Device password confirmation
           <PasswordInput value={profileOwnerPassword} onEdit={beginDraftEdit}
@@ -457,7 +451,7 @@ export function NetworkSettingsForm({
               : 'Test and save IP & time'}
         </button>
       </form>
-      {result('profile')}
-    </section>
+    </section>}
+    {result('profile')}
   </div>;
 }

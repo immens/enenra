@@ -85,7 +85,7 @@ export function DevicePreferencesForm({
   useLayoutEffect(() => () => searchRequest.current?.abort(), []);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState<string>();
-  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority, expert);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -105,7 +105,7 @@ export function DevicePreferencesForm({
   useLayoutEffect(() => setLongitude(String(activeLocation.longitude ?? '')), [activeLocation.longitude]);
   useLayoutEffect(() => setSuggestedTimeZone(undefined),
     [activeLocation.latitude, activeLocation.longitude]);
-  useLayoutEffect(() => setOwnerPassword(''), [configuration.revision, expert]);
+  useLayoutEffect(() => setOwnerPassword(''), [configuration.revision]);
 
   const numericLatitude = latitude.trim() ? Number(latitude) : NaN;
   const numericLongitude = longitude.trim() ? Number(longitude) : NaN;

@@ -4,6 +4,37 @@
 
 ## 2026-12-20
 
+### Settings registry and Expert drafts
+
+Q-CFG-002. Compared the seven component registrations, the Web editors and
+the public descriptors on ordinary build `17f96cc2f481`. All 25 settings
+were live. Four were write-only with null active and default values. Four
+were expert settings (evaluator profile, IP/time profile, weather refresh
+and MQTT publication intervals). All 15 factory evaluator fields matched
+the API example. The comparison required no default, range or storage changes.
+The Web form exposed part of the expert network profile. Hidden drafts could
+still change both intervals and the SNTP list.
+
+Browser regression for WEB-007 and [DEC-245](DECISIONS.md#expert-network-profile-dec-245).
+Use a ready configuration fixture with password confirmation and configured
+coordinates. Intercept writes locally. Return HTTP 400 for settings patches
+to keep the same revision and observe rejected edits.
+
+1. Open Wi-Fi settings from the first-run prompt. Check that credentials
+   are visible and IP and time is absent. Enable Expert, edit both intervals,
+   static IP and SNTP, enter confirmations and turn Expert off.
+2. Both service Apply buttons must be disabled until an ordinary edit.
+   Change just the broker host and weather enable flag. Each patch must contain
+   only its visible edit. Reopen Expert. Check drafts and blank confirmations.
+   Submit again and check both intervals. Yandex must omit the interval.
+3. Accept the IP/time request in the fixture, hide Expert during the trial
+   and publish matching success. Check that the handover link remains visible.
+
+The original forms reproduced the hidden submissions. The updated production
+bundle passed at 390 and 1,200 px in Chromium. The LAN check on `5feb52741def`
+confirmed ordinary → Expert → ordinary visibility without submitting changes.
+The physical captive handover remains in WEB-CAPTIVE-SCOPE.
+
 ### Panel memory and SPI staging
 
 Q-HW-002, ESP32-S3 at 160 MHz, octal PSRAM at 80 MHz, LCD SPI at 40 MHz,

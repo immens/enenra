@@ -1261,6 +1261,22 @@ Keep the full queue and update only changed records (`DEC-132`, `DEC-221`, `DEC-
 Scale component research (`DEC-124`) and resource estimates (`ARCH-017`) to the risk.
 Keep scheduled reviews (`DEC-180`) independent of unrelated work and preserve release checks.
 
+### Expert network profile (`DEC-245`)
+
+Keep Wi-Fi credentials available in ordinary Settings. The complete IP and time profile
+uses the registry's expert disclosure on both LAN and captive access. Addressing, DNS and
+SNTP form one transaction. Hiding the entire editor avoids submitting hidden changes
+or maintaining a second policy for individual fields. This does not change authority.
+
+### Inventory control in Web Diagnostics (`DEC-246`)
+
+Keep rescan, review of the complete proposal, acceptance and rejection in Web
+Diagnostics on LAN and captive access. This gives the owner room to compare
+identities and avoids a second confirmation flow on the small panel.
+Devices remains read-only. This resolves INVENTORY-UI and supersedes the
+panel control wording in `DEC-093`. Initial enrollment and the five-minute
+proposal lifetime in `DEC-242` are unchanged.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

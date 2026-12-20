@@ -38,9 +38,9 @@ export function MqttSettingsForm({
   const active = useMemo(() => ({
     enabled: scalar(enabledSetting?.active) === true,
     host: String(scalar(hostSetting?.active) ?? ''),
-    port: String(scalar(portSetting?.active) ?? '1883'),
+    port: String(scalar(portSetting?.active) ?? ''),
     username: String(scalar(usernameSetting?.active) ?? ''),
-    interval: String(scalar(intervalSetting?.active) ?? '60_seconds'),
+    interval: String(scalar(intervalSetting?.active) ?? ''),
     passwordConfigured: passwordSetting?.configured === true,
   }), [configuration.revision]);
 
@@ -51,7 +51,7 @@ export function MqttSettingsForm({
   const [interval, setInterval] = useState(active.interval);
   const [newPassword, setNewPassword] = useState('');
   const [clearPassword, setClearPassword] = useState(false);
-  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority);
+  const [ownerPassword, setOwnerPassword] = useDevicePassword(authority, expert);
   const { busy, submit: submitConfiguration, message, failure, clearResult } =
     useConfigurationTransaction(configuration.revision, onConfigurationChanged);
 
@@ -71,7 +71,7 @@ export function MqttSettingsForm({
   if (host !== active.host) updates['mqtt.broker_host'] = host;
   if (port !== active.port) updates['mqtt.broker_port'] = port;
   if (username !== active.username) updates['mqtt.username'] = username;
-  if (interval !== active.interval) updates['mqtt.publish_interval'] = interval;
+  if (expert && interval !== active.interval) updates['mqtt.publish_interval'] = interval;
   if (newPassword.length !== 0) updates['mqtt.password'] = newPassword;
   else if (clearPassword) updates['mqtt.password'] = '';
   const dirty = Object.keys(updates).length !== 0;

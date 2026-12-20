@@ -360,9 +360,10 @@ compatible factory action to enable both. It is not a recommendation-only mute. 
 once and validates the complete object under `AQI-019`; persisted codec bytes are not a Web contract.
 
 The Settings page displays ordinary descriptors by default and reveals expert descriptors only through
-an explicit local disclosure toggle. Within one revision, toggling Expert preserves unsaved preference
-values, including coordinates, and clears the password confirmation. Hidden preference fields stay
-out of the submission. A new revision refreshes fields whose accepted values changed and preserves
+an explicit local disclosure toggle. Within one revision, toggling Expert preserves preference
+drafts, coordinates, MQTT and weather intervals and the IP/time draft. It clears the device
+password confirmation in these forms. Hidden edits stay out of the submission.
+A new revision refreshes fields whose accepted values changed and preserves
 edits to other non-secret fields. Passwords and write-only key drafts are cleared. Network and MQTT use separate forms over the same active
 revision and do not turn the generic descriptor list into a second settings owner. MQTT settings are one
 atomic draft for enabled, broker host/port, optional username, write-only password, and expert cadence.
@@ -800,8 +801,10 @@ After success the client immediately refreshes the secret-free system-health aut
 ## Implemented station-network transactions
 
 The Settings page exposes two separate operations through both captive and LAN access. The Wi-Fi
-credential operation replaces the complete SSID/passphrase/hidden tuple. The IP/time operation changes
-DHCP/static addressing, optional gateway, up to two DNS servers, and up to three expert SNTP server names.
+credential operation replaces the complete SSID/passphrase/hidden tuple in either mode.
+Only Expert shows the IP and time form, covering DHCP/static addressing, optional gateway,
+up to two DNS servers and up to three SNTP server names. Hiding the form during a trial
+keeps its progress, outcome and handover links visible.
 It neither requests nor accepts a Wi-Fi passphrase. The device combines the submitted half with the
 authoritative other half internally, so a write-only stored secret never has to be reconstructed by the
 browser. An empty explicit SNTP list selects the firmware default. Each form carries an owner-password
