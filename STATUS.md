@@ -4,9 +4,10 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
-An [injected station pause](docs/WORK_HISTORY.md#station-progress-while-http-responds)
-left Web reachable with the last published assessment. Progress resumed after
-the eight-second delay. Q-NFR-006 covers the missing freshness indication.
+The [station watchdog](docs/WORK_HISTORY.md#station-watchdog-recovery) detected
+a stalled main task after 4.9 s and restarted the station. In a separate
+[I2C timeout trial](docs/WORK_HISTORY.md#adapter-blocking-trial), the longest
+observed publication gap was 1.72 s and the station kept running.
 
 The [SPS30 warm-up check](docs/WORK_HISTORY.md#sps30-warm-up-status) preceded
 the first usable particulate frame on the bench. Fault recovery passed in simulation.

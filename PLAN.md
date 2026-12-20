@@ -43,13 +43,13 @@ Close when all PROD-012 journeys pass.
 |---|---|
 | DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
 | WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
-| INVENTORY-TARGET | When ready, test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Include interrupted storage in TEST-022. |
+| INVENTORY-TARGET | Test a physical change, acceptance and restart under [DISC-019](docs/ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). Time the [full inventory transaction](docs/DECISIONS.md#adapter-blocking-limits-dec-249) and the last checkpoint to planned restart (NFR-005). Include interrupted storage in TEST-022. |
 | LOCAL-RECOVERY | [Hold and cancellation](docs/WORK_HISTORY.md#device-password-cancellation) passed on the panel. With owner approval on a disposable profile, verify confirmed removal and the warning under load, then check settings and inventory after restart (SEC-009, TEST-006). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
 | WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
-| Q-NFR-006 | [HTTP remained available during an eight-second station pause](docs/WORK_HISTORY.md#station-progress-while-http-responds). Decide how to signal stale snapshots and set blocking and watchdog limits with the [touch recovery evidence](docs/WORK_HISTORY.md#touch-fault-and-connected-reserve-follow-up). |
+| LCD-STARTUP | Check [LVGL locks and the first SPI frame](docs/WORK_HISTORY.md#adapter-blocking-trial) before station watchdog subscription. Verify that delayed panel setup cannot stall sensor startup (REC-001, UI-018). |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
 | PCB | Identify who can make and assemble the board and which parts they can source. The [carrier design](docs/HARDWARE_POC.md#verified-carrier-constraints) depends on these choices and determines the enclosure layout. |
 | Q-HW-015 | Measure healthy peak and startup load. Select [default-off module protection](docs/OPEN_QUESTIONS.md#p1--аппаратные-параметры-реализации) and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |

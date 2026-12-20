@@ -4,6 +4,63 @@
 
 ## 2026-12-20
 
+### Adapter blocking trial
+
+For [DEC-249](DECISIONS.md#adapter-blocking-limits-dec-249), temporary ELF
+`a8cff0e78ddc` ran the ordinary scheduler and watchdog. From uptime 25 to
+37 s, substitute a FreeRTOS delay of twice the configured wait followed by
+`IoStatus::timeout` for each station I2C transfer (500 ms for SCD30, 200 ms
+otherwise). Leave touch and the physical buses alone. Count successful
+publications during the fault and measure their spacing from the preceding
+checkpoint through the first publication at or after 40 s.
+
+USB recorded 35 injected failures across six environmental sensors and VEML7700.
+The station published 41 generations during the fault. The maximum measured
+gap was 1,723,706 µs. No reset occurred. All six sensors reported three
+acquisition errors each and recovered without intervention. At 194 s all
+17 readings were fresh. This exercises cumulative waits and driver backoff.
+ESP-IDF 6.1.1 uses separate waits for bus ownership, commands
+and completion, so doubling the timeout is a test load, not a worst-case bound.
+Discovery checks in per completed endpoint. Sensor warm-up and recovery delays
+are scheduled across passes.
+
+Loading accepted inventory from NVS took 4,584 µs on this boot. No write or
+erase was requested. Measure commit latency separately on the planned inventory
+change. Runtime display updates overwrite one-slot queues. Prior trials covered
+a [paused consumer](#inventory-continuity-and-audit-bench-checks) and a
+[failed touch read](#touch-fault-and-connected-reserve-follow-up).
+During startup both `lvgl_port_add_disp` and the station's UI setup use
+`lvgl_port_lock(0)`, which waits indefinitely before station supervision
+begins. The first synchronous refresh (`lv_refr_now`) can also wait for
+SPI bus access or transfer completion without a timeout. These are source
+findings. The trial did not stall panel setup.
+
+After removal of the instrumentation, ordinary ELF `d49fd07331eb` ran with
+unchanged settings and accepted inventory. At 133 s all six sensors were
+operational with zero acquisition errors and all 17 readings were fresh.
+
+### Station watchdog recovery
+
+Repeated the [station pause](#station-progress-while-http-responds) with
+[DEC-248](DECISIONS.md#station-progress-watchdog-dec-248). In temporary ELF
+`7b39e690f232`, insert an eight-second FreeRTOS delay just after the main loop's
+`wait_until` at uptime ≥46 s. Set a retained RTC marker before yielding and
+skip the delay after a task watchdog reset to prevent a test loop. Observe
+USB logs and poll Station and Platform over LAN.
+
+The pause started at 46.032 s. HTTP kept returning generation 2372 through
+50.416 s, when its age reached 4,536 ms. After 4.9 s the watchdog named
+`main (CPU 1)` and restarted the MCU before the delay completed. At 6.237 s
+into the next boot, Platform reported `task_watchdog` (6) and Station was
+ready at generation 416. Publication continued past the injection point.
+
+Removed the injection and flashed ordinary ELF `b398f16ca79e` (1,881,296 B
+application image, up 1,536 B). Active settings and accepted inventory matched
+the baseline. At 134 s all six devices were operational with zero acquisition
+errors and all 17 readings were fresh. MQTT was connected, time valid and
+weather ready. This trial does not establish worst-case adapter blocking times
+or sustained reliability.
+
 ### SGP41 compensation with a valid backup
 
 A temporary host test used the code from the [station pause trial](#station-progress-while-http-responds)
@@ -23,8 +80,8 @@ and NOx indices remain [open for review](../PLAN.md#platform-reviews).
 
 Q-NFR-006. Temporary ELF `d5f6a5fcfbd1` yielded the station task once for
 eight seconds at uptime 46 s, before servicing the next cycle. No transaction
-or bus lock was held. The configured five-second task watchdog watches idle
-tasks. This trial let them run. It did not simulate CPU starvation or prove
+or bus lock was held. Before DEC-248 the five-second task watchdog watched only
+idle tasks. This trial let them run. It did not simulate CPU starvation or prove
 recovery from a deadlock.
 
 All 38 LAN sample rounds completed between 39.894 and 63.036 s. Thirteen

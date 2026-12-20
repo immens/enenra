@@ -1290,6 +1290,35 @@ is still fresh. Keep frames marked `warming_up` during initialization out of
 canonical selection even after a state change. Operational sources such as
 SCD41 may still report usable readings with that caveat.
 
+### Station progress watchdog (`DEC-248`)
+
+An [eight-second pause](WORK_HISTORY.md#station-progress-while-http-responds)
+left both idle tasks and HTTP responsive while the published data stopped
+advancing. Subscribe the existing main task to the shared five-second ESP-IDF
+task watchdog. Enable panic and restart for all subscribers, including both
+idle tasks. Keep the existing reset diagnostics and avoid periodic flash writes.
+Use publication as the normal checkpoint. One sensor may fail or warm up while
+the system continues publishing. Discovery and diagnostics-only recovery have
+their own progress points in REC-003. An unintended restart still fails NFR-011.
+
+### Adapter blocking limits (`DEC-249`)
+
+Close Q-NFR-006. Keep the last snapshot visible during a brief station stall
+without a separate pre-reset warning. Quality and freshness reflect the last
+published snapshot. HTTP 304 confirms connectivity only.
+
+Use the [shared watchdog](#station-progress-watchdog-dec-248) interval as a
+combined limit on station work. Separate allowances per adapter could add up
+to a reset. ESP-IDF can apply one I2C timeout to several waits. Verify elapsed
+time between checkpoints under load. The [bench trial](WORK_HISTORY.md#adapter-blocking-trial)
+covers delayed sensor failures on one assembly.
+
+NVS operations have no caller timeout. In ESP-IDF 6.1.1 `nvs_set_blob` writes
+the data and may reclaim a page. `nvs_commit` checks the handle. Measure the
+entire `InventoryRepository::commit`, including verification of both slots.
+Do not retry uncertain writes in a loop or acknowledge progress inside them.
+Successful acceptance ends in a planned restart before the next publication.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

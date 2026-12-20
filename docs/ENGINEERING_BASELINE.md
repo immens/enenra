@@ -24,7 +24,7 @@ current needs. See the SRS for this release and the roadmap for deferred feature
 
 The detailed and mechanically checked rules live in `CODING_STANDARD.md`. SRS `NFR-008` through
 `NFR-014` and `NFR-016` define resource acceptance. `MEAS-005` and `UI-018`/`UI-019` define publication
-and presentation timing. The [work queue](../PLAN.md#current-work-queue) tracks blocking and watchdog bounds (`Q-NFR-006`).
+and presentation timing. `NFR-005` and `REC-003` define [adapter and watchdog limits](DECISIONS.md#adapter-blocking-limits-dec-249).
 
 ## Engineering outcome priority
 
@@ -152,7 +152,7 @@ Platform diagnostics capture the calling task's observed core, effective priorit
 alongside request-time resource data; the station captures its own equivalent evidence only when a
 30-second window closes. No task enumeration, sampler, runtime tracing, or persistent evidence is added.
 Core/priority observations prove placement, not CPU utilization. Existing blocking work and shared
-hardware remain subject to their independent contracts and `Q-NFR-006`.
+hardware remain subject to their independent contracts and the combined `NFR-005` limit.
 
 ## Host-testable core
 

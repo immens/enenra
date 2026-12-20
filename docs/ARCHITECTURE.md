@@ -812,6 +812,17 @@ projected from complete `StationModel` generations; subsequent pages return comm
 never performing display I/O or rendering inside station publication.
 RGB, VEML7700, history, aggregation, and sensor service remain in the station task.
 
+After platform bring-up and before loading the accepted inventory, the station
+joins the [shared task watchdog](DECISIONS.md#station-progress-watchdog-dec-248).
+The five-second timer restarts once all subscribers have checked in. The age
+of the last snapshot at timeout can therefore vary.
+The main task acknowledges progress only after a completed endpoint probe,
+a complete diagnostics-only service pass or successful StationModel publication.
+Pending probes, idle waits, HTTP responses and failed model builds cannot
+acknowledge station progress. Even with no network or drivers due, the scheduler
+wakes for the next model refresh. A task timeout uses the ESP-IDF panic report
+and reboot path. Platform diagnostics expose the reset reason.
+
 Network policy and the Weather pacing/freshness/retry state machine remain station-owned. The Weather provider's
 DNS/socket/TLS/HTTP/parse path is one explicit exception: a static CPU0/priority-4 worker exclusively owns its
 ESP-TLS handle and incremental SDK HTTP parser, exchanging a generation-tagged request through a locked single slot and the result through a fixed queue.

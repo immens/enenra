@@ -96,6 +96,7 @@
 #include "esp_memory_utils.h"
 #include "esp_psram.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -121,6 +122,19 @@ constexpr core::MonotonicTimeMs kMaximumSchedulerSleepMs = 60'000;
 constexpr core::MonotonicTimeMs kSnapshotLogIntervalMs = 5'000;
 constexpr core::MonotonicTimeMs kNetworkServiceIntervalMs = 100;
 constexpr core::MonotonicTimeMs kIdleModelRefreshMs = 100;
+
+// ESP-IDF starts the shared watchdog before app_main. Keep both idle subscriptions.
+void watch_station_progress() noexcept {
+  static_assert(CONFIG_ESP_TASK_WDT_INIT && CONFIG_ESP_TASK_WDT_TIMEOUT_S == 5);
+  static_assert(CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT);
+  constexpr esp_task_wdt_config_t config{
+      .timeout_ms = CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1'000U,
+      .idle_core_mask = (1U << CONFIG_FREERTOS_NUMBER_OF_CORES) - 1U,
+      .trigger_panic = true,
+  };
+  ESP_ERROR_CHECK(esp_task_wdt_reconfigure(&config));
+  ESP_ERROR_CHECK(esp_task_wdt_add(nullptr));
+}
 
 #if !CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
 #error "The maintained target requires external BSS memory for bounded bulk volatile storage"
@@ -1572,6 +1586,8 @@ void wait_until_startup_deadline(StationRuntime& runtime,
     wait_until_startup_deadline(runtime, runtime.probe.probe.next_action_ms);
     runtime.probe = registry.step_probe(runtime.bus, monotonic_ms());
   }
+  // Discovery temporarily replaces publication. Count a completed endpoint, never a pending wait.
+  ESP_ERROR_CHECK(esp_task_wdt_reset());
   if (runtime.probe.probe.state != core::ProbeState::matched) {
     return nullptr;
   }
@@ -2897,6 +2913,7 @@ void run_sensor_station() noexcept {
 #ifdef ENENRA_DIAGNOSTIC_LOG_TAGS
   ESP_LOGI(kStationLogTag, "event=diagnostic.profile debug_tags=%s", ENENRA_DIAGNOSTIC_LOG_TAGS);
 #endif
+  watch_station_progress();
   const bool station_ready = application_storage_ready && initialize_station(runtime);
   finalize_system_health(runtime, station_ready);
   if (station_ready) {
@@ -2935,13 +2952,15 @@ void run_sensor_station() noexcept {
       service_ambient_light(runtime, service_ms);
       service_display_outputs(runtime, service_ms);
       runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
+      // The diagnostics-only loop intentionally publishes no StationModel.
+      ESP_ERROR_CHECK(esp_task_wdt_reset());
     }
     return;
   }
 
-  core::MonotonicTimeMs next_model_refresh_ms{};
+  core::MonotonicTimeMs next_model_refresh_ms = monotonic_ms();
   while (true) {
-    const core::MonotonicTimeMs scheduled_deadline_ms = next_deadline(runtime);
+    const auto scheduled_deadline_ms = std::min(next_deadline(runtime), next_model_refresh_ms);
     wait_until(scheduled_deadline_ms);
     const std::uint64_t cycle_started_us = monotonic_us();
     core::MonotonicTimeMs now_ms = cycle_started_us / 1'000U;
@@ -3005,6 +3024,8 @@ void run_sensor_station() noexcept {
     if (station_model_status == core::StationModelStatus::ok) {
       const core::StationSnapshot* const published_model = runtime.station_model.current();
       if (published_model != nullptr) {
+        // A complete generation is progress even when individual sensors are unavailable.
+        ESP_ERROR_CHECK(esp_task_wdt_reset());
         const history::TrendHistoryStatus history_status =
             web::ingest_status_history(runtime.trend_history_writer, *published_model);
         if (history_status == history::TrendHistoryStatus::restarted_after_time_discontinuity) {

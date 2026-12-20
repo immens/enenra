@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.184 |
+| Version | 0.186 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -760,7 +760,7 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 | UI-004 | Stale, degraded, invalid, unavailable, and sensor-error states shall be visually distinguishable from valid readings. |
 | UI-005 | UI formatting shall use the metric registry/presentation metadata and shall not apply independent measurement conversions or assessment rules. |
 | UI-006 | Touch actions that change configuration or start disruptive maintenance shall provide feedback and require confirmation where defined. |
-| UI-008 | Display rendering shall not block acquisition or watchdog servicing beyond the agreed limit. |
+| UI-008 | During acquisition, publishing to the display shall not wait for the renderer, touch input or completion of a panel transfer. Startup and rendering deadlines remain UI-018 and UI-019. |
 | UI-009 | Resolution-specific layout and exact artwork remain `Q-UI-001` and `Q-UI-003`. Screen groups, navigation, timeout, brightness, state behavior, physical readability, progressive disclosure, and cross-output semantic consistency are defined by `UI-021` through `UI-033`. Runtime localization is post-PoC. |
 | UI-010 | The initial UI language shall be English and shall prefer familiar pictograms and compact status cues over explanatory text where meaning remains unambiguous. |
 | UI-011 | The UI shall map evaluator-produced status/severity metrics to presentation metadata; it shall not calculate environmental thresholds or recommendations. |
@@ -973,7 +973,7 @@ The logical initialization order is:
 |---|---|
 | REC-001 | Sensor, I2C, storage, UI and enabled optional-component failures shall have a bounded response. An optional function may remain unavailable until manual recovery if the station reports the fault, independent functions continue and no specific requirement mandates automatic recovery. |
 | REC-002 | Repeated recovery shall use backoff or a bounded attempt rate and shall expose counters and last failure. |
-| REC-003 | A watchdog shall detect loss of critical scheduling/progress and record enough context to diagnose a reset. |
+| REC-003 | Starting at accepted-inventory load, the shared five-second task watchdog shall supervise station progress and both CPU idle tasks. In acquisition mode only publication of a complete StationModel generation shall count, including generations reporting missing or failed sensors. During discovery a completed endpoint probe shall count. In diagnostics-only recovery a completed service pass shall count. A timeout shall report the overdue task, restart the MCU and expose the reset reason on the next boot. |
 | REC-004 | Recovery of one component shall not discard unrelated valid configuration or state. |
 | REC-005 | Manual restart and factory reset shall be distinct operations. |
 | REC-006 | If no complete accepted-inventory generation can be selected because storage is corrupt, incompatible, or unreadable, startup shall not construct the sensor processing pipeline, silently re-enroll hardware, or mutate persistent state. It shall enter the diagnostics-only presentation state defined by `UI-029`; retry shall be non-destructive, while reinitialization/factory reset shall require explicit confirmation. A failed recovery action shall preserve and report the storage fault. |
@@ -1151,7 +1151,7 @@ waive the requirements below.
 | NFR-001 | All queues, retry loops, buffers, volatile histories, and persistent application records shall have configured finite limits. |
 | NFR-003 | A single failed sensor shall not invalidate independent metrics from healthy sensors. |
 | NFR-004 | Production builds shall report resource exhaustion and shall avoid silent data corruption or unbounded degradation. |
-| NFR-005 | Resource acceptance follows `NFR-008` through `NFR-014` and `NFR-016`. Startup, publication and presentation deadlines follow `LIFE-008`, `MEAS-005`, `UI-018` and `UI-019`. Maximum blocking time and watchdog deadlines for the final I2C, storage and display adapters remain `Q-NFR-006`. |
+| NFR-005 | Resource acceptance follows `NFR-008` through `NFR-014` and `NFR-016`. Startup, publication and presentation deadlines follow `LIFE-008`, `MEAS-005`, `UI-018` and `UI-019`. On the maintained target, sensor and touch I2C transfers shall request a positive timeout of at most 100 ms (250 ms for SCD30). During supervision, the station shall reach the next progress checkpoint or initiate a planned restart in less than five seconds (REC-003), including all storage writes, verification and error handling. Display handoff follows UI-008. |
 | NFR-006 | PoC iteration 1 defines no assembled-product accuracy or repeatability guarantee. Any accuracy or performance figure exposed in documentation or diagnostics shall be no better than the positively identified source sensor's manufacturer specification, shall retain its operating-condition context, and shall not be represented as verified accuracy of the assembled station. |
 | NFR-007 | The unattended-runtime, automatic-recovery, reboot, committed-state, and volatile-data-loss contracts are defined by `NFR-011`, `NFR-012`, `STORE-003`, and `STORE-010`. |
 | NFR-008 | The complete deployable release image shall fit independently in each application slot reserved for future OTA under `STORE-011`. Report image bytes and remaining capacity per slot. Keep selection and rollback metadata and persistent data outside both slots. No additional percentage reserve applies. OTA distribution remains outside PoC iteration 1. |
@@ -1202,6 +1202,8 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.186 defines adapter waits and the combined station progress limit (NFR-005, UI-008, [DEC-249](DECISIONS.md#adapter-blocking-limits-dec-249)).
+Revision 0.185 defines the station watchdog progress points and timeout response (REC-003, [DEC-248](DECISIONS.md#station-progress-watchdog-dec-248)).
 Revision 0.184 checks SPS30 status at warm-up completion and prevents selection of diagnostic warm-up frames after state changes (SPS30-004/007, AGG-003, [DEC-247](DECISIONS.md#sps30-status-at-warm-up-dec-247)).
 Revision 0.183 aligns Expert settings and Web-only inventory control with the shipped clients (WEB-007, UI-021, DISC-010/018, [DEC-245](DECISIONS.md#expert-network-profile-dec-245), [DEC-246](DECISIONS.md#inventory-control-in-web-diagnostics-dec-246)).
 Revision 0.182 scopes resource estimates to material changes (ARCH-017, [DEC-244](DECISIONS.md#engineering-judgment-dec-244)).
