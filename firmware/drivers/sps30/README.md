@@ -2,13 +2,15 @@
 
 This optional component owns positive SPS30 product/serial identification, CRC-protected float wire
 decoding, one-second data-ready polling, all ten particulate outputs, the maximum documented
-30-second startup-stability gate, and bounded stop/start recovery. While Measurement-Mode is active it
-reads the non-clearing CRC-protected Device Status Register once per 60 seconds and once when recovery
-starts. It retains fan, laser, and fan-speed fault bits separately from acquisition state; a failed
-background status transaction neither increments acquisition errors nor changes lifecycle or metrics.
+30-second startup-stability gate, and bounded stop/start recovery. Before the first poll at or after
+30 seconds from each start, the driver attempts a non-clearing, CRC-checked Device Status Register
+read. It repeats the check every 60 seconds and once before recovery stop/start. A failed background
+transaction affects only status diagnostics.
 The driver retains the last confirmed status after a read error. SPEED degrades otherwise valid
 readings. FAN or LASER invalidates all ten outputs, including the last frame with its original
-timestamp. A clean register allows recovery on the next validated frame. No command clears a fault.
+timestamp. FAN latches even if rotation resumes. Correct the cause and fully disconnect power to the
+sensor before restarting. Verify a clean register and a new validated frame before relying on PM.
+Neither manual fan cleaning nor a station restart confirms recovery. The driver never clears the register.
 The driver implements the common provider/driver contracts and reuses the shared Sensirion word codec; no SPS30-specific type is
 exposed above the component boundary.
 

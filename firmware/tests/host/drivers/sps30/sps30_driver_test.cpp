@@ -270,6 +270,7 @@ TEST_CASE("SPS30 manual fan cleaning waits for a fresh frame without restarting 
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
   CHECK(driver->diagnostics().maintenance.available);
 
@@ -319,6 +320,7 @@ TEST_CASE("SPS30 manual fan cleaning reports command failure without blind retry
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
 
   CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 31'000), OperationStatus::pending);
@@ -352,6 +354,7 @@ TEST_CASE("SPS30 manual fan cleaning times out into ordinary recovery") {
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
   CHECK_EQ(driver->maintain(MaintenanceOperation::fan_cleaning, 45'000), OperationStatus::pending);
   CHECK(bus.expect_write(kFanCleaningCommand));
@@ -408,6 +411,7 @@ TEST_CASE("SPS30 publishes ten metrics atomically after data-ready and gates sta
   CHECK_EQ(result.metrics[3].value.float32_value, 4.0F);
   CHECK_EQ(driver->state(), DriverState::initializing);
 
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   result = collect_measurement(*driver, bus, 30'000);
   CHECK_EQ(result.metrics.size(), 10);
   CHECK_EQ(result.metrics[0].quality, MetricQuality::valid);
@@ -436,6 +440,7 @@ TEST_CASE("SPS30 allows the cleaning window then bounds a persistent not-ready r
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
 
   DriverOperationResult result = collect_measurement(*driver, bus, 45'000, false);
@@ -518,6 +523,18 @@ TEST_CASE("SPS30 applies common three-error stop-start recovery") {
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::initializing);
   CHECK_EQ(result.next_action_ms, 5'020);
+
+  CHECK_EQ(collect_measurement(*driver, bus, 33'020).status, OperationStatus::ok);
+  CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack));
+  CHECK_EQ(driver->service(34'020).status, OperationStatus::pending);
+  CHECK_EQ(driver->diagnostics().device_status.fault_mask, 1U << 4U);
+  result = collect_measurement(*driver, bus, 34'020);
+  CHECK_EQ(result.metrics.size(), 10U);
+  for (const auto& metric : result.metrics) CHECK_EQ(metric.quality, MetricQuality::invalid);
+  CHECK(collect_device_status(*driver, bus, 94'020, 0U).metrics.empty());
+  result = collect_measurement(*driver, bus, 94'020);
+  CHECK_EQ(result.metrics.size(), 10U);
+  for (const auto& metric : result.metrics) CHECK_EQ(metric.quality, MetricQuality::valid);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -571,6 +588,7 @@ TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
 
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
   CHECK_EQ(driver->state(), DriverState::operational);
 
@@ -611,6 +629,37 @@ TEST_CASE("SPS30 reports values outside guaranteed accuracy without recovery") {
   CHECK(bus.matched());
 }
 
+TEST_CASE("SPS30 checks FAN before releasing a frame across the warm-up boundary") {
+  enenra::sensors::Sps30Provider provider;
+  ScriptedI2cBus bus;
+  auto* driver = identified_driver(provider, bus);
+  CHECK_NE(driver, nullptr);
+  if (driver == nullptr) return;
+  CHECK(
+      bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
+  CHECK_EQ(driver->start(5'000).status, OperationStatus::ok);
+
+  CHECK(bus.expect_write(kReadyCommand));
+  CHECK_EQ(driver->service(34'999).status, OperationStatus::pending);
+  CHECK(bus.expect_read(encode_words(std::array<std::uint16_t, 1>{1U})));
+  CHECK(bus.expect_write(kMeasurementCommand));
+  CHECK_EQ(driver->service(35'000).status, OperationStatus::pending);
+  CHECK(bus.expect_read(measurement_frame(kValues)));
+  const auto warming = driver->service(35'001);
+  CHECK_EQ(warming.metrics.size(), 10U);
+  for (const auto& metric : warming.metrics) CHECK_EQ(metric.reason, QualityReason::warming_up);
+  CHECK_EQ(driver->state(), DriverState::initializing);
+
+  const auto fault = collect_device_status(*driver, bus, 36'001, 1U << 4U);
+  CHECK_EQ(fault.metrics.size(), 10U);
+  for (const auto& metric : fault.metrics) CHECK_EQ(metric.quality, MetricQuality::invalid);
+  const auto frame = collect_measurement(*driver, bus, 36'001);
+  CHECK_EQ(frame.metrics.size(), 10U);
+  for (const auto& metric : frame.metrics) CHECK_EQ(metric.quality, MetricQuality::invalid);
+  CHECK(bus.consumed());
+  CHECK(bus.matched());
+}
+
 TEST_CASE("SPS30 reads non-clearing hardware status every sixty seconds") {
   enenra::sensors::Sps30Provider provider;
   ScriptedI2cBus bus;
@@ -622,16 +671,17 @@ TEST_CASE("SPS30 reads non-clearing hardware status every sixty seconds") {
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
 
-  CHECK_EQ(collect_measurement(*driver, bus, 59'000).status, OperationStatus::ok);
-  DriverOperationResult result = collect_device_status(*driver, bus, 60'000, 0U);
+  CHECK_EQ(collect_measurement(*driver, bus, 89'000).status, OperationStatus::ok);
+  DriverOperationResult result = collect_device_status(*driver, bus, 90'000, 0U);
   CHECK_EQ(result.status, OperationStatus::pending);
   CHECK(result.events.empty());
   const DriverDiagnosticSnapshot status = driver->diagnostics();
   CHECK(status.device_status.supported);
   CHECK(status.device_status.available);
-  CHECK_EQ(status.device_status.checked_ms, 60'000U);
+  CHECK_EQ(status.device_status.checked_ms, 90'000U);
   CHECK_EQ(status.device_status.last_read_error.status, OperationStatus::ok);
   CHECK_EQ(status.device_status.raw_status, 0U);
   CHECK_EQ(status.device_status.fault_mask, 0U);
@@ -639,7 +689,7 @@ TEST_CASE("SPS30 reads non-clearing hardware status every sixty seconds") {
   CHECK_EQ(status.consecutive_errors, 0U);
   CHECK_EQ(driver->state(), DriverState::operational);
 
-  result = collect_measurement(*driver, bus, 60'000);
+  result = collect_measurement(*driver, bus, 90'000);
   CHECK_EQ(result.status, OperationStatus::ok);
   CHECK_EQ(result.metrics.size(), 10U);
   CHECK(bus.consumed());
@@ -657,24 +707,25 @@ TEST_CASE("SPS30 reports changed and post-clear recurring hardware faults once")
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
 
   constexpr std::uint32_t kSpeedFault = 1U << 21U;
-  DriverOperationResult result = collect_device_status(*driver, bus, 60'000, kSpeedFault);
+  DriverOperationResult result = collect_device_status(*driver, bus, 90'000, kSpeedFault);
   CHECK_EQ(result.events.size(), 1U);
   CHECK_EQ(result.events[0].id, DiagnosticEventId::device_fault);
   CHECK_EQ(result.events[0].error.detail, kSpeedFault);
-  CHECK_EQ(collect_measurement(*driver, bus, 60'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 90'000).status, OperationStatus::ok);
 
-  result = collect_device_status(*driver, bus, 120'000, kSpeedFault);
+  result = collect_device_status(*driver, bus, 150'000, kSpeedFault);
   CHECK(result.events.empty());
-  CHECK_EQ(collect_measurement(*driver, bus, 120'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 150'000).status, OperationStatus::ok);
 
-  result = collect_device_status(*driver, bus, 180'000, 0U);
+  result = collect_device_status(*driver, bus, 210'000, 0U);
   CHECK(result.events.empty());
-  CHECK_EQ(collect_measurement(*driver, bus, 180'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 210'000).status, OperationStatus::ok);
 
-  result = collect_device_status(*driver, bus, 240'000, kSpeedFault);
+  result = collect_device_status(*driver, bus, 270'000, kSpeedFault);
   CHECK_EQ(result.events.size(), 1U);
   CHECK_EQ(result.events[0].id, DiagnosticEventId::device_fault);
   CHECK_EQ(driver->diagnostics().acquisition_error_count, 0U);
@@ -692,27 +743,28 @@ TEST_CASE("SPS30 faults limit current and subsequent frames until a successful c
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
-  CHECK_EQ(collect_measurement(*driver, bus, 59'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
+  CHECK_EQ(collect_measurement(*driver, bus, 89'000).status, OperationStatus::ok);
   const auto check = [](const DriverOperationResult& result, MetricQuality quality) {
     CHECK_EQ(result.metrics.size(), 10U);
     for (const auto& metric : result.metrics) CHECK_EQ(metric.quality, quality);
   };
-  check(collect_device_status(*driver, bus, 60'000, 1U << 21U), MetricQuality::degraded);
-  check(collect_measurement(*driver, bus, 60'000), MetricQuality::degraded);
-  check(collect_device_status(*driver, bus, 120'000, 1U << 5U), MetricQuality::invalid);
-  check(collect_measurement(*driver, bus, 120'000), MetricQuality::invalid);
+  check(collect_device_status(*driver, bus, 90'000, 1U << 21U), MetricQuality::degraded);
+  check(collect_measurement(*driver, bus, 90'000), MetricQuality::degraded);
+  check(collect_device_status(*driver, bus, 150'000, 1U << 5U), MetricQuality::invalid);
+  check(collect_measurement(*driver, bus, 150'000), MetricQuality::invalid);
   CHECK(bus.expect_write(kDeviceStatusCommand));
-  static_cast<void>(driver->service(180'000));
+  static_cast<void>(driver->service(210'000));
   CHECK(bus.expect_read(std::array<std::uint8_t, 6>{}));
-  CHECK(driver->service(180'000).metrics.empty());
+  CHECK(driver->service(210'000).metrics.empty());
   CHECK_FALSE(driver->diagnostics().device_status.available);
   CHECK_EQ(driver->diagnostics().device_status.fault_mask, 1U << 5U);
-  check(collect_measurement(*driver, bus, 180'000), MetricQuality::invalid);
-  check(collect_device_status(*driver, bus, 240'000, (1U << 4U) | (1U << 21U)),
+  check(collect_measurement(*driver, bus, 210'000), MetricQuality::invalid);
+  check(collect_device_status(*driver, bus, 270'000, (1U << 4U) | (1U << 21U)),
         MetricQuality::invalid);
-  check(collect_measurement(*driver, bus, 240'000), MetricQuality::invalid);
-  CHECK(collect_device_status(*driver, bus, 300'000, 0U).metrics.empty());
-  check(collect_measurement(*driver, bus, 300'000), MetricQuality::valid);
+  check(collect_measurement(*driver, bus, 270'000), MetricQuality::invalid);
+  CHECK(collect_device_status(*driver, bus, 330'000, 0U).metrics.empty());
+  check(collect_measurement(*driver, bus, 330'000), MetricQuality::valid);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }
@@ -728,28 +780,29 @@ TEST_CASE("SPS30 background status-read failures do not enter acquisition lifecy
   CHECK(
       bus.expect_raw_write(enenra::sensors::sensirion::command_with_word({kStartCommand, 0x0300})));
   CHECK_EQ(driver->start(0).status, OperationStatus::ok);
+  CHECK_EQ(collect_device_status(*driver, bus, 30'000, 0U).status, OperationStatus::pending);
   CHECK_EQ(collect_measurement(*driver, bus, 30'000).status, OperationStatus::ok);
 
   CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack, 0xD206U));
-  DriverOperationResult result = driver->service(60'000);
+  DriverOperationResult result = driver->service(90'000);
   CHECK_EQ(result.status, OperationStatus::pending);
   CHECK_EQ(result.events.size(), 1U);
   CHECK_EQ(result.events[0].id, DiagnosticEventId::device_status_read_failed);
   CHECK_EQ(result.events[0].error.detail, 0xD206U);
-  CHECK_EQ(collect_measurement(*driver, bus, 60'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 90'000).status, OperationStatus::ok);
 
   CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack));
-  result = driver->service(120'000);
+  result = driver->service(150'000);
   CHECK_EQ(result.status, OperationStatus::pending);
   CHECK(result.events.empty());
-  CHECK_EQ(collect_measurement(*driver, bus, 120'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 150'000).status, OperationStatus::ok);
 
-  result = collect_device_status(*driver, bus, 180'000, 0U);
+  result = collect_device_status(*driver, bus, 210'000, 0U);
   CHECK(result.events.empty());
-  CHECK_EQ(collect_measurement(*driver, bus, 180'000).status, OperationStatus::ok);
+  CHECK_EQ(collect_measurement(*driver, bus, 210'000).status, OperationStatus::ok);
 
   CHECK(bus.expect_write(kDeviceStatusCommand, IoStatus::nack));
-  result = driver->service(240'000);
+  result = driver->service(270'000);
   CHECK_EQ(result.events.size(), 1U);
   const DriverDiagnosticSnapshot status = driver->diagnostics();
   CHECK_EQ(status.acquisition_error_count, 0U);

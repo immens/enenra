@@ -186,7 +186,7 @@ core::DriverOperationResult Sps30Driver::start(const core::MonotonicTimeMs now_m
   lifecycle_.initializing();
   measurement_started_ms_ = now_ms;
   measurement_progress_ms_ = now_ms;
-  next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kDeviceStatusIntervalMs);
+  next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kWarmupMs);
   accuracy_not_guaranteed_mask_ = 0;
   phase_ = Phase::normal_poll;
   next_action_ms_ = core::monotonic_deadline_after(now_ms, kMeasurementIntervalMs);
@@ -614,6 +614,7 @@ core::DriverOperationResult Sps30Driver::service_recovery(
     }
     measurement_started_ms_ = now_ms;
     measurement_progress_ms_ = now_ms;
+    next_device_status_ms_ = core::monotonic_deadline_after(now_ms, kWarmupMs);
     accuracy_not_guaranteed_mask_ = 0;
     phase_ = Phase::recovery_complete;
     next_action_ms_ = core::monotonic_deadline_after(now_ms, kCommandDelayMs);
@@ -649,7 +650,9 @@ core::DriverOperationResult Sps30Driver::accepted_measurement(
         now_ms, core::DiagnosticEventId::measurement_rejected, validation.value_bits);
   }
 
-  const bool initializing = now_ms < measurement_started_ms_ ||
+  // A poll begun during warm-up can finish after the deadline, before the first status attempt.
+  const bool initializing = device_status_.checked_ms <= measurement_started_ms_ ||
+                            now_ms < measurement_started_ms_ ||
                             core::monotonic_elapsed(now_ms, measurement_started_ms_) < kWarmupMs;
   if (initializing) {
     lifecycle_.initialization_measurement_accepted(now_ms);

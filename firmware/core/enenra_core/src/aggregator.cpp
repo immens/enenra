@@ -53,7 +53,7 @@ AggregatorStatus Aggregator::add_source(const SourceCapabilityDescriptor& descri
       .preference_rank = preference_rank,
       .driver_state = DriverState::detected,
       .last_metric = {},
-      .has_metric = false,
+      .has_candidate = false,
   };
   ++source_count_;
   return AggregatorStatus::ok;
@@ -78,12 +78,16 @@ AggregatorStatus Aggregator::ingest(const Metric& raw_metric) noexcept {
   if (!is_current(raw_metric.quality) && !fault) {
     return AggregatorStatus::invalid_quality;
   }
-  if (source->has_metric && raw_metric.timestamp_ms < source->last_metric.timestamp_ms) {
+  if (source->last_metric.has_value && raw_metric.timestamp_ms < source->last_metric.timestamp_ms) {
     return AggregatorStatus::out_of_order;
   }
 
+  // A status update may repeat a diagnostic frame after the driver has changed state.
+  const bool diagnostic_replay = !source->has_candidate && source->last_metric.has_value &&
+                                 raw_metric.timestamp_ms == source->last_metric.timestamp_ms;
+  source->has_candidate = raw_metric.reason != QualityReason::warming_up ||
+                          (source->driver_state != DriverState::initializing && !diagnostic_replay);
   source->last_metric = raw_metric;
-  source->has_metric = true;
   return AggregatorStatus::ok;
 }
 
@@ -114,7 +118,7 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
       preferred_source = &source;
     }
     if ((selected == nullptr || source.preference_rank < selected->preference_rank) &&
-        source.has_metric && is_driver_eligible(source.driver_state) &&
+        source.has_candidate && is_driver_eligible(source.driver_state) &&
         is_current(source.last_metric.quality) &&
         monotonic_elapsed(now_ms, source.last_metric.timestamp_ms) <=
             source.descriptor.freshness_ms) {
@@ -132,7 +136,7 @@ CanonicalResult Aggregator::canonical(const CapabilityId capability,
     const SourceSlot* const previous =
         find_source(capability, last_selected_sources_[capability_index]);
     const auto* fallback = previous != nullptr ? previous : preferred_source;
-    if (fallback != nullptr && fallback->has_metric &&
+    if (fallback != nullptr && fallback->has_candidate &&
         (previous != nullptr || fallback->last_metric.quality == MetricQuality::invalid)) {
       Metric historical = fallback->last_metric;
       historical.kind = MetricKind::canonical;

@@ -61,7 +61,7 @@ class Aggregator {
     SourcePreferenceRank preference_rank{};
     DriverState driver_state{DriverState::detected};
     Metric last_metric{};
-    bool has_metric{};
+    bool has_candidate{};
   };
 
   [[nodiscard]] SourceSlot* find_source(CapabilityId capability,

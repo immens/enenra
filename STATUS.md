@@ -4,6 +4,9 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+The [SPS30 warm-up check](docs/WORK_HISTORY.md#sps30-warm-up-status) preceded
+the first usable particulate frame on the bench. Fault recovery passed in simulation.
+
 The [LAN settings check](docs/WORK_HISTORY.md#settings-registry-and-expert-drafts) confirmed
 that **IP and time** appears only in Expert.
 

@@ -4,6 +4,23 @@
 
 ## 2026-12-20
 
+### SPS30 warm-up status
+
+Q-MAINT-001, [DEC-247](DECISIONS.md#sps30-status-at-warm-up-dec-247). Scripted I2C
+tests covered a measurement spanning the deadline, FAN at the first check, a failed
+check after recovery, and a clean check followed by a new frame. Aggregator tests
+reproduced selection of a diagnostic warm-up frame on the inclusive freshness
+boundary after a transition to degraded. A repeated frame also reached the historical
+fallback. Both now stay diagnostic. Operational warm-up readings remain eligible.
+
+On the six-device bench, ordinary ELF `8b78f4e3a289` used 1,879,760 B (+144 B
+from `5feb52741def`). LAN diagnostics recorded clean SPS30 reads at uptimes
+32.823 and 93.375 s. The StationModel at 32.963 s contained ten valid particulate
+outputs sampled at 32.826 s, within LIFE-008. At 149 s all six devices were
+operational without acquisition errors, all 17 readings were fresh, MQTT was
+connected and SNTP valid. Public settings and accepted inventory matched the
+pre-flash snapshots. Physical FAN failure and power cycling were not tested.
+
 ### Settings registry and Expert drafts
 
 Q-CFG-002. Compared the seven component registrations, the Web editors and

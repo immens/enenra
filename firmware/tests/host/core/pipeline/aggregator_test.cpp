@@ -47,6 +47,41 @@ using enenra::core::ValueType;
   };
 }
 
+TEST_CASE("initializing warm-up frames remain diagnostic across driver state changes") {
+  Aggregator aggregator;
+  auto descriptor = source("sensor");
+  descriptor.freshness_ms = 3'000;
+  CHECK_EQ(aggregator.add_source(descriptor, 1, 0), AggregatorStatus::ok);
+  aggregator.set_driver_state(1, DriverState::initializing);
+  const auto warm = sample(1, 700.0F, 30'000, MetricQuality::degraded, QualityReason::warming_up);
+  CHECK_EQ(aggregator.ingest(warm), AggregatorStatus::ok);
+  aggregator.set_driver_state(1, DriverState::degraded);
+  const auto result = aggregator.canonical(warm.capability, 33'000);
+  CHECK_EQ(result.selected_source_instance_id, 0U);
+  CHECK_FALSE(result.metric.has_value);
+
+  aggregator.set_driver_state(1, DriverState::operational);
+  CHECK_EQ(aggregator.ingest(sample(1, 690.0F, 29'999, MetricQuality::valid)),
+           AggregatorStatus::out_of_order);
+  CHECK_FALSE(aggregator.canonical(warm.capability, 33'000).metric.has_value);
+  // An operational driver may publish usable values with a warm-up caveat.
+  CHECK_EQ(aggregator.ingest(sample(1, 710.0F, 33'001, MetricQuality::degraded)),
+           AggregatorStatus::ok);
+  CHECK_EQ(aggregator.canonical(warm.capability, 33'001).selected_source_instance_id, 1U);
+
+  aggregator.set_driver_state(1, DriverState::initializing);
+  const auto retry = sample(1, 720.0F, 34'000, MetricQuality::degraded);
+  CHECK_EQ(aggregator.ingest(retry), AggregatorStatus::ok);
+  CHECK_FALSE(aggregator.canonical(warm.capability, 34'000).metric.has_value);
+  aggregator.set_driver_state(1, DriverState::degraded);
+  CHECK_EQ(aggregator.ingest(retry), AggregatorStatus::ok);
+  CHECK_FALSE(aggregator.canonical(warm.capability, 38'000).metric.has_value);
+  const auto fault =
+      sample(1, 720.0F, 34'000, MetricQuality::invalid, QualityReason::input_invalid);
+  CHECK_EQ(aggregator.ingest(fault), AggregatorStatus::ok);
+  CHECK_EQ(aggregator.canonical(warm.capability, 38'001).metric.quality, MetricQuality::stale);
+}
+
 TEST_CASE("an explicit fault withdraws fresh readings until a new eligible frame") {
   Aggregator aggregator;
   CHECK_EQ(aggregator.add_source(source("sensor"), 1, 0), AggregatorStatus::ok);

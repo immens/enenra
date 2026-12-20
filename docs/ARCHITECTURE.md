@@ -1109,8 +1109,9 @@ context, the attempted I/O operation when applicable, and bounded numeric detail
 most eight bytes. `DriverLifecycle` retains the triggering/recovery error, while the
 optional device-status member of `DriverDiagnosticSnapshot` separately retains the last safe manufacturer
 status read, raw register, known fault mask, and its own typed read error. Only SPS30 currently exposes such a
-runtime-safe hardware status register: its driver reads the non-clearing register every 60 seconds in
-Measurement-Mode and when recovery starts. The periodic path is diagnostic work, not acquisition: a failed read
+runtime-safe hardware status register. Its driver reads the non-clearing register before the first
+poll at the end of each 30-second warm-up, every 60 seconds thereafter and when recovery starts.
+A failed background read
 does not replace a measurement result, increment acquisition counters, change lifecycle, alter metrics, or start
 recovery. A failed read retains the last confirmed mask. A positive SPEED warning limits otherwise
 valid PM to degraded. A FAN or LASER fault invalidates even the most recent fresh frame and
