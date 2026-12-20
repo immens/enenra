@@ -63,6 +63,23 @@ Close when all PROD-012 journeys pass.
 | DEC-180 | Repeat [target checks and scheduled reviews](docs/audits/README.md#dependency-review-checkpoint), including bundled Tailwind helpers. |
 | PUBLICATION | [On hold](#publication). Provider review remains open under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |
 
+## Platform reviews
+
+These reviews do not block release or authorize implementation.
+
+- **Compensation.** During ASSEMBLY, check how often [SGP41 uses defaults despite a valid
+  backup](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) and whether it affects
+  the indices. Compare alternatives only if the effect matters. Keep source selection
+  in the aggregator and preserve provenance.
+- **Driver integration.** With the next [sensor driver](docs/DRIVER_INTEGRATION.md), compare
+  registration, profile and source preference edits with the changes that introduced
+  [BMP58x](docs/DECISIONS.md#bmp58x-barometer-dec-204).
+  Look for repeated declarations that can drift. Try removing duplication before
+  considering code generation.
+
+Revisit [hardware flexibility, core reuse and delivery](docs/ROADMAP.md#platform-extension-questions)
+when a concrete use case arises.
+
 ## Phase plan
 
 Phases 0–4 and 6 are complete. Phase 5 awaits final I2C verification. Phase 8 needs the

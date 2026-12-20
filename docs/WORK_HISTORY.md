@@ -4,6 +4,21 @@
 
 ## 2026-12-20
 
+### SGP41 compensation with a valid backup
+
+A temporary host test used the code from the [station pause trial](#station-progress-while-http-responds)
+before the watchdog change. It passed two synthetic temperature and humidity sources
+through `Aggregator`, `DriverInputGraph` and the SGP41 driver. The simulated
+I2C bus captured the preferred pair (21 °C, 100% RH) when valid and the backup
+(23 °C, 60% RH) when the preferred driver failed.
+
+With only the preferred humidity marked `degraded`, the aggregator retained both
+preferred values under [AGG-008](SRS.md#74-aggregation-and-source-selection).
+The input graph rejected humidity and the driver sent both defaults (25 °C,
+50% RH) per `SGP4X-005`. The valid backup remained unselected as required by
+`DRV-034`. This confirms the current policy. Frequency and impact on real VOC
+and NOx indices remain [open for review](../PLAN.md#platform-reviews).
+
 ### Station progress while HTTP responds
 
 Q-NFR-006. Temporary ELF `d5f6a5fcfbd1` yielded the station task once for

@@ -73,6 +73,11 @@ are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write
 were reproduced on the host. A physical sensor change, interrupted storage write and
 local password recovery still await [device checks](PLAN.md#current-work-queue).
 
+## Local checks
+
+The [SGP41 backup test](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) passed
+on a simulated bus. Its effect on actual readings remains unmeasured.
+
 ## Publication on hold
 
 An earlier clean export built without Git metadata on ESP-IDF 6.1.1.

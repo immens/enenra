@@ -2,7 +2,7 @@
 
 Status: non-normative candidate scope
 
-Last updated: 2026-12-18
+Last updated: 2026-12-20
 
 These proposals are deferred. To adopt one, select a release and define its requirements
 and acceptance criteria in `SRS.md`.
@@ -197,6 +197,19 @@ and `otadata`. The current firmware has no OTA client. The development version i
 - **Q-UI-010:** recommendation localization and ownership.
 - **Q-ARCH-001:** whether a concrete later use case justifies a separate event-bus/plugin subsystem beyond static typed interfaces.
 - **Q-API-001:** whether any REST/HTTP API is needed beyond the selected web UI and MQTT contracts.
+
+### Platform extension questions
+
+- **Hardware profiles.** If a proposed assembly needs two instances of one model,
+  check addressing, stable identity and source ranking under `DISC-008`. For a new
+  bus or user-selectable priorities, first show where the current I2C and build-time
+  profiles fall short.
+- **Core reuse.** When a second application needs the measurement pipeline, try one
+  independently supplied driver and one consumer against the existing core. Identify
+  station-specific dependencies before deciding whether a public library is useful.
+- **Delivery.** If independent destinations need guaranteed retries, compare forwarding
+  from the MQTT broker with tracking acknowledgements on the station. Account for
+  bounded memory and a destination that stays offline.
 
 ## Deferred developer workflow choices
 
