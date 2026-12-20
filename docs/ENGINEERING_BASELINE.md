@@ -423,9 +423,9 @@ measured decision, hash/license review, and the full repository gate.
   ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
   code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
   hardware profiles, wiring, and evidence. The current render path uses a CPU1/priority-4 GUI task with a
-  7,680-byte internal stack, two 320x20 RGB565 DMA buffers in PSRAM (25,600 bytes total), and LVGL's fixed
-  65,536-byte built-in pool in external BSS. It adds no full framebuffer. Product-page framebuffer/cache and
-  renderer-state placement remain [target work](../PLAN.md#current-work-queue) under `Q-HW-002`.
+  7,680-byte internal stack, two 320x20 RGB565 draw buffers in PSRAM (25,600 bytes total), and LVGL's fixed
+  65,536-byte pool in external BSS. Budget for [internal SPI staging](ARCHITECTURE.md#primary-display-runtime)
+  during connected load tests.
 - Product current-state output adapters are `StationModel` subscribers. A display/UI
   subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
   of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall

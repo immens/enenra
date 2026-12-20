@@ -4,6 +4,53 @@
 
 ## 2026-12-20
 
+### Panel memory and SPI staging
+
+Q-HW-002, ESP32-S3 at 160 MHz, octal PSRAM at 80 MHz, LCD SPI at 40 MHz,
+ESP-IDF 6.1.1. The ordinary ELF `4e2654455f20` placed the LVGL pool (65,536 B),
+Status projection storage (4,720 B), diagnostics views and mailbox (21,852 B)
+and platform scratch (480 B) in external BSS. With both partial draw buffers
+these allocations total 118,188 B in PSRAM before allocator overhead. Seven
+font bitmaps (75,971 B) and 34 icon masks (22,224 B) were in flash rodata.
+The internal 4,408 B adapter includes the 1,568 B Status mailbox and 2,316 B
+UI object. The mailbox isolates producer and consumer. The UI retains the
+current view for page changes and the producer suppresses unchanged updates.
+
+At uptime 414–534 s, 25 of 25 five-second LAN samples succeeded with MQTT
+connected and six devices. Minimum sampled internal free heap was 113,503 B,
+minimum largest block 34,816 B and SDK low since boot 48,148 B. Stack minima
+(free/configured bytes) were station 3,084/8,192, Web 2,016/6,144, MQTT
+3,756/6,144, weather 2,036/6,144 and GUI 2,276/7,680. Sampling cannot establish
+DMA allocation headroom at the instant of peak demand.
+
+Temporary ELF `236609636862` invalidated Status repeatedly for one minute.
+It alternated the SPI2 pixel buffer preference every five seconds in the
+ESP-IDF DMA setup helper. USB counters compared source and prepared pointers,
+timed the helper and checked transaction results. Between reports at 12.032
+and 73.832 s the mean setup time for a 12,800 B strip was 118 µs with staging
+(1,896 strips) and 255 µs with direct PSRAM (2,040 strips). All 1,946 staged
+payloads including partial updates used internal copies. All 2,095 direct
+payloads reused the source. The maximum internal free-heap drop over the first
+eight full setups per mode was 12,804 B and 0 B respectively. No setup or
+collected result reported an error. One result can remain outstanding until
+the next draw. The LVGL peak was 27,028 B on this route. All 17 LAN samples
+at five-second intervals succeeded. These timings exclude wire time and do
+not measure frame rate or pixel integrity.
+
+Keep the ordinary staging path. Direct DMA saved transient RAM but increased
+setup time. Source review also identified a recovery risk, unobserved on the
+bench. On external TX underflow, `spi_device_get_trans_result` can consume a
+result and return an error before the LCD driver decrements its outstanding
+count. The LVGL port ignores the failed draw, so a flush may wait indefinitely.
+
+The probe was removed. The restored ordinary ELF `17f96cc2f481` matched the
+original profile and section sizes. Both ordinary images occupied 1,879,632 B
+with 2,314,672 B free in each 4 MiB slot. The running ELF matched the restored
+build. Public settings and accepted inventory were unchanged. At 135 s all six
+devices were operational, all 17 readings were fresh and MQTT was connected.
+Peak concurrency and sustained acceptance remain open under NFR-009, NFR-011
+and NFR-016.
+
 ### Device password cancellation
 
 On ordinary build `c7cd831a4e9d` the owner opened System → Services → Device password.

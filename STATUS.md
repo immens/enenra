@@ -4,6 +4,10 @@ Last updated: 2026-12-20
 
 ## Latest target evidence
 
+The [panel memory check](docs/WORK_HISTORY.md#panel-memory-and-spi-staging) confirmed
+internal SPI staging. The station is back on the ordinary build. Peak connected
+load remains open under Q-HW-002.
+
 The owner verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation)
 on the panel. Password protection stayed enabled.
 

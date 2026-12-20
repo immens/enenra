@@ -759,8 +759,11 @@ diagnostic projection demand-driven. Web owns the visible advice (`DEC-241`).
 The concrete target adapter in `main/platform/display/` owns the selected module's ST7796S SPI panel,
 FT6336U system-I2C touch controller, shared SPI bus, backlight GPIO, LVGL port, and verified
 orientation mapping. It uses the official LVGL port task on CPU1 at priority 4 with a 7,680-byte internal
-stack. Two 320 by 20 RGB565 partial draw buffers allocate explicitly from DMA-capable PSRAM; LVGL's one
-65,536-byte built-in allocator pool is linked into external BSS. No full framebuffer exists in this slice.
+stack. LVGL draws into two 320 by 20 RGB565 buffers in DMA-capable PSRAM and uses one
+65,536-byte allocator pool in external BSS. There is no full framebuffer. The LCD uses
+the default ESP-IDF SPI path. It stages up to 12,800 bytes of pixels in internal DMA
+memory per strip. The next ST7796 address command collects the previous transfer
+and releases its buffer before submitting another strip. See the [DMA comparison](WORK_HISTORY.md#panel-memory-and-spi-staging).
 Before the first panel command, the adapter attempts SDSPI card initialization so an inserted card
 can safely share the bus. It releases the temporary device and deselects the card. Only display
 debugging reads a test sector. See [hardware checks](HARDWARE_POC.md).
@@ -1427,7 +1430,7 @@ Placement follows access and ownership semantics rather than a single size thres
 | Weather Forecast/hourly cache and bounded transport response storage | Static bounded PSRAM on the maintained target | Bulk volatile provider data; request/control and the small latest snapshot remain internal |
 | MQTT complete-state JSON payload buffer | External BSS in static PSRAM on the maintained target | One bounded 12 KiB replaceable transport projection; publisher control, credentials, event queue, and latest model remain internal |
 | MQTT immutable worker handoff | External BSS in static PSRAM on the maintained target | One additional 12 KiB lease until the owner worker's direct QoS 0 send completes. Only availability uses the SDK's QoS 1 outbox |
-| Selected-display framebuffer, canvas, decoded-image, and glyph caches | Profile-bounded PSRAM | Capacity dominates; driver state, descriptors, and transfer buffers remain internal |
+| LCD partial draw buffers, LVGL pool, projection scratch and diagnostics mailbox | Profile-bounded PSRAM | Keep bulk data external. The active Status view, its mailbox, RTOS controls, SPI descriptors and transfer staging stay internal |
 | Generated Web assets, IANA catalogue, fonts, icons, and other immutable resources | Const flash | No writable runtime copy is required |
 | Configuration, accepted inventory, and explicitly owned durable records | Owned NVS partition/domain | Transactional persistence; never periodic history/log storage |
 | Cold Web/API snapshot duplicates | External BSS in static PSRAM on the maintained target | The linker map records `WebSnapshotStorage`. It includes redacted public configuration and holds non-secret presentation data under a 27 KiB compile-time cap |
