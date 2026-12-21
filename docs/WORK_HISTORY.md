@@ -4,6 +4,45 @@
 
 ## 2026-12-21
 
+### Local password recovery on the captive AP
+
+LOCAL-RECOVERY and WEB-CAPTIVE-SCOPE. Temporary ELF `2a4f75faf577` used a
+separate, initially blank 32 KiB area for settings, password and inventory.
+The owner read the AP credentials and address on Network → Wi-Fi setup.
+The phone opened the portal automatically. With the unset-password warning
+visible, the owner saved Fixed Medium, then set a test device password.
+The warning disappeared. Inventory generation 1 had six matches.
+
+With one phone polling Status, the owner held the panel control for about
+four seconds, released it and tapped Remove password. Both the panel and
+the open page showed the warning without a manual refresh. Reloading Settings
+kept the warning and offered Set device password. After a USB restart and
+reconnection, the owner confirmed the warning, Fixed Medium and six matches
+at generation 1. An HTTP request to a different host (`enenra.test/check`)
+redirected to the displayed station address and opened Status.
+
+This covers the local confirmation and warning with one active browser
+(SEC-009, part of TEST-006). The test profile had no LAN credentials.
+It did not exercise AP-to-LAN handover or peak traffic.
+
+After restoring ordinary ELF `0fe4a6f2408a`, the operator verified the
+partition map and application header, erased only the temporary area and
+checked that it was blank. LAN diagnostics confirmed password protection,
+the original public settings and revision, and the same six accepted
+devices at generation 3. At 130 s uptime all six were operational with zero
+acquisition errors. All 17 readings advanced between samples 2.2 s apart.
+MQTT was publishing and weather was ready.
+
+### Password warning in the browser
+
+LOCAL-RECOVERY. In Chromium at 390 × 844 and 1440 × 900, the bundled Web UI
+initially hid the warning. A simulated System poll changed authority from
+configured to open with a new ETag. The warning and Set password appeared
+on the open Status page within 1.3 s in both runs. The warning remained on
+Settings, on return to Status and after reload. The fixture used a captive
+setup hint and returned 503 for unrelated data. It exercised no password
+operation, live AP or concurrent traffic.
+
 ### Storage interruption on target
 
 TEST-022 passed on ESP32-S3 with ESP-IDF 6.1.1. Temporary ELF `21a47b7bf99e`
@@ -341,7 +380,7 @@ to keep the same revision and observe rejected edits.
 The original forms reproduced the hidden submissions. The updated production
 bundle passed at 390 and 1,200 px in Chromium. The LAN check on `5feb52741def`
 confirmed ordinary → Expert → ordinary visibility without submitting changes.
-The physical captive handover remains in WEB-CAPTIVE-SCOPE.
+The fixture did not exercise physical AP-to-LAN handover.
 
 ### Panel memory and SPI staging
 

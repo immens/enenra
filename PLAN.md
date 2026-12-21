@@ -4,7 +4,8 @@ Last updated: 2026-12-21
 
 ## Resume here
 
-Continue [panel acceptance](#final-display-ui-01) when Status shows a dominant cause at night.
+Continue [panel acceptance](#final-display-ui-01) in darkness when Status
+shows both the assessment and its cause.
 
 ### Network follow-up
 
@@ -32,7 +33,9 @@ brightness. At 1.5 m check whether both the assessment and its cause are legible
 a glance when the second line is present. The [fault trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
 covered concurrent warnings and return to live data. The [storage retry](docs/WORK_HISTORY.md#panel-storage-retry)
 and [local Wi-Fi recovery](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery)
-passed on the panel. Check provisioning and handover during the next planned AP session.
+passed on the panel. [AP setup and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
+passed with a phone. Check Wi-Fi credential submission and AP-to-LAN handover
+during the next planned provisioning session.
 Close when all PROD-012 journeys pass.
 
 ## Current work queue
@@ -42,10 +45,8 @@ Close when all PROD-012 journeys pass.
 | Task | Next action or blocker |
 |---|---|
 | DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
-| WEATHER-CONFORMANCE-01 | Verify fresh Open-Meteo data and same-provider outage recovery on target. Check cancellation timing gaps against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
-| LOCAL-RECOVERY | [Hold and cancellation](docs/WORK_HISTORY.md#device-password-cancellation) passed on the panel. With owner approval on a disposable profile, verify confirmed removal and the warning under load, then check settings and inventory after restart (SEC-009, TEST-006). |
+| WEATHER-CONFORMANCE-01 | Defer the target trial until Open-Meteo is reachable. Verify fresh data and same-provider outage recovery, then review cancellation timing against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
-| WEB-CAPTIVE-SCOPE | [Forwarded access confirmed](docs/WORK_HISTORY.md#shared-web-reading-rows). Verify captive navigation at the next AP session. |
 | RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
@@ -55,7 +56,7 @@ Close when all PROD-012 journeys pass.
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
 | THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
 | Q-SEC-003 | P0 release blocker. Agree [key block and owner procedure](docs/OPEN_QUESTIONS.md#p0--connected-security-и-bootstrap). Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |
-| CONNECTED | [Six connections and panel DMA during TLS](docs/WORK_HISTORY.md#panel-dma-during-weather-tls) passed a short read trial. Verify remaining peak workloads and recovery (NET-008, NFR-016). Close [TEST-005–007](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
+| CONNECTED | [Six connections and panel DMA during TLS](docs/WORK_HISTORY.md#panel-dma-during-weather-tls) passed a short read trial. Verify remaining peak workloads and recovery (NET-008, NFR-016), including [password recovery](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) on a disposable profile under concurrent Web load. Close [TEST-005–007](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
 | FINAL-ASSEMBLY-72H-01 | Agree [duration and load](docs/OPEN_QUESTIONS.md#p1--надёжность-и-приёмка) (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Repeat [target checks and scheduled reviews](docs/audits/README.md#dependency-review-checkpoint), including bundled Tailwind helpers. |

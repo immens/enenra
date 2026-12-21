@@ -4,6 +4,9 @@ Last updated: 2026-12-21
 
 ## Latest target evidence
 
+[Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
+passed with one phone. The working profile is back online with password protection.
+
 [TEST-022](docs/WORK_HISTORY.md#storage-interruption-on-target) passed 92 resets
 at storage operation boundaries.
 
@@ -29,8 +32,7 @@ internal SPI staging. [Physical navigation under Web load](docs/WORK_HISTORY.md#
 passed on the ordinary build. [DMA staging during weather TLS](docs/WORK_HISTORY.md#panel-dma-during-weather-tls)
 passed with six HTTP connections. Recovery and sustained loads remain open.
 
-The owner verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation)
-on the panel. Password protection stayed enabled.
+The owner also verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation).
 
 The owner used [Restart and retry](docs/WORK_HISTORY.md#panel-storage-retry) on the
 physical panel after a simulated inventory read failure. The station recovered
@@ -57,7 +59,6 @@ The [UI review](docs/audits/UI_REVIEW_2026-12-16.md) closed all 14 items.
 cover the earlier layout at both distances and the inset Back control.
 
 Manual testing confirmed [forwarded Web access](docs/WORK_HISTORY.md#shared-web-reading-rows) on the station.
-Captive navigation remains to verify under `WEB-CAPTIVE-SCOPE` in the [work queue](PLAN.md#current-work-queue).
 
 [Web refresh](docs/WORK_HISTORY.md#web-refresh-with-an-offline-sensor) advanced on LAN without a page
 reload. While SFA40 was disconnected, the tile hid the current value and kept its history readable.
@@ -79,8 +80,7 @@ The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
 [18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
 [dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
 are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write-uncertainty)
-were reproduced on the host. Confirmed password removal still awaits a
-[device check](PLAN.md#current-work-queue).
+were reproduced on the host.
 
 ## Local checks
 
@@ -97,7 +97,7 @@ passed. The [provider review](PLAN.md#publication) is paused. Updates still use 
 
 ## Next action
 
-Continue [panel acceptance](PLAN.md#final-display-ui-01) with both Status lines visible at night.
+Continue [night panel acceptance](PLAN.md#final-display-ui-01) with both Status lines visible.
 [RGB visibility](PLAN.md#display-settings) awaits the diffuser.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 
