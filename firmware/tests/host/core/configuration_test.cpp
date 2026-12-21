@@ -427,51 +427,60 @@ TEST_CASE("configuration transaction rejects invalid input before apply or persi
   CHECK_EQ(storage.write_count, 1U);
 }
 
-TEST_CASE("configuration persistence failure reapplies the previous authoritative generation") {
+TEST_CASE("TEST-022: failed settings updates reopen one complete generation") {
   ConfigurationRegistry settings = registry();
+  auto night = kBrightness;
+  night.id = SettingId::brightness_night_level;
+  night.key = "brightness.night";
+  night.default_value = kLow;
+  CHECK_EQ(settings.register_setting(night), ConfigurationRegistryStatus::ok);
   FakeConfigurationStorage storage;
   ConfigurationRepository repository(settings, storage);
   FakeApplier applier;
   ConfigurationService service(settings, repository, applier);
   CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
 
-  storage.fail_writes = true;
-  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
-  CHECK_EQ(service.update({&update, 1U}),
-           ConfigurationTransactionStatus::persistence_failed_rolled_back);
-  CHECK_EQ(applier.activation_count, 1U);
+  const std::array updates{SettingUpdate{.id = kBrightness.id, .value = kMedium},
+                           SettingUpdate{.id = night.id, .value = kHigh}};
+  bool persisted = false;
+  SUBCASE("write rejected before programming") {
+    storage.fail_writes = true;
+    CHECK_EQ(service.update(updates),
+             ConfigurationTransactionStatus::persistence_failed_rolled_back);
+  }
+  SUBCASE("late error after programming blocks another write until reload") {
+    persisted = true;
+    storage.write_uncertain = true;
+    CHECK_EQ(service.update(updates), ConfigurationTransactionStatus::persistence_outcome_unknown);
+    const auto apply_count = applier.apply_count;
+    CHECK_EQ(service.update(updates), ConfigurationTransactionStatus::persistence_outcome_unknown);
+    CHECK_EQ(applier.apply_count, apply_count);
+  }
   CHECK_EQ(applier.value, 3U);
+  CHECK_EQ(applier.activation_count, 1U);
+  std::uint8_t night_level{};
   CHECK(service.current() != nullptr);
+  if (service.current() == nullptr) {
+    return;
+  }
   CHECK_EQ(service.current()->generation, 1U);
-}
+  CHECK(read_configuration_u8(*service.current(), night.id, night_level));
+  CHECK_EQ(night_level, kLow[0]);
 
-TEST_CASE("a late write failure retains runtime settings until a fresh repository loads storage") {
-  ConfigurationRegistry settings = registry();
-  FakeConfigurationStorage storage;
-  ConfigurationRepository repository(settings, storage);
-  FakeApplier applier;
-  ConfigurationService service(settings, repository, applier);
-  CHECK_EQ(service.initialize(), ConfigurationInitializeStatus::ready_defaults_persisted);
-
-  storage.write_uncertain = true;
-  const SettingUpdate update{.id = SettingId::brightness_level, .value = kMedium};
-  CHECK_EQ(service.update({&update, 1U}),
-           ConfigurationTransactionStatus::persistence_outcome_unknown);
-  CHECK_EQ(applier.value, 3U);
-  CHECK_EQ(service.current()->generation, 1U);
-  CHECK_EQ(applier.activation_count, 1U);
-  const auto apply_count = applier.apply_count;
-  CHECK_EQ(service.update({&update, 1U}),
-           ConfigurationTransactionStatus::persistence_outcome_unknown);
-  CHECK_EQ(applier.apply_count, apply_count);
-  CHECK_EQ(storage.write_count, 2U);
-
+  storage.fail_writes = false;
+  storage.write_uncertain = false;
   ConfigurationRepository reloaded_repository(settings, storage);
   FakeApplier reloaded_applier;
   ConfigurationService reloaded(settings, reloaded_repository, reloaded_applier);
   CHECK_EQ(reloaded.initialize(), ConfigurationInitializeStatus::ready_stored);
-  CHECK_EQ(reloaded.current()->generation, 2U);
-  CHECK_EQ(reloaded_applier.value, 2U);
+  CHECK_EQ(storage.write_count, 2U);
+  CHECK(reloaded.current() != nullptr);
+  if (reloaded.current() != nullptr) {
+    CHECK_EQ(reloaded.current()->generation, persisted ? 2U : 1U);
+    CHECK_EQ(reloaded_applier.value, persisted ? kMedium[0] : kHigh[0]);
+    CHECK(read_configuration_u8(*reloaded.current(), night.id, night_level));
+    CHECK_EQ(night_level, persisted ? kHigh[0] : kLow[0]);
+  }
 }
 
 TEST_CASE("unreadable configuration uses validated safe defaults without claiming persistence") {

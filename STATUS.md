@@ -1,8 +1,14 @@
 # Project status
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Latest target evidence
+
+[TEST-022](docs/WORK_HISTORY.md#storage-interruption-on-target) passed 92 resets
+at storage operation boundaries.
+
+After the [inventory test](docs/WORK_HISTORY.md#physical-inventory-change), the station
+recognized all six original sensors again.
 
 [LCD startup](docs/WORK_HISTORY.md#isolated-panel-startup) with two ten-second
 delays kept measurements and Web running. The owner verified readings and swipes.
@@ -73,8 +79,8 @@ The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
 [18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
 [dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
 are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write-uncertainty)
-were reproduced on the host. A physical sensor change, interrupted storage write and
-local password recovery still await [device checks](PLAN.md#current-work-queue).
+were reproduced on the host. Confirmed password removal still awaits a
+[device check](PLAN.md#current-work-queue).
 
 ## Local checks
 

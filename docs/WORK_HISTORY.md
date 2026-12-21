@@ -2,6 +2,83 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-21
+
+### Storage interruption on target
+
+TEST-022 passed on ESP32-S3 with ESP-IDF 6.1.1. Temporary ELF `21a47b7bf99e`
+ran the production repositories and NVS adapters with synthetic records on a
+separate 32 KiB partition. The live partition table matched the build. Both
+the test area and an adjacent 4 KiB results sector were blank before use.
+
+| Transaction | Previous or absent | New | Total |
+|---|---:|---:|---:|
+| Enroll six devices | 10 | 7 | 17 |
+| Replace six with five | 9 | 8 | 17 |
+| Restore six in the reused slot, with page reclamation | 13 | 12 | 25 |
+| First settings record | 9 | 4 | 13 |
+| Replace both settings, with page reclamation | 13 | 7 | 20 |
+
+Recreate the same starting records before each cut. Keep a complete record
+of the other type alongside the one under test. Change both a boolean and a
+768-byte payload for settings. For the two reclamation cases, use repeated
+updates to unrelated keys to fill seven pages, leaving too little room for
+the next record. Require an actual erase in each of these transactions.
+
+Advance the reset by one operation per run. Linker wrappers called
+`esp_restart` before `nvs_set_blob`, after each successful partition write,
+raw write or erase, after the set and commit calls and after each inventory
+verification size or data read. End each series with a reset after the
+repository reported success. On boot, reopen NVS and compare the entire
+record, generation and unchanged companion against the fixtures. Require
+the previous state before writing and the new state from successful
+`nvs_set_blob` onward. All five sequences were contiguous. All 26 resets
+from successful set onward recovered the new generation. No mixed record
+or lost companion occurred. Counts describe chosen cuts, not probabilities.
+
+The [host tests](#physical-inventory-change) also cover unsuccessful calls.
+The settings regression changes two fields together and checks both after
+reopening storage. These tests cover transaction boundaries. Power loss
+within a flash program or erase pulse was not exercised (NFR-012).
+
+The test NVS was blank after the last run. The separate results sector
+matched the saved report byte for byte before erasure. Readback confirmed
+that both temporary areas were blank.
+Ordinary ELF `02c2e05ce84d` loaded settings revision 73 and inventory
+generation 3 with all six original identities.
+
+### Physical inventory change
+
+INVENTORY-TARGET (DISC-018/019, NFR-005). With power removed, disconnect
+SHT4x and start the station. Generation 1 retained all six identities and
+reported one missing device. After Web rescan, all five matched sensors had
+successful reads within the last second while the proposal was pending.
+Accepting it produced generation 2 with five matches. After reconnecting
+SHT4x with power off, ordinary boot still showed only those five. Rescan
+found the original SHT4x as the sole addition. Temperature still came from
+BMP58x and humidity was unavailable during warm-up. Accepting the proposal
+triggered a software restart into generation 3. SHT4x supplied both readings.
+
+The removal timing was lost during USB collection (ELF `0e2d65d2f11e`,
+USB reset observed). For the return, temporary ELF `9339f1256db0` carried
+durations across software restart in RTC memory and reported them
+via Platform. [InventoryRepository::commit](DECISIONS.md#adapter-blocking-limits-dec-249)
+took 20,269 µs including verification of both slots. From the last station
+watchdog checkpoint to just before `esp_restart` took 137,988 µs including
+the commit and restart delay. This single successful transaction met the
+five-second limit. Page reclamation and worst-case latency remain unmeasured.
+Ordinary ELF `4d391204015e` loaded the original six identities at generation 3
+and unchanged settings revision 73. At 130 s all six drivers were operational
+with zero acquisition errors. All 17 readings were at most 2.11 s old.
+CO2, VOC, NOx and HCHO still carried `accuracy_not_guaranteed`. MQTT
+publication advanced and weather was ready. No trial code remains.
+
+For TEST-022, host tests reopen the stored bytes after injected timeouts
+and failed verification reads of either slot for enrollment and replacement.
+They compare complete multi-device inventories. A truncated third generation
+in the reused first slot fell back to generation 2. See also the [SDK write
+experiments](#inventory-write-uncertainty). No live write was interrupted.
+
 ## 2026-12-20
 
 ### Isolated panel startup
