@@ -11,14 +11,6 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     cssCodeSplit: false,
-    rollupOptions: {
-      output: {
-        entryFileNames: 'assets/index.js',
-        chunkFileNames: 'assets/chunk-[name].js',
-        assetFileNames: ({ names }) => names?.some((name) => name.endsWith('.css'))
-          ? 'assets/index.css'
-          : 'assets/[name][extname]',
-      },
-    },
+    assetsInlineLimit: 0,
   },
 });

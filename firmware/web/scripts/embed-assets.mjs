@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, extname, join } from 'node:path';
 
 const distribution = process.env.ENENRA_WEB_DIST ?? 'dist';
 const output = process.env.ENENRA_WEB_EMBED_CPP;
@@ -8,18 +9,22 @@ if (!output) {
   throw new Error('ENENRA_WEB_EMBED_CPP is required');
 }
 
-const inputs = [
-  { file: 'index.html', route: '/', type: 'text/html; charset=utf-8' },
-  { file: 'assets/index.css', route: '/assets/index.css', type: 'text/css; charset=utf-8' },
-  { file: 'assets/index.js', route: '/assets/index.js', type: 'text/javascript; charset=utf-8' },
-  { file: 'assets/icons.svg', route: '/assets/icons.svg', type: 'image/svg+xml' },
-];
+const types = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const inputs = [{ file: 'index.html', route: '/', type: 'text/html; charset=utf-8' }];
+for (const name of (await readdir(join(distribution, 'assets'))).sort()) {
+  const type = types[extname(name)];
+  if (!type || !/^[\w-]+-[\w-]{8}\.\w+$/.test(name)) {
+    throw new Error(`Expected a fingerprinted Web asset: ${name}`);
+  }
+  inputs.push({ file: `assets/${name}`, route: `/assets/${name}`, type });
+}
 
 const encoded = [];
 for (const input of inputs) {
   const source = await readFile(join(distribution, input.file));
   const compressed = gzipSync(source, { level: 9, mtime: 0 });
-  encoded.push({ ...input, compressed });
+  const etag = input.route === '/' ? `"${createHash('sha256').update(compressed).digest('hex')}"` : null;
+  encoded.push({ ...input, compressed, etag });
 }
 
 const bytes = (buffer) => {
@@ -38,7 +43,7 @@ ${bytes(asset.compressed)}
 };`).join('\n');
 
 const descriptors = encoded.map((asset, index) =>
-  `    EmbeddedWebAsset{"${asset.route}", "${asset.type}", "gzip", kAsset${index}},`).join('\n');
+  `    EmbeddedWebAsset{"${asset.route}", "${asset.type}", ${asset.etag ? JSON.stringify(asset.etag) : 'nullptr'}, kAsset${index}},`).join('\n');
 
 const generated = `// Generated from firmware/web sources. Do not edit or commit.
 #include "enenra/web/web_assets.h"
@@ -55,7 +60,7 @@ ${descriptors}
 
 }  // namespace
 
-std::span<const EmbeddedWebAsset> embedded_web_assets() noexcept { return kAssets; }
+std::span<const EmbeddedWebAsset, kWebAssetCount> embedded_web_assets() noexcept { return kAssets; }
 
 }  // namespace enenra::web
 `;

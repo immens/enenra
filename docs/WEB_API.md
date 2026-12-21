@@ -198,8 +198,12 @@ read published by the browser's rescan observer.
 
 ## Implemented current-station representation
 
-The bundled client's `/assets/icons.svg` resource contains only the selected generated local SVG symbols
-under `UI-039`. It uses the same gzip asset handler and cache policy as the other bundled assets.
+The Web build embeds five gzip resources. `GET /` uses `Cache-Control: no-cache` and an
+`ETag` derived from the compressed HTML. An exact `If-None-Match` returns HTTP 304.
+Vite fingerprints the JavaScript, CSS, local SVG sprite (`UI-039`) and site icon under
+`/assets/`. These four URLs use `Cache-Control: public, max-age=31536000, immutable`.
+The HTML references the same `brand/favicon.svg` artwork for browser tabs and the
+`Enenra` Home Screen shortcut. Older browsers without SVG icon support may show a default icon.
 
 `GET /api/station` has this exact top-level shape. Monotonic values are milliseconds; age is computed at
 request time and becomes `null` when monotonic ordering cannot be established.

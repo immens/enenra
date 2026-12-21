@@ -75,7 +75,7 @@ namespace {
 
 constexpr char kHttpFound[] = "302 Found";
 constexpr std::size_t kMaximumExternalSnapshotBytes = 27U * 1'024U;
-constexpr std::uint16_t kRouteCount = 32U;
+constexpr std::uint16_t kRouteCount = 28U + kWebAssetCount;
 static_assert(CONFIG_LWIP_MAX_SOCKETS >= 12, "lwIP must cover the shared HTTP and service sockets");
 static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
               "The Web status adapter exceeded its fixed PSRAM snapshot bound");
@@ -134,12 +134,30 @@ static_assert(sizeof(WebSnapshotStorage) <= kMaximumExternalSnapshotBytes,
 
 [[nodiscard]] esp_err_t asset_handler(httpd_req_t* const request) noexcept {
   for (const EmbeddedWebAsset& asset : embedded_web_assets()) {
-    if (asset.route != request->uri) {
+    if (asset.route != std::string_view{request->uri}) {
       continue;
     }
+    if (asset.etag != nullptr) {
+      if (httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
+          httpd_resp_set_hdr(request, "ETag", asset.etag) != ESP_OK) {
+        return ESP_FAIL;
+      }
+      std::array<char, 96> buffer{};
+      std::string_view value;
+      bool present = false;
+      if (capture_header(request, "If-None-Match", buffer, value, present) && present &&
+          (value == asset.etag || value == "*")) {
+        if (httpd_resp_set_status(request, "304 Not Modified") != ESP_OK) {
+          return ESP_FAIL;
+        }
+        return httpd_resp_send(request, nullptr, 0U);
+      }
+    } else if (httpd_resp_set_hdr(request, "Cache-Control",
+                                  "public, max-age=31536000, immutable") != ESP_OK) {
+      return ESP_FAIL;
+    }
     if (httpd_resp_set_type(request, asset.content_type) != ESP_OK ||
-        httpd_resp_set_hdr(request, "Content-Encoding", asset.content_encoding) != ESP_OK ||
-        httpd_resp_set_hdr(request, "Cache-Control", "no-cache") != ESP_OK ||
+        httpd_resp_set_hdr(request, "Content-Encoding", "gzip") != ESP_OK ||
         httpd_resp_set_hdr(
             request, "Content-Security-Policy",
             "default-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com; "
@@ -300,16 +318,6 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
 
 [[nodiscard]] bool register_routes(TargetState& state) noexcept {
   const httpd_uri_t routes[]{
-      {.uri = "/", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
-      {.uri = "/assets/index.css",
-       .method = HTTP_GET,
-       .handler = asset_handler,
-       .user_ctx = &state},
-      {.uri = "/assets/index.js", .method = HTTP_GET, .handler = asset_handler, .user_ctx = &state},
-      {.uri = "/assets/icons.svg",
-       .method = HTTP_GET,
-       .handler = asset_handler,
-       .user_ctx = &state},
       {.uri = "/api/station", .method = HTTP_GET, .handler = station_handler, .user_ctx = &state},
       {.uri = "/api/diagnostics/overview",
        .method = HTTP_GET,
@@ -414,14 +422,25 @@ std::array<RouteBinding, kRouteCount> route_bindings{};
        .handler = significant_events_handler,
        .user_ctx = &state},
   };
-  static_assert(std::size(routes) == kRouteCount);
+  static_assert(std::size(routes) + kWebAssetCount == kRouteCount);
   std::size_t index = 0U;
-  for (httpd_uri_t route : routes) {
+  const auto bind_route = [&](httpd_uri_t route) noexcept {
     route_bindings[index] = {.state = &state, .handler = route.handler};
     route.user_ctx = &route_bindings[index];
     route.handler = bounded_route;
     ++index;
-    if (httpd_register_uri_handler(state.server, &route) != ESP_OK) {
+    return httpd_register_uri_handler(state.server, &route) == ESP_OK;
+  };
+  for (const EmbeddedWebAsset& asset : embedded_web_assets()) {
+    if (!bind_route({.uri = asset.route,
+                     .method = HTTP_GET,
+                     .handler = asset_handler,
+                     .user_ctx = &state})) {
+      return false;
+    }
+  }
+  for (const httpd_uri_t& route : routes) {
+    if (!bind_route(route)) {
       return false;
     }
   }

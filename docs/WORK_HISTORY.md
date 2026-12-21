@@ -4,6 +4,27 @@
 
 ## 2026-12-21
 
+### Web asset caching
+
+In the initial trial, Chromium loaded both the ICO and PNG icons from the station
+and both matched the Web build. The shared SVG build (`140594856edc`) replaced
+that trial (`2917d54f2956`). The image shrank by
+8,928 B and the gzip assets by 9,150 B. All five LAN resources matched
+the reproducible build. A matching HTML validator returned 304 with no
+body and a stale one returned 200. Chromium (1440 px) transferred zero
+JS, CSS and sprite bytes on the second visit. WebKit (390 px) rendered
+all 16 Status symbols on both visits.
+
+A separate local WebKit test counted one sprite download for six symbols
+and none on the second visit. Switching to a build with only the site icon
+changed fetched HTML and the new SVG. This client requested HTML without
+a validator. The station API retained its existing cache policy.
+
+The first post-flash scan missed SCD30 and the weather provider request
+failed. A USB restart of the same image restored six matches and weather.
+Settings revision 73 and accepted identities were unchanged. The cause
+of the initial discovery miss was not established.
+
 ### Local password recovery on the captive AP
 
 LOCAL-RECOVERY and WEB-CAPTIVE-SCOPE. Temporary ELF `2a4f75faf577` used a

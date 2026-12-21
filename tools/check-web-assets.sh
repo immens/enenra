@@ -28,6 +28,7 @@ node scripts/test-api-read.mjs
 node scripts/test-web-observation.mjs
 node scripts/test-history-metric-choices.mjs
 build_assets "${first_root}"
+node scripts/test-embedded-assets.mjs "${first_root}/dist"
 build_assets "${second_root}"
 
 cd "${project_root}/firmware/presentation/icons"

@@ -490,7 +490,7 @@ measured decision, hash/license review, and the full repository gate.
   owns one 256-byte chunk. History, station, overview, configuration and time zones share a 1 KiB PSRAM
   send buffer. History holds a bounded eight-aggregate batch and configuration holds a public copy,
   releasing their mutexes before
-  HTTP sends. ESP-IDF's synchronous server is bounded to 32 routes,
+  HTTP sends. ESP-IDF's synchronous server is bounded to 33 routes,
   six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
   fits a 28 KiB compile-time bound for `TargetState` and the single scrubbed mutation body. Endpoint
   limits remain independent and size that buffer through their maximum. Current image and generated-asset

@@ -103,6 +103,7 @@ idf_build_get_property(enenra_sdkconfig SDKCONFIG)
 idf_build_get_property(enenra_sdkconfig_defaults SDKCONFIG_DEFAULTS)
 list(APPEND enenra_image_build_inputs
     ${enenra_web_build_inputs}
+    "${CMAKE_CURRENT_LIST_DIR}/../brand/favicon.svg"
     "${CMAKE_CURRENT_LIST_DIR}/../tools/generate-design-tokens.py"
     "${CMAKE_CURRENT_LIST_DIR}/../tools/generate-icons.py"
     "${CMAKE_CURRENT_LIST_DIR}/../tools/generate-time-zone-table.py"

@@ -4,6 +4,10 @@ Last updated: 2026-12-21
 
 ## Latest target evidence
 
+[Web asset caching](docs/WORK_HISTORY.md#web-asset-caching) passed on the station.
+The image is 1,882,752 B with 104,616 B of gzip assets. The SVG shortcut
+has not been checked on a physical iPhone.
+
 [Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
 passed with one phone. The working profile is back online with password protection.
 
