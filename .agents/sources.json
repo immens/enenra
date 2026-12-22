@@ -1,0 +1,8 @@
+{
+  "repository": "WorldFlowAI/everything-claude-code",
+  "reviewed": "432485ba6b92c14fb357276a98957f348bcff9ee",
+  "paths": [
+    "skills/eval-harness/SKILL.md",
+    "skills/verification-loop/SKILL.md"
+  ]
+}

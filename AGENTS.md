@@ -13,7 +13,8 @@ implementation or on the target. Discussion alone does not authorize changes.
 The owner decides product behavior, significant UX, hardware, cost, public compatibility,
 data migrations, security, licensing, publication, architectural principles and project rules.
 Check [open decisions](docs/OPEN_QUESTIONS.md) and honor prior approvals. Ask only about
-the unresolved part. Device access and irreversible actions need explicit authorization.
+the unresolved part. The station permissions below cover routine device access.
+Other device access and irreversible actions need explicit authorization.
 
 ### Owner's Enenra test station
 
@@ -21,6 +22,10 @@ For the current task, the lead has standing permission on the owner's identified
 station. Honor any narrower instruction, including an active observation run.
 
 - Run builds and tests, read diagnostics and logs, and commit locally within scope.
+- When the owner asks to rebuild the ordinary firmware for the connected test
+  station, include an app-only flash and verify the running image and affected
+  behavior. This includes bundled Web changes. Skip deployment for build-only
+  requests, no-restart instructions or an active observation run.
 - Give advance notice before a necessary firmware flash, restart or temporary setting
   change. Explain visible effects and loss of volatile history. Preserve stored data,
   restore temporary settings and verify the result. No repeat approval is needed.
@@ -46,9 +51,13 @@ Use [the contributor guide](CONTRIBUTING.md#before-changing-code) and the
 [checks for the affected behavior](CONTRIBUTING.md#required-checks). Keep the change
 focused. Explain meaningful trade-offs when a simpler solution is available.
 
-Delegate only when useful. Give each writer a distinct scope and acceptance cases.
-For consequential changes, seek an independent review when available. The lead reviews
-the final changes, including delegated code and tests, verifies findings and owns integration.
+Work solo by default. Only the lead delegates. Read the [delegation policy](.agents/policies/delegation.md)
+before assigning work. Seek independent review for consequential changes, especially timing,
+recovery, security, stored data and shared contracts. The lead owns integration and acceptance.
+
+Use the [project skills](.agents/skills/) for regression investigation, resource analysis,
+Web implementation and browser QA. Hosts without skill discovery can open the matching
+`SKILL.md` directly. See [agent tool maintenance](CONTRIBUTING.md#agent-tools) for updates.
 
 ## Engineering guardrails
 
