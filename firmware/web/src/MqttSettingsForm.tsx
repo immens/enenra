@@ -1,3 +1,4 @@
+import { SettingsRow } from './Disclosure';
 import { byteLength, validHost } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
@@ -106,10 +107,9 @@ export function MqttSettingsForm({
     </div></section>;
   }
 
-  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="mqtt-settings-title">
+  return <SettingsRow id="mqtt-settings-title" title="MQTT"
+    value={active.enabled ? `Every ${active.interval.replace('_seconds', ' s')}` : 'Off'}>
     <div>
-      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Local integration</p>
-      <h3 id="mqtt-settings-title">MQTT telemetry</h3>
       <p>Publishes retained station state to a trusted plaintext broker on the local LAN.</p>
     </div>
 
@@ -168,5 +168,5 @@ export function MqttSettingsForm({
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
       {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
-  </section>;
+  </SettingsRow>;
 }

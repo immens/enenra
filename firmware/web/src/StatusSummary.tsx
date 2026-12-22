@@ -203,7 +203,7 @@ export function StatusSummary({ station, catalog, summary, lastReceived, onOpenS
                   <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 self-start tabular-nums
                     max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-1
                     @max-[27rem]:col-start-1">
-                    <strong data-condition={emphasis} class="text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2
+                    <strong class="text-4xl font-semibold tracking-tight leading-tight max-sm:col-span-2
                       @max-[27rem]:text-3xl">{readingValue(metric)}</strong>
                     <span class="text-sm text-base-content/70 max-sm:text-xs">{unit ? unitLabel(unit) : ''}</span>
                     {metric?.age_ms != null && <span class="ms-auto text-right text-xs text-base-content/70 max-sm:max-w-[9ch]">

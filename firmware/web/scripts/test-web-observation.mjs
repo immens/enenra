@@ -150,6 +150,23 @@ try {
   abortable[1].resolve(undefined);
   await settle();
   assert.equal(timers.size, 0);
+
+  // An open disclosure repeats after completion and closing it cancels the next cycle.
+  const cycles = [];
+  const details = startVisiblePoll(() => new Promise(resolve => cycles.push(resolve)), { abortWhenHidden: true });
+  await advance(now + 12_000);
+  assert.equal(cycles.length, 1);
+  cycles[0](10_000);
+  await advance(now + 9_999);
+  assert.equal(cycles.length, 1);
+  await advance(now + 1);
+  assert.equal(cycles.length, 2);
+  cycles[1](10_000);
+  await settle();
+  details.stop();
+  await advance(now + 12_000);
+  assert.equal(cycles.length, 2);
+  assert.equal(timers.size, 0);
   console.log('Web observation checks passed (active deadline, correlation, teardown and visibility).');
 } finally {
   rmSync(directory, { recursive: true, force: true });

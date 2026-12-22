@@ -21,6 +21,8 @@ file(GLOB_RECURSE web_asset_sources CONFIGURE_DEPENDS
 )
 list(APPEND web_asset_sources
     "${web_root}/../../brand/favicon.svg"
+    "${web_root}/../../brand/mark-reverse.svg"
+    "${web_root}/../../brand/horizontal-reverse.svg"
     "${web_root}/../../tools/generate-design-tokens.py"
     "${web_root}/../../tools/generate-icons.py"
     "${web_root}/index.html"

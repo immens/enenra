@@ -2,7 +2,123 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-22
+
+### Web branding rebuild
+
+The owner accepted the Web changes. The full gate passed. Ordinary ELF
+`37956d60eb9e` is 1,886,304 B, up 16 B from `fde1acc91f78`. All five
+compressed assets matched the image (108,170 B total). Both inline logos
+matched the revised SVG elements and attributes.
+
+A local preview with a simulated setup prompt showed the mark at 320, 390
+and 639 px and the horizontal logo at 640, 1024 and 1440 px. The logo
+returned to Status from Settings at 320 px and Diagnostics at 1440 px.
+After a USB reconnection, app-only flashing replaced `fde1acc91f78` with
+`37956d60eb9e`. The running ELF and all five LAN resources matched the build.
+The browser displayed the mark at 390 px and the horizontal logo at 1440 px.
+The mark returned from Settings to Status and the logo from Diagnostics
+to Status. Settings revision 73,
+public values, password protection and the six accepted identities at
+generation 3 were unchanged. At 130 s all six sensors were operational
+with zero acquisition errors. All 17 readings were under two seconds old.
+Time was valid, MQTT was publishing and weather was ready.
+
 ## 2026-12-21
+
+### Compact weather on Web Status
+
+USB app flash replaced `2718e9518066` with ordinary ELF `fde1acc91f78`.
+The image grew by 624 B to 1,886,288 B and embedded assets by 614 B to
+108,150 B. Web checks and both asset builds passed. All five LAN resources
+matched the build. Settings revision 73, active non-secret values and
+the six accepted sensor identities were unchanged.
+
+Chromium fixtures covered six hours at 320, 390, 768, 1024 and 1440 px,
+missing periods, stale and expired sections, missing fields and both
+precipitation interval conventions. On the station, Chromium opened and
+closed current details and individual hours at 320, 390 and 1440 px.
+At 390 px the section was 327 px tall with all six hours visible.
+In a simulated refresh, select the fourth hour and open Details. Remove the
+first record, then remove the selected time. Chromium kept the same UTC hour
+after the first refresh and closed its panel after the second. Details stayed open.
+Desktop WebKit verified expansion and collapse on the station at 390 and
+1440 px. The first wide run missed the initial readiness check and passed on retry.
+At 130 s all six sensors were operational with samples under one second old.
+Time was valid, MQTT connected and weather ready.
+
+### Weather result wording
+
+Weather on `c8c5d26820df` recovered before the update. USB app flash installed
+ordinary ELF `2718e9518066` (1,885,664 B, up 32 B). Embedded Web assets grew
+by 35 B to 107,536 B. Web checks and both asset builds passed. All five LAN
+assets matched the build. Settings revision 73, active non-secret values and
+six accepted identities were unchanged.
+
+Chromium checked the smaller Room condition heading above the assessment
+and simulated timeouts with and without a received HTTP status. On the station,
+a timeout after HTTP 200 recurred before an automatic retry succeeded. At
+176 s weather was ready, MQTT was connected, time was valid and all six sensors
+had samples under two seconds old. The change clarifies the result. The cause
+of the timeout remains open.
+
+The initial compact weather prototype used example data.
+The six hourly slots fit without horizontal scrolling at five widths from
+320 to 1440 px in Chromium.
+
+### Status and live diagnostics
+
+Ordinary ELF `c8c5d26820df` replaced `1f0a01d004d9` by USB app flash.
+The image grew by 16 B to 1,885,632 B and gzip assets by 12 B to 107,501 B.
+Web tests and the double build passed. The five LAN assets, settings revision 73,
+active non-secret values and six accepted identities matched their references.
+
+Chromium fixtures at 320–1440 px covered equal PM ratings with one highlighted
+label, neutral values, a lost connection and alignment across all six assessment
+cards. Simulated failures, a 304 and a slow inventory response covered retry,
+visibility and cancellation. Desktop WebKit checked the station at 390 and
+1440 px, including logo navigation back to the top of Status.
+
+On the station Chromium recorded two sequential four-request cycles with
+a 10.15 s gap from the first events request to the next platform request.
+No detail request followed in the 10.8 s after collapse. At uptime 129 s,
+all six sensors were operational with samples under 2 s old. MQTT was
+connected and time valid. Weather had failed twice. The last result was
+a timeout (detail 28683, HTTP 200). The cause remains unknown.
+
+### Responsive Settings on the station
+
+The full gate passed. USB app flash replaced `2d5bf01e4879` with `1f0a01d004d9`.
+The image grew by 864 B to 1,885,616 B and embedded Web assets by 866 B to
+107,489 B. All five LAN resources matched the build. Settings revision 73,
+active non-secret values and accepted sensor identities were unchanged.
+At 124 s all six sensors were operational with readings less than 1.6 s
+old. Time was valid, MQTT connected and weather ready.
+
+Chromium exercised all eight Settings rows at eight widths from 320 to
+1440 px, including both sides of the 1024 px layout change. Setup links
+used simulated responses. On the station, Chromium checked 390, 1024 and
+1440 px and retained a Wi-Fi draft across section changes and resizing.
+Desktop WebKit verified the logo and form position at 390 and 1440 px.
+These checks did not submit settings or exercise a physical phone.
+
+### Web navigation on the station
+
+The full gate passed. Ordinary ELF `2d5bf01e4879` replaced `140594856edc` by
+USB app flash. The image grew by 2,000 B to 1,884,752 B and gzip assets by
+2,007 B to 106,623 B. All five LAN resources matched the build. Settings
+revision 73, active non-secret values and six accepted identities matched
+the pre-flash snapshot. At 126 s all six sensors were operational with
+samples under 1.1 s old. Time was valid, MQTT connected and weather ready.
+
+Chromium tested the [expandable rows](DECISIONS.md#web-navigation-and-disclosures-dec-250)
+at 320, 390, 768, 1024 and 1440 px. Simulated faults and setup states covered
+sensor focus across a refresh, an empty network, a long SSID and both setup
+shortcuts. On the station, Chromium at 390 and 1440 px retained the Wi-Fi
+draft across collapse and deferred platform reads until Technical details
+opened. A focused sensor row stayed open across an overview refresh and
+responded to Enter and Space. Desktop WebKit at 390 px checked the navigation, icons, sensor and
+password rows and Expert. No form was submitted or AP handover repeated.
 
 ### Web asset caching
 

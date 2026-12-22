@@ -1,12 +1,13 @@
 # Project status
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Latest target evidence
 
-[Web asset caching](docs/WORK_HISTORY.md#web-asset-caching) passed on the station.
-The image is 1,882,752 B with 104,616 B of gzip assets. The SVG shortcut
-has not been checked on a physical iPhone.
+The [updated logos](docs/WORK_HISTORY.md#web-branding-rebuild) and
+[compact forecast](docs/WORK_HISTORY.md#compact-weather-on-web-status)
+are deployed. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
+still needs a physical iPhone check.
 
 [Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
 passed with one phone. The working profile is back online with password protection.

@@ -1,3 +1,4 @@
+import { SettingsRow } from './Disclosure';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import {
@@ -60,11 +61,11 @@ const operationFeedback = (
   }
 };
 
-const formattedTime = (time: SystemTimeResponse | undefined, elapsedSeconds: number) => {
+const formattedTime = (time: SystemTimeResponse | undefined, elapsedSeconds: number, short = false) => {
   if (time?.validity !== 'valid' || time.utc_unix_seconds === null) return 'Unavailable';
   try {
     return new Intl.DateTimeFormat(undefined, {
-      dateStyle: 'medium', timeStyle: 'medium', timeZone: time.time_zone,
+      dateStyle: short ? undefined : 'medium', timeStyle: short ? 'short' : 'medium', timeZone: time.time_zone,
     }).format(new Date((time.utc_unix_seconds + elapsedSeconds) * 1_000));
   } catch {
     return 'Invalid time-zone projection';
@@ -133,10 +134,9 @@ export function ManualTimeSyncForm({
   const message = feedback?.message;
   const shownFailure = feedback?.failure ?? failure;
 
-  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="manual-time-title">
+  return <SettingsRow id="manual-time-title" title="Wall clock"
+    value={formattedTime(time, elapsedSeconds, true)}>
     <div>
-      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">System time</p>
-      <h3 id="manual-time-title">Wall clock</h3>
       <p>Current device time in <strong>{time?.time_zone ?? 'the configured time zone'}</strong>.</p>
     </div>
     <div class="d-alert d-alert-soft d-alert-info grid gap-1" aria-live="polite">
@@ -153,5 +153,5 @@ export function ManualTimeSyncForm({
     </button>
     {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
     {shownFailure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{shownFailure}</div>}
-  </section>;
+  </SettingsRow>;
 }

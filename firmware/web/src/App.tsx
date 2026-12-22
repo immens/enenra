@@ -6,6 +6,8 @@ import {
   fetchPlatformDiagnostics, fetchStation, fetchSystemHealth,
   fetchSystemTime, fetchTimeZoneCatalog, fetchWeather,
 } from './api';
+import mark from '../../../brand/mark-reverse.svg?inline';
+import logo from '../../../brand/horizontal-reverse.svg?inline';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChartFrame } from './HistoryChart';
 import { hasCurrentReading, historyMetricChoices } from './historyMetricChoices';
@@ -13,7 +15,7 @@ import { createOrderedPublication } from './orderedPublication';
 import {
   attentionReasonLabel, conditionLevelLabel, metricLabel, systemHealthIssueLabel,
 } from './presentation';
-import { SettingsView } from './SettingsView';
+import { SettingsView, settingsSplitView } from './SettingsView';
 import { startVisiblePoll } from './visiblePoll';
 import { WeatherPanel } from './WeatherPanel';
 import { useWeatherClock, type ReceivedWeather } from './weatherClock';
@@ -105,7 +107,6 @@ export function App() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string>();
-  const [detailsRefresh, setDetailsRefresh] = useState(0);
   const [authorityRefresh, setAuthorityRefresh] = useState(0);
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
@@ -217,38 +218,35 @@ export function App() {
       setDetailsLoading(false);
       return;
     }
-    const controller = new AbortController();
-    const { signal } = controller;
-    const failures: string[] = [];
-    const read = async <T,>(
-      fetchSnapshot: (signal: AbortSignal) => Promise<{ value?: T }>,
-      publish: (value: T) => void,
-    ) => {
-      if (signal.aborted) return;
-      try {
-        const { value } = await fetchSnapshot(signal);
-        if (!signal.aborted && value !== undefined) publish(value);
-      } catch (reason) {
+    let failedCycles = 0;
+    return startVisiblePoll(async (signal) => {
+      const failures: string[] = [];
+      const read = async <T,>(
+        fetchSnapshot: (signal: AbortSignal) => Promise<{ value?: T }>,
+        publish: (value: T) => void,
+      ) => {
         if (signal.aborted) return;
-        failures.push(reason instanceof Error ? reason.message : 'Diagnostics unavailable');
-        setDetailsError(failures.join(' · '));
-      }
-    };
-    const load = async () => {
+        try {
+          const { value } = await fetchSnapshot(signal);
+          if (!signal.aborted && value !== undefined) publish(value);
+        } catch (reason) {
+          if (signal.aborted) return;
+          failures.push(reason instanceof Error ? reason.message : 'Diagnostics unavailable');
+          setDetailsError(`${failures.join(' · ')}. Retrying automatically.`);
+        }
+      };
       setDetailsLoading(true);
-      setDetailsError(undefined);
-      try {
-        await read(fetchPlatformDiagnostics, setPlatformDiagnostics);
-        await read(fetchInventoryDiagnostics, beginInventoryRead());
-        await read(fetchDriverInputDiagnostics, setDriverInputDiagnostics);
-        await read(fetchDiagnosticEvents, setDiagnosticEvents);
-      } finally {
-        if (!signal.aborted) setDetailsLoading(false);
-      }
-    };
-    void load();
-    return () => controller.abort();
-  }, [page, detailsRefresh, overviewLoading, detailsOpen, beginInventoryRead]);
+      await read(fetchPlatformDiagnostics, setPlatformDiagnostics);
+      await read(fetchInventoryDiagnostics, beginInventoryRead());
+      await read(fetchDriverInputDiagnostics, setDriverInputDiagnostics);
+      await read(fetchDiagnosticEvents, setDiagnosticEvents);
+      if (signal.aborted) return;
+      setDetailsLoading(false);
+      if (!failures.length) setDetailsError(undefined);
+      failedCycles = failures.length ? Math.min(failedCycles + 1, 2) : 0;
+      return 10_000 * (1 + failedCycles);
+    }, { abortWhenHidden: true }).stop;
+  }, [page, overviewLoading, detailsOpen, beginInventoryRead]);
 
   useEffect(() => {
     let failures = 0;
@@ -437,7 +435,7 @@ export function App() {
     if (!section) return;
     // The Wi-Fi form is inserted above Device password when configuration arrives.
     const clear = () => setSection(undefined);
-    if (section === 'owner-password' && !configuration && !configurationError) {
+    if (page === 'settings' && !configuration && !configurationError) {
       document.addEventListener('pointerdown', clear, true);
       document.addEventListener('focusin', clear, true);
       return () => {
@@ -446,10 +444,12 @@ export function App() {
       };
     }
     const target = document.getElementById(section);
-    target?.scrollIntoView({ block: 'start' });
+    if (target?.parentElement instanceof HTMLDetailsElement && !target.parentElement.open) target.click();
+    const anchor = settingsSplitView.matches ? target?.closest('.settings-layout') ?? target : target;
+    anchor?.scrollIntoView({ block: 'start' });
     target?.focus({ preventScroll: true });
     clear();
-  }, [section, configuration, configurationError]);
+  }, [section, configuration, configurationError, page]);
   const refreshInventoryDiagnostics = useCallback(async (signal?: AbortSignal) => {
     const publish = beginInventoryRead();
     try {
@@ -469,47 +469,65 @@ export function App() {
     }
   }, [beginMaintenanceRead]);
 
-  return <main class="mx-auto w-full max-w-[1152px] px-4 pb-10 max-sm:px-2.5 max-sm:pb-6">
-    <div class="sticky top-0 z-10 flex h-16 items-center bg-base-300">
-      <nav class="d-tabs d-tabs-box grid w-full max-w-xs grid-cols-3 [&>button]:min-h-11 [&>button]:px-2" aria-label="Primary">
-        <button class="d-tab" type="button" aria-current={page === 'status' ? 'page' : undefined} onClick={() => openPage('status')}>Status</button>
-        <button class="d-tab" type="button" aria-current={page === 'diagnostics' ? 'page' : undefined} onClick={() => openPage('diagnostics')}>Diagnostics</button>
-        <button class="d-tab" type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => openPage('settings')}>Settings</button>
-      </nav>
-    </div>
-    <header class="mt-4 mb-5 flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
-      <div>
-        <h1 data-condition={activeLevel} class={`text-[clamp(2rem,7vw,4rem)] font-semibold leading-tight tracking-tight ${
-          showsStation && lastReceived ? 'text-base-content/70' : ''}`}>
-          {page === 'status' ? (readyStation
-            ? conditionLevelLabel(conditionLevel, 'Unavailable')
-            : 'Room condition') : page === 'diagnostics' ? 'Diagnostics' : 'Settings'}
-        </h1>
-        {page === 'status' && readyStation && <p class="mt-1 text-sm text-base-content/70">
-          {lastReceived ? 'Last received room condition' : 'Room condition'}
-        </p>}
+  return <>
+    <div class="app-bar">
+      <div class="app-width flex h-full items-center gap-2 sm:gap-14">
+        <button type="button" class="-mx-2 flex h-full shrink-0 items-center px-2"
+          aria-label="Enenra home" onClick={() => openPage('status')}>
+          <picture>
+            <source media="(min-width: 40rem)" srcSet={logo} />
+            <img class="h-10 w-auto sm:h-12" src={mark} alt="Enenra" />
+          </picture>
+        </button>
+        <nav aria-label="Primary">
+          {(['status', 'diagnostics', 'settings'] as const).map((destination) =>
+            <button key={destination} type="button" aria-current={page === destination ? 'page' : undefined}
+              onClick={() => openPage(destination)}>
+              {destination === 'status' ? 'Status' : destination === 'diagnostics' ? 'Diagnostics' : 'Settings'}
+            </button>)}
+        </nav>
       </div>
-      {showsStation && <div role="status" class={stationReadFailed
-        ? 'd-badge d-badge-soft d-badge-warning gap-2'
-        : connection === 'connected' ? 'd-badge d-badge-soft d-badge-success gap-2' : 'd-badge d-badge-soft gap-2'}>
-        {stationReadFailed ? 'Retrying connection' : connection === 'connected' ? 'Connected' : station ? 'Updating' : 'Connecting'}
-      </div>}
+    </div>
+    <main class="app-width pb-10 max-sm:pb-6">
+    <header class={showsStation ? 'mt-4 mb-5 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1' : 'page-title'}>
+      {showsStation ? <>
+        <h1 class="text-sm font-normal text-base-content/70">
+          {lastReceived ? 'Last received room condition' : 'Room condition'}
+        </h1>
+        <div role="status" class={stationReadFailed
+          ? 'd-badge d-badge-soft d-badge-warning gap-2'
+          : connection === 'connected' ? 'd-badge d-badge-soft d-badge-success gap-2' : 'd-badge d-badge-soft gap-2'}>
+          {stationReadFailed ? 'Retrying connection' : connection === 'connected' ? 'Connected' : station ? 'Updating' : 'Connecting'}
+        </div>
+        {readyStation && <p data-condition={activeLevel} class={`col-span-full text-[clamp(2rem,7vw,4rem)] font-semibold leading-tight tracking-tight ${
+          lastReceived ? 'text-base-content/70' : ''}`}>
+          {conditionLevelLabel(conditionLevel, 'Unavailable')}
+        </p>}
+      </> : page === 'diagnostics' ? <>
+        <h1>Diagnostics</h1>
+        {overviewReadAt && <small>Updated <time dateTime={overviewReadAt.toISOString()}>
+          {overviewReadAt.toLocaleTimeString()}</time></small>}
+      </> : <>
+        <h1>Settings</h1>
+        <button type="button" role="switch" aria-checked={expert} class="expert-switch"
+          onClick={() => setExpert(!expert)}>Expert<span aria-hidden="true" /></button>
+      </>}
     </header>
 
-
-    {authorityOpen && <section class="d-alert d-alert-soft d-alert-warning mb-5" role="alert">
+    {authorityOpen && <section class="d-alert d-alert-soft d-alert-warning d-alert-vertical sm:d-alert-horizontal mb-5" role="alert">
       <div>
         <strong>Device changes are not password-protected</strong>
         <p>Set a device password before leaving Enenra on a shared local network.</p>
       </div>
-      <button class="d-btn d-btn-soft" type="button" onClick={() => openSection('settings', 'owner-password')}>Set password</button>
+      <button class="d-btn d-btn-soft min-h-11 max-sm:w-full" type="button"
+        onClick={() => openSection('settings', 'owner-password')}>Set password</button>
     </section>}
 
     {page === 'status' ? <>
-    {wifiSetupNeeded && <section class="d-alert d-alert-soft d-alert-info mb-5">
+    {wifiSetupNeeded && <section class="d-alert d-alert-soft d-alert-info d-alert-vertical sm:d-alert-horizontal mb-5">
       <div><strong>Set up Wi-Fi</strong><p>Connect Enenra to the Wi-Fi network you want it to join.</p></div>
-      <button class="d-btn d-btn-soft" type="button"
-        onClick={() => openSection('settings', 'settings-connectivity')}>Open Wi-Fi settings</button>
+      <button class="d-btn d-btn-soft min-h-11 max-sm:w-full" type="button"
+        onClick={() => openSection('settings', 'network-credentials-title')}>Open Wi-Fi settings</button>
     </section>}
     {stationReadFailed && <section class="d-alert d-alert-soft d-alert-warning mb-5">
       <div>
@@ -595,7 +613,6 @@ export function App() {
       }}
       expert={expert}
       authority={systemHealth?.subsystems.authentication.authority}
-      onExpertChange={setExpert}
       onAuthorityChanged={() => setAuthorityRefresh((value) => value + 1)}
       onConfigurationChanged={reloadConfiguration}
       onNetworkConfigurationChanged={(change) => {
@@ -632,14 +649,13 @@ export function App() {
       error={[overviewError, weatherReadFailed ? 'Weather status unavailable' : undefined]
         .filter(Boolean).join(' · ') || undefined}
       loading={overviewLoading}
-      overviewReadAt={overviewReadAt}
       detailsOpen={detailsOpen}
       detailsLoading={detailsLoading}
       detailsError={detailsError}
       onDetailsChange={setDetailsOpen}
-      onDetailsRefresh={() => setDetailsRefresh((value) => value + 1)}
       onInventoryRefresh={refreshInventoryDiagnostics}
       onMaintenanceRefresh={refreshMaintenanceDiagnostics}
     />}
-  </main>;
+    </main>
+  </>;
 }

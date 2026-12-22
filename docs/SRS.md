@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.186 |
+| Version | 0.188 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -1050,15 +1050,24 @@ Each Web Status measurement group shall use its own content width to choose the 
 Below 27 rem, each reading shall occupy one row with the value and quality on the left and its
 compact trend on the right. At 27 rem and above, the group shall use a grid with each trend
 below its value. The number of readings shall determine the column count within the available width.
-When Room condition has a dominant factor, Web Status shall name that reason. It shall place any
-suggested action below the reason. If the corresponding reading appears in the summary, mark it
-in its existing position. Use the shared summary selection and catalogue order. Changes in attention,
-data quality, or device health shall not cause the Web view to sort the readings again.
+Web Status shall show the Room condition heading above the assessment. When there is a dominant
+factor, name the reason and place any suggested action below it. Highlight the corresponding metric
+label in place and keep all numbers and units neutral. Use the shared summary selection and catalogue
+order. Changes in attention, data quality, or device health shall not cause the Web view to sort
+the readings again.
 
 Under `WEB-004`, primary Web navigation shall retain its position across Status, Diagnostics and
-Settings, independently of page title, connection state and document scroll. Diagnostics and Settings
-shall provide same-level links to their section headings in reading order. Settings groups shall use
-a single vertical sequence, and section jumps shall preserve visible keyboard focus at the heading.
+Settings, independently of page title, connection state and document scroll. Activating the logo
+shall return to the top of Status from any page, including Status itself. Diagnostics shall show
+sensor and service states before their expandable details. Settings shall keep the same vertical
+order of sections at every width. On wide screens the selected form shall appear beside the list.
+On narrow screens each form shall expand below its summary. Switching rows or resizing the window
+shall preserve drafts. Actions targeting a form shall open it and focus its summary.
+
+On Web Status, all available forecast hours in the six-hour window shall fit without
+horizontal scrolling at widths of 320 CSS pixels and above. Current details and the
+selected hour shall expand independently. A forecast refresh shall keep selection
+on the same UTC time or close the selection if that time is no longer available.
 
 ### 11.3 MQTT and external weather
 
@@ -1202,6 +1211,8 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.188 defines compact forecast navigation on Web Status (WEB-004, WTHR-007).
+Revision 0.187 aligns Status emphasis, logo navigation, expandable Diagnostics and responsive Settings (WEB-004, [DEC-250](DECISIONS.md#web-navigation-and-disclosures-dec-250)).
 Revision 0.186 defines adapter waits and the combined station progress limit (NFR-005, UI-008, [DEC-249](DECISIONS.md#adapter-blocking-limits-dec-249)).
 Revision 0.185 defines the station watchdog progress points and timeout response (REC-003, [DEC-248](DECISIONS.md#station-progress-watchdog-dec-248)).
 Revision 0.184 checks SPS30 status at warm-up completion and prevents selection of diagnostic warm-up frames after state changes (SPS30-004/007, AGG-003, [DEC-247](DECISIONS.md#sps30-status-at-warm-up-dec-247)).

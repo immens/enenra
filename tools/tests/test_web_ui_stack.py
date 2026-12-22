@@ -31,7 +31,7 @@ class WebUiStackTest(unittest.TestCase):
             {item.strip() for item in match.group(1).split(",")},
             {
                 "alert", "badge", "button", "card", "checkbox", "fieldset", "input", "list",
-                "select", "stat", "status", "tab", "textarea", "tooltip",
+                "select", "stat", "status", "textarea", "tooltip",
             },
         )
 

@@ -1,3 +1,4 @@
+import { Disclosure } from './Disclosure';
 import { useState } from 'preact/hooks';
 
 import { MutationHttpError, mutateMaintenance } from './api';
@@ -144,13 +145,10 @@ export function MaintenancePanel({
   };
 
   const capableDevices = maintenance?.devices.filter((device) => device.operations.length !== 0) ?? [];
-  return <article aria-labelledby="sensor-maintenance" class="d-card d-card-border grid gap-4 bg-base-200 p-5">
-    <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start">
-      <div><h2 id="sensor-maintenance" class="section-anchor text-base" tabIndex={-1}>Sensor maintenance</h2><strong>
-        {capableDevices.length} serviceable {capableDevices.length === 1 ? 'device' : 'devices'}
-      </strong></div>
-      <small>Explicit operations only</small>
-    </div>
+  return <Disclosure id="sensor-maintenance" title="Maintenance"
+    value={command.busy || serverBusy ? 'In progress' : !maintenance ? 'Unavailable'
+      : maintenance.state === 'startup' ? 'Starting'
+      : `${capableDevices.length} serviceable ${capableDevices.length === 1 ? 'device' : 'devices'}`}>
     <label class="flex cursor-pointer items-center gap-3"><input class="d-checkbox d-checkbox-sm" type="checkbox" checked={expert} disabled={command.busy || serverBusy}
       onChange={(event) => setExpert(event.currentTarget.checked)} /> Show expert calibration controls</label>
     {authority === 'configured' && capableDevices.length !== 0 && <label class="grid gap-1.5 text-sm text-base-content/80">
@@ -222,5 +220,5 @@ export function MaintenancePanel({
       A maintenance operation is already {' '}
       {maintenance ? maintenanceSubmissionStateLabel(maintenance.control.state).toLowerCase() : 'active'}.
     </div>}
-  </article>;
+  </Disclosure>;
 }

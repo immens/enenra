@@ -1,3 +1,5 @@
+import { Disclosure } from './Disclosure';
+import { Icon } from './Icon';
 import type {
   AmbientLightDiagnosticsResponse, AssessmentDiagnosticsResponse,
   DiagnosticEventRecord, DiagnosticEventsResponse, DriverInputDiagnosticsResponse,
@@ -14,13 +16,13 @@ import {
   driverInputQualityPolicyLabel, driverInputRequirementLabel, driverInputStateLabel, driverStateLabel,
   identifierLabel, intervalLabel as interval, inventoryDeviceMatchLabel, inventoryLoadStatusLabel,
   inventoryObservationKindLabel, inventoryReconciliationStatusLabel, ioOperationLabel, metricLabel, metricStatusLabel,
-  mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
+  sensorPurpose, mqttStateLabel, networkAssignmentLabel, networkStationStateLabel, systemControlStateLabel,
   systemControlStatusLabel, systemHealthIssueLabel, systemSubsystemStatusLabel, timeSourceLabel,
   timeSynchronizationResultLabel, timeValidityLabel, weatherFreshnessLabel, weatherStateLabel,
-  weatherResultDetailLabel, weatherTransportErrorLabel,
+  weatherResultLabel,
 } from './presentation';
 import {
-  diagnosticBadgeClass, driverBadgeClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
+  diagnosticTextClass, driverTextClass, eventMarkerClass, inputBadgeClass, inventoryBadgeClass,
 } from './ui';
 
 interface DiagnosticsViewProps {
@@ -39,12 +41,10 @@ interface DiagnosticsViewProps {
   time?: SystemTimeResponse;
   error?: string;
   loading: boolean;
-  overviewReadAt?: Date;
   detailsOpen: boolean;
   detailsLoading: boolean;
   detailsError?: string;
   onDetailsChange: (open: boolean) => void;
-  onDetailsRefresh: () => void;
   onInventoryRefresh: (signal?: AbortSignal) => Promise<InventoryDiagnosticsResponse | undefined>;
   onMaintenanceRefresh: (signal: AbortSignal) => Promise<MaintenanceDiagnosticsResponse | undefined>;
 }
@@ -58,29 +58,29 @@ function AssessmentDiagnostics({ assessment, loading }: {
   assessment?: AssessmentDiagnosticsResponse;
   loading: boolean;
 }) {
-  return <section class="d-card d-card-border bg-base-200 p-5" aria-labelledby="assessment-heading">
-    <h2 id="assessment-heading" class="text-lg">Room-condition assessment</h2>
-    {assessment?.state === 'ready' ? <dl class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+  return assessment?.state === 'ready' ? <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {assessmentDomains.map(([id, label]) => {
         const condition = assessment.domains[id];
         const level = condition.available ? condition.level : null;
-        return <div class="grid content-start gap-1 rounded-box bg-base-300 p-3" key={id}>
+        const factor = level && level !== 'good' && condition.factor !== 'none'
+          ? attentionFactorLabel(condition.factor) : undefined;
+        return <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center content-start gap-x-2 gap-y-1 rounded-box bg-base-300 p-3" key={id}>
           <dt class="font-semibold">{label}</dt>
-          <dd class="grid justify-items-start gap-1 text-left">
+          <dd class="contents text-left">
             <span class="d-badge d-badge-soft" data-condition={level}>
               {conditionLevelLabel(level, 'Unavailable')}
             </span>
-            {level !== null && level !== 'good' && condition.factor !== 'none' &&
-              <span class="text-sm">{attentionFactorLabel(condition.factor)}</span>}
-            <small class="text-base-content/70">{metricStatusLabel(condition.quality, condition.reason)}</small>
+            <small class="col-span-full text-base-content/70">
+              {factor && factor !== label && <span class="text-base-content">{factor} · </span>}
+              {metricStatusLabel(condition.quality, condition.reason)}
+            </small>
           </dd>
         </div>;
       })}
     </dl> : <p class="mt-2 text-sm text-base-content/70">
       {assessment?.state === 'starting' ? 'Waiting for the first station assessment.'
         : loading ? 'Reading assessments…' : 'Assessment diagnostics unavailable.'}
-    </p>}
-  </section>;
+    </p>;
 }
 
 const bytes = (value: number) => {
@@ -95,18 +95,6 @@ const uptime = (milliseconds: number) => {
   const hours = Math.floor((seconds % 86_400) / 3_600);
   const minutes = Math.floor((seconds % 3_600) / 60);
   return `${days}d ${hours}h ${minutes}m`;
-};
-
-
-const weatherResult = (weather?: WeatherResponse) => {
-  if (!weather) return 'unavailable';
-  const context = [identifierLabel(weather.result.status)];
-  if (weather.result.http_status !== 0) context.push(`HTTP ${weather.result.http_status}`);
-  const detail = weatherResultDetailLabel(weather.result.status, weather.result.detail);
-  if (detail !== undefined) context.push(detail);
-  const transport = weatherTransportErrorLabel(weather.result.transport_error);
-  if (transport) context.push(transport);
-  return context.join(' · ');
 };
 
 const weatherNextAction = (weather?: WeatherResponse) => {
@@ -241,8 +229,8 @@ const eventContext = (event: DiagnosticEventRecord, devices?: StationDevice[]) =
 
 export function DiagnosticsView({
   platform, assessment, mqtt, light, network, weather, events, driverInputs, inventory, maintenance, devices, system,
-  time, error, loading, overviewReadAt, detailsOpen, detailsLoading, detailsError,
-  onDetailsChange, onDetailsRefresh, onInventoryRefresh, onMaintenanceRefresh,
+  time, error, loading, detailsOpen, detailsLoading, detailsError,
+  onDetailsChange, onInventoryRefresh, onMaintenanceRefresh,
 }: DiagnosticsViewProps) {
   const resources = platform ? [
     {
@@ -305,158 +293,44 @@ export function DiagnosticsView({
     return groups;
   }, {}));
 
-  return <section class="grid gap-4">
-    <nav class="section-nav" aria-label="Diagnostics sections">
-      <a href="#sensor-acquisition">Sensors</a>
-      <a href="#sensor-maintenance">Maintenance</a>
-      <a href="#diagnostics-details" onClick={() => onDetailsChange(true)}>Details</a>
-    </nav>
-    {overviewReadAt && <p class="text-sm text-base-content/80">
-      Overview last read <time dateTime={overviewReadAt.toISOString()}>{overviewReadAt.toLocaleTimeString()}</time>
-    </p>}
+  const affected = devices?.filter(device =>
+    device.state === 'failed' || device.state === 'unavailable' || device.state === 'degraded') ?? [];
+  const issue = affected[0];
+  const operational = devices?.filter(device => device.state === 'operational').length ?? 0;
+  const inspect = () => {
+    const target = document.getElementById(`sensor-${issue.instance}`);
+    if (target?.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  };
 
+  return <section class="diagnostics-view grid gap-6">
     {error && <div class="d-alert d-alert-soft d-alert-error" role="alert">{error}</div>}
-    <AssessmentDiagnostics assessment={assessment} loading={loading} />
-
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">Ambient light · VEML7700</p>
-          <strong class={diagnosticBadgeClass(diagnosticStateTone(light?.state))}>
-            {ambientLightStateLabel(light?.state)}
-          </strong>
-          <dl>
-            <div><dt>Illuminance</dt><dd>{light?.current && light.sample
-              ? `${light.sample.saturated ? '≥ ' : ''}${light.sample.lux.toFixed(1)} lx`
-              : 'No current sample'}</dd></div>
-            <div><dt>Identification</dt><dd>{light?.identified ? 'ID confirmed' : 'Not confirmed'}</dd></div>
-            {light?.sample && <>
-              <div><dt>Last sample</dt><dd>{interval(light.sample.age_ms)} ago · {light.sample.raw} counts</dd></div>
-              <div><dt>Range</dt><dd>{light.sample.saturated ? 'Saturated · lower bound' : 'Not saturated'}</dd></div>
-            </>}
-            <div><dt>Current error</dt><dd>{light ? identifierLabel(light.last_error.status) : 'Unavailable'}</dd></div>
-            <div><dt>Errors this boot</dt><dd>{light?.error_count ?? 'Unavailable'}</dd></div>
-            {light?.last_failure && <div><dt>Last failure</dt><dd>
-              {identifierLabel(light.last_failure.error.status)} · {identifierLabel(light.last_failure.error.context)} · {' '}
-              {ioOperationLabel(light.last_failure.error.operation)} · {interval(light.last_failure.age_ms)} ago
-            </dd></div>}
-          </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">System</p>
-          <strong class={diagnosticBadgeClass(diagnosticStateTone(system?.status))}>
-            {systemSubsystemStatusLabel(system?.status ?? 'starting')}
-          </strong>
-          <dl>
-            <div><dt>Issue</dt><dd>{systemHealthIssueLabel(system?.issue ?? 'none')}</dd></div>
-            <div><dt>Owner authority</dt><dd>
-              {authenticationAuthorityLabel(system?.subsystems.authentication.authority ?? 'starting')}
-            </dd></div>
-            {(system?.subsystems.authentication.storage_detail ?? 0) !== 0 &&
-              <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
-            {(system?.subsystems.authentication.crypto_detail ?? 0) !== 0 &&
-              <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
-          </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">System time</p>
-          <strong>{localWallTime(time)}</strong>
-          <dl>
-            <div><dt>Validity / source</dt><dd>{timeValidityLabel(time?.validity)} · {' '}
-              {timeSourceLabel(time?.source)}</dd></div>
-            <div><dt>Time zone</dt><dd>{time?.time_zone || 'unavailable'}</dd></div>
-            <div><dt>Last synchronization</dt><dd>
-              {timeSynchronizationResultLabel(time?.last_synchronization.result)}
-              {time?.last_synchronization.age_ms !== null && time?.last_synchronization.age_ms !== undefined
-                ? ` · ${uptime(time.last_synchronization.age_ms)} ago` : ''}</dd></div>
-            <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
-          </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">Network</p>
-          <strong class={diagnosticBadgeClass(networkStateTone(network))}>
-            {networkState(network)}
-          </strong>
-          <dl>
-            <div><dt>Accepted network</dt><dd>{network?.station.configured
-              ? network.station.accepted_ssid : 'not configured'}</dd></div>
-            <div><dt>Address / assignment</dt><dd>{network?.station.ipv4 ?? 'unavailable'} · {' '}
-              {networkAssignmentLabel(network?.station.assignment)}</dd></div>
-            <div><dt>Device address</dt><dd>{network?.station.mdns_name ?? 'unavailable'}</dd></div>
-            <div><dt>Captive access</dt><dd>{network?.captive.active ? 'available' : 'inactive'} · {' '}
-              {network?.captive.clients ?? 0} clients</dd></div>
-            <div><dt>Reconnect attempts</dt><dd>{network?.recovery.reconnect_attempts ?? 0}
-              {network?.recovery.next_action_in_ms === null ||
-                network?.recovery.next_action_in_ms === undefined
-                ? '' : ` · next in ${interval(network.recovery.next_action_in_ms)}`}</dd></div>
-            {(network?.recovery.last_failure.status ?? 'none') !== 'none' &&
-              <div><dt>Last failure</dt><dd>{identifierLabel(network?.recovery.last_failure.status)} · {' '}
-                {network?.recovery.last_failure.detail}</dd></div>}
-            {(network?.recovery.dropped_platform_events ?? 0) !== 0 &&
-              <div><dt>Dropped events</dt><dd>{network?.recovery.dropped_platform_events}</dd></div>}
-          </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">MQTT telemetry</p>
-          <strong class={diagnosticBadgeClass(diagnosticStateTone(mqtt?.state))}>
-            {mqtt?.state === 'fault' && !mqtt.session_usable ? 'Disconnected' : mqttStateLabel(mqtt?.state)}
-          </strong>
-          {mqtt?.enabled && mqtt.state === 'fault' && !mqtt.session_usable &&
-            <p role="status">Broker connection unavailable. Retrying automatically; no measurements are being sent.</p>}
-          <dl>
-            <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
-              {mqtt?.session_usable ? 'usable' : 'not usable'}</dd></div>
-            <div><dt>Last publication</dt><dd>{mqtt?.last_publication.generation === null || !mqtt
-              ? 'none'
-              : mqtt.last_publication.age_ms === null
-                ? `generation ${mqtt.last_publication.generation} · age unavailable`
-                : `generation ${mqtt.last_publication.generation} · ${interval(mqtt.last_publication.age_ms)} ago`}</dd></div>
-            <div><dt>Connections / disconnects</dt><dd>{mqtt?.counters.connections ?? 0} / {' '}
-              {mqtt?.counters.disconnects ?? 0}</dd></div>
-            <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>
-            {(mqtt?.last_error.status ?? 'ok') !== 'ok' && <div><dt>Last error</dt><dd>
-              {identifierLabel(mqtt?.last_error.status)} · {mqtt?.last_error.detail}
-            </dd></div>}
-          </dl>
-        </article>
-        <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
-          <p class="text-sm font-medium text-base-content/70">Weather provider</p>
-          <strong class={diagnosticBadgeClass(diagnosticStateTone(weather?.state))}>
-            {weatherStateLabel(weather?.state)}
-          </strong>
-          <dl>
-            <div><dt>Provider</dt><dd>{weather?.provider?.name ??
-              weather?.providers?.find((choice) => choice.id === weather.provider_id)?.name ?? 'Unavailable'}</dd></div>
-            {weather && <div><dt>Effective refresh</dt><dd>{interval(weather.effective_refresh_ms)}</dd></div>}
-            <div><dt>Current / forecast</dt><dd>{weatherFreshnessLabel(weather?.current.freshness)} · {' '}
-              {weatherFreshnessLabel(weather?.forecast.freshness)}</dd></div>
-            <div><dt>Last acquisition</dt><dd>{weather?.acquisition.age_ms === null || !weather
-              ? 'none'
-              : `${interval(weather.acquisition.age_ms)} ago`}</dd></div>
-            <div><dt>Last result</dt><dd>{weatherResult(weather)}</dd></div>
-            <div><dt>Failures / next action</dt><dd>{weather?.result.consecutive_failures ?? 0} · {' '}
-              {weatherNextAction(weather)}</dd></div>
-            {(weather?.result.retry_after_seconds ?? 0) !== 0 && <div><dt>Provider retry hint</dt><dd>
-              {interval((weather?.result.retry_after_seconds ?? 0) * 1_000)}
-            </dd></div>}
-          </dl>
-        </article>
-
+    {issue && <div class="sensor-warning">
+      <Icon name="device.warning" />
+      <div>
+        <strong>{issue.model} {driverStateLabel(issue.state).toLowerCase()}</strong>
+        <p>{affected.length > 1 ? `${affected.length} sensors need attention.`
+          : issue.last_success_age_ms === null ? 'No successful reading from this sensor since startup.'
+          : `Last successful reading ${interval(issue.last_success_age_ms)} ago.`}</p>
       </div>
-
-      <article class="d-card d-card-border overflow-hidden bg-base-200" aria-labelledby="sensor-acquisition">
-        <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
-          <div><h2 id="sensor-acquisition" class="section-anchor" tabIndex={-1}>Sensor acquisition</h2><small>{devices?.length ?? 0} devices</small></div>
-          <small>Boot-lifetime volatile evidence</small>
-        </div>
-        {!devices?.length && <div class="d-alert d-alert-soft">No live sensor diagnostics available.</div>}
-        {!!devices?.length && <div class="d-list [&_small]:text-sm">
-          {devices.map((device) => <div class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,auto)]" key={`health-${device.instance}`}>
-            <div class="min-w-0 [&_small]:mt-1 [&_small]:block [&_small]:break-words">
-              <strong>{device.model}</strong>
-              <small>{device.instance}</small>
-            </div>
-            <div class="min-w-0 text-right max-sm:text-left [&_small]:mt-1 [&_small]:block [&_small]:break-words">
-              <strong class={driverBadgeClass(device.state)}>{driverStateLabel(device.state)}</strong>
+      <button type="button" onClick={inspect}>View sensor</button>
+    </div>}
+    <div class="diagnostic-columns">
+      <section class="row-group sensor-list" aria-labelledby="sensor-acquisition">
+        <h2 id="sensor-acquisition" class="section-anchor" tabIndex={-1}>Sensors
+          {!!devices?.length && <small>{operational} of {devices.length} operational</small>}
+        </h2>
+        {!devices?.length && <p class="p-4">{loading ? 'Reading sensors…' : 'No live sensor diagnostics available.'}</p>}
+        {devices?.map((device) =>
+          <Disclosure key={device.instance} id={`sensor-${device.instance}`} title={device.model}
+            hint={sensorPurpose[device.model.toLowerCase()] ?? sensorPurpose[device.family] ?? device.manufacturer}
+            value={<>
+              <small>{device.last_success_age_ms === null ? 'No data' : `${interval(device.last_success_age_ms)} ago`}</small>
+              <span class={driverTextClass(device.state)}>{driverStateLabel(device.state)}</span>
+            </>}>
+            <div class="grid gap-1 break-words">
+              <small>Instance {device.instance}</small>
               <small>{device.acquisition_error_count} acquisition errors this boot</small>
               {device.last_acquisition_error
                 ? <small>Last: {identifierLabel(device.last_acquisition_error.status)} · {' '}
@@ -479,28 +353,136 @@ export function DiagnosticsView({
                   ? 'Hardware status not checked yet'
                   : `Hardware status unavailable · ${identifierLabel(device.device_status.last_error.status)}`}</small>)}
             </div>
-          </div>)}
-        </div>}
-      </article>
-
+          </Disclosure>)}
+      </section>
+      <section class="row-group" aria-labelledby="diagnostic-services">
+        <h2 id="diagnostic-services">System and services</h2>
+        <Disclosure title="System" value={<span class={diagnosticTextClass(diagnosticStateTone(system?.status))}>
+            {system ? systemSubsystemStatusLabel(system.status) : 'Unavailable'}</span>}>
+          <dl>
+            <div><dt>Issue</dt><dd>{systemHealthIssueLabel(system?.issue ?? 'none')}</dd></div>
+            <div><dt>Owner authority</dt><dd>
+              {authenticationAuthorityLabel(system?.subsystems.authentication.authority ?? 'starting')}
+            </dd></div>
+            {(system?.subsystems.authentication.storage_detail ?? 0) !== 0 &&
+              <div><dt>Auth storage detail</dt><dd>{system?.subsystems.authentication.storage_detail}</dd></div>}
+            {(system?.subsystems.authentication.crypto_detail ?? 0) !== 0 &&
+              <div><dt>Auth crypto detail</dt><dd>{system?.subsystems.authentication.crypto_detail}</dd></div>}
+          </dl>
+        </Disclosure>
+        <Disclosure title="Wi-Fi" value={<span class={diagnosticTextClass(networkStateTone(network))}>{networkState(network)}</span>}>
+          <dl>
+            <div><dt>Accepted network</dt><dd>{network?.station.configured
+              ? network.station.accepted_ssid : 'not configured'}</dd></div>
+            <div><dt>Address / assignment</dt><dd>{network?.station.ipv4 ?? 'unavailable'} · {' '}
+              {networkAssignmentLabel(network?.station.assignment)}</dd></div>
+            <div><dt>Device address</dt><dd>{network?.station.mdns_name ?? 'unavailable'}</dd></div>
+            <div><dt>Captive access</dt><dd>{network?.captive.active ? 'available' : 'inactive'} · {' '}
+              {network?.captive.clients ?? 0} clients</dd></div>
+            <div><dt>Reconnect attempts</dt><dd>{network?.recovery.reconnect_attempts ?? 0}
+              {network?.recovery.next_action_in_ms === null ||
+                network?.recovery.next_action_in_ms === undefined
+                ? '' : ` · next in ${interval(network.recovery.next_action_in_ms)}`}</dd></div>
+            {(network?.recovery.last_failure.status ?? 'none') !== 'none' &&
+              <div><dt>Last failure</dt><dd>{identifierLabel(network?.recovery.last_failure.status)} · {' '}
+                {network?.recovery.last_failure.detail}</dd></div>}
+            {(network?.recovery.dropped_platform_events ?? 0) !== 0 &&
+              <div><dt>Dropped events</dt><dd>{network?.recovery.dropped_platform_events}</dd></div>}
+          </dl>
+        </Disclosure>
+        <Disclosure title="MQTT" value={<span class={diagnosticTextClass(diagnosticStateTone(mqtt?.state))}>
+            {mqtt?.state === 'fault' && !mqtt.session_usable ? 'Disconnected' : mqttStateLabel(mqtt?.state)}</span>}>
+          {mqtt?.enabled && mqtt.state === 'fault' && !mqtt.session_usable &&
+            <p role="status">Broker connection unavailable. Retrying automatically; no measurements are being sent.</p>}
+          <dl>
+            <div><dt>Enabled / session</dt><dd>{mqtt?.enabled ? 'enabled' : 'disabled'} · {' '}
+              {mqtt?.session_usable ? 'usable' : 'not usable'}</dd></div>
+            <div><dt>Last publication</dt><dd>{mqtt?.last_publication.generation === null || !mqtt
+              ? 'none'
+              : mqtt.last_publication.age_ms === null
+                ? `generation ${mqtt.last_publication.generation} · age unavailable`
+                : `generation ${mqtt.last_publication.generation} · ${interval(mqtt.last_publication.age_ms)} ago`}</dd></div>
+            <div><dt>Connections / disconnects</dt><dd>{mqtt?.counters.connections ?? 0} / {' '}
+              {mqtt?.counters.disconnects ?? 0}</dd></div>
+            <div><dt>Publication failures</dt><dd>{mqtt?.counters.publication_failures ?? 0}</dd></div>
+            {(mqtt?.last_error.status ?? 'ok') !== 'ok' && <div><dt>Last error</dt><dd>
+              {identifierLabel(mqtt?.last_error.status)} · {mqtt?.last_error.detail}
+            </dd></div>}
+          </dl>
+        </Disclosure>
+        <Disclosure title="Weather" value={<span class={diagnosticTextClass(diagnosticStateTone(weather?.state))}>
+            {weatherStateLabel(weather?.state)}</span>}>
+          <dl>
+            <div><dt>Provider</dt><dd>{weather?.provider?.name ??
+              weather?.providers?.find((choice) => choice.id === weather.provider_id)?.name ?? 'Unavailable'}</dd></div>
+            {weather && <div><dt>Effective refresh</dt><dd>{interval(weather.effective_refresh_ms)}</dd></div>}
+            <div><dt>Current / forecast</dt><dd>{weatherFreshnessLabel(weather?.current.freshness)} · {' '}
+              {weatherFreshnessLabel(weather?.forecast.freshness)}</dd></div>
+            <div><dt>Last acquisition</dt><dd>{weather?.acquisition.age_ms === null || !weather
+              ? 'none'
+              : `${interval(weather.acquisition.age_ms)} ago`}</dd></div>
+            <div><dt>Last result</dt><dd>{weatherResultLabel(weather?.result)}</dd></div>
+            <div><dt>Failures / next action</dt><dd>{weather?.result.consecutive_failures ?? 0} · {' '}
+              {weatherNextAction(weather)}</dd></div>
+            {(weather?.result.retry_after_seconds ?? 0) !== 0 && <div><dt>Provider retry hint</dt><dd>
+              {interval((weather?.result.retry_after_seconds ?? 0) * 1_000)}
+            </dd></div>}
+          </dl>
+        </Disclosure>
+        <Disclosure title="System time" value={<span class={time?.validity === 'valid' ? 'text-success' : 'text-warning'}>
+            {time?.validity === 'valid' ? timeSourceLabel(time.source) : 'Unavailable'}</span>}>
+          <dl>
+            <div><dt>Local time</dt><dd>{localWallTime(time)}</dd></div>
+            <div><dt>Validity / source</dt><dd>{timeValidityLabel(time?.validity)} · {' '}
+              {timeSourceLabel(time?.source)}</dd></div>
+            <div><dt>Time zone</dt><dd>{time?.time_zone || 'unavailable'}</dd></div>
+            <div><dt>Last synchronization</dt><dd>
+              {timeSynchronizationResultLabel(time?.last_synchronization.result)}
+              {time?.last_synchronization.age_ms !== null && time?.last_synchronization.age_ms !== undefined
+                ? ` · ${uptime(time.last_synchronization.age_ms)} ago` : ''}</dd></div>
+            <div><dt>IANA catalogue</dt><dd>{time?.catalog_version ?? 'unavailable'}</dd></div>
+          </dl>
+        </Disclosure>
+        <Disclosure title="Ambient light" value={<span class={diagnosticTextClass(diagnosticStateTone(light?.state))}>
+            {light?.state === 'operational' && light.current && light.sample
+              ? `${light.sample.saturated ? '≥ ' : ''}${light.sample.lux.toFixed(1)} lx`
+              : ambientLightStateLabel(light?.state)}</span>}>
+          <dl>
+            <div><dt>VEML7700</dt><dd>{ambientLightStateLabel(light?.state)}</dd></div>
+            <div><dt>Illuminance</dt><dd>{light?.current && light.sample
+              ? `${light.sample.saturated ? '≥ ' : ''}${light.sample.lux.toFixed(1)} lx`
+              : 'No current sample'}</dd></div>
+            <div><dt>Identification</dt><dd>{light?.identified ? 'ID confirmed' : 'Not confirmed'}</dd></div>
+            {light?.sample && <>
+              <div><dt>Last sample</dt><dd>{interval(light.sample.age_ms)} ago · {light.sample.raw} counts</dd></div>
+              <div><dt>Range</dt><dd>{light.sample.saturated ? 'Saturated · lower bound' : 'Not saturated'}</dd></div>
+            </>}
+            <div><dt>Current error</dt><dd>{light ? identifierLabel(light.last_error.status) : 'Unavailable'}</dd></div>
+            <div><dt>Errors this boot</dt><dd>{light?.error_count ?? 'Unavailable'}</dd></div>
+            {light?.last_failure && <div><dt>Last failure</dt><dd>
+              {identifierLabel(light.last_failure.error.status)} · {identifierLabel(light.last_failure.error.context)} · {' '}
+              {ioOperationLabel(light.last_failure.error.operation)} · {interval(light.last_failure.age_ms)} ago
+            </dd></div>}
+          </dl>
+        </Disclosure>
+      </section>
+    </div>
+    <section class="row-group diagnostic-tools" aria-labelledby="diagnostic-tools">
+      <h2 id="diagnostic-tools">Details and maintenance</h2>
+      <Disclosure id="assessment-heading" title="Room-condition assessment"
+        value={assessment?.state === 'ready' ? `${assessmentDomains.length} domains` : loading ? 'Reading…' : 'Unavailable'}>
+        <AssessmentDiagnostics assessment={assessment} loading={loading} />
+      </Disclosure>
       <MaintenancePanel maintenance={maintenance}
         authority={system?.subsystems.authentication.authority}
         onMaintenanceRefresh={onMaintenanceRefresh} />
-
-      <details class="d-card d-card-border bg-base-200 p-5" open={detailsOpen}
-        onToggle={(event) => onDetailsChange(event.currentTarget.open)}
-        aria-busy={detailsLoading || (detailsOpen && loading)}>
-        <summary id="diagnostics-details" class="section-anchor cursor-pointer rounded-sm text-sm font-semibold">Detailed diagnostics</summary>
-        <div class="mt-4 grid gap-4">
-          <div>
-            <button class="d-btn d-btn-soft" type="button" disabled={loading || detailsLoading} onClick={onDetailsRefresh}>
-              {loading || detailsLoading ? 'Reading details…' : 'Reload details'}
-            </button>
-          </div>
+      <Disclosure id="diagnostics-details" title="Technical details" open={detailsOpen}
+        hint="Inventory, platform and events" onChange={onDetailsChange}>
+        <div class="grid gap-4" aria-busy={detailsLoading || (detailsOpen && loading)}>
           {detailsError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{detailsError}</div>}
           {!platform && !detailsError && <div class="d-alert d-alert-soft">Reading platform diagnostics…</div>}
           {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3">
-            <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+            <article class="d-card bg-base-300 p-4 [&>strong]:mt-2 [&>strong]:text-lg">
               <p class="text-sm font-medium text-base-content/70">Firmware</p>
               <strong>{platform.build.project} {platform.build.version}</strong>
               <dl>
@@ -510,7 +492,7 @@ export function DiagnosticsView({
                 <div><dt>ELF SHA-256</dt><dd class="diagnostic-hash">{platform.build.app_elf_sha256}</dd></div>
               </dl>
             </article>
-            <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+            <article class="d-card bg-base-300 p-4 [&>strong]:mt-2 [&>strong]:text-lg">
               <p class="text-sm font-medium text-base-content/70">Platform</p>
               <strong>{platform.platform.target.toUpperCase()}</strong>
               <dl>
@@ -522,7 +504,7 @@ export function DiagnosticsView({
                   ({platform.platform.reset.code})</dd></div>
               </dl>
             </article>
-            <article class="d-card d-card-border bg-base-200 p-5 [&>strong]:mt-2 [&>strong]:text-lg">
+            <article class="d-card bg-base-300 p-4 [&>strong]:mt-2 [&>strong]:text-lg">
               <p class="text-sm font-medium text-base-content/70">Station loop</p>
               <strong>{platform.resources.station_loop.available
                 ? `${platform.resources.station_loop.cycle_wall_share_percent.toFixed(2)}% wall share`
@@ -541,7 +523,7 @@ export function DiagnosticsView({
             </article>
           </div>}
           {platform && <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3" aria-label="Resource headroom">
-            {resources.map((resource) => <article class="d-card d-card-border bg-base-200 p-5 [&_strong]:mt-2 [&_strong]:block" key={resource.name}>
+            {resources.map((resource) => <article class="d-card bg-base-300 p-4 [&_strong]:mt-2 [&_strong]:block" key={resource.name}>
               <div><p class="text-sm font-medium text-base-content/70">{resource.name}</p><strong>{resource.present ? `${resource.used.toFixed(1)}% used` : 'Not present'}</strong></div>
               {resource.present && <dl>
                 <div><dt>Free / total</dt><dd>{bytes(resource.free)} / {bytes(resource.total)}</dd></div>
@@ -552,7 +534,7 @@ export function DiagnosticsView({
             </article>)}
           </div>}
 
-          {platform && <article class="d-card d-card-border flex flex-row items-center justify-between gap-6 bg-base-200 p-5 max-sm:flex-col max-sm:items-start">
+          {platform && <article class="d-card flex flex-row items-center justify-between gap-6 bg-base-300 p-5 max-sm:flex-col max-sm:items-start">
             <div><p class="text-sm font-medium text-base-content/70">Compiled features</p><strong>{platform.features.sensor_driver_capacity} sensor-driver slots</strong></div>
             <div class="flex flex-wrap justify-end gap-2 max-sm:justify-start">{features(platform).map(([name, enabled]) =>
               <span class={enabled
@@ -560,8 +542,8 @@ export function DiagnosticsView({
                 : 'd-badge d-badge-soft d-badge-sm line-through opacity-60'} key={name}>{name}</span>)}</div>
           </article>}
 
-          <article class="d-card d-card-border overflow-hidden bg-base-200">
-            <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <article class="d-card overflow-hidden bg-base-300">
+            <div class="flex items-center justify-between gap-5 border-b border-base-content/10 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
               <div>
                 <p class="text-sm font-medium text-base-content/70">Accepted hardware inventory</p>
                 <strong>{inventory?.repository?.generation === null || !inventory?.repository
@@ -594,7 +576,7 @@ export function DiagnosticsView({
               {inventory.accepted.length === 0 &&
                 <div class="d-alert d-alert-soft">The accepted inventory contains no devices.</div>}
               <div class="d-list">
-                {inventory.accepted.map((record) => <section class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={record.expected.instance}>
+                {inventory.accepted.map((record) => <section class="grid grid-cols-1 gap-3 border-b border-base-content/10 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={record.expected.instance}>
                   <div class="grid min-w-0 gap-1">
                     <strong>{inventoryDeviceName(record.expected)}</strong>
                     <small>{inventoryDeviceContext(record.expected)}</small>
@@ -608,7 +590,7 @@ export function DiagnosticsView({
                     <small>{inventoryDeviceContext(record.observed)}</small>
                   </div>}
                 </section>)}
-                {inventory.additional.map((device) => <section class="grid grid-cols-1 gap-3 border-b border-base-300 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={device.instance}>
+                {inventory.additional.map((device) => <section class="grid grid-cols-1 gap-3 border-b border-base-content/10 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={device.instance}>
                   <div class="grid min-w-0 gap-1">
                     <strong>{inventoryDeviceName(device)}</strong>
                     <small>{inventoryDeviceContext(device)}</small>
@@ -620,7 +602,7 @@ export function DiagnosticsView({
                 This proposal expires five minutes after the scan. Accepting it saves the full inventory and restarts Enenra.
               </small>}
               {inventory.observation?.kind === 'current_discovery' &&
-                <small class="block border-t border-base-300 px-5 py-4 text-sm leading-snug text-base-content/60">
+                <small class="block border-t border-base-content/10 px-5 py-4 text-sm leading-snug text-base-content/60">
                   Normal startup checks accepted hardware only. Use Rescan hardware to discover additional compiled devices.
                 </small>}
               <InventoryControlPanel inventory={inventory} uptimeMs={platform?.uptime_ms}
@@ -629,8 +611,8 @@ export function DiagnosticsView({
             </>}
           </article>
 
-          <article class="d-card d-card-border overflow-hidden bg-base-200">
-            <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <article class="d-card overflow-hidden bg-base-300">
+            <div class="flex items-center justify-between gap-5 border-b border-base-content/10 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
               <div><p class="text-sm font-medium text-base-content/70">Applied driver inputs</p><strong>{driverInputs?.inputs.length ?? 0} declared</strong></div>
               <small>{driverInputs?.state === 'ready' ? 'Current volatile state' : 'Waiting for input dispatch'}</small>
             </div>
@@ -638,10 +620,10 @@ export function DiagnosticsView({
             {driverInputs?.state === 'starting' && <div class="d-alert d-alert-soft">Driver inputs are not initialized yet.</div>}
             {driverInputs?.state === 'ready' && inputGroups.length === 0 &&
               <div class="d-alert d-alert-soft">No enabled driver declares an external input.</div>}
-            {inputGroups.map((group) => <section class="border-b border-base-300 last:border-b-0" key={group.name}>
+            {inputGroups.map((group) => <section class="border-b border-base-content/10 last:border-b-0" key={group.name}>
               <strong class="block px-4 pt-3">{group.name}</strong>
               <div class="d-list">
-              {group.inputs.map((input) => <div class="grid grid-cols-1 gap-3 border-b border-base-200 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1fr)]" key={`${input.target.instance}-${input.capability}`}>
+              {group.inputs.map((input) => <div class="grid grid-cols-1 gap-3 border-b border-base-content/10 p-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1fr)]" key={`${input.target.instance}-${input.capability}`}>
                 <div class="grid min-w-0 gap-1 [&_small]:block [&_small]:break-words">
                   <span>{metricLabel(input.capability)}</span>
                   <small>{driverInputPurposeLabel(input.purpose)} · {' '}
@@ -670,8 +652,8 @@ export function DiagnosticsView({
             </section>)}
           </article>
 
-          <article class="d-card d-card-border overflow-hidden bg-base-200">
-            <div class="flex items-center justify-between gap-5 border-b border-base-300 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
+          <article class="d-card overflow-hidden bg-base-300">
+            <div class="flex items-center justify-between gap-5 border-b border-base-content/10 p-5 max-sm:flex-col max-sm:items-start [&_strong]:mt-2 [&_strong]:block">
               <div><p class="text-sm font-medium text-base-content/70">Volatile significant events</p><strong>{events?.count ?? 0} retained</strong></div>
               <small>{events?.overwritten ? `${events.overwritten} older events overwritten` : `Capacity ${events?.capacity ?? 0}`}</small>
             </div>
@@ -689,6 +671,7 @@ export function DiagnosticsView({
               </li>)}</ol>}
           </article>
         </div>
-      </details>
+      </Disclosure>
+    </section>
   </section>;
 }

@@ -842,6 +842,8 @@ The compact pressure selection was later revised in `DEC-215`.
 
 ### Stable primary navigation and section headings (`DEC-211`)
 
+[DEC-250](#web-navigation-and-disclosures-dec-250) supersedes the section links.
+
 Keep the primary tabs at the top of the Web client, above changing content. Diagnostics and Settings
 use same-level text links and focus their heading or disclosure label. Settings reads from top to
 bottom in one column, with Network and access, Device and services, then the optional Expert profile
@@ -1189,7 +1191,9 @@ and Poor and Very poor shared red in text. On LCD, using sensor quality for the 
 make a reliable but poorly rated reading look good. Use its current assessment for the single
 trace. On Web, each five-minute mean can differ from the current assessment because the
 evaluator uses its own window and transition delay. Preserve that distinction and the existing
-RGB indicator mapping.
+RGB indicator mapping. As on the [panel](#panel-status-line-dec-241), highlight the dominant
+metric's label on Web and leave all numeric readings neutral. Two metrics with the same
+assessment should not look different in severity just because one sets the room condition.
 
 ### Panel Status line (`DEC-241`)
 
@@ -1318,6 +1322,23 @@ the data and may reclaim a page. `nvs_commit` checks the handle. Measure the
 entire `InventoryRepository::commit`, including verification of both slots.
 Do not retry uncertain writes in a loop or acknowledge progress inside them.
 Successful acceptance ends in a planned restart before the next publication.
+
+### Web navigation and disclosures (`DEC-250`)
+
+Keep the primary navigation from [DEC-211](#stable-primary-navigation-and-section-headings-dec-211).
+Use each row to show the current state and open its details. This removes a second list
+of destinations and puts sensor faults before maintenance actions. Show sensors and services
+side by side when space allows. Technical diagnostics still load on demand.
+
+On wide screens keep the Settings list on the left and show one form on the right.
+This keeps section positions stable and leaves enough width for the Expert controls.
+On phones the same rows expand inline. Both layouts keep forms mounted to preserve
+drafts and operation feedback. Expert controls remain opt-in.
+
+While Technical details is open and visible, repeat the four reads in sequence
+to keep uptime and resources current without overlapping cycles. Closing it
+stops that poll. An inventory operation already in progress keeps its own observer.
+See the [Web API](WEB_API.md) for scheduling and retry behavior.
 
 ## Open decisions
 

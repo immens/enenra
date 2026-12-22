@@ -1,6 +1,7 @@
+import { SettingsRow } from './Disclosure';
 import type { TargetedSubmitEvent } from 'preact';
 import { submissionResponseTimeoutMs } from './operationReceipt';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import {
   mutateOwnerPassword, MutationHttpError,
@@ -30,7 +31,6 @@ interface SettingsViewProps {
   onRetry: () => void;
   expert: boolean;
   authority?: SystemHealthResponse['subsystems']['authentication']['authority'];
-  onExpertChange: (enabled: boolean) => void;
   onAuthorityChanged: () => void;
   onConfigurationChanged: () => void;
   onNetworkConfigurationChanged: (change: NetworkChange) => void;
@@ -39,6 +39,15 @@ interface SettingsViewProps {
 }
 
 const passwordSizeError = 'The new password must be 8–64 UTF-8 bytes.';
+
+export const settingsSplitView = window.matchMedia('(min-width: 64rem)');
+
+function showPanel(layout: HTMLElement, selected?: HTMLDetailsElement) {
+  const rows = layout.querySelectorAll<HTMLDetailsElement>('details.disclosure');
+  const current = selected ?? layout.querySelector('details.disclosure[open]:focus-within')
+    ?? layout.querySelector('details.disclosure[open]') ?? rows[0];
+  for (const row of rows) row.open = row === current;
+}
 
 const passwordFailureText = (reason: unknown) => {
   if (!(reason instanceof MutationHttpError)) {
@@ -63,12 +72,22 @@ const passwordFailureText = (reason: unknown) => {
 export function SettingsView({
   configuration, timeZoneCatalog, timeZoneCatalogError, timeZoneCatalogLoading, onLoadTimeZones,
   systemTime, weatherProviders, error, timeError, onRetry, expert, authority,
-  onExpertChange, onAuthorityChanged,
+  onAuthorityChanged,
   onConfigurationChanged, onNetworkConfigurationChanged, onWeatherConfigurationChanged, onSystemTimeChanged,
 }: SettingsViewProps) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
+  const layout = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const sync = () => {
+      if (settingsSplitView.matches && layout.current && (configuration || error)) showPanel(layout.current);
+    };
+    sync();
+    settingsSplitView.addEventListener('change', sync);
+    return () => settingsSplitView.removeEventListener('change', sync);
+  }, [configuration, error, expert]);
 
   const submitPassword = async (
     event: TargetedSubmitEvent<HTMLFormElement>,
@@ -113,24 +132,7 @@ export function SettingsView({
     }
   };
 
-  return <section class="grid gap-4" aria-label="Device settings">
-    <div class="flex items-start justify-between gap-5">
-      <p class="leading-snug text-base-content/80">Connectivity, access protection, and device preferences.</p>
-      <button
-        class={expert ? 'd-btn d-btn-primary d-btn-soft' : 'd-btn d-btn-soft'}
-        type="button"
-        aria-pressed={expert}
-        onClick={() => onExpertChange(!expert)}
-      >Expert {expert ? 'on' : 'off'}</button>
-    </div>
-
-    <p class="text-sm text-base-content/70">Leaving Settings or saving another section discards unsaved edits.</p>
-    <nav class="section-nav" aria-label="Settings sections">
-      <a href="#settings-connectivity">Network and access</a>
-      <a href="#settings-device">Device and services</a>
-      {expert && configuration?.state === 'ready' &&
-        <a href="#settings-expert">Room-condition profile</a>}
-    </nav>
+  return <section class="settings-view grid gap-4" aria-label="Device settings">
     {(error || timeError) && <div class="d-alert d-alert-soft d-alert-error d-alert-vertical sm:d-alert-horizontal">
       <div role="alert">{[error, timeError].filter(Boolean).join(' · ')}</div>
       <button class="d-btn d-btn-soft" type="button" onClick={onRetry}>Retry settings reads</button>
@@ -138,8 +140,15 @@ export function SettingsView({
     {!configuration && !error && <div class="d-alert d-alert-soft">Loading configuration…</div>}
     {configuration?.state === 'starting' && <div class="d-alert d-alert-soft">Configuration is not ready.</div>}
 
-    <div class="grid gap-8">
-      <section aria-labelledby="settings-connectivity" class="grid gap-4">
+    <div ref={layout} class="settings-layout grid gap-8" onClick={event => {
+      if (!settingsSplitView.matches || !(event.target instanceof Element)) return;
+      const row = event.target.closest('.disclosure > summary')?.parentElement;
+      if (!(row instanceof HTMLDetailsElement)) return;
+      event.preventDefault();
+      showPanel(event.currentTarget, row);
+      if (event.currentTarget.getBoundingClientRect().top < 64) event.currentTarget.scrollIntoView();
+    }}>
+      <section aria-labelledby="settings-connectivity" class="row-group">
         <h2 id="settings-connectivity" class="section-anchor" tabIndex={-1}>Network and access</h2>
         {configuration?.state === 'ready' && <NetworkSettingsForm
           configuration={configuration}
@@ -148,12 +157,10 @@ export function SettingsView({
           onConfigurationChanged={onNetworkConfigurationChanged}
         />}
 
-        <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="owner-password">
-          <div>
-            <h3 id="owner-password" class="section-anchor" tabIndex={-1}>Device password</h3>
-            <p>Used only to confirm state-changing requests. There is no login or browser session.</p>
-          </div>
-
+        <SettingsRow title="Device password" id="owner-password"
+          value={authority === 'configured' ? 'Set' : authority === 'open' ? 'Not set'
+            : authority === 'failed_closed' ? 'Unavailable' : 'Checking…'}>
+          <p>Used to confirm changes. There is no login or browser session.</p>
           {authority === 'open' && <form class="grid gap-3" onSubmit={(event) => void submitPassword(event, 'create')}>
             <label class="grid gap-1.5 text-sm text-base-content/80">New password
               <PasswordInput name="new_password"
@@ -167,7 +174,6 @@ export function SettingsView({
           </form>}
 
         {authority === 'configured' && <form class="grid gap-3" onSubmit={(event) => void submitPassword(event, 'replace')}>
-          <h4>Replace password</h4>
           <label class="grid gap-1.5 text-sm text-base-content/80">Current password
             <PasswordInput name="current_password" maxLength={64}
               autoComplete="current-password" required disabled={passwordBusy} />
@@ -190,10 +196,10 @@ export function SettingsView({
           </div>}
           {passwordMessage && <div class="d-alert d-alert-soft d-alert-success" role="status">{passwordMessage}</div>}
           {passwordError && <div class="d-alert d-alert-soft d-alert-error" role="alert">{passwordError}</div>}
-        </section>
+        </SettingsRow>
       </section>
 
-      <section aria-labelledby="settings-device" class="grid gap-4">
+      <section aria-labelledby="settings-device" class="row-group">
         <h2 id="settings-device" class="section-anchor" tabIndex={-1}>Device and services</h2>
         {configuration?.state === 'ready' && <DevicePreferencesForm
           configuration={configuration}
@@ -225,14 +231,17 @@ export function SettingsView({
         />}
       </section>
 
-      {configuration?.state === 'ready' && expert && <section aria-labelledby="settings-expert" class="grid gap-4">
+      {configuration?.state === 'ready' && expert && <section aria-labelledby="settings-expert" class="row-group">
         <h2 id="settings-expert" class="section-anchor" tabIndex={-1}>Room-condition profile</h2>
-        <EvaluatorProfileSettingsForm
-          configuration={configuration}
-          authority={authority}
-          onConfigurationChanged={onConfigurationChanged}
-        />
+        <SettingsRow title="Assessment">
+          <EvaluatorProfileSettingsForm
+            configuration={configuration}
+            authority={authority}
+            onConfigurationChanged={onConfigurationChanged}
+          />
+        </SettingsRow>
       </section>}
     </div>
+    <p class="text-sm text-base-content/70">Leaving Settings or saving another section discards unsaved edits.</p>
   </section>;
 }

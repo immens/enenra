@@ -1,3 +1,4 @@
+import { SettingsRow } from './Disclosure';
 import { byteLength, unicastIpv4, validHost } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
@@ -336,12 +337,12 @@ export function NetworkSettingsForm({
     {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
   </>;
 
-  return <div class="grid gap-4">
-    <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-credentials-title">
-      <div>
-        <h3 id="network-credentials-title">Wi-Fi credentials</h3>
-        <p>The saved passphrase is never returned. Enter a complete new passphrase only when replacing the Wi-Fi credentials.</p>
-      </div>
+  return <>
+    <SettingsRow id="network-credentials-title" title="Wi-Fi"
+      value={hasSavedNetwork ? activeSsid : 'Not set'} open={!hasSavedNetwork}>
+      <p>{hasSavedNetwork
+        ? 'Enter the full passphrase to replace the saved network. The stored passphrase stays on the device.'
+        : 'Enter the network name and passphrase to connect the station.'}</p>
       <form class="grid gap-3" onSubmit={(event) => void submitCredentials(event)}>
         <div class="grid gap-3">
           <label class="grid gap-1.5 text-sm text-base-content/80">Network name (SSID)
@@ -376,14 +377,12 @@ export function NetworkSettingsForm({
               : hasSavedNetwork ? 'Test and replace Wi-Fi' : 'Connect to Wi-Fi'}
         </button>
       </form>
-      {result('credentials')}
-    </section>
+    </SettingsRow>
+    {result('credentials')}
 
-    {expert && activeProfile && <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="network-profile-title">
-      <div>
-        <h3 id="network-profile-title">IP and time</h3>
-        <p>This change reuses the saved Wi-Fi credentials inside the device. The Wi-Fi passphrase is neither requested nor transmitted.</p>
-      </div>
+    {expert && activeProfile && <SettingsRow id="network-profile-title" title="IP and time"
+      value={activeProfile.assignment === 'dhcp' ? 'DHCP' : 'Static IPv4'}>
+      <p>Uses the saved Wi-Fi credentials. The passphrase stays on the device.</p>
       <form class="grid gap-3" onSubmit={(event) => void submitProfile(event)}>
         <label class="grid gap-1.5 text-sm text-base-content/80">Address assignment
           <select class="d-select w-full" value={assignment} onChange={(event) => {
@@ -451,7 +450,7 @@ export function NetworkSettingsForm({
               : 'Test and save IP & time'}
         </button>
       </form>
-    </section>}
+    </SettingsRow>}
     {result('profile')}
-  </div>;
+  </>;
 }

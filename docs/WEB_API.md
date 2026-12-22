@@ -385,9 +385,10 @@ accept up to 256 printable ASCII bytes. Read responses expose only the configure
 keep it, or write an empty value to clear it when that provider is inactive. A profile whose protocol
 is unavailable may be staged with Weather disabled. Enabling requires an available profile, configured coordinates,
 and a non-empty key if that profile requires one. This grouping
-is temporary UI composition rather than a stable private-API hierarchy. Settings uses one primary vertical
-reading order on every viewport. The persistent unset-password action navigates and focuses the
-authorization region rather than merely switching to an already visible Settings page.
+is temporary UI composition rather than a stable private-API hierarchy. The
+[responsive layout](DECISIONS.md#web-navigation-and-disclosures-dec-250) uses the same forms
+at every width. The Wi-Fi setup and unset-password actions open the
+corresponding Settings row and focus its summary.
 
 Expert disclosure also reveals one evaluator-profile editor. Threshold groups, PM window/dwell, recovery
 margins, factor priority, and factor participation remain one browser draft and one authorized
@@ -454,7 +455,7 @@ For each heap pool, ESP-IDF sums the lifetime minima of eligible regions. The re
 their minima at different times, so the sum and the derived peak-used percentage are conservative.
 Use workload-timed free-byte samples with this low-water evidence when evaluating the reserve.
 
-The browser reads this route when Detailed diagnostics opens and when the user selects Reload details. System health keeps
+The browser reads this route while Technical details is open and the page is visible. System health keeps
 its independent revision polling so stable storage/configuration/inventory faults remain visible on both
 Status and Diagnostics without forcing mutable resource data into the cacheable system-health response.
 
@@ -610,9 +611,12 @@ retry backoff. This state is small and changes rarely; it is not folded into the
 Diagnostics reads the overview on entry and ten seconds after each completed read while visible. A failed
 read retains the last overview and its browser receipt time, shows that retry is automatic, and backs off
 to at most 30 seconds. Only one overview read can be in flight. Leaving Diagnostics aborts it; hiding the
-tab suspends scheduling. The Detailed diagnostics disclosure loads platform, inventory, driver inputs
-and events in order after the first overview attempt. Reload details repeats only these four reads.
-Each response updates its own panel. Closing details aborts the active detail read. Sequential detail
+tab suspends scheduling. The Technical details disclosure loads platform, inventory, driver inputs
+and events in order after the first overview attempt. The next cycle starts ten seconds after completion.
+If any read fails, its panel retains the last response and retries with the group after 20 seconds,
+then 30 seconds on repeated failures. A successful cycle restores the usual interval.
+Closing the disclosure, leaving Diagnostics or hiding the tab cancels the cycle. Returning to a visible
+open disclosure triggers an immediate read. Inventory shares publication order with operation reads. Sequential detail
 reads match ESP-IDF's synchronous HTTP task. Weather and system health retain their independent polls.
 Accepted user-initiated inventory and manual-time operations poll only
 their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
@@ -1220,9 +1224,15 @@ the same representation. Its three independently nullable probabilities are
   no future records can be `unavailable` before its retention ceiling.
 
 The bundled Status page renders nullable values, independent section freshness, and actual periods.
+Outdoors uses the existing snapshot for current details and hour selection.
+The selection follows `utc_unix_seconds` across refreshes. The precipitation
+period may end at the selected time or begin there, depending on the provider.
 The development Web forms one source link from the provider's name and attribution URL.
 It formats UTC times in the configured system zone. Diagnostics reads the same representation
 and shows the effective cadence and last result without invoking provider work.
+On timeout, a nonzero `http_status` means the station received that status.
+It does not establish that the response body was complete or identify where
+the delay occurred.
 There is currently no local-display weather page.
 
 The Device preferences block obtains location suggestions directly from

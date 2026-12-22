@@ -1,3 +1,4 @@
+import { SettingsRow } from './Disclosure';
 import { byteLength } from './settingsValidation';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -192,10 +193,11 @@ export function DevicePreferencesForm({
     });
   };
 
-  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="device-settings-title">
+  const mode = setting(configuration, 'brightness.mode')?.active;
+  return <SettingsRow id="device-settings-title" title="Display and location"
+    value={mode === 'automatic' ? 'Auto brightness'
+      : mode === 'scheduled' ? 'Scheduled' : mode === 'fixed' ? 'Fixed brightness' : undefined}>
     <div>
-      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">Device</p>
-      <h3 id="device-settings-title">Preferences</h3>
       <p>Changes in this section are validated, applied, and saved together.</p>
     </div>
     {settings.length === 0 && !locationAvailable &&
@@ -321,5 +323,5 @@ export function DevicePreferencesForm({
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
       {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>}
-  </section>;
+  </SettingsRow>;
 }

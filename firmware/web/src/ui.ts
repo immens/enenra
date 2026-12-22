@@ -1,29 +1,24 @@
 import type {
   DiagnosticEventSeverity, DriverInputDiagnosticRecord, DriverState,
-  WeatherFreshness,
 } from './types';
 import type { DiagnosticStateTone } from './presentation';
 
-const diagnosticBadgeClasses: Record<DiagnosticStateTone, string> = {
-  neutral: 'd-badge d-badge-soft',
-  healthy: 'd-badge d-badge-soft d-badge-success',
-  progress: 'd-badge d-badge-soft d-badge-info',
-  warning: 'd-badge d-badge-soft d-badge-warning',
-  failure: 'd-badge d-badge-soft d-badge-error',
+const diagnosticText: Record<DiagnosticStateTone, string> = {
+  neutral: 'text-base-content/70',
+  healthy: 'text-success',
+  progress: 'text-info',
+  warning: 'text-warning',
+  failure: 'text-error',
 };
 
-export const diagnosticBadgeClass = (tone: DiagnosticStateTone) => diagnosticBadgeClasses[tone];
+export const diagnosticTextClass = (tone: DiagnosticStateTone) => diagnosticText[tone];
 
-const driverBadgeClasses: Record<DriverState, string> = {
-  detected: 'd-badge d-badge-soft d-badge-warning',
-  initializing: 'd-badge d-badge-soft d-badge-warning',
-  operational: 'd-badge d-badge-soft d-badge-success',
-  degraded: 'd-badge d-badge-soft d-badge-warning',
-  failed: 'd-badge d-badge-soft d-badge-error',
-  unavailable: 'd-badge d-badge-soft d-badge-error',
+const driverTones: Record<DriverState, DiagnosticStateTone> = {
+  detected: 'progress', initializing: 'progress', operational: 'healthy',
+  degraded: 'warning', failed: 'failure', unavailable: 'warning',
 };
 
-export const driverBadgeClass = (state: DriverState) => driverBadgeClasses[state];
+export const driverTextClass = (state: DriverState) => diagnosticText[driverTones[state]];
 
 type InventoryMatch = 'matched' | 'missing' | 'replaced' | 'additional' | 'pending';
 const inventoryBadgeClasses: Record<InventoryMatch, string> = {
@@ -46,15 +41,6 @@ const inputBadgeClasses: Record<DriverInputDiagnosticRecord['state'], string> = 
 };
 
 export const inputBadgeClass = (state: DriverInputDiagnosticRecord['state']) => inputBadgeClasses[state];
-
-const freshnessBadgeClasses: Record<WeatherFreshness, string> = {
-  fresh: 'd-badge d-badge-soft d-badge-success',
-  stale: 'd-badge d-badge-soft d-badge-warning',
-  expired: 'd-badge d-badge-soft d-badge-warning',
-  unavailable: 'd-badge d-badge-soft d-badge-warning',
-};
-
-export const freshnessBadgeClass = (freshness: WeatherFreshness) => freshnessBadgeClasses[freshness];
 
 const eventMarkerClasses: Record<DiagnosticEventSeverity, string> = {
   info: 'd-status d-status-info mt-2',

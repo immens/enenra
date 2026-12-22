@@ -1,3 +1,4 @@
+import { SettingsRow } from './Disclosure';
 import type { TargetedSubmitEvent } from 'preact';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 
@@ -97,13 +98,12 @@ export function WeatherSettingsForm({
     </div></section>;
   }
 
-  return <section class="d-card d-card-border grid gap-4 bg-base-200 p-5" aria-labelledby="weather-settings-title">
+  return <SettingsRow id="weather-settings-title" title="Weather"
+    value={active.enabled ? providers?.find(item => item.id === active.provider)?.name ?? identifierLabel(active.provider) : 'Off'}>
     <div>
-      <p class="text-xs font-bold uppercase tracking-[.13em] text-base-content/60">External data</p>
-      <h3 id="weather-settings-title">Weather</h3>
       <p>{configuredLocation
         ? `Device location: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
-        : 'Save latitude and longitude in Device preferences to enable weather.'}</p>
+        : 'Save latitude and longitude in Display and location to enable weather.'}</p>
     </div>
 
     <form class="grid gap-3" onSubmit={(event) => void submit(event)}>
@@ -165,5 +165,5 @@ export function WeatherSettingsForm({
       {message && <div class="d-alert d-alert-soft d-alert-info" role="status">{message}</div>}
       {failure && <div class="d-alert d-alert-soft d-alert-error" role="alert">{failure}</div>}
     </form>
-  </section>;
+  </SettingsRow>;
 }

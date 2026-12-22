@@ -72,7 +72,7 @@ const requestFailureText = (reason: unknown) => {
     return 'The inventory request could not be submitted.';
   }
   switch (reason.statusCode) {
-    case 400: return 'The inventory request was malformed. Refresh and try again.';
+    case 400: return 'The inventory request was malformed. Reload the page before trying again.';
     case 401: return 'The device password is incorrect.';
     case 409: return 'Another inventory operation is already in progress.';
     case 429: return `Too many attempts. Try again in ${reason.retryAfterSeconds ?? 1} seconds.`;
@@ -84,9 +84,9 @@ const requestFailureText = (reason: unknown) => {
 const operationFailureText = (operation: InventoryControlOperationResponse) => {
   switch (operation.status) {
     case 'generation_conflict':
-      return 'The accepted inventory changed since this panel was loaded. Refresh and try again.';
+      return 'The accepted inventory changed. Review the next update before trying again.';
     case 'invalid_state':
-      return 'This action is no longer valid for the current inventory state. Refresh the panel.';
+      return 'This action is no longer available. The inventory updates automatically.';
     case 'no_authoritative_inventory':
       return 'No authoritative inventory is available. Review system health.';
     default:
@@ -217,7 +217,7 @@ export function InventoryControlPanel({
           return 'done';
         case 'timeout':
           setMessage(undefined);
-          setFailure('The inventory operation could not be confirmed. Refresh and review the current inventory.');
+          setFailure('The inventory operation could not be confirmed. Review the next inventory update.');
           return 'done';
         case 'matching': {
           setPassword('');
@@ -290,7 +290,7 @@ export function InventoryControlPanel({
       }
       if (updated && updated.control?.proposal_id !== proposalId) return;
       if (++attempts < 4) return 1_500;
-      setFailure('Could not confirm proposal expiry. Refresh diagnostics before deciding.');
+      setFailure('Could not confirm proposal expiry. Wait for the next inventory update before deciding.');
     }, { abortWhenHidden: true });
     return poll.stop;
   }, [proposalId, expiresMs, proposalReady, uptimeMs, inventory.captured_ms]);
@@ -333,7 +333,7 @@ export function InventoryControlPanel({
         savePendingOperation();
         setWatchingRescan(false);
         setMessage(undefined);
-        setFailure('The rescan did not reach a visible terminal state. Refresh and review diagnostics.');
+        setFailure('The rescan result is unknown. Review the next inventory update.');
         return;
       }
       timer = window.setTimeout(poll, 750);
@@ -361,7 +361,7 @@ export function InventoryControlPanel({
       }, signal), (reason) => reason instanceof MutationHttpError);
   };
 
-  return <section class="grid gap-4 border-t border-base-300 bg-base-300 p-5" aria-label="Inventory controls">
+  return <section class="grid gap-4 border-t border-base-content/10 p-5" aria-label="Inventory controls">
     <div>
       <strong>Inventory control</strong>
       <p>Measurements pause during the scan. Matched sensors resume while you review any changes.</p>

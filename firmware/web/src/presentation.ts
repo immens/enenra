@@ -117,6 +117,13 @@ const tokenLabels: Record<string, string> = {
   wifi: 'Wi-Fi',
 };
 
+// Describe sensor capabilities, independently of the active source for each reading.
+export const sensorPurpose: Record<string, string> = {
+  scd30: 'CO₂', scd4x: 'CO₂', sht4x: 'Temperature, humidity', bmp58x: 'Pressure',
+  sgp30: 'eCO₂, tVOC', sgp40: 'VOC Index', sgp41: 'VOC and NOx indices',
+  sfa4x: 'Formaldehyde', sps30: 'PM2.5 and PM10',
+};
+
 const metricLabels: Record<string, string> = {
   carbon_dioxide: 'CO₂',
   temperature: 'Temperature',
@@ -436,14 +443,13 @@ const espTransportDetailLabels: Partial<Record<number, string>> = {
   0x801d: 'TLS response could not be read',
 };
 
-export const weatherResultDetailLabel = (status: WeatherResultStatus, detail: number) => {
+const weatherResultDetailLabel = (status: WeatherResultStatus, detail: number) => {
   if (detail === 0) return undefined;
   const code = `0x${detail.toString(16).toUpperCase()}`;
   const transportLabel = espTransportDetailLabels[detail];
   if (transportLabel !== undefined) return `${transportLabel} (${code})`;
   if (status === 'dns_failed') return `Hostname lookup failed (${code})`;
   if (status === 'tls_failed') return `TLS operation failed (${code})`;
-  if (status === 'timeout') return `Network operation timed out (${code})`;
   return `Platform error ${code}`;
 };
 
@@ -460,7 +466,7 @@ const weatherTlsErrors: Record<number, string> = {
   [-0x7780]: 'Server sent a fatal TLS alert',
 };
 
-export const weatherTransportErrorLabel = (error: WeatherResponse['result']['transport_error']) => {
+const weatherTransportErrorLabel = (error: WeatherResponse['result']['transport_error']) => {
   const parts: string[] = [];
   if (error.tls_code !== 0) {
     const code = `${error.tls_code < 0 ? '-' : ''}0x${Math.abs(error.tls_code).toString(16).toUpperCase()}`;
@@ -476,6 +482,21 @@ export const weatherTransportErrorLabel = (error: WeatherResponse['result']['tra
   }
   if (error.socket_errno !== 0) parts.push(`Socket errno ${error.socket_errno} (operation context)`);
   return parts.join(' · ');
+};
+
+export const weatherResultLabel = (result?: WeatherResponse['result']) => {
+  if (!result) return 'Unavailable';
+  const { status, detail, http_status, transport_error } = result;
+  const http = http_status ? `HTTP\u00a0${http_status}` : '';
+  const transport = weatherTransportErrorLabel(transport_error);
+  // The deadline covers the entire request, including work after the HTTP status arrives.
+  if (status === 'timeout') {
+    const outcome = http ? `Timed out after ${http}` : 'Request timed out';
+    const code = detail ? ` (0x${detail.toString(16).toUpperCase()})` : '';
+    return [outcome + code, transport].filter(Boolean).join(' · ');
+  }
+  return [identifierLabel(status), http, weatherResultDetailLabel(status, detail), transport]
+    .filter(Boolean).join(' · ');
 };
 
 const ioOperationLabels: Record<IoOperation, string> = {
