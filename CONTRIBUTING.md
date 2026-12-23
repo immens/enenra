@@ -362,9 +362,12 @@ Review long rows and duplicates by hand. Tables and safety warnings may need the
 Use the [context review](docs/ENGINEERING_BASELINE.md#developer-and-agent-workflow) when routing
 or authority changes. Resolve stale or conflicting guidance at its source.
 
-For target-only diagnosis, compile one stable driver/subsystem tag, a comma-separated set of tags, or
-all project-owned call sites through DEBUG. The isolated diagnostic image enables per-tag control only to
-raise that build-selected project set; unselected project owners and ESP-IDF subsystems remain WARN:
+## Target diagnostics
+
+Build a separate diagnostic image with one tag, several comma-separated tags or `all`.
+Use the [subsystem tags](firmware/main/station/sensor_station.cpp) in `kProjectDiagnosticTags`
+or a driver's type identifier. Only existing log sites produce output. Unselected tags and
+ESP-IDF subsystems stay at WARN.
 
 ```sh
 ./tools/idf-debug.sh scd4x build
@@ -381,6 +384,8 @@ Common ESP-IDF defaults and the ordinary/debug logging choices are separate chec
 not pass both logging fragments manually or edit generated `sdkconfig`. The full clean gate removes that
 generated file before reconstruction. Clang-Tidy deliberately analyzes protected storage plus `all`
 project diagnostics so code excluded from ordinary firmware is still checked.
+
+## Working tree and evidence
 
 Use the root `.editorconfig` in VS Code, CLion, or another EditorConfig-aware editor. It owns common
 UTF-8/LF, final-newline, trailing-whitespace, 160-column editor, and indentation defaults; `.clang-format`

@@ -6,33 +6,35 @@
 
 ### Web branding rebuild
 
-The owner accepted the Web changes. The full gate passed. Ordinary ELF
-`37956d60eb9e` is 1,886,304 B, up 16 B from `fde1acc91f78`. All five
-compressed assets matched the image (108,170 B total). Both inline logos
-matched the revised SVG elements and attributes.
+The owner accepted the Web changes. Ordinary ELF `37956d60eb9e` measured 1,886,304 B
+(+16 B over `fde1acc91f78`). Both logos matched the revised SVG. All five LAN assets
+matched the build (108,170 B compressed). Preview widths of 320, 390 and 639 px showed
+the mark, while 640, 1024 and 1440 px showed the horizontal logo. Navigation back to
+Status worked from Settings and Diagnostics in preview and on the station (390/1440 px).
 
-A local preview with a simulated setup prompt showed the mark at 320, 390
-and 639 px and the horizontal logo at 640, 1024 and 1440 px. The logo
-returned to Status from Settings at 320 px and Diagnostics at 1440 px.
-After a USB reconnection, app-only flashing replaced `fde1acc91f78` with
-`37956d60eb9e`. The running ELF and all five LAN resources matched the build.
-The browser displayed the mark at 390 px and the horizontal logo at 1440 px.
-The mark returned from Settings to Status and the logo from Diagnostics
-to Status. Settings revision 73,
-public values, password protection and the six accepted identities at
-generation 3 were unchanged. At 130 s all six sensors were operational
-with zero acquisition errors. All 17 readings were under two seconds old.
-Time was valid, MQTT was publishing and weather was ready.
+After USB reconnection and the app-only update, the ELF matched. Settings revision 73,
+public values, password protection and six identities at generation 3 survived. At 130 s
+all six sensors were operational with zero acquisition errors and all 17 readings under
+two seconds old. Time, MQTT and weather were live.
 
 ## 2026-12-21
 
-### Compact weather on Web Status
+The five app-only updates below preserved settings revision 73, public values and six accepted
+identities. All five LAN assets matched each build. Sizes and changes are in bytes, relative
+to the preceding build starting with `140594856edc`.
 
-USB app flash replaced `2718e9518066` with ordinary ELF `fde1acc91f78`.
-The image grew by 624 B to 1,886,288 B and embedded assets by 614 B to
-108,150 B. Web checks and both asset builds passed. All five LAN resources
-matched the build. Settings revision 73, active non-secret values and
-the six accepted sensor identities were unchanged.
+| Change | Ordinary ELF | App (delta) | Web gzip (delta) | Uptime / age of all six sensors |
+|---|---|---:|---:|---|
+| Forecast | `fde1acc91f78` | 1,886,288 (+624) | 108,150 (+614) | 130 s / <1 s |
+| Weather wording | `2718e9518066` | 1,885,664 (+32) | 107,536 (+35) | 176 s / <2 s |
+| Diagnostics | `c8c5d26820df` | 1,885,632 (+16) | 107,501 (+12) | 129 s / <2 s |
+| Settings | `1f0a01d004d9` | 1,885,616 (+864) | 107,489 (+866) | 124 s / <1.6 s |
+| Navigation | `2d5bf01e4879` | 1,884,752 (+2,000) | 106,623 (+2,007) | 126 s / <1.1 s |
+
+All six sensors were operational, time was valid and MQTT connected at each check.
+Weather was ready except on the Diagnostics build.
+
+### Compact weather on Web Status
 
 Chromium fixtures covered six hours at 320, 390, 768, 1024 and 1440 px,
 missing periods, stale and expired sections, missing fields and both
@@ -44,34 +46,19 @@ first record, then remove the selected time. Chromium kept the same UTC hour
 after the first refresh and closed its panel after the second. Details stayed open.
 Desktop WebKit verified expansion and collapse on the station at 390 and
 1440 px. The first wide run missed the initial readiness check and passed on retry.
-At 130 s all six sensors were operational with samples under one second old.
-Time was valid, MQTT connected and weather ready.
 
 ### Weather result wording
 
-Weather on `c8c5d26820df` recovered before the update. USB app flash installed
-ordinary ELF `2718e9518066` (1,885,664 B, up 32 B). Embedded Web assets grew
-by 35 B to 107,536 B. Web checks and both asset builds passed. All five LAN
-assets matched the build. Settings revision 73, active non-secret values and
-six accepted identities were unchanged.
-
-Chromium checked the smaller Room condition heading above the assessment
-and simulated timeouts with and without a received HTTP status. On the station,
-a timeout after HTTP 200 recurred before an automatic retry succeeded. At
-176 s weather was ready, MQTT was connected, time was valid and all six sensors
-had samples under two seconds old. The change clarifies the result. The cause
-of the timeout remains open.
+Chromium checked the smaller Room condition heading and simulated timeouts with and
+without an HTTP status. Weather recovered on `c8c5d26820df` before the update. A timeout
+after HTTP 200 recurred on the next image and automatic retry succeeded. The wording
+changed. The cause remained unknown.
 
 The initial compact weather prototype used example data.
 The six hourly slots fit without horizontal scrolling at five widths from
 320 to 1440 px in Chromium.
 
 ### Status and live diagnostics
-
-Ordinary ELF `c8c5d26820df` replaced `1f0a01d004d9` by USB app flash.
-The image grew by 16 B to 1,885,632 B and gzip assets by 12 B to 107,501 B.
-Web tests and the double build passed. The five LAN assets, settings revision 73,
-active non-secret values and six accepted identities matched their references.
 
 Chromium fixtures at 320–1440 px covered equal PM ratings with one highlighted
 label, neutral values, a lost connection and alignment across all six assessment
@@ -81,19 +68,10 @@ visibility and cancellation. Desktop WebKit checked the station at 390 and
 
 On the station Chromium recorded two sequential four-request cycles with
 a 10.15 s gap from the first events request to the next platform request.
-No detail request followed in the 10.8 s after collapse. At uptime 129 s,
-all six sensors were operational with samples under 2 s old. MQTT was
-connected and time valid. Weather had failed twice. The last result was
-a timeout (detail 28683, HTTP 200). The cause remains unknown.
+No detail request followed in the 10.8 s after collapse. Weather failed twice,
+most recently with a timeout (detail 28683, HTTP 200).
 
 ### Responsive Settings on the station
-
-The full gate passed. USB app flash replaced `2d5bf01e4879` with `1f0a01d004d9`.
-The image grew by 864 B to 1,885,616 B and embedded Web assets by 866 B to
-107,489 B. All five LAN resources matched the build. Settings revision 73,
-active non-secret values and accepted sensor identities were unchanged.
-At 124 s all six sensors were operational with readings less than 1.6 s
-old. Time was valid, MQTT connected and weather ready.
 
 Chromium exercised all eight Settings rows at eight widths from 320 to
 1440 px, including both sides of the 1024 px layout change. Setup links
@@ -103,13 +81,6 @@ Desktop WebKit verified the logo and form position at 390 and 1440 px.
 These checks did not submit settings or exercise a physical phone.
 
 ### Web navigation on the station
-
-The full gate passed. Ordinary ELF `2d5bf01e4879` replaced `140594856edc` by
-USB app flash. The image grew by 2,000 B to 1,884,752 B and gzip assets by
-2,007 B to 106,623 B. All five LAN resources matched the build. Settings
-revision 73, active non-secret values and six accepted identities matched
-the pre-flash snapshot. At 126 s all six sensors were operational with
-samples under 1.1 s old. Time was valid, MQTT connected and weather ready.
 
 Chromium tested the [expandable rows](DECISIONS.md#web-navigation-and-disclosures-dec-250)
 at 320, 390, 768, 1024 and 1440 px. Simulated faults and setup states covered
@@ -1477,12 +1448,9 @@ Keep `Q-UI-003` open for a layout or text-role decision and `TEST-026` for on-pa
 
 ### Current diagnostics contract
 
-`CLEANUP-01` removed the heap and stack verdict (DIAG-015/020, DEC-234), obsolete Web
-fallbacks and a redundant inventory text alias. Stored inventory is unchanged. Capture and
-analysis now use the [current monitor format](../CONTRIBUTING.md#build-and-monitor-comparisons).
-
-All 14 full checks passed. The ordinary image is 1,831,248 bytes (−288), leaving 2,363,056
-bytes per OTA slot. A local fixture served host-encoded platform JSON. The browser showed
+The resource verdict and obsolete Web fallbacks were removed under `DEC-234`.
+The local image measured 1,831,248 bytes (−288), leaving 2,363,056 bytes per OTA slot.
+A fixture served host-encoded platform JSON. The browser showed
 distinct stack readings and absent PSRAM before and after reload. The monitor recorded all
 three synthetic samples. After requiring endpoint timings, all 48 tool tests, portability
 and replay of the same log passed. No target interaction.
@@ -1513,14 +1481,13 @@ No new target or sustained evidence was collected.
 
 ### Host resource comparisons
 
-`EVIDENCE-01` uses ESP-IDF 6.1.1 component accounting and the existing diagnostic monitor for
-[offline comparisons](../CONTRIBUTING.md#build-and-monitor-comparisons). Repeated ordinary snapshots
-matched the [deployed ELF](#shared-web-reading-rows) and had zero size deltas. The local baseline was 1,313,952 bytes below the former NFR-008 limit.
+Repeated [offline comparisons](../CONTRIBUTING.md#build-and-monitor-comparisons)
+with ESP-IDF 6.1.1 matched the [deployed ELF](#shared-web-reading-rows) with zero
+size deltas. The local baseline was 1,313,952 bytes below the former NFR-008 limit.
 
-All 44 Python tool tests, portability, context, whitespace and skill validation passed.
-Monitor fixtures covered NFR-009 boundaries, distinct SDK and sampled minima, recovery, gaps,
-uptime drops, older logs and mixed builds. No target interaction or new sustained evidence.
-NFR-011/016 and TEST-020 remain open under Q-NFR-011.
+All 44 Python tests passed. Monitor fixtures covered NFR-009 boundaries, SDK and sampled
+minima, recovery, gaps, uptime drops, older logs and mixed builds. No target or soak test
+was run for NFR-011/016 or TEST-020.
 
 ### Shared Web reading rows
 
@@ -1692,7 +1659,7 @@ For [DEC-228](DECISIONS.md#use-one-centered-status-indicator-dec-228), the quick
 The ordinary one-pixel image stayed at 1,798,880 bytes. In an isolated ESP-IDF build the RGB
 component compiled for three and five pixels. Configuration rejected 0, 2, 4, 6, 7 and 64
 with the requested count in the error. Historical encoder checks below cover the former range.
-No flash or strip test was performed. See the [enclosure plan](ROADMAP.md#rgb-spatial-01).
+No flash or strip test was performed.
 
 ### Shared connection reminder
 
@@ -1929,8 +1896,7 @@ occupancy. Host cases cover both paths and expiration between batches. The final
 24,872 bytes in Web snapshot storage, 27,230 bytes in the internal Web adapter including its
 11,838-byte scoped mutation body, and 5,104 bytes in display projection storage.
 
-The full gate passed all 14 stages, including normal and sanitized host tests, Clang-Tidy,
-reproducible Web assets and driver exclusion. The protected-storage and no-sensor images are
+The 14-stage gate passed. Protected-storage and no-sensor images measured
 1,807,488 and 1,710,256 bytes respectively.
 
 The station served the selected history series and the compact Status response after app-only
@@ -1947,10 +1913,10 @@ windows. Scheduled lateness peaked at 10 ms in each of these windows.
 ### Runtime stack and heap
 
 The first on-device observation reported a lifetime GUI stack minimum of 1,160 of 6,144 bytes
-(18.9%) with the normal display, Web reads and MQTT connected. This is below the 25% task reserve in
-`NFR-009`. The GUI stack budget rose by 1,536 bytes to 7,680 for the repeat measurement.
-The full gate passed again with the same image sizes. The ordinary application-only update booted
-the expected ELF and preserved configuration revision 6 and accepted-inventory generation 1.
+(18.9%) under display, Web and MQTT load, below the former 25% margin
+([revised criteria](DECISIONS.md#size-resources-for-the-supported-workload-dec-234)).
+Increasing the stack by 1,536 bytes to 7,680 left image sizes unchanged. The running
+ELF matched and configuration revision 6 and inventory generation 1 survived.
 
 The final bench reported 2,696 of 7,680 GUI stack bytes free (35.1%). Local Chromium read Status
 history and Diagnostics concurrently. During the 25-second window, the HTTP sampler observed
@@ -1999,18 +1965,12 @@ block, and the weather and GUI tasks retained 2,124 and 2,696 stack bytes respec
 
 ### Shared firmware code
 
-The [sharing rules](CODING_STANDARD.md#sharing-code) keep protocol state in each driver.
-Explicit capability lists remain mandatory. Seven families reuse stateless unsupported responses,
-removing duplicate handlers without another base class. Four providers share probe result updates.
-Temperature and humidity share range evaluation with independent trackers. HTTP completion and
-NVS reads stay local to their adapters. Record owners use the same bounded byte cursors.
-
+Seven families shared unsupported responses and four providers shared probe updates.
+Temperature and humidity shared range evaluation with independent trackers. Bounded byte
+cursors removed duplication without moving protocol state out of drivers (`DEC-221`).
 Both host suites passed (38 each), including version 1 network bytes and unsupported operations.
-The combined check resumed after focused Clang-Tidy fixes. Production C++ shrank by 413 lines
-against the preceding baseline, including new files. The ordinary image went from 1,861,776 to 1,860,240 bytes.
-
-The ordinary, protected-storage and no-sensor profiles passed, including driver exclusion.
-USB `app-flash` verified the ordinary image. The running ELF SHA-256 matched the local build.
+Production C++ shrank by 413 lines, including additions. The ordinary image went from
+1,861,776 to 1,860,240 bytes. All three profiles passed and the deployed ELF matched.
 Public settings (revision 6) and inventory identities (generation 1) were unchanged.
 All six devices, MQTT and SNTP were operational after startup. Minimum free station task stack
 was 3,788 bytes (previous boot 3,980), Web 2,104 bytes on both boots. These are boot observations
@@ -2033,27 +1993,18 @@ same sequence after the fix preserved location and expert drafts, cleared the ol
 accepted immediate re-entry, sent only visible changes and reloaded the new revision. Switching
 between revisions still replaces drafts. No live settings were submitted.
 
-All 14 stages of `./tools/check.sh full --metrics` passed. The driver check reused the ordinary
-build. After the Web timing fix, TypeScript, the browser scenario and the ordinary rebuild passed.
-The bundled files matched the browser fixture byte for byte. The clean release check was not part of this test.
-
-The ordinary image shrank from 1,864,720 to 1,861,776 bytes. USB `app-flash`
-verified the write. The running ELF SHA-256 matched the local build.
+All 14 stages passed with ordinary build reuse. The post-fix bundle matched the browser
+fixture. The ordinary image fell from 1,864,720 to 1,861,776 bytes and the running ELF matched.
 Public settings (revision 6) and inventory identities (generation 1) matched the previous boot.
 All six devices reached operational state. MQTT connected and SNTP supplied valid time.
 
 ### Checks by scope
 
-`CHECK-SCOPE-01` / `DEC-220` removes the automatic full run for local handoffs. The
-[scope table](../CONTRIBUTING.md#required-checks) covers docs, firmware, Web, tooling and release.
-The preceding full firmware run took 271 seconds, including 192 seconds rebuilding extra profiles
-after build graph changes. Unchanged profile inputs normally reuse earlier evidence.
-
-The revised `quick --metrics` passed five stages in 4.43 seconds on a warm macOS tree. Tool
-portability, Python regressions and shell syntax moved to `full`. A dispatch comparison retained
-all 14 full commands and the extra cleanup for sign-off. The full builds were not repeated after
-this tooling change. A focused Clang-Tidy retry passed on the display adapter using the existing
-database. An unknown source was rejected. Tool checks passed.
+The [scope table](../CONTRIBUTING.md#required-checks) replaced automatic full runs
+(`DEC-220`). A full run took 271 s, including 192 s rebuilding profiles after graph changes.
+On a warm macOS tree, five quick stages passed in 4.43 s. Dispatch retained all 14 full
+commands and release cleanup. Focused Clang-Tidy reused the display database and rejected
+an unknown source. The full builds were not repeated after this tooling change.
 
 Combined working-tree change for both tasks, counting each file once.
 
@@ -2124,43 +2075,30 @@ at 390 px opened settings, expert inputs and live diagnostics. No live settings 
 
 ### Simplification review
 
-`SIMPLIFICATION-REVIEW-01` recorded the [review outcomes](audits/SIMPLIFICATION_2026-12-09.md).
-`SIMPLIFICATION-ANSWERS-01` closed the review. `DEC-219` and SRS 0.153 retain all nine editable
-threshold groups. `CFG-005` already covers development schema changes. Sensor additions
-generally aim to improve accuracy at low cost. No freeze was adopted. `DEC-218`
-already covers recovery. The handoff rule now reports task deltas. No firmware or saved data changed.
-
-`SIMPLIFICATION-PLAN-01` recorded the approved queue and reopened review items 3.1.2 and 3.1.3
-under `Q-AQI-009`. SRS 0.154 retains the configurable evaluator and clarifies that PM warm-up follows
-the selected window, as implemented. Both restrictions were rejected and `Q-AQI-009` was closed
-under `DEC-219`. The profile and its storage format remain unchanged.
+The [review](audits/SIMPLIFICATION_2026-12-09.md) (items 3.1.2 and 3.1.3) retained nine editable threshold
+groups and PM warm-up tied to the selected window (`Q-AQI-009`, `DEC-219`, SRS 0.153–0.154).
+The profile format stayed unchanged. `CFG-005` already covered development schema changes.
 
 ### Reliability requirements
 
-`REL-REVIEW-01` (`DEC-218`) revised the draft recovery and sustained operation criteria.
-The [touch adapter](../firmware/main/platform/display/waveshare_29318_display.cpp) leaves the
-I2C transfer timeout at its SDK default. The [station loop](../firmware/main/station/sensor_station.cpp)
-has no explicit progress subscription to the task watchdog. Check delayed touch reads and a
-stalled station task with HTTP still responding when evaluating `Q-NFR-006`. Neither fault
-was injected in this review. `Q-NFR-011` tracks the observation window. No firmware changed.
+The review found an SDK-default touch timeout and no explicit station progress watchdog
+subscription. Neither fault was injected that day. Subsequent trials covered
+[blocked I2C](#adapter-blocking-trial) and [station stalls](#station-watchdog-recovery).
+`Q-NFR-011` tracks sustained acceptance.
 
 ## 2026-12-08
 
 ### Documentation and context review
 
-- `DOC-CONTEXT-01` (`DEC-132`): reconciled live guides and project skills with implementation and
-  target evidence. Archived historical SRS notes and resolved questions. Reduced always-read context
-  and scoped the Markdown checker to repository documents. [Findings and validation](archive/DOC_CONTEXT_REVIEW_2026-12-08.md).
+[Review findings](archive/DOC_CONTEXT_REVIEW_2026-12-08.md) cover the archived notes,
+smaller startup context and revised Markdown scope (`DEC-132`).
 
 ### Project build cleanup
 
-- `TOOL-CLEAN-01` (`DEC-131`): the repository cleanup now removes complete maintained build trees,
-  recognized SDK migration backups, local npm installs and generated assets. ESP-IDF's pinned
-  Component Manager continues to handle managed dependencies and preserve locally modified components.
-- The quick gate and disposable-directory tests verified the preview, deletion and path safeguards.
-  The pinned Component Manager removed an untouched copy and refused a locally modified copy.
-  The working checkout preview listed 20 targets totaling 3.34 GiB, including about 1.21 GiB of
-  migration backup data. No deletion was run in that checkout.
+Disposable-directory tests verified preview and path safeguards. The Component Manager
+removed an untouched dependency and refused a modified one. The working checkout preview
+listed 20 targets totaling 3.34 GiB, including about 1.21 GiB of migration backups.
+No deletion was run there.
 
 ### ESP-IDF 6.1.1 migration
 
@@ -2396,10 +2334,8 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   403, 400, 413 and 400 for an invalid request marker, malformed time body, oversized time body and malformed
   settings body. No live rescan, NVS fault injection or configuration write was needed for that smoke.
 
-- **Bounded Web observation and route ownership.** The active plan covers one command observer,
-  shared visibility scheduling, and target HTTP read, mutation and publication units. The coding
-  standard now gives the rules for adding future commands and polls. The Web build checks repeated
-  active results, correlation, teardown and visibility with a deterministic clock.
+- **Web observation.** A deterministic clock covered repeated active results, correlation,
+  teardown and visibility.
   Chromium verified bounded manual time and maintenance, cancelled configuration observation on
   navigation, Wi-Fi and inventory receipt recovery, and startup HTTP 304 polling. All 14 repository
   stages passed. Compressed Web assets are 100,237 bytes and the ordinary app is 1,891,056 bytes.
@@ -2424,8 +2360,6 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
   published fresh data. The live maintenance capability list matched the baseline. The live test
   read maintenance diagnostics. Mutation coverage came from the host tests and Chromium fixtures.
 
-- **Audit remediation.** The scope covers all unresolved findings from both audits. The plan
-  records the execution order, combined owner review of any unresolved questions and app-flash gate.
 - **Implementation and regression checks.** Late NVS writes now expose uncertain persistence and
   deny credential authority until reload. Manual time and maintenance keep their result until
   published. The browser bounds network and inventory observation with monotonic time and keeps
@@ -2446,31 +2380,17 @@ was injected in this review. `Q-NFR-011` tracks the observation window. No firmw
 
 ## 2026-12-05
 
-- **Mobile Status.** On phones, reading tooltips accumulated after taps. `WEB-STATUS-HINT-DISMISS-01` added outside-tap dismissal to the application handler.
-  The full gate passed before USB deployment, and live Chromium confirmed touch and keyboard behavior.
-  [Verification](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#reading-tooltip-touch-dismissal).
+- **Mobile Status.** Outside-tap dismissal fixed accumulating reading hints.
+  [Live Chromium](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#reading-tooltip-touch-dismissal)
+  verified touch and keyboard behavior.
 
 ## 2026-12-04
 
-- **Display.** The owner confirmed the Devices affordances and completed the phone Wi-Fi setup check.
-  Physical display acceptance stays deferred while Web work proceeds.
-  [Display evidence](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery).
-- **Web deployed.** The request covered temperature and pressure trends. The implementation also added
-  the current pressure value to Microclimate and recorded it in `DEC-210`. The expanded scope was
-  identified during owner review. `WEB-TREND-QUALITY-01` verified shared 3- and 24-hour styles and a
-  synthetic full-day dataset. The USB flash preserved configuration and inventory, and six sensors
-  passed a short target check. [Deployment](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#shared-24-hour-trend-styling).
-- **Web review.** Pressure was under review. Readings were misaligned and tooltips blended into the card.
-- **Web deployed.** `WEB-STATUS-ALIGN-01` aligned readings and anchored tooltips to icons and chart points.
-  The full gate passed, and the station served matching assets. Live browser checks confirmed both
-  changes. [Verification](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#summary-alignment-and-anchored-tooltips).
-- **Context routing.** `CONTEXT-ROUTING-01` documented request lookup and record ownership, replacing stale
-  memory snapshots with topic links. Walked the pressure, tooltip, and build routes. The context audit
-  and quick gate passed. [Request routing](../AGENTS.md#request-and-context-routing).
-- **Web scope correction.** The review identified uneven card heights and extra accordion icons. `WEB-STATUS-SCOPE-01` restored temperature and humidity in compact Microclimate, kept
-  pressure in 24-hour history, and removed metric artwork from the row headers. The full gate passed
-  before USB deployment and LAN checks passed on the new image.
-  [Verification](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-microclimate-and-plain-history-rows).
-- **Web deployed.** Group headings can include artwork. `WEB-GROUP-ICONS-01` moved the
-  existing icons to Gases, Particles and Microclimate and kept reading quality hints. The full gate
-  and LAN checks passed. [Verification](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#icon-placement-in-the-web-status-summary).
+- The owner confirmed Devices navigation and [phone Wi-Fi setup](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery).
+- [Three- and 24-hour trends](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#shared-24-hour-trend-styling)
+  used a synthetic full-day series. Six sensors passed a short check after deployment.
+  Configuration and inventory survived. Review of the extra pressure tile led to
+  [keeping pressure in history](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#compact-microclimate-and-plain-history-rows)
+  and limiting compact Microclimate to temperature and humidity.
+- LAN checks verified [alignment and anchored tooltips](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#summary-alignment-and-anchored-tooltips)
+  and [group artwork](audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#icon-placement-in-the-web-status-summary).

@@ -76,8 +76,7 @@ remain open under the [revised resource criteria](docs/WORK_HISTORY.md#workload-
 The [UTF-8 password checks](docs/WORK_HISTORY.md#review-of-hard-limits) passed local browser
 tests. The deployed settings were left intact.
 
-The [DIY indicator limits](docs/HARDWARE_POC.md#diy-status-indicator) are enforced at build time.
-The [spatial effects](docs/ROADMAP.md#rgb-spatial-01) await a strip and diffuser.
+Only the [on-board RGB pixel](docs/HARDWARE_POC.md#diy-status-indicator) has hardware evidence.
 
 ### Audit follow-up
 

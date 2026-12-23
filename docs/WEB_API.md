@@ -53,9 +53,7 @@ The implemented read routes return `200` with JSON, `304` for an exact entity-ta
 plus `Retry-After: 1` when a bounded station/history/configuration/system-health/driver-input copy or platform capture cannot be obtained.
 Once a chunked history body has started, an overwritten/reset snapshot or disconnected peer terminates
 that response; the client retries from a new snapshot and the server retains no per-client backlog.
-The single HTTP task groups encoded history fragments into a shared 1 KiB PSRAM send buffer before
-calling ESP-IDF. The history, station, and diagnostics overview routes share this buffer. JSON content,
-validators, and client retry behavior are unchanged.
+The [Web adapter](ARCHITECTURE.md#web-adapter) owns the shared send buffer.
 Owner-password, ordinary-configuration, network, and inventory mutations use the bounded outcomes described below
 and expose no secret or verifier state.
 
@@ -71,30 +69,33 @@ Leaving a command's view cancels browser observation. An admitted command remain
 
 ## Read routes
 
-| Route | State | Source and purpose |
-|---|---|---|
-| `GET /api/station` | Implemented | Public secret-free projection of the latest complete `StationModel`, or explicit startup/no-current-model state. Echo its opaque boot-scoped entity tag in `If-None-Match`. |
-| `GET /api/history` | Implemented | Public bounded catalogue or one-series projection of the current volatile trend ring. No query returns only the metric catalogue. `?metric=<stable-id>` returns that metric's retained 24-hour series; optional `&buckets=N` (`1..288`) selects its newest suffix. Echo the opaque quoted entity tag in `If-None-Match`. It validates the boot, history revision, projection and clock anchor, including the zone. The body is streamed and represents gaps as JSON `null`. |
-| `GET /api/weather` | Implemented | Public bounded projection of the current volatile weather snapshot with `Cache-Control: no-store`. Stale data remains explicit and expired numeric values are hidden. |
-| `GET /api/config` | Implemented | Public descriptor/value view of the complete enabled configuration registry; secret values are replaced by configured/not-configured state. Its entity tag is exactly `"config-<revision>"`. |
-| `GET /api/diagnostics/system` | Implemented | Public bounded startup/persistent-subsystem health distinct from `StationModel`. Its entity tag is exactly `"s-<16-hex-boot-id>-<hex-revision>"`; no persisted value or sensor-private state is returned. |
-| `GET /api/diagnostics/overview` | Implemented | Public secret-free composite of assessment, sensor devices, maintenance, network, MQTT, light and time. Independently unavailable sections are JSON `null`. It uses `Cache-Control: no-store`. |
-| `GET /api/diagnostics/platform` | Implemented | Public secret-free build/reset/enabled-feature and request-time MCU resource evidence plus the latest completed station-loop observation window. It uses `Cache-Control: no-store` and has no entity tag. |
-| `GET /api/diagnostics/network` | Implemented | Public bounded station/captive state, accepted non-secret network name, usable IPv4 context, public device naming, reconnect/failure evidence, and dropped platform-event count. It uses `Cache-Control: no-store`, has no entity tag, and contains no passphrase, verifier, BSSID, or raw driver structure. |
-| `GET /api/diagnostics/time` | Implemented | Public bounded shared wall-clock snapshot: validity/source, accepted IANA zone, pinned catalogue version, current UTC, and last synchronization result/source/ages/detail. It uses `Cache-Control: no-store`, has no entity tag, and never infers validity from formatted dates. |
-| `GET /api/time-zones` | Implemented | Public sorted list of exact IANA names from the same build-pinned catalogue used by configuration validation. It is streamed without a response-sized MCU buffer, uses `Cache-Control: no-store`, and is loaded by the bundled client only while Settings needs the native selector. |
-| `GET /api/time/synchronization-operation` | Implemented | Public secret-free latest manual-time correlation, requested UTC value, monotonic timing, terminal status, and bounded platform detail. It is volatile, non-cacheable, and grants no mutation authority. |
-| `GET /api/diagnostics/driver-inputs` | Implemented | Public current profile-sized projection of every declared driver input, its state, last result, most recent `applied`/encoded-`unchanged`/`staged`/none outcome, monotonic observation/application times, and last successful physical-command provenance. Staging is not physical application. It uses `Cache-Control: no-store` and has no entity tag. |
-| `GET /api/diagnostics/inventory` | Implemented | Public complete accepted-versus-observed hardware identity, reconciliation, repository, and rescan-control snapshot. It uses `Cache-Control: no-store`, has no entity tag, and grants no inventory mutation authority. |
-| `GET /api/inventory/control-operation` | Implemented | Public secret-free latest inventory-control submission/correlation result. It observes Web-to-station admission only; complete rescan/proposal state remains in `/api/diagnostics/inventory`. |
-| `GET /api/diagnostics/maintenance` | Implemented | Public secret-free operation capabilities, current per-device maintenance state, and latest correlated control result. It uses `Cache-Control: no-store`, has no entity tag, and grants no mutation authority. |
-| `GET /api/diagnostics/events` | Implemented | Public oldest-to-newest projection of the 32-record volatile significant-event ring, its revision, retained count, capacity, and overwrite count. It uses `Cache-Control: no-store`; a concurrent append invalidates and terminates the captured stream rather than retaining per-client state. |
-| Other `/api/diagnostics/*` | Planned | Public bounded secret-redacted component diagnostics not covered by the implemented routes. |
-| `POST /api/maintenance/execute` | Implemented | Owner-authorized, explicitly confirmed, concrete-instance execution of advertised SPS30 cleaning or CO2 expert maintenance under `MAINT-012`. |
-| `POST /api/time/synchronize` | Implemented | Owner-authorized, non-persistent synchronization of MCU UTC from the bundled browser through the station-owned wall-clock service. |
+These public reads expose no secret values. For station, history, configuration and system
+health, send the last quoted ETag in `If-None-Match`. Other reads return uncached snapshots.
+Operation observers report progress and grant no permission to change state.
 
-The exact inventory, diagnostic, and maintenance subroutes are fixed with their implementation slices
-because the owning service contracts, not the Web client, define their operations.
+| Route | Result |
+|---|---|
+| `GET /api/station` | [Current model or startup](#implemented-current-station-representation) |
+| `GET /api/history` | [Metric catalogue, full series or newest buckets](#trend-history-representation) |
+| `GET /api/weather` | [Weather snapshot and freshness](#external-weather-representation) |
+| `GET /api/config` | [Enabled settings](#implemented-configuration-representation), ETag `"config-<revision>"` |
+| `GET /api/configuration-operation` | [Settings transaction](#implemented-configuration-transaction) |
+| `GET /api/network/configuration-operation` | [Network trial and commit](#implemented-station-network-transactions) |
+| `GET /api/diagnostics/system` | [Startup and storage health](#implemented-startupsystem-health-representation), ETag `"s-<16-hex-boot-id>-<hex-revision>"` |
+| `GET /api/diagnostics/overview` | [Combined diagnostics](#diagnostics-overview) |
+| `GET /api/diagnostics/platform` | [Build, reset, resources and last completed loop window](#implemented-platformresource-representation) |
+| `GET /api/diagnostics/network` | [Network and captive access](#implemented-network-diagnostics-representation) |
+| `GET /api/diagnostics/time` | [Clock validity, zone and synchronization](#implemented-system-time-representation) |
+| `GET /api/time-zones` | Sorted IANA names from the pinned configuration catalogue |
+| `GET /api/time/synchronization-operation` | [Manual clock update](#manual-wall-clock-synchronization) |
+| `GET /api/diagnostics/driver-inputs` | [Input state and command provenance](#driver-input-diagnostics-representation) |
+| `GET /api/diagnostics/inventory` | [Accepted and observed devices, reconciliation and rescan](#inventory-diagnostics-representation) |
+| `GET /api/inventory/control-operation` | [Command admission](#implemented-inventory-control-transactions). Read inventory for the proposal. |
+| `GET /api/diagnostics/maintenance` | [Capabilities, device state and latest control result](#implemented-sensor-maintenance-transaction) |
+| `GET /api/diagnostics/events` | [Volatile event ring](#significant-event-representation), oldest first |
+
+See the transaction sections for [sensor maintenance](#implemented-sensor-maintenance-transaction)
+and [manual time synchronization](#manual-wall-clock-synchronization).
 
 ### Diagnostics overview
 
@@ -119,23 +120,15 @@ The same URI and authority checks apply on LAN and captive access.
 `timestamp_ms`; stable `category`, `severity`, and `event` names; nullable current/previous/preferred device
 identities; nullable capability and lifecycle transition; common symbolic operation status/context, attempted
 I/O operation, and numeric detail; and a reconciliation count object only for inventory enrollment/reconciliation records.
-Unused typed fields are JSON `null`, not ambiguous sentinel strings. Maintenance records additionally carry the
-typed `operation`. The bundled Diagnostics view may
-reverse the bounded array to show the newest event first and may join a device identity to the current
-`StationModel`; firmware event ownership and meaning do not move into the client.
+Unused fields are JSON `null`. Maintenance records also carry the typed `operation`.
+A concurrent append can invalidate the capture and close the stream. The client must
+read a fresh capture instead of combining records from different revisions.
 
 The current event vocabulary distinguishes lifecycle, recovery, inventory, source selection, and maintenance
 outcomes. In particular, `source.fallback` and `source.restored` name canonical-selection
 changes independently of `sensor.state_changed`, `sensor.failed`, or `inventory.device_unavailable`.
 Measurement samples, repeated ordinary acquisition failures below a lifecycle transition, and raw
 competing values do not enter this ring.
-
-### Status assessment presentation
-
-The Status client does not display profile modification/exclusion metadata. It omits the recommendation
-panel when `attention.overall.available` is true and `attention.action` is `none`, without hiding loading,
-unavailable assessment, or independent system-health warnings. API profile metadata and action values are
-unchanged (`DEC-177`); visibility is decided from typed fields, not the English recommendation text.
 
 ### Driver-input diagnostics representation
 
@@ -198,13 +191,6 @@ read published by the browser's rescan observer.
 
 ## Implemented current-station representation
 
-The Web build embeds five gzip resources. `GET /` uses `Cache-Control: no-cache` and an
-`ETag` derived from the compressed HTML. An exact `If-None-Match` returns HTTP 304.
-Vite fingerprints the JavaScript, CSS, local SVG sprite (`UI-039`) and site icon under
-`/assets/`. These four URLs use `Cache-Control: public, max-age=31536000, immutable`.
-The HTML references the same `brand/favicon.svg` artwork for browser tabs and the
-`Enenra` Home Screen shortcut. Older browsers without SVG icon support may show a default icon.
-
 `GET /api/station` has this exact top-level shape. Monotonic values are milliseconds; age is computed at
 request time and becomes `null` when monotonic ordering cannot be established.
 Its entity tag is `"station-<16-hex-boot-id>-<generation>"`, including generation zero during startup.
@@ -240,31 +226,12 @@ their individual results before domain combination. Windows, dwell, exclusion an
 are unchanged: a band is an evaluator result, not a new comparison of the currently displayed number.
 Source `quality/reason`, proxy identity and accepted-device faults remain separate.
 
-The Status summary renders the catalogue groups (gases, particles, microclimate and auxiliary) and omits
-empty groups. Web Microclimate uses the shared temperature and humidity selection.
-Gases include CO2 and independent NOx/formaldehyde.
-Unsupported/unaccepted capabilities do not gain a tile just because
-a driver was compiled; accepted but unavailable readings retain an explicit empty state. The main
-summary suppresses stale/invalid numeric values. Gases, Particles and Microclimate headings show one
-catalogue icon each. Reading headers show applicable quality hints and evaluator results. Tapping outside
-a reading hint dismisses it, including when opening a different hint. Larger
-groups wrap responsively instead of dropping readings. Physical source identity is available through Diagnostics. The summary uses the icon catalogue
-and stock daisyUI cards/badges. Sparklines, including temperature and humidity, request
-only selected supported IDs with `buckets=36`, sequentially, at entry
-and no more often than every five minutes while continuously visible. Leaving/hiding aborts the suffix
-work. In-app navigation retains selected suffixes, validators and deadlines in memory.
-Returning to the browser tab revalidates the rendered series immediately with their ETags.
-An explicit retry after a failed read makes only that series due. An isolated sample keeps
-the collecting message until two adjacent samples can form a line.
-Gaps are null. Adjacent sampled intervals share one monotone curve, and limited-quality intervals use
-a dashed stroke. Color uses the selected metric's current profile bands. Current readings and assessments continue independently if
-history fails. Compact plots omit grid lines.
-The separate 24-hour chart loads on disclosure. Loading, empty and retry feedback stays inside the
-reserved plot frame so the open accordion row keeps its height.
-
-An empty startup response is retried when the selected canonical metric first becomes current.
-Per-series ETags and browser-monotonic refresh deadlines survive readiness transitions, so this
-first-data read does not refetch already populated series or postpone their existing refresh deadline.
+Status follows the shared selector (`UI-040`). An unavailable reading can still have history.
+For short trends the client requests supported metrics sequentially with `buckets=36`.
+It keeps validators and five-minute deadlines across navigation, cancels hidden or superseded
+reads and revalidates visible series on tab return. A retry affects only the failed series.
+The first current reading triggers another request for an empty series without disturbing
+populated ones. A history failure does not invalidate current readings.
 
 ### Room-condition assessment diagnostics
 
@@ -274,7 +241,7 @@ When `ready`, `evaluated_ms` is the evaluator's monotonic timestamp and `domains
 exactly `co2`, `particulate`, `voc`, `nox`, `formaldehyde` and `comfort`. Each domain has
 `available`, `level` (nullable), `quality`, `reason` and `factor` (`none` when no factor applies).
 Availability means a level exists and can include a provisional result with reason `warming_window`.
-The Web client reads this on entry to Diagnostics and on Refresh.
+The [overview polling cycle](#current-state-polling) refreshes this field.
 
 The Diagnostics overview returns `devices[]` with identity, lifecycle, last successful reading time,
 acquisition errors and `device_status`. Both `last_success_ms` and `last_success_age_ms` are null
@@ -586,27 +553,17 @@ the time view. Invalid input returns `400 invalid_request`; failed/missing autho
 
 ## Current-state polling
 
-The shared visible polling scheduler owns timers, visibility wakeups and read cancellation. Each resource
-sets its own cadence and retry delay. A 304 preserves the last accepted snapshot and its scheduling state.
+The visible page scheduler suspends new reads while hidden. Short reads may finish.
+A ten-second deadline covers headers and body. Reads of one resource never overlap.
+Failures back off to a bounded delay. A successful response restores normal polling.
 
-The browser polls `GET /api/station` on visible Status no more often than once per second.
-Leaving Status suspends this poll and lets an accepted read finish. It sends the previous
-entity tag and accepts `304 Not Modified`; it never starts another poll while one is outstanding. A hidden
-page suspends scheduling new polls but lets an already accepted short read finish instead of resetting its
-TCP socket. Network/server failure uses bounded backoff and returns to the ordinary cadence after success.
-Each API read has a ten-second total deadline through body consumption; a stalled read is aborted and the
-ordinary retry/refresh flow becomes usable again. Visibility changes do not cancel healthy in-flight reads.
-The browser displays connection and model readiness independently. On returning to Status the previous
-snapshot is marked as such until a successful read or 304. When a status read fails, it labels
-the retained condition, measurements, and advice as belonging to the last received snapshot. Its receipt
-time comes from the browser and stays unchanged on a `304`, which confirms connectivity.
-SSE, WebSocket, and long-polling are outside this release because
-polling already matches the current-model publication contract and needs less server state.
-
-System health is fetched independently so a temporarily unavailable diagnostic route cannot suppress a
-fresh station generation. It polls once per second only while startup is incomplete, then every 30
-seconds, uses its own entity tag, never overlaps itself, suspends while hidden, and applies the same capped
-retry backoff. This state is small and changes rarely; it is not folded into the 1 Hz station payload.
+- Status polls `/api/station` at most once per second while visible. On failure or page
+  return the retained snapshot is marked as previous until revalidated. A `304` confirms
+  connectivity without changing the last data receipt time. Polling fits the publication
+  rate without per-client streaming state.
+- All visible pages poll `/api/diagnostics/system` independently. The interval is one second
+  during startup or while authentication authority differs from `open`, so local password
+  recovery is detected promptly. Otherwise it is 30 seconds. A `304` preserves the interval.
 
 Diagnostics reads the overview on entry and ten seconds after each completed read while visible. A failed
 read retains the last overview and its browser receipt time, shows that retry is automatic, and backs off
@@ -618,13 +575,10 @@ then 30 seconds on repeated failures. A successful cycle restores the usual inte
 Closing the disclosure, leaving Diagnostics or hiding the tab cancels the cycle. Returning to a visible
 open disclosure triggers an immediate read. Inventory shares publication order with operation reads. Sequential detail
 reads match ESP-IDF's synchronous HTTP task. Weather and system health retain their independent polls.
-Accepted user-initiated inventory and manual-time operations poll only
-their own observers at 2 Hz until station-task admission or a terminal result. An inventory rescan temporarily
-refreshes only the inventory snapshot at 750 ms until a complete proposal, restart-required state or a newer
-idle snapshot with status `unchanged` is observed. The UI reports a timeout after 30 seconds.
-Its non-secret session correlation survives station-task admission so a missed transient restart state or browser
-reload can still reconcile the authoritative result. Manual time uses its separate 15-second observation bound.
-Inventory observation also has a 15-second monotonic bound, including failed reads and restart reconciliation.
+Manual time and inventory commands poll their observers at 2 Hz for up to 15 seconds.
+Non-secret inventory correlation survives reload and station-task admission. A separate
+rescan watch checks inventory every 750 ms for a proposal, restart requirement or newer
+idle snapshot marked `unchanged`. It times out after 30 seconds.
 
 ## Implemented inventory-control transactions
 
@@ -1030,7 +984,7 @@ The fixed-capacity verifier codec, NVS adapter, SDK cryptography adapter, volati
 routes, and password-entry UI are implemented. `GET /api/diagnostics/system` exposes only the current
 authority and numeric storage/crypto error details. The local System → Services → Device password
 action changes the system-health entity tag and shows the warning on the panel on success.
-Visible Web pages revalidate once per second while access is protected or failed closed.
+[Health polling](#current-state-polling) detects the changed authority.
 The warning appears on the next successful health read. A storage error with uncertain erase
 outcome leaves remote changes disabled pending recovery.
 
@@ -1047,10 +1001,6 @@ quality/reason, and explicit gap state. Repeated publication of one canonical ob
 sample. A trusted wall-clock anchor may label chart time, but monotonic order remains authoritative.
 VOC and NOx indices retain `index_points`; tVOC remains `ppb`. The two index columns follow pressure,
 preserving the existing column order. A firmware without an index source leaves those columns as gaps.
-The client requests the catalogue after the current model exists and revalidates it as current readings
-become available or disappear. It requests a full series only
-while the owner has opened a metric in the 24-hour accordion and cancels that work when the row closes.
-
 The implemented route has exact top-level fields `revision`, `bucket_duration_ms`, `oldest_start_ms`,
 `bucket_count`, `wall_time`, `series`, and `metrics`. `wall_time` is `null` while shared UTC is unavailable;
 otherwise it contains `captured_ms`, `utc_unix_seconds`, `time_zone`, and `source`. The two timestamps are
@@ -1070,31 +1020,15 @@ constraint. If both sides are disabled, the capability is informational, or the 
 unavailable, `bands` is `null`. The selected entity tag includes the revision of the projected
 configuration. The unchanged catalogue has no profile projection.
 
-The column-oriented service exposes revision-bound ranges. The encoder holds one 256-byte JSON chunk
-and a batch of up to eight aggregates for the chosen metric, releasing the history mutex before any HTTP send. Its captured
-active bucket is immutable; completed reads remain valid until their bucket is overwritten or history
-starts a new epoch. This is a fixed trend export, not a general query engine.
+The [trend reader](ARCHITECTURE.md#volatile-trend-history-flow) captures a revision
+and immutable active bucket. Changes to a completed bucket, overwrite or reset can
+invalidate a capture. If the stream closes, request a new snapshot.
 
-The bundled Status page does not request history until `/api/station` has a complete current model. It
-then loads the catalogue, retrying an unavailable read while visible with delays from five to sixty
-seconds. It lists available metrics, including pressure, as initially collapsed 24-hour rows with a
-metric name and native disclosure marker. Opening a row closes the previous
-row, cancels superseded work and requests the newly opened metric's complete series. Page
-exit or hiding aborts/suspends history work, and the active series refreshes no more often than every five
-minutes. The chart menu is intentionally narrower than the route schema: it offers a capability
-only when a usable current canonical value or at least one non-gap aggregate exists in the retained
-catalogue range. A series with past points but no current reading remains selectable and, once the station model
-is ready, is labelled as currently unavailable. A current-only series waits for its first aggregate.
-Empty supported capabilities remain catalogue entries but are not visible accordion rows. The compact
-and full charts reserve three and 24 hours respectively with the latest five-minute bucket on the right.
-Missing history stays blank and the axis does not expand around sparse samples.
-
-The graph places each mean at its bucket midpoint. Trusted wall time uses the configured zone;
-unsynchronized history uses relative hours. The 24-hour tooltip shows the bucket interval, mean,
-range, sample count, limited-quality reason and any recorded source change on hover or tap.
-Arrow keys move between observed points. The 24-hour curve uses the same per-bucket strokes as
-the compact chart. Its cursor and tooltip show the selected bucket's quality.
-The 24-hour value axis fits the observed means with padding, including for a constant series.
+After the first complete station model, Status requests the catalogue and revalidates it
+when readings appear or disappear. Visible retries back off from five to sixty seconds.
+Full series are requested on demand under `HIST-008`. Chart interactions and rendering
+choices are recorded in [DEC-210](DECISIONS.md#compact-tiles-and-history-point-inspection-dec-210)
+and [DEC-213](DECISIONS.md#shared-three--and-24-hour-chart-styles-dec-213).
 
 ## External-weather representation
 
@@ -1223,17 +1157,12 @@ the same representation. Its three independently nullable probabilities are
   Expired current values become null and forecast records are cleared. A retained forecast window with
   no future records can be `unavailable` before its retention ceiling.
 
-The bundled Status page renders nullable values, independent section freshness, and actual periods.
-Outdoors uses the existing snapshot for current details and hour selection.
-The selection follows `utc_unix_seconds` across refreshes. The precipitation
-period may end at the selected time or begin there, depending on the provider.
-The development Web forms one source link from the provider's name and attribution URL.
-It formats UTC times in the configured system zone. Diagnostics reads the same representation
-and shows the effective cadence and last result without invoking provider work.
+Use `utc_unix_seconds` to identify a forecast period across refreshes. The precipitation
+interval can start or end at that time depending on the provider. Diagnostics reads the
+same snapshot without triggering provider requests.
 On timeout, a nonzero `http_status` means the station received that status.
 It does not establish that the response body was complete or identify where
 the delay occurred.
-There is currently no local-display weather page.
 
 The Device preferences block obtains location suggestions directly from
 `https://geocoding-api.open-meteo.com` in the browser. The search accepts at most five results with
@@ -1246,35 +1175,14 @@ downloaded executable/UI assets are not used.
 
 ## Browser asset boundary
 
-Preact owns responsive page composition and data tiles. One narrow uPlot component owns
-time-series rendering and converts the history response into browser-side chart arrays. Assessment,
-quality, gaps, aggregation, and units remain firmware contracts; chart code may format or omit data but
-may not reinterpret them.
+The Web build embeds five gzip resources. `GET /` uses `Cache-Control: no-cache` and an
+`ETag` derived from the compressed HTML. An exact `If-None-Match` returns HTTP 304.
+Vite fingerprints the JavaScript, CSS, local SVG sprite (`UI-039`) and site icon under
+`/assets/`. These four URLs use `Cache-Control: public, max-age=31536000, immutable`.
+The HTML references the same `brand/favicon.svg` artwork for browser tabs and the
+`Enenra` Home Screen shortcut. Older browsers without SVG icon support may show a default icon.
 
-TypeScript, CSS, HTML, and build configuration remain human-readable checked-in sources under
-`firmware/web/`. TypeScript and Vite target modern evergreen browsers with ES2022, Fetch,
-AbortController, and ResizeObserver support. The exact npm graph is pinned by `package-lock.json`; runtime
-licenses are retained and registered in `THIRD_PARTY_NOTICES.md`. The firmware build runs `npm ci`, type
-checking, Vite minification, deterministic gzip compression, and C++ embedding. Generated `dist/`,
-`node_modules/`, `build-web-assets/`, and byte arrays are ignored and never authoritative.
-
-Wire-level status, reason, capability, and unit values remain stable machine identifiers. The bundled client
-maps them through its frontend-owned presentation catalogue: closed attention factor/action, station/device,
-system/time/network/service, inventory, driver-input, weather state/freshness, and maintenance vocabularies use
-exhaustive TypeScript maps; metric names and canonical unit symbols have one shared source for tiles, diagnostics,
-settings, and charts; known project-owned driver family/model identifiers have explicit human-facing labels whenever
-their acronym, case, or punctuation cannot be recovered generically; metric cards prefer a specific non-`none`
-quality reason over the generic quality label; and only extensible diagnostic identifiers use the readable
-acronym-aware fallback. These labels never alter the stable family/model value carried by the API, logs, MQTT,
-inventory, or driver contracts. System, Network, MQTT, and Weather
-diagnostic states additionally share one exhaustive semantic-tone map: disabled is neutral, ordinary dependency or
-connection work is progress, degraded/stale/unconfigured is warning, usable is healthy, and terminal failure is
-failure. The wire state and visible label remain explicit, so tone is never the sole encoding. For example,
-`degraded/accuracy_not_guaranteed` is presented as `Accuracy limited`, not as a device fault. This layer changes no
-API value, measurement value, unit conversion, or assessment rule.
-
-`./tools/check-web-assets.sh` installs from the lock file, type-checks, builds twice into separate temporary
-directories, and requires byte-identical distribution and embedded output. It is part of the full
-repository gate. The check reports the combined embedded size of HTML, CSS, JavaScript and icons.
-The [engineering baseline](ENGINEERING_BASELINE.md) records server limits. Final hardware verification
-still needs concurrent browser and runtime heap evidence.
+Wire identifiers remain stable. The bundled client owns labels and formatting.
+It must preserve measurement units, quality, gaps and assessment semantics.
+See [Web build constraints](ENGINEERING_BASELINE.md#display-and-ui) for the pinned
+toolchain and reproducibility checks.

@@ -1,8 +1,11 @@
 # Delivery plan
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Resume here
+
+[New features are on hold](docs/DECISIONS.md#station-scope-dec-251). Continue acceptance
+tests and fix reliability and usability issues.
 
 Continue [panel acceptance](#final-display-ui-01) in darkness when Status
 shows both the assessment and its cause.
@@ -47,7 +50,6 @@ Close when all PROD-012 journeys pass.
 | DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
 | WEATHER-CONFORMANCE-01 | Defer the target trial until Open-Meteo is reachable. Verify fresh data and same-provider outage recovery, then review cancellation timing against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
-| RGB-SPATIAL-01 | DIY counts are fixed by DEC-228. When a strip and diffuser are available, prototype the [symmetric effects](docs/ROADMAP.md#rgb-spatial-01) and verify transport timing. |
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
 | PCB | Identify who can make and assemble the board and which parts they can source. The [carrier design](docs/HARDWARE_POC.md#verified-carrier-constraints) depends on these choices and determines the enclosure layout. |
@@ -76,17 +78,4 @@ These reviews do not block release or authorize implementation.
   Look for repeated declarations that can drift. Try removing duplication before
   considering code generation.
 
-Revisit [hardware flexibility, core reuse and delivery](docs/ROADMAP.md#platform-extension-questions)
-when a concrete use case arises.
-
-## Phase plan
-
-Phases 0–4 and 6 are complete. Phase 5 awaits final I2C verification. Phase 8 needs the
-final assembly and release decisions. Deferred candidates such as Q-REF-001 stay in the
-[Roadmap](docs/ROADMAP.md).
-
-## Task packet template
-
-For routine work, state the goal and how to verify it. For complex, risky or extended work,
-expand the task under [Resume here](#resume-here) with constraints, affected components,
-remaining steps and evidence. Follow the [recording rules](docs/README.md#recording-rules).
+Revisit [platform extensions](docs/ROADMAP.md#platform-extension-questions) when a build needs them.

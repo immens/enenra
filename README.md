@@ -10,9 +10,8 @@ The prototype has a touchscreen. Open the web app over LAN or the setup network
 for status, history, diagnostics and settings. MQTT and weather are optional.
 See [project status](STATUS.md) for hardware and display test results.
 
-The station-owned ordinal `overall_attention` is presented as **Room condition**, not as a formal AQI,
-IAQI, GO IAQS, or WHO guideline result. Future named external references remain separate versioned
-projections.
+**Room condition** (`overall_attention`) is Enenra's assessment of the room.
+It does not represent a formal air quality index or a WHO guideline result.
 
 > [!WARNING]
 > This is an experimental DIY monitor, not a certified safety, medical, occupational, regulatory, or
@@ -95,27 +94,7 @@ Use the [smallest check that covers the change](CONTRIBUTING.md#required-checks)
 `./tools/check.sh quick` covers routine host work. Use `full` for broad changes and `full --clean`
 for release sign-off.
 
-## Focused target diagnostics
-
-The ordinary firmware uses WARN. ESP-IDF runtime per-tag mutation is disabled and raw DEBUG
-call sites are omitted. To investigate one driver/subsystem or a related set, build in an isolated
-directory with one stable tag or a comma-separated tag set:
-
-```sh
-./tools/idf-debug.sh scd4x build
-./tools/idf-debug.sh scd4x,aggregator -p <serial-port> flash monitor
-./tools/idf-debug.sh all -p <serial-port> flash monitor
-```
-
-Current owner tags are `station`, `aggregator`, `evaluator`, `driver_input`, `scd4x`, `scd30`,
-`bme280_bmp280`, `sgp30`, and `sps30`. Platform/resource evidence is available through the typed Web
-Diagnostics view rather than a serial-only DEBUG owner.
-Only tags with DEBUG call sites produce additional records; selecting a set does not raise unrelated
-owners above their ordinary level. The special `all` selector cannot be combined with other tags and
-enables every project-owned DEBUG call site, but intentionally does not enable noisy ESP-IDF subsystem
-DEBUG output. Repeated records carry a zero-padded `cycle` and fixed-width `phase`, allowing raw,
-canonical, input, evaluation, and snapshot records to line up without decorative separator lines. Use
-the normal `./tools/idf.sh build` or maintained profile scripts for release/resource evidence.
+For targeted logging, see [firmware diagnostics](CONTRIBUTING.md#target-diagnostics).
 
 ## Dependencies
 
@@ -151,52 +130,10 @@ To intentionally re-resolve dependencies after reviewing manifest changes:
 Review the resulting `firmware/dependencies.lock` diff before accepting an update. Do not edit the lock file
 or downloaded managed components manually.
 
-## Repository layout
+## Project guides
 
-```text
-firmware/             self-contained ESP-IDF project and its host tests
-  main/               application entry point and product composition
-    station/          startup/discovery, scheduler, and fixed composition profile
-    platform/         private ESP-IDF I2C and NVS adapters
-    diagnostics/      target resource diagnostics and cycle-log layout
-  core/               mandatory hardware-independent domain contracts and processing
-  shared/             narrow reusable infrastructure such as the complementary JSON codec
-  services/           mandatory network, time, location, history, authentication, and weather policy
-  presentation/       local display, RGB, MQTT, and Web/API projections
-  drivers/            optional sensor families plus driver-only common protocol support
-  web/                human-readable Preact/uPlot client and deterministic asset generator
-  profiles/           additive Kconfig defaults for maintained variants
-  tests/host/         deterministic host-test root mirroring production ownership
-tools/                staged and focused build, test, analysis, and size entry points
-docs/                 normative SRS, decisions, hardware record, and engineering guidance
-  archive/             dated non-normative history excluded from default task context
-```
-
-Public cross-component API uses `include/`; private driver headers remain beside their `.cpp` files.
-Project headers use `.h`. ESP-IDF production source directories are discovered through `SRC_DIRS`, so run
-`./tools/idf.sh reconfigure` if an existing build tree does not notice a newly added source file.
-Host-test executable entry points remain explicit in the owning nested CMake file; see
-`firmware/tests/host/README.md` for the layout contract and
-[`firmware/README.md`](firmware/README.md) for the firmware source map.
-
-See [`docs/DRIVER_INTEGRATION.md`](docs/DRIVER_INTEGRATION.md) for the complete sensor-driver addition
-checklist and the deliberately non-combinatorial profile-test strategy.
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the implemented startup/runtime data flow,
-driver-input feedback path, class hierarchy, and static/non-owning ownership map.
-
-For DIY lighting, choose **1, 3 or 5 pixels** for one status indicator. See the
-[hardware profile and current animation limits](docs/HARDWARE_POC.md#diy-status-indicator)
-before choosing a strip.
-
-The reference sensor bus uses SDA GPIO5 and SCL GPIO6. Product composition positively identifies enabled
-providers and schedules the accepted devices. It selects canonical sources, supplies eligible derived
-and canonical inputs to drivers, and publishes one complete `StationSnapshot` for presentation and
-diagnostics. See [project status](STATUS.md) and [bench evidence](docs/HARDWARE_POC.md) for the actual
-hardware populations and acceptance limits. The ordinary profile compiles WARN/ERROR. Selected project
-tags provide INFO/DEBUG diagnostics in isolated build trees.
-
-Accepted inventory is persisted and reconciled at boot. Web Diagnostics supports explicit rescan and
-proposal decisions. The secret-redacted Web Settings view supports atomic eligible live settings and
-separate station-network credential and IP/time transactions. The primary panel provides a fixed
-Status/System/Network/Devices carousel, local Wi-Fi recovery, and a storage-retry action. The final
-populated-bus contract and complete physical-panel acceptance remain in the delivery plan.
+- [Hardware and wiring](docs/HARDWARE_POC.md) includes the reference I2C buses and [DIY indicator options](docs/HARDWARE_POC.md#diy-status-indicator).
+- [Firmware source map](firmware/README.md) and [host tests](firmware/tests/host/README.md) show where to work.
+- [Architecture](docs/ARCHITECTURE.md) explains how readings reach the display, Web and MQTT.
+- [Driver integration](docs/DRIVER_INTEGRATION.md) covers adding sensors.
+- [Documentation index](docs/README.md) links the requirements, design decisions and bench evidence.

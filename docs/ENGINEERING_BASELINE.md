@@ -2,7 +2,7 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-20
+Last updated: 2026-12-23
 
 These constraints apply when implementation starts. The SRS defines product behavior.
 
@@ -20,7 +20,7 @@ current needs. See the SRS for this release and the roadmap for deferred feature
 - Expected runtime failures use explicit typed status/result values. Assertions are reserved for violated internal invariants.
 - Project-owned production firmware uses fixed-capacity ownership and does not call dynamic-allocation APIs or use owning dynamic standard-library facilities. ESP-IDF/third-party internal allocation is isolated, reviewed, and measured for the affected profile.
 - Steady-state queues, registries, histories, event logs, retry state, scheduler work, and task ownership are explicitly bounded. Recursion, private recurring driver tasks, and unbounded work are prohibited.
-- A generic runtime plugin or event-bus framework shall not be introduced merely to anticipate future features; any such addition needs a concrete task and decision.
+- Use static typed interfaces for component interactions. Runtime plugins and a generic event bus are out of scope.
 
 The detailed and mechanically checked rules live in `CODING_STANDARD.md`. SRS `NFR-008` through
 `NFR-014` and `NFR-016` define resource acceptance. `MEAS-005` and `UI-018`/`UI-019` define publication
@@ -411,117 +411,87 @@ measured decision, hash/license review, and the full repository gate.
 
 ## Display and UI
 
-- Do not implement a custom widget/event/rendering framework.
-- The core current-view boundary is one statically owned, fixed-capacity station model: live identified
-  device identity/health records, unique canonical metrics, and the evaluator-owned attention snapshot.
-  Its assembly is allocation-free and publishes only complete generations. It does not own layout,
-  formatting, raw competing metrics, accepted-inventory persistence, settings, or maintenance commands.
-  It is nevertheless the sole current-state input of presentation; presentation does not poll or merge
-  the owning upstream stages independently.
-- Waveshare 29318 in portrait 320x480 orientation is the selected local display/touch target. LVGL 9 behind
-  project display/input/screen-model boundaries is the selected GUI runtime, with official `esp_lvgl_port` on
-  ESP-IDF and an exact-resolution SDL host simulator as the ordinary layout/input workbench. Shared presentation
-  code is named `display`/`DisplayUi`; hardware product names remain confined to concrete target adapters,
-  hardware profiles, wiring, and evidence. The current render path uses a CPU1/priority-4 GUI task with a
-  7,680-byte internal stack, two 320x20 RGB565 draw buffers in PSRAM (25,600 bytes total), and LVGL's fixed
-  65,536-byte pool in external BSS. Budget for [internal SPI staging](ARCHITECTURE.md#primary-display-runtime)
-  during connected load tests. The one-shot LCD startup task on CPU1 at priority 4
-  reserves a 6,144-byte internal stack for the lifetime of the boot. It exits after
-  successful setup. [Startup timing and memory](WORK_HISTORY.md#isolated-panel-startup)
-  cover the delay trial and ordinary build.
-- Product current-state output adapters are `StationModel` subscribers. A display/UI
-  subsystem, the on-board RGB LED, Web status, and MQTT publishers own different projections/transports
-  of the same complete generation and do not inspect upstream driver/evaluator state. Publication shall
-  not perform output I/O inline. Subscribers that require only current state may coalesce older
-  generations rather than queue/copy them. Static composition does not require runtime plugin discovery,
-  dynamic callback registration, or allocation. A display page normally remains internal to the one UI
-  subscriber. The implemented RGB output separates a host-tested pure model projector from an ESP-IDF
-  RMT adapter and uses the existing scheduler. The maintained profile drives one on-board pixel
-  on GPIO48. Discovery waits service output deadlines. The two 3.2-second startup breaths
-  retain a fixed 320-entry physical intensity table. Later room fades use the available
-  physical steps under [DEC-225](DECISIONS.md#pace-rgb-fades-by-color-change-dec-225).
-  Each active blend uses bounded integer arithmetic on three channels at 10 ms intervals.
-  Fractional transitions on the single pixel use a bounded RMT loop. Four samples plus EOF
-  need 101 of the 144 reserved symbols. The fixed payload grows from 3 to 12 bytes. A burst
-  occupies the dedicated channel for 9.6 ms per 10 ms animation step. This bounds channel
-  occupancy. CPU usage requires separate measurement. Hardware repeats need no station wakeup
-  per subframe. The completion callback clears a lock-free pending flag. See
-  [RGB output](ARCHITECTURE.md#rgb-current-state-output) for timing and chain behavior.
+Display, Web, RGB and MQTT consume complete `StationModel` generations. Each adapter
+owns its projection and transport. Keep publication allocation-free and free of inline
+output I/O. Current-state consumers may coalesce generations. Keep layout and formatting
+out of the model, with no independent polling of upstream drivers or evaluators.
+
+### Display and indicator
+
+- Use LVGL 9 with stock widgets and a small set of semantic components. Keep display,
+  input and view models replaceable. The Waveshare 29318 target uses `esp_lvgl_port`.
+  Run the same `DisplayUi` screens on the 320×480 portrait SDL workbench. Confine
+  hardware names to adapters, profiles, wiring and evidence.
+- Include [GUI buffers, internal SPI staging and startup stack](ARCHITECTURE.md#primary-display-runtime)
+  in connected load tests. See [startup evidence](WORK_HISTORY.md#isolated-panel-startup).
+- Keep the [RGB projector](ARCHITECTURE.md#rgb-current-state-output) host-testable.
+  The ESP-IDF adapter uses the existing scheduler. Service output deadlines during
+  discovery. The single-pixel fractional loop needs 101 of 144 symbols and a 12-byte
+  payload instead of 3 bytes. Its 9.6 ms channel occupancy per 10 ms step does not
+  measure CPU use. Hardware repeats require no station wakeup per subframe.
   Historical five-sensor measurements attributed 25,968 bytes of binary, 539 bytes of static
   data/BSS and 4,697 bytes of executable DIRAM to the RGB/RMT/DMA dependency closure.
-- The local display is read-only for configuration (`UI-041`/`DEC-200`); display-related settings are
-  Web-owned. Separately approved maintenance/recovery operations do not imply editable settings.
-  The local Web client exposes
-  the complete enabled registry through both LAN and captive access, but it does not own validation or
-  persistence. Captive access changes network reachability only and shall reuse the same UI, handlers,
-  authentication, confirmation, and service contracts rather than become a reduced setup application.
-- The Web manifest pins Preact, uPlot, TypeScript and Vite. Vite uses the automatic JSX runtime
-  with `jsxImportSource` set to `preact` in `tsconfig.json`. Human-readable ES2022 TypeScript/HTML/CSS, configuration,
-  and `package-lock.json` are authoritative. The target build runs `npm ci`, type checking, minification,
-  deterministic gzip, and C++ embedding; generated distribution/arrays remain ignored. The full gate
-  builds twice into independent temporary roots and requires byte-identical output. No CDN or runtime
-  external asset service exists. The documented HTTP API is private and unversioned: firmware and bundled
-  client are one compatibility unit and unsupported external clients create no maintenance obligation.
-- Shared presentation tokens now live in `firmware/presentation/design_tokens/tokens.json`; its adjacent guide
-  documents the flat format, generation and consumer boundaries. A Python-standard-library build-time emitter
-  produces Web CSS, the local DaisyUI theme values, and standalone RGB888 C++ constants. Vite and
-  target CMake include generation dependencies. The Web chart resolves the generated CSS colors and
-  the display projection consumes RGB888 constants. RGB drive policy is independent of panel tokens.
-- The implemented Web styling pipeline keeps Preact/Vite/uPlot and consumes the shared tokens. The pinned
-  Tailwind CSS/`@tailwindcss/vite` and DaisyUI build tools add no browser runtime. Tailwind scans only
-  `firmware/web/src`; DaisyUI disables built-in themes, uses the visible `d-` prefix, and emits only the families
-  fixed by `DEC-164` and `DEC-214`. Direct stock components and layout utilities are the default. The sole additional class map
-  translates bounded presentation tones to complete literal class strings; runtime API values never construct
-  utility names. Project CSS is limited to global typography/background plus the uPlot canvas and long diagnostic
-  hash. No page- or service-named styling wrapper aliases Daisy classes, and no custom widget framework exists.
-- Current Web state uses non-overlapping visible-page `fetch` polling at no more than 1 Hz with entity
-  validation, hidden-page scheduling suspension, and capped retry. Already accepted short reads finish instead
-  of resetting their TCP sockets on visibility changes; a ten-second complete-read deadline aborts a hung
-  header/body receive and allows recovery (`DEC-182`).
-  Changes to the browser or target HTTP lifecycle follow the
-  [shared observation and ownership checklist](CODING_STANDARD.md#web-observation-and-http-ownership).
-  On-demand diagnostics routes are fetched sequentially because ESP-IDF dispatches them on one synchronous HTTP
-  task. The visible Status page waits for a current model and loads the compact history catalogue.
-  The 24-hour disclosure loads one selected series, refreshes it at five-minute intervals, and cancels
-  superseded, closed or hidden work. Settings suspends the station poll and reads the active registry
-  on entry. It owns separate owner-password, credential and IP/time forms. The
-  target merges either network draft with the authoritative other half before the same bounded
-  trial/commit owner. The allocation-free encoder
-  owns one 256-byte chunk. History, station, overview, configuration and time zones share a 1 KiB PSRAM
-  send buffer. History holds a bounded eight-aggregate batch and configuration holds a public copy,
-  releasing their mutexes before
-  HTTP sends. ESP-IDF's synchronous server is bounded to 33 routes,
-  six sockets, a 6,144-byte stack, and 5-second send/receive timeouts. Project-owned target-adapter state
-  fits a 28 KiB compile-time bound for `TargetState` and the single scrubbed mutation body. Endpoint
-  limits remain independent and size that buffer through their maximum. Current image and generated-asset
-  evidence is recorded in `STATUS.md`;
-  final connected-hardware evidence must still measure SDK-owned HTTP heap and concurrent behavior.
-- The first network implementation slices are project-owned, host-testable value/policy and
-  configuration components. They own fixed-capacity IPv4/SNTP validation, device-name derivation,
-  reconnect timing, captive candidate/handover state, and one bounded Personal station profile without
-  ESP-IDF types, tasks, queues, or radio I/O. Three maximum-length SNTP names dominate the exact 784-byte
-  encoded IP/time value; SSID, passphrase, hidden flag, and that value contribute 880 setting bytes total.
-  Validation is bounded to one complete settings transaction. Public reads redact the passphrase to only
-  configured/unconfigured. Network, history, Web, and their ESP-IDF dependency closure are part of every
-  maintained product composition; there is no service-selection helper or second build graph. The
-  ordinary development profile may persist credentials in explicitly
-  reported plaintext project NVS; only a maintained release credential/protection claim remains prohibited
-  until the accepted HMAC-NVS path is provisioned and verified.
-- The network runtime slice adds a fixed coordinator over `INetworkPlatform` and `INetworkEntropy`. Station
-  and captive state remain orthogonal; a usable candidate IP is not authoritative until the configuration
-  owner confirms its atomic commit. The ESP-IDF adapter keeps driver credentials in RAM, translates
-  DHCP/static IPv4 and typed link failures, and bridges the SDK event task through an eight-entry static
-  ring consumed at most eight records per service step. Project code adds no task, timer, or allocation.
-  The target adapter now also owns fixed captive-URI and SNTP-name storage, advertises its AP address as
-  DNS, and services bounded wildcard IPv4 DNS plus an unknown-HTTP redirect while captive access is
-  active. It deliberately does not advertise the HTTP root through DHCP option 114 because that option
-  identifies an authenticated HTTPS CAPPORT API, which Enenra does not provide. The official
-  `espressif/mdns` pin is recorded in [the component lock](../firmware/dependencies.lock). The managed
-  mDNS responder retains its default 4,096-byte
-  internal task stack and SDK-owned heap; ESP-IDF SNTP owns its small service allocation without a project
-  wait semaphore. These costs are part of the mandatory product graph. Ordinary
-  development composition requires local captive-passphrase presentation but is independent from the
-  HMAC-NVS release provisioning path.
+- Verify the room summary at about 1.5 m and readings, details and touch at the 50 cm viewing limit.
+  Check UI-027 type targets, 9 mm square touch targets and 4.5:1 ordinary/3:1 large-text contrast on the selected
+  display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
+  as current and fallback data cannot suppress accepted-device health faults.
+- Use serial diagnostics for development. Check readability and interaction on the panel.
+  Keep product logic out of generated GUI code. Generate compiler inputs reproducibly
+  from human-readable assets. Do not maintain opaque binary arrays by hand.
+- `UI-039` / `DEC-196` use selected MDI 7.4.47 and Weather Icons 2.0.12 SVGs under
+  `firmware/presentation/icons/`. Its catalogue pins source integrity and semantic IDs, and generates
+  one Web sprite plus const LVGL A8 masks. resvg-wasm 2.6.2 is an exact-lockfile host-only renderer.
+  The source and [maintenance guide](../firmware/presentation/icons/README.md) own the generation workflow.
+- EEZ Studio may be used as an optional LVGL visual-authoring aid. Its project source and reviewed generated source
+  are checked in only if adopted; EEZ is never required for an ordinary firmware/simulator build or authoritative
+  over project contracts. LVGL Pro Editor is not the maintained baseline because its commercial-use/free-CLI terms
+  do not fit the open reproducible workflow. Lopaka is no longer the planned LVGL authoring path.
+
+### Web build and presentation
+
+- Only Web edits configuration (`UI-041`). LAN and captive access use the same local
+  application, authorization and service contracts. Validation and persistence belong
+  to the owning services. The [private API](WEB_API.md) ships with its client.
+- Use the pinned Preact, TypeScript, Vite and uPlot stack. Keep automatic JSX with
+  `jsxImportSource` set to `preact`. Target ES2022 browsers with Fetch, AbortController
+  and ResizeObserver. One browser chart component renders firmware aggregates.
+- Build from the human-readable sources and lockfile using `npm ci`, type checking,
+  minification, deterministic gzip and C++ embedding. The [asset gate](../tools/check-web-assets.sh)
+  requires two byte-identical builds. Generated output is disposable. No CDN, external
+  runtime assets, browser styling runtime or second UI framework.
+- Generate Web CSS, DaisyUI theme values and portable display RGB888 constants from the
+  [shared tokens](../firmware/presentation/design_tokens/). Keep dependency tracking in
+  Vite and CMake and generation in the Python standard library. The physical RGB output
+  has its own drive policy.
+- Scan only `firmware/web/src` with Tailwind. Use the approved `d-` components in
+  [the stylesheet](../firmware/web/src/style.css) with built-in themes disabled. Add a family
+  only for a concrete use and remove unused families (`DEC-164`, `DEC-214`).
+  Use literal classes for typed states. Keep wrappers for shared behavior, formatting,
+  accessibility or domain semantics. Do not build utilities from API strings.
+- Use exhaustive typed labels for closed wire vocabularies and a shared metric/unit
+  catalogue. Preserve known model spelling. Reserve fallback formatting for extensible
+  diagnostics. Pair every semantic tone with text. Prefer a specific quality reason
+  over a generic label. Keep disabled states neutral and distinguish progress, warning,
+  healthy and failure states without changing values or assessment rules.
+- Follow the [observation rules](CODING_STANDARD.md#web-observation-and-http-ownership)
+  and [polling contract](WEB_API.md#current-state-polling). Release snapshot locks
+  before socket I/O. The synchronous HTTP task serves six connections with a 6,144-byte
+  stack and five-second socket timeouts. Enforce [adapter memory limits](ARCHITECTURE.md#memory-placement)
+  and measure SDK heap under concurrent load.
+
+### Network and storage
+
+- Keep [network policy](NETWORK_RUNTIME.md) host-testable. Validate the entire candidate
+  and commit only after a usable IP trial. SDK Wi-Fi credentials stay in RAM. The IP/time
+  value occupies 784 bytes, dominated by three maximum-length SNTP names. Together with
+  SSID, passphrase and hidden flag it uses 880 setting bytes.
+- Keep the event ring and per-step drain bounded to eight records. Captive DNS uses
+  one non-blocking socket and a 528-byte buffer. Do not advertise DHCP option 114
+  because it requires a CAPPORT API the station does not provide. Budget the mDNS
+  task's 4,096-byte internal stack and SDK heap, including SNTP allocations.
+- Show the captive passphrase locally and redact secrets on public reads. The ordinary
+  development profile reports plaintext project NVS. A release protection claim requires
+  provisioned and verified HMAC-backed storage.
 - The station-network commit bridge remains project-owned after reviewing official
   `espressif/network_provisioning` 1.2.x and `espressif/esp_wifi_service` 0.5.x. The former owns a separate
   SoftAP/BLE `protocomm` provisioning/session protocol; the latter owns multiple profiles, stores,
@@ -556,14 +526,6 @@ measured decision, hash/license review, and the full repository gate.
   request snapshot storage are placed in PSRAM. Station control and its publication scratch remain internal.
   The worker adds a 6,144-byte internal static stack and
   less than 1 KiB of static RTOS/control storage; it adds no project heap allocation and no idle polling.
-- Clang-Tidy uses one non-product maximal source profile: it selects the HMAC-backed project-NVS path and
-  `all` project diagnostics while retaining the mandatory product graph. Diagnostic compile definitions
-  apply only to project components with project logging, never to ESP-IDF components. This makes static
-  analysis see code compiled out of ordinary WARN firmware. The focused GCC protected-storage check keeps
-  ordinary logging and the same product graph. Run it after changes to the
-  protected storage path, its Kconfig/CMake or dependency boundary, and before release/sign-off. Default
-  and no-sensors target checks vary only driver inclusion and derive every sensor capacity from those
-  settings; Web/network/history inclusion no longer creates another profile dimension.
 - Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
   session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
   password, firmware, maintenance/destructive, and locally confirmed operations remain separate. An
@@ -607,35 +569,9 @@ measured decision, hash/license review, and the full repository gate.
   Exact block selection, owner-run burn command, pre/post readout, plaintext project-data erase/enrollment,
   and passive-flash evidence remain `Q-SEC-003`; no maintained release may accept persistent credentials
   before that procedure passes. Factory reset erases project data only and never alters eFuse state.
-- The mandatory volatile history service is outside core/evaluators and consumes only complete `StationModel`
-  generations. Its maintained profile is exactly 288 five-minute buckets for ten canonical metrics,
-  with a 48 KiB compile-time budget including control state and the writer. Bucket layout may
-  change within that budget. Its backing store is statically placed in external BSS in PSRAM on
-  the maintained target and receives normal BSS zero initialization; small hot metadata and caller-owned transfer
-  copies stay internal, host tests use ordinary static storage, and neither path uses project-owned dynamic allocation
-  or per-client backlog. It is completely lost on reset. Long-term history remains external.
-  The API can stream one selected complete series or its newest suffix without changing the stored ring;
-  a query-free request is the compact fixed catalogue. Ordinary Status loads one full-day metric only after
-  a current model and catalogue exist.
-- Verify the room summary at about 1.5 m and readings, details and touch at the 50 cm viewing limit.
-  Check UI-027 type targets, 9 mm square touch targets and 4.5:1 ordinary/3:1 large-text contrast on the selected
-  display. Warm-up/recovery/stale/missing-device rendering follows `UI-028`; stale values cannot masquerade
-  as current and fallback data cannot suppress accepted-device health faults.
-- USB/UART diagnostics are a temporary hardware-development surface, not the final local UI and not a substitute for presentation contracts.
-- The UI keeps display, input, and screen-model boundaries replaceable. It uses stock LVGL widgets, layout,
-  styling and event facilities plus only a small project semantic component set; it shall not grow a second
-  widget/event/layout framework or put product/evaluator rules into generated GUI code.
-- The repository stores human-readable token, font, icon, image, and optional visual-authoring sources and
-  reproducibly generates compiler input. Opaque hand-maintained binary arrays are prohibited. The SDL simulator
-  and target consume the same screen/component sources and exact portrait 320x480 geometry.
-- `UI-039` / `DEC-196` use selected MDI 7.4.47 and Weather Icons 2.0.12 SVGs under
-  `firmware/presentation/icons/`. Its catalogue pins source integrity and semantic IDs, and generates
-  one Web sprite plus const LVGL A8 masks. resvg-wasm 2.6.2 is an exact-lockfile host-only renderer.
-  The source and [maintenance guide](../firmware/presentation/icons/README.md) own the generation workflow.
-- EEZ Studio may be used as an optional LVGL visual-authoring aid. Its project source and reviewed generated source
-  are checked in only if adopted; EEZ is never required for an ordinary firmware/simulator build or authoritative
-  over project contracts. LVGL Pro Editor is not the maintained baseline because its commercial-use/free-CLI terms
-  do not fit the open reproducible workflow. Lopaka is no longer the planned LVGL authoring path.
+- Keep the [volatile trend service](ARCHITECTURE.md#volatile-trend-history-flow) outside
+  the core and evaluators. Enforce the `HIST-005` budget at compile time, including
+  control and writer state. Do not allocate per-client history or persist the ring.
 
 ## Dependencies and reproducibility
 
@@ -783,13 +719,15 @@ formatting and generated-file settings in `.editorconfig`, `.clang-format` and
 
 ## Canonical build frontend
 
-Native ESP-IDF `idf.py` is the sole canonical build/test frontend (`DEC-036`, `DEC-217`). The checked-in
-wrapper selects Ninja by default so target compilation uses its native parallel scheduler; an explicit
-`-G`/`--generator` caller option remains authoritative (`DEC-081`). PlatformIO is intentionally absent
-from the first scaffold. Static analysis uses the pinned toolchain's `run-clang-tidy` with automatic logical-
-CPU parallelism; `ENENRA_CLANG_TIDY_JOBS` is the local positive worker-limit override for constrained hosts.
+Use native ESP-IDF through [the wrapper](../tools/idf.sh). Ninja is the default.
+An explicit `-G` or `--generator` choice takes precedence (`DEC-081`).
 
-A later proposal to add PlatformIO must be a separate decision and demonstrate that it consumes the same pinned project without introducing a second configuration or dependency graph.
+Clang-Tidy uses the pinned toolchain's `run-clang-tidy` with automatic CPU parallelism.
+Set `ENENRA_CLANG_TIDY_JOBS` locally to limit workers. Its analysis profile includes
+protected storage and all project diagnostics so it also checks code omitted from
+ordinary builds. Keep diagnostic definitions out of SDK components. Verify protected
+storage separately with ordinary logging after changes to its implementation, build
+or dependency boundaries and before release. See the [required checks](../CONTRIBUTING.md#required-checks).
 
 ## Evaluation references
 
@@ -812,8 +750,6 @@ A later proposal to add PlatformIO must be a separate decision and demonstrate t
 - [ESP-IDF host applications](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/host-apps.html)
 - [ESP-IDF pytest guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/contribute/esp-idf-tests-with-pytest.html)
 - [ESP-IDF build-system and dependency-lock behavior](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/build-system.html)
-- [PlatformIO ESP-IDF framework mapping](https://docs.platformio.org/en/latest/frameworks/espidf.html)
-- [PlatformIO Espressif32 releases](https://github.com/platformio/platform-espressif32/releases)
 - [LVGL SDL simulator integration](https://docs.lvgl.io/master/integration/pc/sdl.html)
 - [Espressif `esp_lvgl_port` component](https://components.espressif.com/components/espressif/esp_lvgl_port)
 - [LVGL Open license](https://lvgl.io/docs/open/introduction/license)
