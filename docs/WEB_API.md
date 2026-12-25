@@ -1026,7 +1026,10 @@ invalidate a capture. If the stream closes, request a new snapshot.
 
 After the first complete station model, Status requests the catalogue and revalidates it
 when readings appear or disappear. Visible retries back off from five to sixty seconds.
-Full series are requested on demand under `HIST-008`. Chart interactions and rendering
+The client serializes catalogue, short and full history reads. Each open 24-hour row
+owns its entity tag and refresh cycle. Comparing intervals uses the returned `start_ms`
+without additional reads ([DEC-252](DECISIONS.md#web-comparison-and-weather-details-dec-252)).
+Chart interactions and rendering
 choices are recorded in [DEC-210](DECISIONS.md#compact-tiles-and-history-point-inspection-dec-210)
 and [DEC-213](DECISIONS.md#shared-three--and-24-hour-chart-styles-dec-213).
 

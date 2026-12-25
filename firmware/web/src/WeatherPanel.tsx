@@ -1,7 +1,9 @@
-import { useState } from 'preact/hooks';
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { WeatherCondition, WeatherCurrentField, WeatherProbabilityField, WeatherResponse } from './types';
 import { weatherIconName, weatherStateLabel } from './presentation';
 import { Icon } from './Icon';
+import { useInlineDetails } from './ui';
 
 interface WeatherPanelProps {
   weather: WeatherResponse;
@@ -64,8 +66,51 @@ const probabilityLabels: Record<WeatherProbabilityField, string> = {
 };
 const probabilityFields = Object.keys(probabilityLabels) as WeatherProbabilityField[];
 
+type WeatherTarget = 'current' | number;
+
+function useWeatherPreview() {
+  const [tip, setTip] = useState<{ target: WeatherTarget; left: number; top: number; above: boolean }>();
+  const hide = () => setTip(undefined);
+  useEffect(() => {
+    if (!tip) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
+    window.addEventListener('keydown', escape);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', hide);
+    };
+  }, [Boolean(tip)]);
+
+  const trigger = (target: WeatherTarget): JSX.IntrinsicElements['button'] => {
+    const dismiss = () => setTip((shown) => shown?.target === target ? undefined : shown);
+    const show = (button: HTMLButtonElement) => {
+      const above = button.getBoundingClientRect().top > (target === 'current' ? 300 : 180);
+      setTip({ target, above, left: button.offsetLeft + button.offsetWidth / 2,
+        top: above ? button.offsetTop - 8 : button.offsetTop + button.offsetHeight + 8 });
+    };
+    return {
+      'aria-describedby': tip?.target === target ? (target === 'current' ? 'weather-details' : 'weather-period') : undefined,
+      onPointerEnter: event => { if (event.pointerType === 'mouse') show(event.currentTarget); },
+      onPointerLeave: dismiss, onBlur: dismiss,
+      onFocus: event => show(event.currentTarget),
+      onClick: event => show(event.currentTarget),
+    };
+  };
+  const popup: JSX.IntrinsicElements['div'] = {
+    role: 'tooltip',
+    class: 'pointer-events-none absolute z-10 w-80 rounded-xl border border-base-content/30 bg-base-100 px-3 py-2 text-sm shadow-lg shadow-black/40',
+    style: tip && { left: `clamp(0px, ${tip.left}px - 10rem, 100% - 20rem)`, top: `${tip.top}px`,
+      transform: tip.above ? 'translateY(-100%)' : undefined },
+  };
+  return { target: tip?.target, trigger, popup };
+}
+
 export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
-  const [details, setDetails] = useState(false);
+  const inline = useInlineDetails();
+  const preview = useWeatherPreview();
+  const [expanded, setExpanded] = useState(false);
+  const details = inline ? expanded : preview.target === 'current';
   const [selectedHour, setSelectedHour] = useState<number>();
   const { current, forecast, provider, state } = weather;
   if (state === 'disabled' || provider === null) return null;
@@ -83,7 +128,7 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
     ['visibility_m', 'Visibility', visibility(current.visibility_m)],
     ['precipitation_mm', 'Precipitation', amount(current.precipitation_mm)],
   ];
-  const selected = forecast.records.find((record) => record.utc_unix_seconds === selectedHour);
+  const selected = forecast.records.find((record) => record.utc_unix_seconds === (inline ? selectedHour : preview.target));
   // Some providers report precipitation for the hour ending at the forecast time.
   const preceding = selected?.period && selected.period.start_utc_seconds < selected.utc_unix_seconds;
   const precipitation = selected ? probabilityFields.filter(field => provider.forecast_fields.includes(field))
@@ -97,44 +142,51 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
   );
 
   return <section class="my-4 tabular-nums" aria-label="Outdoor weather">
-    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+    <div class="mb-3 flex items-baseline justify-between gap-2">
       <h2>Outdoors</h2>
-      {weather.acquisition.age_ms !== null && <span class="text-xs text-base-content/70">
-        Updated {Math.floor(weather.acquisition.age_ms / 60_000)} min ago
-      </span>}
+      <div class="flex flex-wrap items-baseline justify-end gap-x-3 text-right text-xs text-base-content/70">
+        <a class="underline underline-offset-2 hover:text-primary" href={provider.attribution_url}
+          target="_blank" rel="noreferrer">{provider.name}</a>
+        {weather.acquisition.age_ms !== null && <span class="whitespace-nowrap">
+          <span class="max-[380px]:sr-only">Updated </span>{Math.floor(weather.acquisition.age_ms / 60_000)} min ago
+        </span>}
+      </div>
     </div>
     {refreshFailed && <p role="status" class="mb-2 text-sm text-warning">Weather refresh unavailable</p>}
-    <div class="grid items-start gap-4 rounded-2xl bg-base-200 p-4 max-[360px]:px-3 lg:grid-cols-[minmax(316px,36%)_1fr] lg:gap-8 lg:p-6">
+    <div class="relative grid items-start gap-4 rounded-2xl bg-base-200 p-4 max-[360px]:px-3 lg:grid-cols-[minmax(316px,36%)_1fr] lg:gap-8 lg:p-6">
       {current.utc_unix_seconds !== null ? <div>
-        {current.freshness === 'stale' && <p class="mb-2 text-sm text-warning">Current weather is stale</p>}
-        <div class="flex items-center gap-3 lg:gap-4">
-          <Icon name={weatherIconName(current.condition)} class="size-13 max-[360px]:size-11 lg:size-16" />
-          <span class="text-5xl leading-none font-semibold tracking-tight max-[360px]:text-[2.625rem] lg:text-[3.375rem]">
-            {current.air_temperature_c === null ? '—' : rounded(current.air_temperature_c, '°')}
+        <button type="button" class="group -m-2 block w-[calc(100%+1rem)] cursor-pointer rounded-xl p-2 text-left hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary"
+          {...inline ? { 'aria-expanded': details, 'aria-controls': 'weather-details', onClick: () => setExpanded(!details) }
+            : preview.trigger('current')}>
+          <span class="sr-only">Current weather </span>
+          {current.freshness === 'stale' && <span class="mb-2 block text-sm text-warning">Current weather is stale</span>}
+          <span class="flex items-center gap-3 lg:gap-4">
+            <Icon name={weatherIconName(current.condition)} class="size-13 max-[360px]:size-11 lg:size-16" />
+            <span class="text-5xl leading-none font-semibold tracking-tight max-[360px]:text-[2.625rem] lg:text-[3.375rem]">
+              {current.air_temperature_c === null ? '—' : rounded(current.air_temperature_c, '°')}
+            </span>
+            <span class="min-w-0">
+              <strong class="font-semibold">{condition(current.condition)}</strong>
+              {fields.includes('apparent_temperature_c') && <span class="block text-sm text-base-content/70">
+                Feels like {current.apparent_temperature_c === null ? '—' : rounded(current.apparent_temperature_c, '°')}
+              </span>}
+            </span>
           </span>
-          <div class="min-w-0">
-            <strong class="font-semibold">{condition(current.condition)}</strong>
-            {fields.includes('apparent_temperature_c') && <p class="text-sm text-base-content/70">
-              Feels like {current.apparent_temperature_c === null ? '—' : rounded(current.apparent_temperature_c, '°')}
-            </p>}
-          </div>
-        </div>
-        <div class="mt-4 flex flex-wrap items-center gap-x-4 text-sm sm:gap-x-3">
-          {fields.includes('relative_humidity_percent') && <span class="text-base-content/70">
-            Humidity <b class="font-semibold text-base-content max-sm:block">{rounded(current.relative_humidity_percent, '%')}</b>
-          </span>}
-          {fields.includes('wind_speed_kmh') && <span class="text-base-content/70">
-            Wind <b class="font-semibold text-base-content max-sm:block">
-              {current.wind_speed_kmh !== null && direction && direction + ' '}
-              {rounded(current.wind_speed_kmh, ' km/h')}
-            </b>
-          </span>}
-          <button type="button" class="group ml-auto flex min-h-11 cursor-pointer items-center text-primary focus-visible:outline-2 lg:-my-2"
-            aria-expanded={details} aria-controls="weather-details" onClick={() => setDetails(!details)}>
-            Details<Icon name="navigation.next" class="size-4 rotate-90 group-aria-expanded:-rotate-90" />
-          </button>
-        </div>
-        <div id="weather-details" hidden={!details} class="mt-3 border-t border-base-content/10 pt-3">
+          <span class="mt-4 flex flex-wrap items-center gap-x-4 text-sm sm:gap-x-6">
+            {fields.includes('relative_humidity_percent') && <span class="text-base-content/70">
+              Humidity <b class="font-semibold text-base-content max-sm:block">{rounded(current.relative_humidity_percent, '%')}</b>
+            </span>}
+            {fields.includes('wind_speed_kmh') && <span class="text-base-content/70">
+              Wind <b class="font-semibold text-base-content max-sm:block">
+                {current.wind_speed_kmh !== null && direction && direction + ' '}
+                {rounded(current.wind_speed_kmh, ' km/h')}
+              </b>
+            </span>}
+            {inline && <Icon name="navigation.next" class="ml-auto size-5 rotate-90 text-base-content/70 group-aria-expanded:-rotate-90" />}
+          </span>
+        </button>
+        <div id="weather-details" hidden={!details}
+          {...inline ? { class: 'mt-3 border-t border-base-content/10 pt-3' } : preview.popup}>
           <dl class="mt-0 text-sm">
             {rows.filter(([field]) => fields.includes(field)).map(([field, label, value]) =>
               <div key={field}><dt>{label}</dt><dd>{value}
@@ -159,9 +211,10 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
           {forecast.records.map((record) => {
             const utc = record.utc_unix_seconds;
             const hour = localTime(utc);
-            return <button key={utc} type="button" aria-controls="weather-period" aria-expanded={selected === record}
+            return <button key={utc} type="button" aria-expanded={selected === record}
               aria-label={`${hour}, ${condition(record.condition)}, ${rounded(record.air_temperature_c, '°')}`}
-              onClick={() => setSelectedHour(selected === record ? undefined : utc)}
+              {...inline ? { 'aria-controls': 'weather-period', onClick: () => setSelectedHour(selected === record ? undefined : utc) }
+                : preview.trigger(utc)}
               class="group grid min-h-21 cursor-pointer place-items-center gap-1 rounded-xl py-1 hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary aria-expanded:bg-primary/10 lg:min-h-24">
               <time class="text-[0.8125rem] text-base-content/70 group-aria-expanded:text-primary max-[360px]:text-xs lg:text-sm"
                 dateTime={new Date(utc * 1_000).toISOString()}>{hour}</time>
@@ -171,7 +224,8 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
           })}
         </div>
         <div id="weather-period" aria-live="polite">
-          {selected && <div class="mt-2 border-t border-base-content/10 pt-3 text-sm max-sm:mx-1.5">
+          {selected && <div {...inline ? { class: 'mt-2 border-t border-base-content/10 pt-3 text-sm max-sm:mx-1.5' }
+            : preview.popup}>
             <strong class="font-semibold">{selected.period && !preceding ? periodLabel(selected.period) : localTime(selected.utc_unix_seconds)}
               {' · '}{condition(selected.condition)}</strong>
             {precipitation.length > 0 && <p class="mt-1 text-base-content/70">
@@ -183,7 +237,5 @@ export function WeatherPanel({ weather, refreshFailed }: WeatherPanelProps) {
         {forecast.freshness === 'expired' ? 'Forecast expired' : 'No future forecast periods available'}
       </p>}
     </div>
-    <a class="mt-2 inline-block text-xs text-base-content/70 underline underline-offset-2" href={provider.attribution_url}
-      target="_blank" rel="noreferrer">{provider.name}</a>
   </section>;
 }

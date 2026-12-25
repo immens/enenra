@@ -10,6 +10,7 @@ import mark from '../../../brand/mark-reverse.svg?inline';
 import logo from '../../../brand/horizontal-reverse.svg?inline';
 import { DiagnosticsView } from './DiagnosticsView';
 import { HistoryChartFrame } from './HistoryChart';
+import { HistoryCursor } from './historyTimeRange';
 import { hasCurrentReading, historyMetricChoices } from './historyMetricChoices';
 import { createOrderedPublication } from './orderedPublication';
 import {
@@ -74,10 +75,8 @@ export function App() {
   const [stationSample, setStationSample] = useState<{ value: StationResponse; receivedAt: Date }>();
   const station = stationSample?.value;
   const [historyCatalog, setHistoryCatalog] = useState<HistoryResponse>();
-  const [historySeries, setHistorySeries] = useState<HistoryResponse>();
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyReadFailed, setHistoryReadFailed] = useState(false);
-  const [historyRetry, setHistoryRetry] = useState(0);
+  const [openTrends, setOpenTrends] = useState<string[]>([]);
+  const historyCursor = useMemo(() => new HistoryCursor(), []);
   const [weatherSample, setWeather] = useState<ReceivedWeather>();
   const [weatherReadFailed, setWeatherReadFailed] = useState(false);
   const weather = useWeatherClock(weatherSample);
@@ -110,14 +109,17 @@ export function App() {
   const [authorityRefresh, setAuthorityRefresh] = useState(0);
   const [configurationRefresh, setConfigurationRefresh] = useState(0);
   const [expert, setExpert] = useState(false);
-  const [selectedMetricId, setSelectedMetricId] = useState<string>();
   const showsStation = page === 'status';
   const stationVisible = useRef(showsStation);
   const updateStationPolling = useRef<() => void>(undefined);
   stationVisible.current = showsStation;
   const stationEtag = useRef<string>(undefined);
   const historyCatalogEtag = useRef<string>(undefined);
-  const historySeriesEtag = useRef<{ metric: string; tag?: string }>(undefined);
+  const updateCatalogFromSeries = useCallback((response: HistoryResponse) => {
+    // A full series carries up-to-date availability for every metric, but its ETag is private to the row.
+    historyCatalogEtag.current = undefined;
+    setHistoryCatalog({ ...response, series: null });
+  }, []);
   const configurationEtag = useRef<string>(undefined);
   const systemHealthEtag = useRef<string>(undefined);
   const systemHealthPollDelay = useRef(30_000);
@@ -345,7 +347,6 @@ export function App() {
     ? historyMetricChoices(historyCatalog, station?.metrics)
       .sort((left, right) => metricRank(left.id) - metricRank(right.id))
     : [], [historyCatalog, station]);
-  const selectedTrendId = historyChoices.find((choice) => choice.id === selectedMetricId)?.id;
   const currentHistoryReadings = station?.metrics?.filter(hasCurrentReading)
     .map((metric) => metric.id).join(',');
 
@@ -366,39 +367,6 @@ export function App() {
       }
     }).stop;
   }, [page, station?.state, currentHistoryReadings]);
-
-  useEffect(() => {
-    setHistoryReadFailed(false);
-    if (page !== 'status' || station?.state !== 'ready' || !selectedTrendId) {
-      setHistoryLoading(false);
-      return;
-    }
-    let firstLoad = true;
-    let etag = historySeriesEtag.current?.metric === selectedTrendId ? historySeriesEtag.current.tag : undefined;
-    return startVisiblePoll(async (signal) => {
-      if (firstLoad) setHistoryLoading(true);
-      try {
-        const update = await fetchHistory(selectedTrendId, undefined, etag, signal);
-        if (signal.aborted) return;
-        setHistoryReadFailed(false);
-        if (!update.unchanged && update.value) {
-          setHistoryCatalog(update.value);
-          setHistorySeries(update.value);
-          historySeriesEtag.current = { metric: selectedTrendId, tag: update.etag };
-        }
-        etag = update.etag;
-      } catch {
-        if (signal.aborted) return;
-        setHistoryReadFailed(true);
-      } finally {
-        if (!signal.aborted && firstLoad) {
-          firstLoad = false;
-          setHistoryLoading(false);
-        }
-      }
-      return 300_000;
-    }).stop;
-  }, [page, selectedTrendId, station?.state, historyRetry]);
 
   const readyStation = station?.state === 'ready';
   const summaryTrends = useSummaryTrends(station, historyCatalog, showsStation && readyStation);
@@ -573,20 +541,18 @@ export function App() {
       </div>
       {historyChoices.length ? <div class="d-card d-card-border min-w-0 divide-y divide-base-300 bg-base-200">
         {historyChoices.map((choice) => {
-          const open = choice.id === selectedTrendId;
+          const open = openTrends.includes(choice.id);
           return <details key={choice.id} class="min-w-0 px-4 sm:px-5" open={open}>
             <summary class="cursor-pointer rounded-sm py-3 font-medium" onClick={(event) => {
               event.preventDefault();
-              setHistoryReadFailed(false);
-              setHistoryLoading(!open);
-              setSelectedMetricId(open ? undefined : choice.id);
+              setOpenTrends((ids) => ids.includes(choice.id)
+                ? ids.filter((id) => id !== choice.id) : [...ids, choice.id]);
             }}>{metricLabel(choice.id)}</summary>
             {open && <div class="grid min-w-0 gap-3 pb-4">
               {!lastReceived && !choice.hasCurrentReading &&
                 <p class="text-sm text-base-content/60">No current reading; showing retained history.</p>}
-              <HistoryChartFrame history={historySeries} loading={historyLoading}
-                selectedMetricId={choice.id} unit={choice.unit} readFailed={historyReadFailed}
-                onRetry={() => setHistoryRetry((value) => value + 1)} />
+              <HistoryChartFrame metricId={choice.id} unit={choice.unit} cursor={historyCursor}
+                onCatalog={updateCatalogFromSeries} />
             </div>}
           </details>;
         })}

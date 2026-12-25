@@ -1,12 +1,12 @@
 # Project status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-25
 
 ## Latest target evidence
 
-The [updated logos](docs/WORK_HISTORY.md#web-branding-rebuild) and
-[compact forecast](docs/WORK_HISTORY.md#compact-weather-on-web-status)
-are deployed. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
+The [weather summary](docs/WORK_HISTORY.md#weather-summary-interaction) and
+[history comparison](docs/WORK_HISTORY.md#history-comparison-and-weather-tooltips)
+are running on the station. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
 still needs a physical iPhone check.
 
 [Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)

@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.190 |
+| Version | 0.191 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -910,9 +910,10 @@ pause rules in `UI-025`. Clear pending reminders when the last eligible conditio
 
 After the first complete model, Status shall load the catalogue. The initially collapsed
 24-hour list shall include each capability with a usable current reading or recorded data.
-Indicate missing current readings or pending first samples. Opening a row closes any other
-row, cancels superseded work and loads only the selected metric. Refresh at most every five
-minutes. Closing, leaving or hiding the view stops or suspends full-series reads.
+Indicate missing current readings or pending first samples. Allow multiple open rows.
+Read series sequentially, load full series only for open rows and refresh each at most
+every five minutes. Closing one row stops its reads independently. Leaving or hiding
+the view stops or suspends all full-series reads.
 Preserve the stored schema and quality. Never invent samples.
 
 For `UI-038`, `WEB-012`, and `HIST-008`, trend plots shall show the full three- or 24-hour window
@@ -921,8 +922,11 @@ shift left as five-minute slots advance, and missing buckets remain gaps. A line
 samples. Compact plots on Web and physical Status shall omit grid lines. The 24-hour Web chart shall
 expose the sampled interval, mean, unit, range, sample count and limited-quality information on
 hover, tap, or keyboard inspection. One shared hint shall identify the five-minute means and point
-inspection. On narrow or primary-touch layouts, each opened chart shall initially select the latest
-bucket with data and show the selected details in a fixed region below the plot. Previous and next
+inspection. On wide pointer layouts, inspecting one chart shall mark the same five-minute
+interval on the other open charts. Show full details only on the active chart and the
+mean with unit or a gap on each peer. On narrow or primary-touch layouts, each opened
+chart shall independently select the latest bucket with data and show the selected
+details in a fixed region below the plot. Previous and next
 controls shall step between recorded buckets, including across gaps. Holding either control shall
 repeat that step after a short delay and stop on release, cancellation, or at the end of available
 data. Missing buckets shall display no aggregate.
@@ -1061,8 +1065,12 @@ On narrow screens each form shall expand below its summary. Switching rows or re
 shall preserve drafts. Actions targeting a form shall open it and focus its summary.
 
 On Web Status, all available forecast hours in the six-hour window shall fit without
-horizontal scrolling at widths of 320 CSS pixels and above. Current details and the
-selected hour shall expand independently. A forecast refresh shall keep selection
+horizontal scrolling at widths of 320 CSS pixels and above. Place the provider link
+beside the update age in the section heading. The entire current weather summary
+shall open its details. On wide pointer layouts, current and hourly details shall
+appear on hover or keyboard focus without moving the page. On narrow or
+primary-touch layouts, current details and the selected hour shall expand
+independently. A forecast refresh shall keep selection
 on the same UTC time or close the selection if that time is no longer available.
 
 ### 11.3 MQTT and external weather
@@ -1207,6 +1215,7 @@ waive the requirements below.
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
 
+Revision 0.191 aligns history comparison and weather inspection with input type ([DEC-252](DECISIONS.md#web-comparison-and-weather-details-dec-252)).
 Revision 0.190 retires external projections (`REF-001` through `REF-005` remain reserved).
 `AQI-002` still prohibits formal index and guideline claims. Consolidated presentation,
 maintenance and weather ownership rules preserve current behavior.

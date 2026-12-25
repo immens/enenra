@@ -1,7 +1,19 @@
+import { useEffect, useState } from 'preact/hooks';
 import type {
   DiagnosticEventSeverity, DriverInputDiagnosticRecord, DriverState,
 } from './types';
 import type { DiagnosticStateTone } from './presentation';
+
+export function useInlineDetails() {
+  const [media] = useState(() => matchMedia('(max-width: 39.99rem), (pointer: coarse)'));
+  const [inline, setInline] = useState(media.matches);
+  useEffect(() => {
+    const change = () => setInline(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, [media]);
+  return inline;
+}
 
 const diagnosticText: Record<DiagnosticStateTone, string> = {
   neutral: 'text-base-content/70',

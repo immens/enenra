@@ -2,6 +2,53 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-25
+
+### Weather summary interaction
+
+Tap anywhere on the current weather summary to open details. The source link sits
+beside the update age. At 390 px the collapsed section shrank from 327 to 297 px.
+Chromium fixtures covered hover, keyboard focus, tap, independent hour
+selection and long provider and condition names at widths from 320 to 1440 px.
+
+USB app flash replaced `3e8eee02fd42` with ordinary ELF `6bbae45905f9`.
+The image grew by 144 B to 1,887,200 B. Embedded Web assets grew by 149 B
+to 109,072 B. Web checks and both asset builds passed. All five LAN assets,
+settings revision 73, non-secret values and six accepted identities matched.
+At 125 s all six sensors were operational with samples under a second old.
+Time and MQTT were live. The first request timed out after HTTP 200 and
+the next two weather attempts also timed out. At 320 and 1440 px the source
+remained visible without an empty details control. Chromium used the installed
+assets and a synthetic weather response at 320, 390 and 1440 px to verify the
+populated layout.
+
+On a later boot of the same image, current conditions and six forecast hours
+were fresh at 50 s. Chromium on the LAN matched the provider name and URL,
+temperature and six timestamps to the live response at 320, 390 and 1440 px.
+Touch emulation kept current details open while selecting each hour. Desktop
+hover and keyboard focus left the panel height unchanged. Desktop WebKit
+checked the current summary at 390 and 1440 px. No physical phone was used.
+
+### History comparison and weather tooltips
+
+USB app flash replaced `37956d60eb9e` with ordinary ELF `3e8eee02fd42`.
+The image grew by 752 B to 1,887,056 B. Embedded Web assets grew by 753 B
+to 108,923 B. Web checks and both asset builds passed. All five LAN assets
+matched the build. Settings revision 73, non-secret values and six accepted
+sensor identities matched the pre-flash snapshot.
+
+Chromium fixtures at 320, 390, 640, 820 (touch), 1024 and 1440 px covered
+three simultaneous rows, shared five-minute selection across gaps, independent
+touch controls and weather details. A separate run covered per-row retry,
+hidden and visible transitions, a 304 and expiry of the last retained sample.
+On the station at 390 and 1440 px, Chromium opened temperature, humidity and
+pressure with one full read per row. The three desktop markers aligned. Weather
+details left the desktop panel height unchanged and expanded inline on touch.
+Desktop WebKit verified keyboard inspection and weather details at both widths.
+At 125 s all six sensors were operational with samples under two seconds old.
+Time was valid, MQTT was connected and six forecast hours were available.
+The restart cleared RAM history, so the full-day test used synthetic data.
+
 ## 2026-12-22
 
 ### Web branding rebuild

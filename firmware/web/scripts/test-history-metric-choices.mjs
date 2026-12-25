@@ -23,6 +23,27 @@ try {
   rmSync(directory, { recursive: true, force: true });
 }
 
+{
+  const { HistoryCursor, historySlot, historyBucketMs: step } = timeRange;
+  const cursor = new HistoryCursor();
+  const positions = [];
+  const first = (ms, peer) => positions.push([ms === undefined ? -1 : historySlot(ms, 0, step), peer]);
+  const second = (ms, peer) => positions.push([ms === undefined ? -1 : historySlot(ms, step, step), peer]);
+  const detach = cursor.attach(first);
+  cursor.select(first, 3 * step);
+  cursor.attach(second);
+  assert.deepEqual(positions.slice(-2), [[3, false], [2, true]]);
+  cursor.select(second, 3 * step);
+  cursor.clear(first);
+  assert.deepEqual(positions.slice(-2), [[3, true], [2, false]]);
+  cursor.select(first, 0);
+  assert.deepEqual(positions.slice(-2), [[0, false], [-1, true]]);
+  detach();
+  assert.deepEqual(positions.at(-1), [-1, false]);
+  assert.equal(historySlot(step / 2, 0, step), -1);
+  assert.equal(historySlot(288 * step, 0, step), -1);
+}
+
 const metrics = [
   { id: 'carbon_dioxide', unit: 'ppm', has_samples: false },
   { id: 'total_volatile_organic_compounds', unit: 'ppb', has_samples: false },

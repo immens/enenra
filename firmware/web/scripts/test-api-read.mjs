@@ -97,6 +97,34 @@ try {
   assert.equal(timers.size, 0);
   await assert.rejects(api.fetchPlatformDiagnostics(owner.signal), { name: 'AbortError' });
   assert.equal(timers.size, 0);
+  // The station streams one metric at a time. Closing a queued row skips its read.
+  const reads = [];
+  globalThis.fetch = async (path, { signal, headers }) => {
+    reads.push([path, headers.get('If-None-Match')]);
+    if (reads.length === 1) return pending(signal);
+    if (reads.length === 2) return { status: 503, ok: false };
+    return { status: 304 };
+  };
+  const first = new AbortController();
+  const closed = new AbortController();
+  const active = api.fetchHistory('temperature', 36, undefined, first.signal);
+  const skipped = api.fetchHistory('voc_index', undefined, undefined, closed.signal);
+  const failed = api.fetchHistory('relative_humidity');
+  const last = api.fetchHistory('temperature', undefined, 'full-day');
+  await Promise.resolve();
+  assert.equal(reads.length, 1);
+  closed.abort();
+  first.abort();
+  await assert.rejects(active, { name: 'AbortError' });
+  await assert.rejects(skipped, { name: 'AbortError' });
+  await assert.rejects(failed, /503/);
+  assert.deepEqual(await last, { unchanged: true, etag: 'full-day' });
+  assert.deepEqual(reads, [
+    ['/api/history?metric=temperature&buckets=36', null],
+    ['/api/history?metric=relative_humidity', null],
+    ['/api/history?metric=temperature', 'full-day'],
+  ]);
+  assert.equal(timers.size, 0);
   console.log('Web API read deadline checks passed (headers, body, recovery, 304, cancellation).');
 } finally {
   Object.assign(globalThis, original);

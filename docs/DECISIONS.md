@@ -827,7 +827,8 @@ under `HIST-008`.
 ### Fixed trend windows and per-metric disclosure (`DEC-209`)
 
 The designer's 24-hour Web accordion presents one initially closed row per available measurement.
-Only the open row loads a full series. The Web and display plots use fixed windows of 36 and 288
+[DEC-252](#web-comparison-and-weather-details-dec-252) supersedes the single-open-row limit.
+The Web and display plots use fixed windows of 36 and 288
 five-minute slots for three and 24 hours respectively. The newest slot is at the right. Empty time
 stays empty, and isolated samples do not form a line. Compact plots flag a range that includes
 limited-quality samples while keeping adjacent measurements connected (`UI-038`, `WEB-012`, `HIST-008`).
@@ -1360,6 +1361,18 @@ sensors or independent use of the measurement core when a concrete application n
   support archive, plugin system, second build frontend or tooling backlog.
 - Consider a [backup battery](ROADMAP.md#backup-power) for mains outages. Runtime,
   hardware and low-charge behavior remain open.
+
+### Web comparison and weather details (`DEC-252`)
+
+Allow several open 24-hour rows so the owner can compare changes across sensors.
+Serialize history reads to limit concurrent work on the station. Rows can receive
+different snapshots at a five-minute boundary. Match the monotonic interval start
+across plots and leave missing readings empty.
+
+On wide pointer layouts show one full tooltip and compact values on other charts.
+The current weather summary and each forecast hour use hover and focus to avoid
+moving the page. Keep the provider link separate in the heading. Keep independent tap controls
+and inline details on narrow or touch-first screens so a finger cannot cover the readout.
 
 ## Open decisions
 

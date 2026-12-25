@@ -102,12 +102,20 @@ export async function searchLocations(name: string, language: string, signal: Ab
 export const fetchStation = (etag?: string, signal?: AbortSignal) =>
   fetchEntity<StationResponse>('/api/station', etag, signal);
 
+// Serialize chart streams, including their response bodies. Start the timeout only at dispatch.
+let historyTail = Promise.resolve();
 export const fetchHistory = (metricId?: string, bucketCount?: number, etag?: string, signal?: AbortSignal) => {
   const parameters: string[] = [];
   if (metricId) parameters.push(`metric=${encodeURIComponent(metricId)}`);
   if (bucketCount !== undefined) parameters.push(`buckets=${bucketCount}`);
   const query = parameters.length === 0 ? '' : `?${parameters.join('&')}`;
-  return fetchEntity<HistoryResponse>(`/api/history${query}`, etag, signal);
+  const read = () => {
+    if (signal?.aborted) throw signal.reason;
+    return fetchEntity<HistoryResponse>(`/api/history${query}`, etag, signal);
+  };
+  const result = historyTail.then(read);
+  historyTail = result.then(() => {}, () => {});
+  return result;
 };
 
 export const fetchWeather = (signal?: AbortSignal) =>

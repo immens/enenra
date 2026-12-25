@@ -3,22 +3,24 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
+import { fetchHistory } from './api';
+import { startVisiblePoll } from './visiblePoll';
+import { useInlineDetails } from './ui';
 import { Icon } from './Icon';
 import { conditionLevelLabel, metricLabel, metricStatusLabel, qualityIconName, unitLabel } from './presentation';
 import type { ConditionLevel, HistoryAggregate, HistoryProfileBands, HistoryResponse } from './types';
 import { historyProfileBand, historyTrendRuns, summaryTrendBuckets, summaryTrendData, summaryTrendHasSamples } from './summaryTrends';
-import { fullHistoryBuckets, historyBucketMs, historyTimeRange, historyValueRange } from './historyTimeRange';
+import { fullHistoryBuckets, historyBucketMs, HistoryCursor, historySlot, historyTimeRange, historyValueRange } from './historyTimeRange';
 
 interface FrameProps {
-  history: HistoryResponse | undefined;
-  loading: boolean;
-  selectedMetricId: string;
+  metricId: string;
   unit: string;
-  readFailed: boolean;
-  onRetry: () => void;
+  cursor: HistoryCursor;
+  onCatalog: (response: HistoryResponse) => void;
 }
 
 interface HistoryPoint {
+  peer: boolean;
   interval: string;
   x: number;
   y: number;
@@ -100,14 +102,13 @@ function historyTrendSeries(buckets: readonly HistoryBucket[], means: readonly (
   }];
 }
 
-function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: string }) {
+function HistoryChart({ history, unit, cursor }: { history?: HistoryResponse; unit: string; cursor: HistoryCursor }) {
   const host = useRef<HTMLDivElement>(null);
   const inspected = useRef<{ startMs: number; revision: number }>(undefined);
   const stepInterval = useRef<(direction: IntervalDirection) => boolean>(undefined);
   const held = useRef<{ pointerId: number; timer: number; repeated: boolean }>(undefined);
   const hintId = useId();
-  const compactQuery = '(max-width: 39.99rem), (pointer: coarse)';
-  const [compact, setCompact] = useState(() => matchMedia(compactQuery).matches);
+  const compact = useInlineDetails();
   const [point, setPoint] = useState<HistoryPoint>();
   const hasSamples = summaryTrendHasSamples(history);
   const value = point?.value;
@@ -136,21 +137,14 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
   };
 
   useEffect(() => {
-    const media = matchMedia(compactQuery);
-    const update = () => {
-      stopHold();
-      setCompact(media.matches);
-    };
-    media.addEventListener('change', update);
     window.addEventListener('blur', stopHold);
     document.addEventListener('visibilitychange', stopHold);
     return () => {
-      media.removeEventListener('change', update);
       window.removeEventListener('blur', stopHold);
       document.removeEventListener('visibilitychange', stopHold);
       stopHold();
     };
-  }, []);
+  }, [compact]);
 
   useEffect(() => {
     const target = host.current;
@@ -185,6 +179,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
     const y = buckets.map((bucket) => bucket.value?.mean ?? null);
     const observed = y.flatMap((value, index) => value === null ? [] : [index + bucketOffset]);
     let activeIndex = -1;
+    let peer = false;
     let previousIndex: number | undefined;
     let nextIndex: number | undefined;
     const markerColor = (plot: uPlot) => {
@@ -197,7 +192,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
       height: historyChartHeight,
       legend: { show: false },
       cursor: {
-        show: hasSamples, x: compact, y: false, drag: { x: false, y: false },
+        show: hasSamples, x: true, y: false, drag: { x: false, y: false },
         bind: { mousemove: () => null, mouseleave: () => null },
         points: { size: 7, stroke: markerColor, fill: markerColor },
         dataIdx: (_plot, seriesIndex, index) => {
@@ -235,7 +230,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
     let hovering = false;
     const inspect = (index: number, reposition = false) => {
       const value = buckets[index - bucketOffset]?.value ?? null;
-      if (index < 0 || (!compact && !value)) {
+      if (index < 0) {
         activeIndex = -1;
         chart.setCursor({ left: -10, top: -10 });
         setPoint(undefined);
@@ -261,26 +256,35 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
         }
       }
       setPoint({
-        interval, value, previous: previousIndex, next: nextIndex, x: markerX, right: chart.width - markerX,
+        peer, interval, value, previous: previousIndex, next: nextIndex, x: markerX, right: chart.width - markerX,
         y: value ? chart.over.offsetTop + chart.valToPos(value.mean, 'y') : 0,
       });
     };
     const latest = observed.at(-1) ?? -1;
     const defaultIndex = compact ? latest : -1;
+    const follow = (startMs: number | undefined, other: boolean) => {
+      peer = other;
+      if (other) inspected.current = undefined;
+      inspect(startMs === undefined ? -1 : historySlot(startMs, windowStart, bucketMs), true);
+    };
     const previous = inspected.current;
     const retained = previous && history && history.revision >= previous.revision
-      ? (previous.startMs - windowStart) / bucketMs : -1;
+      ? historySlot(previous.startMs, windowStart, bucketMs) : -1;
     const reset = () => {
       inspected.current = undefined;
-      inspect(defaultIndex);
+      if (compact) inspect(defaultIndex);
+      else cursor.clear(follow);
     };
-    if (hasSamples && Number.isInteger(retained) && retained >= 0 && retained < fullHistoryBuckets) inspect(retained);
-    else reset();
     const selectInterval = (index: number) => {
       hovering = false;
-      inspected.current = { startMs: windowStart + index * bucketMs, revision: history?.revision ?? 0 };
-      inspect(index);
+      const startMs = windowStart + index * bucketMs;
+      inspected.current = { startMs, revision: history?.revision ?? 0 };
+      if (compact) inspect(index);
+      else cursor.select(follow, startMs);
     };
+    const detach = !compact && hasSamples ? cursor.attach(follow) : undefined;
+    if (hasSamples && retained >= 0) selectInterval(retained);
+    else if (compact || !hasSamples) inspect(defaultIndex);
     stepInterval.current = (direction) => {
       const index = activeIndex < 0 ? latest : direction < 0 ? previousIndex : nextIndex;
       if (index === undefined || index < 0) return false;
@@ -311,7 +315,7 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
       if (compact || !hasSamples || event.pointerType !== 'mouse') return;
       hovering = true;
       inspected.current = undefined;
-      inspect(pointerIndex(event));
+      cursor.select(follow, windowStart + pointerIndex(event) * bucketMs);
     }, { signal: listeners.signal });
     chart.over.addEventListener('pointerleave', () => {
       if (hovering) reset();
@@ -327,12 +331,13 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
     });
     resize.observe(target);
     return () => {
+      detach?.();
       stepInterval.current = undefined;
       listeners.abort();
       resize.disconnect();
       chart.destroy();
     };
-  }, [history, unit, hasSamples, compact]);
+  }, [history, unit, hasSamples, compact, cursor]);
 
   return <div class="relative">
     <div class="w-full [contain:inline-size] rounded-sm focus-visible:outline-2 focus-visible:outline-primary" ref={host}
@@ -341,7 +346,12 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
       tabIndex={hasSamples ? 0 : undefined} aria-describedby={hasSamples ? hintId : undefined} />
     {hasSamples && <span id={hintId} class="sr-only">Use the left and right arrow keys to inspect intervals.</span>}
     <div class={compact ? 'min-h-40' : undefined}>
-      {point && <div class={compact ? 'min-h-40 rounded-md bg-base-100 px-3 pb-2'
+      {point?.peer ? <span aria-hidden="true"
+        class="pointer-events-none absolute rounded-md bg-base-100 px-2 py-1 text-xs tabular-nums"
+        style={{ left: `${point.x}px`, top: `${point.y}px`,
+          transform: `translate(${point.right < 132 ? 'calc(-100% - 8px)' : '8px'}, -50%)` }}>
+        {value ? `${historyNumber.format(value.mean)} ${unitLabel(unit)}` : '—'}
+      </span> : point && <div class={compact ? 'min-h-40 rounded-md bg-base-100 px-3 pb-2'
         : `d-tooltip d-tooltip-open pointer-events-none absolute z-10 [--tt-bg:var(--color-base-100)]
           ${point.y < historyChartHeight / 2 ? 'd-tooltip-bottom' : 'd-tooltip-top'}`}
         style={compact ? undefined : { left: `${point.x}px`, top: `${point.y}px` }}>
@@ -381,22 +391,48 @@ function HistoryChart({ history, unit }: { history?: HistoryResponse; unit: stri
   </div>;
 }
 
-export function HistoryChartFrame({
-  history, loading, selectedMetricId, unit, readFailed, onRetry,
-}: FrameProps) {
-  const selectedHistory = history?.series?.metric.id === selectedMetricId ? history : undefined;
-  const hasSamples = summaryTrendHasSamples(selectedHistory);
+export function HistoryChartFrame({ metricId, unit, cursor, onCatalog }: FrameProps) {
+  const [history, setHistory] = useState<HistoryResponse>();
+  const [readFailed, setReadFailed] = useState(false);
+  const poll = useRef<ReturnType<typeof startVisiblePoll>>(undefined);
+
+  useEffect(() => {
+    let etag: string | undefined;
+    let due = 0;
+    poll.current = startVisiblePoll(async (signal) => {
+      const remaining = due - performance.now();
+      if (remaining > 0) return remaining;
+      try {
+        const update = await fetchHistory(metricId, undefined, etag, signal);
+        if (signal.aborted) return;
+        etag = update.etag;
+        if (update.value) {
+          setHistory(update.value);
+          onCatalog(update.value);
+        }
+        setReadFailed(false);
+        due = performance.now() + historyBucketMs;
+      } catch {
+        if (signal.aborted) return;
+        setReadFailed(true);
+      }
+      return historyBucketMs;
+    }, { abortWhenHidden: true });
+    return poll.current.stop;
+  }, [metricId, onCatalog]);
+
+  const hasSamples = summaryTrendHasSamples(history);
   const message = readFailed ? 'Could not refresh this history series.'
-    : hasSamples ? undefined : loading ? `Loading ${metricLabel(selectedMetricId)} trend…`
+    : hasSamples ? undefined : !history ? `Loading ${metricLabel(metricId)} trend…`
       : 'Waiting for the first history sample.';
 
   return <div class="relative mt-[18px]">
-    <HistoryChart history={selectedHistory} unit={unit} />
+    <HistoryChart history={history} unit={unit} cursor={cursor} />
     {message && <div class={`pointer-events-none absolute inset-x-0 top-0 flex justify-center px-3 ${hasSamples ? 'items-start pt-3' : 'items-center'}`}
       style={{ height: `${historyChartHeight}px` }}>
       <div class="grid justify-items-center gap-2 rounded-lg bg-base-200 px-3 py-2 text-center">
         <p role="status" class={`text-sm ${readFailed ? 'text-warning' : 'text-base-content/70'}`}>{message}</p>
-        {readFailed && <button type="button" class="d-btn d-btn-sm d-btn-soft pointer-events-auto" onClick={onRetry}>
+        {readFailed && <button type="button" class="d-btn d-btn-sm d-btn-soft pointer-events-auto" onClick={() => poll.current?.refresh()}>
           Retry history
         </button>}
       </div>
