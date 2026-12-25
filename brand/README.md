@@ -18,6 +18,9 @@ ink background. Browser tabs and Home Screen shortcuts share this SVG.
 The [presentation cover](cover.svg) and [reverse cover](cover-reverse.svg) pair
 the stacked logo with the 32 px favicon on an opaque 16:9 canvas.
 
+The [README banner](readme.svg) embeds the reverse horizontal logo alongside
+two illustrative traces in the web interface's chart colors.
+
 The smoke and expression draw on
 [Toriyama Sekien’s Enenra](https://commons.wikimedia.org/wiki/File:SekienEnenra.jpg).
 The mark and lettering are drawn as paths. The original scan is not included.

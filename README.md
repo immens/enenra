@@ -1,56 +1,104 @@
-# Enenra
+# ![Enenra](brand/readme.svg)
 
-**Indoor environment monitoring station · Alpha**
+<p align="center">
+  <strong>Firmware for a DIY indoor air quality monitor</strong>
+</p>
 
-Enenra runs on ESP-IDF. It selects a source for each reading, uses readings from other sensors
-for compensation, rates room conditions and keeps 24 hours of history in RAM.
-See [supported sensors](docs/SRS.md#61-driver-support-matrix).
+<p align="center">
+  <a href="STATUS.md"><img alt="Status: Alpha" src="https://img.shields.io/badge/Alpha-965b12"></a>
+  <a href="firmware/main/idf_component.yml"><img alt="ESP32-S3 with ESP-IDF" src="https://img.shields.io/badge/ESP32--S3-ESP--IDF-23434c"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/GPL--3.0--only-08776c"></a>
+</p>
 
-The prototype has a touchscreen. Open the web app over LAN or the setup network
-for status, history, diagnostics and settings. MQTT and weather are optional.
-See [project status](STATUS.md) for hardware and display test results.
+<p align="center">
+  <a href="#hardware">Hardware</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#first-boot">Setup</a> ·
+  <a href="docs/README.md">Docs</a>
+</p>
 
-**Room condition** (`overall_attention`) is Enenra's assessment of the room.
-It does not represent a formal air quality index or a WHO guideline result.
+<p align="center">
+  <a href="docs/images/panel.png"><picture>
+    <source media="(max-width: 700px)" srcset="docs/images/panel.png" width="47%">
+    <img src="docs/images/panel.png" width="23%" alt="Status showing Fair, high humidity and eight indoor readings">
+  </picture></a>
+  <a href="docs/images/panel-system.png"><picture>
+    <source media="(max-width: 700px)" srcset="docs/images/panel-system.png" width="47%">
+    <img src="docs/images/panel-system.png" width="23%" alt="System health, time, services and uptime">
+  </picture></a>
+  <a href="docs/images/panel-network.png"><picture>
+    <source media="(max-width: 700px)" srcset="docs/images/panel-network.png" width="47%">
+    <img src="docs/images/panel-network.png" width="23%" alt="Network connection, local address and Wi-Fi recovery">
+  </picture></a>
+  <a href="docs/images/panel-devices.png"><picture>
+    <source media="(max-width: 700px)" srcset="docs/images/panel-devices.png" width="47%">
+    <img src="docs/images/panel-devices.png" width="23%" alt="Devices with sensor models, health and I²C addresses">
+  </picture></a>
+</p>
+
+Swipe left or right through four touchscreen pages. Live readings and three-hour
+trends work without Wi-Fi.
+
+The worst rating among enabled checks sets the [room condition](docs/SRS.md#76-indoor-environment-attention-model).
+In the [simulator](#simulator) above, humidity (63.4%) explains the **Fair** rating even
+though CO₂ is 642 ppm.
+Enenra doesn't calculate an official AQI or check compliance with WHO guidelines.
+
+Open the web interface on your LAN or the setup network. Select a time on any chart
+to compare five-minute averages. In this simulation, CO₂ drops as PM2.5 peaks.
+
+<p align="center">
+  <a href="docs/images/history.png"><img src="docs/images/history.png" width="600" alt="Web history at 08:05. CO₂ has fallen to 759 ppm while PM2.5 has risen to 22.9 µg/m³."></a>
+</p>
+
+The station keeps up to 24 hours of history in RAM. A restart clears it.
+For longer records, log the [MQTT feed](firmware/README.md#mqtt-telemetry) on another machine.
+MQTT and outdoor weather are off by default.
 
 > [!WARNING]
-> This is an experimental DIY monitor, not a certified safety, medical, occupational, regulatory, or
-> control instrument. Measurements and suggested actions can be wrong, delayed, stale, or unavailable;
-> do not rely on them as the sole basis for decisions affecting health, safety, people, or property. Read
-> the full [safety and use disclaimer](DISCLAIMER.md).
+> Enenra is an experimental, uncertified monitor. Readings can be wrong or missing.
+> Do not rely on it for safety, medical decisions, workplace exposure, emergencies,
+> regulatory compliance or automatic control. Read the [full disclaimer](DISCLAIMER.md).
 
-## License
+## Hardware
 
-Copyright 2026 Enenra contributors
+The breadboard prototype uses an AI-S3 board (ESP32-S3-WROOM-1-N16R8,
+16 MiB flash, 8 MiB PSRAM) and a [3.5-inch Waveshare 29318 touchscreen](docs/HARDWARE_POC.md#connected-waveshare-29318-bring-up-wiring).
 
-Enenra's original firmware, Web app, tools, tests, artwork and documentation are licensed under
-the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Commercial use and
-modification are welcome. If you distribute a modified version, keep the covered work under
-GPLv3. If you distribute binaries, provide the corresponding source as described in section 6.
-[Third-party materials](THIRD_PARTY_NOTICES.md) retain their own licenses.
+Wire the backlight to **GPIO18**. The Waveshare example uses GPIO6, which carries
+the I²C sensor clock on this board.
 
-Enenra is provided **AS IS, without warranty**. You use it at your own risk. Warranty exclusions
-and limitations of liability apply to the extent permitted by law. See sections 15–17 of the
-[license](LICENSE) and the [safety and use disclaimer](DISCLAIMER.md).
+| [I²C sensor](docs/HARDWARE_POC.md#active-sensor-bus) | Readings |
+| --- | --- |
+| SCD41 | CO₂, temperature and relative humidity |
+| SPS30 | Particulate matter |
+| SGP41 | VOC and NOx indices |
+| SFA40 | Formaldehyde |
 
-## AI-first development
+[Supported drivers](docs/SRS.md#61-driver-support-matrix) · [Tested hardware](docs/HARDWARE_POC.md#available-sensor-test-matrix) · [RGB indicator options](docs/HARDWARE_POC.md#diy-status-indicator)
 
-The maintainer sets product goals, decides [product and design boundaries](AGENTS.md#authority)
-and evaluates the physical station.
-AI agents can revise internal designs and try reversible alternatives within those goals.
-They share meaningful technical choices early so the maintainer can weigh in. The
-[decision log](docs/DECISIONS.md) explains significant choices. The [verification record](docs/WORK_HISTORY.md)
-distinguishes local tests, station measurements and checks still awaiting hardware or owner feedback.
+<details>
+<summary>Sensor selection and compensation</summary>
 
-## Toolchain
+Tap a sensor in **Devices** for diagnostics. **Readings** shows what it supplies.
+In a [bench test](docs/WORK_HISTORY.md#physical-inventory-change), Enenra took
+temperature readings from the BMP58x while the SHT4x was missing. After a rescan
+and restart, the reconnected SHT4x supplied both temperature and humidity.
 
-- ESP-IDF release declared in [the firmware manifest](firmware/main/idf_component.yml)
-- target `esp32s3`
-- Node.js and npm for embedded Web assets. Use the [Web manifest](firmware/web/package.json) engine range.
-- native `idf.py` only; PlatformIO is not a project frontend
-- C++20 for project-owned code, with exceptions and RTTI disabled
+For [cross-sensor compensation](docs/ARCHITECTURE.md#recurring-sensor-and-data-flow),
+an SCD41 can use pressure from a BMP58x to correct its CO₂ readings.
+An SGP41 can use temperature and humidity from an SHT4x.
 
-On macOS, the supported environment installer is the official Espressif Installation Manager:
+</details>
+
+## Build
+
+Use the [pinned ESP-IDF release](firmware/main/idf_component.yml) for `esp32s3`, CMake,
+Ninja and [a supported Node.js version](firmware/web/package.json) with npm.
+Run commands from the repository root.
+
+<details>
+<summary>Install ESP-IDF on macOS with Homebrew</summary>
 
 ```sh
 brew tap espressif/eim
@@ -59,81 +107,90 @@ brew install eim cmake
 eim install -i "$(./tools/idf.sh --pinned-version)" -t esp32s3 -n true --do-not-track true --cleanup true
 ```
 
-The checked-in wrapper activates the matching EIM installation when needed and verifies the SDK against
-the manifest. It selects Ninja by default, so target compilation uses Ninja's native parallel
-scheduler without a repository-owned machine-specific job count:
+</details>
+
+`./tools/idf.sh` checks the SDK version and runs `idf.py`. If you installed ESP-IDF
+outside the default Espressif Installation Manager directory, activate the release
+shown by `./tools/idf.sh --pinned-version` first. PlatformIO is unsupported.
 
 ```sh
 ./tools/idf.sh --version
-./tools/idf.sh set-target esp32s3
 ./tools/idf.sh build
 ```
 
-Do not use the ESP-IDF copy embedded in a PlatformIO installation. Its version and Python/tool
-environment are managed independently from this project.
+### Simulator
 
-## Host tests
+To run the [touchscreen simulator](firmware/ui_simulator/README.md) without a board,
+install SDL2 and `pkg-config`. If you skipped the firmware build, run
+`./tools/idf.sh reconfigure` once to fetch LVGL.
 
-The host suite compiles the same hardware-independent core, provider registry, protocol, driver,
-aggregator, and evaluator sources used by the target application:
+```sh
+./tools/display-simulator.sh run
+```
+
+## First boot
+
+> [!IMPORTANT]
+> The default build stores settings and credentials in [unencrypted flash](firmware/README.md#project-nvs-protection-profiles).
+> Use test credentials on a trusted network.
+
+Replace `PORT` with the new board's USB serial port.
+
+```sh
+./tools/idf.sh -p PORT flash monitor
+```
+
+1. Check **Devices** on the touchscreen. Enenra saves this sensor list on first boot.
+2. Open **Network → Wi-Fi setup**. Use the password on the screen to join the
+   temporary network, then open the displayed address in a browser.
+3. Set a device password in **Settings**. Under **Wi-Fi**, connect the station to
+   a 2.4 GHz network. Open its new address from the same network.
+
+Power off before adding or replacing sensors. On the next boot, open
+**Diagnostics → Technical details → Rescan hardware** in the browser.
+Review the sensor list before accepting it.
+
+## Development
+
+The firmware uses C++20 with exceptions and RTTI disabled. The
+[host tests](firmware/tests/host/README.md) run the firmware's sensor drivers,
+source selection and room assessments without a board.
 
 ```sh
 ./tools/check-host.sh normal
 ./tools/check-host.sh sanitized
 ```
 
-The sanitized profile runs the same CTest registrations with AddressSanitizer and
-UndefinedBehaviorSanitizer. Host tests must not require ESP-IDF peripheral types, FreeRTOS handles, or
-physical hardware. They use a pinned offline doctest single header only in the host graph; dependency
-metadata and update rules live in `firmware/tests/host/third_party/doctest/README.md`.
-Host compilation and CTest execution request native parallel scheduling by default.
+The `sanitized` run adds AddressSanitizer and UndefinedBehaviorSanitizer.
 
-## Quality checks
+| [Checks](CONTRIBUTING.md#required-checks) | Command |
+| --- | --- |
+| Routine changes | `./tools/check.sh quick` |
+| Changes across components | `./tools/check.sh full` |
+| Release verification | `./tools/check.sh full --clean` |
 
-Use the [smallest check that covers the change](CONTRIBUTING.md#required-checks).
-`./tools/check.sh quick` covers routine host work. Use `full` for broad changes and `full --clean`
-for release sign-off.
+AI agents design, write and test the firmware and web interface. The maintainer
+[decides what to build](AGENTS.md#authority) and tests the physical station.
 
-For targeted logging, see [firmware diagnostics](CONTRIBUTING.md#target-diagnostics).
+[Source map](firmware/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DECISIONS.md) · [Test results](docs/WORK_HISTORY.md)
 
-## Dependencies
+[Contributing](CONTRIBUTING.md) · [Adding a sensor](docs/DRIVER_INTEGRATION.md) · [Updating dependencies](CONTRIBUTING.md#updating-dependencies) · [Target diagnostics](CONTRIBUTING.md#target-diagnostics)
 
-ESP-IDF component requirements live in the owning component's `idf_component.yml`. The manifests pin
-the exact SDK release. Resolved versions
-are checked into `firmware/dependencies.lock`; commit lock-file changes, but do not commit
-`firmware/managed_components/`. The separate Web toolchain/runtime graph is pinned by
-`firmware/web/package.json` and `package-lock.json`; generated npm and Web output remains ignored.
+## License
 
-Host-test-only dependencies are vendored separately below `firmware/tests/host/third_party/` with their license,
-source pin, integrity hashes, and update procedure. They never enter the ESP-IDF component graph.
+Copyright 2026 Enenra contributors
 
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the repository-wide attribution register. It covers
-external target/runtime/build dependencies, the vendored host-only doctest header, and the Bosch
-SensorAPI-derived compensation formulas. Update that register and retain the applicable license
-text whenever third-party material is added, removed, or changed.
+Enenra's original firmware, web app, tools, tests, artwork and documentation are licensed
+under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+Commercial use and modification are welcome. If you distribute a modified version,
+keep the covered work under GPLv3. If you distribute binaries, provide the corresponding
+source as described in section 6. [Third-party materials](THIRD_PARTY_NOTICES.md)
+retain their own licenses.
 
-Adding a registry component does not require maintaining a second package file. Run the command
-from the repository root to add it to `firmware/main/idf_component.yml`, then review the manifest and lock:
+The GPL covers Enenra's weather adapters. [Open-Meteo](https://open-meteo.com/en/terms),
+[WeatherAPI.com](https://www.weatherapi.com/terms) and
+[Yandex Weather](https://yandex.ru/legal/apib2c_weather_agreement/ru/) each set their
+own terms for API access and use of their data.
 
-```sh
-./tools/idf.sh add-dependency "namespace/component^1.2.3"
-./tools/idf.sh build
-```
-
-To intentionally re-resolve dependencies after reviewing manifest changes:
-
-```sh
-./tools/idf.sh update-dependencies
-./tools/idf.sh build
-```
-
-Review the resulting `firmware/dependencies.lock` diff before accepting an update. Do not edit the lock file
-or downloaded managed components manually.
-
-## Project guides
-
-- [Hardware and wiring](docs/HARDWARE_POC.md) includes the reference I2C buses and [DIY indicator options](docs/HARDWARE_POC.md#diy-status-indicator).
-- [Firmware source map](firmware/README.md) and [host tests](firmware/tests/host/README.md) show where to work.
-- [Architecture](docs/ARCHITECTURE.md) explains how readings reach the display, Web and MQTT.
-- [Driver integration](docs/DRIVER_INTEGRATION.md) covers adding sensors.
-- [Documentation index](docs/README.md) links the requirements, design decisions and bench evidence.
+Enenra is provided **as is, without warranty**. See sections 15–17 of the
+[license](LICENSE) and the [safety and use disclaimer](DISCLAIMER.md).

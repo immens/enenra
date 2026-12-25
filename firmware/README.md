@@ -1,8 +1,7 @@
 # Firmware source map
 
-This directory is the repository's single ESP-IDF project. Use the root `tools/` wrappers; they select
-this project automatically, so contributors and coding agents do not need to change directory or maintain
-a second command graph.
+Run the [build commands](../README.md#build) from the repository root.
+The scripts in `tools/` select `firmware/`, the only ESP-IDF project in this repository.
 
 ```text
 CMakeLists.txt, sdkconfig.defaults, partitions.csv

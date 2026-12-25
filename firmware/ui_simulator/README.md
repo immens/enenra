@@ -1,7 +1,8 @@
 # Display workbench
 
-The simulator opens the production Status page with synthetic readings and diagnostics. Root navigation uses direct page changes
-and Devices uses the fixed list and detail pages in `UI-023`/`DEC-202`/`205`.
+The simulator runs the station's touchscreen UI on your computer. It opens on
+**Status** with simulated readings and diagnostics. See [setup](../../README.md#simulator)
+for dependencies.
 
 ```sh
 ./tools/display-simulator.sh run
@@ -11,36 +12,55 @@ and Devices uses the fixed list and detail pages in `UI-023`/`DEC-202`/`205`.
 ./tools/display-simulator.sh capture --scenario storage-fault --page recovery
 ```
 
-- Drag horizontally on a root screen to cycle Status, System, Network and Devices in either direction,
-  including the last-to-first boundary. Each recognized swipe replaces the screen contents directly.
-  Four dots indicate root position. The small chevrons around them show both swipe directions
-  even at the first and last positions. The whole cue is passive and hidden in details.
-- System opens Time, Services, Resources and About. In Devices, the chevrons beside the page number
-  page through the list or readings. The top-left arrow returns to the originating list page.
-  Entering Devices from the carousel
-  opens page one. The fault scenario puts the SPS30 fault on the final list page so the first-page
-  shortcut can be exercised.
-  After 60 seconds without actual input, a read-only surface returns to Status; data updates do not
-  renew inactivity, and held pointer input prevents a timeout.
-- Status shows values and per-reading trends. Devices → Readings shows measurement details,
-  including the integer gas indices. The setup fixture shows a synthetic AP password. The storage
-  fixture checks the retry request without rebooting.
-- All numbers, SSIDs, addresses, clock values, devices and failures are synthetic. No saved secret,
-  live API, station service, configuration write, reset or maintenance operation is accessed.
+## Navigation
+
+Drag left or right to cycle through the four pages. They switch immediately
+and wrap around. The dots show your position and the arrows show swipe directions.
+Both ignore taps and disappear on detail pages.
+
+- **Status** shows readings and trends. For details, including the integer gas
+  indices, open **Devices → Readings**.
+- **System** opens Time, Services, Resources and About.
+- **Network** shows the connection status and offers Wi-Fi setup or recovery,
+  depending on the station's state.
+- **Devices** opens on page one. Use the arrows beside the page number to browse the
+  device list or readings. The top-left arrow returns to the list page you came from
+  (`UI-023`, `DEC-202`, `DEC-205`). The `device-fault` scenario puts the SPS30 fault
+  on the last page so you can test the shortcut from page one.
+
+Read-only pages return to Status after 60 seconds of inactivity. Holding the
+pointer down prevents the timeout. Data updates leave the timer running.
+
+## Pages and scenarios
+
 - `--page` accepts `status`, `system`, `network`, `devices`, `time`, `services`, `resources`, `about`,
   `device`, `wifi-recovery`, `setup` and `recovery`.
-- `--scenario` examples are `valid`, `reconnecting`, `unconfigured`, `captive`, `connecting`, `handover`,
+- `--scenario` accepts `valid` (default), `reconnecting`, `unconfigured`, `captive`, `connecting`, `handover`,
   `authentication-failed`, `device-fault`, `storage-fault`, `starting`, `sparse`, `warming`, `degraded`,
-  `stale`, `unavailable` and `fallback`. The default is `valid`.
-- `--smoke` feeds a synthetic pointer through native LVGL gesture processing and checks fixed viewport
-  fit, label clipping, circular swipes, cue visibility, paging, the fault shortcut, unchanged-snapshot
-  redraw suppression, detail Back, idle return, local Wi-Fi recovery start/stop confirmation and retry,
-  AP credential replacement and withdrawal, and one-shot storage retry. Without `--screenshot` it
-  exits after checking. It is not physical-panel mapping/latency, resource placement or live target evidence.
+  `stale`, `unavailable` and `fallback`.
 
-For headless capture on macOS/Linux, set `SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software` before the
-capture command. Output remains under ignored `build-display-simulator/`; no board build or flashing is
-needed. The simulator has no live service refresh. Final artwork and physical readability/touch remain
-target acceptance work.
+All readings, devices, faults, network details and times are synthetic. Setup shows a
+dummy Wi-Fi password. Storage recovery checks the retry request without rebooting.
+The simulator never reads saved credentials, calls live services, writes settings or
+performs maintenance on the station. Test data stays out of firmware defaults.
 
-One selected widget tree uses the fixed LVGL pool. Fixtures never become production defaults.
+## Screenshots and checks
+
+`capture` writes `build-display-simulator/enenra-display-simulator.bmp`. Each capture
+replaces the previous one. For headless use on macOS or Linux, prefix the command
+with `SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software`.
+
+```sh
+./tools/display-simulator.sh run --smoke
+```
+
+The smoke test sends pointer events through LVGL. It checks for clipped screens
+and labels, unnecessary redraws, missing swipe cues and navigation errors.
+It exercises wraparound swipes, paging, Back, the fault shortcut and idle return.
+
+Recovery checks cover Wi-Fi start and stop confirmations, retries, replacement
+and removal of setup credentials, and a single retry request for storage.
+Add `--screenshot FILE.bmp` to save a frame before the test exits.
+
+The simulator uses a fixed LVGL memory pool for one widget tree. Check memory
+placement, touch coordinates, latency, artwork and readability on the physical station.

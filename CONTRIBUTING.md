@@ -1,7 +1,6 @@
 # Contributing
 
-Changes should be small, requirement-linked, reproducible, and suitable for review by both human
-contributors and local coding models.
+Keep changes small enough to review. Link the requirement and show how to reproduce your results.
 
 ## Distribution status and third-party material
 
@@ -34,6 +33,26 @@ Treat [scheduled maintenance](docs/ENGINEERING_BASELINE.md#scheduled-dependency-
 as its own [tracked task](docs/audits/README.md#dependency-review-checkpoint). A routine due date
 does not block unrelated work. Prioritize material security or reliability findings and respect
 release checks. Normal builds use pinned versions without searching for updates.
+
+### Updating dependencies
+
+The [firmware manifest](firmware/main/idf_component.yml) pins ESP-IDF. Each component
+lists its dependencies in `idf_component.yml`. To add one to `main`, replace the
+example name and version range below and run both commands from the repository root.
+
+```sh
+./tools/idf.sh add-dependency "namespace/component^1.2.3"
+./tools/idf.sh build
+```
+
+To update existing dependencies, run `./tools/idf.sh update-dependencies`, then
+`./tools/idf.sh build`. Review and commit [dependencies.lock](firmware/dependencies.lock)
+with the change. Never edit it or `firmware/managed_components/` by hand.
+
+The [web client](firmware/web/package.json) has its own [package-lock.json](firmware/web/package-lock.json).
+The build runs `npm ci` and embeds the generated assets.
+Keep installed packages and build outputs out of Git. Host tests use a vendored
+[doctest header](firmware/tests/host/third_party/doctest/README.md) with separate update instructions.
 
 ## Agent tools
 

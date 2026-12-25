@@ -1,17 +1,18 @@
 # Project documentation
 
-Start with the question you need to answer. [Plan](../PLAN.md#current-work-queue)
-lists pending work. [Status](../STATUS.md) distinguishes local results from the deployed
-build. For prior decisions, look up the component, symptom or ID in [Memory](../MEMORY.md)
-and follow its evidence links.
+[Status](../STATUS.md) lists what passed locally and what ran on the station.
+[Plan](../PLAN.md#current-work-queue) tracks pending work. To find an earlier
+decision, search [Memory](../MEMORY.md) by component, symptom or ID.
 
 ## Document precedence
 
-The [SRS](SRS.md) owns product behavior and acceptance. The [engineering baseline](ENGINEERING_BASELINE.md)
-owns engineering constraints. [Decisions](DECISIONS.md) record rationale. Follow the
-[decision boundaries](../AGENTS.md#authority) when revisiting a choice. Only an unresolved
-[owner question](OPEN_QUESTIONS.md) affecting the proposed change needs an answer before that
-part proceeds. Deferred candidates belong in the [roadmap](ROADMAP.md).
+The [SRS](SRS.md) defines product behavior and acceptance criteria. The
+[engineering baseline](ENGINEERING_BASELINE.md) sets technical constraints.
+The [decision log](DECISIONS.md) explains why the project adopted them.
+
+Check [who can revisit a decision](../AGENTS.md#authority). If an
+[open question](OPEN_QUESTIONS.md) needs the owner's input, pause only the work
+that depends on the answer. Keep deferred ideas in the [roadmap](ROADMAP.md).
 
 ## Where to look
 

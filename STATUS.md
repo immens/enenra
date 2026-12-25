@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Latest target evidence
 
@@ -93,11 +93,11 @@ on a simulated bus. Its effect on actual readings remains unmeasured.
 
 ## Publication on hold
 
-An earlier clean export built without Git metadata on ESP-IDF 6.1.1.
+An export without Git metadata built on ESP-IDF 6.1.1. Updates use USB.
+[LICENSE](LICENSE) matches GitHub's GPLv3 template. See [terms](README.md#license) and [disclaimer](DISCLAIMER.md).
 
-The [GPL-3.0-only notice](README.md#license) and [disclaimer](DISCLAIMER.md) are in place.
-The [license text](LICENSE) matches GitHub's GPLv3 template byte for byte. Documentation checks
-passed. The [provider review](PLAN.md#publication) is paused. Updates still use USB.
+Across all commits, Gitleaks 8.30.1 flagged only three Open-Meteo field names.
+Files, screenshots and commit metadata showed no private deployment details.
 
 ## Next action
 

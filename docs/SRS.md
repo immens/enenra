@@ -267,6 +267,7 @@ canonical or derived metric
 | Bosch BMP58x (BMP580/BMP581) | I2C | `temperature`, `atmospheric_pressure` | None | Common positive-ID profile under `BMP58X-001`–`005` |
 | Sensirion SGP30 | I2C | `total_volatile_organic_compounds`, `equivalent_carbon_dioxide` | Optional runtime derived `absolute_humidity` | Supported driver |
 | Sensirion SGP40 / SGP41 | I2C | `voc_index`; SGP41 additionally `nox_index` | Optional paired canonical temperature and relative humidity | Accepted family implementation |
+| Sensirion SFA40 | I2C | `formaldehyde` | None | [SFA40 only](#611-sfa40-formaldehyde-observation-profile) |
 | Sensirion SHT4x (SHT40/SHT41/SHT43/SHT45) | I2C | `temperature`, `relative_humidity` | None in the maintained profile | Supported as one family-level source; the wire protocol does not identify the accuracy variant |
 | Sensirion SVM41 | I2C | — | — | Excluded from PoC iteration 1 |
 

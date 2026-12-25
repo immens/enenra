@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Resume here
 
@@ -17,9 +17,17 @@ server after switching profiles.
 
 ### PUBLICATION
 
-Publication is on hold. When it resumes, review WeatherAPI notices and Yandex branding and retention under
-[DEC-195](docs/DECISIONS.md#selectable-weather-providers-and-normalized-contract-dec-195).
+The repository is private. Source publication remains [on hold](STATUS.md#publication-on-hold)
+after the Git history review.
+The [terms review](README.md#license) covered publishing only disabled-by-default
+[weather adapters](docs/DECISIONS.md#selectable-weather-providers-and-normalized-contract-dec-195)
+without keys or weather data.
 Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
+
+After publication, replace the static ESP-IDF badge with one that reads the version
+from the public [firmware manifest](firmware/main/idf_component.yml).
+Verify that it matches `./tools/idf.sh --pinned-version`. Add the GitHub Actions
+badge once CI has run on `main`, and the release badge after the first release.
 
 ### DISPLAY-SETTINGS
 
@@ -62,7 +70,7 @@ Close when all PROD-012 journeys pass.
 | FINAL-ASSEMBLY-72H-01 | Agree [duration and load](docs/OPEN_QUESTIONS.md#p1--надёжность-и-приёмка) (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Repeat [target checks and scheduled reviews](docs/audits/README.md#dependency-review-checkpoint), including bundled Tailwind helpers. |
-| PUBLICATION | [On hold](#publication). Provider review remains open under [WTHR-012](docs/SRS.md#113-mqtt-and-external-weather). |
+| PUBLICATION | [On hold](#publication) at the owner's request. |
 
 ## Platform reviews
 
