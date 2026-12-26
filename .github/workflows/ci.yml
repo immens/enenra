@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [master, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Check changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changes and select the validation scope
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request checks the entire merge against its first parent.
+          base=HEAD^
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base="$BEFORE"
+          fi
+          # A new branch or a force-push may have no reachable base.
+          if ! git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
+            git show --check --oneline HEAD
+            exit 0
+          fi
+          git diff --check "$base" HEAD
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] &&
+             git diff --quiet --no-renames "$base" HEAD -- . ':(exclude)*.md' ':(exclude)docs/images/*.png'; then
+            echo 'docs=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check documentation
+        if: steps.scope.outputs.docs == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ripgrep
+          ./tools/check-context.sh
+          python3 tools/check-driver-integration.py
+          python3 -m unittest discover -s tools/tests -p test_web_ui_stack.py
+
+  check:
+    name: Tests and ESP32-S3 builds
+    needs: changes
+    if: needs.changes.outputs.docs != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: ci-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bison ccache dfu-util flex gperf libusb-1.0-0 ninja-build python3-venv ripgrep
+
+      - name: Cache ESP-IDF tool downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.espressif/dist
+          key: idf-ubuntu24-${{ hashFiles('firmware/main/idf_component.yml') }}
+
+      - name: Install ESP-IDF and Clang
+        run: |
+          sdk="$RUNNER_TEMP/esp-idf"
+          git clone --branch "$(./tools/idf.sh --pinned-version)" --depth 1 \
+            --recurse-submodules --shallow-submodules --jobs "$(nproc)" \
+            https://github.com/espressif/esp-idf.git "$sdk"
+          "$sdk/install.sh" esp32s3
+          python3 "$sdk/tools/idf_tools.py" install esp-clang
+
+      - name: Cache compiler results
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-ubuntu24-${{ hashFiles('firmware/dependencies.lock') }}-${{ github.sha }}
+          restore-keys: ccache-ubuntu24-${{ hashFiles('firmware/dependencies.lock') }}-
+
+      - name: Run repository checks
+        run: |
+          source "$RUNNER_TEMP/esp-idf/export.sh"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            ./tools/check.sh full --clean --metrics
+          else
+            export CCACHE_DIR="$RUNNER_TEMP/ccache" CCACHE_MAXSIZE=500M CCACHE_COMPILERCHECK=content
+            export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
+            ./tools/check.sh full --metrics
+            ccache -s
+          fi
+          git diff --exit-code -- firmware/dependencies.lock

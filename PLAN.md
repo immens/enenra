@@ -24,10 +24,13 @@ The [terms review](README.md#license) covered publishing only disabled-by-defaul
 without keys or weather data.
 Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
+On publication, enable private vulnerability reporting and test the
+[reporting instructions](SECURITY.md) as a contributor.
+
 After publication, replace the static ESP-IDF badge with one that reads the version
 from the public [firmware manifest](firmware/main/idf_component.yml).
 Verify that it matches `./tools/idf.sh --pinned-version`. Add the GitHub Actions
-badge once CI has run on `main`, and the release badge after the first release.
+badge once CI has run on `master`, and the release badge after the first release.
 
 ### DISPLAY-SETTINGS
 

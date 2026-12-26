@@ -502,7 +502,7 @@ TEST_CASE("WTHR-008 WeatherAPI classifies errors and preserves the UTC monthly q
       std::pair{2'009U, Status::unsupported_profile},
   };
   constexpr weather::ForecastQuery february{.reference_utc_seconds = 1'706'745'600LL};
-  for (const auto [code, status] : errors) {
+  for (const auto& [code, status] : errors) {
     const auto text =
         R"({"error":{"message":"synthetic provider text","code":)" + std::to_string(code) + "}}";
     std::vector<std::uint8_t> body(text.begin(), text.end());

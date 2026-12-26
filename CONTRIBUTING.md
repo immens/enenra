@@ -117,6 +117,13 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
 The quick and full gates check whitespace in both unstaged and staged changes.
 
+[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `master` and
+`ci/**`. For changes limited to Markdown and PNGs in `docs/images/`, CI checks
+whitespace, links, document budgets, driver references and license notices.
+Other changes run `./tools/check.sh full` with a compiler
+cache. For fresh profile measurements, run the workflow manually. It uses
+`./tools/check.sh full --clean` without the compiler cache.
+
 Test likely failures and meet all acceptance, safety and release requirements. Reuse passing
 results if the inputs haven't changed. Retry the failing case first. A full run includes quick checks.
 
@@ -270,6 +277,8 @@ Use the no-argument command to prepare or refresh the database and analyze all s
 generated inputs or shared headers change. A single-file retry covers only that translation unit.
 
 ## Reporting a hardware or firmware issue
+
+For security issues, follow the [private reporting instructions](SECURITY.md).
 
 Open one GitHub issue per independently reproducible problem. State the observed and expected behavior,
 the shortest reproduction sequence, relevant board/sensor/module revisions and power/wiring conditions,
