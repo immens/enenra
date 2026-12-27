@@ -17,7 +17,7 @@ jobs:
     outputs:
       docs: ${{ steps.scope.outputs.docs }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -62,11 +62,11 @@ jobs:
       group: ci-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7
         with:
           node-version: '26.15.1'
           package-manager-cache: false
@@ -78,7 +78,7 @@ jobs:
             bison ccache dfu-util flex gperf libusb-1.0-0 ninja-build python3-venv ripgrep
 
       - name: Cache ESP-IDF tool downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: ~/.espressif/dist
           key: idf-ubuntu24-${{ hashFiles('firmware/main/idf_component.yml') }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Cache compiler results
         if: github.event_name != 'workflow_dispatch'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-ubuntu24-${{ hashFiles('firmware/dependencies.lock') }}-${{ github.sha }}
