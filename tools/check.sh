@@ -113,6 +113,8 @@ run_step() {
         echo "PASS${timing}"
         if [[ "${verbose}" == false && "${label}" == "Context policy" ]]; then
             awk '/^Context warning:/' "${check_log}"
+        elif [[ "${verbose}" == false && "${metrics}" == true && "${label}" == "Clang-Tidy" ]]; then
+            tail -n 1 "${check_log}"
         fi
         return 0
     fi

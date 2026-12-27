@@ -20,7 +20,7 @@ source_files=()
 while IFS= read -r file; do
     source_files+=("${file}")
 done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
-    "${firmware_root}/services" "${firmware_root}/presentation" \
+    "${firmware_root}/services" "${firmware_root}/presentation" "${firmware_root}/evaluators" \
     "${firmware_root}/drivers" "${firmware_root}/main" "${firmware_root}/tests" -type f \
     -not -path '*/tests/host/third_party/*' \
     -not -path "${firmware_root}/drivers/sgp4x/vendor/*" \

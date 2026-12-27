@@ -100,6 +100,14 @@ jobs:
           key: ccache-ubuntu24-${{ hashFiles('firmware/dependencies.lock') }}-${{ github.sha }}
           restore-keys: ccache-ubuntu24-${{ hashFiles('firmware/dependencies.lock') }}-
 
+      - name: Cache successful Clang-Tidy checks
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache@v6
+        with:
+          path: firmware/build-clang/clang-tidy.passed
+          key: tidy-ubuntu24-${{ github.sha }}
+          restore-keys: tidy-ubuntu24-
+
       - name: Run repository checks
         run: |
           source "$RUNNER_TEMP/esp-idf/export.sh"

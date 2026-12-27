@@ -32,9 +32,10 @@ class ProfileFingerprintTest(unittest.TestCase):
             project = Path(directory)
             lockfile = "firmware/dependencies.lock"
             manifest = "firmware/main/idf_component.yml"
+            evaluator = "firmware/evaluators/absolute_humidity/CMakeLists.txt"
             profiles = ("tools/check-build-profiles.sh", "tools/check-protected-target.sh")
             for name in (
-                lockfile, manifest, "firmware/CMakeLists.txt", "firmware/partitions.csv",
+                lockfile, manifest, evaluator, "firmware/CMakeLists.txt", "firmware/partitions.csv",
                 "firmware/sdkconfig.defaults", "firmware/sdkconfig.ordinary.defaults",
                 "tools/idf.sh", "tools/profile-fingerprint.py", *profiles,
             ):
@@ -48,7 +49,7 @@ class ProfileFingerprintTest(unittest.TestCase):
             initial = fingerprints()
             self.assertNotEqual(*initial)
             self.assertEqual(fingerprints(), initial)
-            for changed in (lockfile, manifest):
+            for changed in (lockfile, manifest, evaluator):
                 with self.subTest(changed=changed):
                     before = fingerprints()
                     (project / changed).write_text("replacement\n", encoding="utf-8")

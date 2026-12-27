@@ -15,7 +15,7 @@ usage() {
 Usage: ./tools/check-static.sh [--verbose] [firmware/path/to/file.cpp]
 
   A single project source reuses the existing analysis build for a local retry.
-  Omit the path to refresh the build and analyze all project sources.
+  Omit the path to refresh the build and recheck sources with changed inputs.
 
   --verbose  Stream ESP-IDF configure and run-clang-tidy output. By default, success is one line; failure
              prints a bounded tail and preserves the complete temporary log.
@@ -77,7 +77,7 @@ readonly firmware_root="${project_root}/firmware"
 readonly build_directory="${firmware_root}/build-clang"
 readonly analysis_config="${build_directory}/sdkconfig"
 readonly analysis_defaults="${firmware_root}/sdkconfig.defaults;${firmware_root}/sdkconfig.debug.defaults;${firmware_root}/profiles/protected-storage.sdkconfig.defaults"
-readonly project_header_filter="^${firmware_root}/(core|shared|services|presentation|drivers|main)/"
+readonly project_header_filter="^${firmware_root}/(core|shared|services|presentation|drivers|evaluators|main)/"
 readonly project_source_filter="${project_header_filter}.*\\.(cc|cpp)$"
 readonly clang_tidy_jobs="${ENENRA_CLANG_TIDY_JOBS:-0}"
 
@@ -103,7 +103,6 @@ analyze() {
         report_failure "analysis" "${status}"
         return "${status}"
     }
-    echo "Clang-Tidy passed."
 }
 
 if [[ $# == 1 ]]; then
@@ -114,6 +113,7 @@ if [[ $# == 1 ]]; then
         exit 2
     fi
     analyze clang-tidy "${source_path}"
+    echo "Clang-Tidy passed."
     exit 0
 fi
 
@@ -150,4 +150,7 @@ else
     exit "${status}"
 fi
 
-analyze run-clang-tidy -j "${clang_tidy_jobs}" -source-filter="${project_source_filter}"
+analyze python3 "${project_root}/tools/clang-tidy-cache.py" -j "${clang_tidy_jobs}" -source-filter="${project_source_filter}"
+if [[ "${verbose}" == false ]]; then
+    tail -n 1 "${analysis_log}"
+fi

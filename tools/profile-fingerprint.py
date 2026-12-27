@@ -34,7 +34,7 @@ def profile_fingerprint(project: Path, idf_version: str, profile_inputs: list[st
             *profile_inputs,
         )
     }
-    for component in ("core", "shared", "services", "presentation", "drivers", "main", "profiles"):
+    for component in ("core", "shared", "services", "presentation", "drivers", "evaluators", "main", "profiles"):
         for path in (project / "firmware" / component).rglob("*"):
             if (
                 path.name in {"CMakeLists.txt", "idf_component.yml"}

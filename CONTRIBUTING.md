@@ -120,9 +120,9 @@ The quick and full gates check whitespace in both unstaged and staged changes.
 [CI](.github/workflows/ci.yml) runs on pull requests and pushes to `master` and
 `ci/**`. For changes limited to Markdown and PNGs in `docs/images/`, CI checks
 whitespace, links, document budgets, driver references and license notices.
-Other changes run `./tools/check.sh full` with a compiler
-cache. For fresh profile measurements, run the workflow manually. It uses
-`./tools/check.sh full --clean` without the compiler cache.
+Other changes run `./tools/check.sh full` with separate caches for compilation
+and Clang-Tidy. For fresh measurements, run the workflow manually. It uses
+`./tools/check.sh full --clean` without either cache.
 
 Test likely failures and meet all acceptance, safety and release requirements. Reuse passing
 results if the inputs haven't changed. Retry the failing case first. A full run includes quick checks.
@@ -273,8 +273,12 @@ pinned `run-clang-tidy -j 0` runner, where zero selects all logical CPUs; a cons
 
 After a local fix, retry one source with the existing compilation database, for example
 `./tools/check-static.sh firmware/main/station/sensor_station.cpp` from the repository root.
-Use the no-argument command to prepare or refresh the database and analyze all sources when flags,
-generated inputs or shared headers change. A single-file retry covers only that translation unit.
+This retry always analyzes the requested file. Without a path, the script refreshes the database
+and scans dependencies for each project source. It reuses a successful check only when the source,
+included headers (including generated files), compiler flags, tools and checks match. If it cannot
+verify the inputs, it analyzes all project sources. `./tools/check.sh full --clean` removes the
+saved results in `firmware/build-clang`. Use `--metrics` to see how many checks ran and how many
+results were reused.
 
 ## Reporting a hardware or firmware issue
 

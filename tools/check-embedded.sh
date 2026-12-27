@@ -7,12 +7,11 @@ readonly project_root
 source "${project_root}/tools/require-ripgrep.sh"
 readonly firmware_root="${project_root}/firmware"
 
+production_roots=("${firmware_root}"/{core,shared,services,presentation,drivers,evaluators,main})
 production_files=()
 while IFS= read -r file; do
     production_files+=("${file}")
-done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
-    "${firmware_root}/services" "${firmware_root}/presentation" \
-    "${firmware_root}/drivers" "${firmware_root}/main" -type f \
+done < <(find "${production_roots[@]}" -type f \
     \( -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
     -print | sort)
 
@@ -21,13 +20,9 @@ if [[ ${#production_files[@]} -eq 0 ]]; then
     exit 1
 fi
 
-if find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
-    "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
-    "${firmware_root}/tests" -type f -name '*.hpp' -print -quit | grep -q .; then
+if [[ -n "$(find "${production_roots[@]}" "${firmware_root}/tests" -type f -name '*.hpp' -print -quit)" ]]; then
     echo "Project headers must use the .h extension:" >&2
-    find "${firmware_root}/core" "${firmware_root}/shared" "${firmware_root}/services" \
-        "${firmware_root}/presentation" "${firmware_root}/drivers" "${firmware_root}/main" \
-        "${firmware_root}/tests" -type f -name '*.hpp' -print >&2
+    find "${production_roots[@]}" "${firmware_root}/tests" -type f -name '*.hpp' -print >&2
     exit 1
 fi
 
@@ -73,9 +68,7 @@ while IFS= read -r header; do
         echo "Missing @file/@brief documentation in ${header}" >&2
         documentation_failed=true
     fi
-done < <(find "${firmware_root}/core" "${firmware_root}/shared" \
-    "${firmware_root}/services" "${firmware_root}/presentation" \
-    "${firmware_root}/drivers" "${firmware_root}/main" -type f -name '*.h' \
+done < <(find "${production_roots[@]}" -type f -name '*.h' \
     -not -path "${firmware_root}/drivers/sgp4x/vendor/*" -print | sort)
 
 if [[ "${documentation_failed}" == true ]]; then
