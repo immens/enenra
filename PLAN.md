@@ -17,8 +17,8 @@ server after switching profiles.
 
 ### PUBLICATION
 
-The repository is private. Source publication remains [on hold](STATUS.md#publication-on-hold)
-after the Git history review.
+The [source review](STATUS.md#publication-on-hold) is complete. Keep the repository
+private until the owner approves publication.
 The [terms review](README.md#license) covered publishing only disabled-by-default
 [weather adapters](docs/DECISIONS.md#selectable-weather-providers-and-normalized-contract-dec-195)
 without keys or weather data.

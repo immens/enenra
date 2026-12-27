@@ -114,8 +114,16 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 
 ## Required checks
 
-Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
-The quick and full gates check whitespace in both unstaged and staged changes.
+Run the checks from a Git clone. Install ripgrep (`rg`) with multiline and PCRE2 support.
+Both modes check staged and unstaged changes for whitespace errors.
+
+The quick check uses `clang-format`. The full check also needs `clang-tidy` and
+`run-clang-tidy`. If these tools are missing, activate the [pinned ESP-IDF environment](README.md#build),
+install Espressif's optional Clang toolchain and reactivate the environment.
+
+```sh
+python3 "$IDF_PATH/tools/idf_tools.py" install esp-clang
+```
 
 [CI](.github/workflows/ci.yml) runs automatically on pull requests and pushes to `master`.
 Other branch pushes do not start a build. A new commit cancels an older run for the same PR.
@@ -155,7 +163,7 @@ lasting behavior change.
 | Tooling | Run the changed command and relevant tool tests. Check portability for scripts and `bash -n` for changed shell files. |
 | Authorized bench deployment | Build the ordinary app once, verify the written image and check the affected behavior. Preserve settings. |
 | Shared build graph, SDK, dependency batch or broad changes across subsystems | Run `./tools/check.sh full` once on the combined change. Include relevant security, storage and recovery tests when these contracts change. |
-| Release sign-off | Run `./tools/check.sh full --clean` for the ordinary image and size report, then `./tools/check-protected-target.sh clean` for HMAC storage. See `TEST-008`. |
+| Release sign-off | Run `./tools/check.sh full --clean` for the ordinary image and size report, then `./tools/check-protected-target.sh clean` for HMAC storage. [TEST-008](docs/SRS.md#15-verification-and-acceptance) also requires hardware and security evidence and owner approval. |
 
 Use the simulator suite, extra profiles and diagnostic builds when the change affects those paths
 or requires their evidence. Record any unverified hardware or contract behavior.
@@ -235,22 +243,22 @@ Direct host and ESP-IDF batch commands follow the same concise-output contract:
 ./tools/idf.sh build
 ```
 
-Successful calls print one bounded summary; failures print a 120-line tail and preserve the complete log
-at the reported temporary path. Add `--verbose` to either wrapper to stream native output. `idf.sh`
-automatically streams interactive `monitor`, `menuconfig`, debugger, help, and version commands. Ordinary
-host/target checks and `check.sh full` are incremental; `check.sh full --clean` is the one-command clean-build contract.
+Successful calls print a summary. On failure, the last 120 lines appear in the terminal
+with the path to the complete log. Add `--verbose` to either wrapper to stream output.
+`idf.sh` streams interactive commands, help and version information automatically.
+Host tests and firmware builds are incremental by default.
 
 The protected-storage profile compile-checks the protected project-NVS path but does not authorize or perform
 eFuse provisioning. Never add an automated key-generation/eFuse-write call to build, boot, test, flash,
 factory-reset, or recovery flow. Any real key provisioning requires the separately accepted owner-run
 `Q-SEC-003` procedure and explicit hardware authorization.
 
-HMAC selection does not gate ordinary connected development. The mandatory Network/History/Web graph may
-persist credentials in explicitly reported plaintext project NVS in a local development image; that image
-must not be described as providing at-rest protection or as a maintained release. The HMAC profile uses the
-same maintained driver selection. Run `./tools/check-protected-target.sh incremental` separately
-after storage changes and `./tools/check-protected-target.sh clean` before release sign-off.
-The ordinary full and clean checks do not build this additional image.
+The ordinary image stores credentials in unencrypted flash. Use it only for development
+with test credentials on a trusted network. A firmware release requires HMAC protection
+and verified provisioning. The [protected-storage build](firmware/README.md#project-nvs-protection-profiles)
+uses the same default drivers and runs separately from `./tools/check.sh full`, even with
+`--clean`. Run `./tools/check-protected-target.sh incremental` after storage changes and
+`./tools/check-protected-target.sh clean` before release sign-off.
 
 Run `./tools/clean.sh --dry-run` to list the cleanup targets and `./tools/clean.sh` to free the space.
 This removes complete target, host, and simulator build trees, recognized SDK migration backups, Web output,

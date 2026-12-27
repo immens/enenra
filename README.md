@@ -94,9 +94,12 @@ An SGP41 can use temperature and humidity from an SHT4x.
 
 ## Build
 
-Use the [pinned ESP-IDF release](firmware/main/idf_component.yml) for `esp32s3`, CMake,
-Ninja and [a supported Node.js version](firmware/web/package.json) with npm.
-Run commands from the repository root.
+Clone the repository or extract the source ZIP. Run the commands below from the
+directory containing `tools/` and `firmware/`.
+
+Install the [pinned ESP-IDF release](firmware/main/idf_component.yml) for `esp32s3`,
+Git, CMake, Ninja and [a supported Node.js version](firmware/web/package.json) with npm.
+The first build downloads firmware components and Web dependencies.
 
 <details>
 <summary>Install ESP-IDF on macOS with Homebrew</summary>
@@ -163,12 +166,17 @@ source selection and room assessments without a board.
 ```
 
 The `sanitized` run adds AddressSanitizer and UndefinedBehaviorSanitizer.
+For the repository checks below, use a Git clone. Save local changes to
+`firmware/sdkconfig` before using `--clean`, which restores the project defaults.
 
 | [Checks](CONTRIBUTING.md#required-checks) | Command |
 | --- | --- |
 | Routine changes | `./tools/check.sh quick` |
 | Changes across components | `./tools/check.sh full` |
-| Release verification | `./tools/check.sh full --clean` |
+| Clean build and size report | `./tools/check.sh full --clean` |
+| Protected storage | `./tools/check-protected-target.sh clean` |
+
+Run both clean builds before [release sign-off](CONTRIBUTING.md#required-checks).
 
 AI agents design, write and test the firmware and web interface. The maintainer
 [decides what to build](AGENTS.md#authority) and tests the physical station.
