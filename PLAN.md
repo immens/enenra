@@ -15,23 +15,6 @@ shows both the assessment and its cause.
 Lower priority (NET-005): check whether a late SNTP DNS reply can select an obsolete
 server after switching profiles.
 
-### PUBLICATION
-
-The [source review](STATUS.md#publication-on-hold) is complete. Keep the repository
-private until the owner approves publication.
-The [terms review](README.md#license) covered publishing only disabled-by-default
-[weather adapters](docs/DECISIONS.md#selectable-weather-providers-and-normalized-contract-dec-195)
-without keys or weather data.
-Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
-
-On publication, enable private vulnerability reporting and test the
-[reporting instructions](SECURITY.md) as a contributor.
-
-After publication, replace the static ESP-IDF badge with one that reads the version
-from the public [firmware manifest](firmware/main/idf_component.yml).
-Verify that it matches `./tools/idf.sh --pinned-version`. Add the release badge
-after the first release.
-
 ### DISPLAY-SETTINGS
 
 [Schedule and light recovery](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
@@ -73,7 +56,7 @@ Close when all PROD-012 journeys pass.
 | FINAL-ASSEMBLY-72H-01 | Agree [duration and load](docs/OPEN_QUESTIONS.md#p1--надёжность-и-приёмка) (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Close applicable P0 questions, map requirements to implementation and evidence, record waivers and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
 | DEC-180 | Repeat [target checks and scheduled reviews](docs/audits/README.md#dependency-review-checkpoint), including bundled Tailwind helpers. |
-| PUBLICATION | [On hold](#publication) at the owner's request. |
+| README | Retry the dynamic ESP-IDF badge after Shields.io timeouts. Check the version from the [manifest](firmware/main/idf_component.yml) against `./tools/idf.sh --pinned-version` in GitHub's rendered README. Add a release badge after the first firmware release. |
 
 ## Platform reviews
 

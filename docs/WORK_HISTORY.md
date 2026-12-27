@@ -2,6 +2,22 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-27
+
+### Source publication
+
+The GitHub ZIP for `7477abe1` built on macOS with ESP-IDF 6.1.1 and all ten
+drivers. All 39 host tests passed in both normal and sanitized builds.
+The SDL simulator passed its navigation check.
+
+Gitleaks 8.30.1 scanned 252 commits across the current and previous histories
+and eight CI logs. Only three Open-Meteo field names matched. Screenshots
+and metadata showed no private deployment details.
+
+[LICENSE](../LICENSE) matches GitHub's GPLv3 template. The [weather terms review](../README.md#license)
+covered source distribution with weather disabled by default, without keys or provider data.
+See the [disclaimer](../DISCLAIMER.md).
+
 ## 2026-12-25
 
 ### Weather summary interaction

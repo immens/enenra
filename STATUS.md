@@ -91,13 +91,11 @@ were reproduced on the host.
 The [SGP41 backup test](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) passed
 on a simulated bus. Its effect on actual readings remains unmeasured.
 
-## Publication on hold
+## Source publication
 
-GitHub ZIP `7477abe1` built with ESP-IDF 6.1.1 and ten drivers. Updates use USB.
-[LICENSE](LICENSE) matches GitHub's GPLv3 template. See [terms](README.md#license) and [disclaimer](DISCLAIMER.md).
-
-Gitleaks 8.30.1 scanned 252 commits and eight CI logs. Only three Open-Meteo
-field names matched. Screenshots and metadata showed no private deployment details.
+[Enenra](https://github.com/immens/enenra) is public. The [source checks](docs/WORK_HISTORY.md#source-publication)
+covered a clean build and a privacy review. Report security issues [privately](SECURITY.md).
+Updates use USB. Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal) are deferred.
 
 ## Next action
 

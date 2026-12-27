@@ -1,7 +1,7 @@
 # Reporting a security issue
 
-Use **Report a vulnerability** on the repository's [Security tab](https://github.com/immens/enenra/security)
-or an existing private channel with the maintainer. If neither is available,
+Sign in to GitHub and [report a vulnerability privately](https://github.com/immens/enenra/security/advisories/new)
+or use an existing private channel with the maintainer. If neither is available,
 open an issue asking only for a private contact. Keep technical details out of
 the title, body and comments.
 
