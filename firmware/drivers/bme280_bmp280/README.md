@@ -7,7 +7,7 @@ the component boundary.
 
 The component exposes one static registration. Product composition in `main` owns the ESP-IDF bus,
 provider registry, static driver storage, input graph, scheduling, aggregation, and diagnostics. The
-default reference profile registers and schedules this component; the no-sensors profile excludes it.
+ordinary build registers and schedules this component when its Kconfig flag is enabled.
 
 Selected-hardware evidence positively identified the current breakout as BME280 chip ID `0x60` at
 `0x76`, observed its transition to `operational`, selected its temperature/humidity/pressure outputs through

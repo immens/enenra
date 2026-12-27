@@ -87,7 +87,7 @@ Follow the [coding standard](docs/CODING_STANDARD.md).
 | Module boundary or shared helper | Trace callers and [ownership](docs/CODING_STANDARD.md#sharing-code). Preserve independent build profiles and keep private types local. |
 | Firmware data or control flow | Check [fixed capacities and lifetimes](docs/CODING_STANDARD.md#resource-ownership), timing, error recovery and [host testability](docs/ENGINEERING_BASELINE.md#host-testable-core). |
 | New component | Follow the [source layout](docs/CODING_STANDARD.md#source-layout). Keep mandatory services in every profile. |
-| Optional sensor family | Follow [driver integration](docs/DRIVER_INTEGRATION.md). Verify [build-time exclusion](docs/CODING_STANDARD.md#build-time-features) with `./tools/check-build-profiles.sh`. A profile delta includes dependencies. |
+| Optional sensor family | Follow [driver integration](docs/DRIVER_INTEGRATION.md). Check the selected driver set and [source gates](docs/CODING_STANDARD.md#build-time-features) with `./tools/check.sh full`. |
 | Resource-sensitive change | Estimate the [MCU impact](docs/ENGINEERING_BASELINE.md#engineering-outcome-priority) before building variants. Measure where it affects a budget, hardware behavior or design choice. |
 | Browser observer or HTTP route | Check [polling and ownership](docs/CODING_STANDARD.md#web-observation-and-http-ownership) and update the [Web API](docs/WEB_API.md) for changed contracts. |
 
@@ -117,12 +117,19 @@ Normal CMake builds use only the checked-in CSV and `tools/generate-time-zone-ta
 Install ripgrep (`rg`) with multiline and PCRE2 support on the check host.
 The quick and full gates check whitespace in both unstaged and staged changes.
 
-[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `master` and
-`ci/**`. For changes limited to Markdown and PNGs in `docs/images/`, CI checks
-whitespace, links, document budgets, driver references and license notices.
-Other changes run `./tools/check.sh full` with separate caches for compilation
-and Clang-Tidy. For fresh measurements, run the workflow manually. It uses
-`./tools/check.sh full --clean` without either cache.
+[CI](.github/workflows/ci.yml) runs automatically on pull requests and pushes to `master`.
+Other branch pushes do not start a build. A new commit cancels an older run for the same PR.
+
+| Change or event | Checks |
+|---|---|
+| Only Markdown or PNGs in `docs/images/` | Whitespace, links, document budgets, driver references and license notices |
+| Other pull requests | `./tools/check.sh quick` and Python tests, plus `./tools/check-web-assets.sh` for Web, icon or design token changes |
+| Other pushes to `master` | `./tools/check.sh full` with compiler and Clang-Tidy caches |
+| Manual run | `./tools/check.sh full --clean` without either cache |
+
+Pull requests use clang-format 21.1.8 without installing ESP-IDF. The SDK-dependent
+`weather_http_response_test` runs in the full CI job. Run the full check locally before
+merging changes that need target or analyzer evidence.
 
 Test likely failures and meet all acceptance, safety and release requirements. Reuse passing
 results if the inputs haven't changed. Retry the failing case first. A full run includes quick checks.
@@ -148,7 +155,7 @@ lasting behavior change.
 | Tooling | Run the changed command and relevant tool tests. Check portability for scripts and `bash -n` for changed shell files. |
 | Authorized bench deployment | Build the ordinary app once, verify the written image and check the affected behavior. Preserve settings. |
 | Shared build graph, SDK, dependency batch or broad changes across subsystems | Run `./tools/check.sh full` once on the combined change. Include relevant security, storage and recovery tests when these contracts change. |
-| Release sign-off | Run `./tools/check.sh full --clean` under `TEST-008`. It includes fresh profile measurements. |
+| Release sign-off | Run `./tools/check.sh full --clean` for the ordinary image and size report, then `./tools/check-protected-target.sh clean` for HMAC storage. See `TEST-008`. |
 
 Use the simulator suite, extra profiles and diagnostic builds when the change affects those paths
 or requires their evidence. Record any unverified hardware or contract behavior.
@@ -198,7 +205,7 @@ Exercise the release checks on both macOS and Linux.
 
 The default `quick` runs normal host tests, formatting, embedded and context policy, and patch
 whitespace. `full` adds tool portability, Python regressions, shell syntax, sanitizers, Clang-Tidy,
-reproducible Web assets, the ordinary target and profile checks.
+reproducible Web assets and the ordinary ESP32-S3 build with configuration and driver checks.
 
 Both commands print one line per successful stage. On failure, they print the last 120 lines
 and the path to the complete temporary log. To stream the full output, run
@@ -216,11 +223,10 @@ Measure gate cost without streaming child output:
 
 Metrics report elapsed time per stage and overall. Compare similar hosts and profiles.
 
-Profile checks reuse matching configurations and run incremental builds to refresh evidence.
-On refresh, the driver check can use the ordinary image
-when its resolved configuration and compiler inputs match the reference. Local overrides that
-change those inputs select an isolated build. Use `./tools/check-build-profiles.sh measure` for
-a fresh isolated size comparison.
+[sdkconfig.defaults](firmware/sdkconfig.defaults) lists the drivers in a fresh project build.
+Use `./tools/idf.sh menuconfig` to change the selection locally. The full check compares the
+source graph and capacity definitions with the resolved configuration. A clean run also
+checks the maintained selection and reports linked component sizes from the ordinary image.
 
 Direct host and ESP-IDF batch commands follow the same concise-output contract:
 
@@ -241,12 +247,10 @@ factory-reset, or recovery flow. Any real key provisioning requires the separate
 
 HMAC selection does not gate ordinary connected development. The mandatory Network/History/Web graph may
 persist credentials in explicitly reported plaintext project NVS in a local development image; that image
-must not be described as providing at-rest protection or as a maintained release. `protected-storage` and
-`no-sensors` are verification profiles, not product variants.
-
-For protected-storage changes, use `./tools/check-protected-target.sh incremental` if the change
-falls outside the profile fingerprint. Reuse an up-to-date build from the full command. Reserve
-`clean` for fresh sign-off or stale-profile diagnosis.
+must not be described as providing at-rest protection or as a maintained release. The HMAC profile uses the
+same maintained driver selection. Run `./tools/check-protected-target.sh incremental` separately
+after storage changes and `./tools/check-protected-target.sh clean` before release sign-off.
+The ordinary full and clean checks do not build this additional image.
 
 Run `./tools/clean.sh --dry-run` to list the cleanup targets and `./tools/clean.sh` to free the space.
 This removes complete target, host, and simulator build trees, recognized SDK migration backups, Web output,

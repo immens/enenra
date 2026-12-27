@@ -36,7 +36,7 @@ class CleanTest(unittest.TestCase):
         )
         idf.chmod(0o755)
         generated = (
-            "build-host", "build-profile-default", "firmware/build", "firmware/build-clang", "firmware/web/dist",
+            "build-host", "build-profile-protected-storage", "firmware/build", "firmware/build-clang", "firmware/web/dist",
             "firmware/web/node_modules", "firmware/presentation/icons/node_modules",
             "firmware/managed_components", "tools/tests/__pycache__",
         )

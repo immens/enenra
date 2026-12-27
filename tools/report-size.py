@@ -1,27 +1,16 @@
 #!/usr/bin/env python3
-"""Print the resource delta of the maintained sensor-station build profile."""
+"""Report linked driver costs in the ordinary ESP32-S3 image."""
 
 from __future__ import annotations
 
-import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 FIRMWARE = ROOT / "firmware"
-
-
-def parse_arguments() -> argparse.Namespace:
-    """Parse paths produced by the paired ESP-IDF profile builds."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--enabled-bin", required=True, type=Path)
-    parser.add_argument("--disabled-bin", required=True, type=Path)
-    parser.add_argument("--build-directory", required=True, type=Path)
-    parser.add_argument("--components", required=True, type=Path)
-    parser.add_argument("--files", required=True, type=Path)
-    return parser.parse_args()
 
 
 def load_report(path: Path) -> dict[str, Any]:
@@ -45,29 +34,17 @@ def find_entry(report: dict[str, Any], suffix: str) -> dict[str, Any]:
     return matches[0]
 
 
-def find_optional_entry(report: dict[str, Any], suffix: str) -> dict[str, Any]:
-    """Find an optional diff entry, using zero when ESP-IDF omits an unchanged archive."""
-    matches = [
-        entry
-        for entry in report.values()
-        if isinstance(entry, dict) and str(entry.get("abbrev_name", "")).endswith(suffix)
-    ]
-    if len(matches) > 1:
-        raise ValueError(f"Expected at most one {suffix} entry, found {len(matches)}")
-    return matches[0] if matches else {}
-
-
 def memory_size(entry: dict[str, Any], memory_type: str) -> int:
-    """Return one ESP-IDF memory-type delta, or zero when it is absent."""
+    """Return one ESP-IDF memory-type size, or zero when it is absent."""
     memory_types = entry.get("memory_types", {})
     if not isinstance(memory_types, dict):
         return 0
     value = memory_types.get(memory_type, {})
-    return int(value.get("size_diff", 0)) if isinstance(value, dict) else 0
+    return int(value.get("size", 0)) if isinstance(value, dict) else 0
 
 
 def static_ram_size(entry: dict[str, Any]) -> int:
-    """Count linked data, BSS, and no-init section deltas by normalized name."""
+    """Count linked data, BSS, and no-init sections by normalized name."""
     total = 0
     memory_types = entry.get("memory_types", {})
     if not isinstance(memory_types, dict):
@@ -82,7 +59,7 @@ def static_ram_size(entry: dict[str, Any]) -> int:
             if not isinstance(section, dict):
                 continue
             if section.get("abbrev_name") in {".data", ".bss", ".noinit"}:
-                total += int(section.get("size_diff", 0))
+                total += int(section.get("size", 0))
     return total
 
 
@@ -147,30 +124,31 @@ def print_object(
     )
 
 
-def sensor_driver_names() -> list[str]:
-    """Discover optional driver components from the same layout as the integration gate."""
+def sensor_driver_names(build: Path) -> list[str]:
+    """Report only drivers compiled in this configuration."""
     drivers = FIRMWARE / "drivers"
-    return [
-        directory.name
-        for directory in sorted(path for path in drivers.iterdir() if path.is_dir())
-        if (directory / "Kconfig").is_file() and (directory / "CMakeLists.txt").is_file()
-    ]
+    commands = json.loads((build / "compile_commands.json").read_bytes())
+    compiled = {
+        path.relative_to(drivers).parts[0] for row in commands
+        if (path := Path(row["file"])).is_relative_to(drivers)
+    }
+    return sorted(name for name in compiled if (drivers / name / "Kconfig").is_file())
 
 
 def main() -> None:
-    """Render the concise profile report used by the repository gate."""
-    arguments = parse_arguments()
-    enabled_size = arguments.enabled_bin.stat().st_size
-    disabled_size = arguments.disabled_bin.stat().st_size
-    component_report = load_report(arguments.components)
-    file_report = load_report(arguments.files)
+    """Read the existing link map without rebuilding the target."""
+    build = FIRMWARE / "build"
 
-    print("Sensor-station resource report:")
-    print(
-        f"  image: enabled={enabled_size} B, disabled={disabled_size} B, "
-        f"dependency-closure delta={enabled_size - disabled_size} B"
-    )
-    for driver_name in sensor_driver_names():
+    def report(kind: str) -> dict[str, Any]:
+        return json.loads(subprocess.check_output([
+            sys.executable, "-m", "esp_idf_size", "--format", "json2", kind, build / "enenra.map",
+        ]))
+
+    component_report = report("--archives")
+    file_report = report("--files")
+    image_size = (build / "enenra.bin").stat().st_size
+    print(f"Ordinary image: {image_size} B")
+    for driver_name in sensor_driver_names(build):
         archive_name = f"lib{driver_name}.a"
         print_component(
             f"linked component {archive_name}",
@@ -179,14 +157,14 @@ def main() -> None:
     print_object(
         "target composition",
         find_entry(file_report, "sensor_station.cpp.obj"),
-        arguments.build_directory,
+        build,
         "sensor_station.cpp.obj",
     )
     print(
         "  object_rodata is a pre-link upper bound for all read-only constants, including strings; "
         "the linker may merge or discard entries."
     )
-    print("One-time dependency activation:")
+    print("Shared components:")
     print_component(
         "shared core",
         find_entry(component_report, "libenenra_core.a"),
@@ -194,10 +172,6 @@ def main() -> None:
     print_component(
         "ESP-IDF I2C driver",
         find_entry(component_report, "libesp_driver_i2c.a"),
-    )
-    print_component(
-        "linker-attributed pooled rodata",
-        find_optional_entry(component_report, "libesp_app_format.a"),
     )
 
 

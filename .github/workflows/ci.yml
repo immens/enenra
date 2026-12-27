@@ -2,18 +2,22 @@ name: CI
 
 on:
   push:
-    branches: [master, 'ci/**']
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     name: Check changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       docs: ${{ steps.scope.outputs.docs }}
     steps:
@@ -32,35 +36,59 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             base="$BEFORE"
           fi
-          # A new branch or a force-push may have no reachable base.
+          # A missing base must never narrow the check to documentation.
           if ! git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
             git show --check --oneline HEAD
-            exit 0
+          else
+            git diff --check "$base" HEAD
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] &&
+               git diff --quiet --no-renames "$base" HEAD -- . ':(exclude)*.md' ':(exclude)docs/images/*.png'; then
+              echo 'docs=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if git diff --quiet --no-renames "$base" HEAD -- brand firmware/web firmware/presentation/design_tokens \
+                firmware/presentation/icons tools/check-web-assets.sh tools/generate-design-tokens.py tools/generate-icons.py; then
+              echo 'web=false' >> "$GITHUB_OUTPUT"
+            fi
           fi
-          git diff --check "$base" HEAD
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] &&
-             git diff --quiet --no-renames "$base" HEAD -- . ':(exclude)*.md' ':(exclude)docs/images/*.png'; then
-            echo 'docs=true' >> "$GITHUB_OUTPUT"
-          fi
+
+      - name: Install ripgrep
+        if: github.event_name == 'pull_request' || steps.scope.outputs.docs == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ripgrep
 
       - name: Check documentation
         if: steps.scope.outputs.docs == 'true'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ripgrep
           ./tools/check-context.sh
           python3 tools/check-driver-integration.py
           python3 -m unittest discover -s tools/tests -p test_web_ui_stack.py
 
+      - name: Check pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs != 'true'
+        run: |
+          pipx install clang-format==21.1.8
+          export PATH="$HOME/.local/bin:$PATH"
+          ./tools/check.sh quick --metrics
+          python3 -m unittest discover -s tools/tests
+
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs != 'true' && steps.scope.outputs.web != 'false'
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Check Web assets
+        if: github.event_name == 'pull_request' && steps.scope.outputs.docs != 'true' && steps.scope.outputs.web != 'false'
+        run: ./tools/check-web-assets.sh
+
   check:
     name: Tests and ESP32-S3 builds
     needs: changes
-    if: needs.changes.outputs.docs != 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.docs != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    concurrency:
-      group: ci-${{ github.event_name }}-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
         with:

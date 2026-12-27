@@ -256,7 +256,7 @@ without environmental capacity metadata, inventory slots, or registration functi
 | `./tools/check-static.sh` | Analyzer, bug-prone, performance, readability, recursion, ownership, safe virtual destructors, and explicit override diagnostics |
 | `./tools/check-embedded.sh` | Header extension/docs and prohibited project-owned allocation facilities |
 | Python tool tests in `./tools/check.sh full` | Dependency-free host-tool parsing, evidence, and failure contracts |
-| `./tools/check-build-profiles.sh` | Fingerprinted default/sensor-disabled graph exclusion; clean paired attribution in explicit `measure` mode |
+| `./tools/check-ordinary-target.sh` | Check the existing ordinary target configuration, selected driver sources and capacity definitions |
 | host CMake/CTest commands | Deterministic hardware-independent behavior |
 | `./tools/idf.sh build` | Default ESP32-S3 profile, warnings and frame/VLA guards |
 | `git diff --check` | Patch whitespace integrity |

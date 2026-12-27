@@ -43,7 +43,7 @@ The driver has no task, input, persistence, heater action, or user maintenance o
 | Family identity and opaque-variant boundary | `DISC-001`-`DISC-006`, `DRV-003`, `SHT4X-001` | CRC/non-zero serial protocol and provider host cases; target inventory after controlled rescan |
 | Driver lifecycle and measurement | `DRV-001`-`DRV-025`, `DRV-035`, `DRV-036`, `SHT4X-002`-`SHT4X-006`, `DATA-001`-`DATA-031` | command/read timing, exact conversion, CRC, cropping/quality, recovery, same-serial re-probe, maintenance rejection, and shutdown host cases |
 | Product source selection | `AGG-001`-`AGG-012`, `SHT4X-007` | complete/subset source-preference catalogue tests and target canonical provenance |
-| Build integration/exclusion | `ARCH-004`, `ARCH-006`, `ARCH-022`, `DRV-021`, `TEST-002`, `TEST-009` | integration analyzer plus default/no-sensors target graphs |
+| Build integration/exclusion | `ARCH-004`, `ARCH-006`, `ARCH-022`, `DRV-021`, `TEST-002`, `TEST-009` | integration analyzer and configured target graph |
 
 The component contains no code from the reference implementation. The references do not
 claim assembled-device accuracy or physical verification before the target evidence is recorded.

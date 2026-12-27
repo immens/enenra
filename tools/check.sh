@@ -21,9 +21,9 @@ usage() {
 Usage: ./tools/check.sh [quick|full] [--clean] [--verbose] [--metrics]
 
   quick   Host tests, formatting, embedded/context policy and diff checks.
-  full    Add tool tests, portability, shell syntax, ASan/UBSan, Clang-Tidy, reproducible Web assets, an incremental
-          ordinary target build, and fingerprint-selected profile validation.
-  --clean Clean maintained outputs and force fresh target/profile validation. Valid only with full.
+  full    Add tool tests, portability, shell syntax, ASan/UBSan, Clang-Tidy, reproducible Web assets
+          and the ordinary ESP32-S3 build with driver and configuration checks.
+  --clean Clean generated outputs first and report linked sizes. Valid only with full.
   --verbose
           Stream native child-process output. By default, successful stages produce one line; a failed
           stage prints a bounded tail and preserves its complete temporary log.
@@ -145,6 +145,22 @@ run_shell_syntax_check() {
     done
 }
 
+report_target_size() (
+    source "${project_root}/tools/idf-environment.sh"
+    if [[ -f "${eim_activation}" ]]; then
+        activate_pinned_idf || return $?
+    fi
+    python3 "${project_root}/tools/report-size.py"
+)
+
+build_ordinary_target() {
+    if [[ ! -f "${project_root}/firmware/sdkconfig" ]]; then
+        set -- --require-defaults
+    fi
+    "${project_root}/tools/idf.sh" build || return $?
+    "${project_root}/tools/check-ordinary-target.sh" "$@"
+}
+
 if [[ "${clean_requested}" == true ]]; then
     run_step "Generated-output cleanup" "${project_root}/tools/clean.sh"
 fi
@@ -163,22 +179,17 @@ if [[ "${mode}" == full ]]; then
     run_step "Sanitized host tests" "${project_root}/tools/check-host.sh" sanitized
     run_step "Clang-Tidy" "${project_root}/tools/check-static.sh"
     run_step "Reproducible Web assets" "${project_root}/tools/check-web-assets.sh"
-    run_step "Ordinary target" "${project_root}/tools/idf.sh" build
+    run_step "Ordinary target" build_ordinary_target
     if [[ "${clean_requested}" == true ]]; then
-        run_step "Protected-storage target" "${project_root}/tools/check-protected-target.sh" clean
-        run_step "Driver target profiles" "${project_root}/tools/check-build-profiles.sh" measure
-    else
-        run_step "Protected-storage target" "${project_root}/tools/check-protected-target.sh" auto
-        run_step "Driver target profiles" "${project_root}/tools/check-build-profiles.sh" built
+        run_step "Linked component sizes" report_target_size
+        if [[ "${verbose}" == false ]]; then
+            awk '/^Ordinary image:/{report=1} report' "${check_log}"
+        fi
+    elif [[ "${verbose}" == false ]]; then
+        echo "Ordinary image: $(wc -c < "${project_root}/firmware/build/enenra.bin" | tr -d ' ') B"
     fi
 fi
 
-if [[ "${mode}" == full && "${verbose}" == false ]]; then
-    printf 'Images: default=%s B, protected-storage=%s B, no-sensors=%s B\n' \
-        "$(wc -c < "${project_root}/firmware/build/enenra.bin" | tr -d ' ')" \
-        "$(wc -c < "${project_root}/build-profile-protected-storage/enenra.bin" | tr -d ' ')" \
-        "$(wc -c < "${project_root}/build-profile-no-sensors/enenra.bin" | tr -d ' ')"
-fi
 if [[ "${metrics}" == true ]]; then
     gate_elapsed_ms=$(( $(monotonic_ms) - gate_started_ms ))
     printf 'Metrics: stages=%d stage_elapsed=%dms gate_elapsed=%dms\n' \

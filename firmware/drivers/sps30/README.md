@@ -50,7 +50,7 @@ portable transport category.
 | Positive identity and protocol | `DISC-001`-`DISC-005`, `SPS30-001`, `TEST-004` | CRC-valid product/serial vectors plus negative identity cases in `sps30_protocol_test` and `sps30_driver_test` |
 | Acquisition and lifecycle | `DRV-001`-`DRV-009`, `DRV-019`, `DRV-036`, `SPS30-002`-`SPS30-008`, `MAINT-001`, `MAINT-002`, `MAINT-006`, `MAINT-009`, `MAINT-011`, `DIAG-016`, `DIAG-017` | Float wire-order, hard rejection, accepted accuracy-band degradation, exact value/reason/index/bits, native transport-detail retention, atomic ten-metric result, startup gate, data-ready, independent device-status evidence, recovery, re-probe, manual-cleaning success/command-failure/timeout, unsupported maintenance rejection, and shutdown cases in `sps30_driver_test` |
 | Particulate assessment | Applicable `AQI-001`-`AQI-018` requirements | Five-minute PM2.5/PM10 window, boundary, quality, hysteresis, dominant-factor, and summary cases in `attention_test` and `enenra_pipeline_test` |
-| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
+| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, selected source validation, and the linear driver-integration analyzer |
 
 Selected-hardware identity and runtime evidence are recorded only after a real flash in `STATUS.md`
 and `docs/HARDWARE_POC.md`. The test did not cover cleaning-interval settings, other SPS30 commands, repeated manual

@@ -48,8 +48,8 @@ measurement range retain distinct statuses. The implementation uses no task, que
 
 - BMP58x host suite passed 4 cases and 72 assertions for probe, conversion, quality, bounded readiness,
   native transport detail, NVM status and recovery. Shared tests cover endpoint claims and source rank.
-- `./tools/check.sh full --metrics` passed all 14 stages, including recompilation of the default and
-  no-sensors profiles. Ordinary image size is 1,804,928 bytes. The target provider occupies 640 bytes
+- `./tools/check.sh full --metrics` passed all 14 stages at the time of integration.
+  The ordinary image was 1,804,928 bytes. The target provider occupies 640 bytes
   of static storage, including the driver and probe state. The additional inventory entry brings the
   Web snapshot storage to 24,952 PSRAM bytes, within its updated 25 KiB guard.
 - Ordinary application flash passed on 2026-11-25 without erasing NVS. At 29 seconds the running ELF

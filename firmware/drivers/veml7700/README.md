@@ -24,9 +24,9 @@ future presentation policy. Automatic brightness is not implemented by this driv
 
 ## Maintained behavior
 
-- Optional `ENENRA_DRIVER_VEML7700`, enabled in the default profile, excluded by no-sensors.
-  `ENENRA_DRIVER_ROLE=local_system` makes integration checks require ordinary source exclusion and
-  host evidence without inventing environmental registration/capacity contributions.
+- Optional `ENENRA_DRIVER_VEML7700`, enabled by default.
+  `ENENRA_DRIVER_ROLE=local_system` requires source selection and host tests without
+  contributing environmental registrations or capacity.
 - I2C1 GPIO15/GPIO7, `0x10`, 400 kHz, 100 ms maximum transaction wait. No CRC exists in this protocol;
   transport success cannot detect every corrupted light word.
 - Positive ID precedes writes. Set gain 1/4 and IT 100 ms while shut down; disable power saving,

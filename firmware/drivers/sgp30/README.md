@@ -38,7 +38,7 @@ word changes or after `iaq_init`; equal encoded values remain successful diagnos
 | Runtime acquisition and lifecycle | `DRV-001`-`DRV-005`, `DRV-007`-`DRV-009`, `SGP30-002`-`SGP30-005` | Deterministic command/read timing, 15-sample initialization, range validation, exact cadence, recovery, failed re-probe, maintenance rejection, and shutdown cases in `sgp30_driver_test` |
 | Derived humidity input | `DRV-026`-`DRV-035`, `SGP30-006`, `SGP30-007`, `DATA-024`-`DATA-026` | Formula/provenance evaluator tests, fixed-point command vectors, driver-input pacing/error cases, 10 ms post-write exclusion, and generic reinitialization reapplication coverage |
 | TVOC assessment | Applicable `AQI-001`-`AQI-018` requirements | Exact TVOC boundary, dwell, recovery-margin, quality, dominant-factor, and action cases in `enenra_pipeline_test` |
-| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graph validation, and the linear driver-integration analyzer |
+| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, selected source validation, and the linear driver-integration analyzer |
 
 Selected-hardware evidence positively validated the manufacturer identity response at `0x58`, kept
 the first 15 fixed IAQ frames raw and ineligible while `initializing`, then observed an `operational`

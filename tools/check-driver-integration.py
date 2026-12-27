@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -13,7 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 FIRMWARE = ROOT / "firmware"
 DRIVERS = FIRMWARE / "drivers"
 DEFAULTS = (FIRMWARE / "sdkconfig.defaults").read_text(encoding="utf-8")
-NO_SENSORS = (FIRMWARE / "profiles/no-sensors.sdkconfig.defaults").read_text(encoding="utf-8")
 STATION = (FIRMWARE / "main/station/sensor_station.cpp").read_text(encoding="utf-8")
 STATION_PROFILE = (FIRMWARE / "main/station/station_profile.h").read_text(encoding="utf-8")
 SOURCE_PREFERENCES = (FIRMWARE / "main/station/source_preferences.h").read_text(encoding="utf-8")
@@ -61,19 +62,12 @@ SOURCE_ID_RE = re.compile(r'"([a-z][a-z0-9_]*\.([a-z][a-z0-9_]*))"')
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--default-config", type=Path)
-    parser.add_argument("--no-sensors-config", type=Path)
-    parser.add_argument("--default-build-ninja", type=Path)
-    parser.add_argument("--no-sensors-build-ninja", type=Path)
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--compile-commands", type=Path)
+    parser.add_argument("--require-defaults", action="store_true")
     args = parser.parse_args()
-    build_arguments = (
-        args.default_config,
-        args.no_sensors_config,
-        args.default_build_ninja,
-        args.no_sensors_build_ninja,
-    )
-    if any(build_arguments) and not all(build_arguments):
-        parser.error("all four build-profile paths must be supplied together")
+    if bool(args.config) != bool(args.compile_commands) or (args.require_defaults and not args.config):
+        parser.error("target checks require both --config and --compile-commands")
     return args
 
 
@@ -86,8 +80,14 @@ def configured_integer(text: str, symbol: str) -> int | None:
     return int(match.group(1)) if match is not None else None
 
 
+def driver_selection(text: str, token: str) -> bool | None:
+    """Require one explicit selection, including any opt-in legacy driver."""
+    settings = re.findall(rf"(?m)^(?:{token}=([yn])|# {token} is not set)$", text)
+    return settings[0] == "y" if len(settings) == 1 else None
+
+
 def is_local_system(directory: Path) -> bool:
-    """Local peripherals have exclusion tests but never environmental capacity/registration."""
+    """Local peripherals do not contribute environmental capacity or providers."""
     return 'set(ENENRA_DRIVER_ROLE "local_system")' in (
         directory / "CMakeLists.txt"
     ).read_text(encoding="utf-8")
@@ -150,17 +150,10 @@ def main() -> int:
         if is_local_system(directory):
             if CAPACITY_RE.search(kconfig) or REGISTER_RE.search(production_text):
                 fail(f"{directory.name} must not contribute environmental capacity/providers", failures)
-        if config_token not in cmake:
+        if not re.search(rf"(?m)^\s*if\(\s*{config_token}\s*\)", cmake):
             fail(f"{cmake_path.relative_to(ROOT)} must gate sources with {config_token}", failures)
-        if not re.search(rf"(?m)^\s*{re.escape(config_token)}=y\s*$", DEFAULTS):
-            fail(f"firmware/sdkconfig.defaults must explicitly enable {config_token}", failures)
-        if not re.search(
-            rf"(?m)^\s*#\s*{re.escape(config_token)}\s+is\s+not\s+set\s*$", NO_SENSORS
-        ):
-            fail(
-                f"firmware/profiles/no-sensors.sdkconfig.defaults must explicitly disable {config_token}",
-                failures,
-            )
+        if driver_selection(DEFAULTS, config_token) is None:
+            fail(f"firmware/sdkconfig.defaults must select {config_token} exactly once", failures)
         if config_token not in STATION:
             fail(
                 f"firmware/main/station/sensor_station.cpp must conditionally register {config_token}",
@@ -253,70 +246,54 @@ def main() -> int:
             failures,
         )
 
-    if args.default_config is not None:
-        default_config = args.default_config.read_text(encoding="utf-8")
-        no_sensors_config = args.no_sensors_config.read_text(encoding="utf-8")
-        default_graph = args.default_build_ninja.read_text(encoding="utf-8")
-        no_sensors_graph = args.no_sensors_build_ninja.read_text(encoding="utf-8")
-        default_capacity_totals = {field: 0 for field in CAPACITY_FIELDS}
-        no_sensors_capacity_totals = {field: 0 for field in CAPACITY_FIELDS}
+    declared = {f"CONFIG_{name}" for _, name in drivers}
+    selections = set(re.findall(r"(?m)^(?:# )?(CONFIG_ENENRA_DRIVER_[A-Z0-9_]+)\b", DEFAULTS))
+    for token in sorted(selections - declared):
+        fail(f"Unknown driver selection in firmware/sdkconfig.defaults: {token}", failures)
 
+    if args.config is not None:
+        settings = args.config.read_text(encoding="utf-8")
+        # Ninja also lists uncompiled files as dependencies of the image timestamp.
+        commands = {Path(row["file"]).resolve(): row["command"]
+                    for row in json.loads(args.compile_commands.read_bytes())}
+        totals = {field: 0 for field in CAPACITY_FIELDS}
         for directory, config in drivers:
-            config_token = f"CONFIG_{config}"
-            if not re.search(rf"(?m)^{re.escape(config_token)}=y$", default_config):
-                fail(f"default target config must enable {config_token}", failures)
-            if re.search(rf"(?m)^{re.escape(config_token)}=y$", no_sensors_config):
-                fail(f"no-sensors target config unexpectedly enables {config_token}", failures)
+            token = f"CONFIG_{config}"
+            enabled = driver_selection(settings, token)
+            if enabled is None:
+                fail(f"Missing or ambiguous target selection for {token}", failures)
+                continue
+            if args.require_defaults and enabled != driver_selection(DEFAULTS, token):
+                fail(f"Target selection differs from the maintained default for {token}", failures)
 
-            if not is_local_system(directory):
-                family = config.removeprefix("ENENRA_DRIVER_")
-                for field in CAPACITY_FIELDS:
-                    symbol = f"ENENRA_CAPACITY_{family}_{field}"
-                    default_value = configured_integer(default_config, symbol)
-                    no_sensors_value = configured_integer(no_sensors_config, symbol)
-                    if default_value is None:
-                        fail(f"default target config must define CONFIG_{symbol}", failures)
-                    else:
-                        default_capacity_totals[field] += default_value
-                    if no_sensors_value is None:
-                        fail(f"no-sensors target config must define CONFIG_{symbol}", failures)
-                    else:
-                        no_sensors_capacity_totals[field] += no_sensors_value
-                        expected_no_sensors_value = 1 if field == "INVENTORY_DEVICES" else 0
-                        if no_sensors_value != expected_no_sensors_value:
-                            fail(
-                                f"no-sensors target config must set CONFIG_{symbol}="
-                                f"{expected_no_sensors_value}",
-                                failures,
-                            )
-
-            sources = sorted(
-                path.resolve().as_posix()
-                for path in directory.rglob("*")
-                if path.is_file() and path.suffix in SOURCE_SUFFIXES
-            )
+            sources = [p for p in directory.rglob("*") if p.is_file() and p.suffix in SOURCE_SUFFIXES]
             if not sources:
                 fail(f"{directory.relative_to(ROOT)} has no production source", failures)
             for source in sources:
-                relative_source = Path(source).relative_to(ROOT).as_posix()
-                if source not in default_graph:
-                    fail(f"default target graph does not compile {relative_source}", failures)
-                if source in no_sensors_graph:
-                    fail(f"no-sensors target graph still compiles {relative_source}", failures)
+                if (source.resolve() in commands) != enabled:
+                    fail(f"Target graph disagrees with {token} for {source.relative_to(ROOT)}", failures)
 
-        station_source = (FIRMWARE / "main/station/sensor_station.cpp").resolve().as_posix()
-        if station_source not in default_graph:
-            fail("default target graph does not compile firmware/main/station/sensor_station.cpp", failures)
-        if station_source not in no_sensors_graph:
-            fail("no-sensors target graph must retain mandatory station composition", failures)
+            if is_local_system(directory):
+                continue
+            family = config.removeprefix("ENENRA_DRIVER_")
+            for field in CAPACITY_FIELDS:
+                symbol = f"ENENRA_CAPACITY_{family}_{field}"
+                value = configured_integer(settings, symbol)
+                if value is None:
+                    fail(f"Target config must define CONFIG_{symbol}", failures)
+                    continue
+                if not enabled and value != (1 if field == "INVENTORY_DEVICES" else 0):
+                    fail(f"Invalid disabled-driver capacity CONFIG_{symbol}={value}", failures)
+                totals[field] += value
 
-        for field, compile_definition in CAPACITY_FIELDS.items():
-            default_definition = f"-D{compile_definition}={default_capacity_totals[field]}"
-            no_sensors_definition = f"-D{compile_definition}={no_sensors_capacity_totals[field]}"
-            if default_definition not in default_graph:
-                fail(f"default target graph must contain {default_definition}", failures)
-            if no_sensors_definition not in no_sensors_graph:
-                fail(f"no-sensors target graph must contain {no_sensors_definition}", failures)
+        station_source = (FIRMWARE / "main/station/sensor_station.cpp").resolve()
+        if station_source not in commands:
+            fail("Target graph must compile firmware/main/station/sensor_station.cpp", failures)
+        station_args = shlex.split(commands.get(station_source, ""))
+        for field, definition in CAPACITY_FIELDS.items():
+            flag = f"-D{definition}={totals[field]}"
+            if flag not in station_args:
+                fail(f"Target graph must contain {flag}", failures)
 
     if failures:
         print("Sensor-driver integration contract failed:", file=sys.stderr)
@@ -324,13 +301,13 @@ def main() -> int:
             print(f"  - {failure}", file=sys.stderr)
         return 1
 
-    suffix = " with target graphs" if args.default_config is not None else ""
+    suffix = " with target graph" if args.config is not None else ""
     print(f"Sensor-driver integration contract passed for {len(drivers)} components{suffix}.")
-    if args.default_config is not None:
+    if args.config is not None:
         rendered = ", ".join(
-            f"{field.lower()}={default_capacity_totals[field]}" for field in CAPACITY_FIELDS
+            f"{field.lower()}={totals[field]}" for field in CAPACITY_FIELDS
         )
-        print(f"Derived default sensor capacity profile: {rendered}.")
+        print(f"Derived sensor capacity profile: {rendered}.")
     return 0
 
 

@@ -64,7 +64,7 @@ only synthetic devices. Changing the endpoint timeout requires reviewing this de
 | Acquisition and lifecycle | `DRV-001`-`DRV-008`, `DRV-013`-`DRV-024`, `DRV-035`, `SCD30-003`-`SCD30-006` | Stored-interval mismatch, data-ready, atomic frame, startup gate, range, recovery, re-probe, maintenance rejection, and shutdown cases in `scd30_driver_test` |
 | Optional pressure input | `DRV-026`-`DRV-034`, `SCD30-007` | Quality/age/domain/rounding/application/rejection cases in `scd30_driver_test`; source resolution remains common input-graph behavior |
 | Endpoint transport | `HW-010`-`HW-015`, `SCD30-002` | Target adapter gives only `0x61` the accepted 50 kHz, 200 ms SCL-wait, and 250 ms transaction profile; scripted tests reject repeated-start use |
-| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, default/no-sensors graphs, and the linear integration analyzer |
+| Optional target composition | `ARCH-003`, `ARCH-004`, `ARCH-006`, `ARCH-007`, `TEST-009`, `TEST-012` | Positive Kconfig flag, static registration, selected source checks, and the linear integration analyzer |
 
 Selected-hardware identity and runtime evidence are recorded only after a real flash in `STATUS.md`
 and `docs/HARDWARE_POC.md`. The test did not cover electrical behavior or recovery on the final bus, maintenance,

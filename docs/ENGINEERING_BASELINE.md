@@ -77,8 +77,8 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   registrations from the configured target image. ESP-IDF v1 evaluates component `REQUIRES` before
   Kconfig, so an SDK dependency may remain in the build graph while its unreferenced code is linker-
   excluded. Station composition remains present and derives its fixed capacities from enabled drivers,
-  while a project-owned analyzer verifies all driver integration points. The ordinary and no-sensors
-  profiles exercise both inclusion boundaries for every driver.
+  while a project-owned analyzer verifies driver integration. It checks the ordinary build graph
+  and generated capacities against the selected drivers. Check changed exclusion paths directly.
 - The repository checks format, static diagnostics, project-owned allocation policy, header naming/file
   documentation, default target compilation, and driver exclusion. `CONTRIBUTING.md` owns the
   contributor-facing command set.
@@ -89,16 +89,11 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   profile rather than relying on one defaults file to override another. A separate development defaults layer compiles INFO/DEBUG diagnostics,
   enables per-tag control only in that image, and raises one selected stable project tag, a comma-separated
   set of tags, or all project-owned tags; unselected owners and ESP-IDF subsystems retain WARN, and
-  INFO/DEBUG call sites and strings do not enter the ordinary image. The focused target-profile gate fingerprints
-  Kconfig, CMake, profile defaults, product composition, integration checks, partitioning, and ESP-IDF identity.
-  The driver and protected-storage checks share dependency lock and component manifest inputs.
-  Reuse matching profile configurations. Run the incremental build before checking exclusion and
-  protected storage so Ninja also evaluates source and header changes. On refresh, configure a separate reference
-  from checked-in defaults. Reuse the ordinary build when resolved configuration, compile commands and
-  toolchain flags match. Otherwise build the isolated reference. `check.sh full --clean` exercises every
-  maintained build from a clean state. Profile `measure` always uses isolated clean builds and separates image delta from
-  component/object code, read-only data, and static RAM. Dependency-closure delta is never presented as
-  the size of one driver, and cached evidence is never reported as a fresh exact delta.
+  INFO/DEBUG call sites and strings do not enter the ordinary image. `check.sh full` builds the ordinary
+  target incrementally. A clean run starts with the maintained driver selection and reports linked code,
+  read-only data and static RAM from its map. Compare snapshots of equivalent builds for deltas.
+  The separate protected-storage check fingerprints its configuration inputs and runs Ninja to refresh
+  changed sources and headers. Run it explicitly after storage changes and before release.
 - Maintained ESP-IDF console-UART and monitor defaults are fixed at 576000 baud so a complete all-DEBUG
   multi-driver stream is not constrained by the earlier 115200 diagnostic transport. ESP-IDF's custom
   UART0 profile retains the reference GPIO43/GPIO44 pins so the non-default rate is represented in the
@@ -649,8 +644,8 @@ sources. Update locks, activation/bootstrap/version expectations, configuration 
 as one coherent change. SDK-bundled fixes should normally arrive through the supported SDK release.
 
 Estimate resource/compatibility effects first. Validate each batch with focused tests and the full gate, fresh
-target configuration/build when SDK/configuration changes, and affected target smoke/fault tests. Refresh
-profile-exclusion evidence when its fingerprint changes; avoid redundant combinations. Hardware flash and any
+target builds for SDK or configuration changes, and affected target smoke and fault tests. Check
+changed driver gates against their selected sources. Hardware flash and any
 destructive storage/provisioning action still require their normal scope/authority.
 
 Record the scope, decisions, evidence, open tasks and review dates (last and next) in the checkpoint

@@ -67,8 +67,8 @@ Confirmed factory reset always erases `enenra_data` only; it cannot reset or rep
 Both builds include networking, history and the Web app. Development builds use plaintext
 project NVS. The release build uses HMAC protection. The network adapter manages ESP-IDF's default `nvs` partition for
 Wi-Fi. Project settings stay in a separate partition.
-`protected-storage` verifies the security path. `no-sensors` verifies only sensor-driver exclusion
-and derived sensor capacity; neither is a user-facing product variant.
+The separate `protected-storage` check verifies the security path with the maintained driver
+selection in [sdkconfig.defaults](sdkconfig.defaults). Local ordinary builds can override it.
 
 ## Local Web application and API
 
@@ -87,8 +87,7 @@ Run the focused Web gate from the repository root to verify types and reproducib
 ./tools/check-web-assets.sh
 ```
 
-The default, no-sensors and protected-storage builds all link the Web service and HTTP adapter.
-The last build also checks that they link with HMAC-backed storage.
+The ordinary and protected-storage builds both link the Web service and HTTP adapter.
 
 ## MQTT telemetry
 

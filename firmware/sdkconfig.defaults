@@ -82,8 +82,9 @@ CONFIG_BOOTLOADER_FACTORY_RESET_PIN_LOW=y
 CONFIG_BOOTLOADER_DATA_FACTORY_RESET="enenra_data"
 CONFIG_BOOTLOADER_HOLD_TIME_GPIO=3
 
-# Maintained sensor-first profile.
 CONFIG_ESP_LCD_TOUCH_MAX_POINTS=2
+
+# Maintained driver selection. Local builds can override it through menuconfig.
 CONFIG_ENENRA_DRIVER_SCD4X=y
 CONFIG_ENENRA_DRIVER_SHT4X=y
 CONFIG_ENENRA_DRIVER_SCD30=y
@@ -93,12 +94,12 @@ CONFIG_ENENRA_DRIVER_SGP30=y
 CONFIG_ENENRA_DRIVER_SGP4X=y
 CONFIG_ENENRA_DRIVER_SFA4X=y
 CONFIG_ENENRA_DRIVER_SPS30=y
+CONFIG_ENENRA_DRIVER_VEML7700=y
 
 # Ordinary local-development composition uses the mandatory connected product graph while project NVS
 # remains explicitly plaintext. Maintained release artifacts select HMAC protection through their
 # separate release configuration and provisioning procedure.
 # CONFIG_ENENRA_STORAGE_HMAC_PROTECTION is not set
-CONFIG_ENENRA_DRIVER_VEML7700=y
 CONFIG_LV_FONT_MONTSERRAT_18=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
 # CONFIG_LV_FONT_MONTSERRAT_40 is not set

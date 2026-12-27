@@ -104,8 +104,8 @@ behavior, both independent learning boundaries, CRC recovery, replacement reject
 transport evidence, absolute no-drift phase under delayed completion and failed reads, whole-slot overrun
 skipping without replay, saturating deadline arithmetic, and the 1/5/30/300-second recovery progression.
 Public registration and canonical projection tests cover both models. Nine-column history and MQTT
-tests keep index units/quality distinct from SGP30 concentration. Normal/sanitized host, static analysis,
-Web reproducibility, and ordinary/protected/no-sensors target gates pass; exclusion includes vendor code.
+tests keep index units/quality distinct from SGP30 concentration. Host tests, static analysis, Web reproducibility and target checks passed.
+The driver flag also gates the vendor sources.
 
 `Q-SGP4X-001` is resolved: the accepted nominal transition is nine seconds, leaving headroom below the
 manufacturer's ten-second maximum. Late servicing or a failed transition must attempt immediate local

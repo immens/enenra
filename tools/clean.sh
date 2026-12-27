@@ -56,13 +56,14 @@ for target in "${project_root}"/{build,build-*,cmake-build-*,out} "${firmware_ro
     case "${target}" in
         "${firmware_root}"/build | "${firmware_root}"/build-clang | \
         "${project_root}"/build-host | "${project_root}"/build-host-sanitized | \
-        "${project_root}"/build-profile-default | "${project_root}"/build-profile-no-sensors | \
         "${project_root}"/build-profile-protected-storage | "${project_root}"/build-profile-all-optional | \
         "${project_root}"/build-web-assets | "${project_root}"/build-design-tokens | \
         "${project_root}"/build-icons | "${project_root}"/build-display-simulator) ;;
         "${project_root}"/build-sdk-*)
-            [[ "${target##*/}" =~ ^build-sdk-[0-9]+\.[0-9]+\.[0-9]+\.[[:alnum:]]{6}$ && ! -L "${target}" ]] &&
-                is_project_build "${target}/build" || continue
+            if ! [[ "${target##*/}" =~ ^build-sdk-[0-9]+\.[0-9]+\.[0-9]+\.[[:alnum:]]{6}$ && ! -L "${target}" ]] ||
+                ! is_project_build "${target}/build"; then
+                continue
+            fi
             ;;
         *) is_project_build "${target}" || continue ;;
     esac

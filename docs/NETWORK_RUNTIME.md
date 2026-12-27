@@ -219,9 +219,8 @@ the HTTP adapter is currently available.
 
 The target graph pins [`espressif/mdns` through the component lock](../firmware/dependencies.lock). Its managed runtime owns the standard responder
 task and heap; project-owned network policy, URI/server strings, events, and snapshots remain fixed
-capacity. This mandatory cost must be included in final connected-hardware heap/stack evidence. The
-default and no-sensors profiles compile the same network/history/Web dependency graph; no early Kconfig
-bridge or service-selection profile exists.
+capacity. Include this mandatory cost in final connected-hardware heap and stack evidence.
+The network, history and Web services are present for every driver selection.
 
 On the current bench, a phone opened the portal automatically during
 [clean commissioning](WORK_HISTORY.md#clean-commissioning). LAN mDNS worked after handover. A separate

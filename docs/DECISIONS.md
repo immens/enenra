@@ -1374,6 +1374,22 @@ The current weather summary and each forecast hour use hover and focus to avoid
 moving the page. Keep the provider link separate in the heading. Keep independent tap controls
 and inline details on narrow or touch-first screens so a finger cannot cover the readout.
 
+### Ordinary build and release checks (`DEC-253`)
+
+Maintain one driver selection in `firmware/sdkconfig.defaults`. A supported driver is enabled
+there. A driver being phased out can remain selectable through Kconfig with an explicit
+disabled default. Local builds keep the user's selection.
+
+Build the ordinary target once. Check sources and capacities against the selected drivers.
+Drop the inverse profile and its reference build. This saves a separate firmware build but
+removes automatic link evidence for the all-disabled combination. Check exclusions directly
+when changing a driver gate. Use the ordinary map for component costs. Check the HMAC
+storage image separately after storage changes and before release.
+
+This replaces the paired driver checks in `DEC-066`, `DEC-187` and `DEC-221` and the earlier
+decision to retain the inverse build. `TEST-008` defines release evidence. Pull requests use
+the quick host checks to avoid installing the SDK on each update.
+
 ## Open decisions
 
 See [Open Questions](OPEN_QUESTIONS.md) for choices that still need an answer and the

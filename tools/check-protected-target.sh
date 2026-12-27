@@ -84,6 +84,9 @@ if [[ "${refresh_profile}" == true ]]; then
 fi
 "${project_root}/tools/idf.sh" -B "${build_directory}" build
 
+python3 "${project_root}/tools/check-driver-integration.py" --require-defaults \
+    --config "${profile_config}" --compile-commands "${build_directory}/compile_commands.json"
+
 if ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_PROTECTION=y$' "${profile_config}" ||
     ! rg -q '^CONFIG_ENENRA_STORAGE_HMAC_KEY_ID=0$' "${profile_config}"; then
     echo "The protected-storage profile did not compile the protected project-NVS path." >&2
