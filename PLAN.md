@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Resume here
 
@@ -29,8 +29,8 @@ On publication, enable private vulnerability reporting and test the
 
 After publication, replace the static ESP-IDF badge with one that reads the version
 from the public [firmware manifest](firmware/main/idf_component.yml).
-Verify that it matches `./tools/idf.sh --pinned-version`. Add the GitHub Actions
-badge once CI has run on `master`, and the release badge after the first release.
+Verify that it matches `./tools/idf.sh --pinned-version`. Add the release badge
+after the first release.
 
 ### DISPLAY-SETTINGS
 

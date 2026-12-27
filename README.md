@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="STATUS.md"><img alt="Status: Alpha" src="https://img.shields.io/badge/Alpha-965b12"></a>
+  <a href="https://github.com/immens/enenra/actions/workflows/ci.yml?query=branch%3Amaster"><img alt="CI on master" src="https://github.com/immens/enenra/actions/workflows/ci.yml/badge.svg?branch=master"></a>
   <a href="firmware/main/idf_component.yml"><img alt="ESP32-S3 with ESP-IDF" src="https://img.shields.io/badge/ESP32--S3-ESP--IDF-23434c"></a>
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/GPL--3.0--only-08776c"></a>
 </p>
