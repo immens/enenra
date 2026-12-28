@@ -83,8 +83,8 @@ endpoints only when every selected device and its physical pull-up/capacitance p
   Final default timeout, pull-up ownership, populated-bus resistance/capacitance, and bus-recovery policy
   remain in the [bus trials](../PLAN.md#current-work-queue) (`Q-HW-005`, `Q-HW-008`).
 - BMP58x uses I2C0 at `0x46` or `0x47`. If an SHT4x module is wired to `0x46`, select `0x47` on
-  BMP58x. Bare-chip power and signal limits apply at its pins. The module address and electrical
-  configuration still need hardware verification.
+  BMP58x. The [bench module](../firmware/drivers/bmp58x/README.md#verification) used `0x47`.
+  Check the electrical configuration of each breakout against the chip's power and signal limits.
 
 ### Active local-system bus
 
@@ -94,7 +94,7 @@ endpoints only when every selected device and its physical pull-up/capacitance p
 | I2C1 SCL | `7` | GPIO7 | Active local-system SCL |
 | Logic reference | `3V3` | 3.3 V | I2C1 logic levels |
 | Ground | `G` / `GND` | Common ground | Required |
-| VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback, and current ALS acquisition verified on 2026-09-03; no automatic-brightness policy |
+| VEML7700 endpoint | N/A | Address `0x10`, 400 kHz | ID `0xC481`, configuration readback and light readings verified on 2026-09-03. Automatic brightness uses these readings. |
 
 Validate the populated bus with touch and ambient light at the fastest enabled endpoint rate
 (`HW-017`). The Waveshare 29318 example's GPIO6 backlight mapping conflicts with environmental SCL.
@@ -225,6 +225,7 @@ The table lists hardware for compatibility tests. There is no production BOM. Ea
 | Sensirion SPS30 | Confirmed and positively identified | Manufacturer identity response validated at `0x69`; ten particulate outputs |
 | Sensirion SGP30 | Previously confirmed | Manufacturer identity verified at `0x58`. The later SFA40 assembly omitted this module. |
 | Bosch BME280 breakout | Confirmed and positively identified | Current die reports chip ID `0x60` at `0x76`; any replacement BME280/BMP280 module still requires positive chip-ID matching |
+| Bosch BMP58x | Confirmed at `0x47` | [SCD30 used its pressure readings](../firmware/drivers/bmp58x/README.md#verification). BMP580 and BMP581 share chip ID `0x50`, so the driver reports the family. |
 | Sensirion SHT45 module | Confirmed and positively identified as SHT4x | CRC-valid family serial and temperature/humidity responses verified at `0x44`; firmware deliberately reports family-level `SHT4x` because the serial cannot identify the accuracy variant |
 | Sensirion SGP41 | Identified and acquiring | At `0x59` the corrected SGP4x probe matched on a seven-device assembly (7/7). Both indices and SHT4x compensation worked without acquisition errors through 159 seconds. Long-term learning and stability were not verified. |
 | Sensirion SFA40 | Identified, acquiring, and long-run observed | At sensor-bus address `0x5D`, a CRC-valid serial matched after controlled rescan/accept. One uninterrupted power-on boot subsequently reached 46 days 14 hours with both SFA40 and BME280 operational and at zero boot-lifetime acquisition errors. The owner confirmed direct 3.3 V supply. This is transport/lifecycle evidence, not assembled-device accuracy, calibration, or final-assembly acceptance; see the [observation record](archive/SFA40_BME280_SOAK_46D_2026-11-10.md). |

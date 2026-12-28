@@ -69,12 +69,25 @@ The breadboard prototype uses an AI-S3 board (ESP32-S3-WROOM-1-N16R8,
 Wire the backlight to **GPIO18**. The Waveshare example uses GPIO6, which carries
 the I²C sensor clock on this board.
 
-| [I²C sensor](docs/HARDWARE_POC.md#active-sensor-bus) | Readings |
+### Supported sensors
+
+The [default build](firmware/sdkconfig.defaults) includes all the drivers below.
+Connect only the sensors you need.
+
+| [Sensors on I²C0](docs/HARDWARE_POC.md#active-sensor-bus) | Readings |
 | --- | --- |
-| SCD41 | CO₂, temperature and relative humidity |
-| SPS30 | Particulate matter |
+| SCD30, SCD40, SCD41, SCD42, SCD43 | CO₂, temperature and relative humidity |
+| SPS30 | PM1, PM2.5, PM4 and PM10, particle counts and typical size |
+| SGP30 | Total VOCs (TVOC) and equivalent CO₂ (eCO₂) |
+| SGP40 | VOC index |
 | SGP41 | VOC and NOx indices |
 | SFA40 | Formaldehyde |
+| SHT40, SHT41, SHT43, SHT45 | Temperature and relative humidity |
+| BME280 | Pressure, temperature and relative humidity |
+| BMP280, BMP580, BMP581 | Pressure and temperature |
+
+The **VEML7700** measures ambient light for automatic brightness. It shares
+[I²C1](docs/HARDWARE_POC.md#active-local-system-bus) with the touchscreen.
 
 [Supported drivers](docs/SRS.md#61-driver-support-matrix) · [Tested hardware](docs/HARDWARE_POC.md#available-sensor-test-matrix) · [RGB indicator options](docs/HARDWARE_POC.md#diy-status-indicator)
 
@@ -82,6 +95,9 @@ the I²C sensor clock on this board.
 <summary>Sensor selection and compensation</summary>
 
 Tap a sensor in **Devices** for diagnostics. **Readings** shows what it supplies.
+Enenra reports the SHT40, SHT41, SHT43 and SHT45 as **SHT4x**, and the BMP580
+and BMP581 as **BMP58x**.
+
 In a [bench test](docs/WORK_HISTORY.md#physical-inventory-change), Enenra took
 temperature readings from the BMP58x while the SHT4x was missing. After a rescan
 and restart, the reconnected SHT4x supplied both temperature and humidity.
