@@ -4,8 +4,9 @@ Last updated: 2026-12-30
 
 ## Latest target evidence
 
-The [updated Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station)
-passed the LAN check. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
+The [updated Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station) passed
+[LAN mDNS and concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads).
+The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
 still needs a physical iPhone check.
 
 [Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)

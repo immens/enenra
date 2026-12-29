@@ -4,6 +4,49 @@
 
 ## 2026-12-30
 
+### LAN discovery and concurrent reads
+
+Ordinary ELF `b28e98fbbaf6` on the AI-S3 N16R8 prototype, five accepted
+devices, MQTT and WeatherAPI enabled. Uptime advanced from 2,037 to 2,791 s.
+
+The station's advertised mDNS name resolved to its LAN address. Requests by
+name returned the Web page and the same running ELF as direct IPv4 access.
+All eight history metrics with samples returned ordered five-minute buckets
+in the advertised units. The two completed buckets in each three-bucket query
+matched the corresponding full series.
+
+Between load runs, two HTTP clients on one host polled Status by name and Diagnostics by IPv4,
+closed both connections for three seconds and resumed with the previous ETags.
+Both 44-second passes completed, with 130 HTTP 200 and 174 HTTP 304 responses
+in total. All 88 Station generations advanced and the oldest snapshot was
+181 ms old. This exercised client reconnection on a working LAN.
+
+Each load run reused six HTTP/1.1 connections for concurrent reads of Station
+twice, Overview, Platform, retained temperature history and Weather. Rounds
+paused for one second after completion. Times include reading the response body.
+
+| Run | Rounds | Reads | Median / p95 / max (ms) | Minimum sampled free internal heap (bytes) |
+|---|---:|---:|---:|---:|
+| Control 1 | 47 | 282 | 289 / 429 / 493 | 97,039 |
+| Control 2 | 47 | 282 | 307 / 438 / 580 | 92,087 |
+| Scheduled weather refresh | 46 | 276 | 312 / 434 / 576 | 74,335 |
+
+All 840 reads returned HTTP 200 with complete JSON. WeatherAPI returned 200
+at uptime 2,718 s with six forecast records. Each run saw a new local MQTT
+send. Disconnect and publication failure counters stayed at zero. QoS 0
+leaves broker receipt unconfirmed. All five devices remained operational
+with zero acquisition errors. Both Station reads reported 16 metrics in
+every round. The settings revision and accepted inventory were unchanged.
+
+Platform samples taken each round and about every 20 s between runs showed
+a largest free internal block of 31,744 bytes. Free internal heap returned
+to 108,543 bytes 35 s after closing the final sockets. The SDK regional
+low-water sum fell from 42,472 to 41,352 bytes during the refresh.
+Minimum observed free/configured stack bytes were station 4,748/8,192,
+Web 2,016/6,144, MQTT 3,756/6,144, weather 2,036/6,144 and GUI 2,032/7,680.
+Sampling can miss short allocations. Peak writes, outages, protected storage
+and sustained operation remain open under NFR-016.
+
 ### Web bundle on the station
 
 Flashed only the ordinary application with the DEC-180 updates. The running ELF digest

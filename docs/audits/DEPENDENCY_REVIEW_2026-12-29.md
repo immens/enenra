@@ -93,8 +93,9 @@ The [checkpoint](README.md#dependency-review-checkpoint) retains the network tri
 
 Refreshed the local ESP-IDF 6.1.1 Python environment under Espressif's constraints.
 Only Component Manager changed, from 3.1.2 to 3.1.3. `pip check` passed. The SDK
-and firmware component lock stayed unchanged. Verify the resolved manager version
-on other builders, including CI.
+and firmware component lock stayed unchanged. The successful [CI run for
+`238e2ea2`](https://github.com/immens/enenra/actions/runs/52622371611) also
+installed Component Manager 3.1.3.
 
 Updated Vite from 8.4.4 to 8.4.6 and TypeScript from 7.0.2 to 7.1.2 with the
 reviewed Rolldown, OXC and magic-string versions above. Both
