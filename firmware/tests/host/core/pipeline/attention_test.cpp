@@ -479,6 +479,58 @@ TEST_CASE("attention evaluator applies timed hysteresis and resets on profile co
   CHECK_EQ(evaluator.evaluate(inputs(1'600.0F), 321'002).co2.level, ConditionLevel::very_poor);
 }
 
+TEST_CASE("interrupted worsening and recovery restart the entire dwell") {
+  AttentionEvaluator evaluator;
+  const auto condition = [&](std::uint64_t now, float ppm) {
+    return evaluator.evaluate(inputs(ppm, 21, 40, now), now).co2.level;
+  };
+  CHECK_EQ(condition(0, 700), ConditionLevel::good);
+  CHECK_EQ(condition(1, 1800), ConditionLevel::good);
+  CHECK_EQ(condition(30'000, 700), ConditionLevel::good);
+  CHECK_EQ(condition(30'001, 1800), ConditionLevel::good);
+  CHECK_EQ(condition(60'000, 1800), ConditionLevel::good);
+  CHECK_EQ(condition(60'001, 1800), ConditionLevel::very_poor);
+  CHECK_EQ(condition(60'002, 750), ConditionLevel::very_poor);
+  CHECK_EQ(condition(180'001, 751), ConditionLevel::very_poor);
+  CHECK_EQ(condition(180'002, 750), ConditionLevel::very_poor);
+  CHECK_EQ(condition(300'001, 750), ConditionLevel::very_poor);
+  CHECK_EQ(condition(300'002, 750), ConditionLevel::good);
+}
+
+TEST_CASE("reboot, topology and profile changes clear both windows and pending dwell") {
+  constexpr enenra::core::AttentionDomains domains{.particulate_enabled = true,
+                                                   .formaldehyde_enabled = true};
+  AttentionEvaluator evaluator(domains);
+  const auto sample = [](std::uint64_t now, float ppm) {
+    auto reading = particulate_inputs(10, 20, now);
+    reading.formaldehyde = value(CapabilityId::formaldehyde, 30, now);
+    reading.carbon_dioxide = value(CapabilityId::carbon_dioxide, ppm, now);
+    return reading;
+  };
+  for (std::uint64_t now = 0; now < 1'800'000; now += 3000) {
+    static_cast<void>(evaluator.evaluate(sample(now, 700), now));
+  }
+  const auto ready = evaluator.evaluate(sample(1'800'000, 1600), 1'800'000);
+  CHECK_EQ(ready.particulate.quality, MetricQuality::valid);
+  CHECK_EQ(ready.formaldehyde.quality, MetricQuality::valid);
+  CHECK_EQ(ready.co2.level, ConditionLevel::good);
+  SUBCASE("fresh instance") { evaluator = AttentionEvaluator(domains); }
+  SUBCASE("different topology") {
+    auto changed = domains;
+    changed.voc_enabled = true;
+    evaluator.configure_domains(changed);
+  }
+  SUBCASE("live override") {
+    auto changed = kFactoryAttentionProfile;
+    changed.worsening_dwell_seconds = 60;
+    evaluator.configure_profile(changed, 2);
+  }
+  const auto fresh = evaluator.evaluate(sample(1'801'000, 1600), 1'801'000);
+  CHECK_EQ(fresh.particulate.reason, QualityReason::warming_window);
+  CHECK_EQ(fresh.formaldehyde.reason, QualityReason::warming_window);
+  CHECK_EQ(fresh.co2.level, ConditionLevel::very_poor);
+}
+
 TEST_CASE("attention evaluator consumes one validated custom profile generation") {
   AttentionEvaluator evaluator;
   AttentionProfile profile = kFactoryAttentionProfile;
@@ -630,21 +682,44 @@ TEST_CASE("AQI-019 excluded VOC Index permits tVOC and respects index-only topol
   CHECK_EQ(index_only.overall.quality, MetricQuality::valid);
 }
 
-TEST_CASE("shorter PM profile window reuses fixed storage and warms at its selected boundary") {
+TEST_CASE("PM window counts populated seconds equally and omits gaps") {
   AttentionEvaluator evaluator{{.particulate_enabled = true}};
-  AttentionProfile profile = kFactoryAttentionProfile;
-  profile.particulate_window_seconds = 60U;
-  evaluator.configure_profile(profile, 4U);
+  auto profile = kFactoryAttentionProfile;
+  profile.worsening_dwell_seconds = 0;
+  profile.recovery_dwell_seconds = 0;
+  evaluator.configure_profile(profile, 1);
+  // Two readings in second zero average to 10. The next populated second gives
+  // (10 + 22) / 2 = 16, above 15 even though the three individual readings average 14.
+  static_cast<void>(evaluator.evaluate(particulate_inputs(8, 20, 0), 0));
+  static_cast<void>(evaluator.evaluate(particulate_inputs(12, 20, 500), 500));
+  const auto result = evaluator.evaluate(particulate_inputs(22, 20, 3000), 3000);
+  CHECK_EQ(result.pm2_5.level, ConditionLevel::fair);
+}
 
-  AttentionSnapshot snapshot{};
-  for (std::uint64_t second = 0U; second < 60U; ++second) {
-    AttentionInputs sample = inputs(700.0F);
-    sample.pm2_5 = value(CapabilityId::pm_mass_concentration_2_5, 10.0F, second * 1'000U);
-    sample.pm10 = value(CapabilityId::pm_mass_concentration_10, 20.0F, second * 1'000U);
-    snapshot = evaluator.evaluate(sample, second * 1'000U);
+TEST_CASE("PM expert windows expire the oldest second and warm at the selected boundary") {
+  for (const auto seconds : {60U, 180U, 300U}) {
+    CAPTURE(seconds);
+    AttentionEvaluator evaluator{{.particulate_enabled = true}};
+    AttentionProfile profile = kFactoryAttentionProfile;
+    profile.particulate_window_seconds = static_cast<std::uint16_t>(seconds);
+    profile.recovery_dwell_seconds = 0;
+    CHECK_EQ(validate_attention_profile(profile), AttentionProfileStatus::ok);
+    evaluator.configure_profile(profile, 4U);
+
+    AttentionSnapshot snapshot{};
+    for (std::uint64_t second = 0U; second < seconds; ++second) {
+      const auto now = second * 1000;
+      snapshot = evaluator.evaluate(particulate_inputs(second == 0 ? 1000 : 13, 20, now), now);
+      if (second + 1 < seconds)
+        CHECK_EQ(snapshot.particulate.reason, QualityReason::warming_window);
+    }
+    CHECK_EQ(snapshot.particulate.quality, MetricQuality::valid);
+    CHECK_EQ(snapshot.particulate.reason, QualityReason::none);
+    CHECK_EQ(snapshot.pm2_5.level, ConditionLevel::fair);
+    const auto now = seconds * 1000;
+    CHECK_EQ(evaluator.evaluate(particulate_inputs(13, 20, now), now).pm2_5.level,
+             ConditionLevel::good);
   }
-  CHECK_EQ(snapshot.particulate.quality, MetricQuality::valid);
-  CHECK_EQ(snapshot.particulate.reason, QualityReason::none);
 }
 
 TEST_CASE("attention evaluator reports partial input quality and actions") {
@@ -826,16 +901,9 @@ TEST_CASE("DEC-173 index bands and equal-level preference use the accepted facto
                                   .comfort_enabled = false,
                                   .nox_enabled = nox,
                                   .voc_index_enabled = !nox});
-    const auto& bands =
-        nox ? kFactoryAttentionProfile.nox_index : kFactoryAttentionProfile.voc_index;
-    const std::array<std::uint32_t, 8> values{1,
-                                              bands.good_upper,
-                                              bands.good_upper + 1,
-                                              bands.fair_upper,
-                                              bands.fair_upper + 1,
-                                              bands.poor_upper,
-                                              bands.poor_upper + 1,
-                                              500};
+    using IndexSamples = std::array<std::uint32_t, 8>;
+    const auto values = nox ? IndexSamples{1, 20, 21, 150, 151, 300, 301, 500}
+                            : IndexSamples{1, 150, 151, 250, 251, 400, 401, 500};
     for (std::size_t index = 0; index < values.size(); ++index) {
       evaluator.configure_profile(kFactoryAttentionProfile, 0);
       auto sample = inputs(500.0F);

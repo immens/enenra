@@ -133,7 +133,7 @@ The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
 | 013 | [Aggregator tests](../firmware/tests/host/core/pipeline/aggregator_test.cpp) and station model tests | Local pass including fallback and missing-device health |
 | 014 | Inventory and configuration tests, [physical replacement trial](WORK_HISTORY.md#physical-inventory-change) and 022 | Local pass and earlier physical evidence |
 | 015 | [Full and subset catalogue tests](../firmware/tests/host/main/station/source_preferences_test.cpp) | Both passed. Driver descriptors matched the full catalogue in 012. |
-| 016 | Attention, configuration and Web status tests for profile changes, windows and defaults | Local pass. Reconcile every configurable group and action with the selected release profile. |
+| 016 | [Factory and expert decisions](../firmware/tests/host/core/pipeline/attention_contract_test.cpp), [quality, windows and dwell](../firmware/tests/host/core/pipeline/attention_test.cpp), [profile transactions](../firmware/tests/host/core/configuration_test.cpp) and Web status tests | Local pass for all eleven factors, 33 band boundaries, tie priority, advice, reset, invalid generations, rollback and factory restoration. |
 | 017 | [Driver input tests](../firmware/tests/host/core/driver_input_test.cpp) and aggregator tests | Local pass for graph validation, input eligibility and pacing |
 | 018 | Family command tests, [SGP30 guard](WORK_HISTORY.md#sgp30-humidity-timing) and [SGP41 backup](WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) | Verify actual compensation application on the selected assembly. A reading alone cannot demonstrate it. |
 | 019 | Core smoke tests and diagnostic tag validation above | Local pass |

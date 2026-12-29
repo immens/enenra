@@ -7,6 +7,7 @@ add_executable(enenra_pipeline_test
     pipeline/absolute_humidity_test.cpp
     pipeline/aggregator_test.cpp
     pipeline/attention_test.cpp
+    pipeline/attention_contract_test.cpp
     pipeline/evaluator_test.cpp
 )
 target_link_libraries(enenra_pipeline_test PRIVATE absolute_humidity_host enenra_core_host

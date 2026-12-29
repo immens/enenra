@@ -308,9 +308,41 @@ TEST_CASE("attention profile persists reloads and restores exact factory bytes")
   CHECK_EQ(encode_attention_profile(kFactoryAttentionProfile, factory_bytes),
            AttentionProfileStatus::ok);
   const SettingUpdate restore{.id = SettingId::evaluator_attention_profile, .value = factory_bytes};
+  const auto writes = storage.write_count;
+  const auto saved = storage.bytes;
+  const auto reject = [&](std::span<const std::uint8_t> bytes) {
+    const SettingUpdate update{.id = restore.id, .value = bytes};
+    CHECK_EQ(reloaded.update({&update, 1}), ConfigurationTransactionStatus::invalid_update);
+    CHECK_EQ(reloaded_applier.apply_count, 1U);
+    CHECK_EQ(storage.write_count, writes);
+  };
+  reject(std::span{factory_bytes}.first(factory_bytes.size() - 1));
+  std::array<std::uint8_t, kEncodedAttentionProfileSize + 1> oversized{};
+  std::ranges::copy(factory_bytes, oversized.begin());
+  reject(oversized);
+  // The encoded version byte is followed by three CO2 thresholds. Make good > fair.
+  auto crossing = factory_bytes;
+  std::copy_n(factory_bytes.begin() + 9, 4, crossing.begin() + 1);
+  AttentionProfile decoded{};
+  CHECK_EQ(decode_attention_profile(crossing, decoded), AttentionProfileStatus::invalid_thresholds);
+  reject(crossing);
+
+  storage.fail_writes = true;
+  CHECK_EQ(reloaded.update({&restore, 1}),
+           ConfigurationTransactionStatus::persistence_failed_rolled_back);
+  CHECK_EQ(storage.bytes, saved);
+  CHECK_EQ(reloaded_applier.profile, custom);
+  CHECK_EQ(reloaded_applier.generation, 2U);
+  storage.fail_writes = false;
   CHECK_EQ(reloaded.update({&restore, 1U}), ConfigurationTransactionStatus::applied);
   CHECK_EQ(reloaded_applier.profile, kFactoryAttentionProfile);
   CHECK_EQ(reloaded_applier.generation, 3U);
+  ConfigurationRepository restored_repository(settings, storage);
+  AttentionProfileApplier restored_applier;
+  ConfigurationService restored(settings, restored_repository, restored_applier);
+  CHECK_EQ(restored.initialize(), ConfigurationInitializeStatus::ready_stored);
+  CHECK_EQ(restored_applier.profile, kFactoryAttentionProfile);
+  CHECK_EQ(restored_applier.generation, 3U);
 }
 
 TEST_CASE("configuration registry owns exact bounded descriptor validation") {
