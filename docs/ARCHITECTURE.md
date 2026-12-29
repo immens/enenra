@@ -547,10 +547,9 @@ shows how drivers receive compensation inputs for later measurements.
   in the same cycle. A missing, rejected, stale or failed optional input remains diagnostic
   and does not block acquisition.
 
-SCD4x and SCD30 measure that delay from I2C completion. The [SGP30 driver](../firmware/drivers/sgp30/sgp30/sgp30_driver.cpp)
-adds 10 ms to the supplied dispatch timestamp. Time spent before and during the write
-can therefore shorten the interval after it. The full post-write delay required by
-`SGP30-007` remains [open](../PLAN.md#current-work-queue).
+SCD4x, SCD30 and [SGP30](../firmware/drivers/sgp30/sgp30/sgp30_driver.cpp) measure
+that delay from I2C completion. After a successful humidity write SGP30 keeps the
+later of its scheduled measurement and the 10 ms post-write deadline (`SGP30-007`).
 
 | Producer | Common metric | Consumer | Purpose |
 |---|---|---|---|

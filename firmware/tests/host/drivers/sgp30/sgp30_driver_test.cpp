@@ -25,6 +25,11 @@ constexpr std::uint64_t kSerialNumber = 0x001122334455ULL;
 
 class ScriptedI2cBus final : public II2cBus {
  public:
+  MonotonicTimeMs write_duration_ms{};
+  [[nodiscard]] MonotonicTimeMs completed_ms(MonotonicTimeMs dispatch_ms) const noexcept override {
+    return monotonic_deadline_after(dispatch_ms, last_write_duration_ms_);
+  }
+
   enum class Kind : std::uint8_t { write, read };
 
   struct Step {
@@ -93,6 +98,7 @@ class ScriptedI2cBus final : public II2cBus {
         return IoStatus::bus_error;
       }
     }
+    last_write_duration_ms_ = write_duration_ms;
     return {step.status, step.detail, IoOperation::write};
   }
 
@@ -125,6 +131,7 @@ class ScriptedI2cBus final : public II2cBus {
   [[nodiscard]] bool matched() const noexcept { return matched_; }
 
  private:
+  MonotonicTimeMs last_write_duration_ms_{};
   BoundedVector<Step, 128> steps_{};
   std::size_t next_{};
   bool matched_{true};
@@ -389,6 +396,7 @@ TEST_CASE("SGP30 accepts fresh derived absolute humidity without coupling input 
   };
   const DriverInputResult applied = driver->update_input(humidity, 10);
   CHECK_EQ(applied.status, OperationStatus::ok);
+  CHECK_EQ(applied.next_action_ms, 1'000);
   CHECK_EQ(applied.state, DriverInputState::active);
   CHECK_EQ(applied.application, DriverInputApplication::applied);
   CHECK_EQ(driver->state(), DriverState::initializing);
@@ -454,19 +462,26 @@ TEST_CASE("SGP30 honors the humidity command completion time before measuring") 
               .has_value = true,
           },
   };
+  MonotonicTimeMs deadline_ms{};
+  SUBCASE("instantaneous write") { deadline_ms = 1'005; }
+  SUBCASE("write finishes after the scheduled measurement") {
+    bus.write_duration_ms = 8;
+    deadline_ms = 1'013;
+  }
   const DriverInputResult applied = driver->update_input(humidity, kInputMs);
+  bus.write_duration_ms = 0;
   CHECK_EQ(applied.status, OperationStatus::ok);
   CHECK_EQ(applied.application, DriverInputApplication::applied);
-  CHECK_EQ(applied.next_action_ms, 1'005);
+  CHECK_EQ(applied.next_action_ms, deadline_ms);
 
-  const DriverOperationResult too_early = driver->service(1'000);
+  const DriverOperationResult too_early = driver->service(deadline_ms - 1);
   CHECK_EQ(too_early.status, OperationStatus::pending);
-  CHECK_EQ(too_early.next_action_ms, 1'005);
+  CHECK_EQ(too_early.next_action_ms, deadline_ms);
 
   CHECK(bus.expect_write(kMeasureCommand));
-  const DriverOperationResult command = driver->service(1'005);
+  const DriverOperationResult command = driver->service(deadline_ms);
   CHECK_EQ(command.status, OperationStatus::pending);
-  CHECK_EQ(command.next_action_ms, 1'021);
+  CHECK_EQ(command.next_action_ms, deadline_ms + 16);
   CHECK(bus.consumed());
   CHECK(bus.matched());
 }

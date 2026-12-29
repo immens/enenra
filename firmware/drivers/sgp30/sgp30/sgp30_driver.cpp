@@ -214,8 +214,9 @@ core::DriverInputResult Sgp30Driver::update_input(const core::DriverInputUpdate&
         .next_action_ms = core::monotonic_deadline_after(now_ms, kHumidityApplicationIntervalMs)};
   }
   humidity_input_.state = core::DriverInputState::active;
-  next_action_ms_ =
-      std::max(next_action_ms_, core::monotonic_deadline_after(now_ms, kHumidityCommandDelayMs));
+  const auto completed_ms = bus_->completed_ms(now_ms);
+  next_action_ms_ = std::max(next_action_ms_,
+                             core::monotonic_deadline_after(completed_ms, kHumidityCommandDelayMs));
   humidity_input_.last_applied_ms = now_ms;
   humidity_input_.last_applied_provenance = update.metric.provenance;
   humidity_input_.has_last_applied = true;

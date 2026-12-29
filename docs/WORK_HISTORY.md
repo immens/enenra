@@ -2,6 +2,16 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-29
+
+### SGP30 humidity timing
+
+The host regression for SGP30-007 dispatched at 995 ms and simulated an 8 ms
+write. The old driver scheduled measurement at 1005 ms, only 2 ms after
+completion. With the bus completion timestamp, the driver issues no command
+at 1012 ms and starts measurement at 1013 ms. An instantaneous write still
+allows measurement at 1005 ms. These are simulated bus timings.
+
 ## 2026-12-27
 
 ### Source publication
