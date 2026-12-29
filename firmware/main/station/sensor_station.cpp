@@ -44,6 +44,7 @@
 #include "enenra/weather/weather.h"
 #include "enenra/weather/weather_configuration.h"
 #include "enenra/web/status_runtime.h"
+#include "platform/board_profile.h"
 #include "platform/configuration_nvs.h"
 #include "platform/display/waveshare_29318_display.h"
 #include "platform/esp_i2c_bus.h"
@@ -928,7 +929,7 @@ struct StationRuntime {
                                                     attention_evaluator};
   core::ConfigurationService configuration_service{configuration_registry, configuration_repository,
                                                    configuration_applier};
-  EspI2cBus bus{profile::kSensorI2cBusHardware, profile::kI2cEndpointProfiles};
+  EspI2cBus bus{board::kSensorI2cBus, profile::kI2cEndpointProfiles};
   core::SensorProviderRegistry sensor_providers{};
   core::SensorProviderRegistry rescan_sensor_providers{};
   core::SystemControl system_control{};
@@ -969,7 +970,7 @@ struct StationRuntime {
   bool inventory_diagnostics_pending{};
   bool acquisition_withdrawal_pending{};
   StationMaintenance maintenance{};
-  EspI2cMasterBus system_bus{profile::kSystemI2cBusHardware};
+  EspI2cMasterBus system_bus{board::kSystemI2cBus};
   Waveshare29318Display display{};
   presentation::DisplayStatusBar status_bar{};
   presentation::BrightnessPolicy brightness{};
@@ -1979,7 +1980,7 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
 #endif
   } else {
     ESP_LOGE(kStationLogTag, "event=i2c.bus_unavailable role=local_system controller=%u",
-             profile::kSystemI2cBusHardware.controller);
+             board::kSystemI2cBus.controller);
   }
 #if CONFIG_ENENRA_DRIVER_VEML7700
   const bool automatic =
@@ -1991,7 +1992,7 @@ void initialize_local_peripherals(StationRuntime& runtime) noexcept {
   }
 #endif
   runtime.display.start(system_bus_ready ? runtime.system_bus.native_handle() : nullptr,
-                        profile::kTouchTransactionTimeoutMs);
+                        board::kI2cTimeoutMs);
 #if CONFIG_ENENRA_DRIVER_VEML7700
   // ALS integration overlaps the bounded wait for the panel. A late panel
   // receives the latest target when its first frame is ready.
@@ -2883,7 +2884,7 @@ void run_sensor_station() noexcept {
         runtime.configuration_storage.initialization_detail();
   }
   service_display_outputs(runtime, monotonic_ms());
-  static_cast<void>(runtime.rgb_output.initialize(monotonic_ms()));
+  static_cast<void>(runtime.rgb_output.initialize(board::kRgbData, monotonic_ms()));
   if (!configuration_healthy) {
     runtime.rgb_faults.storage = true;
     runtime.rgb_output.service(monotonic_ms(), runtime.rgb_faults);
@@ -2900,9 +2901,9 @@ void run_sensor_station() noexcept {
   ESP_LOGI(kStationLogTag,
            "event=i2c.bus_profile role=sensors controller=%d SDA=GPIO%d SCL=GPIO%d clock=%dHz "
            "internal_pullups=%s",
-           profile::kSensorI2cBusHardware.controller, profile::kSensorI2cBusHardware.sda_gpio,
-           profile::kSensorI2cBusHardware.scl_gpio, CONFIG_ENENRA_SENSOR_I2C_CLOCK_HZ,
-           profile::kSensorI2cBusHardware.enable_internal_pullups ? "enabled" : "disabled");
+           board::kSensorI2cBus.controller, board::kSensorI2cBus.sda_gpio,
+           board::kSensorI2cBus.scl_gpio, board::kSensorI2cClockHz,
+           board::kSensorI2cBus.enable_internal_pullups ? "enabled" : "disabled");
 #if CONFIG_ENENRA_DRIVER_SCD30
   ESP_LOGI(kStationLogTag,
            "event=i2c.endpoint_profile address=0x61 clock=%" PRIu32 "Hz scl_wait_us=%" PRIu32

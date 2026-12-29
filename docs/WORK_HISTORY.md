@@ -4,6 +4,16 @@
 
 ## 2026-12-29
 
+### AI-S3 board profile
+
+For HW-003 the ESP32-S3 compiler accepted the [PoC wiring](HARDWARE_POC.md#verified-carrier-constraints)
+with the default pull-ups and with both disabled. A compile-only check used
+the flags for `app_main.cpp` and changed the sensor SDA in a temporary copy
+of the profile. GPIOs 6, 8, 18, 42 and 48 collided with other assignments.
+GPIOs 0, 19, 22, 35 and 43 were unavailable. All ten builds failed the wiring
+assertion. The compiler also rejected a reset pin change, 8 MiB flash and
+40 MHz PSRAM. These checks cover configuration, not physical operation.
+
 ### SGP30 humidity timing
 
 The host regression for SGP30-007 dispatched at 995 ms and simulated an 8 ms

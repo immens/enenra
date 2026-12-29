@@ -7,6 +7,7 @@
 #include <span>
 #include <string_view>
 
+#include "board_profile.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra_build_timestamp.h"
 #include "esp_app_desc.h"
@@ -140,7 +141,7 @@ bool capture_platform_diagnostics(const std::uint32_t current_task_stack_total_b
       !output.build.compiled_date.assign(build_identity::kDateUtc) ||
       !output.build.compiled_time.assign(build_identity::kTimeUtc) ||
       !output.build.idf_version.assign(application->idf_ver) ||
-      !output.build.board_profile.assign(CONFIG_ENENRA_BOARD_PROFILE_NAME) ||
+      !output.build.board_profile.assign(station::board::kName) ||
       !encode_sha256(application->app_elf_sha256, output.build.app_elf_sha256)) {
     return false;
   }

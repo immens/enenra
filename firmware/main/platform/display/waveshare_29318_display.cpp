@@ -23,29 +23,19 @@
 #include "esp_lvgl_port.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "platform/board_profile.h"
 #include "sdmmc_cmd.h"
 
 namespace enenra::station {
 namespace {
 
 constexpr char kLogTag[] = "display";
-constexpr spi_host_device_t kSpiHost = SPI2_HOST;
-constexpr gpio_num_t kMiso = GPIO_NUM_42;
-constexpr gpio_num_t kMosi = GPIO_NUM_2;
-constexpr gpio_num_t kSclk = GPIO_NUM_1;
-constexpr gpio_num_t kSdCs = GPIO_NUM_38;
-constexpr gpio_num_t kLcdCs = GPIO_NUM_39;
-constexpr gpio_num_t kLcdDc = GPIO_NUM_41;
-constexpr gpio_num_t kLcdReset = GPIO_NUM_40;
 constexpr std::array<std::uint16_t, 4> kBacklightLevels{100, 300, 600, 1000};
 
-constexpr gpio_num_t kTouchInterrupt = GPIO_NUM_17;
-constexpr gpio_num_t kTouchReset = GPIO_NUM_16;
 constexpr std::uint16_t kWidth = 320;
 constexpr std::uint16_t kHeight = 480;
 constexpr std::uint16_t kDrawBufferRows = 20;
 constexpr int kLcdSpiMode = 3;
-constexpr std::uint32_t kPixelClockHz = 40'000'000;
 constexpr std::uint32_t kGuiTaskStackBytes = 7'680;
 constexpr std::uint32_t kStartupStackBytes = 6'144;
 constexpr TickType_t kStartupWaitTicks = pdMS_TO_TICKS(1'200);
@@ -119,14 +109,14 @@ void wait_for_pixels(lv_display_t* display) noexcept {
 }
 
 [[nodiscard]] bool configure_safe_pins() noexcept {
-  static_cast<void>(gpio_set_level(kLcdCs, 1));
-  static_cast<void>(gpio_set_level(kSdCs, 1));
-  static_cast<void>(gpio_set_level(kLcdReset, 1));
-  static_cast<void>(gpio_set_level(kTouchReset, 1));
+  static_cast<void>(gpio_set_level(board::kLcdCs, 1));
+  static_cast<void>(gpio_set_level(board::kSdCs, 1));
+  static_cast<void>(gpio_set_level(board::kLcdReset, 1));
+  static_cast<void>(gpio_set_level(board::kTouchReset, 1));
 
   gpio_config_t outputs{};
-  outputs.pin_bit_mask =
-      (1ULL << kLcdCs) | (1ULL << kSdCs) | (1ULL << kLcdReset) | (1ULL << kTouchReset);
+  outputs.pin_bit_mask = (1ULL << board::kLcdCs) | (1ULL << board::kSdCs) |
+                         (1ULL << board::kLcdReset) | (1ULL << board::kTouchReset);
   outputs.mode = GPIO_MODE_OUTPUT;
   outputs.pull_up_en = GPIO_PULLUP_DISABLE;
   outputs.pull_down_en = GPIO_PULLDOWN_DISABLE;
@@ -158,8 +148,8 @@ esp_err_t prepare_card_for_shared_spi() noexcept {
     return status;
   }
   sdspi_device_config_t config = SDSPI_DEVICE_CONFIG_DEFAULT();
-  config.host_id = kSpiHost;
-  config.gpio_cs = kSdCs;
+  config.host_id = board::kSpiHost;
+  config.gpio_cs = board::kSdCs;
   sdspi_dev_handle_t handle{-1};
   status = sdspi_host_init_device(&config, &handle);
   if (status != ESP_OK) {
@@ -178,8 +168,8 @@ esp_err_t prepare_card_for_shared_spi() noexcept {
     return status;
   }
   // SDSPI releases CS as an input. Drive it high throughout LCD operation.
-  status = gpio_set_level(kSdCs, 1);
-  return status == ESP_OK ? gpio_set_direction(kSdCs, GPIO_MODE_OUTPUT) : status;
+  status = gpio_set_level(board::kSdCs, 1);
+  return status == ESP_OK ? gpio_set_direction(board::kSdCs, GPIO_MODE_OUTPUT) : status;
 }
 
 }  // namespace
@@ -386,13 +376,13 @@ void Waveshare29318Display::publish_bootstrap(
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool Waveshare29318Display::initialize_lcd() noexcept {
   spi_bus_config_t bus_config{};
-  bus_config.mosi_io_num = kMosi;
-  bus_config.miso_io_num = kMiso;
-  bus_config.sclk_io_num = kSclk;
+  bus_config.mosi_io_num = board::kMosi;
+  bus_config.miso_io_num = board::kMiso;
+  bus_config.sclk_io_num = board::kSclk;
   bus_config.quadwp_io_num = GPIO_NUM_NC;
   bus_config.quadhd_io_num = GPIO_NUM_NC;
   bus_config.max_transfer_sz = kSpiTransferBytes;
-  esp_err_t status = spi_bus_initialize(kSpiHost, &bus_config, SPI_DMA_CH_AUTO);
+  esp_err_t status = spi_bus_initialize(board::kSpiHost, &bus_config, SPI_DMA_CH_AUTO);
   if (status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=display.spi_initialization_failed status=%s", esp_err_to_name(status));
     return false;
@@ -405,10 +395,10 @@ bool Waveshare29318Display::initialize_lcd() noexcept {
   }
 
   esp_lcd_panel_io_spi_config_t io_config{};
-  io_config.cs_gpio_num = kLcdCs;
-  io_config.dc_gpio_num = kLcdDc;
+  io_config.cs_gpio_num = board::kLcdCs;
+  io_config.dc_gpio_num = board::kLcdDc;
   io_config.spi_mode = kLcdSpiMode;
-  io_config.pclk_hz = kPixelClockHz;
+  io_config.pclk_hz = board::kPixelClockHz;
   io_config.trans_queue_depth = 4;
   io_config.lcd_cmd_bits = 8;
   io_config.lcd_param_bits = 8;
@@ -417,14 +407,14 @@ bool Waveshare29318Display::initialize_lcd() noexcept {
   io_config.flags.dc_high_on_cmd = 0;
   io_config.flags.dc_low_on_data = 0;
   io_config.flags.dc_low_on_param = 0;
-  status = esp_lcd_new_panel_io_spi(kSpiHost, &io_config, &lcd_io_);
+  status = esp_lcd_new_panel_io_spi(board::kSpiHost, &io_config, &lcd_io_);
   if (status != ESP_OK) {
     ESP_LOGE(kLogTag, "event=display.panel_io_failed status=%s", esp_err_to_name(status));
     return false;
   }
 
   esp_lcd_panel_dev_config_t panel_config{};
-  panel_config.reset_gpio_num = kLcdReset;
+  panel_config.reset_gpio_num = board::kLcdReset;
   panel_config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR;
   panel_config.bits_per_pixel = 16;
   st7796_vendor_config_t vendor_config{};
@@ -462,7 +452,7 @@ bool Waveshare29318Display::initialize_touch(const i2c_master_bus_handle_t syste
   }
 
   esp_lcd_panel_io_i2c_config_t io_config{};
-  io_config.scl_speed_hz = 400'000;
+  io_config.scl_speed_hz = board::kSystemI2cClockHz;
   io_config.dev_addr = ESP_LCD_TOUCH_IO_I2C_FT6336U_ADDRESS;
   io_config.control_phase_bytes = 1;
   io_config.lcd_cmd_bits = 8;
@@ -478,8 +468,8 @@ bool Waveshare29318Display::initialize_touch(const i2c_master_bus_handle_t syste
   esp_lcd_touch_config_t touch_config{};
   touch_config.x_max = kWidth;
   touch_config.y_max = kHeight;
-  touch_config.rst_gpio_num = kTouchReset;
-  touch_config.int_gpio_num = kTouchInterrupt;
+  touch_config.rst_gpio_num = board::kTouchReset;
+  touch_config.int_gpio_num = board::kTouchInterrupt;
   touch_config.levels.reset = 0;
   touch_config.levels.interrupt = 0;
   touch_config.interrupt_callback = handle_touch_interrupt;

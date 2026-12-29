@@ -1,14 +1,5 @@
 menu "Indoor environment presentation outputs"
 
-    config ENENRA_RGB_DATA_GPIO
-        int "On-board RGB data GPIO"
-        range 0 48
-        default 48
-        help
-            Verified AI-S3 reference-board GPIO connected to the WS2812B data
-            input. Keep this value in the board profile rather than in driver
-            or presentation logic.
-
     config ENENRA_RGB_PIXEL_COUNT
         int "Pixels in the status-light chain (1, 3 or 5)"
         default 1

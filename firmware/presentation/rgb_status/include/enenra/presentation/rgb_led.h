@@ -10,6 +10,7 @@
 #include "driver/rmt_encoder.h"
 #include "driver/rmt_tx.h"
 #include "enenra/presentation/rgb_status.h"
+#include "hal/gpio_types.h"
 #include "sdkconfig.h"
 
 namespace enenra::presentation {
@@ -20,7 +21,7 @@ namespace enenra::presentation {
 /// channel/encoder allocation is isolated to initialize()/shutdown().
 class RgbStatusOutput final {
  public:
-  [[nodiscard]] bool initialize(core::MonotonicTimeMs now_ms) noexcept;
+  [[nodiscard]] bool initialize(gpio_num_t data_gpio, core::MonotonicTimeMs now_ms) noexcept;
   void set_brightness_level(BrightnessTarget target, core::MonotonicTimeMs now_ms) noexcept;
   /// Supply the current system flags on each tick and a complete model on publication.
   void service(core::MonotonicTimeMs now_ms, RgbSystemFaults faults,

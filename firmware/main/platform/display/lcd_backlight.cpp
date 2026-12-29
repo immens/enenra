@@ -6,13 +6,11 @@
 #include "driver/ledc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "platform/board_profile.h"
 
 namespace enenra::station {
 namespace {
 
-constexpr gpio_num_t kLcdBacklight = GPIO_NUM_18;
-constexpr ledc_mode_t kPwmMode = LEDC_LOW_SPEED_MODE;
-constexpr ledc_channel_t kPwmChannel = LEDC_CHANNEL_0;
 constexpr ledc_timer_bit_t kPwmResolution = LEDC_TIMER_12_BIT;
 constexpr std::uint32_t kPwmHz = 5'000U;
 constexpr std::uint32_t kMaxSteps = 1023U;
@@ -61,8 +59,9 @@ std::uint32_t run_gradient(const std::uint32_t from, const std::uint32_t to,
   // Put the division remainder at the start so the endpoint is exact.
   const auto initial = up ? to - (steps * scale) : to + (steps * scale);
   const auto direction = up ? LEDC_DUTY_DIR_INCREASE : LEDC_DUTY_DIR_DECREASE;
-  if (ledc_set_fade(kPwmMode, kPwmChannel, initial, direction, steps, period, scale) != ESP_OK ||
-      ledc_update_duty(kPwmMode, kPwmChannel) != ESP_OK) {
+  if (ledc_set_fade(board::kPwmMode, board::kPwmChannel, initial, direction, steps, period,
+                    scale) != ESP_OK ||
+      ledc_update_duty(board::kPwmMode, board::kPwmChannel) != ESP_OK) {
     return 0U;
   }
   // Allow one PWM period for the update to latch.
@@ -70,9 +69,9 @@ std::uint32_t run_gradient(const std::uint32_t from, const std::uint32_t to,
 }
 
 void gpio_fallback(const esp_err_t error, const bool lit) noexcept {
-  static_cast<void>(gpio_reset_pin(kLcdBacklight));
-  static_cast<void>(gpio_set_level(kLcdBacklight, lit ? 1U : 0U));
-  static_cast<void>(gpio_set_direction(kLcdBacklight, GPIO_MODE_OUTPUT));
+  static_cast<void>(gpio_reset_pin(board::kLcdBacklight));
+  static_cast<void>(gpio_set_level(board::kLcdBacklight, lit ? 1U : 0U));
+  static_cast<void>(gpio_set_direction(board::kLcdBacklight, GPIO_MODE_OUTPUT));
   ESP_LOGE("display", "event=display.pwm_failed error=%s", esp_err_to_name(error));
 }
 
@@ -80,18 +79,18 @@ void gpio_fallback(const esp_err_t error, const bool lit) noexcept {
 
 void LcdBacklight::initialize() noexcept {
   ledc_timer_config_t timer{};
-  timer.speed_mode = kPwmMode;
-  timer.timer_num = LEDC_TIMER_0;
+  timer.speed_mode = board::kPwmMode;
+  timer.timer_num = board::kPwmTimer;
   timer.duty_resolution = kPwmResolution;
   timer.freq_hz = kPwmHz;
   timer.clk_cfg = LEDC_AUTO_CLK;
   esp_err_t result = ledc_timer_config(&timer);
   if (result == ESP_OK) {
     ledc_channel_config_t channel{};
-    channel.speed_mode = kPwmMode;
-    channel.channel = kPwmChannel;
+    channel.speed_mode = board::kPwmMode;
+    channel.channel = board::kPwmChannel;
     channel.timer_sel = timer.timer_num;
-    channel.gpio_num = kLcdBacklight;
+    channel.gpio_num = board::kLcdBacklight;
     // LEDC owns the pin from startup. Keep it dark until the first frame is ready.
     channel.duty = 0U;
     result = ledc_channel_config(&channel);
@@ -104,7 +103,7 @@ void LcdBacklight::initialize() noexcept {
 
 void LcdBacklight::first_frame_ready() const noexcept {
   if (!pwm_ready_) {
-    static_cast<void>(gpio_set_level(kLcdBacklight, 1));
+    static_cast<void>(gpio_set_level(board::kLcdBacklight, 1));
   }
 }
 
@@ -155,9 +154,9 @@ bool LcdBacklight::fade_to(const std::uint16_t level) noexcept {
     return true;
   }
   // A rejected segment still gets its sample. Fall back to GPIO only if PWM fails too.
-  auto result = ledc_set_duty(kPwmMode, kPwmChannel, to);
+  auto result = ledc_set_duty(board::kPwmMode, board::kPwmChannel, to);
   if (result == ESP_OK) {
-    result = ledc_update_duty(kPwmMode, kPwmChannel);
+    result = ledc_update_duty(board::kPwmMode, board::kPwmChannel);
   }
   if (result != ESP_OK) {
     pwm_ready_ = false;

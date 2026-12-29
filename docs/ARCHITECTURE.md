@@ -12,7 +12,10 @@ The [SRS](SRS.md) takes precedence if the implementation differs.
 
 The ESP-IDF project is in `firmware/`. In `main/station/`, `sensor_station.cpp` connects the
 components and holds their fixed-capacity coordination state. `station_profile.h` defines
-endpoints and capabilities.
+endpoints, device-specific timing and capabilities. The
+[board profile](../firmware/main/platform/board_profile.h) supplies the physical
+buses, controller assignments, pins and memory expectations. The logical sensor
+bus ID stays with the station so inventory identities do not depend on GPIO numbers.
 
 | Directory under `firmware/` | Responsibility |
 |---|---|

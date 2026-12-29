@@ -74,15 +74,13 @@ constexpr rmt_symbol_word_t kReset{
 
 // ESP-IDF logging macros expand to nested control flow that inflates this metric.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
+bool RgbStatusOutput::initialize(const gpio_num_t data_gpio,
+                                 const core::MonotonicTimeMs now_ms) noexcept {
   if (initialized()) {
     return true;
   }
-  // Kconfig constrains this board GPIO to the ESP32-S3 range [0, 48]. Clang's generic enum
-  // model does not see the target-specific upper enumerators while analysing this cast.
   const rmt_tx_channel_config_t channel_config{
-      // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-      .gpio_num = static_cast<gpio_num_t>(CONFIG_ENENRA_RGB_DATA_GPIO),
+      .gpio_num = data_gpio,
       .clk_src = RMT_CLK_SRC_DEFAULT,
       .resolution_hz = kResolutionHz,
       .mem_block_symbols = kSinglePixel ? 144U : 64U,
@@ -107,14 +105,14 @@ bool RgbStatusOutput::initialize(const core::MonotonicTimeMs now_ms) noexcept {
     status = rmt_enable(channel_);
   }
   if (status != ESP_OK) {
-    ESP_LOGE(kLogTag, "event=rgb.initialization_failed gpio=%d detail=0x%08" PRIX32,
-             CONFIG_ENENRA_RGB_DATA_GPIO, static_cast<std::uint32_t>(status));
+    ESP_LOGE(kLogTag, "event=rgb.initialization_failed gpio=%d detail=0x%08" PRIX32, data_gpio,
+             static_cast<std::uint32_t>(status));
     shutdown();
     return false;
   }
 
   service(now_ms, {});
-  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d", CONFIG_ENENRA_RGB_DATA_GPIO,
+  ESP_LOGI(kLogTag, "event=rgb.initialized gpio=%d pixels=%d", data_gpio,
            CONFIG_ENENRA_RGB_PIXEL_COUNT);
   return true;
 }

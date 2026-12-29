@@ -1,26 +1,5 @@
 menu "Indoor environment station"
 
-    config ENENRA_BOARD_PROFILE_NAME
-        string "Reference board profile name"
-        default "ai-s3-devkitc1-n16r8"
-        help
-            Stable identifier reported by the scaffold. Sensor-bus GPIO
-            assignments remain owned by the board profile.
-
-    config ENENRA_SENSOR_I2C_SDA_GPIO
-        int "Sensor I2C SDA GPIO"
-        range 0 48
-        default 5
-        help
-            AI-S3 contact marking used by the controller-0 sensor bus.
-
-    config ENENRA_SENSOR_I2C_SCL_GPIO
-        int "Sensor I2C SCL GPIO"
-        range 0 48
-        default 6
-        help
-            AI-S3 contact marking used by the controller-0 sensor bus.
-
     config ENENRA_SENSOR_I2C_CLOCK_HZ
         int "Sensor I2C clock in Hz"
         range 10000 400000
@@ -37,20 +16,6 @@ menu "Indoor environment station"
             Keeps the short breadboard profile usable before external
             pull-up ownership is baselined. This does not replace validation of
             effective external pull-ups for the final populated bus.
-
-    config ENENRA_SYSTEM_I2C_SDA_GPIO
-        int "Local-system I2C SDA GPIO"
-        range 0 48
-        default 15
-        help
-            AI-S3 contact marking reserved for controller-1 local-system SDA.
-
-    config ENENRA_SYSTEM_I2C_SCL_GPIO
-        int "Local-system I2C SCL GPIO"
-        range 0 48
-        default 7
-        help
-            AI-S3 contact marking reserved for controller-1 local-system SCL.
 
     config ENENRA_SYSTEM_I2C_INTERNAL_PULLUPS
         bool "Enable ESP32 internal local-system I2C pull-ups"

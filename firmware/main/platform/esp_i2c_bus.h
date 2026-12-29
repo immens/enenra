@@ -10,16 +10,9 @@
 #include "driver/i2c_master.h"
 #include "enenra/core/profile_capacity.h"
 #include "enenra/core/sensor_driver.h"
+#include "platform/board_profile.h"
 
 namespace enenra::station {
-
-/// Target controller and GPIO assignment for one physically independent I2C bus.
-struct I2cBusHardwareProfile {
-  std::uint8_t controller{};
-  std::uint8_t sda_gpio{};
-  std::uint8_t scl_gpio{};
-  bool enable_internal_pullups{};
-};
 
 /// Target bus parameters for one statically configured I2C address.
 struct I2cEndpointProfile {

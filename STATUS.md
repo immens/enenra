@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 ## Latest target evidence
 
@@ -87,6 +87,9 @@ are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write
 were reproduced on the host.
 
 ## Local checks
+
+The [board profile checks](docs/WORK_HISTORY.md#ai-s3-board-profile) and
+[SGP30 timing regression](docs/WORK_HISTORY.md#sgp30-humidity-timing) passed locally.
 
 The [SGP41 backup test](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) passed
 on a simulated bus. Its effect on actual readings remains unmeasured.

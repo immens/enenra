@@ -2,7 +2,7 @@
 
 Status: active sensor-first reference profile
 
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 Use this profile for wiring and identification. The [SRS](SRS.md) defines requirements.
 
@@ -22,6 +22,17 @@ Use this profile for wiring and identification. The [SRS](SRS.md) defines requir
 The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [official Espressif module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf). Pinned ESP-IDF's stable Octal 80 MHz mode is selected explicitly; its conservative 40 MHz default and experimental Octal 120 MHz mode are not maintained profiles. Carrier evidence comes from the [AI-S3 board directory](https://github.com/Xylopyrographer/BitsNThings/tree/main/AI-S3%20ESP32-S3%20Dev%20Board), including its published pinout and schematic. The auxiliary ESP32-S3 Super Mini may be used for an isolated experiment, but it is not a required PoC target.
 
 ### Verified carrier constraints
+
+The [board profile](../firmware/main/platform/board_profile.h) defines the
+`PoC` wiring revision. The manufacturer revision of this AI-S3 is unknown.
+The profile name and I2C and RGB pins are fixed. Earlier `sdkconfig` overrides
+for those fields no longer apply. Check any custom wiring before flashing.
+Kconfig still selects the sensor bus clock, internal pull-ups and RGB pixel count.
+
+The build checks pin conflicts, reserved pins, controller separation, reset and
+console wiring, flash size and PSRAM mode and speed. ESP-IDF detects PSRAM size
+at boot. A mismatch with the expected usable capacity produces a warning
+(8 MiB by default, 7.5 MiB if ECC is enabled).
 
 - The [AI-S3 schematic](https://github.com/Xylopyrographer/BitsNThings/blob/main/AI-S3%20ESP32-S3%20Dev%20Board/AI-S3%20ESP32-S3%20Dev%20Board%20Schematic.pdf) exposes native ESP32-S3 USB D- and D+ on GPIO19 and GPIO20 and a separate CH343P UART0 path on GPIO43/GPIO44. These four GPIOs are reserved.
 - GPIO0, GPIO3, GPIO45, and GPIO46 are strapping pins and are not assigned to PoC peripherals, following the [official ESP32-S3 GPIO restrictions](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32s3/api-reference/peripherals/gpio.html).
