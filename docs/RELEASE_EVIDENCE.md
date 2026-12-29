@@ -7,8 +7,9 @@ the selected build and actual assembly before sign-off.
 
 ## Local results
 
-- At `ef85db18`, `./tools/check.sh full --clean --metrics` passed all 15 stages
-  in an isolated checkout. Both host runs passed 41 test executables. Clang-Tidy
+- With the [DEC-180 updates](audits/DEPENDENCY_REVIEW_2026-12-29.md#adoption)
+  applied to `0d001465`, `./tools/check.sh full --clean --metrics` passed all
+  15 stages in an isolated checkout. Both host runs passed 41 test executables. Clang-Tidy
   checked 124 files without reusing results. The gate rebuilt the Web assets,
   verified the ordinary driver composition and reported linked sizes.
   The separate `./tools/check-protected-target.sh clean` also passed. Neither
@@ -32,14 +33,15 @@ Each image contained the SHA-256 digest of its corresponding ELF.
 
 | Profile | Image bytes | Free bytes per slot | ELF SHA-256 |
 |---|---:|---:|---|
-| Ordinary | 1,887,600 | 2,306,704 | `f75f436ac4adcc75ec264335b99d30ffb4dc2d3a82fa1b20b86b96509468c393` |
-| Protected | 1,896,720 | 2,297,584 | `798e55fdc7373850df033340b710066801988a86866221f932d3d2d50e14731f` |
+| Ordinary | 1,887,424 | 2,306,880 | `d60030d82e2ceb498322ae17a2343f383393ce7db65579a0a58234c1c0cf07e1` |
+| Protected | 1,896,544 | 2,297,760 | `11f2c93baa0f11173a7128b4e160b2189f69d5bb7d55995c3556e428f69bf3cd` |
 
+Each image shrank by 176 bytes compared with the clean builds at `ef85db18`.
 The [ordinary build comparison](../CONTRIBUTING.md#build-and-monitor-comparisons)
-against the pre-test build at `c83e6a60` found no size changes. Internal
-`.bss` used 121,286 bytes, internal `.data` 39,214 bytes, external RAM 262,377
-bytes and compressed Web assets 109,072 bytes. Runtime heap and stack headroom
-still need measurements under load.
+against `c83e6a60` showed a 174-byte decrease in compressed Web assets to
+108,898 bytes on Node 26.15.1. Internal `.bss` (121,286 bytes), internal
+`.data` (39,214 bytes) and external RAM (262,377 bytes) were unchanged.
+Runtime heap and stack headroom still need measurements under load.
 
 ## How to read the matrix
 

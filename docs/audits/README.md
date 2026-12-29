@@ -38,7 +38,7 @@ The September device probe records the API at that date. For a current MQTT obse
 | Field | Current value |
 |---|---|
 | Last review | [2026-12-29](DEPENDENCY_REVIEW_2026-12-29.md) covered SDK and bundled code, components, Web, vendor sources, tools and IANA. |
-| Next actions | Update [Component Manager](DEPENDENCY_REVIEW_2026-12-29.md#update-the-host-component-manager) before the next fresh build. Review the [Web batch](DEPENDENCY_REVIEW_2026-12-29.md#web-and-host-tools) separately. Recheck bundled WASM helpers when Tailwind changes. |
+| Next actions | Verify the [Component Manager version](DEPENDENCY_REVIEW_2026-12-29.md#adoption) on other builders. Recheck bundled WASM helpers when Tailwind changes. |
 | Next routine review due | 2027-01-28 during active work, or earlier on policy triggers |
 | Target checks after the refresh | [Physical panel navigation and touch](../WORK_HISTORY.md#panel-navigation-with-six-web-connections) passed under Web load. Repeat LAN/captive mDNS, graceful MQTT transitions and broker interruption with the refreshed components. |
 | Current pins | Manifests, locks, source pins, and tooling remain authoritative. |

@@ -2,17 +2,16 @@
 
 Reviewed `c8d7ab9a` under [DEC-180](../ENGINEERING_BASELINE.md#scheduled-dependency-maintenance-dec-180).
 The [manifests and locks](../../CONTRIBUTING.md#updating-dependencies) and
-[notices](../../THIRD_PARTY_NOTICES.md) remain authoritative. The experiments
-used isolated copies. No shipped pins, shared tool installations or station settings changed.
+[notices](../../THIRD_PARTY_NOTICES.md) remain authoritative. The initial trials
+used isolated copies. [Adoption](#adoption) records the subsequent changes and checks.
 
 ## Update the host component manager
 
-**Update before the next component download or clean SDK build.** The installed
-ESP-IDF environment uses IDF Component Manager 3.1.2. The
+The ESP-IDF environment initially used IDF Component Manager 3.1.2. The
 [3.1.3 release](https://github.com/espressif/idf-component-manager/releases/tag/v3.1.3)
 fixes archive extraction, validation of all downloaded files against the lock,
 configuration selection and manifest hashing. These operations run on the build host.
-The cached constraints stop at 3.1.2. The current
+The cached constraints stopped at 3.1.2. The current
 [Espressif 6.1 constraints](https://dl.espressif.com/dl/esp-idf/espidf.constraints.v6.1.txt)
 allow 3.1.3. Refresh the SDK environment through its installer and verify the
 resolved version on each builder, including CI. Avoid a manual SDK source patch.
@@ -24,9 +23,8 @@ resolved version on each builder, including CI. Avoid a manual SDK source patch.
 - In a fresh checkout, `./tools/idf.sh build` and
   `./tools/check-ordinary-target.sh --require-defaults` passed. The locks, generated
   configuration, embedded Web arrays and 1,887,600-byte image size matched the
-  [ordinary baseline](../RELEASE_EVIDENCE.md#clean-build-resources).
+  ordinary baseline at `ef85db18`.
   Trial ELF SHA-256 was `eb0d2e087a78debc5dd6cd4e1c6ddcb7cd5b7db7efc75457a0b36f62197b5778`.
-  Repeat the full gate after adopting the host change.
 
 ## Retain firmware inputs
 
@@ -62,8 +60,7 @@ against the locked SHA-512 and all six embedded versions. Four helpers trail
 npm latest. The archive owns wasi-threads, wasm-runtime, wasm-util and tslib.
 Recheck at the next Tailwind release. These are build inputs.
 
-**Defer the Web tool change to a separate DEC-180 batch before the next acceptance
-baseline.** [Vite 8.4.6](https://github.com/vitejs/vite/blob/v8.4.6/packages/vite/CHANGELOG.md)
+[Vite 8.4.6](https://github.com/vitejs/vite/blob/v8.4.6/packages/vite/CHANGELOG.md)
 includes asset handling fixes and changes the bundler to
 [Rolldown 1.6](https://github.com/rolldown/rolldown/releases/tag/v1.6.0).
 The December [legacy plugin notice](https://github.com/vitejs/vite/security/advisories/GHSA-5wmx-27cc-3x7g)
@@ -75,8 +72,7 @@ concerns an absent plugin.
 - Separately tried [TypeScript 7.1.2](https://github.com/microsoft/TypeScript/releases/tag/v7.1.2).
   Type checking passed with both compilers. Adding 7.1.2 left the new arrays
   byte-identical. The combined candidate passed `./tools/check-web-assets.sh`,
-  including fixtures and two reproducible builds. Check browser behavior, minimum
-  Node compatibility and the full gate before adoption.
+  including fixtures and two reproducible builds.
 - Retain the SDK-recommended GCC, ESP Clang, CMake, Ninja and OpenOCD installations,
   the current CI action majors and host doctest 2.5.3 (header and licence hashes
   matched). Keep CI formatting on the SDK's Clang major. Defer npm 12 because
@@ -88,7 +84,30 @@ concerns an absent plugin.
 Matched names, versions and SemVer intervals locally against the
 [public npm OSV archive](https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip)
 (234,942 records, SHA-256 `150ffe3bd0bee0e8dee2280bbfbae0cb12bdbcccf3d7665ac1dd1c1f77d01280`).
-No active matches for the 99 current or 100 trial entries across both locks.
+No active matches for the 99 original or 100 updated entries across both locks.
 Public advisory coverage is incomplete. Private notices, opaque radio internals
 and unrelated host software were outside scope. No hardware run took place.
 The [checkpoint](README.md#dependency-review-checkpoint) retains the network trials.
+
+## Adoption
+
+Refreshed the local ESP-IDF 6.1.1 Python environment under Espressif's constraints.
+Only Component Manager changed, from 3.1.2 to 3.1.3. `pip check` passed. The SDK
+and firmware component lock stayed unchanged. Verify the resolved manager version
+on other builders, including CI.
+
+Updated Vite from 8.4.4 to 8.4.6 and TypeScript from 7.0.2 to 7.1.2 with the
+reviewed Rolldown, OXC and magic-string versions above. Both
+[clean firmware profiles](../RELEASE_EVIDENCE.md#clean-build-resources) passed.
+
+- `./tools/check-web-assets.sh` produced identical output on repeated builds
+  within each Node version. The five gzip streams totalled 109,256 bytes on
+  Node 22.13.0 and 108,898 bytes on 26.15.1. All five decompressed files
+  matched byte for byte across versions.
+- Chromium 160 at 1440 × 900 and WebKit 27.2 at 390 × 844 rendered the built
+  assets with synthetic station and history responses. Both showed summary
+  trends and interval details on the daily CO₂ chart by click or tap.
+  Navigation and the Expert switch worked with other API routes returning 503.
+  No uncaught page errors or horizontal overflow appeared.
+- The [station check](../WORK_HISTORY.md#web-bundle-on-the-station) covers the
+  deployed bundle and a browser tab opened before the update.

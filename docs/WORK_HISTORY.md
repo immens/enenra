@@ -2,6 +2,28 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-30
+
+### Web bundle on the station
+
+Flashed only the ordinary application with the DEC-180 updates. The running ELF digest
+matched the local incremental build. The settings revision, inventory generation
+and five accepted devices were unchanged. All five gzip responses matched the
+embedded arrays byte for byte (108,898 bytes). The old HTML ETag returned 200
+with the updated page and the current ETag returned 304. Fingerprinted assets
+retained immutable caching.
+
+An open LAN tab reconnected after restart. Reloading it showed fresh readings.
+Selecting an interval in the daily temperature chart showed the mean, range
+and sample count. Diagnostics and Settings loaded, and the hourly weather
+details expanded on return to Status. No settings were submitted.
+
+After warm-up, Diagnostics showed five operational devices with fresh samples
+and no acquisition errors. MQTT connected and weather was fresh. SCD30 reported
+about 169 ppm before the flash and 146–148 ppm after warm-up on the new build.
+Status showed limited accuracy as specified by SCD30-005. This check covered
+presentation only. No reference measurement or calibration was performed.
+
 ## 2026-12-29
 
 ### Shared driver contract

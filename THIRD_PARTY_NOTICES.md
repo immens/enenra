@@ -182,14 +182,14 @@ their notices and source obligations for each [binary release](docs/ROADMAP.md#o
 
 - **Use:** development/build-only TypeScript checking and deterministic client bundling; these packages do
   not become ESP-IDF APIs or project runtime services.
-- **Pins:** TypeScript 7.0.2 and Vite 8.4.4 are exact direct development
+- **Pins:** TypeScript 7.1.2 and Vite 8.4.6 are exact direct development
   dependencies in `firmware/web/package.json`. The lock file fixes the complete npm graph, including
-  Rolldown 1.5.1, Nano ID 6.0.2 and source-map-js 1.3.0.
+  Rolldown 1.6.0, Nano ID 6.0.2 and source-map-js 1.3.0.
 - **Sources and terms:** [Nano ID](https://github.com/ai/nanoid/tree/6.0.2)
-  and [Vite](https://github.com/vitejs/vite/tree/v8.4.4) use MIT terms. The resolved transitive releases
-  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.5.1) and
+  and [Vite](https://github.com/vitejs/vite/tree/v8.4.6) use MIT terms. The resolved transitive releases
+  [Rolldown](https://github.com/rolldown/rolldown/tree/v1.6.0) and
   [source-map-js](https://github.com/7rulnik/source-map-js/tree/v1.3.0) use MIT and BSD-3-Clause, respectively.
-  [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.0.2) uses Apache-2.0 terms. Their package
+  [TypeScript](https://github.com/microsoft/TypeScript/tree/v7.1.2) uses Apache-2.0 terms. Their package
   licenses are installed into the ignored `firmware/web/node_modules/` tree by `npm ci`; build-tool code
   is not embedded into the firmware image merely by running those tools.
 

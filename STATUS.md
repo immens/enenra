@@ -1,12 +1,11 @@
 # Project status
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Latest target evidence
 
-The [weather summary](docs/WORK_HISTORY.md#weather-summary-interaction) and
-[history comparison](docs/WORK_HISTORY.md#history-comparison-and-weather-tooltips)
-are running on the station. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
+The [updated Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station)
+passed the LAN check. The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
 still needs a physical iPhone check.
 
 [Local password recovery and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
@@ -82,7 +81,7 @@ Only the [on-board RGB pixel](docs/HARDWARE_POC.md#diy-status-indicator) has har
 
 The [19 corrections](docs/WORK_HISTORY.md#external-audit-corrections),
 [18 follow-up changes](docs/WORK_HISTORY.md#external-audit-follow-up) and
-[dependency updates](docs/WORK_HISTORY.md#dependency-updates-beyond-declared-ranges)
+[dependency updates](docs/audits/DEPENDENCY_REVIEW_2026-12-29.md#adoption)
 are included. [Late inventory write errors](docs/WORK_HISTORY.md#inventory-write-uncertainty)
 were reproduced on the host.
 
