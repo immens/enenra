@@ -109,6 +109,30 @@ Other components are grouped under [drivers](../firmware/drivers/),
 | NFR | 012 | Committed configuration and inventory generations | 014,022 |
 | NFR | 014 | Build identity, assembly record and accepted inventory | 004 |
 
+## Requirements outside the ID tables
+
+These [SRS](SRS.md) clauses use the same build, result and waiver status as the
+linked TEST rows below. The section numbers locate the text without assigning
+new requirement IDs. The scope lists and definitions constrain the corresponding
+component reviews. Historical notes and examples explain the rules.
+
+| SRS section | Component and verification method | TEST |
+|---|---|---|
+| 1–2, scope and exclusions | Inspect the disclaimer, release contents, build profiles and component dependencies. Check that the sensor pipeline builds without display or touch code. | 001,008,009,024 |
+| 3, data and authority definitions | Compare core types, inventory, and station snapshots with the glossary. Inspect Web disclosure and diagnostic outputs for equal owner authority and secret redaction, including the narrow NET-007 exception. | 006,011,014,019,028 |
+| 4, four data flows | Trace raw to derived readings, external weather context, configuration transactions and compensation inputs through station composition and core tests. | 002,007,011,017 |
+| 6.1 and 6.3, support matrix | Compare selectable driver profiles and actual probe identities, input directions and outputs with the table. Check Bosch chip IDs and SHT4x family identity separately from physical variant evidence. | 003,004,008,012,015 |
+| 6.4, SCD4x operations | Inspect command traces during startup, pressure updates and recovery for calibration or persistent writes. Exercise the explicit maintenance path separately. | 003,012,018,021 |
+| 7.1 and 7.4, capability and preference tables | Test driver rejection versus accuracy caveats, units, absolute humidity derivation, preference tiers and source fallback. | 003,010,011,013,015,017 |
+| 7.6, derived outputs and profile tables | Replay bands, margins, order, advice and exclusions including the VOC fallback. Compare derived types, caveats, missing coverage and suppressed advice with Web output. | 006,010,011,016 |
+| 8, UI-023/025/030/040–042 and related paragraphs | Exercise display projection, reading groups, colors, traces, clock, faults, paging and Back. Compare RGB pulse timing, precedence and reconnect behavior with live panel and indicator trials. | 006,007,026,028 |
+| 9.3, history interaction | Inspect history requests while opening, hiding and closing rows. Check time slots, gaps, source changes, quality, band colors and point inspection across pointer, keyboard and touch layouts. | 006,028 |
+| 10.1, startup sequence | Compare station startup order with diagnostics and first publication on the recorded assembly. | 004,021,025 |
+| 11.2, Web layouts and updates | Exercise first data and refresh timing, the 27 rem group breakpoint, navigation, focus and draft retention. Check forecast selection across refresh and width changes down to 320 CSS pixels. | 006,007,028 |
+| 11.3, forecast range | Replay a refresh on and between UTC hours, including completion across an hour boundary. Check cached timestamps, missing slots and coarse provider periods. | 007 |
+| 12, LAN trust | Inspect authorization checks on both Web entry paths against the trusted LAN deployment boundary. | 005,006,007 |
+| 16, release control | Compare revision history and reserved IDs, check the matrix for omissions or duplicates, and review applicable P0 decisions and waivers before baselining. | 001,024 |
+
 ## Verification results and limits
 
 A local pass means the named automated suites ran successfully. It does not certify
@@ -118,7 +142,7 @@ The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
 
 | TEST | Method and evidence | Result or remaining check |
 |---|---|---|
-| 001 | Inspect the SRS against this matrix and the linked tests | Expanding the ranges gave 508 unique entries, including 28 TEST entries and two retired rows. No missing or duplicate IDs. Review unnumbered constraints with their parent sections before sign-off. |
+| 001 | Inspect the SRS against this matrix and the [supplementary checks](#requirements-outside-the-id-tables) | Local review of revision 0.193 covered the prose and tables. All 508 IDs mapped exactly once, including 28 TEST entries and two retired rows. |
 | 002 | Run core, pipeline, configuration and presentation host suites | Local pass |
 | 003 | Run [family tests](../firmware/tests/host/drivers/) for identity, framing, conversion and faults | Local pass including Bosch and SCD30. See 012 for common coverage. |
 | 004 | Inspect [board profile checks](WORK_HISTORY.md#ai-s3-board-profile) and exercise the recorded assembly | Confirm final identities, bus timing, pull-ups, power, reset control and recovery on hardware |
