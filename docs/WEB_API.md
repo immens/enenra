@@ -830,8 +830,10 @@ mutation. The station task alone starts, services, commits, or rolls back
 `NetworkConfigurationTransaction` and publishes the secret-free observation. A profile-only change
 may be persisted before the first credentials are configured; it performs no meaningless station trial.
 When a station profile is configured, the same candidate trial may originate from captive or LAN access.
-A LAN request does not start an AP: failure restores the former accepted station, while an already-active
-captive path remains available and alone receives the post-success handover. A synchronous start rejection
+A LAN request does not start an AP. Only a pre-existing captive path receives the post-success
+handover. A failed trial or commit triggers an attempt to restore the previous runtime state.
+See [network operation outcomes](NETWORK_RUNTIME.md#independent-state-dimensions) for
+restoration and post-commit failures. A synchronous start rejection
 retains both its typed `runtime_status` and `platform_failure` in the observation.
 
 Invalid candidates return `400 invalid_request`; bad/missing authorization returns `401
@@ -856,10 +858,10 @@ draft before submission; revealing does not change write-only API/storage treatm
 submitted secret when the operation ends and refreshes the active configuration on success. The bounded
 ESP-IDF server may evict the least-recently-used one of its six HTTP sessions so stale browser sockets from a
 station reconfiguration cannot block a fresh observer request.
-The former accepted profile remains authoritative on validation, trial,
-generation, application, persistence, or rollback failure. Success gives the stable mDNS URL while the
-existing 120-second captive handover keeps the old page reachable; 30 seconds is only the inconclusive
-station trial bound, never the post-success handover interval.
+The runtime keeps the former profile until commit succeeds. An uncertain write requires
+reload to resolve storage authority. The 30-second limit applies to the connection trial.
+After a successful trial and commit with an active AP, the 120-second handover keeps
+the old page reachable while the client shows the stable mDNS URL.
 
 ## Implemented configuration transaction
 
@@ -883,11 +885,12 @@ password when owner authority is configured. Its exact top-level shape is:
 `owner_password` is omitted while authority is open. `updates` must be non-empty and may contain each
 setting key only once. The strict parser rejects unknown top-level fields, unknown/duplicate setting keys,
 invalid types/tokens, trailing input, and values outside fixed descriptor bounds. The generic route accepts
-enabled, live-applicable scalar descriptors that do not have a separately owned workflow, plus the explicitly
-owner-decoded complete `evaluator.attention_profile`. Secret
-settings are rejected except for the explicitly write-only `mqtt.password`; its submitted bytes use the
-same scrubbed request buffer and never appear in a read projection or operation observer. Network,
-other structured, and restart-required settings remain rejected. The enabled registry is the authority for
+live scalar settings without a separate workflow. The allowed structured settings are
+`system.location.latitude`, `system.location.longitude` and the complete `evaluator.attention_profile`.
+The only write-only secrets accepted here are `mqtt.password`, `weather.weatherapi.api_key`
+and `weather.yandex.api_key`. Their submitted bytes use the scrubbed request buffer and
+never appear in a read projection or operation observer. Network, other structured and
+restart-required settings remain rejected. The enabled registry is the authority for
 accepted tokens and bounds. Device Preferences sends only changed fields visible for the selected mode.
 `brightness.mode` selects `fixed` (uses `brightness.level`), `scheduled` or `automatic` (only
 with light driver support). Scheduled and automatic share `brightness.night_level` and
@@ -963,8 +966,10 @@ a prominent prompt to configure one. Anti-forgery request rules still apply in t
 The owner-password field accepts 8 through 64 bytes of valid UTF-8 and is interpreted exactly without
 trimming or normalization. The authorization service stores only a versioned PBKDF2-HMAC-SHA-256 record:
 a cryptographically random 16-byte salt, 3,200 iterations, and a 32-byte verifier. The result is compared
-in constant time; fixed project buffers are zeroized after the request. The verifier remains unavailable
-for release persistence until the HMAC-NVS provisioning/readout path is verified.
+in constant time. Fixed project buffers are zeroized after the request. The default development
+build persists the verifier in unencrypted project NVS. A release requires the
+[protected profile](../firmware/README.md#project-nvs-protection-profiles) and verified
+provisioning and flash readout under `Q-SEC-003`.
 
 Only one verification may be in flight. Failures 1–2 add no post-failure lockout; failures 3 through 7
 schedule 1, 2, 4, 8, and 16 seconds, and failure 8 onward schedules 30 seconds. A request during active

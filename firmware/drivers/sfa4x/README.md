@@ -1,7 +1,9 @@
 # SFA4x driver (SFA40)
 
-The SFA40 provider passed host validation and a short connected acquisition test. Long-duration
-stability and assembled-device accuracy have not been verified. The component supports SFA40 only.
+This component supports SFA40 only. It passed host tests. After
+[46 days on one boot](../../../docs/archive/SFA40_BME280_SOAK_46D_2026-11-10.md),
+the sensor was operational with zero acquisition errors. That build predates the
+30-minute Room-condition assessment.
 
 Requirements: `SFA4X-001`–`SFA4X-005`, `ARCH-007`, `DATA-018`, `DATA-022`, `AGG-012`.
 
@@ -33,9 +35,11 @@ One complete measurement frame contains HCHO, local RH, local temperature and st
 Only HCHO is an environmental source; the other two words are consumed by the sensor internally
 and are not treated as ambient references. `status[0]` suppresses the first-minute zero; `status[1]`
 marks usable values before the approximately ten-minute within-specification point. Values above
-200 ppb remain usable but accuracy-limited until the 2000 ppb device output bound. No generic VOC,
-Room-condition assessment, user calibration, self-test, runtime input, or algorithm persistence is
-included. The driver does not run the multi-minute manufacturing self-test automatically.
+200 ppb remain usable but accuracy-limited up to the 2000 ppb device output bound.
+
+The Room-condition evaluator assesses HCHO separately from VOC using a trailing 30-minute
+mean. Its result is provisional while the window fills (`AQI-021`). The driver exposes no
+calibration, self-test or runtime input and persists no algorithm state.
 
 The runtime holds one metric and small response frames, issues one read per second without a private
 task, and uses the common three-error lifecycle and fixed retry policy. The 12-byte response plus

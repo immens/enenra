@@ -8,18 +8,21 @@ tests/host/
   core/                   mandatory hardware-independent contracts and behavior
     pipeline/             aggregation and evaluator pipeline behavior
   drivers/<family>/       protocol and driver/provider behavior for one optional family
+  main/station/           station composition and source preferences
+  platform/web_transport/ HTTP transport with host stubs
+  presentation/           display, RGB, Web and MQTT projections
+  services/               network, authorization, time, location, history and weather
   support/                shared host-only test executable support
   third_party/            pinned host-only dependencies with licenses and update metadata
 ```
 
-The closest subsystem `CMakeLists.txt` explicitly lists test executable entry points. Production source
-files remain discovered by the root host build with `CONFIGURE_DEPENDS`; adding a production file must not
-silently create a test or make an existing test disappear.
+Each subsystem's `CMakeLists.txt` lists its test executables. The root and subsystem builds
+use `CONFIGURE_DEPENDS` for source directories and list individual adapter files explicitly.
+Adding a production file must not silently create a test or remove one.
 
-Keep a fake or helper beside the tests that own it. Create `tests/host/support/` only when more
-than one subsystem reuses the same
-contract-conformance fixture, and keep such support free
-of ESP-IDF/FreeRTOS types and production-only behavior.
+Keep a fake or helper beside the tests that own it. Move fixtures to `support/` only when
+multiple subsystems share them. Keep shared support free of ESP-IDF/FreeRTOS types and
+production-only behavior.
 
 Tests exercise the same public contract used by production consumers. Do not expose private state-machine
 types or methods merely to simplify a test; verify observable behavior through the public interface.
@@ -29,8 +32,9 @@ diagnostics. Use `CHECK` for independent observations so the no-exceptions profi
 in a test case. Keep third-party headers out of project formatting and analysis scopes; their recorded hash
 and license are the integrity boundary. The test framework must never enter an ESP-IDF component dependency.
 
-Run the suite from the repository root. Both profiles compile the same production sources and execute the
-same CTest registrations:
+Run the suite from the repository root. Both profiles use the same test selection.
+`weather_http_response_test` requires the HTTP parser at
+`$IDF_PATH/components/http_parser/http_parser.c` during CMake configuration.
 
 ```sh
 ./tools/check-host.sh normal

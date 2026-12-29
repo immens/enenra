@@ -2,9 +2,9 @@
 
 Status: accepted implementation baseline
 
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
-These constraints apply when implementation starts. The SRS defines product behavior.
+These constraints guide implementation. The SRS defines product behavior.
 
 ## Delivery strategy
 
@@ -61,8 +61,8 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   Private headers and implementations live together below their owner, and unnecessary private
   `include/`/`src/` mirrors are not used.
 - `firmware/main/station/` owns product startup/composition/scheduling and immutable composition profile
-  data; `firmware/main/platform/` owns private ESP-IDF adapters; `firmware/main/diagnostics/` owns target
-  diagnostics. These private folders are responsibility boundaries, not new runtime layers.
+  data. `firmware/main/platform/` owns private ESP-IDF adapters, including platform diagnostics.
+  `firmware/main/diagnostics/` holds the shared cycle-log format.
 - The `enenra` prefix remains on global C++ namespaces, public include paths, Kconfig symbols, and mandatory
   core components where it prevents collisions. It is not repeated in sensor-family component names or
   log tags whose repository and subsystem context are already unambiguous.
@@ -121,9 +121,10 @@ warnings and C++ options. Keep language-specific exceptions with the affected so
   the completed reference startup retained 4,976 bytes. Its 6,144-byte Web task retained 2,896 bytes.
   Core sensor/bus acquisition, aggregation/evaluation, current station publication, configuration/inventory/
   persistence transactions, RTOS/ISR/DMA state, and secret scratch do not depend on PSRAM for correctness.
-  Profile-declared bounded bulk volatile stores may: the maintained target places trend buckets in external BSS in
-  static PSRAM, and later weather forecast/hourly and selected-display framebuffer/cache storage follow the same
-  policy. Pinned ESP-IDF objects explicitly annotated by their owning components as external-BSS-safe may share that
+  The maintained target puts trend buckets, weather storage, MQTT payloads and selected presentation
+  copies in external BSS. LCD rendering uses two partial draw buffers in DMA-capable PSRAM.
+  See [memory placement](ARCHITECTURE.md#memory-placement). ESP-IDF objects explicitly
+  annotated by their owning components as external-BSS-safe may share that
   region. Missing required external storage fails initialization rather than silently consuming internal heap.
 - Use the [SRS](SRS.md) (`NFR-011`, `NFR-014`, `TEST-020`) for sustained operation and
   recovery evidence. The observation window is under review in `Q-NFR-011`.
@@ -134,18 +135,18 @@ Apply the accepted [DEC-175 table](DECISIONS.md#dual-core-task-placement-dec-175
 ESP-IDF controls: `ESP_MAIN_TASK_AFFINITY_CPU1`, `LWIP_TCPIP_TASK_AFFINITY_CPU0`, MQTT task-core
 selection, and the HTTP server's `core_id`. Set the existing main task's priority once on entry to
 `app_main`; do not create a second station task or change ESP-IDF internals. Ordinary profile checks must
-verify the generated values, not merely the defaults file. Future GUI work must retain the station's
-higher priority and release current-model locks before rendering/transport.
+verify the generated values. The station runs at priority 6, above the CPU1 GUI at priority 4.
+Render and send data only after releasing current-model locks.
 
 `DEC-179` adds a static CPU0/priority-4 Weather transport
-worker with a 6,144-byte internal stack. It blocks on its one-record command queue while idle, owns the HTTP
+worker with a 6,144-byte internal stack. It waits for a task notification while idle, owns the HTTP
 transport handles exclusively, and publishes stack/execution evidence through the platform diagnostic snapshot.
 `DEC-182` adds a separate static CPU0/priority-4 MQTT owner with a 6,144-byte internal stack; native MQTT calls
 never execute on the station. One immutable transport buffer in PSRAM has a fixed 12 KiB capacity, not history.
 
 Platform diagnostics capture the calling task's observed core, effective priority, and runtime affinity
-alongside request-time resource data; the station captures its own equivalent evidence only when a
-30-second window closes. No task enumeration, sampler, runtime tracing, or persistent evidence is added.
+alongside request-time resource data. The station captures resources on demand for the panel
+and publishes task evidence to Web when a 30-second loop window closes.
 Core/priority observations prove placement, not CPU utilization. Existing blocking work and shared
 hardware remain subject to their independent contracts and the combined `NFR-005` limit.
 
@@ -158,8 +159,9 @@ hardware remain subject to their independent contracts and the combined `NFR-005
 - The current station view owns one complete fixed-capacity generation so presentation cannot observe
   fields mutating independently during the next aggregation pass. Assembly is serialized by the current
   station loop. Product-level current-state consumers use only this complete `StationModel` generation;
-  they do not rejoin driver, canonical, or evaluator state. A later concurrent renderer requires an
-  explicit publication/synchronization mechanism that preserves the accepted 1-second observation bound.
+  they do not rejoin driver, canonical, or evaluator state. Web uses a locked copy and the GUI
+  consumes the latest projected view from a depth-one queue. Concurrent renderers must preserve
+  the accepted one-second observation bound.
 - `StationModel` contains the bounded expected-capability set and one current health slot per accepted
   identity, including missing/replaced/unsupported devices. Enrollment/replacement remains owned by the
   inventory repository and startup/control orchestration. Presentation layout derives from accepted
@@ -234,8 +236,9 @@ measured decision, hash/license review, and the full repository gate.
   may retain an output index and raw scalar bits without retaining the source frame. The lifecycle snapshot
   retains its typed failure independently of rendered log text.
 - Safe manufacturer status/error reads are modeled as an optional `DriverDiagnosticSnapshot` capability,
-  not as a model branch in orchestration. SPS30 reads its Device Status Register once when recovery begins;
-  unsupported drivers report the capability explicitly. Production, long-running, sleep-inducing,
+  independent of model-specific logic in orchestration. SPS30 checks its Device Status Register
+  at the end of warm-up, every 60 seconds during acquisition and at recovery entry.
+  Other drivers report this capability as unsupported. Production, long-running, sleep-inducing,
   persistent, or otherwise disruptive self-tests require a separately accepted maintenance operation.
 - Common orchestration serializes calls into each driver instance, and the I2C service serializes bus transactions across instances. Drivers need not implement hidden locking or re-entrant lifecycle methods.
 - A driver input names a capability and purpose, never a producer. Common orchestration resolves the
@@ -250,12 +253,12 @@ measured decision, hash/license review, and the full repository gate.
   use topological order only to order ready producer/derivation/application work. Reuse the evaluator DAG's
   validation concepts where that reduces code, but do not force side-effecting driver operations through
   `EvaluatorPipeline` merely to share an abstraction.
-- Optional driver components expose one narrow static registration seam and own their provider, concrete
+- Environmental driver components expose one narrow static registration seam and own their provider, concrete
   driver storage, protocol, and lifecycle phases. Product-level target composition owns platform bus
   endpoints, provider discovery, graph construction, independent deadline scheduling, aggregation,
   input delivery, evaluation, and bounded diagnostic output. This keeps model-specific code below the
   component boundary while avoiding a second framework or heap-owned service locator.
-- Each driver component declares its provider, possible-instance, board-endpoint, source-descriptor, and
+- Each environmental driver component declares its provider, possible-instance, board-endpoint, source-descriptor, and
   input-descriptor contributions as conditional hidden Kconfig metadata, plus the number of instances
   this firmware tree can represent in accepted inventory even when that driver is disabled. The configured
   target sums the live values for provider/runtime/input/aggregator storage and the unconditional supported
@@ -274,9 +277,9 @@ measured decision, hash/license review, and the full repository gate.
   reloaded, and accepted only when the complete incremented generation verifies. A missing record triggers
   atomic first enrollment through every compiled provider; normal startup with a valid record activates
   only inventory-required compiled provider families. Corrupt, incompatible, or unreadable storage is a
-  distinct recovery outcome and is never silently erased or replaced. Core rescan/reconciliation supports
-  complete proposed replacement, but the local diagnostics/UI command that invokes accept/reject is not
-  wired yet.
+  distinct recovery outcome and is never silently erased or replaced. Web Diagnostics submits
+  rescan, accept and reject commands. The station task restores matched accepted drivers
+  during the [five-minute review](ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow).
 - Inventory and configuration codecs share one allocation-free CRC-32/ISO-HDLC primitive and retain their
   existing little-endian checksum bytes. The helper is target-neutral and covered by the standard
   `123456789 -> 0xCBF43926` check value; record-specific codecs continue to own framing and validation.
@@ -288,7 +291,7 @@ measured decision, hash/license review, and the full repository gate.
   replacement, and explicit domain erase write inventory; measurements, logs, trends, and diagnostic
   events never do.
 - The application uses `ProjectNvsPartition` to initialize and deinitialize `enenra_data`.
-  Inventory and configuration adapters require its ready state before opening a namespace.
+  Inventory, configuration and owner-credential adapters require its ready state before opening a namespace.
   The ESP-IDF bootloader owns the GPIO8 factory reset and erases the entire project partition
   before application startup (CFG-006). The ordinary development
   profile uses explicit plaintext initialization. The positive `ENENRA_STORAGE_HMAC_PROTECTION` profile
@@ -299,12 +302,10 @@ measured decision, hash/license review, and the full repository gate.
   `efuse`/`nvs_sec_provider` are private build dependencies because component dependencies are resolved
   before Kconfig-conditioned source compilation; linker section elimination keeps unused protected calls
   out of the ordinary image.
-- Inventory load reads the two bounded records sequentially through one 834-byte scratch blob, validates
-  their internal schema/length/CRC, and selects the highest complete generation. There is no separate
-  active-slot key: such a key would be another independently mutable commit point and could only be a
-  hint because a missing, stale, or corrupt hint would still require validating both records. The bounded
-  boot-only scan therefore keeps the complete recovery authority in each slot while avoiding a second
-  encoded scratch buffer. A different future persistence domain shall select its transaction layout from
+- Startup and write verification reuse one profile-sized scratch buffer to read both inventory
+  slots. Each slot carries the complete record and generation. See the [selection and fallback
+  rules](ARCHITECTURE.md#controlled-rescan-and-physical-reset-flow). A separate active-slot key
+  would introduce another commit point. A different future persistence domain shall select its transaction layout from
   its own record size, update frequency, and atomicity contract rather than inheriting this A/B form by
   default.
 - The user-configuration domain is a separate versioned, length-checked, CRC-protected record in the
@@ -313,7 +314,8 @@ measured decision, hash/license review, and the full repository gate.
   and maximum value bytes through Kconfig, and CMake derives the exact compile-time arena/blob capacity;
   the current network component contributes four descriptors and 880 bytes, shared brightness contributes six
   descriptors and 14 bytes, system time contributes one descriptor and 64 bytes, system location contributes
-  two descriptors and eight bytes, and weather contributes five descriptors and 515 bytes. The current
+  two descriptors and eight bytes, weather five descriptors and 515 bytes, MQTT six descriptors
+  and 644 bytes, and the evaluator one descriptor and 197 bytes. The current
   capacity is 25 descriptors and 2,322 value bytes. The generic Web mutation body excludes the
   four Wi-Fi descriptors and their value capacity because they have separate routes. The codec accepts
   exactly the current schema and
@@ -324,7 +326,8 @@ measured decision, hash/license review, and the full repository gate.
   hardware requires an explicit project-configuration erase/reinitialization after an incompatible change.
   A live update requires a validated stored generation or confirmed absence. An uncertain write blocks
   further changes until startup reconciles the stored record. The service validates the full candidate
-  and applies reversible time-zone changes before persistence. A failed write restores the prior zone.
+  and applies reversible time-zone changes before persistence. If a live commit fails,
+  the service tries to restore the prior zone and reports `rollback_failed` if that fails.
   Brightness, the evaluator, MQTT and weather consume only the selected generation, preserving active
   windows, connections and cached data on rollback. Writes occur only on first initialization or an explicit accepted
   change. Secret client reads expose only configured/unconfigured state; internal decoding uses caller-owned
@@ -334,16 +337,14 @@ measured decision, hash/license review, and the full repository gate.
 - The maintained `firmware/partitions.csv` keeps 32 KiB system `nvs`, 32 KiB project `enenra_data`, 8 KiB `otadata`,
   a reserved 128 KiB `coredump` partition, and two 4 MiB OTA app slots without a factory app. Unallocated
   flash is intentional future reserve and is not an implicit history, filesystem, or generic-state area.
-- Project-owned persistent storage has versioned ownership domains for user configuration, accepted
-  inventory, and concrete component-owned state. This taxonomy does not create an empty calibration,
-  diagnostic-log, or generic sensor-state framework. Live configuration updates retain the
-  previous active/committed generation unless validation, application, and persistence all succeed;
-  restart-required candidates use a separate pending generation until startup promotes them.
+- Project-owned persistent storage has separate domains for user configuration, accepted inventory
+  and the owner verifier. Live updates activate a candidate only after validation, application
+  and persistence succeed. No enabled setting currently requires a pending generation at restart.
 - Factory reset clears every project-owned persistent application/settings storage domain and restarts automatic first
   enrollment. It does not erase executable/boot/recovery storage or write manufacturer-owned peripheral
   NVM. Configuration and inventory are independent of wall-clock validity. Only a record with an explicit
   civil-age contract may depend on wall time.
-- Measurements, the optional fixed 24-hour trend ring, text logs, and diagnostic events remain volatile
+- Measurements, the fixed 24-hour trend ring, text logs, and diagnostic events remain volatile
   and are never periodically checkpointed. Explicit state-changing transactions are power-loss-safe; an
   interrupted transaction selects either the previous or new complete generation after reboot.
 - The public source descriptor contains producer facts only: source/capability identity, value type,
@@ -382,7 +383,8 @@ measured decision, hash/license review, and the full repository gate.
 - The PoC includes a bounded internal-RAM event ring for significant lifecycle and recovery events, not
   measurement history. Its 32 records are each capped at 64 bytes; ring metadata keeps the complete object at
   approximately 2.1 KiB, too small to justify a PSRAM dependency.
-- Event records include monotonic time, event ID, component/source identity, severity, and bounded typed context.
+- Event records include monotonic time, sequence, kind, relevant device/source identities and
+  bounded typed context. The event projection derives category and severity.
 - The ring has an explicit compile-time/profile capacity, overwrites the oldest record on overflow, and increments an observable dropped/overwritten counter.
 - The complete ring and all text logs may disappear on reset or power loss. They are not copied to
   non-volatile storage; an external development monitor may capture UART output during acceptance.
@@ -476,8 +478,9 @@ out of the model, with no independent polling of upstream drivers or evaluators.
 
 ### Network and storage
 
-- Keep [network policy](NETWORK_RUNTIME.md) host-testable. Validate the entire candidate
-  and commit only after a usable IP trial. SDK Wi-Fi credentials stay in RAM. The IP/time
+- Keep [network policy](NETWORK_RUNTIME.md) host-testable. Validate the entire candidate.
+  With station credentials, require a usable IP trial before commit. Before credentials exist,
+  an IP/time-only change can be saved directly. SDK Wi-Fi credentials stay in RAM. The IP/time
   value occupies 784 bytes, dominated by three maximum-length SNTP names. Together with
   SSID, passphrase and hidden flag it uses 880 setting bytes.
 - Keep the event ring and per-step drain bounded to eight records. Captive DNS uses
@@ -501,12 +504,13 @@ out of the model, with no independent polling of upstream drivers or evaluators.
   latest-state handoff; no FreeRTOS type enters the public contract. Official `espressif/json_parser`
   1.0.3 and the ESP-IDF REST example's dynamic `cJSON` were rejected for the same exact-decoding,
   duplicate/unknown-field, body-scrubbing, and bounded-host-test mismatches as owner-password mutation.
-  `web_status` instead owns one private allocation-free complementary `JsonReader`/`JsonWriter` lexical
-  pair reused by explicit endpoint schemas; it is not a DOM or generic object-mapping framework.
-- The Open-Meteo transport assessment under `DEC-182` and corrected by `DEC-191` reuses the pinned SDK's ESP-TLS asynchronous steps,
+  `web_status` owns the endpoint schemas and uses the allocation-free reader and writer
+  in `shared/json_codec`. Weather and MQTT also use that component.
+- The shared weather transport (`DEC-179`, `DEC-182`, `DEC-191`, `DEC-195`) uses the pinned SDK's ESP-TLS asynchronous steps,
   the native HTTP parser and configured x509 certificate bundle. `esp_http_client` was rejected because
   progressing input can keep its convenience loops running beyond a caller-level deadline. `DEC-179`'s
-  static CPU0 worker and two fixed one-record queues remain. The pinned connector receives the complete
+  static CPU0 worker consumes a locked command slot and publishes to a one-record result queue.
+  The pinned connector receives the complete
   remaining 15-second request deadline as one bounded native step because a short timed-out `select()` mutates
   its retained descriptor sets; later record progression, overflow and the final success boundary remain
   generation/deadline checked. Synchronous DNS/connect can delay only that worker. Native
@@ -516,11 +520,10 @@ out of the model, with no independent polling of upstream drivers or evaluators.
   component exists. Registry `espressif/json_parser`/`json_generator` and dynamic `cJSON` were rejected
   because they would create a second JSON ownership model without improving the existing allocation-free,
   exact, host-testable reader/writer pair. Project code therefore owns only the fixed provider URL/payload
-  mapping, typed result policy, and non-owning adapter; ESP-IDF owns socket/TLS/client allocations. The
-  4 KiB response scratch, fixed current/six-record forecast cache, provider result scratch and Web publication/
-  request snapshot storage are placed in PSRAM. Station control and its publication scratch remain internal.
-  The worker adds a 6,144-byte internal static stack and
-  less than 1 KiB of static RTOS/control storage; it adds no project heap allocation and no idle polling.
+  mapping, typed result policy and transport adapter. ESP-IDF owns socket and TLS allocations.
+  The [shared response buffer](ARCHITECTURE.md#weather-provider-transition-dec-195), forecast
+  cache, service result scratch and Web snapshot storage live in PSRAM. Station control,
+  the worker's result queue and the station's publication scratch remain internal.
 - Web mutation authorization is per atomic request, with no login, account, cookie, token, or server
   session. One password prompt covers the largest coherent dirty configuration generation; disruptive,
   password, firmware, maintenance/destructive, and locally confirmed operations remain separate. An
@@ -534,7 +537,7 @@ out of the model, with no independent polling of upstream drivers or evaluators.
   bounded HTTP execution context, never in the station task, and does not justify another recurring RTOS
   task. A materially changed CPU frequency, ESP-IDF/PSA backend, or crypto implementation requires a
   target timing check and an explicit versioned-record migration decision rather than silent recalibration.
-- The owner-credential component assessment uses the pinned ESP-IDF v6.0.2 Mbed TLS/TF-PSA Crypto
+- The owner-credential adapter uses the [pinned ESP-IDF](../firmware/main/idf_component.yml) Mbed TLS/TF-PSA Crypto
   implementation directly: `psa_generate_random`, `PSA_ALG_PBKDF2_HMAC(PSA_ALG_SHA_256)`, the official
   key-derivation setup/cost/salt/password/output/abort sequence, `mbedtls_ct_memcmp`, and
   `mbedtls_platform_zeroize`. The pinned ESP-IDF WPA-supplicant PBKDF2 test/application source was the
@@ -542,15 +545,14 @@ out of the model, with no independent polling of upstream drivers or evaluators.
   code owns only the product-specific 64-byte record, storage/status mapping, lifecycle, and throttle.
   RNG use remains gated on valid platform entropy; Web mutation runs only after Wi-Fi/AP startup, while
   credential loading and PSA initialization consume no random data.
-- The owner-password HTTP assessment reuses pinned ESP-IDF v6.0.2 `esp_http_server` request/header/route
+- The owner-password HTTP adapter uses ESP-IDF `esp_http_server` request/header/route
   facilities and its synchronous bounded handler model. Official `espressif/json_parser` 1.0.3 was
   inspected but rejected for this endpoint: its static-token mode is allocation-free, while its string
   getter returns escaped token bytes and leaves exact unescaping, duplicate/unknown-field rejection,
   secret scrubbing, and the standalone host contract project-owned. ESP-IDF's official REST example uses
   dynamically allocated `cJSON`, whose object/string lifetime and ordinary deletion do not meet the
-  fixed-capacity zeroized-secret boundary. `web_status` therefore owns only a strict three-schema parser,
-  complete in-place JSON string decoder, anti-forgery policy, and result mapping; it is not a general JSON
-  framework.
+  fixed-capacity zeroized-secret boundary. `web_status` owns the request schemas, anti-forgery
+  policy and result mapping. The shared JSON reader decodes strings in place.
 - The maintained release uses HTTP-only local Web plus HMAC-based NVS encryption and deliberately preserves
   unrestricted owner reflash/debug access; do not add TLS, general Flash Encryption, hardware Secure Boot,
   or debug-disable fuses to imply a stronger boundary. Do not designate a build accepting persisted secrets

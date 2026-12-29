@@ -40,7 +40,7 @@ The September device probe records the API at that date. For a current MQTT obse
 | Last review | 2026-12-08: SDK/bundled sources, managed components, vendor code, Web, host tools and IANA data |
 | Triggered review | [2026-12-17 refresh](../WORK_HISTORY.md#dependency-updates-beyond-declared-ranges) · Registry and Web dependencies updated. css-what removed. Recheck bundled WASM helpers when Tailwind changes. |
 | Next routine review due | 2027-01-07 during active work, or earlier on policy triggers |
-| Pending acceptance | Repeat physical display/touch, LAN/captive mDNS, graceful MQTT transitions and broker interruption with the refreshed components. Previous target evidence predates this update. |
+| Target checks after the refresh | [Physical panel navigation and touch](../WORK_HISTORY.md#panel-navigation-with-six-web-connections) passed under Web load. Repeat LAN/captive mDNS, graceful MQTT transitions and broker interruption with the refreshed components. |
 | Current pins | Manifests, locks, source pins, and tooling remain authoritative. |
 
 Advance this checkpoint only after recording the reviewed scope, remaining gaps, and update/defer decisions.

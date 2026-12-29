@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.192 |
+| Version | 0.193 |
 | Product | Enenra |
 | Brief | Indoor environment monitoring station |
 | Status | Draft — not baselined |
@@ -256,10 +256,10 @@ canonical or derived metric
 
 | Sensor | Interface | Required output capabilities | Declared input direction | Initial status |
 |---|---|---|---|---|
-| Sensirion SCD40 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure`; ambient-temperature `calibration_reference` only for a separately authorized offset procedure | Supported by the SCD4x family driver |
-| Sensirion SCD41 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure`; ambient-temperature `calibration_reference` only for a separately authorized offset procedure | Supported by the SCD4x family driver; hardware verified |
-| Sensirion SCD42 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure`; ambient-temperature `calibration_reference` only for a separately authorized offset procedure | Supported by the SCD4x family driver using the official legacy product profile |
-| Sensirion SCD43 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure`; ambient-temperature `calibration_reference` only for a separately authorized offset procedure | Supported by the SCD4x family driver |
+| Sensirion SCD40 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported by the SCD4x family driver |
+| Sensirion SCD41 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported by the SCD4x family driver; hardware verified |
+| Sensirion SCD42 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported by the SCD4x family driver using the official legacy product profile |
+| Sensirion SCD43 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported by the SCD4x family driver |
 | Sensirion SCD30 | I2C | `carbon_dioxide`, `temperature`, `relative_humidity` | Optional runtime `atmospheric_pressure` | Supported driver |
 | Sensirion SPS30 | I2C | `pm_mass_concentration_1_0`, `pm_mass_concentration_2_5`, `pm_mass_concentration_4_0`, `pm_mass_concentration_10`, `pm_number_concentration_0_5`, `pm_number_concentration_1_0`, `pm_number_concentration_2_5`, `pm_number_concentration_4_0`, `pm_number_concentration_10`, `typical_particle_size` | None in the initial profile | Supported driver |
 | Bosch BME280 | I2C | `temperature`, `relative_humidity`, `atmospheric_pressure` | None in the initial profile | Explicitly supported by the combined BME280/BMP280 component |
@@ -271,7 +271,9 @@ canonical or derived metric
 | Sensirion SHT4x (SHT40/SHT41/SHT43/SHT45) | I2C | `temperature`, `relative_humidity` | None in the maintained profile | Supported as one family-level source; the wire protocol does not identify the accuracy variant |
 | Sensirion SVM41 | I2C | — | — | Excluded from PoC iteration 1 |
 
-The available bring-up hardware consists of SCD41, SCD30, SPS30, SGP30, one owner-reported SHT45 module, and one breakout sold/marked as BME280/BMP280. The Bosch chip variant shall be established by a positive chip-ID probe rather than the breakout silkscreen or photo. PoC development may use the entire set to exercise discovery, competing sources, and alternative drivers. There is no production BOM. Maintained profiles shall be able to enable accessible sensor alternatives and disable older or lower-quality drivers without removing them from the source tree. SCD30 and one positively identified SCD4x variant are alternative true-CO2 implementations, although both may be present on a development/test topology. Supporting SCD40, SCD42, and SCD43 in software does not claim physical verification without the corresponding hardware. SHT40, SHT41, SHT43, and SHT45 share the maintained SHT4x commands, output capabilities, conversion, and source domain. Because the protocol exposes no product ID and the serial has no documented model encoding, firmware identity, provenance, and source preference shall remain `SHT4x` rather than assert an accuracy variant.
+The [hardware test matrix](HARDWARE_POC.md#available-sensor-test-matrix) records the modules tested across different assemblies. There is no production BOM. Identify Bosch chips by positive chip-ID probe regardless of breakout markings.
+
+Maintained profiles shall be able to enable accessible sensor alternatives and disable older or lower-quality drivers without removing them from the source tree. SCD30 and one positively identified SCD4x variant are alternative true-CO2 implementations, although both may be present on a development/test topology. Supporting SCD40, SCD42, and SCD43 in software does not claim physical verification without the corresponding hardware. SHT40, SHT41, SHT43, and SHT45 share the maintained SHT4x commands, output capabilities, conversion, and source domain. Because the protocol exposes no product ID and the serial has no documented model encoding, firmware identity, provenance, and source preference shall remain `SHT4x` rather than assert an accuracy variant.
 
 ### 6.2 Discovery and identity
 
@@ -310,7 +312,7 @@ The common driver boundary consists of a statically registered provider contract
 | DRV-005 | Manufacturer-specific calibration, cleaning, reset, and disruptive or persistent configuration operations shall be exposed as typed maintenance operations only when supported by that device. Ephemeral runtime compensation supplied through the common driver-input contract is not a maintenance operation. |
 | DRV-006 | Expose only the operations in `MAINT-004`. Each shall define authorization, confirmation, prerequisites, acquisition exclusion, timeout, outcome and recovery. |
 | DRV-007 | Drivers shall implement bounded retry/backoff behavior and shall not block unrelated acquisition indefinitely. |
-| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. The initial maintained profiles are defined in sections 6.4 through 6.8. |
+| DRV-008 | Each supported driver shall define warm-up, measurement-ready, polling, stale-data, recovery, and maintenance timing based on its device specification. Sections 6.4 through 6.11 define the maintained profiles. |
 | DRV-009 | Equivalent CO2 from SGP30 shall never be published under the canonical true-CO2 identifier. |
 | DRV-010 | Internal temperature/humidity readings used by a multi-function sensor shall remain normal source-identified raw metrics, but product composition may rank them below a dedicated ambient sensor for that capability. For example, the maintained profile may prefer BME280 temperature over SCD4x temperature without changing either raw measurement or either driver descriptor. |
 | DRV-011 | A driver may consume a manufacturer-supported external compensation or calibration reference only through its immutable declared input contract and common orchestration. It shall not read another driver, consume another source's raw metric directly, select a source, or query the aggregator/evaluator pipeline. |
@@ -366,7 +368,7 @@ other variants passed hardware tests.
 | ID | Requirement |
 |---|---|
 | SCD4X-001 | The SCD4x provider shall probe only I2C address `0x62` and shall CRC-validate the official sensor-variant response, complete 48-bit serial, and readable ASC state before creating a driver. Variant field values `0x0000`, `0x1000`, `0x2000`, and `0x5000` shall positively identify SCD40, SCD41, SCD42, and SCD43 respectively after applying mask `0xF000`; any other variant shall be `no_match`. The common identity shall report `driver_type=scd4x`, the exact product model, and the complete manufacturer serial. |
-| SCD4X-002 | SCD40, SCD42, and SCD43 shall use the same standard periodic acquisition, CRC/conversion, readiness, source-domain, freshness, warm-up, recovery/re-probe, pressure-input, read-only maintenance, and no-persistent-write behavior fixed by `SCD41-001` through `SCD41-007`. Failed-state re-probe shall require the same variant and serial. Commands restricted by the manufacturer to only part of the family, including single-shot modes, shall remain outside this common PoC contract. |
+| SCD4X-002 | SCD40, SCD42, and SCD43 shall use the same standard periodic acquisition, CRC/conversion, readiness, source-domain, freshness, warm-up, recovery/re-probe, pressure-input and ordinary ASC behavior as SCD41 under `SCD41-001` through `SCD41-007`. The same `MAINT-012` restrictions apply to expert operations. Failed-state re-probe shall require the same variant and serial. Commands restricted by the manufacturer to only part of the family, including single-shot modes, shall remain outside this common PoC contract. |
 | SCD4X-003 | Each positively identified variant shall expose exact model-specific source/provenance IDs. For true CO2, the maintained product preference shall be SCD43 before SCD41 before SCD42 before SCD40, below SCD30. All four SCD4x temperature alternatives shall share one fallback tier, as shall all four relative-humidity alternatives. One provider owns the single fixed `0x62` endpoint, so at most one such variant can be instantiated in the maintained non-multiplexed profile. SCD42 protocol and performance evidence shall use its official legacy datasheet plus the current official SCD4x embedded implementation rather than pretending that the current SCD40/SCD41/SCD43 datasheet covers it. |
 
 ### 6.5 Initial BME280/BMP280 operating profile
@@ -396,7 +398,7 @@ other variants passed hardware tests.
 | ID | Requirement |
 |---|---|
 | SGP30-001 | The SGP30 provider shall probe only I2C address `0x58`. A positive match requires CRC-valid responses to `get serial ID` and `get feature set`, product type `0`, feature-set version at least `0x20`, and a non-zero 48-bit manufacturer serial number. Address ACK alone is not identity evidence. |
-| SGP30-002 | The runtime driver shall issue `iaq_init` after start and every successful recovery, then issue `measure_iaq` at a fixed one-second cadence. Each measurement shall be split into a bounded command step and a read at least 16 scheduler milliseconds after the pre-command timestamp. This covers the documented 12 ms maximum processing duration, the complete two-byte command transfer at the maintained 10 kHz minimum bus speed, and whole-millisecond timestamp truncation. The cadence shall not be user-configurable in PoC iteration 1. |
+| SGP30-002 | The runtime driver shall issue `iaq_init` after start and every successful recovery, then issue `measure_iaq` at a fixed one-second cadence. Each measurement shall be split into a bounded command step and a read at least 16 scheduler milliseconds after the pre-command timestamp. The 16 ms budget allows 12 ms for processing, 3 ms for the two-byte command at the 10 kHz minimum bus speed and 1 ms for timestamp truncation (`DEC-167`). The cadence shall not be user-configurable in PoC iteration 1. |
 | SGP30-003 | During the first 15 one-second measurements after `iaq_init`, the CRC-valid fixed `400 ppm` eCO2 and `0 ppb` TVOC responses shall be retained only as raw `degraded/warming_up` diagnostics. The driver shall remain `initializing`, making those values ineligible for canonical selection. The next CRC-valid, source-range-valid response shall enter `operational` and shall be emitted as `valid`. Recovery shall restart this complete warm-up sequence. |
 | SGP30-004 | SGP30 TVOC output shall be validated from 0 through 60000 ppb inclusive and eCO2 from 400 through 60000 ppm inclusive. Both source descriptors shall use a four-second freshness deadline. This bound deliberately exceeds the complete interval containing two tolerated one-second acquisition misses and the next bounded command/read attempt; it prevents a recovered third attempt from creating a momentary unavailable/selected source flap without keeping data current through the third failure that starts recovery. eCO2 shall remain `equivalent_carbon_dioxide` and shall never be ingested or evaluated as measured `carbon_dioxide`. |
 | SGP30-005 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin `iaq_init` recovery attempts after delays of 1 second, 5 seconds, and 30 seconds. If all attempts fail, the driver shall enter `failed` and positively re-probe serial identity and feature set no more often than once every 300 seconds. It shall not issue the I2C General Call reset because that operation is not device-specific, and the PoC shall not require or attempt a hardware power-cycle. |
@@ -428,7 +430,7 @@ other variants passed hardware tests.
 | SCD30-005 | Source validation shall accept finite CO2 from 0 through 40000 ppm, temperature from -40 through 70 degrees Celsius, and relative humidity from 0 through 100 percent inclusive. After warm-up, CO2 from 400 through 10000 ppm shall be `valid`; an accepted CO2 value outside that manufacturer-guaranteed interval, including zero, shall remain numeric but be `degraded/accuracy_not_guaranteed`. This CO2 caveat shall not degrade the same frame's otherwise valid temperature or relative humidity. During warm-up, `warming_up` remains the reason for all three metrics. Each accepted metric shall be current through an age of six seconds and shall become `stale` when its age exceeds six seconds. Any CRC, framing, non-finite, or source-domain violation rejects the complete frame without overwriting previous accepted metrics. Product preference for these three sources is defined only by section 7.4. |
 | SCD30-006 | Three consecutive command, read, CRC, or source-validation errors shall move the driver to `degraded` and begin device-specific soft-reset/restart recovery after delays of 1 second, 5 seconds, and 30 seconds. The driver shall wait at least two seconds after soft reset, revalidate the stored interval, and restart the complete 120-second warm-up. If all three recovery cycles fail, the driver shall enter `failed` and positively re-probe the same complete serial and firmware evidence no more often than once every 300 seconds. The PoC shall not require or attempt a hardware power-cycle. |
 | SCD30-007 | The SCD30 driver shall declare optional `atmospheric_pressure` runtime compensation with canonical unit hPa, `valid` quality only, a maximum age of three seconds, and an inclusive device domain of 700 through 1400 hPa. Common orchestration shall coalesce newer eligible values and dispatch the latest value no more often than once every 60 seconds. The driver shall round hPa to the nearest whole-hPa command value and use the manufacturer's documented in-band start-continuous-measurement update only when that word changed or after measurement reinitialization. It shall not stop/restart measurement or restart the 120-second warm-up merely to update pressure. If target evidence later rejects this behavior, the first fallback to evaluate shall be a substantially less frequent scheduled refresh, not per-sample stop/restart. Missing, stale, rejected, or failed input application shall remain diagnostic and shall not block acquisition; the sensor continues with pressure argument zero or its last safely applied runtime value. |
-| SCD30-008 | The initial driver shall leave ASC, forced recalibration, temperature offset, altitude compensation, stored measurement interval, and all other persistent settings unchanged. It shall expose no maintenance operation and shall perform no implicit calibration or non-volatile write. |
+| SCD30-008 | Startup, acquisition and recovery shall preserve ASC, temperature offset, altitude compensation, the stored measurement interval and all other persistent settings. These paths shall neither calibrate the sensor nor write to non-volatile memory. The driver shall report ASC state. Only the expert operations in `MAINT-012` may change ASC or perform forced recalibration. |
 
 ### 6.9 SHT4x operating profile
 
@@ -499,6 +501,8 @@ other variants passed hardware tests.
 | `typical_particle_size` | `float32` | micrometres | Finite and non-negative; the producer profile supplies any stricter supported range. |
 | `total_volatile_organic_compounds` | `uint32` | ppb | Non-negative; this is the SGP30 TVOC signal, not a VOC index. |
 | `equivalent_carbon_dioxide` | `uint32` | ppm | Non-negative; this is an estimated equivalent value and is distinct from `carbon_dioxide`. |
+| `voc_index` | `uint32` | index points | 1 through 500 inclusive. |
+| `nox_index` | `uint32` | index points | 1 through 500 inclusive. |
 | `formaldehyde` | `float32` | ppb | Finite and non-negative; the SFA40 producer enforces its 0–2000 ppb output domain and nested accuracy interval. |
 
 The catalog's broad validation rules protect semantic compatibility across alternative and future sensors. Each driver shall additionally reject values outside the technically admissible domain of its positively identified device and operating mode. A narrower manufacturer accuracy/performance interval instead degrades the accepted metric with a specific reason unless that source's protocol explicitly defines saturation or invalid output. Manufacturer evidence is source-specific and supports the preference table below; PoC makes no assembled-station accuracy guarantee under `NFR-006`.
@@ -578,6 +582,8 @@ an ordinary user-facing measurement:
 | `atmospheric_pressure` | BMP58x > BMP280 > BME280 |
 | `total_volatile_organic_compounds` | SGP30 |
 | `equivalent_carbon_dioxide` | SGP30 |
+| `voc_index` | SGP40 and SGP41 (one tier, mutually exclusive) |
+| `nox_index` | SGP41 |
 | `formaldehyde` | SFA40 |
 | SPS30 particulate capabilities | SPS30 for every supported mass/number bin and typical particle size |
 
@@ -752,7 +758,7 @@ unavailable-assessment feedback, and independent system-health warnings shall re
 | UI-011 | The UI shall map evaluator-produced status/severity metrics to presentation metadata; it shall not calculate environmental thresholds or recommendations. |
 | UI-013 | The PoC main screen shall show a compact overall attention state, a dominant adverse factor when determinable, and separate available-domain cards for CO2, particulate matter, VOC, and comfort. |
 | UI-014 | Environmental attention and sensor/data health shall remain distinguishable; a failed or unavailable sensor shall not be presented as poor air quality. |
-| UI-015 | Raw competing measurements and detailed diagnostics shall be available outside the main screen. An action card, if present, shall identify its triggering evaluator result. |
+| UI-015 | Detailed diagnostics shall be available outside the main screen. Non-selected raw measurements shall remain available only through bounded diagnostics and debugging under `AGG-007` and `DIAG-009`. An action card, if present, shall identify its triggering evaluator result. |
 | UI-016 | A missing, failed, replaced, or unavailable accepted sensor shall produce a persistent visible device-health indication until the fault is resolved or the accepted inventory is explicitly changed. On the panel, Status shall keep a fault icon visible and Devices shall identify the affected device and reason. Web shall retain the affected identity and reason. Successful fallback to another source shall not clear or hide that hardware indication. |
 | UI-017 | When no eligible source exists for an expected capability, the UI shall present that capability as unavailable and shall not present an older numeric value or an environmental status as if it were current. Expected initialization and recovery states shall remain distinguishable from a missing or failed sensor by their machine-readable reason. |
 | UI-018 | The local presentation shall become available and show startup, initialization, or absence of a current `StationModel` generation within five seconds of power-on. It shall not wait for every metric to become valid before becoming usable. |
@@ -946,16 +952,12 @@ the available means are constant.
 
 ### 10.1 Startup
 
-The logical initialization order is:
-
-1. ESP-IDF and platform services;
-2. logging and crash/reset reason capture;
-3. persistent storage and configuration;
-4. registries and common services;
-5. board peripherals and I2C;
-6. sensor discovery and driver initialization;
-7. processing pipeline validation;
-8. local UI.
+After platform, storage and configuration initialization, the station starts local presentation
+and attempts network and Web startup before sensor discovery. It reconciles the inventory,
+builds and validates the processing pipeline, then starts the matched drivers. The UI can show
+startup progress and diagnostics before the first `StationModel` is available. See
+[Startup and topology construction](ARCHITECTURE.md#startup-and-topology-construction) for
+first enrollment and recovery paths.
 
 | ID | Requirement |
 |---|---|
@@ -1035,7 +1037,6 @@ The logical initialization order is:
 | WEB-009 | The private Web API shall provide documented bounded routes for the current station projection, volatile trend history, secret-redacted configuration views/transactions, and the enabled inventory/diagnostic/maintenance/control services. It shall stream or chunk responses whose encoded representation can exceed the fixed HTTP work buffer rather than allocate the complete encoded body in RAM. Serve assessment, MQTT and light diagnostics through the overview and retire their three standalone reads. Preserve partial availability and secret exclusion. |
 | WEB-010 | Build, change and test the private, unversioned HTTP API with its bundled client. It offers no third-party compatibility guarantee. |
 | WEB-011 | Web current-status polling and rendering cadence shall be browser-owned and independent of sensor acquisition, evaluator windows, trend buckets, and `StationModel` publication. While visible and healthy, the client shall start its next non-overlapping status poll one second after the preceding poll completes; it shall suspend polling while hidden and resume immediately when visible. Entity validation shall prevent unchanged generations from causing state replacement or repaint. This cadence is fixed product behavior, not a persisted or user-configurable setting, and the client shall not alter metric value, timestamp, quality, provenance, or evaluator result. |
-
 | WEB-012 | Web Status shall use `UI-040` and show existing evaluator results, including window, dwell and provisional semantics, separately from source quality, proxy identity and device faults. Keep physical source identity in Diagnostics. Never recompute Room condition or hide independent pollutants. Show three-hour trends from at most 36 five-minute buckets, preserving gaps and limited quality. The client may fetch these sequentially on visible Status, cancel on exit or hiding, and refresh at most every five minutes. Compare chart bands with the current profile. See `HIST-008` for full-day history. |
 
 For `WEB-012`, an initially empty compact series shall receive its first-data read when its selected
@@ -1079,7 +1080,7 @@ on the same UTC time or close the selection if that time is no longer available.
 | ID | Requirement |
 |---|---|
 | MQTT-001 | The maintained connected product shall compile one runtime-optional MQTT publisher behind a project-owned output-adapter boundary. It shall default to disabled, consume only complete published `StationModel` generations, and remain independent from local acquisition, evaluation, presentation, diagnostics, and recovery. Broker loss, authentication failure, or reconnect shall not block or invalidate local operation. An enabled publisher shall wait for usable station IP and a valid shared UTC wall clock (`TIME-002`) before opening a broker session or publishing. Local measurements, history, display, Wi-Fi setup, local Web and time synchronization shall continue independently. |
-| MQTT-002 | MQTT connection, credential, topic, publication, and availability behavior shall be configured only through the shared registry. The settings shall be `mqtt.enabled` default `false`; `mqtt.broker_host` as 1–253 bytes of valid DNS-name or textual IPv4 data when enabled; `mqtt.broker_port` as 1–65535 default 1883; `mqtt.username` as 0–128 valid UTF-8 bytes; write-only secret `mqtt.password` as 0–256 valid UTF-8 bytes; and expert `mqtt.publish_interval` enum `15_seconds|30_seconds|60_seconds|300_seconds` default `60_seconds`. Empty username/password means anonymous access; a non-empty password requires a non-empty username, while username without password is valid. The current local-LAN profile supports plaintext TCP only and accepts its lack of transport confidentiality/server authentication as the same deliberate local-network limitation as HTTP Web; TLS/custom trust remains a later extension. |
+| MQTT-002 | MQTT connection, credential, topic, publication, and availability behavior shall be configured only through the shared registry. The settings shall be `mqtt.enabled` default `false`; `mqtt.broker_host` as 1–253 bytes of valid DNS-name or textual IPv4 data when enabled; `mqtt.broker_port` as 1–65535 default 1883; `mqtt.username` as 0–128 valid UTF-8 bytes; write-only secret `mqtt.password` as 0–256 valid UTF-8 bytes; and expert `mqtt.publish_interval` enum `15_seconds`, `30_seconds`, `60_seconds` or `300_seconds` default `60_seconds`. Empty username/password means anonymous access; a non-empty password requires a non-empty username, while username without password is valid. The current local-LAN profile supports plaintext TCP only and accepts its lack of transport confidentiality/server authentication as the same deliberate local-network limitation as HTTP Web; TLS/custom trust remains a later extension. |
 | MQTT-003 | MQTT shall not become an alternate sensor, aggregation, evaluator, configuration, inventory, or maintenance authority. The current profile shall expose no command, request/response, maintenance, or configuration-subscription topic. Remote commands require a later authenticated, authorized, replay-bounded contract and are not implied by telemetry publication. |
 | MQTT-004 | The current profile shall derive `<device-id>` as all 48 bits of the Wi-Fi STA base MAC encoded as 12 lower-case hexadecimal digits without separators, use client ID `enenra-<device-id>`, and expose exactly `enenra/<device-id>/state` plus `enenra/<device-id>/availability`. Human-facing hostname/AP suffixes may remain shorter and shall not replace this collision-resistant integration identity. It shall not publish one topic per metric or sensor, and Home Assistant MQTT Discovery remains outside the current profile. |
 | MQTT-005 | Each state publication shall be one bounded JSON object with integer `schema` equal to 1, `device_id`, complete-model `generation`, `created_ms`, publish-time `age_ms`, Unix-seconds `published_at_utc` (nullable in previously published schema-1 payloads), `room`, `metrics`, and `devices`. `room` shall carry available/level/quality/reason/factor/action; each canonical metric shall carry id/typed value/unit/acquired_ms/age_ms/quality/reason/source; each live accepted device shall carry instance/family/model/state/last_success_ms/age_ms/last_error(status/context/io_operation/detail)/consecutive_errors. Device last_success_ms and age_ms shall be null before first success. A success at monotonic zero is valid. Presentation text, raw competing metrics, bus/address details, history, and configuration shall be absent. State shall use QoS 0 retained; it is only the latest current snapshot. |
@@ -1215,6 +1216,8 @@ waive the requirements below.
 ## 16. Release baseline and traceability
 
 Earlier changes are recorded in the [SRS revision notes](archive/SRS_REVISION_NOTES_2026-12-08.md).
+
+Revision 0.193 aligns the sensor profiles with `DRV-033` and `MAINT-012`, adds the missing SGP4x index entries to `DATA-005` and `AGG-011`, and clarifies `UI-015` and the startup sequence under `LIFE-005` through `LIFE-007`.
 
 Revision 0.192 defines the ordinary build and separate release checks (TEST-008, [DEC-253](DECISIONS.md#ordinary-build-and-release-checks-dec-253)).
 

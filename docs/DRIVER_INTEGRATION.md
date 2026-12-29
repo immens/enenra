@@ -122,7 +122,7 @@ address-selection change. BMP58x and the optional SHT4x endpoint at `0x46` exerc
 | `firmware/tests/host/drivers/<family>/CMakeLists.txt` and tests | Own protocol vectors, positive/negative identity, specific size/checksum/malformed/validation status mapping, hard output-domain rejection and accepted accuracy-band degradation where applicable, preservation of original degraded values, cadence/command-completion/freshness/tolerated-error/recovery consistency, normal ready=false behavior through the exact no-progress boundary and recovery after the configured consecutive overdue misses, current-error clearing without erasing boot-lifetime acquisition evidence, non-zero fake native transport-detail and write/read attribution retention through lifecycle/event diagnostics, lifecycle/conformance, recovery, safe device-status behavior or explicit unsupported evidence, capability/input mapping including changed-write/unchanged-no-write/reinitialization reapply/post-write quiet time, exact advertised maintenance success/busy/unavailable/failure/timeout behavior or empty-span rejection, and shutdown evidence | Driver-integration check, normal and sanitized CTest |
 | `firmware/web/src/presentation.ts` | Add an explicit human-facing label for every project-owned driver family/model identifier exposed by the Web API when acronym/case/punctuation cannot be recovered generically. Keep the machine identifier unchanged; the generic formatter is only a fallback for extensible technical diagnostics, not the authority for known product vocabulary | Web type/build check and target browser QA |
 | `firmware/drivers/<family>/README.md` and license/attribution files | Record the component boundary, official implementation/revision audit or explicit absence, compared surface, deliberate differences, manufacturer-code provenance, supported family variants, requirement links, hardware evidence, and non-claims | Driver-integration check and review |
-| Root `README.md` layout | List the component and its host-test subtree | Driver-integration check |
+| [Supported sensors](../README.md#supported-sensors) | Update the supported models, readings and default build coverage | Project review |
 | `docs/ARCHITECTURE.md` | Add the concrete provider/driver leaves and update flow, ownership, inputs, or deferred boundaries when affected | Project review |
 | `PLAN.md`, `STATUS.md`, `MEMORY.md`, hardware record | Record the task, checks, hardware results and remaining limits | Project review |
 
@@ -137,8 +137,9 @@ that code and validates only the resulting physical domain.
 
 When a driver introduces a **new capability ID**, registration and source preference are not enough:
 extend the core metric catalog, the station's canonical-result update and complete-model assembly, and any
-accepted history/presentation projections. `StationModel` intentionally rejects a snapshot if even one
-expected capability was not added; this leaves `/api/station` in `starting` despite healthy drivers.
+accepted history/presentation projections. Before calling `StationModel::finish()`, the station
+checks the added metric count against the expected capability mask. A missing capability
+invalidates the snapshot and leaves `/api/station` in `starting` despite healthy drivers.
 After the controlled inventory acceptance, verify that `/api/station` is `ready` and contains the new
 metric with its source and unit. Driver-only host tests and a successful target build do not prove this
 end-to-end publication path.
@@ -204,7 +205,7 @@ cannot express a newly required touchpoint, extend the check and this document i
 Conditional capacity metadata describes everything the enabled family can contribute to the live sensor
 path. `INVENTORY_DEVICES` instead remains non-zero while the family is disabled so a persisted accepted
 identity still fits the inventory and `StationModel` as an explicit unsupported-device fault. Under
-`DEC-089`, ordinary startup with valid accepted inventory registers only expected compiled families,
-while first enrollment and controlled rescan use the complete compiled set. The local Web Diagnostics
+`DEC-089`, the startup registry includes only expected compiled families when the accepted inventory
+is valid. First enrollment and the separate rescan registry use the complete compiled set. Web Diagnostics
 controls request rescan and acceptance or rejection. The station task owns quiescing, discovery, and
 persistent changes.

@@ -9,8 +9,9 @@ CMakeLists.txt, sdkconfig.defaults, partitions.csv
 main/
     app_main.cpp             minimal process entry point
     station/                 product composition, startup/discovery, scheduler, and fixed profile data
-    platform/                private ESP-IDF I2C/NVS/physical adapters plus target network/Web/MQTT components
-    diagnostics/             target-only resource diagnostics and shared cycle-log layout
+    platform/                ESP-IDF adapters for I2C, NVS, credentials, time, weather, display, network, Web and MQTT
+    platform/diagnostics/    target resource capture, build identity and UTC timestamp generator
+    diagnostics/             shared cycle-log layout
 core/
     enenra_core/             mandatory hardware-independent contracts and processing
 evaluators/
@@ -26,15 +27,18 @@ services/
     trend_history/           mandatory fixed 24-hour volatile canonical-metric ring
     weather_service/         bounded weather state and private forecast provider protocols
 presentation/
+    brightness/              shared LCD and RGB settings, schedule and ambient-light policy
     design_tokens/           shared screen palette and deterministic token generation
     icons/                   selected SVG sources, semantic catalogue and host-only rasterization
+    environment_summary/     metric presentation catalogue and summary selection for display and Web
     display/                 shared LVGL portrait UI and display view projection
     rgb_status/              mandatory presentation projection and physical RGB adapter
     mqtt_telemetry/          mandatory runtime-optional complete-state MQTT projection and pacing
     web_status/              mandatory host-tested JSON projection and target-neutral Web seam
 drivers/
     common/sensirion_i2c/    shared Sensirion word/CRC protocol support used only by drivers
-    <family>/                optional sensor-family components and private protocol/runtime code
+    <family>/                optional environmental sensor providers, protocols and drivers
+    veml7700/                optional local ambient-light peripheral on the touch bus
 web/                         pinned Preact/uPlot sources and deterministic embed generator
 profiles/                    additive maintained Kconfig variants
 tests/host/                  host graph using the same core, protocol, driver, and projection sources
@@ -64,11 +68,11 @@ build as a maintained release. An explicitly plaintext local-development build m
 credentials and may be shared as a development artifact, but it provides no at-rest secret protection.
 Confirmed factory reset always erases `enenra_data` only; it cannot reset or replace an eFuse key.
 
-Both builds include networking, history and the Web app. Development builds use plaintext
-project NVS. The release build uses HMAC protection. The network adapter manages ESP-IDF's default `nvs` partition for
-Wi-Fi. Project settings stay in a separate partition.
-The separate `protected-storage` check verifies the security path with the maintained driver
-selection in [sdkconfig.defaults](sdkconfig.defaults). Local ordinary builds can override it.
+The [protected-storage check](../tools/check-protected-target.sh) builds the HMAC path with
+the maintained driver selection in [sdkconfig.defaults](sdkconfig.defaults). Local ordinary
+builds can override the driver selection. Both profiles include networking, history and Web.
+The network adapter manages ESP-IDF's default `nvs` partition and selects `WIFI_STORAGE_RAM`
+for the Wi-Fi driver. The station persists its accepted network settings in `enenra_data`.
 
 ## Local Web application and API
 
@@ -77,8 +81,9 @@ The Web service uses networking, in-memory history and the ESP-IDF HTTP adapter 
 Client sources are in `web/`. Git ignores Vite output, npm packages and generated C++ arrays.
 
 When captive access is active, the network adapter advertises the AP as DNS and services a bounded
-wildcard IPv4 responder from the shared network loop. The Web adapter redirects otherwise unknown HTTP
-paths to `/`; it does not intercept HTTPS or add a second provisioning server. Client auto-opening is
+wildcard IPv4 responder from the shared network loop. The Web adapter redirects unknown non-API
+GETs without a body on the AP address to its HTTP root. The same paths on the station address
+return 404. HTTPS traffic is untouched. Client auto-opening is
 best effort, while the AP address remains the supported fallback.
 
 Run the focused Web gate from the repository root to verify types and reproducible assets:

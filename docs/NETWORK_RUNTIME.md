@@ -15,9 +15,9 @@ handle HTTP requests, protect stored credentials and draw the setup screen. See 
 - `INetworkPlatform` translates station/AP, DHCP/static-IP, reconnect, and fixed event delivery;
 - `INetworkEntropy` supplies cryptographic random words for one volatile captive passphrase.
 
-The ESP-IDF implementation lives privately under `firmware/main/platform/network/`. It stores Wi-Fi
-configuration in `WIFI_STORAGE_RAM`, never logs credentials, uses ESP-IDF's internally allocated default
-event loop/netifs/Wi-Fi driver, and exposes their events through an eight-entry project-owned static ring.
+The ESP-IDF adapter in `firmware/main/platform/network/` selects `WIFI_STORAGE_RAM`.
+It uses ESP-IDF's default event loop, netifs and Wi-Fi driver and exposes their events
+through an eight-entry project-owned static ring.
 Each `service()` call handles up to eight queued events. A saturating counter in the runtime
 snapshot records overflow. The adapter never allocates a second queue or blocks sensor work.
 
@@ -29,9 +29,9 @@ While captive access is active, the private adapter also owns one non-blocking U
 the existing station/main task. It creates no task, semaphore, timer, forwarding path, or project-owned
 allocation.
 
-The coordinator owns no task or timer. `StationRuntime` calls `service(monotonic_ms)` from the existing
-station/main task at a bounded 100 ms maximum cadence and includes the next monotonic network deadline in
-the common scheduler. ESP-IDF's internal event task only copies small typed events into the fixed ring.
+The coordinator owns no task or timer. The station task schedules the next network pass
+for 100 ms later or the next runtime deadline, whichever comes first. Synchronous work
+can delay dispatch. ESP-IDF's event task copies small typed events into the fixed ring.
 
 ## Independent state dimensions
 
@@ -41,29 +41,20 @@ available, trying a candidate, waiting for that candidate to be committed, in su
 closed. This represents AP+STA coexistence without a general provisioning framework.
 
 ```text
-accepted profile present                    no accepted profile
-          |                                        |
-          v                                        v
-   start station                            create AP identity/code
-          |                                        |
- disconnect -> immediate/1/2/4/.../30 s      captive available
- reconnect; never auto-start AP                    |
-                                                   v
-                         candidate validated before radio change
-                                                   |
-                         explicit reject/30 s timeout -> restore accepted
-                                                   |
-                                             usable station IP
-                                                   |
-                                      candidate ready to commit
-                                                   |
-                                +------------------+-----------------+
-                                |                                    |
-                         commit succeeds                       commit fails
-                                |                                    |
-                    120 s captive handover             restore accepted profile;
-                                |                       captive remains available
-                         stop captive AP
+Startup
+  Station credentials present -> connect and retry on loss, keep AP off
+  No station credentials      -> create AP identity and passphrase
+
+Validated network change
+  IP/time only, no credentials -> commit profile only, leave AP unchanged
+  Candidate with credentials  -> try connection for up to 30 s
+      Rejection or timeout     -> attempt to restore previous runtime state
+      Usable IP                -> commit network settings
+          Commit fails         -> attempt to restore previous runtime state
+          Commit succeeds      -> finalize candidate
+              Finalize fails   -> report failure with committed generation
+              AP already on    -> 120 s handover, then request AP shutdown
+              AP off           -> stay in station mode
 ```
 
 The handover is considered closed only after the platform confirms AP shutdown. A failed shutdown keeps
@@ -73,17 +64,23 @@ error, and permits an explicit retry instead of claiming a radio state that was 
 When the initial start of an accepted station profile fails, the network service retries that profile
 on its reconnect schedule. A failed optional MQTT worker leaves Wi-Fi and Web startup available.
 
-Obtaining an IP does not itself make a candidate authoritative. `NetworkConfigurationTransaction` starts
-one already validated candidate against an expected configuration generation and retains a secret-free
-operation ID/status. Its station-task-only states are `idle`, `trial`, `committing`, `succeeded`, and
-`failed`. `candidate_configuration()` exposes the runtime-owned fixed candidate only while it is ready;
-the coordinator rechecks the generation, encodes all four network settings into fixed storage, and exposes
-`committing` before the next service step submits exactly one `ConfigurationService::update()`.
+`NetworkConfigurationTransaction` checks the expected configuration generation at admission
+and before committing. The station task advances one operation at a time.
 
-Only a successful shared configuration commit is followed by `complete_candidate(true, now)`. Validation,
-trial, stale-generation, application, persistence, and rollback failures are typed separately. A failed
-commit calls `complete_candidate(false, now)`, restores the former accepted runtime profile, leaves captive
-access available, and never starts the 120-second timer. The coordinator owns no task, timer, queue,
+- With station credentials, `trial` waits for usable IP. The runtime exposes the candidate
+  through `candidate_configuration()` when ready. In `committing`, the coordinator submits
+  SSID, passphrase, hidden flag and IP/time profile in one `ConfigurationService::update()`.
+- Before credentials are configured, an IP/time-only change goes directly to `committing`.
+  It updates only `network_station_profile` and leaves the radio and captive AP unchanged.
+
+After a trial, a successful commit calls `complete_candidate(true, now)`. Only a trial
+with captive access already active can start the 120-second handover. On commit failure
+the coordinator calls `complete_candidate(false, now)` to restore the previous runtime state.
+`runtime_restore_failed` reports a failed restoration. `runtime_finalize_failed` reports
+a failure after persistence succeeded, so the resulting configuration generation can
+advance even when the operation reports failure.
+
+The coordinator owns no task, timer, queue,
 transport, dynamic storage, or duplicate passphrase. The implemented concurrent Web adapter uses one
 fixed depth-one mailbox guarded by a target-owned static mutex. It copies one complete candidate from the
 HTTP task, rejects another request while queued/trial/committing, lets only the station task call the
@@ -95,9 +92,10 @@ and transaction contracts expose no FreeRTOS type.
 Each activation derives `Enenra-XXXXXX` from the low 24 base-MAC bits and uses rejection sampling to
 produce a uniformly distributed, zero-padded eight-digit WPA2 passphrase. Entropy work is bounded to eight
 32-bit attempts; the activation fails explicitly on entropy failure rather than use a biased, repeated, or
-persisted fallback. The configuration permits exactly two associated clients. The passphrase exists only
-in the active runtime, Wi-Fi configuration and dedicated local presentation path. Confirmed AP closure
-withdraws the local presentation copies.
+persisted fallback. The AP allows up to two associated clients. The active runtime, Wi-Fi
+configuration and local setup screen hold the temporary passphrase. Confirmed AP closure
+withdraws the local presentation copies. Ordinary logs omit it. Selecting `network` or
+`all` for DEBUG can also expose it on the diagnostic console.
 
 ## ESP-IDF translation
 
@@ -151,7 +149,7 @@ without an invented answer, and malformed, compressed, multi-question, or oversi
 The responder never forwards traffic and closes its socket when captive access ends.
 
 The shared HTTP server installs one ESP-IDF 404 error handler after its ordinary asset/API routes.
-Unknown non-API requests received on the active AP address receive `302 Found` to the AP's absolute
+Unknown non-API GET requests without a body on the active AP address receive `302 Found` to the AP's absolute
 HTTP root, a non-empty local HTML body and explicit `no-store`/`no-cache` headers. An unknown
 non-API path on the STA address receives `404`. HTTPS is not intercepted. Direct AP-address access
 remains the fallback when an OS declines to open its portal assistant. See the [Host policy](WEB_API.md#common-http-rules)
@@ -171,9 +169,7 @@ being tried (`NET-008`). On an accepted replacement, the existing handover timer
 a non-owning view of the current captive configuration together with the captive state and one typed
 failure category only while that activation remains applicable. It is separate from `NetworkRuntimeSnapshot`,
 `StationModel`, configuration-client reads, ordinary logs, diagnostics, and future generic Web projections.
-A deliberately selected `network` DEBUG build may copy the current volatile passphrase into one sensitive
-UART record for local bring-up; ordinary builds and every API remain secret-free. Closing the AP clears the
-runtime-owned captive configuration and withdraws the view.
+Closing the AP clears the runtime-owned captive configuration and withdraws the view.
 
 The Waveshare panel shows the local setup credentials during commissioning. The network runtime
 owns their availability and withdrawal. Layout belongs to the display adapter.
@@ -199,9 +195,9 @@ shows the stable mDNS address. A lost browser connection does not own or cancel 
 An IP observed by the adapter before the 30-second deadline counts even if the next service pass
 drains it later. At the deadline or later an inconclusive trial expires. Events from earlier profile
 attempts have no effect on that decision, including when the SSID is unchanged. An
-explicit authentication/association/IP rejection returns earlier. The prior accepted profile and captive
-access remain intact after every failure. Only successful atomic commit starts the separate 120-second
-captive handover; the page can therefore direct the owner to the new mDNS address before AP shutdown.
+explicit authentication/association/IP rejection returns earlier. After a successful captive
+trial and commit, the 120-second handover gives the page time to direct the owner to the
+new mDNS address before AP shutdown. An IP/time-only commit without credentials skips both timers.
 
 ## Composition
 

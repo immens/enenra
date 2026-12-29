@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 ## Resume here
 
@@ -47,8 +47,10 @@ Close when all PROD-012 journeys pass.
 | RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
 | PCB | Identify who can make and assemble the board and which parts they can source. The [carrier design](docs/HARDWARE_POC.md#verified-carrier-constraints) depends on these choices and determines the enclosure layout. |
+| HW-003 | Verify that one [board profile](docs/SRS.md#51-controller-and-framework) defines the carrier wiring, controllers, memory sizes and hardware revision. Pin assignments are still split across Kconfig, the station profile and the LCD and backlight adapters. |
 | Q-HW-015 | Measure healthy peak and startup load. Select [default-off module protection](docs/OPEN_QUESTIONS.md#p1--аппаратные-параметры-реализации) and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |
 | REQ-I2C-01 | Verify 3.3 V pull-ups and endpoint timing (Q-HW-005) and software recovery without per-sensor power switching (Q-HW-008) on [populated buses](docs/HARDWARE_POC.md#i2c-controller-allocation) (TEST-004). |
+| SGP30-007 | Cover a delayed humidity write in the [host test](firmware/tests/host/drivers/sgp30/sgp30_driver_test.cpp). Measure the [10 ms guard](docs/ARCHITECTURE.md#recurring-sensor-and-data-flow) from I2C completion and verify the next command timing. |
 | ASSEMBLY | Record final identities, cold starts, publication deadlines, compensation and recovery ([TEST-018/021/025](docs/SRS.md#15-verification-and-acceptance)). |
 | THERMAL | With final enclosure and panel, compare airflow and heating at display off and maximum brightness ([TEST-023](docs/SRS.md#15-verification-and-acceptance)). |
 | Q-SEC-003 | P0 release blocker. Agree [key block and owner procedure](docs/OPEN_QUESTIONS.md#p0--connected-security-и-bootstrap). Verify protected storage under [SEC-003/007](docs/SRS.md#12-security-and-privacy). Never automate eFuse writes. |

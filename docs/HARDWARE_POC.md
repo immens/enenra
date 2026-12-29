@@ -26,7 +26,8 @@ The N16R8 memory configuration and 80 MHz PSRAM maximum are confirmed by the [of
 - The [AI-S3 schematic](https://github.com/Xylopyrographer/BitsNThings/blob/main/AI-S3%20ESP32-S3%20Dev%20Board/AI-S3%20ESP32-S3%20Dev%20Board%20Schematic.pdf) exposes native ESP32-S3 USB D- and D+ on GPIO19 and GPIO20 and a separate CH343P UART0 path on GPIO43/GPIO44. These four GPIOs are reserved.
 - GPIO0, GPIO3, GPIO45, and GPIO46 are strapping pins and are not assigned to PoC peripherals, following the [official ESP32-S3 GPIO restrictions](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32s3/api-reference/peripherals/gpio.html).
 - GPIO35, GPIO36, and GPIO37 are not assigned because the N16R8 module uses octal PSRAM, as documented by the [ESP32-S3-DevKitC-1 guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
-- GPIO39 through GPIO42 remain available for JTAG/debug.
+- The display module uses GPIO39–42 for LCD CS, reset, DC and SPI MISO respectively.
+  These pins are unavailable for external JTAG while the module is connected.
 - GPIO8 is reserved for the dedicated active-low project-data factory-reset input. It is a
   non-strapping exposed GPIO and is not used by the current buses, USB/UART, PSRAM, or RGB profile.
 - A visually distinct two-candidate probe on the actual reference carrier established that the on-board
@@ -108,9 +109,10 @@ bus logic require at most 3.6 V; a breakout may use 5 V only if its own regulato
 ### Connected Waveshare 29318 bring-up wiring
 
 The delivered [Waveshare 3.5-inch Capacitive Touch LCD](https://www.waveshare.com/product/displays/lcd-oled/lcd-oled-2/3.5inch-capacitive-touch-lcd.htm)
-is connected for `FINAL-DISPLAY-BRINGUP-01`. This is the fixed bench wiring pending positive controller,
-touch and card evidence. It preserves sensor I2C0, local-system I2C1, native USB, UART, octal PSRAM,
-factory-reset GPIO8 and RGB GPIO48. The only deliberate deviation from Waveshare's ESP32-S3 example is
+uses the bench wiring verified during `FINAL-DISPLAY-BRINGUP-01` for the LCD, touch controller
+and read-only card access. It preserves sensor I2C0, local-system I2C1, native USB, UART, octal PSRAM,
+factory-reset GPIO8 and RGB GPIO48. The only deliberate deviation from
+[Waveshare's ESP32-S3 example](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD#Working_with_ESP32S3) is
 `LCD_BL`: GPIO6 is already sensor I2C0 SCL, so the project uses GPIO18.
 
 | Display signal | AI-S3 contact / GPIO | Role |
@@ -207,12 +209,8 @@ The pinned ESP-IDF bootloader shall evaluate GPIO8 before the application can op
 three-second low level requests the project-data-only reset defined by `CFG-006`; early release continues ordinary
 boot without erasing data, while a confirmed hold erases `enenra_data` and continues directly into first enrollment.
 The hold interval supplies the maintained debounce/confirmation behavior, so the development wiring requires no
-external debounce capacitor or resistor. The [official Waveshare 29318 ESP32-S3 reference
-mapping](https://www.waveshare.com/wiki/3.5inch_Capacitive_Touch_LCD#Working_with_ESP32S3) uses GPIO1, GPIO2,
-GPIO6, GPIO7, GPIO15, GPIO16, GPIO17, and GPIO38 through GPIO42 for its display, touch, card, reset, interrupt,
-and backlight signals, not GPIO8. Reserving GPIO8 therefore does not conflict with that candidate mapping; the
-already documented GPIO6 sensor-bus conflict still requires remapping the display backlight. This input remains
-unpopulated and unverified until the switch is physically added.
+external debounce capacitor or resistor. The [display wiring](#connected-waveshare-29318-bring-up-wiring)
+leaves GPIO8 free. The reset switch remains unpopulated and unverified.
 
 ## Available sensor test matrix
 

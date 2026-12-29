@@ -1,6 +1,6 @@
 # Sensor station architecture
 
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 The diagrams show how the C++ components exchange readings, compensation inputs and diagnostics.
 The [SRS](SRS.md) takes precedence if the implementation differs.
@@ -16,9 +16,10 @@ endpoints and capabilities.
 
 | Directory under `firmware/` | Responsibility |
 |---|---|
-| `main/platform/` | Private ESP-IDF adapters for I2C and NVS, plus required network and Web adapters under `<service>/` |
-| `main/diagnostics/` | Device resource diagnostics |
+| `main/platform/` | ESP-IDF adapters for I2C, NVS, time, credentials, weather transport, display, network, MQTT, HTTP and platform diagnostics |
+| `main/diagnostics/` | Shared cycle-log format |
 | `core/enenra_core` | Hardware-independent contracts and processing |
+| `evaluators/absolute_humidity/` | Derived humidity for SGP30 compensation, compiled with its consumer |
 | `shared/` | Infrastructure used by multiple components |
 | `services/` | Required station services |
 | `presentation/` | Presentation adapters |
@@ -27,7 +28,7 @@ endpoints and capabilities.
 
 The components divide the work as follows.
 
-- providers identify a supported physical device and create their statically owned driver only after a
+- providers identify a supported physical device and bind their statically owned driver only after a
   positive match;
 - drivers acquire, validate, timestamp, and classify source-owned raw metrics;
 - the aggregator selects one canonical source independently for each capability;
@@ -36,7 +37,7 @@ The components divide the work as follows.
   its declared input contract;
 - startup compares identified devices with the saved inventory, which survives changes to the
   set of compiled drivers;
-- after a successful evaluator cycle, `StationModel` publishes the expected devices, canonical
+- after evaluation and successful assembly, `StationModel` publishes the expected devices, canonical
   readings and room assessment together. Consumers use this single fixed-capacity snapshot. Each
   accepted device keeps its health slot even if the device or its driver is unavailable;
 - diagnostics and presentation use shared interfaces. Neither reads drivers or sensor registers
@@ -52,74 +53,33 @@ physical domain. No driver-private trace is copied through `StationModel` or the
 
 ```mermaid
 flowchart LR
-    subgraph platform[ESP-IDF target]
-        idf[ESP-IDF I2C, monotonic time, NVS, and RMT]
-        nvs[ESP-IDF enenra_data NVS adapter]
-        main[firmware/main/station<br/>StationRuntime composition root]
-        diagnostics[platform diagnostics<br/>request-time capture]
-    end
-
-    subgraph core[enenra_core mandatory component]
-        contracts[metric and driver contracts]
-        registry[SensorProviderRegistry]
-        inventory[InventoryRepository<br/>codec and reconciliation]
-        input[DriverInputGraph]
-        aggregator[Aggregator]
-        pipeline[EvaluatorPipeline]
-        model[StationModel]
-    end
-
-    subgraph optional[build-time optional sensor drivers]
-        scd4x[firmware/drivers/scd4x]
-        sht4x[firmware/drivers/sht4x]
-        scd30[firmware/drivers/scd30]
-        bosch[firmware/drivers/bme280_bmp280]
-        bmp58x[firmware/drivers/bmp58x]
-        sgp30[firmware/drivers/sgp30]
-        sps30[firmware/drivers/sps30]
-    end
-
-    subgraph product[mandatory product services]
-        rgb[rgb_status<br/>pure projection and RMT output]
-        history[trend history]
-        network[network runtime]
-        web[Web/API]
-    end
-
-    subgraph shared[shared infrastructure]
-        json[json_codec<br/>reader and writer]
-        binary[binary_codec<br/>bounded byte cursors]
-    end
-
-    subgraph driver_common[driver-common protocol helpers]
-        sensirion[sensirion_i2c<br/>CRC codec]
-    end
-
-    main --> idf
-    main --> nvs
-    nvs --> idf
-    diagnostics --> idf
-    diagnostics --> core
-    main --> core
-    main --> optional
-    main --> product
-    core --> binary
-    network --> binary
-    rgb --> idf
-    rgb --> model
-    history --> model
-    web --> model
-    web --> json
-    network --> idf
-    optional --> contracts
-    scd4x --> sensirion
-    scd30 --> sensirion
-    sgp30 --> sensirion
-    sps30 --> sensirion
+    main[StationRuntime] --> adapters[main/platform adapters]
+    adapters --> idf[ESP-IDF]
+    main --> core[enenra_core]
+    main --> services[Network, time, location, weather,<br/>owner auth and trend history]
+    main --> presentation[Display, Web, MQTT, RGB,<br/>brightness and environment summary]
+    adapters --> services
+    adapters --> presentation
+    presentation --> services
+    presentation -->|RGB output| idf
+    services --> core
+    presentation --> core
+    core --> binary[binary_codec]
+    services -->|Network| binary
+    services -->|Weather| json[json_codec]
+    presentation -->|Web and MQTT| json
+    main --> sensors[Environmental drivers]
+    main --> light[VEML7700]
+    main -->|SGP30 enabled| humidity[absolute_humidity]
+    humidity --> core
+    light --> core
+    sensors --> core
+    sensors -->|Sensirion families| sensirion[sensirion_i2c]
 ```
 
-Dependency arrows point toward a dependency. `enenra_core` does not depend on ESP-IDF or a concrete sensor.
-Optional sensor drivers expose only registration functions and the project-owned interfaces to `main`.
+Arrows point to dependencies, grouped by directory. See the [firmware source map](../firmware/README.md)
+for individual components. `enenra_core` is independent of ESP-IDF and concrete sensors.
+Environmental drivers expose only registration functions and the project-owned interfaces to `main`.
 Kconfig removes a disabled driver's implementation and registration from the configured target source
 graph. RGB, history, network, Web, diagnostics, configuration, inventory, and the other current product
 services are mandatory. Only sensor drivers retain functional inclusion settings.
@@ -145,7 +105,8 @@ not controller numbers, own clock rates: the active sensor profile uses 100 kHz 
 SCD30. The local-system profile uses SDA GPIO15/SCL GPIO7. Validate endpoint rates on the
 populated bus. `EspI2cMasterBus`
 owns one controller handle and creates fixed non-owning `EspI2cEndpoint` values with independent endpoint
-speeds/timeouts. I2C1 is instantiated only when a build-selected local-system peripheral uses it.
+speeds/timeouts. Startup initializes I2C1 for the panel's FT6336U touch controller even when
+VEML7700 is disabled. The display adapter attaches touch through the native master handle.
 
 ### Wall-clock ownership
 
@@ -158,20 +119,20 @@ use monotonic time throughout. MQTT waits for both usable IP and valid UTC (`DEC
 
 The common wall-clock service owns validity, active source and synchronization result. One
 registry-owned system time zone is applied only at local-civil-time boundaries such as formatting, the
-meaning of “today”, and later schedules. Open-Meteo may suggest an IANA zone during location selection,
+meaning of “today”, and the LCD/RGB brightness schedule. Open-Meteo may suggest an IANA zone during location selection,
 but only an explicit configuration transaction can adopt it; no provider response silently changes system
 configuration.
 
-ESP-IDF/newlib accepts POSIX `TZ` rules through the platform time facilities, while Open-Meteo Geocoding
-returns IANA identifiers. The ordinary `system.time_zone` setting stores one exact name from the
-build-pinned IANA catalogue, defaults to `Etc/UTC`, and stores the name as the source of civil-time policy. An
-explicit networked dependency update downloads the official hashed IANA release archives and regenerates a
-reviewable CSV snapshot. Every normal build deterministically compiles that snapshot into one deduplicated
-const name/rule catalogue; it performs no network access, includes backward aliases, and uses binary lookup
-only when configuration is applied. The target adapter copies the selected rule into bounded temporary
+The [target adapter](../firmware/main/platform/posix_wall_clock_platform.cpp) applies POSIX
+`TZ` rules. Open-Meteo Geocoding returns IANA identifiers. The ordinary `system.time_zone`
+setting stores one exact name from the build-pinned IANA catalogue and defaults to `Etc/UTC`.
+An explicit dependency update downloads the pinned IANA archives, verifies their hashes
+and regenerates a reviewable CSV snapshot. Normal builds compile the local CSV into a
+deduplicated catalogue including backward aliases. Validation, decoding and application
+use binary lookup. The target adapter copies the selected rule into bounded temporary
 storage before calling `setenv("TZ", ...)` and `tzset()`. The POSIX footer represents recurring rules.
 The shared local calendar applies the [2026f Cuba exception](audits/TZDATA_DEPENDENCY_PATCH_2026-11-10.md#havana-projection-limit)
-to both names before projecting panel time, date and brightness schedules. The exception changes
+to `America/Havana` and `Cuba` before projecting panel time, date and brightness schedules. The exception changes
 neither UTC nor the process-wide rule. Web formats UTC with the selected
 IANA name through the browser's `Intl.DateTimeFormat`, whose time-zone data is supplied by the client.
 
@@ -179,8 +140,9 @@ Configuration initialization applies the time zone before network startup. Durin
 configuration codec accepts only the current schema. Any other version is reported as incompatible and
 remains untouched until an explicit project-configuration erase/reinitialization; the firmware carries no
 development-data migration, fallback read, or obsolete setting alias. A live zone/location update remains
-part of one complete registry transaction. A confirmed application or persistence failure follows the
-transaction's rollback path. An unresolved write reports `persistence_outcome_unknown` and blocks further
+part of one complete configuration transaction. A failed apply stops before persistence.
+A failed commit triggers an attempt to restore the previous time zone. An unresolved
+write reports `persistence_outcome_unknown` and blocks further
 commits pending reload.
 
 The existing ESP-IDF network adapter remains the SNTP mechanism. Its synchronized/failure diagnostics feed
@@ -214,8 +176,9 @@ flowchart LR
   Network[Shared network/IP state] --> Weather
   Clock[Shared valid UTC wall clock] --> Weather
   Weather -->|runtime Forecast request| Forecast[Selected Forecast API]
-  Forecast --> Cache[One bounded volatile WeatherSnapshot]
-  Cache --> Display[Local Services diagnostics]
+  Forecast --> Weather
+  Weather --> Cache[Volatile cache and WeatherSnapshot]
+  Cache --> Display[Panel status line and Services diagnostics]
   Cache --> Web[LAN/captive Web presentation]
 ```
 
@@ -224,12 +187,11 @@ request, and creates no second runtime cache or retry loop. Manual coordinate en
 access without upstream Internet. The mandatory `system_location` component owns the optional
 WGS84 coordinate pair independently of its consumers. The firmware weather service alone owns
 Forecast pacing, transport, parsing, retry, freshness, and the volatile snapshot. Its current/hourly time
-axis is UTC; presentation converts it through the system zone. The provider receives coordinates and the
-refresh-start UTC observation. Its explicit hourly range starts strictly at the next whole UTC hour and
-contains six points; it is not shifted by later Web polls. The provider receives no
-system-zone policy because the compact contract has no daily aggregation. Sunrise/sunset is not weather
-provider/cache state: a future presentation or night-mode need may use a separate local astronomical
-derivation from the shared coordinates and UTC date even when weather is disabled or unavailable.
+axis is UTC. Presentation converts it through the system zone. Each protocol receives coordinates
+and the refresh-start UTC observation. The common forecast window begins at the next whole UTC
+hour and holds up to six hourly records. Open-Meteo receives an explicit hour range. Other
+protocols select records from their provider's response. Web polls never move the window.
+The forecast contract has no daily aggregation, system-zone policy or sunrise/sunset fields.
 
 The bounded current record includes provider-supplied air, apparent, and dew-point temperatures, relative
 humidity, precipitation, weather code, wind speed/direction/gusts, and visibility. Dew point follows the
@@ -287,11 +249,12 @@ and [weather fields](WEB_API.md#external-weather-representation).
 
 ## Startup and topology construction
 
-Startup persistence/discovery is separate from recurring acquisition. The station first loads the
-accepted inventory through a narrow storage adapter. Only a genuinely absent record enters automatic
-first enrollment; a corrupt, incompatible, or failed record stops topology construction without silently
-redefining the accepted hardware. Providers are registered statically, a probe is run only for declared
-endpoints, and no runtime driver is admitted on address ACK alone. BMP58x and SHT4x can both probe
+Before sensor discovery, `run_sensor_station()` checks bulk storage, initializes project storage,
+owner authorization and settings, then starts local outputs and attempts network and Web startup.
+The sensor path requires an open inventory namespace. Only absence of both inventory slots triggers
+automatic first enrollment. A blocking inventory load failure leaves the station in the
+diagnostics-only loop. Providers probe declared endpoints and require positive identification
+beyond an address ACK. BMP58x and SHT4x can both probe
 `0x46`; the transport opens one handle. Discovery claims a provider on driver creation and skips
 already matched endpoints so later probes cannot overwrite an accepted driver in that batch.
 One compile-time provider table feeds registration, accepted-family availability, and full discovery.
@@ -300,43 +263,36 @@ the order in which the full scan visits families.
 
 ```mermaid
 flowchart TD
-    boot[run_sensor_station] --> storage[Initialize NVS inventory domain]
-    storage --> load[InventoryRepository loads and validates A/B slots]
+    boot[Platform and service startup] --> storage{Inventory storage ready?}
+    storage -- no --> recovery[Diagnostics only, no sensor model]
+    storage -- yes --> load[InventoryRepository loads and validates A/B slots]
     load --> kind{Load result}
-    kind -- corrupt / incompatible / I/O error --> recovery[Publish blocking startup/system fault<br/>Do not construct sensor topology]
-    kind -- absent --> registerAll[Register every compiled provider]
-    kind -- valid --> registerExpected[Register only compiled provider families required by inventory]
-    registerAll --> bus[Initialize EspI2cBus]
-    registerExpected --> bus
-    bus --> endpoint[Begin required endpoint probe]
-    endpoint --> candidates[SensorProviderRegistry filters providers by endpoint]
-    candidates --> probe[ISensorDriverProvider begin_probe / step_probe]
-    probe --> decision{Positive identity?}
-    decision -- no --> absent[Try remaining matching providers, then report optional device absent]
-    absent --> more
-    decision -- yes --> create[Provider returns its statically owned ISensorDriver]
-    create --> preference[Resolve each source-capability ID through ordered product preference]
-    preference --> sources[Register descriptor plus compact rank in Aggregator]
-    create --> inputs[Register driver and input descriptors in DriverInputGraph]
-    sources --> more{More configured endpoints?}
-    inputs --> more
-    more -- yes --> endpoint
-    more -- no --> enrollment{First enrollment?}
-    enrollment -- yes --> commit[Atomically commit complete positively identified set]
-    enrollment -- no --> reconcile[Reconcile found identities with accepted inventory]
-    commit --> reconcile
-    reconcile --> expected[Project every accepted identity and expected capability]
-    expected --> buildInputs[Register only matched drivers and build bounded acyclic input order]
-    buildInputs --> buildEvaluators[Register and build EvaluatorPipeline DAG]
+    kind -- corrupt / incompatible / I/O error --> recovery
+    kind -- absent or valid --> bus[Initialize EspI2cBus and both provider registries]
+    bus --> enrollment{First enrollment?}
+    enrollment -- yes --> full[Scan compiled families in discovery order]
+    full --> commit{Verified first inventory commit?}
+    commit -- no --> recovery
+    commit -- yes --> reconcile[Reconcile identified devices with accepted inventory]
+    enrollment -- no --> known[Probe accepted endpoints with available providers]
+    known --> reconcile
+    reconcile --> expected[Keep all accepted identities and expected capabilities]
+    expected --> matched[Register matched drivers only<br/>Rank sources in Aggregator and register input descriptors]
+    matched --> buildInputs[Configure assessment domains and build DriverInputGraph]
+    buildInputs --> buildEvaluators[Build EvaluatorPipeline]
     buildEvaluators --> start[Start drivers in dependency order]
     start --> loop[Enter common recurring scheduler loop]
 ```
 
-The currently enabled providers are `Scd4xProvider`, `Scd30Provider`, `Sht4xProvider`,
+The diagram follows successful bus, discovery and graph construction. A failure at any of
+these stages also leads to diagnostics-only operation. An individual missing or replaced
+device keeps a health slot and contributes no live source. Acquisition can start with zero matches.
+
+The [default build](../firmware/sdkconfig.defaults) enables `Scd4xProvider`, `Scd30Provider`, `Sht4xProvider`,
 `Bme280Bmp280Provider`, `Bmp58xProvider`, `Sgp30Provider`, `Sgp4xProvider`, `Sps30Provider`, and `Sfa4xProvider`.
 Each provider owns exactly one concrete driver object; the current profile does not support multiple
-instances of one family. SFA40 emits only canonical formaldehyde; its local RHT is device-internal
-compensation evidence. `AttentionEvaluator` consumes that independent canonical HCHO source through a fixed
+instances of one family. SFA40 supplies one raw formaldehyde metric. Its local temperature
+and humidity serve internal compensation. `AttentionEvaluator` consumes canonical HCHO through a fixed
 30-minute/30-bucket window and emits `formaldehyde_condition`; it does not route HCHO through the VOC domain.
 
 The resulting topology is immutable during ordinary operation. `SystemControl` is the bounded
@@ -352,17 +308,16 @@ Initial enrollment is a distinct case. When the inventory domain contains no rec
 compiled providers, positively discovers the complete bounded set, atomically stores that result as the
 first accepted inventory, and may continue with it without a confirmation step. A present corrupt,
 incompatible, or unreadable record is not absence and instead enters a visible recovery/setup state.
-With a valid record, normal startup exposes only provider families required by its expected identities.
-A Web Diagnostics rescan quiesces affected acquisition, temporarily exposes the full compiled
-provider set, and presents the diff. New or replacement identities remain diagnostic-only until the
-complete proposed record is accepted atomically; rejection retains the previous topology and record.
+With a valid record, the startup registry contains only compiled families required by that record.
+A separate rescan registry always references all compiled providers. Both borrow the same provider
+instances. Web Diagnostics can request a rescan and review the differences. New or replacement
+identities remain diagnostic-only until the complete proposed record is accepted and the station restarts.
 
 ### Controlled rescan and physical reset flow
 
-[DEC-242](DECISIONS.md#inventory-rescan-dec-242) replaces the wait with acquisition on the
-accepted, matched subset and a five-minute proposal lifetime. The scan reuses the same
-provider-owned instances. Preserve the proposal by value and restore the accepted profile
-using its own endpoints and identity checks before rebuilding active driver bindings.
+[DEC-242](DECISIONS.md#inventory-rescan-dec-242) allows acquisition on the matched subset
+while the owner reviews a proposal for up to five minutes. The station copies the proposal
+by value and probes the accepted endpoints again before rebuilding active driver bindings.
 A full scan can stop at the first device in a family, skipping a still-present accepted
 device at a later address. Keep proposal-only identities out of measurements and maintenance.
 
@@ -399,13 +354,13 @@ the first publication attempt finds that lock busy.
 
 ```mermaid
 flowchart TD
-    local[Local system/diagnostics adapter] --> request{Confirmed command}
+    local[Web Diagnostics] --> request{Confirmed command}
     request -- rescan --> quiesce[Station task stops acquisition<br/>withdraws current model]
     quiesce --> scan[Probe all compiled providers]
-    scan --> proposal[Keep complete proposal and diff in RAM only]
-    proposal --> changed{Inventory changed?}
-    changed -- no --> active[Resume matched accepted drivers]
-    changed -- yes --> resume[Resume matched accepted drivers]
+    scan --> changed{Inventory changed?}
+    changed -- no --> active[Reprobe accepted endpoints and resume matches]
+    changed -- yes --> proposal[Save proposal and diff in RAM]
+    proposal --> resume[Reprobe accepted endpoints and resume matches]
     resume --> decision{Decision within five minutes?}
     decision -- reject or expire --> keep[Drop proposal and continue acquisition]
     decision -- accept --> guard[Verify proposal ID and authoritative generation]
@@ -428,15 +383,17 @@ NVS, OTA metadata, applications, coredump reservation, or manufacturer-owned sen
 application observes an absent inventory and configuration and follows the normal first-enrollment path. Web and
 local diagnostics only explain this procedure.
 
-The two complete inventory records are read sequentially through one scratch blob. Each record carries
-its own schema, exact length, CRC, and monotonic generation, so the highest valid complete generation is
-authoritative. There is no separately persisted active-slot key: a missing, stale, or corrupt key would
-still require scanning both records and would add another commit point. For this at-most-834-byte,
-boot-only domain, validating both records is bounded and preserves fallback after an interrupted update.
+At startup and after an inventory write, `InventoryRepository` reads both slots sequentially
+through one [scratch buffer](../firmware/core/enenra_core/include/enenra/core/inventory.h).
+Each record has a 20-byte header, up to nine 162-byte entries and a four-byte CRC
+(1,482 bytes maximum). The highest valid generation wins without a separate active-slot key.
+A corrupt slot can fall back to a valid peer. Selection fails on an I/O error, an incompatible
+record or two different valid records with the same generation.
 
-The maintained N16R8 partition table isolates this domain in 32 KiB `enenra_data`. ESP-IDF and future Wi-Fi
-state retain a separate 32 KiB `nvs`; 8 KiB `otadata`, a reserved 128 KiB coredump area, and two 4 MiB app
-slots are outside both state domains. No factory app is present, and unused flash remains deliberately
+The [N16R8 partition table](../firmware/partitions.csv) places inventory, configuration and the
+owner verifier in 32 KiB `enenra_data`. ESP-IDF uses a separate 32 KiB `nvs`. The 8 KiB `otadata`,
+reserved 128 KiB coredump area and two 4 MiB app slots are outside both state domains.
+No factory app is present, and unused flash remains deliberately
 unallocated.
 
 The private network adapter is the lifecycle owner of ESP-IDF's default system `nvs`: it initializes that
@@ -446,11 +403,11 @@ never opens, erases, migrates, or changes the protection mode of `enenra_data`. 
 therefore remains scoped to project state, while an incompatible system partition may independently lose
 only ESP-IDF-owned state needed to rebuild the radio stack.
 
-`ProjectNvsPartition` is the single target-side initialization and erase owner for `enenra_data`.
-Configuration and inventory adapters receive it by non-owning reference and refuse to open a namespace
-until that owner reports `ready`; neither adapter initializes or erases the partition independently. The
-ordinary development profile opens the partition explicitly as plaintext and reports that mode. The
-protected profile first verifies that its build-selected key block is populated, has `HMAC_UP` purpose,
+`ProjectNvsPartition` initializes and deinitializes `enenra_data` in the application.
+Configuration, inventory and owner-credential adapters borrow it and require `ready` before
+opening a namespace. The ordinary development profile opens the partition explicitly as plaintext
+and reports that mode. The protected profile first verifies that its build-selected key block
+is populated, has `HMAC_UP` purpose,
 and is read-protected. It then asks ESP-IDF's HMAC security provider to derive the transient XTS
 configuration, opens only `enenra_data` through `nvs_flash_secure_init_partition`, zeroizes the derived
 configuration, and deregisters the provider. Any preflight, derivation, provider, or partition failure is
@@ -460,13 +417,13 @@ The runtime path contains no key-generation or eFuse-write operation. Selecting 
 device-unique key is a separate owner-controlled release operation under `Q-SEC-003`; the current adapter
 can only consume and verify a key that already exists. Entering protected mode does not reinterpret a
 plaintext `enenra_data` record: the later provisioning procedure must erase/re-enroll project data before
-accepting secrets. Factory reset still deinitializes and erases only the project partition and never
-changes eFuse state.
+accepting secrets. Only the bootloader handles the physical factory reset. It leaves eFuse state intact.
 
 ## Recurring sensor and data flow
 
-One scheduler loop may service zero or more due drivers. Sensor cadences remain independent; this is not
-a synchronized measurement round and no common sample history is accumulated. A driver whose manufacturer
+One scheduler pass may service zero or more due drivers. Sensors run independently.
+The aggregator retains the latest evidence per source. Only complete station generations feed
+the [trend history](#volatile-trend-history-flow). A driver whose manufacturer
 algorithm requires fixed cadence retains its previous planned monotonic slot as the next-period anchor rather
 than scheduling from command/response completion. Whole expired slots are skipped, not replayed; the shared
 scheduler therefore provides `xTaskDelayUntil()`-equivalent no-drift timing without a private recurring task.
@@ -482,14 +439,14 @@ flowchart LR
     service --> result[DriverOperationResult]
     result --> events[Lifecycle and acquisition events]
     result --> raw[Validated raw Metric view]
-    raw --> ingest[Aggregator::ingest once per new observation]
+    raw --> ingest[Aggregator::ingest measurement or quality update]
     health[Driver state] --> select
     ingest --> select[Aggregator::canonical per capability]
     preference[Composition-owned source preference rank] --> select
     select --> canonical[Canonical metrics with selected-source provenance]
 
     canonical --> eval[EvaluatorPipeline]
-    eval --> humidity[absolute_humidity_magnus_v1]
+    eval -->|SGP30 enabled| humidity[absolute_humidity_magnus_v1]
     eval --> attention[indoor_attention_v1 results]
     profile[Active transactional evaluator profile] --> attention
 
@@ -518,15 +475,17 @@ flowchart LR
     publication --> history[Fixed volatile trend history]
     publication --> web[Local Web current-status adapter]
     history --> web
+    history --> display
     web --> http[Private HTTP routes and bundled client]
     publication --> mqtt[MQTT telemetry adapter]
     mqtt --> broker[Configured local MQTT broker]
 ```
 
-One scheduler pass is not one measurement. A driver emits a metric only when its physical device has completed a new
-observation; readiness polls and more frequent service calls do not re-emit or statistically duplicate the prior
-sample. The validated value enters `Aggregator::ingest` unchanged. Holding the last accepted observation preserves
-its original evidence time and lets freshness age normally.
+Readiness polls produce no new sample. A confirmed change to a nonzero SPS30 fault mask can
+return the previous frame with worse quality and its original timestamp. This lets
+`Aggregator::ingest` withdraw or downgrade an otherwise fresh candidate immediately.
+Repeating a diagnostic warm-up frame cannot promote it to a selectable reading.
+History counts an acquisition only once per source and capability.
 For each capability, one scan of registered sources determines both the configured preference
 and the best currently eligible source.
 
@@ -560,9 +519,10 @@ accepted Index/tVOC topology and factor participation. The snapshot includes an 
 projected as typed factor IDs for diagnostics/configuration. Under `DEC-177`, Web Status omits profile
 disclosure and hides the recommendation panel for an available assessment with action `none`; it retains
 actual advice and independent loading, unavailable-assessment, and system-health feedback.
-Factory version 3 extends the version 2 VOC/NOx profile with the HCHO bands, margin, factor, and action;
-configuration schema 9 rejects the older persisted generation rather than migrating it during
-development. VOC assessment uses current VOC Index, falling
+Factory profile version 3 extends the version 2 VOC/NOx profile with the HCHO bands, margin,
+factor and action. The [configuration record](../firmware/core/enenra_core/include/enenra/core/configuration.h)
+has its own schema version. The development firmware accepts only the current schema.
+VOC assessment uses current VOC Index, falling
 back to current tVOC without double counting. Switching those capabilities clears its transition candidate
 because index points and ppb are unrelated units. NOx is a separate topology-enabled domain. Learning/coverage
 caveats propagate as quality, never as a worse environmental level or a fabricated device fault.
@@ -570,21 +530,27 @@ The shared profile identity/generation/default flag in `AttentionSnapshot` quali
 member emitted by that evaluation. It is not overloaded into `MetricProvenance::source_instance_id`, which remains
 reserved for physical-source identity.
 
-The solid path is the forward measurement path. The dashed feedback edge is deliberately constrained:
+The solid arrows follow measurements through the station. The dashed feedback arrow
+shows how drivers receive compensation inputs for later measurements.
 
-- its source is a canonical or derived metric, never another driver's raw value;
-- `DriverInputGraph` checks capability, quality, age, domain, driver state, coalescing, and minimum
-  dispatch interval before calling `update_input`;
-- the concrete driver encodes an eligible value into its wire representation and reports either a real
-  `applied` command or an `unchanged` no-op; only reinitialization invalidates that device-state comparison;
-- after a physical input command, the concrete driver advances its existing next-command deadline by the
-  manufacturer-defined completion time; common dispatch pacing does not replace device command sequencing;
-- input application does not change source preference and does not cause recursive re-aggregation in the
-  same cycle;
-- an applied pressure or absolute-humidity value affects the sensor's later physical measurements;
-- a missing, rejected, stale, or failed optional input remains diagnostic and does not block acquisition.
+- Compensation uses canonical or derived metrics. Drivers never exchange raw values.
+- `DriverInputGraph` checks capability, quality, age and domain. It coalesces eligible values
+  and paces dispatch. It also calls `update_input` to report missing, stale or rejected inputs
+  when the observation or state changes. The driver decides when it can issue a command.
+- SCD4x, SCD30 and SGP30 compare the encoded command value with the last successful setting.
+  An identical value returns `unchanged`. A successful write returns `applied` and sets
+  a lower bound on the next command, preserving any later deadline.
+- SGP4x returns `staged` without I2C traffic. At measurement time it checks the pair again
+  and sends either both canonical values or both defaults. Only a successful command with
+  the canonical pair counts as a physical application.
+- Applying an input leaves source preference unchanged and never triggers another aggregation
+  in the same cycle. A missing, rejected, stale or failed optional input remains diagnostic
+  and does not block acquisition.
 
-The implemented feedback paths are:
+SCD4x and SCD30 measure that delay from I2C completion. The [SGP30 driver](../firmware/drivers/sgp30/sgp30/sgp30_driver.cpp)
+adds 10 ms to the supplied dispatch timestamp. Time spent before and during the write
+can therefore shorten the interval after it. The full post-write delay required by
+`SGP30-007` remains [open](../PLAN.md#current-work-queue).
 
 | Producer | Common metric | Consumer | Purpose |
 |---|---|---|---|
@@ -595,7 +561,7 @@ The implemented feedback paths are:
 
 SCD4x and SCD30 share pressure eligibility and encoded-value comparison. Each driver's descriptor
 defines its pressure bounds, and each driver owns its pressure command and completion deadline.
-SPS30, SHT4x, BMP58x, and the BME280/BMP280 driver declare no runtime inputs in the current profile.
+SPS30, SHT4x, SFA4x, BMP58x and the BME280/BMP280 driver declare no runtime inputs.
 
 `AbsoluteHumidityEvaluator` is a concrete stateless leaf in `firmware/evaluators`, not a sensor driver and not a
 special core stage. Its `absolute_humidity_magnus_v1` producer ID names the coefficient set; the generic pipeline owns
@@ -609,11 +575,11 @@ scheduler slack. Common `DriverLifecycle` separately retains current/consecutive
 acquisition-error evidence; a successful sample clears only the former. Thus Diagnostics can explain a recovered 60-ms
 source incident without persistence, an unbounded event stream, or family-specific presentation logic.
 
-`DriverInputGraph` is also the only owner allowed to assemble the cross-driver diagnostic view. After one
-dispatch it matches every driver-owned input descriptor to exactly one driver-owned diagnostic record and
+After dispatch the station calls `DriverInputGraph::diagnostics_snapshot()`. It matches
+every driver-owned input descriptor to exactly one driver-owned diagnostic record and
 copies the result into `DriverInputDiagnosticsSnapshot`, whose capacity is the configured
 `kDriverInputCapacity`. A missing or duplicate diagnostic is a contract error rather than a silently omitted
-row. The snapshot distinguishes the most recent `applied`/`unchanged` outcome while last-application time and
+row. The snapshot distinguishes `none`, `staged`, `applied` and `unchanged`. Last-application time and
 provenance continue to mean a successful physical device command. The station task then publishes the self-contained copy to Web under the existing bounded handoff; the
 HTTP task never traverses live driver pointers. The view preserves last successful provenance across later
 missing/stale/rejected/failed states, adds no sensor transaction, and is neither history nor persistent state.
@@ -716,8 +682,9 @@ Readings from Diagnostics (`UI-023`, `DEC-202`/`205`). Previous and Next page wi
 summary opens the first affected device, and Back restores the list page. Unchanged diagnostic
 labels, styles and visibility are not rewritten.
 
-System, Network and their nested views also use fixed layouts. Network opens Wi-Fi setup only
-while the separate `DisplayBootstrapView` carries the current captive activation. The station
+System, Network and their nested views also use fixed layouts. Without an active AP, Network
+offers **Wi-Fi recovery** and asks for confirmation before starting captive access. With an
+active AP, **Wi-Fi setup** shows the current `DisplayBootstrapView` and offers a confirmed stop. The station
 adapter copies the network-owned local bootstrap snapshot through a dedicated depth-one static
 mailbox and reads the portal address from the AP netif. AP withdrawal overwrites the producer and
 mailbox copies with empty values. The GUI clears its copies and closes the dedicated page. Its
@@ -785,7 +752,8 @@ only. The port ignores the return value of the panel draw call.
 
 The station task projects into external fixed storage after history ingestion at most twice per second to
 coalesce successive sensor arrivals. It suppresses an unchanged result and overwrites one depth-one
-static queue. The GUI task polls every 100 ms and applies the latest complete view in one callback.
+static queue. The GUI timer normally polls every 100 ms and applies the latest complete view
+in one callback. The same timer runs more often during backlight transitions.
 Concurrent history access is read-only at that point, while the existing Web mutex continues to serialize the sole
 station-owned mutation against HTTP reads.
 
@@ -811,11 +779,9 @@ A target change starts from the completed segment. The default duration is 800 m
 Ambient adjustments supply their own duration. A rejected segment falls back to a direct
 PWM sample. A PWM failure restores full-brightness GPIO output after the first frame.
 
-Recurring touch reads stay in the LVGL task and occur only while the active-low touch interrupt is asserted.
-The project-owned input callback converts transient I2C failures into bounded diagnostics instead of using
-the upstream convenience callback's fatal recurring-read assertion. UI activation remains a presentation
-event; later product actions must return bounded commands to their owning services rather than mutate them
-from the render task.
+The active-low touch interrupt wakes the LVGL task. Its event-mode input callback reads
+the FT6336U over I2C. A failed read or an out-of-range coordinate cancels the gesture and
+increments the error count. Panel actions pass bounded requests to the station task.
 
 ### Task ownership and core placement
 
@@ -848,15 +814,15 @@ results are discarded. Connection establishment is one native step bounded by th
 request deadline because the pinned asynchronous connector cannot safely resume after a short `select()` timeout;
 later send/receive progress remains non-blocking. `DEC-182` also isolates potentially blocking MQTT SDK calls in a separate static CPU0/4
 owner with latest-only control, immutable pending payload and generation-filtered events. Both workers retain
-6 KiB internal stacks and block while idle; neither owns acquisition or a second service policy. SPI/DMA completion and touch interrupts later notify the GUI without doing
+6 KiB internal stacks and block while idle. SPI/DMA completion and touch interrupts notify the GUI without doing
 rendering in interrupt context; local-system I2C still has one bus owner and serialized transactions.
 Task placement does not remove shared-memory/bus contention or flash-operation stalls.
 
 ## One recurring cycle
 
-The current target composition executes these stages in order. The cycle ID in DEBUG/INFO records groups
-records produced by the same scheduler iteration; it does not mean that every sensor produced a new
-sample in that iteration.
+The diagram follows an ordinary pass that reaches acquisition. A rescan or a pending restart
+can interrupt the pass before this point. The cycle ID groups acquisition and processing logs.
+Successive model generations may skip cycle IDs when the station has no work to publish.
 
 ```mermaid
 sequenceDiagram
@@ -866,40 +832,46 @@ sequenceDiagram
     participant E as EvaluatorPipeline
     participant I as DriverInputGraph
     participant M as StationModel
-    participant H as TrendHistoryService
+    participant H as TrendHistoryWriter
     participant O as Diagnostics / current-state outputs
 
-    S->>D: service(fresh dispatch time) for each due driver
-    D-->>S: raw metrics, lifecycle state, events, next_action_ms
-    S->>A: update driver state and ingest raw metrics
-    S->>A: canonical(capability, now_ms) for every catalog output
-    A-->>S: selected canonical metrics and source changes
-    S->>E: evaluate(canonical inputs, now_ms)
-    E-->>S: derived metrics and AttentionSnapshot state
-    S->>I: dispatch(canonical pressure + derived absolute humidity)
-    I->>D: update_input only for eligible bindings
-    D-->>I: applied, unchanged, staged, pending, rejected, or failed result
-    S->>M: begin + expected/live devices + available canonical metrics + attention + finish
-    M-->>S: complete current StationSnapshot or no published generation
-    S->>H: ingest complete generation
-    S->>O: publish latest complete model to enabled output adapters
-    S->>O: bounded raw/canonical/derived/input/lifecycle records
-    opt accepted sample and periodic snapshot deadline
-        S->>O: records read from current StationSnapshot
+    S->>O: Service configuration, due network work, controls and local outputs
+    loop Each due driver
+        S->>D: service(fresh dispatch time)
+        D-->>S: Metrics, lifecycle state, events and next deadline
+        S->>A: Update driver state and ingest measurements or quality changes
+    end
+    opt Accepted raw output, driver state change, input due, refresh due or no model
+        S->>A: Select each canonical capability at refreshed time
+        A-->>S: Canonical results and source changes
+        S->>E: Evaluate the configured subset of canonical metrics
+        alt Evaluation succeeds
+            E-->>S: Derived metrics and room assessment
+            S->>I: Dispatch temperature, RH, pressure and derived absolute humidity as configured
+            I->>D: update_input for due values or ineligible input notifications
+            S->>M: begin with assessment, add devices and expected metrics, finish
+            opt Complete generation
+                S->>H: Submit snapshot after watchdog check-in
+            end
+            S->>O: Update Web, RGB and panel from current model or null
+        else Evaluation fails
+            S->>M: Invalidate current generation
+            S->>O: Withdraw Web and panel readings and service RGB
+        end
     end
 ```
 
-`next_deadline()` takes the earliest driver or pending-input action. Periodic snapshot logging is
-rate-limited opportunistically when a driver sample is accepted. Drivers expose bounded state-machine
+`next_deadline()` considers drivers, pending inputs, VEML7700, RGB and the network service.
+The loop also wakes for a model refresh after at most 100 ms of scheduled idle time so freshness
+and assessment dwell can advance between samples. On a due network pass, MQTT reads the last
+complete model before this pass services drivers. Periodic snapshot logs require an accepted
+raw metric, including a quality update, and are spaced at least five seconds apart. Drivers expose bounded state-machine
 steps instead of creating private recurring tasks or blocking the common loop until a sensor becomes
 ready.
 
 Each driver receives a fresh monotonic timestamp immediately before servicing; preceding I2C work
 cannot leave its deadline checks using the beginning of the pass. Canonical evaluation then uses a
 refreshed time so those observations are not future-dated. This is not a hard real-time deadline guarantee.
-For SGP4x, the input graph acknowledges cached `staged` values without counting them as applied.
-The driver checks both canonical T/RH observations again at measurement dispatch, sends either both
-encoded values or both defaults, and records only successful canonical-pair commands as physical applications.
 
 ## System diagnostics boundary
 
@@ -910,18 +882,21 @@ heap-capability, monotonic-time, and current-task stack-high-water APIs into tho
 implement `ISensorDriver` or `IEvaluator`, enter discovery/inventory, or become a canonical source,
 derived environmental metric, or driver input.
 
-Firmware identity includes the exact `esp_app_desc_t` compiler date/time strings already embedded in the running
-image. They remain non-time-zoned diagnostic labels: the adapter does not parse them, persist them, or feed them into
-the wall-clock service. Driver-input presentation similarly combines the typed application outcome with retained
-physical-application time; `unchanged` means an earlier value remains applied, not that application never occurred.
+The [platform adapter](../firmware/main/platform/diagnostics/platform_diagnostics.cpp) reads
+project name, version, ESP-IDF version and ELF SHA-256 from the application descriptor.
+[CMake](../firmware/CMakeLists.txt) generates the UTC image date and time in
+`enenra_build_timestamp.h` when image inputs or the configured build graph change.
+These labels are independent of the station's wall clock.
 
-Heap, PSRAM, uptime, and the requesting task's stack are captured only while serving a diagnostics
-request. There is no dedicated diagnostics task, timer, periodic resource sampler, runtime log registry,
-or serial-only `system` module. The serialized station loop updates a small saturating accumulator at its
-existing cycle boundary; every completed 30-second window publishes cycle count, total/maximum pass wall
-time, maximum scheduler lateness, wall-time share, and the station task's lifetime stack high-water mark
-through the same value contract. The accumulator does not query heap or PSRAM and disappears from a build
-without the current Web diagnostics client.
+The HTTP task captures resources for Web diagnostics. The station task also captures them
+when the panel requests a diagnostics update, at most once per second. Heap, PSRAM and
+uptime describe the system. The current stack and execution fields describe the caller.
+There is no dedicated diagnostics task.
+
+The station loop separately accumulates cycle count, total and maximum pass duration,
+maximum scheduler lateness and wall-time share. At each completed 30-second window the
+station publishes these results to Web with its own stack and execution data and diagnostics
+from the weather, MQTT and GUI tasks. The accumulator itself never queries the heap.
 
 Station-cycle wall elapsed time includes synchronous peripheral waits and diagnostic output as well as
 executing code. It is useful latency/load evidence for the composition root, but it is not global or
@@ -943,7 +918,7 @@ static capability catalog and are not repeated in each metric instance.
 
 | Stage | Kind/contract | Owner and lifetime | Meaning |
 |---|---|---|---|
-| Driver output | `MetricKind::raw`, `DriverOperationResult::metrics` | Concrete driver owns a bounded metric buffer; returned `span` is valid until its next mutating operation | One validated source measurement with acquisition time, quality, and physical-instance provenance |
+| Driver output | `MetricKind::raw`, `DriverOperationResult::metrics` | The driver owns a bounded buffer. The returned `span` lasts until its next mutating operation | Source measurement or quality update with acquisition time and physical-instance provenance |
 | Source selection | `CanonicalResult` / `MetricKind::canonical` | Product composition resolves ordered preferences once; `Aggregator` owns one bounded descriptor/rank slot per registered source/capability | Earliest-tier currently eligible source for one capability; no averaging or fusion |
 | Evaluation | `MetricKind::derived`, `EvaluatorPipeline::derived_outputs()` | Pipeline owns bounded workspace until its next evaluation | Absolute humidity and typed attention outputs derived from canonical/earlier derived inputs |
 | Driver feedback | `DriverInputUpdate` and `DriverInputDiagnostic` | `DriverInputGraph` owns bounded binding/pending state; driver owns its diagnostic state | Validated, paced manufacturer-supported context plus observable application state |
@@ -971,28 +946,30 @@ improves producer quality; it checks the common type/semantic domain and selects
 Only stable substitution points use virtual dispatch. Concrete implementations are final and statically
 owned; RTTI, heap-owned polymorphism, and concrete implementation inheritance are absent.
 
-Each driver explicitly declares inputs and maintenance operations. An empty declaration always
-means no corresponding I/O, no input diagnostics for absent inputs, and an unsupported response.
-`ISensorDriver` supplies these stateless defaults. A driver advertising a capability implements
-its handlers. Probe results carry identity and the next deadline. Providers own protocol phases.
+Each driver explicitly declares inputs and maintenance operations. For empty lists
+`ISensorDriver` supplies stateless handlers that report unsupported operations and return
+empty input diagnostics. Drivers implement the handlers they advertise. Probe results
+carry identity, calibration evidence and the next deadline. Providers own probe phases.
 See [sharing code](CODING_STANDARD.md#sharing-code).
 
 ```mermaid
 classDiagram
     class II2cBus {
         <<interface>>
+        +completed_ms(dispatch_ms) MonotonicTimeMs
         +write(address, bytes) IoResult
         +read(address, bytes) IoResult
         +write_read(address, writeBytes, readBytes) IoResult
     }
     class EspI2cBus
+    class EspI2cEndpoint
     II2cBus <|.. EspI2cBus
+    II2cBus <|.. EspI2cEndpoint
 
     class IInventoryStorage {
         <<interface>>
         +read_slot(slot, output) InventoryStorageReadResult
         +write_slot(slot, bytes) InventoryStorageResult
-        +erase_domain() InventoryStorageResult
     }
     class NvsInventoryStorage
     IInventoryStorage <|.. NvsInventoryStorage
@@ -1007,61 +984,71 @@ classDiagram
     }
     class Scd4xProvider
     class Scd30Provider
+    class Sht4xProvider
     class Bme280Bmp280Provider
     class Bmp58xProvider
     class Sgp30Provider
+    class Sgp4xProvider
+    class Sfa4xProvider
     class Sps30Provider
     ISensorDriverProvider <|.. Scd4xProvider
     ISensorDriverProvider <|.. Scd30Provider
+    ISensorDriverProvider <|.. Sht4xProvider
     ISensorDriverProvider <|.. Bme280Bmp280Provider
     ISensorDriverProvider <|.. Bmp58xProvider
     ISensorDriverProvider <|.. Sgp30Provider
+    ISensorDriverProvider <|.. Sgp4xProvider
+    ISensorDriverProvider <|.. Sfa4xProvider
     ISensorDriverProvider <|.. Sps30Provider
 
     class ISensorDriver {
         <<interface>>
         +identity() DriverIdentity
         +capabilities() span
+        +timing_profile() DriverTimingProfile
         +input_descriptors() span
+        +input_diagnostics() span
+        +state() DriverState
         +start(now) DriverOperationResult
         +service(now) DriverOperationResult
         +update_input(update, now) DriverInputResult
         +maintenance_operations() span
-        +maintain(operation, now) OperationStatus
+        +maintain(operation, now, parameters) OperationStatus
         +diagnostics() DriverDiagnosticSnapshot
         +shutdown(now) DriverOperationResult
     }
     class Scd4xDriver
     class Scd30Driver
+    class Sht4xDriver
     class Bme280Bmp280Driver
     class Bmp58xDriver
     class Sgp30Driver
+    class Sgp4xDriver
+    class Sfa4xDriver
     class Sps30Driver
     ISensorDriver <|.. Scd4xDriver
     ISensorDriver <|.. Scd30Driver
+    ISensorDriver <|.. Sht4xDriver
     ISensorDriver <|.. Bme280Bmp280Driver
     ISensorDriver <|.. Bmp58xDriver
     ISensorDriver <|.. Sgp30Driver
+    ISensorDriver <|.. Sgp4xDriver
+    ISensorDriver <|.. Sfa4xDriver
     ISensorDriver <|.. Sps30Driver
 
     class IEvaluator {
         <<interface>>
         +descriptor() EvaluatorDescriptor
         +evaluate(inputs, now, outputs) EvaluationStatus
-        +reset()
     }
     class AbsoluteHumidityEvaluator
     class AttentionEvaluator
-    class StationModel {
-        owned_current_snapshot
-        transactional_assembly
-    }
     IEvaluator <|.. AbsoluteHumidityEvaluator
     IEvaluator <|.. AttentionEvaluator
 ```
 
-Host-test fake buses, drivers, providers, and evaluators implement the same interfaces but are test-local
-types rather than production subclasses shown above.
+The diagram omits destructors and simplifies C++ parameter and return types. Host tests use
+test-local implementations of these interfaces.
 
 ## Composition and ownership
 
@@ -1074,10 +1061,12 @@ classDiagram
         <<composition_root>>
     }
     class EspI2cBus
+    class EspI2cMasterBus
+    class ProjectNvsPartition
     class NvsInventoryStorage
     class InventoryRepository {
-        owned_A_B_blobs
-        owned_current_generation
+        current_and_candidate
+        one_encoded_scratch_buffer
     }
     class SensorProviderRegistry {
         non_owning_provider_slots
@@ -1100,19 +1089,26 @@ classDiagram
     class DriverLifecycle {
         <<value_helper>>
     }
+    class StationModel {
+        owned_current_snapshot
+        transactional_assembly
+    }
 
-    StationRuntime *-- EspI2cBus
+    StationRuntime *-- EspI2cBus : sensors
+    StationRuntime *-- EspI2cMasterBus : local system
+    StationRuntime *-- ProjectNvsPartition
     StationRuntime *-- NvsInventoryStorage
     StationRuntime *-- InventoryRepository
-    StationRuntime *-- SensorProviderRegistry
+    StationRuntime *-- "2" SensorProviderRegistry : startup and rescan
     StationRuntime *-- DriverInputGraph
     StationRuntime *-- Aggregator
     StationRuntime *-- EvaluatorPipeline
-    StationRuntime *-- AbsoluteHumidityEvaluator
+    StationRuntime *-- AbsoluteHumidityEvaluator : SGP30 builds
     StationRuntime *-- AttentionEvaluator
     StationRuntime *-- StationModel
 
-    InventoryRepository o-- NvsInventoryStorage : narrow storage interface
+    InventoryRepository o-- NvsInventoryStorage : IInventoryStorage
+    NvsInventoryStorage o-- ProjectNvsPartition : borrowed partition
 
     SensorProviderRegistry o-- ISensorDriverProvider : non-owning registration
     DriverInputGraph o-- ISensorDriver : non-owning registration
@@ -1196,16 +1192,18 @@ because the current product has no accepted runtime substitution need at those s
 After each successful evaluator cycle, `StationModel::begin()` withdraws the previous
 generation. The station loop builds a fixed-capacity `StationSnapshot` from accepted
 device identities and health, expected canonical capabilities and the evaluator's
-`AttentionSnapshot`. `finish()` publishes a complete replacement. Rejected input or
-incorrect device or metric counts leave no current generation.
+`AttentionSnapshot`. Station orchestration checks the number of added metrics against
+the expected capability mask. `finish()` verifies the supplied device and metric counts
+before publishing. An assembly failure leaves no current generation.
 
 A missing, replaced or unsupported device stays visible as a fault even when another
 source supplies the reading. Copy timestamp, quality, reason and provenance unchanged.
 Units come from the catalogue. Until a model exists, diagnostics can still explain
 a startup or storage fault through separate system health.
 
-The same generation feeds logging, trend history, RGB, the CPU1 LVGL task, Web and the
-optional CPU0 MQTT worker. Each adapter owns its projection. Summary and detail views
+Complete generations feed logging, trend history, RGB, the panel, Web and MQTT.
+The station sends a projected view to the CPU1 GUI and hands encoded JSON to the CPU0
+MQTT worker when publishing. Each adapter owns its projection. Summary and detail views
 share one model and preserve assessment, provenance, urgency and fault semantics.
 They never rejoin raw samples or recalculate the result.
 
@@ -1219,8 +1217,9 @@ interval.
 The accepted connected iteration adds services and adapters around the same domain boundaries; none is a
 second sensor pipeline or a new owner of station truth:
 
-- a presentation-independent configuration registry owns descriptors, validation, transactional apply,
-  persistence classification, secret classification, and active/pending/restart-required state. The evaluator
+- `ConfigurationRegistry` owns setting descriptors, defaults and validation.
+  `ConfigurationService` stages updates, coordinates application and persistence through
+  `ConfigurationRepository`, and owns the active generation. The evaluator
   profile is one expert/non-secret/live structured descriptor: its owner-aware codec rejects an incoherent object
   before the ordinary configuration transaction can apply or persist any part of it;
 - one owner-authorization service owns the versioned verifier record, fixed password verification, and
@@ -1286,7 +1285,7 @@ second sensor pipeline or a new owner of station truth:
   saturating observable counter. The target Web adapter serializes append and short snapshot/item copies
   with one static mutex, releases it before socket I/O, and aborts a response whose captured revision is
   changed by a concurrent event;
-- one depth-one maintenance mailbox carries a concrete instance, typed advertised operation, and correlation
+- one depth-one maintenance mailbox carries a concrete instance, typed operation, parameters and correlation
   metadata from the guarded Web handler to the station task. The station task serializes admission against rescan,
   routes through the common driver contract, and mirrors driver-owned progress into secret-free diagnostics and
   volatile events. No generic command registry, maintenance task, persistent history, or model-specific HTTP branch
@@ -1300,12 +1299,12 @@ second sensor pipeline or a new owner of station truth:
   `SystemControl` still owns the sole proposal and the station task still owns discovery, persistence, and restart.
   Because restart clears that observer, the bundled client reconciles an identified request only against the complete
   authoritative inventory snapshot instead of treating observer disappearance as operation failure;
-- station maintenance owns request admission, progress, and the capability snapshot. It uses the running
-  drivers for progress and the discovered set for capabilities. The station loop admits requests
-  before servicing drivers, then publishes resulting progress;
-- public Web reads are bounded secret-redacted projections. Each mutation carries one owner password when
-  configured and calls the same owning service used by local controls; Web handlers do not reproduce
-  validation or mutate storage directly.
+- station maintenance uses matched accepted drivers for admission, progress and the
+  capability snapshot. Each driver checks its current eligibility. The station loop
+  admits requests before servicing drivers and publishes the resulting progress afterwards.
+- public Web reads are bounded secret-redacted projections. When a password is configured,
+  protected requests require the current password. Replacement also carries the new one.
+  The handler delegates persistence to the owning service.
 - The diagnostics overview combines existing alloc-free projections from bounded station and runtime
   copies. Both groups carry copy timestamps, and a lock failure can leave one group unavailable.
   The maintenance observer keeps its own ownership. The browser requests larger detail reads on demand.
@@ -1317,7 +1316,7 @@ second sensor pipeline or a new owner of station truth:
 Captive access uses one small activation state rather than a general provisioning orchestrator. Missing
 station configuration or explicit local recovery starts AP; ordinary station loss does not. When a
 candidate trial originates there, AP remains available and the transition records that captive access was
-the pre-trial state. Failure returns to that state; success begins the fixed 120-second handover before AP
+the pre-trial state. On failure the runtime attempts to restore that state. Success begins the fixed 120-second handover before AP
 shutdown. An activation otherwise has no lifetime timer and ends only through confirmed stop or successful
 handover. AP+STA temporarily share the ESP32-S3 radio/channel and current passphrase.
 Two AP associations, six shared HTTP connections, and one serialized mutation bound the reachable work.
@@ -1328,12 +1327,12 @@ HTTP/1.1 sockets from a disappeared STA address cannot consume all six slots and
 after rollback, while the connection limit and single server task remain unchanged.
 
 The station profile is a bounded value contract, not an ESP-IDF structure. Pure validation rejects an
-invalid DHCP/static generation before any radio mutation. A syntactically valid candidate from captive or
-LAN access then has a 30-second monotonic trial bound; explicit association, authentication, or IP rejection
+invalid DHCP/static generation before any radio mutation. A candidate with station credentials from captive or
+LAN access has a 30-second monotonic trial bound. Explicit association, authentication or IP rejection
 completes earlier. The transition retains its pre-trial captive state. A LAN-origin trial does not start an
 AP. A usable IP makes the fixed candidate available to the configuration owner; only its successful atomic
 commit promotes it, and the separate 120-second handover starts only when captive access was already active.
-Failure restores the former accepted station and any pre-existing captive path. The target adapter tracks
+The target adapter tracks
 an outstanding/associated station connection separately from whether the STA interface is configured, so
 rollback does not issue a second disconnect after an explicit candidate failure and abort the accepted
 profile's new connection attempt. Ordinary reconnect uses
@@ -1342,12 +1341,14 @@ selects exactly one source tier—an explicit
 list when present, otherwise the firmware default. An explicit local-only policy cannot silently become an
 outbound public query, and DHCP does not replace that policy.
 
-`NetworkConfigurationTransaction` implements that promotion boundary without becoming another settings or
-provisioning owner. It accepts one candidate plus the client's expected configuration generation, delegates
-the trial to `NetworkRuntime`, and only after usable IP builds the four network `SettingUpdate` values for
-the shared `ConfigurationService`. It rechecks the generation before commit, reports fixed operation/state/
-failure data without secrets, and directs the runtime to accept or restore its candidate from the atomic
-configuration result. The station task is the sole owner. The implemented Web bridge uses one fixed
+`NetworkConfigurationTransaction` checks the expected configuration generation on admission
+and again before commit. With station credentials, it delegates the trial to `NetworkRuntime`
+and submits the four network settings together after usable IP. Before credentials exist,
+an IP/time-only change commits just `network_station_profile` without a trial or AP handover.
+The [network runtime guide](NETWORK_RUNTIME.md#independent-state-dimensions) describes
+restoration and finalization failures.
+
+The station task owns the transaction. The Web bridge uses one fixed
 depth-one `NetworkConfigurationMailbox`: the HTTP task reserves a complete candidate, expected revision,
 and client-generated secret-free correlation value
 under a target-owned static mutex, sends the identifying `202` response, and only then releases the request
@@ -1444,12 +1445,12 @@ secret is configured, never its stored plaintext or a recoverable representation
 
 The Web client keeps bounded drafts and submits the largest coherent dirty setting set with the expected
 configuration revision. One owner-password prompt, when authority is configured, authorizes each complete
-request; the registry accepts and commits the validated generation or none of it. Network editing is split
+request. The configuration service commits the validated generation as a unit. Network editing is split
 at its secret boundary. The credential transaction carries a complete replacement SSID/passphrase/hidden
 tuple and preserves the accepted IP/time profile. The profile transaction carries DHCP/static IPv4,
 gateway/DNS, and explicit/default SNTP policy; firmware merges it with the authoritative credentials without
 returning or accepting the station passphrase from the browser. Each operation publishes one secret-free
-trial/commit result. Network-disrupting changes, owner-password replacement, firmware update,
+operation result. Network-disrupting changes, owner-password replacement,
 maintenance/destructive actions, and locally confirmed controls remain separate transactions because their
 execution or confirmation semantics differ. No login, account name,
 cookie, bearer token, or server session exists. Before an owner password is set, mutation authority is
@@ -1489,7 +1490,7 @@ authority after association.
 ### Web adapter
 
 The host-tested `web_status` component owns the request schemas, authorization policy,
-service calls and HTTP mapping. Endpoints share bounded `JsonReader` and `JsonWriter`
+service calls and HTTP mapping. Endpoints share bounded `json::Reader` and `json::Writer`
 code. The network owner decodes structured IP/time values. Other settings use registry
 descriptors. Persisted bytes never cross the HTTP boundary.
 
@@ -1543,19 +1544,22 @@ location and validates the selected provider and its credential. Network setting
 station profile. The [Web API contract](WEB_API.md#implemented-configuration-representation) owns the
 exact exposed fields and redaction rules. Internal station code can decode secrets into fixed owned storage.
 
-Startup loads and validates one complete generation before enabled output initialization, or applies the
-validated product defaults. An absent record persists defaults as generation one; corrupt, incompatible,
+After the configuration namespace opens and all owners register, startup loads and validates
+one complete generation or applies the validated product defaults. With an absent record
+the service attempts to persist defaults as generation one. Corrupt, incompatible
 or unreadable configuration remains a reported storage fault and is not silently overwritten. That
 condition is retained in the independent `SystemHealthSnapshot` even though a usable safe-default
 configuration is active, and is exposed to Web without adding storage state to `StationModel`. A live
 update requires known storage state. The applier prepares a complete snapshot and applies the reversible
 time zone before persistence. Its completion hook activates the selected brightness, evaluator and MQTT
-configuration once, or discards staging on rollback. The transaction distinguishes
+configuration once, or discards staging on rollback. The station applies weather and location
+separately at initialization and after a successful Web settings commit. The transaction distinguishes
 confirmed rollback, unresolved persistence and failed rollback. The ordinary development profile uses plaintext
 project storage. The clean unconfigured/DHCP default enters captive access.
 
 The guarded [configuration transaction](WEB_API.md#implemented-configuration-transaction) accepts eligible
-live scalars, the owner-decoded evaluator profile and write-only MQTT password. The HTTP task releases the
+live scalars, location coordinates, the complete evaluator profile, the MQTT password and
+weather provider keys. Secrets are write-only. The HTTP task releases the
 complete typed request after sending its receipt. The station task applies the request and owns its observable
 result.
 
@@ -1574,8 +1578,8 @@ The RGB subscriber uses the startup sequence in
 Measurements, the bounded 24-hour trend ring, driver-input diagnostics snapshot, text logs, and the bounded
 diagnostic event ring remain volatile. The project does not periodically checkpoint them to non-volatile
 memory; loss of the complete volatile set on reset or power failure is accepted. Persistent ownership is
-limited to explicit configuration, accepted-inventory, reset, and concretely enabled component-state
-transactions. A sensor component may own a reviewed fixed installation/integration parameter through that
+limited to explicit configuration, owner credentials, accepted inventory, reset and
+component-state transactions. A sensor component may own a reviewed fixed installation/integration parameter through that
 configuration path; measurements, evaluator or presentation filter state, learned baselines, algorithm state, and maintenance
 progress never become periodic persistence. The preferred device-setting flow stores the authoritative value in
 project NVS and reapplies it at initialization rather than consuming sensor-NVM endurance.
@@ -1594,8 +1598,8 @@ setting owner expands the required fixed storage without editing a common numeri
 unconditional supported-instance
 contribution bounds accepted-inventory and station-device storage even when a formerly accepted driver is
 disabled in the current build; this is what permits a stable unsupported-device placeholder. Initial
-enrollment and controlled rescan expose all compiled providers. A normal startup with valid
-accepted inventory registers only inventory-relevant compiled provider families.
+enrollment and controlled rescan use all compiled providers. With a valid inventory, the startup
+registry references only relevant families. The rescan registry still includes all compiled providers.
 
 The following accepted or deferred paths remain outside the currently implemented flow:
 

@@ -72,7 +72,10 @@ the I²C sensor clock on this board.
 ### Supported sensors
 
 The [default build](firmware/sdkconfig.defaults) includes all the drivers below.
-Connect only the sensors you need.
+Connect only the sensors you need. The firmware supports one device per driver family.
+For example, SCD30 can run alongside one SCD4x, while BME280 and BMP280 share a
+driver and only one can be used. If an SHT4x uses address `0x46`, set the BMP58x to
+[`0x47`](docs/HARDWARE_POC.md#active-sensor-bus).
 
 | [Sensors on I²C0](docs/HARDWARE_POC.md#active-sensor-bus) | Readings |
 | --- | --- |
@@ -94,7 +97,8 @@ The **VEML7700** measures ambient light for automatic brightness. It shares
 <details>
 <summary>Sensor selection and compensation</summary>
 
-Tap a sensor in **Devices** for diagnostics. **Readings** shows what it supplies.
+Tap a sensor in **Devices** for diagnostics. **Readings** shows the measurements
+the station selected from that sensor.
 Enenra reports the SHT40, SHT41, SHT43 and SHT45 as **SHT4x**, and the BMP580
 and BMP581 as **BMP58x**.
 

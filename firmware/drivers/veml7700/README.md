@@ -2,8 +2,8 @@
 
 Implements `LIGHT-001` through `LIGHT-005`. This board peripheral is deliberately not an
 `ISensorDriver`: no environmental provider, inventory, canonical capability, assessment, history,
-or MQTT metric is registered. The public value is `core::AmbientLightSnapshot` for diagnostics and
-future presentation policy. Automatic brightness is not implemented by this driver.
+or MQTT metric is registered. Diagnostics and the automatic brightness policy consume
+`core::AmbientLightSnapshot`. The presentation layer selects the shared LCD and RGB brightness level.
 
 ## Manufacturer reference audit
 
