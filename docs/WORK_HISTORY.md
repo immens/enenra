@@ -4,6 +4,21 @@
 
 ## 2026-12-29
 
+### Shared driver contract
+
+The [TEST-012 suite](../firmware/tests/host/drivers/contract/) ran the same
+DRV-022 checks on nine production providers and 14 model profiles. With a
+simulated I²C bus and clock, each driver produced its declared outputs without
+optional inputs. Together they covered all 40 catalogue entries exactly once.
+The suite checks input rejection, pacing and application, then injects a malformed
+frame, a timeout and a NACK. It verifies diagnostics, recovery, compensation
+reapplication, shutdown and a fresh instance without inherited input state.
+
+Two temporary SGP30 variants failed as expected. One hid its input descriptor
+while degraded. The other reused cached humidity after reinitialization. The
+unmodified control passed. Physical acquisition and recovery still require
+the recorded assembly.
+
 ### SNTP profile switch
 
 For NET-005 a host probe used the pinned lwIP `sntp_stop` and `sntp_dns_found`

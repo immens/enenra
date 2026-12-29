@@ -82,6 +82,8 @@ by concrete instance and must not contain a sensor-family branch or expose an un
 Instead, validation remains linear:
 
 1. Every driver has deterministic host protocol/provider/driver tests through the common contracts.
+   Link the family into `sensor_contract_test` and add a [bus fixture](../firmware/tests/host/drivers/contract/sensor_contract_test.cpp)
+   for each distinct model profile. The suite checks all sources against the full station catalogue.
    Declare input and maintenance lists even when empty. Use the stateless unsupported defaults
    for empty lists. Exercise each advertised operation and the diagnostic for each declared input
    through `ISensorDriver`. See [shared code ownership](CODING_STANDARD.md#sharing-code).

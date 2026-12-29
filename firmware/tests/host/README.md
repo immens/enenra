@@ -8,6 +8,7 @@ tests/host/
   core/                   mandatory hardware-independent contracts and behavior
     pipeline/             aggregation and evaluator pipeline behavior
   drivers/<family>/       protocol and driver/provider behavior for one optional family
+  drivers/contract/       shared lifecycle and input checks across all sensor providers
   main/station/           station composition and source preferences
   platform/sntp/          delayed DNS resolution and time-server fallback with lwIP stubs
   platform/web_transport/ HTTP transport with host stubs

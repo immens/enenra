@@ -1,0 +1,6 @@
+add_executable(sensor_contract_test sensor_contract_test.cpp driver_contract.cpp)
+target_link_libraries(sensor_contract_test PRIVATE
+    bme280_bmp280_host bmp58x_host scd30_host scd4x_host sfa4x_host
+    sgp30_host sgp4x_host sht4x_host sps30_host full_source_catalogue enenra_doctest_main)
+enenra_configure_host_target(sensor_contract_test)
+add_test(NAME sensor_contract_test COMMAND sensor_contract_test)

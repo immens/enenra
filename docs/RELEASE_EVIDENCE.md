@@ -7,10 +7,10 @@ the selected build and actual assembly before sign-off.
 
 ## Local results
 
-- At `8b06057`, `./tools/check.sh full --metrics` passed all 13 stages,
-  including 40 host test executables, sanitizers, static analysis, reproducible
-  Web assets and the ordinary firmware build. The protected build passed
-  `./tools/check-protected-target.sh incremental` with the same firmware sources.
+- With TEST-012 included, `./tools/check.sh full --metrics` passed all 13 stages,
+  including 41 host test executables, sanitizers, static analysis, reproducible
+  Web assets and the ordinary firmware build. At `8b06057` the protected build
+  passed `./tools/check-protected-target.sh incremental` with the same firmware sources.
   Neither build was flashed. TEST-008 still requires clean builds and the release report.
 - Both [application slots](../firmware/partitions.csv) hold 4,194,304 bytes each.
   The ordinary image uses 1,887,600 bytes with 2,306,704 free per slot.
@@ -120,7 +120,7 @@ The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
 |---|---|---|
 | 001 | Inspect the SRS against this matrix and the linked tests | Expanding the ranges gave 508 unique entries, including 28 TEST entries and two retired rows. No missing or duplicate IDs. Review unnumbered constraints with their parent sections before sign-off. |
 | 002 | Run core, pipeline, configuration and presentation host suites | Local pass |
-| 003 | Run [family tests](../firmware/tests/host/drivers/) for identity, framing, conversion and faults | Local pass including Bosch and SCD30. Per-family completeness remains open with 012. |
+| 003 | Run [family tests](../firmware/tests/host/drivers/) for identity, framing, conversion and faults | Local pass including Bosch and SCD30. See 012 for common coverage. |
 | 004 | Inspect [board profile checks](WORK_HISTORY.md#ai-s3-board-profile) and exercise the recorded assembly | Confirm final identities, bus timing, pull-ups, power, reset control and recovery on hardware |
 | 005 | Network service, captive DNS and [SNTP regression](WORK_HISTORY.md#sntp-profile-switch), [phone trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass and earlier AP evidence. Exercise AP-to-LAN handover, profile rollback, SNTP and loss under load on target. |
 | 006 | Owner auth, Web status, Web transport and [Web scripts](../firmware/web/scripts/), [recovery trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass. Repeat recovery under concurrent load and check provisioning on the release build. |
@@ -129,10 +129,10 @@ The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
 | 009 | Inspect driver test targets and run their fake I2C tests | Local pass without hardware |
 | 010 | Replay deterministic evaluator inputs in [pipeline tests](../firmware/tests/host/core/pipeline/) | Local pass |
 | 011 | Run core metric, registry, model, aggregator and evaluator tests | Local pass |
-| 012 | Compare DRV-022 with family tests, registry and lifecycle tests | **Gap.** The registry tests exercise fakes. No shared suite was found that runs the entire contract against each real provider and driver. |
+| 012 | Run [DRV-022](../firmware/tests/host/drivers/contract/driver_contract.cpp) with injected I²C responses and simulated time | [Local pass](WORK_HISTORY.md#shared-driver-contract) for every sensor provider. Assembly checks remain under 004, 018, 021 and 025. |
 | 013 | [Aggregator tests](../firmware/tests/host/core/pipeline/aggregator_test.cpp) and station model tests | Local pass including fallback and missing-device health |
 | 014 | Inventory and configuration tests, [physical replacement trial](WORK_HISTORY.md#physical-inventory-change) and 022 | Local pass and earlier physical evidence |
-| 015 | [Full and subset catalogue tests](../firmware/tests/host/main/station/source_preferences_test.cpp) | Both passed. Cross-check actual provider descriptors in 012. |
+| 015 | [Full and subset catalogue tests](../firmware/tests/host/main/station/source_preferences_test.cpp) | Both passed. Driver descriptors matched the full catalogue in 012. |
 | 016 | Attention, configuration and Web status tests for profile changes, windows and defaults | Local pass. Reconcile every configurable group and action with the selected release profile. |
 | 017 | [Driver input tests](../firmware/tests/host/core/driver_input_test.cpp) and aggregator tests | Local pass for graph validation, input eligibility and pacing |
 | 018 | Family command tests, [SGP30 guard](WORK_HISTORY.md#sgp30-humidity-timing) and [SGP41 backup](WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) | Verify actual compensation application on the selected assembly. A reading alone cannot demonstrate it. |

@@ -6,9 +6,9 @@ target_link_libraries(connection_reminder_test PRIVATE
 enenra_configure_host_target(connection_reminder_test)
 add_test(NAME connection_reminder_test COMMAND connection_reminder_test)
 
-add_executable(source_preferences_test source_preferences_test.cpp)
-target_include_directories(source_preferences_test PRIVATE ../../../../main)
-target_compile_definitions(source_preferences_test PRIVATE
+add_library(full_source_catalogue INTERFACE)
+target_include_directories(full_source_catalogue INTERFACE ../../../../main)
+target_compile_definitions(full_source_catalogue INTERFACE
     CONFIG_ENENRA_DRIVER_SCD4X=1
     CONFIG_ENENRA_DRIVER_SHT4X=1
     CONFIG_ENENRA_DRIVER_SCD30=1
@@ -19,7 +19,8 @@ target_compile_definitions(source_preferences_test PRIVATE
     CONFIG_ENENRA_DRIVER_SFA4X=1
     CONFIG_ENENRA_DRIVER_SPS30=1
 )
-target_link_libraries(source_preferences_test PRIVATE enenra_core_host enenra_doctest_main)
+add_executable(source_preferences_test source_preferences_test.cpp)
+target_link_libraries(source_preferences_test PRIVATE full_source_catalogue enenra_core_host enenra_doctest_main)
 enenra_configure_host_target(source_preferences_test)
 add_test(NAME source_preferences_test COMMAND source_preferences_test)
 

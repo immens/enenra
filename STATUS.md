@@ -88,8 +88,8 @@ were reproduced on the host.
 
 ## Local checks
 
-The [SRS review](docs/RELEASE_EVIDENCE.md) identifies the missing TEST-012 driver suite.
-Local checks passed for both source catalogues, clock correction,
+Local checks passed for the [shared driver contract](docs/WORK_HISTORY.md#shared-driver-contract)
+(TEST-012), both source catalogues, clock correction,
 [delayed SNTP lookups](docs/WORK_HISTORY.md#sntp-profile-switch),
 [board wiring](docs/WORK_HISTORY.md#ai-s3-board-profile),
 [SGP30 timing](docs/WORK_HISTORY.md#sgp30-humidity-timing) and
