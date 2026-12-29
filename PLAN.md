@@ -7,22 +7,22 @@ Last updated: 2026-12-30
 [New features are on hold](docs/DECISIONS.md#station-scope-dec-251). Continue acceptance
 tests and fix reliability and usability issues.
 
-Continue [panel acceptance](#final-display-ui-01) in darkness when Status
-shows both the assessment and its cause.
+Continue the [remaining panel journeys](#final-display-ui-01) at the next
+provisioning session. Test RGB visibility when the diffuser is available.
 
 ### DISPLAY-SETTINGS
 
 [Schedule and light recovery](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)
 passed the target trial. With the intended diffuser, identify each RGB room state
 in darkness from 3 and 5 m without reading the LCD. Rate steady light and reminder
-pulses separately (TEST-026, Q-UI-006).
+pulses separately, including the [red channel during the fade](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart)
+(TEST-026, Q-UI-006).
 
 ### FINAL-DISPLAY-UI-01
 
-Resume TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplification).
-Complete the [night check](docs/WORK_HISTORY.md#night-panel-readability) at minimum LCD
-brightness. At 1.5 m check whether both the assessment and its cause are legible at
-a glance when the second line is present. The [fault trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
+Continue TEST-026 with the [slot empty](docs/WORK_HISTORY.md#dec-219-simplification).
+The [night check](docs/WORK_HISTORY.md#night-panel-readability) covered both lines.
+The [fault trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
 covered concurrent warnings and return to live data. The [storage retry](docs/WORK_HISTORY.md#panel-storage-retry)
 and [local Wi-Fi recovery](docs/audits/UI_REVIEW_FOLLOWUP_2026-12-04.md#local-wi-fi-recovery)
 passed on the panel. [AP setup and captive navigation](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap)
@@ -39,7 +39,7 @@ Close when all PROD-012 journeys pass.
 | DISPLAY-SETTINGS | [Night visibility and comfort](#display-settings) await the intended diffuser (Q-UI-006). |
 | WEATHER-CONFORMANCE-01 | Defer the target trial until Open-Meteo is reachable. Verify fresh data and same-provider outage recovery, then review cancellation timing against [TEST-007 evidence](docs/archive/WEATHER_CONFORMANCE_2026-11-10.md#target-acceptance). |
 | FINAL-DISPLAY-UI-01 | Finish [panel acceptance](#final-display-ui-01) and settle layout and visual states (Q-UI-001, Q-UI-003). |
-| RGB-CONNECTION-01 | Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi, MQTT and weather outages and recovery when available. |
+| RGB-CONNECTION-01 | [MQTT reminder observed](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart). Verify the [shared reminder](docs/WORK_HISTORY.md#shared-connection-reminder) during controlled Wi-Fi and weather outages and recovery when available. |
 | SD-STARTUP-01 | Await a healthy card. Repeat the [cold start](docs/WORK_HISTORY.md#dec-219-simplification) and check LCD and touch. |
 | PCB | Identify who can make and assemble the board and which parts they can source. The [carrier design](docs/HARDWARE_POC.md#verified-carrier-constraints) depends on these choices and determines the enclosure layout. |
 | Q-HW-015 | Measure healthy peak and startup load. Select [default-off module protection](docs/OPEN_QUESTIONS.md#p1--аппаратные-параметры-реализации) and verify [HW-029](docs/SRS.md#53-presentation-hardware-usb-and-indicators) isolation on the carrier (TEST-029). |
@@ -50,7 +50,7 @@ Close when all PROD-012 journeys pass.
 | CONNECTED | [Six concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads) passed. Verify peak writes and recovery (NET-008, NFR-016), including [password recovery](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) on a disposable profile under concurrent Web load. Close [TEST-005–007](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
 | FINAL-ASSEMBLY-72H-01 | Agree [duration and load](docs/OPEN_QUESTIONS.md#p1--надёжность-и-приёмка) (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Complete the [evidence matrix](docs/RELEASE_EVIDENCE.md) for the selected assembly and release build. Close applicable P0 questions, repeat the [clean builds and resource report](docs/RELEASE_EVIDENCE.md#clean-build-resources) for that revision and record exceptions and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
-| DEC-180 | Check captive mDNS at the next provisioning session. Repeat [MQTT transition and interruption trials](docs/audits/README.md#dependency-review-checkpoint) and scheduled reviews. |
+| DEC-180 | Check captive mDNS at the next provisioning session. Repeat [graceful MQTT transitions](docs/audits/README.md#dependency-review-checkpoint) and scheduled reviews. |
 | README | Retry the dynamic ESP-IDF badge after Shields.io timeouts. Check the version from the [manifest](firmware/main/idf_component.yml) against `./tools/idf.sh --pinned-version` in GitHub's rendered README. Add a release badge after the first firmware release. |
 
 ## Platform reviews

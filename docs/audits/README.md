@@ -40,7 +40,7 @@ The September device probe records the API at that date. For a current MQTT obse
 | Last review | [2026-12-29](DEPENDENCY_REVIEW_2026-12-29.md) covered SDK and bundled code, components, Web, vendor sources, tools and IANA. |
 | Next actions | Verify [Component Manager](DEPENDENCY_REVIEW_2026-12-29.md#adoption) when bringing up other builders. Recheck bundled WASM helpers when Tailwind changes. |
 | Next routine review due | 2027-01-28 during active work, or earlier on policy triggers |
-| Target checks after the refresh | [Panel navigation](../WORK_HISTORY.md#panel-navigation-with-six-web-connections) and [LAN mDNS](../WORK_HISTORY.md#lan-discovery-and-concurrent-reads) passed. Repeat captive mDNS, graceful MQTT transitions and broker interruption. |
+| Target checks after the refresh | [Panel navigation](../WORK_HISTORY.md#panel-navigation-with-six-web-connections), [LAN mDNS](../WORK_HISTORY.md#lan-discovery-and-concurrent-reads) and [broker recovery](../WORK_HISTORY.md#mqtt-broker-stop-and-restart) passed. Repeat captive mDNS and graceful MQTT transitions. |
 | Current pins | Manifests, locks, source pins, and tooling remain authoritative. |
 
 Advance this checkpoint only after recording the reviewed scope, remaining gaps, and update/defer decisions.

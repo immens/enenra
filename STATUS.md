@@ -4,7 +4,8 @@ Last updated: 2026-12-30
 
 ## Latest target evidence
 
-The [updated Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station) passed
+MQTT [resumed automatically after broker restart](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart).
+The [Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station) passed
 [LAN mDNS and concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads).
 The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
 still needs a physical iPhone check.
@@ -44,8 +45,7 @@ physical panel after a simulated inventory read failure. The station recovered
 the accepted inventory and resumed measurements.
 
 The [night check](docs/WORK_HISTORY.md#night-panel-readability) passed at 50 cm.
-At 1.5 m the owner found the assessment acceptable with some effort.
-The station is back at Fixed High.
+At 1.5 m the owner found both lines readable with effort and acceptable.
 
 The [panel fault and recovery trial](docs/WORK_HISTORY.md#panel-fault-and-recovery-trial)
 distinguished room conditions from simultaneous network and device warnings.

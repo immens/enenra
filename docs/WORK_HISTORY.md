@@ -4,6 +4,26 @@
 
 ## 2026-12-30
 
+### MQTT broker stop and restart
+
+On ordinary ELF `b28e98fbbaf6`, two Mosquitto stops interrupted MQTT for
+about 386 and 395 s. Web Diagnostics showed the disconnect, automatic retry
+and suspended publication. Across 217 offline samples the last sent generation
+stayed fixed during each outage while station generations advanced. Wi-Fi
+stayed connected, time remained valid and all five devices reported zero
+acquisition errors.
+
+The station reconnected about 4 and 8 s after broker startup. Each time a
+new subscriber received retained `online` at QoS 1 and a fresh state at
+QoS 0 with 16 metrics from five devices. Settings revision and accepted
+inventory were unchanged. Graceful station disconnect and Last Will delivery
+require separate tests with a running broker.
+
+During the repeat at 0 lx with Poor active, the owner found the
+[RGB reminder](#shared-connection-reminder) smooth in person. The red
+channel looked slightly abrupt without the diffuser. Recheck it with
+the intended diffuser before adjusting the palette.
+
 ### LAN discovery and concurrent reads
 
 Ordinary ELF `b28e98fbbaf6` on the AI-S3 N16R8 prototype, five accepted
@@ -764,6 +784,11 @@ REC-006). Persistent media damage, interrupted writes, password removal and
 factory reset were outside this trial.
 
 ### Night panel readability
+
+On 2026-12-30 the owner checked both lines at 1.5 m on ordinary ELF
+`b28e98fbbaf6`. Status showed Poor with VOC as the cause. The VEML7700
+reported 0 lx in automatic mode with Night as its lower limit. Both lines
+were readable with effort, which the owner found acceptable.
 
 On the ordinary build `362418593b41`, the station ran at Fixed Night with the
 VEML7700 reporting about 0.54 lx. At 1.5 m the owner could read “Good” with
