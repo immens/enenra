@@ -1852,6 +1852,24 @@ TEST_CASE("history JSON streams a compact catalogue and one selected 24-hour ser
   CHECK(recent.body.find("\"bands\":null") != std::string::npos);
   CHECK(recent.chunk_count < capture.chunk_count);
   CHECK_LE(recent.maximum_chunk, web::kWebJsonChunkBytes);
+
+  // TEST-028. Correcting civil time changes the anchor but not the monotonic series.
+  wall_time.source = time::WallClockSource::manual;
+  wall_time.utc_unix_seconds -= 3'600;
+  wall_time.last_sync_unix_seconds = wall_time.utc_unix_seconds;
+  wall_time.last_sync_ms = wall_time.captured_ms;
+  Capture corrected;
+  CHECK_EQ(web::stream_history_json(reader(service), &wall_time, sink(corrected),
+                                    temperature_request, bands),
+           web::WebStatusApiStatus::ok);
+  CHECK(corrected.body.find("\"utc_unix_seconds\":1699996400") != std::string::npos);
+  CHECK(corrected.body.find("\"source\":\"manual\"") != std::string::npos);
+  const auto series = [](const std::string& body) {
+    const auto offset = body.find("\"series\":{");
+    return offset == std::string::npos ? std::string_view{} : std::string_view{body}.substr(offset);
+  };
+  CHECK_FALSE(series(capture.body).empty());
+  CHECK_EQ(series(corrected.body), series(capture.body));
 }
 
 TEST_CASE("history profile bands preserve current thresholds and factor participation") {
