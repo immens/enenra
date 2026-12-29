@@ -88,14 +88,13 @@ were reproduced on the host.
 
 ## Local checks
 
-The [SNTP profile switch](docs/WORK_HISTORY.md#sntp-profile-switch) passed locally with
-delayed DNS callbacks. The station has not run this change.
-
-The [board profile checks](docs/WORK_HISTORY.md#ai-s3-board-profile) and
-[SGP30 timing regression](docs/WORK_HISTORY.md#sgp30-humidity-timing) passed locally.
-
-The [SGP41 backup test](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) passed
-on a simulated bus. Its effect on actual readings remains unmeasured.
+The [SRS review](docs/RELEASE_EVIDENCE.md) identifies the missing TEST-012 driver suite.
+Local checks passed for both source catalogues, clock correction,
+[delayed SNTP lookups](docs/WORK_HISTORY.md#sntp-profile-switch),
+[board wiring](docs/WORK_HISTORY.md#ai-s3-board-profile),
+[SGP30 timing](docs/WORK_HISTORY.md#sgp30-humidity-timing) and
+[simulated SGP41 backup](docs/WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup).
+These checks do not establish device behavior.
 
 ## Source publication
 

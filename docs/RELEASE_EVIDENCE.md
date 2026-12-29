@@ -1,0 +1,148 @@
+# Connected standalone release evidence
+
+Working review for [SRS 0.193](SRS.md#16-release-baseline-and-traceability),
+AI-S3 N16R8 PoC, `0.1.0-dev`, 2026-12-29. No release candidate, waiver or owner
+approval is recorded. These conditions apply to every row. Update the record against
+the selected build and actual assembly before sign-off.
+
+## Local results
+
+- At `8b06057`, `./tools/check.sh full --metrics` passed all 13 stages,
+  including 40 host test executables, sanitizers, static analysis, reproducible
+  Web assets and the ordinary firmware build. The protected build passed
+  `./tools/check-protected-target.sh incremental` with the same firmware sources.
+  Neither build was flashed. TEST-008 still requires clean builds and the release report.
+- Both [application slots](../firmware/partitions.csv) hold 4,194,304 bytes each.
+  The ordinary image uses 1,887,600 bytes with 2,306,704 free per slot.
+  The protected image uses 1,896,720 bytes with 2,297,584 free per slot.
+  These sizes do not establish heap or stack headroom.
+- TEST-015 now checks all 40 source entries and the 17-entry subset, including
+  canonical types, units and equivalent ranks. Changing the SCD42 humidity tier
+  in a temporary header failed both tests. The catalogue test cannot by itself
+  verify the descriptors a physical sensor actually publishes.
+- TEST-019 rejected four malformed diagnostic selectors before invoking IDF
+  (`all,network`, `wifi,`, `Time`, `wifi,,time`). The host suite checks
+  monotonic arithmetic near the representation limit.
+
+## How to read the matrix
+
+Each inclusive range belongs to its row's ID family. Test numbers refer to
+[TEST identifiers](SRS.md#15-verification-and-acceptance). Each row maps to
+the checks and remaining evidence in the verification table below. Suffixes
+not assigned by this SRS are omitted. UI-040 through UI-042 are prose requirements.
+BOSCH-007 and UI-034 are retired. HW-027 retains a build exclusion.
+
+Paths below are relative to [firmware](../firmware/).
+`core` denotes [enenra_core](../firmware/core/enenra_core/),
+`station` denotes [main/station](../firmware/main/station/) and
+`platform` denotes [main/platform](../firmware/main/platform/).
+Other components are grouped under [drivers](../firmware/drivers/),
+[services](../firmware/services/) and [presentation](../firmware/presentation/).
+
+| Family | IDs | Implementation or inspection boundary | TEST |
+|---|---|---|---|
+| PROD | 001–003,006–009,011–014 | station, system health, environment summary, display, Web, network service | 005,011,013,021,026 |
+| PROD | 010 | [Disclaimer](../DISCLAIMER.md), product and distribution review | 001,024 |
+| ARCH | 001–002,005,007,009,011,013,016–017 | Component dependencies, station composition and core interfaces | 001,002,009 |
+| ARCH | 003–004,010,012,019,022 | Driver components, Kconfig, capacity definitions and manufacturer review in each driver README | 003,008,012,015 |
+| ARCH | 006,008,014–015,028 | Bounded data structures, task placement, station scheduler | 008,020,021 |
+| ARCH | 018,020–021,023–027 | Station model, subscribers, configuration, weather service, Web API and trend history | 002,006,007,011,028 |
+| HW | 001–005 | Board profile, SDK manifest, platform diagnostics and [wiring](HARDWARE_POC.md) | 004,008 |
+| HW | 010–017 | Board profile, ESP I2C bus, station profile and endpoint settings | 004,018,021 |
+| HW | 020–021,023,025 | Display, touch, backlight, RGB and board profile | 004,026 |
+| HW | 022,024,026–027 | Console, SDK defaults, component selection and USB boot path | 004,008,019 |
+| HW | 028 | Bootloader, board reset input and partition selection | 004,022 |
+| HW | 029 | Carrier power isolation for the complete display module | 029 |
+| HW | 030,033–034 | USB supply, final mechanical and thermal arrangement | 004,023 |
+| HW | 041 | Core monotonic clock and system time | 019,028 |
+| LIGHT | 001–005 | VEML7700, ambient light, brightness and diagnostics | 003,021,026 |
+| DISC | 001–008,013–014 | Sensor registry, driver providers and station discovery | 003,012,014,021 |
+| DISC | 009–012,015–019 | Inventory, inventory NVS, station reconciliation and Web confirmation | 006,014,022 |
+| DRV | 001–010,012–025,035–036 | Sensor driver, lifecycle, diagnostics, provider contracts and family implementations | 003,009,012,021 |
+| DRV | 011,026–034,037 | Core driver inputs, station dispatch and compensation commands | 017,018 |
+| SCD41 | 001–007 | scd4x periodic mode, status, pressure and maintenance | 003,012,018,021 |
+| SCD4X | 001–003 | scd4x variant matching and source registration | 003,012,015,021 |
+| SCD30 | 001–008 | scd30, endpoint pacing, compensation and maintenance | 003,012,018,021 |
+| BOSCH | 001–006 | bme280_bmp280 identity, forced conversions and compensation | 003,012,021 |
+| BOSCH | 007 | Reserved after SRS 0.119 | — |
+| BMP58X | 001–005 | bmp58x pressure and temperature, source preferences | 003,012,015,021 |
+| SGP30 | 001–008 | sgp30, absolute humidity evaluator and driver inputs | 003,012,018,021 |
+| SGP4X | 001–008 | sgp4x, gas indices, compensation and attention | 003,012,016,018,021 |
+| SFA4X | 001–005 | sfa4x acquisition, attention and trends | 003,012,016,021,028 |
+| SHT4X | 001–007 | sht4x temperature, humidity and identity | 003,012,021 |
+| SPS30 | 001–008 | sps30 frames, fan status, recovery and cleaning | 003,012,021 |
+| DATA | 001–012,030–031 | Metric catalogue, driver descriptors and value validation | 002,011,015 |
+| DATA | 013–023,026–029 | Metric quality, monotonic deadlines, aggregator and station model | 011,013,019,021 |
+| DATA | 024–025 | Absolute humidity evaluator and driver inputs | 010,017,018 |
+| MEAS | 001–005,011 | Station cycle, driver deadlines and canonical publication | 019,020,021,025 |
+| MEAS | 006–010 | Driver input graph, dependency ordering and pacing | 017,018 |
+| AGG | 001–012 | Core aggregator and station source preferences | 013,015 |
+| EVAL | 001–006,008–014 | Evaluator graph, state and attention profile | 010,011,016 |
+| AQI | 001–021 | Attention, factor selection, rolling windows and profile transaction | 010,016 |
+| UI | 001–006,009–011,013–017,021–023,026–030,032–033,037–041 | Display, icons, environment summary, Web status, quality and recovery controls | 006,011,026,028 |
+| UI | 008,018–019 | Model handoff, GUI task, panel startup and rendering | 020,021,025,026 |
+| UI | 020,024–025,031,042 | Brightness, LCD backlight, RGB and connection reminder | 007,026 |
+| UI | 034 | Retired with the temporary display | — |
+| CFG | 001–005,009–014 | Configuration registry, NVS, station transactions, brightness and Web settings | 002,006,016,022 |
+| CFG | 006 | Bootloader reset and project data partition | 004,022 |
+| STORE | 001–003,006–009,012 | Configuration, inventory and credential persistence, project NVS | 006,007,014,022 |
+| STORE | 004–005,010 | Station model, volatile trends and event ring | 011,028 |
+| STORE | 011 | Partition table, SDK defaults and image sizes | 008 |
+| HIST | 001–008 | Trend history, Web streaming, display and Web plots | 006,028 |
+| LIFE | 001–008 | app_main, station startup, reset reporting and first model | 004,021,025,026 |
+| REC | 001–004 | Driver lifecycle, station watchdog, system health and network recovery | 005,007,020,021 |
+| REC | 005–006 | System control, inventory load and storage recovery | 014,022,026 |
+| MAINT | 001–012 | Maintenance coordinator, station maintenance, CO2 and SPS30 drivers, Web actions | 003,006,012,021 |
+| NET | 001–012 | Network service, ESP Wi-Fi adapter, captive DNS and HTTP listeners | 005,006 |
+| TIME | 001–004 | System time, SNTP and POSIX wall clock | 005,019,028 |
+| LOC | 001 | System location, configuration and weather service | 002,007 |
+| WEB | 001–012 | Platform Web, Web status serializers and bundled Web application | 005,006,028 |
+| MQTT | 001–008 | MQTT telemetry and platform MQTT adapter | 007,020 |
+| WTHR | 001–019 | Weather service, provider protocols, HTTP response reader and worker | 007,020 |
+| SEC | 001–002,004–006,008–009 | Input validation, owner auth, platform Web, bootstrap and redaction | 005,006,007 |
+| SEC | 003,007 | Project NVS, protected build and owner provisioning procedure | 007,008,024 |
+| DIAG | 001–003,009,011–012,015–017,019–021 | Platform and driver diagnostics, station model, Web and display | 006,011,017,020,026 |
+| DIAG | 004–008,010,013–014,018 | SDK log selection, station events and significant event ring | 008,011,019,020 |
+| NFR | 001,003–005,007,009–011,013,015–017 | Task and buffer ownership, resource diagnostics, watchdog and recovery | 005,007,008,020,021 |
+| NFR | 006 | Manufacturer limits and representation of measurement quality | 001,003,026 |
+| NFR | 008 | Deployable image and both application slots | 008 |
+| NFR | 012 | Committed configuration and inventory generations | 014,022 |
+| NFR | 014 | Build identity, assembly record and accepted inventory | 004 |
+
+## Verification results and limits
+
+A local pass means the named automated suites ran successfully. It does not certify
+every clause in their groups. Host paths below start in [tests/host](../firmware/tests/host/).
+Historical board observations apply only to their recorded builds and conditions.
+The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
+
+| TEST | Method and evidence | Result or remaining check |
+|---|---|---|
+| 001 | Inspect the SRS against this matrix and the linked tests | Expanding the ranges gave 508 unique entries, including 28 TEST entries and two retired rows. No missing or duplicate IDs. Review unnumbered constraints with their parent sections before sign-off. |
+| 002 | Run core, pipeline, configuration and presentation host suites | Local pass |
+| 003 | Run [family tests](../firmware/tests/host/drivers/) for identity, framing, conversion and faults | Local pass including Bosch and SCD30. Per-family completeness remains open with 012. |
+| 004 | Inspect [board profile checks](WORK_HISTORY.md#ai-s3-board-profile) and exercise the recorded assembly | Confirm final identities, bus timing, pull-ups, power, reset control and recovery on hardware |
+| 005 | Network service, captive DNS and [SNTP regression](WORK_HISTORY.md#sntp-profile-switch), [phone trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass and earlier AP evidence. Exercise AP-to-LAN handover, profile rollback, SNTP and loss under load on target. |
+| 006 | Owner auth, Web status, Web transport and [Web scripts](../firmware/web/scripts/), [recovery trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass. Repeat recovery under concurrent load and check provisioning on the release build. |
+| 007 | MQTT telemetry and weather service tests including protocol fixtures, [short load trial](WORK_HISTORY.md#panel-dma-during-weather-tls) | Live outage recovery, provider review, protected storage and full concurrent load remain open. |
+| 008 | [Build checks](../CONTRIBUTING.md#required-checks), image sizes above and [dependency review](audits/README.md#dependency-review-checkpoint) | Incremental checks passed. Require clean ordinary and protected builds and release resource report. |
+| 009 | Inspect driver test targets and run their fake I2C tests | Local pass without hardware |
+| 010 | Replay deterministic evaluator inputs in [pipeline tests](../firmware/tests/host/core/pipeline/) | Local pass |
+| 011 | Run core metric, registry, model, aggregator and evaluator tests | Local pass |
+| 012 | Compare DRV-022 with family tests, registry and lifecycle tests | **Gap.** The registry tests exercise fakes. No shared suite was found that runs the entire contract against each real provider and driver. |
+| 013 | [Aggregator tests](../firmware/tests/host/core/pipeline/aggregator_test.cpp) and station model tests | Local pass including fallback and missing-device health |
+| 014 | Inventory and configuration tests, [physical replacement trial](WORK_HISTORY.md#physical-inventory-change) and 022 | Local pass and earlier physical evidence |
+| 015 | [Full and subset catalogue tests](../firmware/tests/host/main/station/source_preferences_test.cpp) | Both passed. Cross-check actual provider descriptors in 012. |
+| 016 | Attention, configuration and Web status tests for profile changes, windows and defaults | Local pass. Reconcile every configurable group and action with the selected release profile. |
+| 017 | [Driver input tests](../firmware/tests/host/core/driver_input_test.cpp) and aggregator tests | Local pass for graph validation, input eligibility and pacing |
+| 018 | Family command tests, [SGP30 guard](WORK_HISTORY.md#sgp30-humidity-timing) and [SGP41 backup](WORK_HISTORY.md#sgp41-compensation-with-a-valid-backup) | Verify actual compensation application on the selected assembly. A reading alone cannot demonstrate it. |
+| 019 | Core smoke tests and diagnostic tag validation above | Local pass |
+| 020 | [Monitor](../tools/capture-soak-evidence.py), [resource observations](WORK_HISTORY.md#workload-based-resource-acceptance) and final reconciliation | Agree duration and workload under Q-NFR-011, then run on the assembled station. |
+| 021 | Driver, pipeline and storage tests, [I2C delay](WORK_HISTORY.md#adapter-blocking-trial) and [watchdog](WORK_HISTORY.md#station-watchdog-recovery) | Local pass and earlier isolated trials. Repeat startup, loss and recovery on the populated buses. |
+| 022 | [Storage interruption trial](WORK_HISTORY.md#storage-interruption-on-target) | Earlier target pass across 92 resets at operation boundaries |
+| 023 | Compare airflow and temperature with display off and at maximum | Needs final enclosure, panel and assembly |
+| 024 | Review each result, exception and owner decision | No sign-off. Q-SEC-003 is still open. |
+| 025 | Observe first valid canonical values at StationModel publication, compare with LIFE-008 | Needs exact final assembly. [Isolated LCD startup](WORK_HISTORY.md#isolated-panel-startup) covers only delayed display startup. |
+| 026 | [Panel fault trial](WORK_HISTORY.md#panel-fault-and-recovery-trial), [night check](WORK_HISTORY.md#night-panel-readability) and [brightness](WORK_HISTORY.md#brightness-schedule-and-light-recovery) | Complete two-line night reading, diffuser visibility and remaining provisioning journeys. |
+| 028 | [Trend service](../firmware/tests/host/services/trend_history/trend_history_test.cpp), display and [Web history tests](../firmware/tests/host/presentation/web_status/web_status_test.cpp) | Rollover, source changes, reset and streaming passed. A manual one-hour correction changed the anchor and left the selected 288-bucket series byte-identical. |
+| 029 | Measure module current and demonstrate isolation on the carrier | Needs protected hardware and owner selection under Q-HW-015 |

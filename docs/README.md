@@ -20,6 +20,7 @@ that depends on the answer. Keep deferred ideas in the [roadmap](ROADMAP.md).
 |---|---|
 | Product and user experience | [Product brief](../PRODUCT.md), [SRS](SRS.md), agreed mockups where applicable, [safety and use disclaimer](../DISCLAIMER.md) |
 | Runtime structure and ownership | [Architecture](ARCHITECTURE.md), [firmware source map](../firmware/README.md) |
+| Release readiness | [Requirement mapping, test results and gaps](RELEASE_EVIDENCE.md) |
 | Web, access control and network lifecycle | [SRS](SRS.md) requirements `WEB-*`, `NET-*` and `SEC-*`, [Private API](WEB_API.md), [Network Runtime](NETWORK_RUNTIME.md) |
 | Hardware and drivers | [Reference hardware](HARDWARE_POC.md), [driver integration](DRIVER_INTEGRATION.md) |
 | Implementation and validation | [Coding standard](CODING_STANDARD.md), [Contributor guide](../CONTRIBUTING.md) |
