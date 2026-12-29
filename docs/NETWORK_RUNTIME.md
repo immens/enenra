@@ -115,8 +115,14 @@ The target adapter:
   MQTT uses the same decimal rule. Malformed numeric endpoints fail validation.
 - configures ESP-IDF SNTP from the complete explicit list, or from `pool.ntp.org` only when that list is
   empty. DHCP option 42 is disabled. Shutdown clears the previous server names and addresses
-  because lwIP retains those slots across stop. The station task starts the client once per
-  profile after the runtime accepts a usable station IP. An ordinary reconnect before the
+  because lwIP retains those slots across stop. The station also invalidates the outstanding
+  [SNTP lookup](../firmware/main/platform/network/sntp_dns.cpp). Only lwIP's SNTP source
+  uses this resolver adapter. It discards late results, including failures, before they can
+  send a request or select another server. lwIP can still share pending queries and
+  cached results for the same name. During a failure callback, retrying that same name
+  uses the SDK retry timer to avoid joining a query being removed. The station task
+  starts the client once per profile after the runtime accepts a usable station IP.
+  An ordinary reconnect before the
   first reply rearms the diagnostic window and leaves the SDK retry schedule intact;
 - owns the SNTP server-name storage for the lifetime required by lwIP and projects the selected tier,
   synchronizing/synchronized/failed state, last successful Unix time, and initialization error into the

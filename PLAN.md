@@ -10,11 +10,6 @@ tests and fix reliability and usability issues.
 Continue [panel acceptance](#final-display-ui-01) in darkness when Status
 shows both the assessment and its cause.
 
-### Network follow-up
-
-Lower priority (NET-005): check whether a late SNTP DNS reply can select an obsolete
-server after switching profiles.
-
 ### DISPLAY-SETTINGS
 
 [Schedule and light recovery](docs/WORK_HISTORY.md#brightness-schedule-and-light-recovery)

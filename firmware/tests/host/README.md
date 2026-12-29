@@ -9,6 +9,7 @@ tests/host/
     pipeline/             aggregation and evaluator pipeline behavior
   drivers/<family>/       protocol and driver/provider behavior for one optional family
   main/station/           station composition and source preferences
+  platform/sntp/          delayed DNS resolution and time-server fallback with lwIP stubs
   platform/web_transport/ HTTP transport with host stubs
   presentation/           display, RGB, Web and MQTT projections
   services/               network, authorization, time, location, history and weather

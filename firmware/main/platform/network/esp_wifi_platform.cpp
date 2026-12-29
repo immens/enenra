@@ -21,6 +21,7 @@
 #include "mbedtls/platform_util.h"
 #include "mdns.h"
 #include "nvs_flash.h"
+#include "sntp_dns.h"
 
 namespace {
 // One SDK SNTP client. Deinit synchronously stops lwIP before the slot is cleared.
@@ -617,6 +618,7 @@ void EspWifiPlatform::configure_sntp(const network::StationNetworkProfile& profi
 void EspWifiPlatform::stop_sntp() noexcept {
   if (sntp_initialized_) {
     esp_netif_sntp_deinit();
+    invalidate_sntp_lookup();
     // lwIP keeps borrowed names and resolved addresses across stop, even if the
     // next profile supplies a shorter list.
     for (std::size_t i = 0; i < active_sntp_servers_.size(); ++i) {

@@ -88,6 +88,9 @@ were reproduced on the host.
 
 ## Local checks
 
+The [SNTP profile switch](docs/WORK_HISTORY.md#sntp-profile-switch) passed locally with
+delayed DNS callbacks. The station has not run this change.
+
 The [board profile checks](docs/WORK_HISTORY.md#ai-s3-board-profile) and
 [SGP30 timing regression](docs/WORK_HISTORY.md#sgp30-humidity-timing) passed locally.
 

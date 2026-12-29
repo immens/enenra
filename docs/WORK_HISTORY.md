@@ -4,6 +4,23 @@
 
 ## 2026-12-29
 
+### SNTP profile switch
+
+For NET-005 a host probe used the pinned lwIP `sntp_stop` and `sntp_dns_found`
+functions with a simulated resolver and send counter. A delayed success from
+the previous profile reached the send function once after restart. With the
+[adapter](../firmware/main/platform/network/sntp_dns.cpp) the old callback made
+zero sends and the current one made one. No network traffic was sent.
+
+The [regression](../firmware/tests/host/platform/sntp/sntp_dns_test.cpp) covers
+stop, restart, reused names, stale failures, synchronous resolution and recovery.
+In a nested failure callback the same name previously queued another request.
+It now returns `ERR_VAL` to select the SDK retry timer. A different name still
+starts immediately.
+The ordinary ESP32-S3 map links the adapter from lwIP SNTP only. Its lookup
+state occupies 52 bytes of BSS. The image grew from 1,887,344 to 1,887,600 bytes.
+Physical network transitions remain part of TEST-005.
+
 ### AI-S3 board profile
 
 For HW-003 the ESP32-S3 compiler accepted the [PoC wiring](HARDWARE_POC.md#verified-carrier-constraints)

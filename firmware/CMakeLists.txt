@@ -54,6 +54,14 @@ endfunction()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(enenra)
 
+# Only the SNTP client needs to discard DNS completions across stop/start.
+# Keep the SDK resolver and every other DNS caller unchanged.
+idf_component_get_property(enenra_lwip_dir lwip COMPONENT_DIR)
+idf_component_get_property(enenra_lwip_target lwip COMPONENT_LIB)
+set_property(SOURCE "${enenra_lwip_dir}/lwip/src/apps/sntp/sntp.c"
+    TARGET_DIRECTORY ${enenra_lwip_target} APPEND PROPERTY COMPILE_DEFINITIONS
+    dns_gethostbyname=enenra_sntp_resolve)
+
 # Generate the image timestamp only when a project-owned image input or the configured
 # build graph changes. This keeps a no-op build reproducible while replacing ESP-IDF's
 # incrementally stale esp_app_desc compilation timestamp.
