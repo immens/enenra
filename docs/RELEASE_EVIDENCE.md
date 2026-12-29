@@ -7,15 +7,16 @@ the selected build and actual assembly before sign-off.
 
 ## Local results
 
-- With TEST-012 included, `./tools/check.sh full --metrics` passed all 13 stages,
-  including 41 host test executables, sanitizers, static analysis, reproducible
-  Web assets and the ordinary firmware build. At `8b06057` the protected build
-  passed `./tools/check-protected-target.sh incremental` with the same firmware sources.
-  Neither build was flashed. TEST-008 still requires clean builds and the release report.
-- Both [application slots](../firmware/partitions.csv) hold 4,194,304 bytes each.
-  The ordinary image uses 1,887,600 bytes with 2,306,704 free per slot.
-  The protected image uses 1,896,720 bytes with 2,297,584 free per slot.
-  These sizes do not establish heap or stack headroom.
+- At `ef85db18`, `./tools/check.sh full --clean --metrics` passed all 15 stages
+  in an isolated checkout. Both host runs passed 41 test executables. Clang-Tidy
+  checked 124 files without reusing results. The gate rebuilt the Web assets,
+  verified the ordinary driver composition and reported linked sizes.
+  The separate `./tools/check-protected-target.sh clean` also passed. Neither
+  image was flashed. The [CI workflow](../.github/workflows/ci.yml) selects
+  quick checks on code pull requests and full checks on code pushes to master.
+- TEST-016 also failed as expected on three temporary evaluator variants that
+  raised the NOx cutoff from 20 to 21, ignored expert priority, or reduced the
+  PM10 recovery margin from 5 to 4. The unmodified control passed.
 - TEST-015 now checks all 40 source entries and the 17-entry subset, including
   canonical types, units and equivalent ranks. Changing the SCD42 humidity tier
   in a temporary header failed both tests. The catalogue test cannot by itself
@@ -23,6 +24,22 @@ the selected build and actual assembly before sign-off.
 - TEST-019 rejected four malformed diagnostic selectors before invoking IDF
   (`all,network`, `wifi,`, `Time`, `wifi,,time`). The host suite checks
   monotonic arithmetic near the representation limit.
+
+### Clean build resources
+
+Each [application slot](../firmware/partitions.csv) holds 4,194,304 bytes.
+Each image contained the SHA-256 digest of its corresponding ELF.
+
+| Profile | Image bytes | Free bytes per slot | ELF SHA-256 |
+|---|---:|---:|---|
+| Ordinary | 1,887,600 | 2,306,704 | `f75f436ac4adcc75ec264335b99d30ffb4dc2d3a82fa1b20b86b96509468c393` |
+| Protected | 1,896,720 | 2,297,584 | `798e55fdc7373850df033340b710066801988a86866221f932d3d2d50e14731f` |
+
+The [ordinary build comparison](../CONTRIBUTING.md#build-and-monitor-comparisons)
+against the pre-test build at `c83e6a60` found no size changes. Internal
+`.bss` used 121,286 bytes, internal `.data` 39,214 bytes, external RAM 262,377
+bytes and compressed Web assets 109,072 bytes. Runtime heap and stack headroom
+still need measurements under load.
 
 ## How to read the matrix
 
@@ -149,7 +166,7 @@ The [delivery plan](../PLAN.md#current-work-queue) tracks pending work.
 | 005 | Network service, captive DNS and [SNTP regression](WORK_HISTORY.md#sntp-profile-switch), [phone trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass and earlier AP evidence. Exercise AP-to-LAN handover, profile rollback, SNTP and loss under load on target. |
 | 006 | Owner auth, Web status, Web transport and [Web scripts](../firmware/web/scripts/), [recovery trial](WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) | Local pass. Repeat recovery under concurrent load and check provisioning on the release build. |
 | 007 | MQTT telemetry and weather service tests including protocol fixtures, [short load trial](WORK_HISTORY.md#panel-dma-during-weather-tls) | Live outage recovery, provider review, protected storage and full concurrent load remain open. |
-| 008 | [Build checks](../CONTRIBUTING.md#required-checks), image sizes above and [dependency review](audits/README.md#dependency-review-checkpoint) | Incremental checks passed. Require clean ordinary and protected builds and release resource report. |
+| 008 | [Build checks](../CONTRIBUTING.md#required-checks), [resource report](#clean-build-resources) and [dependency review](audits/README.md#dependency-review-checkpoint) | Both clean profiles passed locally. Repeat for the selected release with assembly, sustained load, security and owner evidence. |
 | 009 | Inspect driver test targets and run their fake I2C tests | Local pass without hardware |
 | 010 | Replay deterministic evaluator inputs in [pipeline tests](../firmware/tests/host/core/pipeline/) | Local pass |
 | 011 | Run core metric, registry, model, aggregator and evaluator tests | Local pass |

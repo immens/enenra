@@ -88,7 +88,9 @@ were reproduced on the host.
 
 ## Local checks
 
-Local checks passed for the [shared driver contract](docs/WORK_HISTORY.md#shared-driver-contract)
+[SRS review](docs/RELEASE_EVIDENCE.md) completed. Both [clean builds](docs/RELEASE_EVIDENCE.md#clean-build-resources)
+passed, along with all eleven Room condition factors, the
+[shared driver contract](docs/WORK_HISTORY.md#shared-driver-contract)
 (TEST-012), both source catalogues, clock correction,
 [delayed SNTP lookups](docs/WORK_HISTORY.md#sntp-profile-switch),
 [board wiring](docs/WORK_HISTORY.md#ai-s3-board-profile),
