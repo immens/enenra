@@ -4,7 +4,8 @@ Last updated: 2026-12-30
 
 ## Latest target evidence
 
-MQTT [resumed automatically after broker restart](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart).
+[MQTT Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)
+and [broker recovery](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart) passed.
 The [Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station) passed
 [LAN mDNS and concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads).
 The [SVG shortcut](docs/WORK_HISTORY.md#web-asset-caching)
@@ -40,9 +41,8 @@ passed with six HTTP connections. Recovery and sustained loads remain open.
 
 The owner also verified [password recovery cancellation](docs/WORK_HISTORY.md#device-password-cancellation).
 
-The owner used [Restart and retry](docs/WORK_HISTORY.md#panel-storage-retry) on the
-physical panel after a simulated inventory read failure. The station recovered
-the accepted inventory and resumed measurements.
+[Restart and retry](docs/WORK_HISTORY.md#panel-storage-retry) restored the inventory
+and measurements after a simulated read failure.
 
 The [night check](docs/WORK_HISTORY.md#night-panel-readability) passed at 50 cm.
 At 1.5 m the owner found both lines readable with effort and acceptable.
@@ -106,7 +106,7 @@ Updates use USB. Binary releases and [OTA](docs/ROADMAP.md#ota-release-proposal)
 
 ## Next action
 
-Continue [night panel acceptance](PLAN.md#final-display-ui-01) with both Status lines visible.
+Check [AP-to-LAN handover](PLAN.md#final-display-ui-01) at the next provisioning session.
 [RGB visibility](PLAN.md#display-settings) awaits the diffuser.
 The enclosure awaits the [PCB design](PLAN.md#current-work-queue). Manufacturing and component availability remain open.
 

@@ -4,6 +4,36 @@
 
 ## 2026-12-30
 
+### MQTT Last Will and HTTP session limit
+
+Restored ordinary ELF `b28e98fbbaf6` by flashing the application only.
+The running digest matched. Settings revision 73 and inventory generation 4
+with five accepted devices were unchanged.
+
+With the broker running, a USB reset interrupted the station without an
+MQTT disconnect. The station stayed in the ROM loader. A subscriber saw
+QoS 1 `offline` about 64 s after reset. A new subscriber received retained
+`offline` and the previous retained QoS 0 state. The interval depends on
+when the broker last heard from the client. The first reset out of the
+loader did not restore LAN access. An esptool watchdog reset started the
+application. The subscriber saw QoS 1 `online` followed by a fresh state
+from the new boot. Both were retained. Graceful disable remains separate.
+
+With six persistent HTTP/1.1 connections after complete Station reads, a
+seventh read returned 200 in 264 ms and displaced the first idle connection.
+Refreshing the first before admitting the seventh displaced the second
+instead (86 ms). All six remaining connections served another complete
+response in each run. After releasing one slot the displaced client retried
+successfully. This covers idle session eviction, leaving concurrent writes
+and busy-handler responses open. All five Web assets matched the local build
+after decompression. HTML revalidation returned 304.
+
+At uptime 136 s all five devices were operational with zero acquisition
+errors and successful reads within the last second. MQTT reported one
+connection and zero publication failures. A new subscription returned
+the same generation as the station's latest send with all 16 metrics.
+CO₂, VOC and NOx carried `accuracy_not_guaranteed`.
+
 ### MQTT broker stop and restart
 
 On ordinary ELF `b28e98fbbaf6`, two Mosquitto stops interrupted MQTT for
@@ -16,8 +46,8 @@ acquisition errors.
 The station reconnected about 4 and 8 s after broker startup. Each time a
 new subscriber received retained `online` at QoS 1 and a fresh state at
 QoS 0 with 16 metrics from five devices. Settings revision and accepted
-inventory were unchanged. Graceful station disconnect and Last Will delivery
-require separate tests with a running broker.
+inventory were unchanged. The [Last Will trial](#mqtt-last-will-and-http-session-limit)
+used a running broker.
 
 During the repeat at 0 lx with Poor active, the owner found the
 [RGB reminder](#shared-connection-reminder) smooth in person. The red
