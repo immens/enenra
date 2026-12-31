@@ -2,6 +2,22 @@
 
 [Open tasks](../PLAN.md) · [Station status](../STATUS.md) · [Recording rules](README.md#recording-rules)
 
+## 2026-12-31
+
+### Graceful MQTT disable and re-enable
+
+On ordinary ELF `b28e98fbbaf6`, two authenticated Web API updates changed
+only `mqtt.enabled`. Both completed with `applied`. Mosquitto recorded a
+disconnect and a new connection. A live subscriber saw QoS 1 `offline`,
+then QoS 1 `online` about three seconds later and a fresh QoS 0 state.
+
+While disabled, a new subscriber received retained `offline` and state
+generation 76050 while the station reached 78126. After re-enable the
+retained pair was `online` and generation 78163 with 16 metrics and five
+devices. Wi-Fi stayed connected and publication failures stayed at zero.
+The settings revision advanced from 73 to 75. All exposed settings and
+the accepted inventory matched the baseline.
+
 ## 2026-12-30
 
 ### MQTT Last Will and HTTP session limit
@@ -17,7 +33,8 @@ QoS 1 `offline` about 64 s after reset. A new subscriber received retained
 when the broker last heard from the client. The first reset out of the
 loader did not restore LAN access. An esptool watchdog reset started the
 application. The subscriber saw QoS 1 `online` followed by a fresh state
-from the new boot. Both were retained. Graceful disable remains separate.
+from the new boot. Both were retained. [Graceful disable](#graceful-mqtt-disable-and-re-enable)
+was checked separately.
 
 With six persistent HTTP/1.1 connections after complete Station reads, a
 seventh read returned 200 in 264 ms and displaced the first idle connection.

@@ -1,10 +1,11 @@
 # Project status
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Latest target evidence
 
-[MQTT Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)
+[Graceful MQTT transitions](docs/WORK_HISTORY.md#graceful-mqtt-disable-and-re-enable),
+[Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)
 and [broker recovery](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart) passed.
 The [Web bundle](docs/WORK_HISTORY.md#web-bundle-on-the-station) passed
 [LAN mDNS and concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads).

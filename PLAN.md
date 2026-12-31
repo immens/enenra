@@ -1,6 +1,6 @@
 # Delivery plan
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Resume here
 
@@ -50,7 +50,7 @@ Close when all PROD-012 journeys pass.
 | CONNECTED | [Six concurrent reads during a weather refresh](docs/WORK_HISTORY.md#lan-discovery-and-concurrent-reads) passed. Verify peak writes and recovery (NET-008, NFR-016), including [password recovery](docs/WORK_HISTORY.md#local-password-recovery-on-the-captive-ap) on a disposable profile under concurrent Web load. Close [TEST-005–007](docs/SRS.md#15-verification-and-acceptance) and SEC-007 gaps. |
 | FINAL-ASSEMBLY-72H-01 | Agree [duration and load](docs/OPEN_QUESTIONS.md#p1--надёжность-и-приёмка) (Q-NFR-011). Record [NFR-016 evidence](docs/SRS.md#14-non-functional-requirements). Repeat the run with two Web clients, MQTT and WeatherAPI TLS for comparison. Review [monitor evidence](CONTRIBUTING.md#build-and-monitor-comparisons) for TEST-020. |
 | RELEASE | Complete the [evidence matrix](docs/RELEASE_EVIDENCE.md) for the selected assembly and release build. Close applicable P0 questions, repeat the [clean builds and resource report](docs/RELEASE_EVIDENCE.md#clean-build-resources) for that revision and record exceptions and owner sign-off ([§16](docs/SRS.md#16-release-baseline-and-traceability), TEST-024). |
-| DEC-180 | Check captive mDNS at the next provisioning session. Repeat [graceful MQTT transitions](docs/audits/README.md#dependency-review-checkpoint) and scheduled reviews. |
+| DEC-180 | Check captive mDNS at the next provisioning session. Continue [scheduled reviews](docs/audits/README.md#dependency-review-checkpoint). |
 | README | Retry the dynamic ESP-IDF badge after Shields.io timeouts. Check the version from the [manifest](firmware/main/idf_component.yml) against `./tools/idf.sh --pinned-version` in GitHub's rendered README. Add a release badge after the first firmware release. |
 
 ## Platform reviews
