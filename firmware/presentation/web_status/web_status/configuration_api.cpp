@@ -735,9 +735,8 @@ bool parse_configuration_operation_query(std::string_view query,
   if (query.empty() || query.front() == '0') {
     return false;
   }
-  const auto* end = query.data() + query.size();
-  const auto parsed = std::from_chars(query.data(), end, client_request_id);
-  return parsed.ec == std::errc{} && parsed.ptr == end &&
+  const auto parsed = std::from_chars(query.data(), query.data() + query.size(), client_request_id);
+  return parsed.ec == std::errc{} && parsed.ptr == query.data() + query.size() &&
          client_request_id <= kMaximumJsonSafeInteger;
 }
 

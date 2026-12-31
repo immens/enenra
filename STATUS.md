@@ -4,8 +4,8 @@ Last updated: 2026-12-31
 
 ## Latest target evidence
 
-[Concurrent settings writes](docs/WORK_HISTORY.md#configuration-results-for-concurrent-clients)
-now return separate results to each tab.
+[Concurrent saves](docs/WORK_HISTORY.md#configuration-results-for-concurrent-clients)
+and [writes during weather refresh](docs/WORK_HISTORY.md#settings-write-during-a-scheduled-weather-request) passed.
 
 [Graceful MQTT transitions](docs/WORK_HISTORY.md#graceful-mqtt-disable-and-re-enable),
 [Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)
@@ -21,8 +21,7 @@ passed with one phone. The working profile is back online with password protecti
 [TEST-022](docs/WORK_HISTORY.md#storage-interruption-on-target) passed 92 resets
 at storage operation boundaries.
 
-After the [inventory test](docs/WORK_HISTORY.md#physical-inventory-change), the station
-recognized all six original sensors again.
+The [inventory test](docs/WORK_HISTORY.md#physical-inventory-change) restored all six original sensors.
 
 [LCD startup](docs/WORK_HISTORY.md#isolated-panel-startup) with two ten-second
 delays kept measurements and Web running. The owner verified readings and swipes.

@@ -4,6 +4,32 @@
 
 ## 2026-12-31
 
+### Settings write during a scheduled weather request
+
+On the same [ordinary image](#configuration-results-for-concurrent-clients),
+one LAN host reused six HTTP/1.1 connections for 45 rounds at uptime
+888–933 s. Each round read Station, Overview, Platform, Weather, temperature
+history and configuration. Two authenticated writes replaced configuration
+reads. The first changed the MQTT interval from 60 to 15 s. Weather reported
+`fetching` both before submission and after the matching applied result.
+The second restored 60 s. Admission took 692 and 549 ms respectively.
+Both updates applied once. Exposed settings and accepted inventory matched
+the baseline and a subscriber confirmed fresh retained state and `online`.
+
+All 268 round reads returned 200 with complete JSON (median 200 ms, p95
+373 ms, maximum 1,305 ms). Station generations advanced in every round.
+All five devices stayed operational with no acquisition errors. MQTT
+reported zero publication failures.
+
+Platform samples were at most 2.24 s apart. Minimum sampled free internal
+heap was 88,411 bytes before the refresh and 70,547 during it. Free heap
+returned to 111,211 bytes after closing the connections. The largest free
+block stayed at 31,744 bytes and the SDK regional low-water sum at 40,396.
+Minimum free/configured stack bytes stayed at station 4,748/8,192, Web
+2,028/6,144, MQTT 3,788/6,144, weather 2,036/6,144 and GUI 2,080/7,680.
+This covers overlap with an active request. It cannot establish the exact
+TLS allocation peak, protected-storage costs or password recovery behavior.
+
 ### Configuration results for concurrent clients
 
 Two browser tabs submitted the same change from the same revision using
@@ -60,7 +86,8 @@ was 90,439 bytes in control rounds and 89,247 across the run. Free heap was
 bytes and the SDK regional low-water sum at 42,116. Minimum free/configured
 stack bytes stayed at station 4,748/8,192, Web 2,024/6,144, MQTT 3,756/6,144,
 weather 2,036/6,144 and GUI 2,280/7,680. Sampling can miss transient allocations.
-Peak TLS overlap, protected storage and password recovery remain open.
+The [scheduled request trial](#settings-write-during-a-scheduled-weather-request)
+later exercised writes during a weather refresh.
 
 ### Graceful MQTT disable and re-enable
 
