@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "enenra/core/configuration.h"
 #include "enenra/network/network_configuration.h"
@@ -157,7 +158,12 @@ struct ConfigurationMutationExecutionResult {
     core::ConfigurationService& service, const ConfigurationMutationSubmissionRequest& request,
     std::span<core::SettingUpdate> scratch) noexcept;
 
-/// Fixed depth-one mailbox; the target adapter supplies synchronization around each call.
+/// Parse the optional result selector. Zero selects the latest operation.
+[[nodiscard]] bool parse_configuration_operation_query(std::string_view query,
+                                                       std::uint64_t& client_request_id) noexcept;
+
+/// One pending write, with separate read-only results for concurrent clients.
+/// The target adapter supplies synchronization around each call.
 class ConfigurationMutationMailbox final {
  public:
   [[nodiscard]] ConfigurationMutationSubmitResult submit(
@@ -172,10 +178,14 @@ class ConfigurationMutationMailbox final {
   [[nodiscard]] const ConfigurationMutationSubmissionSnapshot& snapshot() const noexcept {
     return snapshot_;
   }
+  [[nodiscard]] ConfigurationMutationSubmissionSnapshot snapshot(
+      std::uint64_t client_request_id) const noexcept;
 
  private:
   detail::MutationSlot<ConfigurationMutationSubmissionRequest> pending_{};
   ConfigurationMutationSubmissionSnapshot snapshot_{};
+  // One result per supported Web connection, including the latest above.
+  std::array<ConfigurationMutationSubmissionSnapshot, 5> previous_{};
 };
 
 [[nodiscard]] WebStatusApiStatus stream_configuration_mutation_operation_json(

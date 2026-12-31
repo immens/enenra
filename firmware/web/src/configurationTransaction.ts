@@ -78,7 +78,7 @@ async function submitConfiguration(
   const deadline = performance.now() + 12_000;
   await observeOperation({
     receipt: () => ({ clientRequestId, requestId }),
-    read: async (signal) => (await fetchConfigurationMutationOperation(signal)).value,
+    read: async (signal) => (await fetchConfigurationMutationOperation(clientRequestId, signal)).value,
     signal,
     deadline: () => deadline,
     intervalMs: 300,

@@ -4,6 +4,31 @@
 
 ## 2026-12-31
 
+### Configuration results for concurrent clients
+
+Two browser tabs submitted the same change from the same revision using
+the MQTT form and a local API fixture. Delaying the first observer until
+the second write finished reproduced a 12 s timeout in the successful tab.
+With [per-client results](WEB_API.md#implemented-configuration-transaction),
+the same tabs showed saved and revision conflict respectively. Both
+refreshed to the saved value. Host tests cover selection, invalid queries,
+cancellation, eviction and the latest result without a selector.
+
+The ordinary app grew by 848 bytes to 1,888,272 bytes, including 11 extra
+bytes of compressed Web assets. Static internal data grew by 208 bytes.
+The running ELF matched `f6668ba1d8b3` after application-only flashing.
+All five Web assets matched the build after decompression.
+
+On the station, two of six concurrent Web connections requested the same
+MQTT interval change while four read Station, Overview, Platform and Weather.
+Both submissions returned 202. Changing 60 to 15 s and restoring 60 s each
+advanced the revision once. Both pairs returned one applied result and one
+conflict by ID. The first pair was still readable after the second. The
+unfiltered route returned the latest conflict. Four invalid queries returned
+400 and an unknown ID returned idle. All settings and the accepted inventory
+matched the baseline. At uptime 139 s all five devices were operational with
+fresh readings and no acquisition errors.
+
 ### Settings writes with six Web connections
 
 Ordinary ELF `b28e98fbbaf6` on AI-S3 N16R8, five devices, MQTT connected
@@ -19,8 +44,9 @@ All 345 round reads returned complete JSON (median 202 ms, p95 415 ms,
 maximum 1,230 ms). All three submissions returned 202 in 716, 587 and
 1,242 ms. Separate operation and configuration reads confirmed revision 76
 at 15 s and a single advance to 77 at 60 s. Only the latest result remained
-visible after the competing writes, a matching `revision_conflict`. A client
-that misses its own result may time out. Browser feedback was not tested.
+visible after the competing writes, a matching `revision_conflict`. The
+[two-tab regression](#configuration-results-for-concurrent-clients) confirmed
+the resulting timeout and verified the fix.
 
 On each change a subscriber saw `offline`, `online` and fresh state.
 The next state intervals were 15.1 and 15.1 s, then 60.1 s after restore.

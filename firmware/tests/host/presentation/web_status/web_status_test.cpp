@@ -1462,8 +1462,51 @@ TEST_CASE("configuration mutation mailbox reserves releases and publishes one te
 
   const web::ConfigurationMutationSubmitResult next = mailbox.submit(updates, 8U, 309U);
   CHECK_EQ(next.status, web::ConfigurationMutationSubmitStatus::accepted);
+  CHECK_EQ(mailbox.snapshot(307U).status, web::ConfigurationMutationStatus::applied);
+  CHECK_EQ(mailbox.snapshot(309U).state, web::ConfigurationMutationSubmissionState::queued);
   CHECK(mailbox.cancel_submission(next.request_id));
   CHECK_EQ(mailbox.snapshot().state, web::ConfigurationMutationSubmissionState::idle);
+  CHECK_EQ(mailbox.snapshot(309U).state, web::ConfigurationMutationSubmissionState::idle);
+  CHECK_EQ(mailbox.snapshot(307U).request_id, accepted.request_id);
+}
+
+TEST_CASE("competing configuration clients can read their own result within six submissions") {
+  using State = web::ConfigurationMutationSubmissionState;
+  using Status = web::ConfigurationMutationStatus;
+  web::ConfigurationMutationUpdates updates{};
+  const std::array<std::uint8_t, 1> enabled{1};
+  CHECK(updates.append(core::SettingId::mqtt_enabled, core::SettingValueType::boolean, enabled));
+  web::ConfigurationMutationMailbox mailbox;
+  web::ConfigurationMutationSubmissionRequest request{};
+  for (std::uint64_t id = 100; id < 106; ++id) {
+    const auto submission = mailbox.submit(updates, 7, id);
+    CHECK(mailbox.release_to_station(submission.request_id));
+    CHECK(mailbox.take(request));
+    mailbox.publish_result(request.request_id,
+                           id == 100 ? Status::applied : Status::revision_conflict, 8);
+  }
+  CHECK_EQ(mailbox.snapshot(0).client_request_id, 105U);
+  CHECK_EQ(mailbox.snapshot(100).state, State::succeeded);
+  CHECK_EQ(mailbox.snapshot(100).resulting_revision, 8U);
+  CHECK_EQ(mailbox.snapshot(101).status, Status::revision_conflict);
+  CHECK_EQ(mailbox.snapshot(106).state, State::idle);
+  const auto next = mailbox.submit(updates, 8, 101);
+  CHECK_EQ(mailbox.snapshot(101).request_id, next.request_id);
+  CHECK_EQ(mailbox.snapshot(100).state, State::idle);
+}
+
+TEST_CASE("configuration result selector accepts only one positive JSON-safe client ID") {
+  std::uint64_t id = 1;
+  CHECK(web::parse_configuration_operation_query({}, id));
+  CHECK_EQ(id, 0U);
+  CHECK(web::parse_configuration_operation_query("client_request_id=9007199254740991", id));
+  CHECK_EQ(id, 9'007'199'254'740'991ULL);
+  for (const auto* query :
+       {"request_id=1", "client_request_id=", "client_request_id=0", "client_request_id=-1",
+        "client_request_id=01", "client_request_id=1&x=2", "client_request_id=9007199254740992",
+        "client_request_id=18446744073709551616"}) {
+    CHECK_FALSE(web::parse_configuration_operation_query(query, id));
+  }
 }
 
 TEST_CASE("configuration mutation operation JSON is bounded and secret-free") {

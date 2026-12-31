@@ -421,10 +421,19 @@ struct BufferedResponse {
 [[nodiscard]] esp_err_t configuration_mutation_operation_handler(
     httpd_req_t* const request) noexcept {
   auto& state = *static_cast<TargetState*>(request->user_ctx);
+  const char* query{};
+  std::size_t length{};
+  std::uint64_t client_request_id{};
+  if (httpd_req_get_url_query_len(request) != 0U &&
+      (httpd_req_get_url_query_str_ptr(request, &query, &length) != ESP_OK ||
+       !parse_configuration_operation_query({query, length}, client_request_id))) {
+    return send_status_json(request, kHttpBadRequest, kStatusInvalidRequest);
+  }
   if (!take(state.configuration_mutex, kRequestLockWaitTicks)) {
     return send_temporarily_unavailable(request);
   }
-  state.request_configuration_mutation = state.configuration_mutation_mailbox.snapshot();
+  state.request_configuration_mutation =
+      state.configuration_mutation_mailbox.snapshot(client_request_id);
   give(state.configuration_mutex);
   if (begin_live_json(request) != ESP_OK) {
     return ESP_FAIL;

@@ -4,8 +4,8 @@ Last updated: 2026-12-31
 
 ## Latest target evidence
 
-[Concurrent settings writes](docs/WORK_HISTORY.md#settings-writes-with-six-web-connections)
-advanced the revision once under contention.
+[Concurrent settings writes](docs/WORK_HISTORY.md#configuration-results-for-concurrent-clients)
+now return separate results to each tab.
 
 [Graceful MQTT transitions](docs/WORK_HISTORY.md#graceful-mqtt-disable-and-re-enable),
 [Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)

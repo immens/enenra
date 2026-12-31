@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -720,6 +721,39 @@ ConfigurationMutationParseStatus parse_configuration_mutation_request(
              : ConfigurationMutationParseStatus::invalid_schema;
 }
 
+bool parse_configuration_operation_query(std::string_view query,
+                                         std::uint64_t& client_request_id) noexcept {
+  client_request_id = 0;
+  if (query.empty()) {
+    return true;
+  }
+  constexpr std::string_view prefix = "client_request_id=";
+  if (!query.starts_with(prefix)) {
+    return false;
+  }
+  query.remove_prefix(prefix.size());
+  if (query.empty() || query.front() == '0') {
+    return false;
+  }
+  const auto* end = query.data() + query.size();
+  const auto parsed = std::from_chars(query.data(), end, client_request_id);
+  return parsed.ec == std::errc{} && parsed.ptr == end &&
+         client_request_id <= kMaximumJsonSafeInteger;
+}
+
+ConfigurationMutationSubmissionSnapshot ConfigurationMutationMailbox::snapshot(
+    const std::uint64_t client_request_id) const noexcept {
+  if (client_request_id == 0U || snapshot_.client_request_id == client_request_id) {
+    return snapshot_;
+  }
+  for (const auto& result : previous_) {
+    if (result.client_request_id == client_request_id) {
+      return result;
+    }
+  }
+  return {};
+}
+
 ConfigurationMutationSubmitResult ConfigurationMutationMailbox::submit(
     const ConfigurationMutationUpdates& updates, const std::uint64_t expected_revision,
     const std::uint64_t client_request_id) noexcept {
@@ -732,6 +766,10 @@ ConfigurationMutationSubmitResult ConfigurationMutationMailbox::submit(
   pending.updates = updates;
   pending.expected_revision = expected_revision;
   pending.client_request_id = client_request_id;
+  if (snapshot_.state != ConfigurationMutationSubmissionState::idle) {
+    std::copy_backward(previous_.begin(), previous_.end() - 1, previous_.end());
+    previous_.front() = snapshot_;
+  }
   snapshot_ = {
       .state = ConfigurationMutationSubmissionState::queued,
       .status = ConfigurationMutationStatus::none,

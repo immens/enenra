@@ -910,8 +910,17 @@ On persistence failure it restores the prior zone. MQTT, brightness and evaluato
 effect only after commit. When a Web publication mutex is busy, the station retains the executed
 result and retries delivery. An applied receipt follows publication of the active configuration and health.
 
-`GET /api/configuration-operation` is public, secret-free, non-cacheable, and returns the latest bounded
-operation projection:
+`GET /api/configuration-operation` is public, secret-free and non-cacheable.
+Without a query it returns the latest operation as before. The bundled client
+uses `?client_request_id=301` to read its own result even if another form
+submits before it polls. The selector accepts a single positive JSON-safe
+decimal integer without leading zeros. Invalid selectors return HTTP 400.
+
+The station keeps the current operation and up to five preceding terminal
+results in RAM. The newest match wins. A missing, evicted or pre-restart ID
+returns the idle projection. Each submission needs a fresh client ID. The
+client still checks the station request ID when it received a receipt.
+Only one write can execute at a time. Example result
 
 ```json
 {

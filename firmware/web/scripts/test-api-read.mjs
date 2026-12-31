@@ -36,6 +36,14 @@ const expire = () => {
 };
 
 try {
+  const receipt = { client_request_id: Number.MAX_SAFE_INTEGER, request_id: 1, status: 'applied' };
+  globalThis.fetch = async (path) => {
+    assert.equal(path, '/api/configuration-operation?client_request_id=9007199254740991');
+    return Response.json(receipt);
+  };
+  assert.deepEqual((await api.fetchConfigurationMutationOperation(receipt.client_request_id)).value, receipt);
+  assert.equal(timers.size, 0);
+
   const location = { id: 1, name: 'Test', latitude: 0, longitude: -180 };
   const lookup = (signal = new AbortController().signal) => api.searchLocations('Test', 'en', signal);
   for (const payload of [null, [], { results: {} }, { results: [null] },

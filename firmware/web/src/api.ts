@@ -169,9 +169,9 @@ export const fetchNetworkConfigurationOperation = (signal?: AbortSignal) =>
     '/api/network/configuration-operation', undefined, signal,
   );
 
-export const fetchConfigurationMutationOperation = (signal?: AbortSignal) =>
+export const fetchConfigurationMutationOperation = (clientRequestId: number, signal?: AbortSignal) =>
   fetchEntity<ConfigurationMutationOperationResponse>(
-    '/api/configuration-operation', undefined, signal,
+    `/api/configuration-operation?client_request_id=${clientRequestId}`, undefined, signal,
   );
 
 async function sendMutation<T>(
