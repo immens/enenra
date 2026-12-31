@@ -4,6 +4,38 @@
 
 ## 2026-12-31
 
+### Settings writes with six Web connections
+
+Ordinary ELF `b28e98fbbaf6` on AI-S3 N16R8, five devices, MQTT connected
+and weather ready. One LAN host reused six HTTP/1.1 connections across
+58 rounds at uptime 1,823–1,885 s. Each round launched reads of Station,
+Overview, Platform, Weather, temperature history and configuration together.
+After ten control rounds an authenticated PATCH replaced the configuration
+read to change the MQTT interval from 60 to 15 s. After 36 rounds at 15 s,
+two concurrent PATCH requests replaced the last two reads to restore 60 s
+from the same revision. Ten more read rounds followed.
+
+All 345 round reads returned complete JSON (median 202 ms, p95 415 ms,
+maximum 1,230 ms). All three submissions returned 202 in 716, 587 and
+1,242 ms. Separate operation and configuration reads confirmed revision 76
+at 15 s and a single advance to 77 at 60 s. Only the latest result remained
+visible after the competing writes, a matching `revision_conflict`. A client
+that misses its own result may time out. Browser feedback was not tested.
+
+On each change a subscriber saw `offline`, `online` and fresh state.
+The next state intervals were 15.1 and 15.1 s, then 60.1 s after restore.
+Settings and accepted inventory matched the baseline. Publication failures
+stayed at zero. Station generations advanced each round, maximum age 206 ms.
+All five devices stayed operational with no acquisition errors.
+
+Platform samples were at most 2.04 s apart. Minimum free internal heap
+was 90,439 bytes in control rounds and 89,247 across the run. Free heap was
+110,627 bytes 57 s after the last round. The largest block stayed at 31,744
+bytes and the SDK regional low-water sum at 42,116. Minimum free/configured
+stack bytes stayed at station 4,748/8,192, Web 2,024/6,144, MQTT 3,756/6,144,
+weather 2,036/6,144 and GUI 2,280/7,680. Sampling can miss transient allocations.
+Peak TLS overlap, protected storage and password recovery remain open.
+
 ### Graceful MQTT disable and re-enable
 
 On ordinary ELF `b28e98fbbaf6`, two authenticated Web API updates changed

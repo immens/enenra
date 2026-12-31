@@ -4,6 +4,9 @@ Last updated: 2026-12-31
 
 ## Latest target evidence
 
+[Concurrent settings writes](docs/WORK_HISTORY.md#settings-writes-with-six-web-connections)
+advanced the revision once under contention.
+
 [Graceful MQTT transitions](docs/WORK_HISTORY.md#graceful-mqtt-disable-and-re-enable),
 [Last Will, HTTP session eviction](docs/WORK_HISTORY.md#mqtt-last-will-and-http-session-limit)
 and [broker recovery](docs/WORK_HISTORY.md#mqtt-broker-stop-and-restart) passed.
